@@ -24,31 +24,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [retryCount, setRetryCount] = useState(0)
 
   useEffect(() => {
-    setLoading(true)
-    setError(null)
+    let isSubscribed = true
 
     const unsubscribe = onAuthStateChanged(
       auth,
       async (user) => {
+        if (!isSubscribed) {
+          return
+        }
+
         setUser(user)
 
         if (user) {
           const { data, error } = await getUserProfile(user.uid)
 
+          if (!isSubscribed) {
+            return
+          }
+
           if (error) {
             console.error("Profile fetch error:", error)
             setUserProfile(null)
+            setError(error)
           } else {
             setUserProfile(data)
+            setError(null)
           }
         } else {
           setUserProfile(null)
+          setError(null)
         }
 
         setLoading(false)
-        setError(null)
       },
       (error) => {
+        if (!isSubscribed) {
+          return
+        }
+
         console.error("Auth state error:", error)
         setLoading(false)
 
@@ -69,12 +82,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     )
 
-    return unsubscribe
+    return () => {
+      isSubscribed = false
+      unsubscribe()
+    }
   }, [retryCount])
 
   const retry = () => {
-    setRetryCount(0)
-    setRetryCount(1)
+    setLoading(true)
+    setError(null)
+    setRetryCount((prev) => prev + 1)
   }
 
   return (

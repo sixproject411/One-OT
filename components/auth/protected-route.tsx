@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
@@ -12,17 +12,16 @@ interface ProtectedRouteProps {
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { user, loading } = useAuth()
   const router = useRouter()
-  const [redirecting, setRedirecting] = useState(false)
+  const shouldRedirect = !loading && !user
 
   useEffect(() => {
-    if (!loading && !user) {
-      setRedirecting(true)
+    if (shouldRedirect) {
       router.push("/auth/login")
     }
-  }, [user, loading, router])
+  }, [shouldRedirect, router])
 
   // Show skeleton while checking auth or redirecting
-  if (loading || redirecting || !user) {
+  if (loading || shouldRedirect) {
     return <LoadingSkeleton />
   }
 

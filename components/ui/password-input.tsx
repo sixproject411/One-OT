@@ -6,8 +6,7 @@ import { Eye, EyeOff } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "./input"
 
-export interface PasswordInputProps
-  extends React.ComponentPropsWithoutRef<"input"> {}
+export type PasswordInputProps = React.ComponentPropsWithoutRef<"input">
 
 const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(
   ({ className, ...props }, ref) => {

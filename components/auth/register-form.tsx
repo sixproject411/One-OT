@@ -46,7 +46,7 @@ export function RegisterForm() {
   })
 
   async function onSubmit(data: RegisterFormData) {
-    const { user, error } = await registerWithEmail(data.email, data.password, {
+    const { error } = await registerWithEmail(data.email, data.password, {
       email: data.email,
       fullName: data.fullName,
       idNumber: data.idNumber,

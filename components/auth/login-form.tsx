@@ -1,11 +1,12 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
-import { useRouter } from "next/navigation"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Form,
   FormControl,
@@ -16,8 +17,8 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
-import { loginSchema, type LoginFormData } from "@/lib/utils/validators"
 import { loginWithEmail } from "@/lib/firebase/auth"
+import { loginSchema, type LoginFormData } from "@/lib/utils/validators"
 
 export function LoginForm() {
   const router = useRouter()
@@ -27,11 +28,16 @@ export function LoginForm() {
     defaultValues: {
       email: "",
       password: "",
+      rememberMe: true,
     },
   })
 
   async function onSubmit(data: LoginFormData) {
-    const { user, error } = await loginWithEmail(data.email, data.password)
+    const { error } = await loginWithEmail(
+      data.email,
+      data.password,
+      data.rememberMe
+    )
 
     if (error) {
       toast.error(error)
@@ -75,6 +81,29 @@ export function LoginForm() {
                 <PasswordInput placeholder="••••••••" {...field} />
               </FormControl>
               <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* Remember Me Checkbox */}
+        <FormField
+          control={form.control}
+          name="rememberMe"
+          render={({ field }) => (
+            <FormItem className="flex flex-row items-center space-x-3 space-y-0">
+              <FormControl>
+                <Checkbox
+                  id={field.name}
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                />
+              </FormControl>
+              <FormLabel
+                htmlFor={field.name}
+                className="text-sm font-normal cursor-pointer"
+              >
+                Remember me
+              </FormLabel>
             </FormItem>
           )}
         />

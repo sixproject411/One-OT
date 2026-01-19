@@ -8,6 +8,7 @@ export const loginSchema = z.object({
     .string()
     .min(1, "Password is required")
     .min(6, "Password must be at least 6 characters"),
+  rememberMe: z.boolean().default(true),
 })
 
 // Register schema (more strict)
@@ -56,6 +57,6 @@ export const forgotPasswordSchema = z.object({
 })
 
 // Type inference for forms
-export type LoginFormData = z.infer<typeof loginSchema>
+export type LoginFormData = z.input<typeof loginSchema>
 export type RegisterFormData = z.infer<typeof registerSchema>
 export type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>

@@ -3,6 +3,9 @@ import {
   createUserWithEmailAndPassword,
   signOut,
   sendPasswordResetEmail,
+  setPersistence,
+  browserLocalPersistence,
+  browserSessionPersistence,
   type AuthError,
 } from "firebase/auth"
 import { auth } from "./config"
@@ -37,8 +40,17 @@ export function getAuthErrorMessage(error: unknown): string {
 }
 
 // Login function
-export async function loginWithEmail(email: string, password: string) {
+export async function loginWithEmail(
+  email: string,
+  password: string,
+  rememberMe: boolean = true
+) {
   try {
+    await setPersistence(
+      auth,
+      rememberMe ? browserLocalPersistence : browserSessionPersistence
+    )
+
     const userCredential = await signInWithEmailAndPassword(
       auth,
       email,

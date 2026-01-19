@@ -16,8 +16,16 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { registerSchema, type RegisterFormData } from "@/lib/utils/validators"
 import { registerWithEmail } from "@/lib/firebase/auth"
+import { POSITIONS } from "@/lib/types/user"
 
 export function RegisterForm() {
   const router = useRouter()
@@ -25,26 +33,113 @@ export function RegisterForm() {
   const form = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
     defaultValues: {
+      fullName: "",
+      idNumber: "",
+      phoneNumber: "",
+      position: undefined,
       email: "",
       password: "",
     },
   })
 
   async function onSubmit(data: RegisterFormData) {
-    const { user, error } = await registerWithEmail(data.email, data.password)
+    // Call registerWithEmail with profile data
+    const { user, error } = await registerWithEmail(data.email, data.password, {
+      email: data.email,
+      fullName: data.fullName,
+      idNumber: data.idNumber,
+      phoneNumber: data.phoneNumber,
+      position: data.position,
+    })
 
     if (error) {
       toast.error(error)
       return
     }
 
-    toast.success("Registration successful! Please sign in.")
-    router.push("/auth/login")
+    // Success - user is auto-logged in, redirect to home
+    toast.success("Registration successful!")
+    router.push("/")
   }
 
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        {/* Full Name Field */}
+        <FormField
+          control={form.control}
+          name="fullName"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Full Name</FormLabel>
+              <FormControl>
+                <Input placeholder="John Doe" {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* ID Number Field */}
+        <FormField
+          control={form.control}
+          name="idNumber"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>ID Number</FormLabel>
+              <FormControl>
+                <Input placeholder="EMP12345" {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* Phone Number Field */}
+        <FormField
+          control={form.control}
+          name="phoneNumber"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Phone Number</FormLabel>
+              <FormControl>
+                <Input
+                  type="tel"
+                  placeholder="+62 812 3456 7890"
+                  {...field}
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
+        {/* Position Field (Dropdown) */}
+        <FormField
+          control={form.control}
+          name="position"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Position</FormLabel>
+              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <FormControl>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select your position" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  {POSITIONS.map((position) => (
+                    <SelectItem key={position} value={position}>
+                      {position}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+
         {/* Email Field */}
         <FormField
           control={form.control}

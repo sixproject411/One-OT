@@ -6,6 +6,8 @@ import {
   type AuthError,
 } from "firebase/auth"
 import { auth } from "./config"
+import { createUserProfile } from "./firestore"
+import type { ProfileData } from "@/lib/types/user"
 
 // Type-safe error handling
 export function getAuthErrorMessage(error: unknown): string {
@@ -49,13 +51,35 @@ export async function loginWithEmail(email: string, password: string) {
 }
 
 // Register function
-export async function registerWithEmail(email: string, password: string) {
+export async function registerWithEmail(
+  email: string,
+  password: string,
+  profileData: ProfileData
+) {
   try {
+    // 1. Create Firebase Auth account (automatically signs in user)
     const userCredential = await createUserWithEmailAndPassword(
       auth,
       email,
       password
     )
+
+    // 2. Save profile to Firestore
+    const { error: firestoreError } = await createUserProfile(
+      userCredential.user.uid,
+      profileData
+    )
+
+    // 3. Rollback: Delete auth user if Firestore fails
+    if (firestoreError) {
+      await userCredential.user.delete()
+      return {
+        user: null,
+        error: "Registration failed. Please try again.",
+      }
+    }
+
+    // 4. Success - user is auto-logged in
     return { user: userCredential.user, error: null }
   } catch (error) {
     return { user: null, error: getAuthErrorMessage(error) }

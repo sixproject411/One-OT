@@ -6,7 +6,9 @@ import { logout } from "@/lib/firebase/auth"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { useState } from "react"
+import { ModeToggle } from "@/components/mode-toggle"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,8 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Button } from "@/components/ui/button"
-import { LogOut, User, Shield } from "lucide-react"
+import { LogOut, Shield, User } from "lucide-react"
 
 export function DashboardHeader() {
   const { user, userProfile } = useAuth()
@@ -47,10 +48,15 @@ export function DashboardHeader() {
 
         <div className="flex items-center gap-2">
           {userProfile && (
-            <Badge variant={isAdmin ? "destructive" : "default"} className="hidden sm:flex">
+            <Badge
+              variant={isAdmin ? "destructive" : "default"}
+              className="hidden sm:flex"
+            >
               {isAdmin ? "Admin" : "User"}
             </Badge>
           )}
+
+          <ModeToggle />
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>

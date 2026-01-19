@@ -3,9 +3,12 @@
 import { createContext, useContext, useEffect, useState } from "react"
 import { User, onAuthStateChanged } from "firebase/auth"
 import { auth } from "./config"
+import { getUserProfile } from "./firestore"
+import type { UserProfile } from "@/lib/types/user"
 
 interface AuthContextType {
   user: User | null
+  userProfile: UserProfile | null
   loading: boolean
   error: string | null
   retry: () => void
@@ -15,6 +18,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState(0)
@@ -23,11 +27,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(true)
     setError(null)
 
-    // Subscribe to auth state changes
     const unsubscribe = onAuthStateChanged(
       auth,
-      (user) => {
+      async (user) => {
         setUser(user)
+
+        if (user) {
+          const { data, error } = await getUserProfile(user.uid)
+
+          if (error) {
+            console.error("Profile fetch error:", error)
+            setUserProfile(null)
+          } else {
+            setUserProfile(data)
+          }
+        } else {
+          setUserProfile(null)
+        }
+
         setLoading(false)
         setError(null)
       },
@@ -35,12 +52,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.error("Auth state error:", error)
         setLoading(false)
 
-        // Network errors are retryable
         const errorCode = (error as { code?: string }).code
         if (errorCode === "auth/network-request-failed") {
           setError("Network error. Retrying...")
 
-          // Auto-retry after 2 seconds (max 3 attempts)
           if (retryCount < 3) {
             setTimeout(() => {
               setRetryCount((prev) => prev + 1)
@@ -54,7 +69,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     )
 
-    // Cleanup subscription on unmount
     return unsubscribe
   }, [retryCount])
 
@@ -64,13 +78,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, error, retry }}>
+    <AuthContext.Provider value={{ user, userProfile, loading, error, retry }}>
       {children}
     </AuthContext.Provider>
   )
 }
 
-// Custom hook for easy access
 export function useAuth() {
   const context = useContext(AuthContext)
   if (context === undefined) {

@@ -3,11 +3,8 @@
 import { ProtectedRoute } from "@/components/auth/protected-route"
 import { DashboardHeader } from "@/components/layout/dashboard-header"
 import { useAuth } from "@/lib/firebase/auth-context"
+import { useRole } from "@/lib/hooks/use-role"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { useEffect, useState } from "react"
-import { doc, getDoc } from "firebase/firestore"
-import { db } from "@/lib/firebase/config"
-import type { UserProfile } from "@/lib/types/user"
 import { Clock, Users, TrendingUp } from "lucide-react"
 
 export default function Home() {
@@ -19,30 +16,8 @@ export default function Home() {
 }
 
 function DashboardContent() {
-  const { user } = useAuth()
-  const [profile, setProfile] = useState<UserProfile | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    async function loadProfile() {
-      if (!user) return
-
-      try {
-        const docRef = doc(db, "users", user.uid)
-        const docSnap = await getDoc(docRef)
-
-        if (docSnap.exists()) {
-          setProfile(docSnap.data() as UserProfile)
-        }
-      } catch (error) {
-        console.error("Error loading profile:", error)
-      } finally {
-        setLoading(false)
-      }
-    }
-
-    loadProfile()
-  }, [user])
+  const { user, userProfile, loading } = useAuth()
+  const { isAdmin } = useRole()
 
   return (
     <div className="min-h-screen bg-background">
@@ -50,24 +25,25 @@ function DashboardContent() {
 
       <main className="container px-4 py-6 sm:px-6 sm:py-8 md:px-8">
         <div className="space-y-6">
-          {/* Welcome Section */}
           <div className="space-y-2">
             <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-              Welcome back, {loading ? "..." : profile?.fullName || user?.email}!
+              {loading
+                ? "Welcome back..."
+                : isAdmin
+                  ? `Welcome back, Admin ${userProfile?.fullName || user?.email}!`
+                  : `Welcome back, ${userProfile?.fullName || user?.email}!`}
             </h2>
-            {profile?.position && (
+            {userProfile?.position && (
               <div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">Position:</span>
                 <span className="inline-flex items-center rounded-md bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-                  {profile.position}
+                  {userProfile.position}
                 </span>
               </div>
             )}
           </div>
 
-          {/* Stats Grid */}
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {/* Card 1: Total OT Hours */}
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
@@ -83,7 +59,6 @@ function DashboardContent() {
               </CardContent>
             </Card>
 
-            {/* Card 2: Team Members */}
             <Card>
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
@@ -99,7 +74,6 @@ function DashboardContent() {
               </CardContent>
             </Card>
 
-            {/* Card 3: This Month */}
             <Card className="sm:col-span-2 lg:col-span-1">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium">
@@ -116,7 +90,6 @@ function DashboardContent() {
             </Card>
           </div>
 
-          {/* Additional Info Section */}
           <Card>
             <CardHeader>
               <CardTitle>Quick Info</CardTitle>
@@ -126,16 +99,16 @@ function DashboardContent() {
                 <span className="font-medium">Email:</span>
                 <span className="text-muted-foreground">{user?.email}</span>
               </div>
-              {profile?.idNumber && (
+              {userProfile?.idNumber && (
                 <div className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-2">
                   <span className="font-medium">ID Number:</span>
-                  <span className="text-muted-foreground">{profile.idNumber}</span>
+                  <span className="text-muted-foreground">{userProfile.idNumber}</span>
                 </div>
               )}
-              {profile?.phoneNumber && (
+              {userProfile?.phoneNumber && (
                 <div className="flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:gap-2">
                   <span className="font-medium">Phone:</span>
-                  <span className="text-muted-foreground">{profile.phoneNumber}</span>
+                  <span className="text-muted-foreground">{userProfile.phoneNumber}</span>
                 </div>
               )}
             </CardContent>

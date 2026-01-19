@@ -1,6 +1,6 @@
-import { doc, setDoc, serverTimestamp } from "firebase/firestore"
+import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore"
 import { db } from "./config"
-import type { ProfileData } from "@/lib/types/user"
+import type { ProfileData, UserProfile } from "@/lib/types/user"
 
 /**
  * Create user profile document in Firestore
@@ -17,6 +17,7 @@ export async function createUserProfile(
     await setDoc(doc(db, "users", uid), {
       uid,
       ...profileData,
+      role: "user", // Default role for all new registrations
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
@@ -27,5 +28,36 @@ export async function createUserProfile(
     return {
       error: "Failed to save user profile. Please contact support.",
     }
+  }
+}
+
+/**
+ * Fetch user profile from Firestore
+ * @param uid - Firebase Auth user ID
+ * @returns { data: UserProfile, error: null } on success, { data: null, error: string } on failure
+ */
+export async function getUserProfile(uid: string) {
+  try {
+    const docRef = doc(db, "users", uid)
+    const docSnap = await getDoc(docRef)
+
+    if (!docSnap.exists()) {
+      return { data: null, error: "User profile not found" }
+    }
+
+    const data = docSnap.data()
+
+    // Defensive: Auto-fix missing role for backward compatibility
+    const profile: UserProfile = {
+      ...data,
+      role: data.role || "user", // Fallback for old users without role
+      createdAt: data.createdAt,
+      updatedAt: data.updatedAt,
+    } as UserProfile
+
+    return { data: profile, error: null }
+  } catch (error) {
+    console.error("Error fetching profile:", error)
+    return { data: null, error: "Failed to load user profile" }
   }
 }

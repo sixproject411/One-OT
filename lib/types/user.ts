@@ -16,6 +16,10 @@ export const POSITIONS = [
 // Type inference from constant
 export type Position = (typeof POSITIONS)[number]
 
+// User role options
+export const ROLES = ["user", "admin"] as const
+export type Role = (typeof ROLES)[number]
+
 // User profile interface (Firestore document structure)
 export interface UserProfile {
   uid: string
@@ -24,6 +28,7 @@ export interface UserProfile {
   idNumber: string
   phoneNumber: string
   position: Position
+  role: Role
   createdAt: Timestamp
   updatedAt: Timestamp
 }

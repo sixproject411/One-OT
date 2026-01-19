@@ -4,6 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
+import { Sparkles } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -26,9 +27,11 @@ import {
 import { registerSchema, type RegisterFormData } from "@/lib/utils/validators"
 import { registerWithEmail } from "@/lib/firebase/auth"
 import { POSITIONS } from "@/lib/types/user"
+import { generateRandomAccountData } from "@/lib/utils/random-account"
 
 export function RegisterForm() {
   const router = useRouter()
+  const isDevelopment = process.env.NODE_ENV === "development"
 
   const form = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
@@ -43,7 +46,6 @@ export function RegisterForm() {
   })
 
   async function onSubmit(data: RegisterFormData) {
-    // Call registerWithEmail with profile data
     const { user, error } = await registerWithEmail(data.email, data.password, {
       email: data.email,
       fullName: data.fullName,
@@ -57,15 +59,28 @@ export function RegisterForm() {
       return
     }
 
-    // Success - user is auto-logged in, redirect to home
     toast.success("Registration successful!")
     router.push("/")
+  }
+
+  function handleRandomFill() {
+    const randomData = generateRandomAccountData()
+
+    form.setValue("fullName", randomData.fullName)
+    form.setValue("idNumber", randomData.idNumber)
+    form.setValue("phoneNumber", randomData.phoneNumber)
+    form.setValue("position", randomData.position)
+    form.setValue("email", randomData.email)
+    form.setValue("password", randomData.password)
+
+    toast.success(
+      `Random account generated!\nEmail: ${randomData.email}\nPassword: admin123`
+    )
   }
 
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        {/* Full Name Field */}
         <FormField
           control={form.control}
           name="fullName"
@@ -80,7 +95,6 @@ export function RegisterForm() {
           )}
         />
 
-        {/* ID Number Field */}
         <FormField
           control={form.control}
           name="idNumber"
@@ -95,7 +109,6 @@ export function RegisterForm() {
           )}
         />
 
-        {/* Phone Number Field */}
         <FormField
           control={form.control}
           name="phoneNumber"
@@ -114,14 +127,13 @@ export function RegisterForm() {
           )}
         />
 
-        {/* Position Field (Dropdown) */}
         <FormField
           control={form.control}
           name="position"
           render={({ field }) => (
             <FormItem>
               <FormLabel>Position</FormLabel>
-              <Select onValueChange={field.onChange} defaultValue={field.value}>
+              <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
                   <SelectTrigger>
                     <SelectValue placeholder="Select your position" />
@@ -140,7 +152,6 @@ export function RegisterForm() {
           )}
         />
 
-        {/* Email Field */}
         <FormField
           control={form.control}
           name="email"
@@ -159,7 +170,6 @@ export function RegisterForm() {
           )}
         />
 
-        {/* Password Field */}
         <FormField
           control={form.control}
           name="password"
@@ -174,7 +184,6 @@ export function RegisterForm() {
           )}
         />
 
-        {/* Submit Button */}
         <Button
           type="submit"
           className="w-full"
@@ -182,6 +191,19 @@ export function RegisterForm() {
         >
           {form.formState.isSubmitting ? "Creating account..." : "Create account"}
         </Button>
+
+        {isDevelopment && (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={handleRandomFill}
+            disabled={form.formState.isSubmitting}
+          >
+            <Sparkles className="mr-2 h-4 w-4" />
+            Generate Random Account
+          </Button>
+        )}
       </form>
     </Form>
   )

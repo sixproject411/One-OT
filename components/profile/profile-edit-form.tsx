@@ -9,7 +9,8 @@ import { toast } from "sonner"
 
 import { db } from "@/lib/firebase/config"
 import { useAuth } from "@/lib/firebase/auth-context"
-import { POSITIONS } from "@/lib/types/user"
+import { getActivePositions } from "@/lib/firebase/positions"
+import type { PositionFirestore } from "@/lib/types/position"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -44,7 +45,7 @@ const profileEditSchema = z.object({
     .string()
     .min(8, "Phone number must be valid")
     .max(15, "Phone number is too long"),
-  position: z.enum(POSITIONS),
+  position: z.string().min(1, "Position is required"),
 })
 
 type ProfileEditFormValues = z.infer<typeof profileEditSchema>
@@ -52,15 +53,26 @@ type ProfileEditFormValues = z.infer<typeof profileEditSchema>
 export function ProfileEditForm() {
   const { user, userProfile, refreshProfile } = useAuth()
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [positions, setPositions] = useState<PositionFirestore[]>([])
+  const [loadingPositions, setLoadingPositions] = useState(true)
 
   const form = useForm<ProfileEditFormValues>({
     resolver: zodResolver(profileEditSchema),
     defaultValues: {
       fullName: "",
       phoneNumber: "",
-      position: POSITIONS[0],
+      position: "",
     },
   })
+
+  useEffect(() => {
+    async function fetchPositions() {
+      const data = await getActivePositions()
+      setPositions(data)
+      setLoadingPositions(false)
+    }
+    fetchPositions()
+  }, [])
 
   useEffect(() => {
     if (!userProfile) {
@@ -143,18 +155,36 @@ export function ProfileEditForm() {
                     key={field.value}
                     onValueChange={field.onChange}
                     value={field.value}
+                    disabled={loadingPositions}
                   >
                     <FormControl>
                       <SelectTrigger>
-                        <SelectValue placeholder="Select position" />
+                        <SelectValue
+                          placeholder={
+                            loadingPositions
+                              ? "Loading positions..."
+                              : "Select position"
+                          }
+                        />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      {POSITIONS.map((position) => (
-                        <SelectItem key={position} value={position}>
-                          {position}
+                      {positions.length === 0 ? (
+                        <SelectItem value="" disabled>
+                          No positions available
                         </SelectItem>
-                      ))}
+                      ) : (
+                        positions.map((position) => (
+                          <SelectItem key={position.id} value={position.name}>
+                            <div className="flex flex-col">
+                              <span className="font-medium">{position.name}</span>
+                              <span className="text-xs text-muted-foreground">
+                                {position.department} • {position.level}
+                              </span>
+                            </div>
+                          </SelectItem>
+                        ))
+                      )}
                     </SelectContent>
                   </Select>
                   <FormMessage />

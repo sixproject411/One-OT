@@ -1,0 +1,230 @@
+import {
+  collection,
+  doc,
+  getDocs,
+  getDoc,
+  setDoc,
+  updateDoc,
+  deleteDoc,
+  query,
+  where,
+  orderBy,
+  onSnapshot,
+  serverTimestamp,
+  type Unsubscribe,
+} from "firebase/firestore"
+import { db } from "./config"
+import type { PositionFirestore, PositionFormData } from "@/lib/types/position"
+import { generatePositionSlug } from "@/lib/types/position"
+
+export async function getActivePositions(): Promise<PositionFirestore[]> {
+  try {
+    const q = query(
+      collection(db, "positions"),
+      where("active", "==", true),
+      orderBy("order", "asc")
+    )
+    const snapshot = await getDocs(q)
+    return snapshot.docs.map((doc) => ({
+      ...(doc.data() as PositionFirestore),
+      id: doc.id,
+    }))
+  } catch (error) {
+    console.error("Get active positions error:", error)
+    return []
+  }
+}
+
+export async function getAllPositions(): Promise<PositionFirestore[]> {
+  try {
+    const q = query(collection(db, "positions"), orderBy("order", "asc"))
+    const snapshot = await getDocs(q)
+    return snapshot.docs.map((doc) => ({
+      ...(doc.data() as PositionFirestore),
+      id: doc.id,
+    }))
+  } catch (error) {
+    console.error("Get all positions error:", error)
+    return []
+  }
+}
+
+export function subscribeToPositions(
+  callback: (positions: PositionFirestore[]) => void
+): Unsubscribe {
+  const q = query(collection(db, "positions"), orderBy("order", "asc"))
+
+  return onSnapshot(
+    q,
+    {
+      next: (snapshot) => {
+        const positions = snapshot.docs.map((doc) => ({
+          ...(doc.data() as PositionFirestore),
+          id: doc.id,
+        }))
+        callback(positions)
+      },
+      error: (error) => {
+        console.error("Positions subscription error:", error)
+        callback([])
+      },
+    }
+  )
+}
+
+export async function createPosition(
+  data: PositionFormData,
+  adminEmail: string
+) {
+  try {
+    const slug = generatePositionSlug(data.name)
+
+    const existingQuery = query(
+      collection(db, "positions"),
+      where("slug", "==", slug)
+    )
+    const existingDocs = await getDocs(existingQuery)
+
+    if (!existingDocs.empty) {
+      return {
+        error: `Position with name "${data.name}" already exists`,
+        id: null,
+      }
+    }
+
+    const docRef = doc(collection(db, "positions"))
+    await setDoc(docRef, {
+      ...data,
+      slug,
+      permissions: [],
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: adminEmail,
+      updatedBy: adminEmail,
+    })
+
+    return { error: null, id: docRef.id }
+  } catch (error) {
+    console.error("Create position error:", error)
+    return {
+      error: "Failed to create position. Please try again.",
+      id: null,
+    }
+  }
+}
+
+export async function updatePosition(
+  docId: string,
+  data: PositionFormData,
+  adminEmail: string
+) {
+  try {
+    const docRef = doc(db, "positions", docId)
+    const docSnap = await getDoc(docRef)
+
+    if (!docSnap.exists()) {
+      return { error: "Position not found" }
+    }
+
+    const currentData = docSnap.data() as PositionFirestore
+    const newSlug = generatePositionSlug(data.name)
+
+    if (currentData.name !== data.name) {
+      const existingQuery = query(
+        collection(db, "positions"),
+        where("slug", "==", newSlug)
+      )
+      const existingDocs = await getDocs(existingQuery)
+      const duplicateExists = existingDocs.docs.some((d) => d.id !== docId)
+
+      if (duplicateExists) {
+        return {
+          error: `Position with name "${data.name}" already exists`,
+        }
+      }
+    }
+
+    await updateDoc(docRef, {
+      ...data,
+      slug: newSlug,
+      updatedAt: serverTimestamp(),
+      updatedBy: adminEmail,
+    })
+
+    return { error: null }
+  } catch (error) {
+    console.error("Update position error:", error)
+    return {
+      error: "Failed to update position. Please try again.",
+    }
+  }
+}
+
+export async function deletePosition(docId: string, positionName: string) {
+  try {
+    const usersQuery = query(
+      collection(db, "users"),
+      where("position", "==", positionName)
+    )
+    const usersSnapshot = await getDocs(usersQuery)
+
+    if (!usersSnapshot.empty) {
+      return {
+        error: `Cannot delete: ${usersSnapshot.size} user(s) currently have this position. Please reassign them first.`,
+      }
+    }
+
+    await deleteDoc(doc(db, "positions", docId))
+
+    return { error: null }
+  } catch (error) {
+    console.error("Delete position error:", error)
+    return {
+      error: "Failed to delete position. Please try again.",
+    }
+  }
+}
+
+export async function archivePosition(docId: string, adminEmail: string) {
+  try {
+    await updateDoc(doc(db, "positions", docId), {
+      active: false,
+      updatedAt: serverTimestamp(),
+      updatedBy: adminEmail,
+    })
+
+    return { error: null }
+  } catch (error) {
+    console.error("Archive position error:", error)
+    return {
+      error: "Failed to archive position. Please try again.",
+    }
+  }
+}
+
+export async function restorePosition(docId: string, adminEmail: string) {
+  try {
+    await updateDoc(doc(db, "positions", docId), {
+      active: true,
+      updatedAt: serverTimestamp(),
+      updatedBy: adminEmail,
+    })
+
+    return { error: null }
+  } catch (error) {
+    console.error("Restore position error:", error)
+    return {
+      error: "Failed to restore position. Please try again.",
+    }
+  }
+}
+
+export async function checkPositionsInitialized(): Promise<boolean> {
+  try {
+    const snapshot = await getDocs(collection(db, "positions"))
+    return !snapshot.empty
+  } catch (error) {
+    console.error("Check positions initialization error:", error)
+    return false
+  }
+}

@@ -1,24 +1,20 @@
 import type { Timestamp } from "firebase/firestore"
 
-// Company position options
-export const POSITIONS = [
-  "POM",
-  "SM TEKNIK",
-  "SM PRODUKSI",
-  "SM QC",
-  "SPV TEKNIK",
-  "SPV PRODUKSI",
-  "KEPALA SHIFT TEKNIK",
-  "KEPALA SHIFT PRODUKSI",
-  "SPV QC",
-] as const
-
-// Type inference from constant
-export type Position = (typeof POSITIONS)[number]
-
-// User role options
 export const ROLES = ["user", "admin"] as const
 export type Role = (typeof ROLES)[number]
+
+/**
+ * @deprecated POSITIONS constant has been removed.
+ * Positions are now managed dynamically via Firestore collection 'positions'.
+ * See lib/types/position.ts for the new type definitions.
+ * Position is now stored as a string in UserProfile for backward compatibility.
+ *
+ * Migration: When migrating existing code that uses POSITIONS:
+ * - Dropdowns: Use getActivePositions() from lib/firebase/positions.ts
+ * - Validation: Use z.string() instead of z.enum(POSITIONS)
+ * - Type: Position type is now just 'string'
+ */
+export type Position = string
 
 // User profile interface (Firestore document structure)
 export interface UserProfile {
@@ -27,7 +23,7 @@ export interface UserProfile {
   fullName: string
   idNumber: string
   phoneNumber: string
-  position: Position
+  position: string
   role: Role
   createdAt: Timestamp
   updatedAt: Timestamp
@@ -39,5 +35,5 @@ export interface ProfileData {
   fullName: string
   idNumber: string
   phoneNumber: string
-  position: Position
+  position: string
 }

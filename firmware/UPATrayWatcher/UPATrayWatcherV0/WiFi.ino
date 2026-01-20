@@ -6,11 +6,6 @@ unsigned long lastWiFiCheck = 0;
 unsigned long lastReconnectAttempt = 0;
 
 void initWiFi() {
-  Serial.println(F("===================================="));
-  Serial.println(F("WiFi Initialization"));
-  Serial.print(F("AP: "));
-  Serial.println(WIFI_AP_NAME);
-
   WiFi.mode(WIFI_STA);
   
   wm.setConfigPortalBlocking(false);
@@ -20,18 +15,12 @@ void initWiFi() {
   
   if(wm.autoConnect(WIFI_AP_NAME, WIFI_AP_PASSWORD)) {
     wifiConnected = true;
-    Serial.println(F("Connected!"));
-    Serial.print(F("IP: "));
+    Serial.print(F("WiFi: Connected | "));
     Serial.println(WiFi.localIP());
-    Serial.print(F("RSSI: "));
-    Serial.print(WiFi.RSSI());
-    Serial.println(F(" dBm"));
   } else {
     wifiConfigMode = true;
-    Serial.println(F("Config Portal Active"));
+    Serial.println(F("WiFi: Config Portal Active"));
   }
-  
-  Serial.println(F("===================================="));
 }
 
 void updateWiFi() {
@@ -48,11 +37,10 @@ void checkWiFiStatus() {
   
   if (wifiConnected && !currentStatus) {
     wifiConnected = false;
-    Serial.println(F("WiFi Disconnected!"));
+    Serial.println(F("WiFi: Disconnected"));
   } else if (!wifiConnected && currentStatus) {
     wifiConnected = true;
-    Serial.println(F("WiFi Reconnected!"));
-    Serial.print(F("IP: "));
+    Serial.print(F("WiFi: Reconnected | "));
     Serial.println(WiFi.localIP());
   }
   
@@ -65,7 +53,6 @@ void checkWiFiStatus() {
 }
 
 void attemptReconnect() {
-  Serial.println(F("Reconnecting..."));
   WiFi.reconnect();
 }
 
@@ -82,7 +69,7 @@ String getDeviceIP() {
 }
 
 void resetWiFiSettings() {
-  Serial.println(F("Resetting WiFi..."));
+  Serial.println(F("WiFi: Resetting..."));
   wm.resetSettings();
   delay(1000);
   ESP.restart();
@@ -90,40 +77,30 @@ void resetWiFiSettings() {
 
 void configModeCallback(WiFiManager *myWiFiManager) {
   wifiConfigMode = true;
-  Serial.println(F("Config Mode"));
-  Serial.print(F("AP IP: "));
+  Serial.print(F("WiFi: AP Mode | "));
   Serial.println(WiFi.softAPIP());
 }
 
 void saveConfigCallback() {
-  Serial.println(F("WiFi Saved! Restarting..."));
+  Serial.println(F("WiFi: Saved | Restarting..."));
   delay(1000);
   ESP.restart();
 }
 
 void printWiFiInfo() {
-  Serial.println(F("===================================="));
-  Serial.println(F("WiFi Info"));
-  Serial.print(F("Status: "));
+  Serial.print(F("WiFi: "));
   Serial.println(wifiConnected ? F("Connected") : F("Disconnected"));
   
   if (wifiConnected) {
-    Serial.print(F("SSID: "));
-    Serial.println(WiFi.SSID());
     Serial.print(F("IP: "));
-    Serial.println(WiFi.localIP());
-    Serial.print(F("RSSI: "));
+    Serial.print(WiFi.localIP());
+    Serial.print(F(" | RSSI: "));
     Serial.print(WiFi.RSSI());
     Serial.println(F(" dBm"));
-    Serial.print(F("MAC: "));
-    Serial.println(WiFi.macAddress());
   }
   
-  Serial.print(F("Device ID: "));
-  Serial.println(DEVICE_ID);
-  Serial.print(F("Name: "));
-  Serial.println(DEVICE_NAME);
-  Serial.print(F("Location: "));
+  Serial.print(F("Device: "));
+  Serial.print(DEVICE_NAME);
+  Serial.print(F(" | "));
   Serial.println(DEVICE_LOCATION);
-  Serial.println(F("===================================="));
 }

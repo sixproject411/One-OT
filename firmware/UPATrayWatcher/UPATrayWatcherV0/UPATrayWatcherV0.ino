@@ -25,28 +25,9 @@ void setup() {
 
   initWiFi();
 
-  Serial.println(F("===================================="));
-  Serial.println(F("TrayWatcher V2.0 - Progressive Alarm"));
-  Serial.print(F("MODE: "));
+  Serial.print(F("TrayWatcher V2.0 | "));
   Serial.println(F(MODE_NAME));
-  Serial.println(F("===================================="));
-  Serial.println(F("Alarm Levels:"));
-  for (uint8_t i = 0; i < NUM_LEVELS; i++) {
-    Serial.print(F("  Level "));
-    Serial.print(i + 1);
-    Serial.print(F(": "));
-    Serial.print(MILESTONES[i] / 1000);
-    Serial.print(F("s -> "));
-    if (i < 14) {
-      Serial.print(i + 1);
-      Serial.println(F(" beep(s)"));
-    } else {
-      Serial.println(F("Continuous"));
-    }
-  }
-  Serial.println(F("===================================="));
   Serial.println(F("Ready!"));
-  Serial.println();
 }
 
 void loop() {

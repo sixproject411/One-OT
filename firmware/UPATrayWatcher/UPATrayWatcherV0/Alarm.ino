@@ -15,15 +15,14 @@ void checkAlarmMilestones() {
 void triggerAlarmLevel(uint8_t level) {
   currentLevel = level;
 
-  Serial.print(F("MILESTONE "));
+  Serial.print(F("LVL "));
   Serial.print(level);
-  Serial.print(F(" reached | Elapsed: "));
+  Serial.print(F(" | "));
   Serial.print(MILESTONES[level - 1] / 1000);
   Serial.println(F("s"));
 
   if (level >= 15) {
-    Serial.println(F("CONTINUOUS ALARM MODE"));
-
+    Serial.println(F("CONTINUOUS MODE"));
     continuousMode = true;
     startContinuousAlarm();
   } else {
@@ -32,10 +31,6 @@ void triggerAlarmLevel(uint8_t level) {
 }
 
 void startBeepPattern(uint8_t numBeeps) {
-  Serial.print(F("Playing "));
-  Serial.print(numBeeps);
-  Serial.println(F(" beep(s)"));
-
   beepsRemaining = numBeeps;
   isBeeping = true;
   buzzerState = true;
@@ -77,8 +72,6 @@ void updateBeepPattern() {
 
         if (beepsRemaining == 0) {
           isBeeping = false;
-
-          Serial.println(F("Beep pattern complete"));
         }
       } else {
         if (beepsRemaining > 0) {
@@ -92,8 +85,7 @@ void updateBeepPattern() {
 
 void resetAlarmSystem() {
   if (currentLevel > 0) {
-    Serial.println(F("Sensor released - RESET"));
-    Serial.println();
+    Serial.println(F("RESET"));
   }
 
   currentLevel = 0;

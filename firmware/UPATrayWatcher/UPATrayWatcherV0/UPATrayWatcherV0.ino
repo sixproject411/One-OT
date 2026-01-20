@@ -1,4 +1,5 @@
 #include <EasyButton.h>
+#include <WiFiManager.h>
 #include "Config.h"
 
 const unsigned long MILESTONES[NUM_LEVELS] = {
@@ -21,6 +22,8 @@ void setup() {
   sensor.begin();
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
+
+  initWiFi();
 
 #ifdef DEBUG_MODE
   Serial.println(F("===================================="));
@@ -49,6 +52,7 @@ void setup() {
 }
 
 void loop() {
+  updateWiFi();
   sensor.read();
 
   if (sensor.isReleased()) {

@@ -51,4 +51,14 @@
 #define DEBUG_MODE
 #define SERIAL_BAUD 115200
 
+#define WIFI_AP_NAME "TrayWatcher"
+#define WIFI_AP_PASSWORD "12345678"
+#define WIFI_CONFIG_PORTAL_TIMEOUT 120
+#define WIFI_RECONNECT_INTERVAL 30000
+#define WIFI_STATUS_CHECK_INTERVAL 5000
+
+#define DEVICE_ID "device_001"
+#define DEVICE_NAME "Tray Watcher A1"
+#define DEVICE_LOCATION "Line A"
+
 #endif

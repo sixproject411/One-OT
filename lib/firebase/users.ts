@@ -62,6 +62,10 @@ export async function getUsersByPosition(
   }
 }
 
+/**
+ * Update user profile
+ * @param _adminEmail - Reserved for future RBAC audit trail implementation
+ */
 export async function updateUserProfile(
   uid: string,
   data: Partial<UserProfile>,

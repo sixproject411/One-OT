@@ -172,10 +172,10 @@ export function AppSidebar() {
                         <Users className="h-4 w-4" />
                         <span>User Management</span>
                         <Badge
-                          variant="outline"
+                          variant="destructive"
                           className="ml-auto text-[10px]"
                         >
-                          New
+                          Admin
                         </Badge>
                       </Link>
                     </SidebarMenuButton>

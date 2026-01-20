@@ -133,7 +133,11 @@ export function RegisterForm() {
           render={({ field }) => (
             <FormItem>
               <FormLabel>Position</FormLabel>
-              <Select onValueChange={field.onChange} value={field.value}>
+              <Select
+                key={field.value}
+                onValueChange={field.onChange}
+                value={field.value}
+              >
                 <FormControl>
                   <SelectTrigger>
                     <SelectValue placeholder="Select your position" />

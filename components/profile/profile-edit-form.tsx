@@ -50,7 +50,7 @@ const profileEditSchema = z.object({
 type ProfileEditFormValues = z.infer<typeof profileEditSchema>
 
 export function ProfileEditForm() {
-  const { user, userProfile } = useAuth()
+  const { user, userProfile, refreshProfile } = useAuth()
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const form = useForm<ProfileEditFormValues>({
@@ -72,7 +72,8 @@ export function ProfileEditForm() {
       phoneNumber: userProfile.phoneNumber,
       position: userProfile.position,
     })
-  }, [form, userProfile])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userProfile?.uid])
 
   async function onSubmit(values: ProfileEditFormValues) {
     if (!user) {
@@ -86,6 +87,8 @@ export function ProfileEditForm() {
         ...values,
         updatedAt: serverTimestamp(),
       })
+
+      await refreshProfile()
 
       toast.success("Profile updated successfully")
     } catch (error) {
@@ -136,7 +139,11 @@ export function ProfileEditForm() {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Position</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
+                  <Select
+                    key={field.value}
+                    onValueChange={field.onChange}
+                    value={field.value}
+                  >
                     <FormControl>
                       <SelectTrigger>
                         <SelectValue placeholder="Select position" />

@@ -12,6 +12,7 @@ interface AuthContextType {
   loading: boolean
   error: string | null
   retry: () => void
+  refreshProfile: () => Promise<void>
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -94,8 +95,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setRetryCount((prev) => prev + 1)
   }
 
+  const refreshProfile = async () => {
+    if (!user) return
+
+    const { data, error } = await getUserProfile(user.uid)
+    if (data) {
+      setUserProfile(data)
+      setError(null)
+    }
+    if (error) {
+      setError(error)
+    }
+  }
+
   return (
-    <AuthContext.Provider value={{ user, userProfile, loading, error, retry }}>
+    <AuthContext.Provider value={{ user, userProfile, loading, error, retry, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   )

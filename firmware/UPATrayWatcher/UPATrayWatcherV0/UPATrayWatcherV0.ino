@@ -36,7 +36,8 @@ void setup() {
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
 
-  initWiFi();
+  Serial.print(F("TrayWatcher V2.0 | "));
+  Serial.println(F(MODE_NAME));
 
   xTaskCreatePinnedToCore(
     wifiTask,
@@ -47,8 +48,6 @@ void setup() {
     &wifiTaskHandle,
     WIFI_TASK_CORE);
 
-  Serial.print(F("TrayWatcher V2.0 | "));
-  Serial.println(F(MODE_NAME));
   Serial.println(F("Ready!"));
 }
 

@@ -1,4 +1,6 @@
 void wifiTask(void *parameter) {
+  initWiFi();
+  
   while (1) {
     wm.process();
 

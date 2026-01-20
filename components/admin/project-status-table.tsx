@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { AlertTriangle, Ban, Check, Edit, Info, Trash2 } from "lucide-react"
+import { AlertTriangle, Ban, Check, Download, Edit, Info, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -23,15 +23,21 @@ import {
 } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
-import { StatusUpdateDialog } from "@/components/admin/status-update-dialog"
-import { SeedEmptyState } from "@/components/admin/seed-empty-state"
-import { getIconComponent } from "@/lib/utils/icon-mapper"
-import { getAccentClasses } from "@/lib/constants/project-config"
-import { updateProjectStatus } from "@/lib/firebase/projects"
-import type { ProjectFirestore, ProjectStatus } from "@/lib/types/project"
 import { ProjectDialog } from "@/components/admin/project-dialog"
 import { DeleteProjectDialog } from "@/components/admin/delete-project-dialog"
+import { ExportJsonDialog } from "@/components/admin/export-json-dialog"
+import { SeedEmptyState } from "@/components/admin/seed-empty-state"
+import { StatusUpdateDialog } from "@/components/admin/status-update-dialog"
+import { getAccentClasses } from "@/lib/constants/project-config"
+import { updateProjectStatus } from "@/lib/firebase/projects"
+import {
+  prepareAllProjectsForExport,
+  prepareProjectForExport,
+  toJSONString,
+} from "@/lib/utils/export-helper"
+import { getIconComponent } from "@/lib/utils/icon-mapper"
+import { cn } from "@/lib/utils"
+import type { ProjectFirestore, ProjectStatus } from "@/lib/types/project"
 
 interface ProjectStatusTableProps {
   projects: ProjectFirestore[]
@@ -70,6 +76,10 @@ export function ProjectStatusTable({
   const [editingProject, setEditingProject] = useState<ProjectFirestore | null>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deletingProject, setDeletingProject] = useState<ProjectFirestore | null>(null)
+  const [exportDialogOpen, setExportDialogOpen] = useState(false)
+  const [exportJsonData, setExportJsonData] = useState("")
+  const [exportFilename, setExportFilename] = useState("")
+  const [exportTitle, setExportTitle] = useState("")
 
   async function handleInitialSeed() {
     setSeedLoading(true)
@@ -142,6 +152,26 @@ export function ProjectStatusTable({
     setDeleteDialogOpen(true)
   }
 
+  function handleExportAll() {
+    const exportData = prepareAllProjectsForExport(projects)
+    const jsonString = toJSONString(exportData)
+
+    setExportJsonData(jsonString)
+    setExportFilename("projects-export.json")
+    setExportTitle(`Export All Projects (${projects.length})`)
+    setExportDialogOpen(true)
+  }
+
+  function handleExportSingle(project: ProjectFirestore) {
+    const exportData = prepareProjectForExport(project)
+    const jsonString = toJSONString(exportData)
+
+    setExportJsonData(jsonString)
+    setExportFilename(`${project.id}.json`)
+    setExportTitle(`Export: ${project.name}`)
+    setExportDialogOpen(true)
+  }
+
   if (isEmpty) {
     return (
       <SeedEmptyState
@@ -165,15 +195,21 @@ export function ProjectStatusTable({
               {projects.length} projects configured
             </p>
           </div>
-          <Button
-            onClick={() => {
-              setEditingProject(null)
-              setEditDialogOpen(true)
-            }}
-          >
-            <Edit className="mr-2 h-4 w-4" />
-            Create Project
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button variant="outline" onClick={handleExportAll} disabled={projects.length === 0}>
+              <Download className="mr-2 h-4 w-4" />
+              Export JSON
+            </Button>
+            <Button
+              onClick={() => {
+                setEditingProject(null)
+                setEditDialogOpen(true)
+              }}
+            >
+              <Edit className="mr-2 h-4 w-4" />
+              Create Project
+            </Button>
+          </div>
         </div>
 
         <div className="hidden rounded-lg border border-border/60 md:block">
@@ -294,6 +330,19 @@ export function ProjectStatusTable({
                             </SelectItem>
                           </SelectContent>
                         </Select>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleExportSingle(project)}
+                              className="h-8 w-8"
+                            >
+                              <Download className="h-4 w-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Export JSON</TooltipContent>
+                        </Tooltip>
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
@@ -425,6 +474,14 @@ export function ProjectStatusTable({
                     <Button
                       variant="outline"
                       size="icon"
+                      onClick={() => handleExportSingle(project)}
+                      className="h-9 w-9"
+                    >
+                      <Download className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
                       onClick={() => handleEditClick(project)}
                       className="h-9 w-9"
                     >
@@ -472,6 +529,14 @@ export function ProjectStatusTable({
         onSuccess={() => {
           setDeletingProject(null)
         }}
+      />
+      <ExportJsonDialog
+        open={exportDialogOpen}
+        onOpenChange={setExportDialogOpen}
+        jsonData={exportJsonData}
+        filename={exportFilename}
+        title={exportTitle}
+        description="Preview and export project data as JSON"
       />
     </>
   )

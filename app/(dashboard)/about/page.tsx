@@ -149,15 +149,21 @@ export default function AboutPage() {
       </div>
 
       <Tabs defaultValue="ot-group" className="space-y-6">
-        <TabsList className="w-full overflow-x-auto sm:w-auto sm:overflow-visible">
-          <TabsTrigger value="ot-group" className="flex-shrink-0">
-            OT Group
+        <TabsList className="w-full justify-start sm:w-auto sm:justify-center">
+          <TabsTrigger value="ot-group" className="gap-1.5" aria-label="OT Group">
+            <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="sm:hidden">OT</span>
+            <span className="hidden sm:inline">OT Group</span>
           </TabsTrigger>
-          <TabsTrigger value="upa" className="flex-shrink-0">
-            PT. Ultra Prima Abadi
+          <TabsTrigger value="upa" className="gap-1.5" aria-label="PT. Ultra Prima Abadi">
+            <Factory className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="sm:hidden">UPA</span>
+            <span className="hidden sm:inline">PT. Ultra Prima Abadi</span>
           </TabsTrigger>
-          <TabsTrigger value="project" className="flex-shrink-0">
-            OT-UPA-Insight
+          <TabsTrigger value="project" className="gap-1.5" aria-label="OT-UPA-Insight">
+            <Code2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="sm:hidden">Insight</span>
+            <span className="hidden sm:inline">OT-UPA-Insight</span>
           </TabsTrigger>
         </TabsList>
 

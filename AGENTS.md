@@ -1,6 +1,6 @@
 # AGENTS.md - Development Guidelines for OT-UPA-Insight
 
-This is a Next.js 16 App Router project with TypeScript, Shadcn UI, and Tailwind CSS.
+This is a Next.js 16 App Router project with TypeScript, React 19, Shadcn UI, Tailwind CSS v4, and Firebase.
 
 ## Build, Lint, and Test Commands
 
@@ -31,7 +31,12 @@ pnpm remove package-name
 
 # Install Shadcn UI component
 pnpm dlx shadcn@latest add button card dialog form input
+
+# Type-check TypeScript (included in build, can run separately)
+npx tsc --noEmit
 ```
+
+**Note:** This project does not currently have test files or a test runner configured.
 
 ## Code Style Guidelines
 
@@ -47,6 +52,10 @@ pnpm dlx shadcn@latest add button card dialog form input
 interface UserProfile { id: string; name: string }
 type Status = "idle" | "loading" | "success"
 const Status = { Idle: "idle", Loading: "loading" } as const
+
+// Bad
+type UserProfile = { id: string; name: string }
+enum Status { Idle, Loading, Success }
 ```
 
 ### Naming Conventions
@@ -80,8 +89,11 @@ import type { User } from "@/types/user"
 - Server Components are default in App Router - minimize `use client`
 - Component structure order: props interface → component function → hooks → handlers → derived state → render → JSX
 - Use the `cn()` utility for conditional Tailwind classes
+- Use `sonner` for toast notifications
 
 ```typescript
+import { toast } from "sonner"
+
 interface ButtonProps {
   variant?: "default" | "outline" | "ghost"
   className?: string
@@ -92,10 +104,53 @@ export function Button({ variant = "default", className }: ButtonProps) {
 }
 ```
 
+### Tailwind CSS
+- Use Tailwind v4 with `@tailwindcss/postcss`
+- Use `cn()` utility for conditional classes
+- Avoid hardcoded colors - use design tokens
+- Use `tw-animate-css` for animations
+
+### Forms and Validation
+- Use `react-hook-form` with `zod` resolvers
+- Create Zod schemas for form validation
+- Use Shadcn Form components with `FormField`, `FormItem`, `FormLabel`, etc.
+
+```typescript
+import { z } from "zod"
+import { useForm } from "react-hook-form"
+import { zodResolver } from "@hookform/resolvers/zod"
+
+const loginSchema = z.object({
+  email: z.string().email("Invalid email address"),
+  password: z.string().min(8, "Password must be at least 8 characters"),
+})
+
+type LoginFormData = z.infer<typeof loginSchema>
+
+export function LoginForm() {
+  const form = useForm<LoginFormData>({
+    resolver: zodResolver(loginSchema),
+  })
+
+  function onSubmit(data: LoginFormData) {
+    console.log(data)
+  }
+
+  return <form onSubmit={form.handleSubmit(onSubmit)}>{/* ... */}</form>
+}
+```
+
+### Firebase
+- Initialize Firebase apps in `lib/firebase.ts`
+- Use Firebase services (Auth, Firestore, etc.) in server-safe contexts
+- Keep Firebase client-side code in Client Components
+- Never expose Firebase service account keys
+
 ### Error Handling
 - Handle errors explicitly with specific error types
 - Never expose sensitive information in error messages
 - Log errors internally, return generic messages to users
+- Use `try/catch` with proper error typing
 
 ```typescript
 try {
@@ -103,6 +158,7 @@ try {
 } catch (error) {
   if (error instanceof ValidationError) { /* handle */ }
   console.error("Operation failed:", error)
+  toast.error("An error occurred")
   throw new Error("An error occurred")
 }
 ```
@@ -116,14 +172,18 @@ app/
   ├── error.tsx          # Error UI
   └── [slug]/            # Dynamic routes
 lib/
-  └── utils.ts           # Utility functions (cn, etc.)
-components/ui/           # Shadcn components
+  ├── utils.ts           # Utility functions (cn, etc.)
+  └── firebase.ts        # Firebase initialization
+components/
+  ├── ui/                # Shadcn UI components
+  └── [feature]/         # Feature-specific components
+types/                   # TypeScript type definitions
 ```
 
 ### Critical Rules
 - **ALWAYS use pnpm** - never npm or yarn
-- **Search Context7 first** before implementing features
-- Use Shadcn UI components over custom implementations
 - Keep `use client` directives at the top of files
 - Validate input with Zod schemas
 - Never commit `.env` files or secrets
+- Use Shadcn UI components over custom implementations
+- Run `pnpm lint` before committing

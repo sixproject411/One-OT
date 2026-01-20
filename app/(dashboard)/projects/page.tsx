@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 
+import { Info } from "lucide-react"
+
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
@@ -81,7 +83,14 @@ export default function ProjectsPage() {
                     </Badge>
                     {project.statusReason && (
                       <Tooltip>
-                        <TooltipTrigger className="text-xs">ℹ️</TooltipTrigger>
+                        <TooltipTrigger asChild>
+                          <button
+                            type="button"
+                            className="text-muted-foreground transition hover:text-foreground"
+                          >
+                            <Info className="h-4 w-4" />
+                          </button>
+                        </TooltipTrigger>
                         <TooltipContent className="max-w-xs">
                           <p>{project.statusReason}</p>
                         </TooltipContent>

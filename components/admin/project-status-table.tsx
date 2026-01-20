@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { AlertTriangle, Ban, Check, Info } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -147,7 +148,14 @@ export function ProjectStatusTable({ projects, adminEmail }: ProjectStatusTableP
                       </Badge>
                       {project.statusReason && (
                         <Tooltip>
-                          <TooltipTrigger className="text-xs">ℹ️</TooltipTrigger>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              className="text-muted-foreground transition hover:text-foreground"
+                            >
+                              <Info className="h-4 w-4" />
+                            </button>
+                          </TooltipTrigger>
                           <TooltipContent className="max-w-xs">
                             <p>{project.statusReason}</p>
                           </TooltipContent>
@@ -174,9 +182,24 @@ export function ProjectStatusTable({ projects, adminEmail }: ProjectStatusTableP
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="active">✅ Active</SelectItem>
-                        <SelectItem value="maintenance">⚠️ Maintenance</SelectItem>
-                        <SelectItem value="inactive">⛔ Inactive</SelectItem>
+                        <SelectItem value="active">
+                          <span className="flex items-center gap-2">
+                            <Check className="h-4 w-4 text-emerald-500" />
+                            Active
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="maintenance">
+                          <span className="flex items-center gap-2">
+                            <AlertTriangle className="h-4 w-4 text-amber-500" />
+                            Maintenance
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="inactive">
+                          <span className="flex items-center gap-2">
+                            <Ban className="h-4 w-4 text-muted-foreground" />
+                            Inactive
+                          </span>
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </TableCell>
@@ -241,9 +264,24 @@ export function ProjectStatusTable({ projects, adminEmail }: ProjectStatusTableP
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="active">✅ Active</SelectItem>
-                    <SelectItem value="maintenance">⚠️ Maintenance</SelectItem>
-                    <SelectItem value="inactive">⛔ Inactive</SelectItem>
+                    <SelectItem value="active">
+                      <span className="flex items-center gap-2">
+                        <Check className="h-4 w-4 text-emerald-500" />
+                        Active
+                      </span>
+                    </SelectItem>
+                    <SelectItem value="maintenance">
+                      <span className="flex items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 text-amber-500" />
+                        Maintenance
+                      </span>
+                    </SelectItem>
+                    <SelectItem value="inactive">
+                      <span className="flex items-center gap-2">
+                        <Ban className="h-4 w-4 text-muted-foreground" />
+                        Inactive
+                      </span>
+                    </SelectItem>
                   </SelectContent>
                 </Select>
               </CardContent>

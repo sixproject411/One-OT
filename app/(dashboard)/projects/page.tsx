@@ -2,17 +2,17 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-
 import { Info } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { PROJECTS } from "@/lib/data/projects"
 import { subscribeToProjects } from "@/lib/firebase/projects"
+import { getIconComponent } from "@/lib/utils/icon-mapper"
+import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
-import type { MergedProject, ProjectStatus } from "@/lib/types/project"
+import type { ProjectFirestore, ProjectStatus } from "@/lib/types/project"
 
 const STATUS_LABELS: Record<ProjectStatus, string> = {
   active: "Active",
@@ -27,27 +27,25 @@ const STATUS_VARIANTS: Record<ProjectStatus, "default" | "secondary" | "outline"
 }
 
 export default function ProjectsPage() {
-  const [projects, setProjects] = useState<MergedProject[]>(PROJECTS)
+  const [projects, setProjects] = useState<ProjectFirestore[]>([])
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     const unsubscribe = subscribeToProjects((firestoreProjects) => {
-      const merged = PROJECTS.map((project) => {
-        const firestoreProject = firestoreProjects.find(
-          (entry) => entry.id === project.id
-        )
-
-        return {
-          ...project,
-          status: firestoreProject?.status || project.status,
-          statusReason: firestoreProject?.statusReason || "",
-        }
-      })
-
-      setProjects(merged)
+      setProjects(firestoreProjects)
+      setLoading(false)
     })
 
     return () => unsubscribe()
   }, [])
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[400px] items-center justify-center">
+        <div className="text-center text-muted-foreground">Loading projects...</div>
+      </div>
+    )
+  }
 
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
@@ -63,59 +61,75 @@ export default function ProjectsPage() {
           own dashboard for operational and automation insights.
         </p>
       </div>
-      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-        {projects.map((project) => {
-          const Icon = project.icon
+      
+      {projects.length === 0 ? (
+        <div className="flex min-h-[300px] items-center justify-center rounded-lg border border-dashed">
+          <div className="text-center text-muted-foreground">
+            <p className="mb-2 text-lg font-medium">No projects yet</p>
+            <p className="text-sm">Projects will appear here once created.</p>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+          {projects.map((project) => {
+            const Icon = getIconComponent(project.iconName)
+            const accentClasses = getAccentClasses(project.accentColor)
 
-          return (
-            <Card
-              key={project.id}
-              className="group flex h-full flex-col border-border/60 bg-card/80 transition hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg focus-within:ring-2 focus-within:ring-primary/40"
-            >
-              <CardContent className="flex flex-1 flex-col gap-4 p-6">
-                <div className="flex items-start justify-between">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">
-                    <Icon className={cn("h-6 w-6", project.accent)} />
+            return (
+              <Card
+                key={project.id}
+                className="group flex h-full flex-col border-border/60 bg-card/80 transition hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg focus-within:ring-2 focus-within:ring-primary/40"
+              >
+                <CardContent className="flex flex-1 flex-col gap-4 p-6">
+                  <div className="flex items-start justify-between">
+                    <div
+                      className={cn(
+                        "flex h-12 w-12 items-center justify-center rounded-2xl",
+                        accentClasses.bg
+                      )}
+                    >
+                      <Icon className={cn("h-6 w-6", accentClasses.text)} />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={STATUS_VARIANTS[project.status]}>
+                        {STATUS_LABELS[project.status]}
+                      </Badge>
+                      {project.statusReason && (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <button
+                              type="button"
+                              className="text-muted-foreground transition hover:text-foreground"
+                            >
+                              <Info className="h-4 w-4" />
+                            </button>
+                          </TooltipTrigger>
+                          <TooltipContent className="max-w-xs">
+                            <p>{project.statusReason}</p>
+                          </TooltipContent>
+                        </Tooltip>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Badge variant={STATUS_VARIANTS[project.status]}>
-                      {STATUS_LABELS[project.status]}
-                    </Badge>
-                    {project.statusReason && (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button
-                            type="button"
-                            className="text-muted-foreground transition hover:text-foreground"
-                          >
-                            <Info className="h-4 w-4" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent className="max-w-xs">
-                          <p>{project.statusReason}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    )}
+                  <div className="space-y-2">
+                    <h3 className="text-lg font-semibold tracking-tight text-foreground">
+                      {project.name}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      {project.description}
+                    </p>
                   </div>
-                </div>
-                <div className="space-y-2">
-                  <h3 className="text-lg font-semibold tracking-tight text-foreground">
-                    {project.name}
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    {project.description}
-                  </p>
-                </div>
-              </CardContent>
-              <CardFooter className="p-6 pt-0">
-                <Button asChild className="w-full">
-                  <Link href={project.href}>Open Dashboard</Link>
-                </Button>
-              </CardFooter>
-            </Card>
-          )
-        })}
-      </div>
+                </CardContent>
+                <CardFooter className="p-6 pt-0">
+                  <Button asChild className="w-full">
+                    <Link href={`/projects/${project.id}`}>Open Dashboard</Link>
+                  </Button>
+                </CardFooter>
+              </Card>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 }

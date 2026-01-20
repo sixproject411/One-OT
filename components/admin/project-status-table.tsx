@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { AlertTriangle, Ban, Check, Info } from "lucide-react"
+import { AlertTriangle, Ban, Check, Edit, Info, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -22,24 +22,19 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { StatusUpdateDialog } from "@/components/admin/status-update-dialog"
-import { updateProjectStatus } from "@/lib/firebase/projects"
-import {
-  seedProjectsAdditive,
-  seedProjectsReplace,
-  getProjectsSeedStats,
-} from "@/lib/firebase/seed-projects"
-import { SeedEmptyState } from "@/components/admin/seed-empty-state"
-import { ReseedDialog } from "@/components/admin/reseed-dialog"
-import { DeleteSeedConfirmDialog } from "@/components/admin/delete-seed-confirm-dialog"
-import { SeedInfoDialog } from "@/components/admin/seed-info-dialog"
-import { AdvancedSeedDropdown } from "@/components/admin/advanced-seed-dropdown"
+import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import type { MergedProject, ProjectStatus } from "@/lib/types/project"
-import type { SeedStats } from "@/lib/firebase/seed-projects"
+import { StatusUpdateDialog } from "@/components/admin/status-update-dialog"
+import { SeedEmptyState } from "@/components/admin/seed-empty-state"
+import { getIconComponent } from "@/lib/utils/icon-mapper"
+import { getAccentClasses } from "@/lib/constants/project-config"
+import { updateProjectStatus } from "@/lib/firebase/projects"
+import type { ProjectFirestore, ProjectStatus } from "@/lib/types/project"
+import { ProjectDialog } from "@/components/admin/project-dialog"
+import { DeleteProjectDialog } from "@/components/admin/delete-project-dialog"
 
 interface ProjectStatusTableProps {
-  projects: MergedProject[]
+  projects: ProjectFirestore[]
   adminEmail: string
   isEmpty: boolean
   onSeedComplete: () => void
@@ -51,10 +46,7 @@ const STATUS_LABELS: Record<ProjectStatus, string> = {
   inactive: "Inactive",
 }
 
-const STATUS_VARIANTS: Record<
-  ProjectStatus,
-  "default" | "secondary" | "outline"
-> = {
+const STATUS_VARIANTS: Record<ProjectStatus, "default" | "secondary" | "outline"> = {
   active: "default",
   maintenance: "secondary",
   inactive: "outline",
@@ -66,22 +58,25 @@ export function ProjectStatusTable({
   isEmpty,
   onSeedComplete,
 }: ProjectStatusTableProps) {
-  const [selectedProject, setSelectedProject] = useState<MergedProject | null>(
+  const [selectedProject, setSelectedProject] = useState<ProjectFirestore | null>(
     null
   )
   const [nextStatus, setNextStatus] = useState<ProjectStatus | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
 
   const [seedLoading, setSeedLoading] = useState(false)
-  const [reseedDialogOpen, setReseedDialogOpen] = useState(false)
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
-  const [infoDialogOpen, setInfoDialogOpen] = useState(false)
-  const [seedStats, setSeedStats] = useState<SeedStats | null>(null)
+
+  const [editDialogOpen, setEditDialogOpen] = useState(false)
+  const [editingProject, setEditingProject] = useState<ProjectFirestore | null>(null)
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [deletingProject, setDeletingProject] = useState<ProjectFirestore | null>(null)
 
   async function handleInitialSeed() {
     setSeedLoading(true)
     try {
-      const result = await seedProjectsReplace(adminEmail)
+      const result = await import("@/lib/firebase/seed-projects").then(
+        (m) => m.seedProjectsReplace(adminEmail)
+      )
       if (result.success) {
         toast.success(result.message)
         onSeedComplete()
@@ -95,44 +90,7 @@ export function ProjectStatusTable({
     }
   }
 
-  async function handleReseedConfirm(mode: "additive" | "replace") {
-    if (mode === "replace") {
-      setReseedDialogOpen(false)
-      setDeleteConfirmOpen(true)
-    } else {
-      await executeReseed("additive")
-    }
-  }
-
-  async function executeReseed(mode: "additive" | "replace") {
-    setSeedLoading(true)
-    try {
-      const result =
-        mode === "additive"
-          ? await seedProjectsAdditive(adminEmail)
-          : await seedProjectsReplace(adminEmail)
-
-      if (result.success) {
-        toast.success(result.message)
-        onSeedComplete()
-      } else {
-        toast.error(result.error || "Failed to seed projects")
-      }
-    } catch (_) {
-      toast.error("An unexpected error occurred")
-    } finally {
-      setSeedLoading(false)
-      setDeleteConfirmOpen(false)
-    }
-  }
-
-  async function handleViewInfo() {
-    const stats = await getProjectsSeedStats()
-    setSeedStats(stats)
-    setInfoDialogOpen(true)
-  }
-
-  function handleStatusChange(project: MergedProject, status: string) {
+  function handleStatusChange(project: ProjectFirestore, status: string) {
     if (status === project.status) {
       return
     }
@@ -174,6 +132,16 @@ export function ProjectStatusTable({
     setDialogOpen(open)
   }
 
+  function handleEditClick(project: ProjectFirestore) {
+    setEditingProject(project)
+    setEditDialogOpen(true)
+  }
+
+  function handleDeleteClick(project: ProjectFirestore) {
+    setDeletingProject(project)
+    setDeleteDialogOpen(true)
+  }
+
   if (isEmpty) {
     return (
       <SeedEmptyState
@@ -197,17 +165,15 @@ export function ProjectStatusTable({
               {projects.length} projects configured
             </p>
           </div>
-          <AdvancedSeedDropdown
-            entityName="Projects"
-            onReseed={() => {
-              getProjectsSeedStats().then((stats) => {
-                setSeedStats(stats)
-                setReseedDialogOpen(true)
-              })
+          <Button
+            onClick={() => {
+              setEditingProject(null)
+              setEditDialogOpen(true)
             }}
-            onViewInfo={handleViewInfo}
-            disabled={seedLoading}
-          />
+          >
+            <Edit className="mr-2 h-4 w-4" />
+            Create Project
+          </Button>
         </div>
 
         <div className="hidden rounded-lg border border-border/60 md:block">
@@ -219,13 +185,15 @@ export function ProjectStatusTable({
                 </TableHead>
                 <TableHead>Category</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Order</TableHead>
                 <TableHead>Last Updated</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {projects.map((project) => {
-                const Icon = project.icon
+                const Icon = getIconComponent(project.iconName)
+                const accentClasses = getAccentClasses(project.accentColor)
                 const lastUpdated = project.updatedAt
                   ?.toDate()
                   .toLocaleString()
@@ -234,8 +202,13 @@ export function ProjectStatusTable({
                   <TableRow key={project.id}>
                     <TableCell className="whitespace-normal">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted shrink-0">
-                          <Icon className={cn("h-5 w-5", project.accent)} />
+                        <div
+                          className={cn(
+                            "flex h-10 w-10 items-center justify-center rounded-lg shrink-0",
+                            accentClasses.bg
+                          )}
+                        >
+                          <Icon className={cn("h-5 w-5", accentClasses.text)} />
                         </div>
                         <div>
                           <p className="font-medium text-foreground">
@@ -274,6 +247,11 @@ export function ProjectStatusTable({
                         )}
                       </div>
                     </TableCell>
+                    <TableCell>
+                      <span className="text-sm text-muted-foreground">
+                        #{project.order}
+                      </span>
+                    </TableCell>
                     <TableCell className="whitespace-normal text-xs text-muted-foreground">
                       {project.updatedBy ? (
                         <div className="space-y-1">
@@ -285,36 +263,64 @@ export function ProjectStatusTable({
                       )}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Select
-                        value={project.status}
-                        onValueChange={(value) =>
-                          handleStatusChange(project, value)
-                        }
-                      >
-                        <SelectTrigger className="h-9 w-[140px] sm:w-[150px] justify-between">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="active">
-                            <span className="flex items-center gap-2">
-                              <Check className="h-4 w-4 text-emerald-500" />
-                              Active
-                            </span>
-                          </SelectItem>
-                          <SelectItem value="maintenance">
-                            <span className="flex items-center gap-2">
-                              <AlertTriangle className="h-4 w-4 text-amber-500" />
-                              Maintenance
-                            </span>
-                          </SelectItem>
-                          <SelectItem value="inactive">
-                            <span className="flex items-center gap-2">
-                              <Ban className="h-4 w-4 text-muted-foreground" />
-                              Inactive
-                            </span>
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
+                      <div className="flex items-center justify-end gap-2">
+                        <Select
+                          value={project.status}
+                          onValueChange={(value) =>
+                            handleStatusChange(project, value)
+                          }
+                        >
+                          <SelectTrigger className="h-9 w-[120px] sm:w-[130px] justify-between">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="active">
+                              <span className="flex items-center gap-2">
+                                <Check className="h-4 w-4 text-emerald-500" />
+                                Active
+                              </span>
+                            </SelectItem>
+                            <SelectItem value="maintenance">
+                              <span className="flex items-center gap-2">
+                                <AlertTriangle className="h-4 w-4 text-amber-500" />
+                                Maintenance
+                              </span>
+                            </SelectItem>
+                            <SelectItem value="inactive">
+                              <span className="flex items-center gap-2">
+                                <Ban className="h-4 w-4 text-muted-foreground" />
+                                Inactive
+                              </span>
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleEditClick(project)}
+                              className="h-8 w-8"
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Edit project</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => handleDeleteClick(project)}
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Delete project</TooltipContent>
+                        </Tooltip>
+                      </div>
                     </TableCell>
                   </TableRow>
                 )
@@ -325,7 +331,8 @@ export function ProjectStatusTable({
 
         <div className="grid gap-4 sm:grid-cols-2 lg:hidden">
           {projects.map((project) => {
-            const Icon = project.icon
+            const Icon = getIconComponent(project.iconName)
+            const accentClasses = getAccentClasses(project.accentColor)
             const lastUpdated = project.updatedAt
               ?.toDate()
               .toLocaleString()
@@ -334,13 +341,23 @@ export function ProjectStatusTable({
               <Card key={project.id} className="border-border/60">
                 <CardContent className="space-y-4 p-4">
                   <div className="flex items-start gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted shrink-0">
-                      <Icon className={cn("h-5 w-5", project.accent)} />
+                    <div
+                      className={cn(
+                        "flex h-10 w-10 items-center justify-center rounded-lg shrink-0",
+                        accentClasses.bg
+                      )}
+                    >
+                      <Icon className={cn("h-5 w-5", accentClasses.text)} />
                     </div>
-                    <div className="space-y-1 min-w-0">
-                      <p className="font-medium text-foreground truncate">
-                        {project.name}
-                      </p>
+                    <div className="space-y-1 min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-medium text-foreground truncate">
+                          {project.name}
+                        </p>
+                        <Badge variant="outline" className="shrink-0 text-xs">
+                          #{project.order}
+                        </Badge>
+                      </div>
                       <p className="text-sm text-muted-foreground line-clamp-2">
                         {project.description}
                       </p>
@@ -374,69 +391,60 @@ export function ProjectStatusTable({
                     )}
                   </div>
 
-                  <Select
-                    value={project.status}
-                    onValueChange={(value) =>
-                      handleStatusChange(project, value)
-                    }
-                  >
-                    <SelectTrigger className="h-9 w-full justify-between">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="active">
-                        <span className="flex items-center gap-2">
-                          <Check className="h-4 w-4 text-emerald-500" />
-                          Active
-                        </span>
-                      </SelectItem>
-                      <SelectItem value="maintenance">
-                        <span className="flex items-center gap-2">
-                          <AlertTriangle className="h-4 w-4 text-amber-500" />
-                          Maintenance
-                        </span>
-                      </SelectItem>
-                      <SelectItem value="inactive">
-                        <span className="flex items-center gap-2">
-                          <Ban className="h-4 w-4 text-muted-foreground" />
-                          Inactive
-                        </span>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <div className="flex gap-2">
+                    <Select
+                      value={project.status}
+                      onValueChange={(value) =>
+                        handleStatusChange(project, value)
+                      }
+                    >
+                      <SelectTrigger className="flex-1 h-9 justify-between">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="active">
+                          <span className="flex items-center gap-2">
+                            <Check className="h-4 w-4 text-emerald-500" />
+                            Active
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="maintenance">
+                          <span className="flex items-center gap-2">
+                            <AlertTriangle className="h-4 w-4 text-amber-500" />
+                            Maintenance
+                          </span>
+                        </SelectItem>
+                        <SelectItem value="inactive">
+                          <span className="flex items-center gap-2">
+                            <Ban className="h-4 w-4 text-muted-foreground" />
+                            Inactive
+                          </span>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => handleEditClick(project)}
+                      className="h-9 w-9"
+                    >
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => handleDeleteClick(project)}
+                      className="h-9 w-9 text-destructive hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </CardContent>
               </Card>
             )
           })}
         </div>
       </div>
-
-      {seedStats && (
-        <>
-          <ReseedDialog
-            open={reseedDialogOpen}
-            onOpenChange={setReseedDialogOpen}
-            entityName="Projects"
-            stats={seedStats}
-            onConfirm={handleReseedConfirm}
-          />
-
-          <DeleteSeedConfirmDialog
-            open={deleteConfirmOpen}
-            onOpenChange={setDeleteConfirmOpen}
-            entityName="Projects"
-            count={seedStats.existingCount}
-            onConfirm={() => executeReseed("replace")}
-          />
-
-          <SeedInfoDialog
-            open={infoDialogOpen}
-            onOpenChange={setInfoDialogOpen}
-            entityName="Projects"
-            stats={seedStats}
-          />
-        </>
-      )}
 
       <StatusUpdateDialog
         open={dialogOpen}
@@ -445,6 +453,25 @@ export function ProjectStatusTable({
         oldStatus={selectedProject?.status}
         newStatus={nextStatus}
         onConfirm={handleConfirmUpdate}
+      />
+
+      <ProjectDialog
+        open={editDialogOpen}
+        onOpenChange={setEditDialogOpen}
+        project={editingProject}
+        adminEmail={adminEmail}
+        onSuccess={() => {
+          setEditingProject(null)
+        }}
+      />
+
+      <DeleteProjectDialog
+        open={deleteDialogOpen}
+        onOpenChange={setDeleteDialogOpen}
+        project={deletingProject}
+        onSuccess={() => {
+          setDeletingProject(null)
+        }}
       />
     </>
   )

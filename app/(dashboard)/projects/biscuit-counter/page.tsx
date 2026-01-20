@@ -1,5 +1,3 @@
-import { Cookie } from "lucide-react"
-
 import { DashboardPlaceholder } from "@/components/dashboard/dashboard-placeholder"
 
 export default function BiscuitCounterPage() {
@@ -7,7 +5,8 @@ export default function BiscuitCounterPage() {
     <DashboardPlaceholder
       title="UPA Biscuit Counter"
       subtitle="Production throughput and quality tracking"
-      icon={<Cookie className="h-8 w-8 text-orange-500" />}
+      iconName="Cookie"
+      accentColor="orange"
       features={[
         "Real-time count per packaging line",
         "Yield performance and reject rate",

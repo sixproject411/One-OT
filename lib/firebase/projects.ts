@@ -1,36 +1,218 @@
 import {
   collection,
   doc,
-  onSnapshot,
-  query,
-  serverTimestamp,
+  getDocs,
+  getDoc,
+  setDoc,
   updateDoc,
+  deleteDoc,
+  query,
+  where,
+  orderBy,
+  onSnapshot,
+  serverTimestamp,
+  type Unsubscribe,
 } from "firebase/firestore"
-
-import { db } from "@/lib/firebase/config"
-import type { ProjectFirestore, ProjectStatus } from "@/lib/types/project"
+import { db } from "./config"
+import type {
+  ProjectFirestore,
+  ProjectFormData,
+  ProjectStatus,
+} from "@/lib/types/project"
+import { isValidIconName } from "@/lib/utils/icon-mapper"
 
 export function subscribeToProjects(
   callback: (projects: ProjectFirestore[]) => void
+): Unsubscribe {
+  const projectsQuery = query(
+    collection(db, "projects"),
+    orderBy("order", "asc")
+  )
+
+  return onSnapshot(
+    projectsQuery,
+    {
+      next: (snapshot) => {
+        const projects = snapshot.docs.map((docSnapshot) => {
+          return {
+            ...(docSnapshot.data() as ProjectFirestore),
+            id: docSnapshot.id,
+          }
+        })
+
+        callback(projects)
+      },
+      error: (error) => {
+        console.error("Projects subscription error:", error)
+        callback([])
+      },
+    }
+  )
+}
+
+export async function getProjectById(
+  projectId: string
+): Promise<ProjectFirestore | null> {
+  try {
+    const docRef = doc(db, "projects", projectId)
+    const docSnap = await getDoc(docRef)
+
+    if (!docSnap.exists()) {
+      return null
+    }
+
+    return {
+      ...(docSnap.data() as ProjectFirestore),
+      id: docSnap.id,
+    }
+  } catch (error) {
+    console.error("Get project by ID error:", error)
+    return null
+  }
+}
+
+export async function getAllProjects(): Promise<ProjectFirestore[]> {
+  try {
+    const q = query(collection(db, "projects"), orderBy("order", "asc"))
+    const snapshot = await getDocs(q)
+    return snapshot.docs.map((doc) => ({
+      ...(doc.data() as ProjectFirestore),
+      id: doc.id,
+    }))
+  } catch (error) {
+    console.error("Get all projects error:", error)
+    return []
+  }
+}
+
+export async function createProject(
+  data: ProjectFormData,
+  adminEmail: string
 ) {
-  const projectsQuery = query(collection(db, "projects"))
+  try {
+    if (!isValidIconName(data.iconName)) {
+      return {
+        error: "Invalid icon selected",
+        id: null,
+      }
+    }
 
-  return onSnapshot(projectsQuery, {
-    next: (snapshot) => {
-      const projects = snapshot.docs.map((docSnapshot) => {
+    const slug = data.name
+      .toLowerCase()
+      .replace(/\s+/g, "-")
+      .replace(/[^a-z0-9-]/g, "")
+
+    const existingQuery = query(
+      collection(db, "projects"),
+      where("name", "==", data.name.trim())
+    )
+    const existingDocs = await getDocs(existingQuery)
+
+    if (!existingDocs.empty) {
+      return {
+        error: `Project with name "${data.name}" already exists`,
+        id: null,
+      }
+    }
+
+    const docRef = doc(collection(db, "projects"), slug)
+    await setDoc(docRef, {
+      ...data,
+      name: data.name.trim(),
+      description: data.description.trim(),
+      statusReason: data.statusReason.trim(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: adminEmail,
+      updatedBy: adminEmail,
+    })
+
+    return { error: null, id: docRef.id }
+  } catch (error) {
+    console.error("Create project error:", error)
+    return {
+      error: "Failed to create project. Please try again.",
+      id: null,
+    }
+  }
+}
+
+export async function updateProject(
+  projectId: string,
+  data: ProjectFormData,
+  adminEmail: string
+) {
+  try {
+    const docRef = doc(db, "projects", projectId)
+    const docSnap = await getDoc(docRef)
+
+    if (!docSnap.exists()) {
+      return { error: "Project not found" }
+    }
+
+    if (!isValidIconName(data.iconName)) {
+      return { error: "Invalid icon selected" }
+    }
+
+    const currentData = docSnap.data() as ProjectFirestore
+
+    if (currentData.name !== data.name) {
+      const existingQuery = query(
+        collection(db, "projects"),
+        where("name", "==", data.name.trim())
+      )
+      const existingDocs = await getDocs(existingQuery)
+      const duplicateExists = existingDocs.docs.some((d) => d.id !== projectId)
+
+      if (duplicateExists) {
         return {
-          ...(docSnapshot.data() as ProjectFirestore),
-          id: docSnapshot.id,
+          error: `Project with name "${data.name}" already exists`,
         }
-      })
+      }
+    }
 
-      callback(projects)
-    },
-    error: (error) => {
-      console.error("Projects subscription error:", error)
-      callback([])
-    },
-  })
+    await updateDoc(docRef, {
+      ...data,
+      name: data.name.trim(),
+      description: data.description.trim(),
+      statusReason: data.statusReason.trim(),
+      updatedAt: serverTimestamp(),
+      updatedBy: adminEmail,
+    })
+
+    return { error: null }
+  } catch (error) {
+    console.error("Update project error:", error)
+    return {
+      error: "Failed to update project. Please try again.",
+    }
+  }
+}
+
+export async function deleteProject(projectId: string) {
+  try {
+    await deleteDoc(doc(db, "projects", projectId))
+    return { error: null }
+  } catch (error) {
+    console.error("Delete project error:", error)
+    return {
+      error: "Failed to delete project. Please try again.",
+    }
+  }
+}
+
+export async function getNextProjectOrder(): Promise<number> {
+  try {
+    const projects = await getAllProjects()
+    if (projects.length === 0) {
+      return 10
+    }
+    const maxOrder = Math.max(...projects.map((p) => p.order))
+    return maxOrder + 10
+  } catch (error) {
+    console.error("Get next project order error:", error)
+    return 10
+  }
 }
 
 export async function updateProjectStatus(

@@ -5,15 +5,14 @@ import { toast } from "sonner"
 
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
 import { ProjectStatusTable } from "@/components/admin/project-status-table"
-import { PROJECTS } from "@/lib/data/projects"
-import { useAuth } from "@/lib/firebase/auth-context"
 import { subscribeToProjects } from "@/lib/firebase/projects"
 import { getProjectsSeedStats } from "@/lib/firebase/seed-projects"
-import type { MergedProject } from "@/lib/types/project"
+import type { ProjectFirestore } from "@/lib/types/project"
 import type { SeedStats } from "@/lib/firebase/seed-projects"
+import { useAuth } from "@/lib/firebase/auth-context"
 
 export default function AdminProjectsPage() {
-  const [projects, setProjects] = useState<MergedProject[]>([])
+  const [projects, setProjects] = useState<ProjectFirestore[]>([])
   const [loading, setLoading] = useState(true)
   const [seedStats, setSeedStats] = useState<SeedStats | null>(null)
   const { userProfile } = useAuth()
@@ -30,22 +29,8 @@ export default function AdminProjectsPage() {
         }
 
         unsubscribe = subscribeToProjects((firestoreProjects) => {
-          const merged = PROJECTS.map((project) => {
-            const firestoreProject = firestoreProjects.find(
-              (entry) => entry.id === project.id
-            )
-
-            return {
-              ...project,
-              status: firestoreProject?.status || project.status,
-              statusReason: firestoreProject?.statusReason || "",
-              updatedAt: firestoreProject?.updatedAt,
-              updatedBy: firestoreProject?.updatedBy,
-            }
-          })
-
           if (isMounted) {
-            setProjects(merged)
+            setProjects(firestoreProjects)
             setLoading(false)
           }
         })
@@ -88,8 +73,7 @@ export default function AdminProjectsPage() {
           Manage Project Status
         </h2>
         <p className="max-w-2xl text-sm text-muted-foreground">
-          Update status for each project and share maintenance notes. Changes
-          are visible to all users in real-time.
+          Create, edit, and manage project status. Changes are visible to all users in real-time.
         </p>
       </div>
       <ProjectStatusTable

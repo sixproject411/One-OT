@@ -1,5 +1,3 @@
-import { Settings } from "lucide-react"
-
 import { DashboardPlaceholder } from "@/components/dashboard/dashboard-placeholder"
 
 export default function MixerAutomationPage() {
@@ -7,7 +5,8 @@ export default function MixerAutomationPage() {
     <DashboardPlaceholder
       title="UPA Mixer Automation"
       subtitle="Automated mixer control and quality assurance"
-      icon={<Settings className="h-8 w-8 text-sky-500" />}
+      iconName="Settings"
+      accentColor="sky"
       features={[
         "Mixer speed and torque live monitoring",
         "Recipe execution timelines",

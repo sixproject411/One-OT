@@ -5,9 +5,54 @@ import {
   writeBatch,
   serverTimestamp,
 } from "firebase/firestore"
-
 import { db } from "./config"
-import { PROJECTS } from "@/lib/data/projects"
+
+const SEED_PROJECTS_DATA = [
+  {
+    id: "energy-monitoring",
+    name: "UPA Energy Monitoring",
+    description: "Real-time power consumption, peak load, and energy efficiency.",
+    iconName: "Gauge",
+    category: "monitoring" as const,
+    accentColor: "amber" as const,
+    status: "active" as const,
+    statusReason: "",
+    order: 10,
+  },
+  {
+    id: "mixer-automation",
+    name: "UPA Mixer Automation",
+    description: "Automation control for mixing lines with live temperature checks.",
+    iconName: "Settings",
+    category: "automation" as const,
+    accentColor: "sky" as const,
+    status: "active" as const,
+    statusReason: "",
+    order: 20,
+  },
+  {
+    id: "biscuit-counter",
+    name: "UPA Biscuit Counter",
+    description: "Production counting and throughput tracking for biscuit lines.",
+    iconName: "Cookie",
+    category: "analytics" as const,
+    accentColor: "orange" as const,
+    status: "active" as const,
+    statusReason: "",
+    order: 30,
+  },
+  {
+    id: "tray-watcher",
+    name: "UPA Tray Watcher",
+    description: "Tray movement tracking and loss detection across stations.",
+    iconName: "Eye",
+    category: "monitoring" as const,
+    accentColor: "emerald" as const,
+    status: "active" as const,
+    statusReason: "",
+    order: 40,
+  },
+]
 
 export interface SeedResult {
   success: boolean
@@ -25,13 +70,6 @@ export interface SeedStats {
   seedDataCount: number
   isEmpty: boolean
 }
-
-const SEED_PROJECTS_DATA = PROJECTS.map((project) => ({
-  id: project.id,
-  status: "active" as const,
-  statusReason: "",
-  updatedBy: "system",
-}))
 
 export async function getProjectsSeedStats(): Promise<SeedStats> {
   try {
@@ -68,6 +106,7 @@ export async function seedProjectsAdditive(
           ...project,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
+          createdBy: adminEmail,
           updatedBy: adminEmail,
         })
         added++
@@ -116,6 +155,7 @@ export async function seedProjectsReplace(
         ...project,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
+        createdBy: adminEmail,
         updatedBy: adminEmail,
       })
     })

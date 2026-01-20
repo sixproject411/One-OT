@@ -1,23 +1,41 @@
+"use client"
+
 import Link from "next/link"
-import type { ReactNode } from "react"
 import { ArrowLeft } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { getIconComponent } from "@/lib/utils/icon-mapper"
+import { getAccentClasses } from "@/lib/constants/project-config"
+import type { AccentColor } from "@/lib/constants/project-config"
 
 interface DashboardPlaceholderProps {
   title: string
   subtitle?: string
-  icon?: ReactNode
+  iconName?: string
+  accentColor?: AccentColor
   features?: string[]
 }
 
 export function DashboardPlaceholder({
   title,
   subtitle,
-  icon,
+  iconName,
+  accentColor,
   features = [],
 }: DashboardPlaceholderProps) {
+  const icon = iconName && accentColor ? (
+    (() => {
+      const IconComponent = getIconComponent(iconName)
+      const accentClasses = getAccentClasses(accentColor)
+      return (
+        <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${accentClasses.bg}`}>
+          <IconComponent className={`h-6 w-6 ${accentClasses.text}`} />
+        </div>
+      )
+    })()
+  ) : null
+
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
       <Button variant="ghost" asChild className="mb-6">

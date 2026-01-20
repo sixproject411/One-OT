@@ -65,7 +65,7 @@ export async function getUsersByPosition(
 export async function updateUserProfile(
   uid: string,
   data: Partial<UserProfile>,
-  adminEmail: string
+  _adminEmail: string
 ) {
   try {
     const docRef = doc(db, "users", uid)
@@ -81,8 +81,8 @@ export async function updateUserProfile(
       "phoneNumber",
       "position",
       "role",
-    ]
-    const updateData: Record<string, any> = {}
+    ] as const
+    const updateData: Partial<Record<typeof allowedFields[number], unknown>> = {}
 
     for (const field of allowedFields) {
       if (field in data) {

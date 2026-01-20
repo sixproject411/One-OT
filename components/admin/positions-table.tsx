@@ -262,8 +262,8 @@ export function PositionsTable() {
                   </Button>
                   {pos.active ? (
                     <Button size="sm" variant="outline" onClick={() => handleArchive(pos)}>
-                      <Archive className="h-4 w1" />
-                     -4 mr- Archive
+                      <Archive className="h-4 w-4 mr-2" />
+                      Archive
                     </Button>
                   ) : (
                     <Button size="sm" variant="outline" onClick={() => handleRestore(pos)}>

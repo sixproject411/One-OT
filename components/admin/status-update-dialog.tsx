@@ -50,7 +50,10 @@ export function StatusUpdateDialog({
 
   useEffect(() => {
     if (!open) {
-      setReason("")
+      const timer = setTimeout(() => {
+        setReason("")
+      }, 200)
+      return () => clearTimeout(timer)
     }
   }, [open])
 

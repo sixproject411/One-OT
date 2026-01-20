@@ -25,7 +25,6 @@ void setup() {
 
   initWiFi();
 
-#ifdef DEBUG_MODE
   Serial.println(F("===================================="));
   Serial.println(F("TrayWatcher V2.0 - Progressive Alarm"));
   Serial.print(F("MODE: "));
@@ -48,7 +47,6 @@ void setup() {
   Serial.println(F("===================================="));
   Serial.println(F("Ready!"));
   Serial.println();
-#endif
 }
 
 void loop() {

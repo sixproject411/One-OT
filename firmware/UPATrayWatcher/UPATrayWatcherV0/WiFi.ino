@@ -6,12 +6,10 @@ unsigned long lastWiFiCheck = 0;
 unsigned long lastReconnectAttempt = 0;
 
 void initWiFi() {
-#ifdef DEBUG_MODE
   Serial.println(F("===================================="));
   Serial.println(F("WiFi Initialization"));
   Serial.print(F("AP: "));
   Serial.println(WIFI_AP_NAME);
-#endif
 
   WiFi.mode(WIFI_STA);
   
@@ -22,24 +20,18 @@ void initWiFi() {
   
   if(wm.autoConnect(WIFI_AP_NAME, WIFI_AP_PASSWORD)) {
     wifiConnected = true;
-#ifdef DEBUG_MODE
     Serial.println(F("Connected!"));
     Serial.print(F("IP: "));
     Serial.println(WiFi.localIP());
     Serial.print(F("RSSI: "));
     Serial.print(WiFi.RSSI());
     Serial.println(F(" dBm"));
-#endif
   } else {
     wifiConfigMode = true;
-#ifdef DEBUG_MODE
     Serial.println(F("Config Portal Active"));
-#endif
   }
   
-#ifdef DEBUG_MODE
   Serial.println(F("===================================="));
-#endif
 }
 
 void updateWiFi() {
@@ -56,16 +48,12 @@ void checkWiFiStatus() {
   
   if (wifiConnected && !currentStatus) {
     wifiConnected = false;
-#ifdef DEBUG_MODE
     Serial.println(F("WiFi Disconnected!"));
-#endif
   } else if (!wifiConnected && currentStatus) {
     wifiConnected = true;
-#ifdef DEBUG_MODE
     Serial.println(F("WiFi Reconnected!"));
     Serial.print(F("IP: "));
     Serial.println(WiFi.localIP());
-#endif
   }
   
   if (!wifiConnected && !wifiConfigMode) {
@@ -77,9 +65,7 @@ void checkWiFiStatus() {
 }
 
 void attemptReconnect() {
-#ifdef DEBUG_MODE
   Serial.println(F("Reconnecting..."));
-#endif
   WiFi.reconnect();
 }
 
@@ -96,9 +82,7 @@ String getDeviceIP() {
 }
 
 void resetWiFiSettings() {
-#ifdef DEBUG_MODE
   Serial.println(F("Resetting WiFi..."));
-#endif
   wm.resetSettings();
   delay(1000);
   ESP.restart();
@@ -106,23 +90,18 @@ void resetWiFiSettings() {
 
 void configModeCallback(WiFiManager *myWiFiManager) {
   wifiConfigMode = true;
-#ifdef DEBUG_MODE
   Serial.println(F("Config Mode"));
   Serial.print(F("AP IP: "));
   Serial.println(WiFi.softAPIP());
-#endif
 }
 
 void saveConfigCallback() {
-#ifdef DEBUG_MODE
   Serial.println(F("WiFi Saved! Restarting..."));
-#endif
   delay(1000);
   ESP.restart();
 }
 
 void printWiFiInfo() {
-#ifdef DEBUG_MODE
   Serial.println(F("===================================="));
   Serial.println(F("WiFi Info"));
   Serial.print(F("Status: "));
@@ -147,5 +126,4 @@ void printWiFiInfo() {
   Serial.print(F("Location: "));
   Serial.println(DEVICE_LOCATION);
   Serial.println(F("===================================="));
-#endif
 }

@@ -1,8 +1,6 @@
 void printSensorStatus() {
-#ifdef DEBUG_MODE
   Serial.print(F("Sensor: "));
   Serial.println(sensor.isPressed() ? F("PRESSED") : F("RELEASED"));
-#endif
 }
 
 void testSensor() {

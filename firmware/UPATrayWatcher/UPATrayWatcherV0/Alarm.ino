@@ -15,18 +15,14 @@ void checkAlarmMilestones() {
 void triggerAlarmLevel(uint8_t level) {
   currentLevel = level;
 
-#ifdef DEBUG_MODE
   Serial.print(F("MILESTONE "));
   Serial.print(level);
   Serial.print(F(" reached | Elapsed: "));
   Serial.print(MILESTONES[level - 1] / 1000);
   Serial.println(F("s"));
-#endif
 
   if (level >= 15) {
-#ifdef DEBUG_MODE
     Serial.println(F("CONTINUOUS ALARM MODE"));
-#endif
 
     continuousMode = true;
     startContinuousAlarm();
@@ -36,11 +32,9 @@ void triggerAlarmLevel(uint8_t level) {
 }
 
 void startBeepPattern(uint8_t numBeeps) {
-#ifdef DEBUG_MODE
   Serial.print(F("Playing "));
   Serial.print(numBeeps);
   Serial.println(F(" beep(s)"));
-#endif
 
   beepsRemaining = numBeeps;
   isBeeping = true;
@@ -84,9 +78,7 @@ void updateBeepPattern() {
         if (beepsRemaining == 0) {
           isBeeping = false;
 
-#ifdef DEBUG_MODE
           Serial.println(F("Beep pattern complete"));
-#endif
         }
       } else {
         if (beepsRemaining > 0) {
@@ -100,10 +92,8 @@ void updateBeepPattern() {
 
 void resetAlarmSystem() {
   if (currentLevel > 0) {
-#ifdef DEBUG_MODE
     Serial.println(F("Sensor released - RESET"));
     Serial.println();
-#endif
   }
 
   currentLevel = 0;

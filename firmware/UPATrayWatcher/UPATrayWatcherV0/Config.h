@@ -48,7 +48,6 @@
 #define LEVEL_15_MS 45000UL
 #endif
 
-#define DEBUG_MODE
 #define SERIAL_BAUD 115200
 
 #define WIFI_AP_NAME "TrayWatcher"

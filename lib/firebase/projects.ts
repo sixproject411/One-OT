@@ -1,15 +1,12 @@
 import {
   collection,
   doc,
-  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
-  setDoc,
   updateDoc,
 } from "firebase/firestore"
 
-import { PROJECTS } from "@/lib/data/projects"
 import { db } from "@/lib/firebase/config"
 import type { ProjectFirestore, ProjectStatus } from "@/lib/types/project"
 
@@ -55,46 +52,6 @@ export async function updateProjectStatus(
     console.error("Update project status error:", error)
     return {
       error: "Failed to update project status. Please try again.",
-    }
-  }
-}
-
-export async function checkProjectsInitialized() {
-  try {
-    const snapshot = await getDocs(collection(db, "projects"))
-    return !snapshot.empty
-  } catch (error) {
-    console.error("Check projects initialization error:", error)
-    return false
-  }
-}
-
-export async function initializeProjects() {
-  try {
-    const isInitialized = await checkProjectsInitialized()
-    if (isInitialized) {
-      return { error: null, initialized: false }
-    }
-
-    await Promise.all(
-      PROJECTS.map((project) =>
-        setDoc(doc(db, "projects", project.id), {
-          id: project.id,
-          status: "active",
-          statusReason: "",
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-          updatedBy: "system",
-        })
-      )
-    )
-
-    return { error: null, initialized: true }
-  } catch (error) {
-    console.error("Initialize projects error:", error)
-    return {
-      error: "Failed to initialize projects. Please try again.",
-      initialized: false,
     }
   }
 }

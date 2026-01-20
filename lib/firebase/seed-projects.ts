@@ -1,0 +1,142 @@
+import {
+  collection,
+  getDocs,
+  doc,
+  writeBatch,
+  serverTimestamp,
+} from "firebase/firestore"
+
+import { db } from "./config"
+import { PROJECTS } from "@/lib/data/projects"
+
+export interface SeedResult {
+  success: boolean
+  mode: "additive" | "replace"
+  added?: number
+  skipped?: number
+  deleted?: number
+  created?: number
+  message: string
+  error: string | null
+}
+
+export interface SeedStats {
+  existingCount: number
+  seedDataCount: number
+  isEmpty: boolean
+}
+
+const SEED_PROJECTS_DATA = PROJECTS.map((project) => ({
+  id: project.id,
+  status: "active" as const,
+  statusReason: "",
+  updatedBy: "system",
+}))
+
+export async function getProjectsSeedStats(): Promise<SeedStats> {
+  try {
+    const snapshot = await getDocs(collection(db, "projects"))
+    return {
+      existingCount: snapshot.size,
+      seedDataCount: SEED_PROJECTS_DATA.length,
+      isEmpty: snapshot.empty,
+    }
+  } catch (error) {
+    console.error("Get projects seed stats error:", error)
+    throw error
+  }
+}
+
+export async function seedProjectsAdditive(
+  adminEmail: string
+): Promise<SeedResult> {
+  try {
+    const snapshot = await getDocs(collection(db, "projects"))
+    const existingIds = new Set(snapshot.docs.map((d) => d.id))
+
+    let added = 0
+    let skipped = 0
+
+    const batch = writeBatch(db)
+
+    for (const project of SEED_PROJECTS_DATA) {
+      if (existingIds.has(project.id)) {
+        skipped++
+      } else {
+        const docRef = doc(db, "projects", project.id)
+        batch.set(docRef, {
+          ...project,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          updatedBy: adminEmail,
+        })
+        added++
+      }
+    }
+
+    if (added > 0) {
+      await batch.commit()
+    }
+
+    return {
+      success: true,
+      mode: "additive",
+      added,
+      skipped,
+      message: `Added ${added} new project(s), skipped ${skipped} existing`,
+      error: null,
+    }
+  } catch (error) {
+    console.error("Seed projects additive error:", error)
+    return {
+      success: false,
+      mode: "additive",
+      message: "Failed to seed projects",
+      error: error instanceof Error ? error.message : "Unknown error",
+    }
+  }
+}
+
+export async function seedProjectsReplace(
+  adminEmail: string
+): Promise<SeedResult> {
+  try {
+    const snapshot = await getDocs(collection(db, "projects"))
+    const deleted = snapshot.size
+
+    const batch = writeBatch(db)
+
+    snapshot.docs.forEach((docSnap) => {
+      batch.delete(docSnap.ref)
+    })
+
+    SEED_PROJECTS_DATA.forEach((project) => {
+      const docRef = doc(db, "projects", project.id)
+      batch.set(docRef, {
+        ...project,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        updatedBy: adminEmail,
+      })
+    })
+
+    await batch.commit()
+
+    return {
+      success: true,
+      mode: "replace",
+      deleted,
+      created: SEED_PROJECTS_DATA.length,
+      message: `Deleted ${deleted} old project(s), created ${SEED_PROJECTS_DATA.length} new`,
+      error: null,
+    }
+  } catch (error) {
+    console.error("Seed projects replace error:", error)
+    return {
+      success: false,
+      mode: "replace",
+      message: "Failed to seed projects",
+      error: error instanceof Error ? error.message : "Unknown error",
+    }
+  }
+}

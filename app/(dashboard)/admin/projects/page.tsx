@@ -7,15 +7,15 @@ import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
 import { ProjectStatusTable } from "@/components/admin/project-status-table"
 import { PROJECTS } from "@/lib/data/projects"
 import { useAuth } from "@/lib/firebase/auth-context"
-import {
-  initializeProjects,
-  subscribeToProjects,
-} from "@/lib/firebase/projects"
+import { subscribeToProjects } from "@/lib/firebase/projects"
+import { getProjectsSeedStats } from "@/lib/firebase/seed-projects"
 import type { MergedProject } from "@/lib/types/project"
+import type { SeedStats } from "@/lib/firebase/seed-projects"
 
 export default function AdminProjectsPage() {
   const [projects, setProjects] = useState<MergedProject[]>([])
   const [loading, setLoading] = useState(true)
+  const [seedStats, setSeedStats] = useState<SeedStats | null>(null)
   const { userProfile } = useAuth()
 
   useEffect(() => {
@@ -23,49 +23,42 @@ export default function AdminProjectsPage() {
     let isMounted = true
 
     async function setupProjects() {
-      const { error, initialized } = await initializeProjects()
+      try {
+        const stats = await getProjectsSeedStats()
+        if (isMounted) {
+          setSeedStats(stats)
+        }
 
-      if (!isMounted) {
-        return
-      }
+        unsubscribe = subscribeToProjects((firestoreProjects) => {
+          const merged = PROJECTS.map((project) => {
+            const firestoreProject = firestoreProjects.find(
+              (entry) => entry.id === project.id
+            )
 
-      if (error) {
-        toast.error(error)
-        setLoading(false)
-        return
-      }
+            return {
+              ...project,
+              status: firestoreProject?.status || project.status,
+              statusReason: firestoreProject?.statusReason || "",
+              updatedAt: firestoreProject?.updatedAt,
+              updatedBy: firestoreProject?.updatedBy,
+            }
+          })
 
-      if (initialized) {
-        toast.success("Projects initialized successfully")
-      }
-
-      unsubscribe = subscribeToProjects((firestoreProjects) => {
-        const merged = PROJECTS.map((project) => {
-          const firestoreProject = firestoreProjects.find(
-            (entry) => entry.id === project.id
-          )
-
-          return {
-            ...project,
-            status: firestoreProject?.status || project.status,
-            statusReason: firestoreProject?.statusReason || "",
-            updatedAt: firestoreProject?.updatedAt,
-            updatedBy: firestoreProject?.updatedBy,
+          if (isMounted) {
+            setProjects(merged)
+            setLoading(false)
           }
         })
-
+      } catch (error) {
+        console.error("Admin projects setup error:", error)
         if (isMounted) {
-          setProjects(merged)
+          toast.error("Failed to load projects")
           setLoading(false)
         }
-      })
+      }
     }
 
-    setupProjects().catch((error) => {
-      console.error("Admin projects setup error:", error)
-      toast.error("Failed to load projects")
-      setLoading(false)
-    })
+    setupProjects()
 
     return () => {
       isMounted = false
@@ -74,6 +67,15 @@ export default function AdminProjectsPage() {
       }
     }
   }, [])
+
+  async function handleSeedComplete() {
+    try {
+      const stats = await getProjectsSeedStats()
+      setSeedStats(stats)
+    } catch (error) {
+      console.error("Failed to refresh seed stats:", error)
+    }
+  }
 
   if (loading) {
     return <LoadingSkeleton />
@@ -93,6 +95,8 @@ export default function AdminProjectsPage() {
       <ProjectStatusTable
         projects={projects}
         adminEmail={userProfile?.email || "unknown"}
+        isEmpty={seedStats?.isEmpty ?? true}
+        onSeedComplete={handleSeedComplete}
       />
     </div>
   )

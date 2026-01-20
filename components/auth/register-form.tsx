@@ -150,7 +150,7 @@ export function RegisterForm() {
                 key={field.value}
                 onValueChange={field.onChange}
                 value={field.value}
-                disabled={loadingPositions}
+                disabled={loadingPositions || positions.length === 0}
               >
                 <FormControl>
                   <SelectTrigger>
@@ -158,30 +158,31 @@ export function RegisterForm() {
                       placeholder={
                         loadingPositions
                           ? "Loading positions..."
+                          : positions.length === 0
+                            ? "No positions available"
                           : "Select your position"
                       }
                     />
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  {positions.length === 0 ? (
-                    <SelectItem value="" disabled>
-                      No positions available
+                  {positions.map((position) => (
+                    <SelectItem key={position.id} value={position.name}>
+                      <div className="flex flex-col">
+                        <span className="font-medium">{position.name}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {position.department} • {position.level}
+                        </span>
+                      </div>
                     </SelectItem>
-                  ) : (
-                    positions.map((position) => (
-                      <SelectItem key={position.id} value={position.name}>
-                        <div className="flex flex-col">
-                          <span className="font-medium">{position.name}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {position.department} • {position.level}
-                          </span>
-                        </div>
-                      </SelectItem>
-                    ))
-                  )}
+                  ))}
                 </SelectContent>
               </Select>
+              {!loadingPositions && positions.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  No positions available. Please contact admin.
+                </p>
+              )}
               <FormMessage />
             </FormItem>
           )}

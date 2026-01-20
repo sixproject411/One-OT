@@ -23,14 +23,28 @@ import {
   deletePosition,
   archivePosition,
   restorePosition,
-  checkPositionsInitialized,
 } from "@/lib/firebase/positions"
-import { seedPositions } from "@/lib/firebase/seed-positions"
+import {
+  seedPositionsAdditive,
+  seedPositionsReplace,
+  getPositionsSeedStats,
+} from "@/lib/firebase/seed-positions"
+import { SeedEmptyState } from "@/components/admin/seed-empty-state"
+import { ReseedDialog } from "@/components/admin/reseed-dialog"
+import { DeleteSeedConfirmDialog } from "@/components/admin/delete-seed-confirm-dialog"
+import { SeedInfoDialog } from "@/components/admin/seed-info-dialog"
+import { AdvancedSeedDropdown } from "@/components/admin/advanced-seed-dropdown"
 import { useAuth } from "@/lib/firebase/auth-context"
 import type { PositionFirestore } from "@/lib/types/position"
+import type { SeedStats } from "@/lib/firebase/seed-projects"
 import { AlertTriangle } from "lucide-react"
 
-export function PositionsTable() {
+interface PositionsTableProps {
+  isEmpty: boolean
+  onSeedComplete: () => void
+}
+
+export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps) {
   const [positions, setPositions] = useState<PositionFirestore[]>([])
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -38,39 +52,74 @@ export function PositionsTable() {
   const [selectedPosition, setSelectedPosition] = useState<PositionFirestore | null>(null)
   const { userProfile } = useAuth()
 
+  const [seedLoading, setSeedLoading] = useState(false)
+  const [reseedDialogOpen, setReseedDialogOpen] = useState(false)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [infoDialogOpen, setInfoDialogOpen] = useState(false)
+  const [seedStats, setSeedStats] = useState<SeedStats | null>(null)
+
   useEffect(() => {
-    let unsubscribe: (() => void) | undefined
-    let isMounted = true
-
-    async function setup() {
-      const initialized = await checkPositionsInitialized()
-
-      if (!initialized) {
-        const result = await seedPositions(userProfile?.email || "system")
-        if (isMounted) {
-          toast.success(result.message)
-        }
-      }
-
-      unsubscribe = subscribeToPositions((data) => {
-        if (isMounted) {
-          setPositions(data)
-          setLoading(false)
-        }
-      })
-    }
-
-    setup().catch((error) => {
-      console.error("Positions setup error:", error)
-      toast.error("Failed to load positions")
+    const unsubscribe = subscribeToPositions((data) => {
+      setPositions(data)
       setLoading(false)
     })
 
-    return () => {
-      isMounted = false
-      if (unsubscribe) unsubscribe()
+    return unsubscribe
+  }, [])
+
+  async function handleInitialSeed() {
+    setSeedLoading(true)
+    try {
+      const result = await seedPositionsReplace(userProfile?.email || "system")
+      if (result.success) {
+        toast.success(result.message)
+        onSeedComplete()
+      } else {
+        toast.error(result.error || "Failed to seed positions")
+      }
+    } catch (_) {
+      toast.error("An unexpected error occurred")
+    } finally {
+      setSeedLoading(false)
     }
-  }, [userProfile?.email])
+  }
+
+  async function handleReseedConfirm(mode: "additive" | "replace") {
+    if (mode === "replace") {
+      setReseedDialogOpen(false)
+      setDeleteConfirmOpen(true)
+    } else {
+      await executeReseed("additive")
+    }
+  }
+
+  async function executeReseed(mode: "additive" | "replace") {
+    setSeedLoading(true)
+    try {
+      const result =
+        mode === "additive"
+          ? await seedPositionsAdditive(userProfile?.email || "system")
+          : await seedPositionsReplace(userProfile?.email || "system")
+
+      if (result.success) {
+        toast.success(result.message)
+        onSeedComplete()
+      } else {
+        toast.error(result.error || "Failed to seed positions")
+      }
+    } catch (_) {
+      toast.error("An unexpected error occurred")
+    } finally {
+      setSeedLoading(false)
+      setDeleteConfirmOpen(false)
+    }
+  }
+
+  async function handleViewInfo() {
+    const stats = await getPositionsSeedStats()
+    setSeedStats(stats)
+    setInfoDialogOpen(true)
+  }
 
   async function handleDelete() {
     if (!selectedPosition) return
@@ -129,25 +178,52 @@ export function PositionsTable() {
     return <div className="p-8 text-center text-muted-foreground">Loading positions...</div>
   }
 
+  if (isEmpty) {
+    return (
+      <SeedEmptyState
+        title="No Positions Yet"
+        description="Initialize default organizational positions to set up the hierarchy structure."
+        seedCount={9}
+        entityName="Positions"
+        onSeed={handleInitialSeed}
+        loading={seedLoading}
+      />
+    )
+  }
+
   return (
     <>
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="text-lg font-semibold">Positions</h3>
             <p className="text-sm text-muted-foreground">
-              Manage organizational positions and hierarchy
+              {positions.length} positions configured
             </p>
           </div>
-          <Button
-            onClick={() => {
-              setSelectedPosition(null)
-              setDialogOpen(true)
-            }}
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            Add Position
-          </Button>
+          <div className="flex items-center gap-2">
+            <AdvancedSeedDropdown
+              entityName="Positions"
+              onReseed={() => {
+                getPositionsSeedStats().then((stats) => {
+                  setSeedStats(stats)
+                  setReseedDialogOpen(true)
+                })
+              }}
+              onViewInfo={handleViewInfo}
+              disabled={seedLoading}
+            />
+            <Button
+              onClick={() => {
+                setSelectedPosition(null)
+                setDialogOpen(true)
+              }}
+              size="sm"
+            >
+              <Plus className="h-4 w-4 mr-2" />
+              Add Position
+            </Button>
+          </div>
         </div>
 
         <Alert>
@@ -193,9 +269,9 @@ export function PositionsTable() {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-2">
+                    <div className="flex justify-end gap-1 sm:gap-2">
                       <Button
-                        size="sm"
+                        size="icon-sm"
                         variant="ghost"
                         onClick={() => handleEdit(pos)}
                       >
@@ -203,7 +279,7 @@ export function PositionsTable() {
                       </Button>
                       {pos.active ? (
                         <Button
-                          size="sm"
+                          size="icon-sm"
                           variant="ghost"
                           onClick={() => handleArchive(pos)}
                         >
@@ -211,7 +287,7 @@ export function PositionsTable() {
                         </Button>
                       ) : (
                         <Button
-                          size="sm"
+                          size="icon-sm"
                           variant="ghost"
                           onClick={() => handleRestore(pos)}
                         >
@@ -219,7 +295,7 @@ export function PositionsTable() {
                         </Button>
                       )}
                       <Button
-                        size="sm"
+                        size="icon-sm"
                         variant="ghost"
                         onClick={() => handleDeleteClick(pos)}
                       >
@@ -233,7 +309,7 @@ export function PositionsTable() {
           </Table>
         </div>
 
-        <div className="grid gap-4 md:hidden">
+        <div className="grid gap-4 sm:grid-cols-2 lg:hidden">
           {positions.map((pos) => (
             <Card key={pos.id}>
               <CardContent className="p-4 space-y-3">
@@ -255,14 +331,14 @@ export function PositionsTable() {
                   </p>
                 )}
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => handleEdit(pos)}>
                     <Edit className="h-4 w-4 mr-1" />
                     Edit
                   </Button>
                   {pos.active ? (
                     <Button size="sm" variant="outline" onClick={() => handleArchive(pos)}>
-                      <Archive className="h-4 w-4 mr-2" />
+                      <Archive className="h-4 w-4 mr-1" />
                       Archive
                     </Button>
                   ) : (
@@ -285,6 +361,33 @@ export function PositionsTable() {
           ))}
         </div>
       </div>
+
+      {seedStats && (
+        <>
+          <ReseedDialog
+            open={reseedDialogOpen}
+            onOpenChange={setReseedDialogOpen}
+            entityName="Positions"
+            stats={seedStats}
+            onConfirm={handleReseedConfirm}
+          />
+
+          <DeleteSeedConfirmDialog
+            open={deleteConfirmOpen}
+            onOpenChange={setDeleteConfirmOpen}
+            entityName="Positions"
+            count={seedStats.existingCount}
+            onConfirm={() => executeReseed("replace")}
+          />
+
+          <SeedInfoDialog
+            open={infoDialogOpen}
+            onOpenChange={setInfoDialogOpen}
+            entityName="Positions"
+            stats={seedStats}
+          />
+        </>
+      )}
 
       <PositionDialog
         open={dialogOpen}

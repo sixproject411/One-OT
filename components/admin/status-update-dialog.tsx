@@ -14,12 +14,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import type { MergedProject, ProjectStatus } from "@/lib/types/project"
+import type { ProjectFirestore, ProjectStatus } from "@/lib/types/project"
 
 interface StatusUpdateDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  project: MergedProject | null
+  project: ProjectFirestore | null
   oldStatus?: ProjectStatus
   newStatus: ProjectStatus | null
   onConfirm: (reason: string) => Promise<void>

@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
@@ -26,12 +27,15 @@ import {
 } from "@/components/ui/select"
 import { registerSchema, type RegisterFormData } from "@/lib/utils/validators"
 import { registerWithEmail } from "@/lib/firebase/auth"
-import { POSITIONS } from "@/lib/types/user"
+import { getActivePositions } from "@/lib/firebase/positions"
+import type { PositionFirestore } from "@/lib/types/position"
 import { generateRandomAccountData } from "@/lib/utils/random-account"
 
 export function RegisterForm() {
   const router = useRouter()
   const isDevelopment = process.env.NODE_ENV === "development"
+  const [positions, setPositions] = useState<PositionFirestore[]>([])
+  const [loadingPositions, setLoadingPositions] = useState(true)
 
   const form = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
@@ -39,11 +43,20 @@ export function RegisterForm() {
       fullName: "",
       idNumber: "",
       phoneNumber: "",
-      position: undefined,
+      position: "",
       email: "",
       password: "",
     },
   })
+
+  useEffect(() => {
+    async function fetchPositions() {
+      const data = await getActivePositions()
+      setPositions(data)
+      setLoadingPositions(false)
+    }
+    fetchPositions()
+  }, [])
 
   async function onSubmit(data: RegisterFormData) {
     const { error } = await registerWithEmail(data.email, data.password, {
@@ -63,8 +76,8 @@ export function RegisterForm() {
     router.push("/")
   }
 
-  function handleRandomFill() {
-    const randomData = generateRandomAccountData()
+  async function handleRandomFill() {
+    const randomData = await generateRandomAccountData()
 
     form.setValue("fullName", randomData.fullName)
     form.setValue("idNumber", randomData.idNumber)
@@ -137,18 +150,36 @@ export function RegisterForm() {
                 key={field.value}
                 onValueChange={field.onChange}
                 value={field.value}
+                disabled={loadingPositions}
               >
                 <FormControl>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select your position" />
+                    <SelectValue
+                      placeholder={
+                        loadingPositions
+                          ? "Loading positions..."
+                          : "Select your position"
+                      }
+                    />
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  {POSITIONS.map((position) => (
-                    <SelectItem key={position} value={position}>
-                      {position}
+                  {positions.length === 0 ? (
+                    <SelectItem value="" disabled>
+                      No positions available
                     </SelectItem>
-                  ))}
+                  ) : (
+                    positions.map((position) => (
+                      <SelectItem key={position.id} value={position.name}>
+                        <div className="flex flex-col">
+                          <span className="font-medium">{position.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {position.department} • {position.level}
+                          </span>
+                        </div>
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
               <FormMessage />

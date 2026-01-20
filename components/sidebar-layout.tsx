@@ -20,7 +20,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const showSidebar = !pathname.startsWith("/auth")
 
   return (
-    <SidebarProvider defaultOpen={false}>
+    <SidebarProvider defaultOpen={true}>
       {showSidebar ? (
         <>
           <AppSidebar />

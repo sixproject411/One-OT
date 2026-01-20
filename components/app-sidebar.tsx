@@ -13,6 +13,7 @@ import {
   Shield,
   Sun,
   User,
+  Users,
 } from "lucide-react"
 import { toast } from "sonner"
 import { useTheme } from "next-themes"
@@ -146,12 +147,30 @@ export function AppSidebar() {
                   <SidebarMenuItem>
                     <SidebarMenuButton
                       asChild
-                      isActive={pathname.startsWith("/admin")}
+                      isActive={pathname.startsWith("/admin/projects")}
                       tooltip="Manage Projects"
                     >
                       <Link href="/admin/projects">
                         <Shield className="h-4 w-4" />
                         <span>Manage Projects</span>
+                        <Badge
+                          variant="destructive"
+                          className="ml-auto text-[10px]"
+                        >
+                          Admin
+                        </Badge>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={pathname.startsWith("/admin/users")}
+                      tooltip="User Management"
+                    >
+                      <Link href="/admin/users">
+                        <Users className="h-4 w-4" />
+                        <span>User Management</span>
                         <Badge
                           variant="destructive"
                           className="ml-auto text-[10px]"

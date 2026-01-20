@@ -1,5 +1,4 @@
 import { z } from "zod"
-import { POSITIONS } from "@/lib/types/user"
 
 // Login schema (less strict)
 export const loginSchema = z.object({
@@ -39,9 +38,7 @@ export const registerSchema = z.object({
     )
     .trim(),
 
-  position: z.enum(POSITIONS, {
-    message: "Please select a valid position",
-  }),
+  position: z.string().min(1, "Position is required"),
 
   // EXISTING FIELDS
   email: z.string().min(1, "Email is required").email("Invalid email address"),

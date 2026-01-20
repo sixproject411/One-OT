@@ -1,19 +1,25 @@
-WiFiManager wm;
+void wifiTask(void *parameter) {
+  while (1) {
+    wm.process();
 
-bool wifiConfigMode = false;
-bool wifiConnected = false;
-unsigned long lastWiFiCheck = 0;
-unsigned long lastReconnectAttempt = 0;
+    if (millis() - lastWiFiCheck >= WIFI_STATUS_CHECK_INTERVAL) {
+      lastWiFiCheck = millis();
+      checkWiFiStatus();
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(WIFI_TASK_CYCLE_MS));
+  }
+}
 
 void initWiFi() {
   WiFi.mode(WIFI_STA);
-  
+
   wm.setConfigPortalBlocking(false);
   wm.setConfigPortalTimeout(WIFI_CONFIG_PORTAL_TIMEOUT);
   wm.setAPCallback(configModeCallback);
   wm.setSaveConfigCallback(saveConfigCallback);
-  
-  if(wm.autoConnect(WIFI_AP_NAME, WIFI_AP_PASSWORD)) {
+
+  if (wm.autoConnect(WIFI_AP_NAME, WIFI_AP_PASSWORD)) {
     wifiConnected = true;
     Serial.print(F("WiFi: Connected | "));
     Serial.println(WiFi.localIP());
@@ -23,18 +29,9 @@ void initWiFi() {
   }
 }
 
-void updateWiFi() {
-  wm.process();
-  
-  if (millis() - lastWiFiCheck >= WIFI_STATUS_CHECK_INTERVAL) {
-    lastWiFiCheck = millis();
-    checkWiFiStatus();
-  }
-}
-
 void checkWiFiStatus() {
   bool currentStatus = (WiFi.status() == WL_CONNECTED);
-  
+
   if (wifiConnected && !currentStatus) {
     wifiConnected = false;
     Serial.println(F("WiFi: Disconnected"));
@@ -43,7 +40,7 @@ void checkWiFiStatus() {
     Serial.print(F("WiFi: Reconnected | "));
     Serial.println(WiFi.localIP());
   }
-  
+
   if (!wifiConnected && !wifiConfigMode) {
     if (millis() - lastReconnectAttempt >= WIFI_RECONNECT_INTERVAL) {
       lastReconnectAttempt = millis();
@@ -90,7 +87,7 @@ void saveConfigCallback() {
 void printWiFiInfo() {
   Serial.print(F("WiFi: "));
   Serial.println(wifiConnected ? F("Connected") : F("Disconnected"));
-  
+
   if (wifiConnected) {
     Serial.print(F("IP: "));
     Serial.print(WiFi.localIP());
@@ -98,7 +95,7 @@ void printWiFiInfo() {
     Serial.print(WiFi.RSSI());
     Serial.println(F(" dBm"));
   }
-  
+
   Serial.print(F("Device: "));
   Serial.print(DEVICE_NAME);
   Serial.print(F(" | "));

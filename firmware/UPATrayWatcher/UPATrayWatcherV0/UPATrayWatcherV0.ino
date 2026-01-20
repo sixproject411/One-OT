@@ -1,5 +1,7 @@
 #include <EasyButton.h>
 #include <WiFiManager.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include "Config.h"
 
 const unsigned long MILESTONES[NUM_LEVELS] = {
@@ -9,6 +11,17 @@ const unsigned long MILESTONES[NUM_LEVELS] = {
 };
 
 EasyButton sensor(SENSOR_PIN, 50, true, true);
+
+TaskHandle_t wifiTaskHandle = NULL;
+
+WiFiManager wm;
+volatile bool wifiConfigMode = false;
+volatile bool wifiConnected = false;
+unsigned long lastWiFiCheck = 0;
+unsigned long lastReconnectAttempt = 0;
+
+volatile uint8_t sharedAlarmLevel = 0;
+volatile bool sharedSensorPressed = false;
 
 uint8_t currentLevel = 0;
 bool continuousMode = false;
@@ -25,23 +38,37 @@ void setup() {
 
   initWiFi();
 
+  xTaskCreatePinnedToCore(
+    wifiTask,
+    "WiFiTask",
+    WIFI_TASK_STACK_SIZE,
+    NULL,
+    WIFI_TASK_PRIORITY,
+    &wifiTaskHandle,
+    WIFI_TASK_CORE);
+
   Serial.print(F("TrayWatcher V2.0 | "));
   Serial.println(F(MODE_NAME));
   Serial.println(F("Ready!"));
 }
 
 void loop() {
-  updateWiFi();
   sensor.read();
 
   if (sensor.isReleased()) {
     resetAlarmSystem();
+    sharedAlarmLevel = 0;
+    sharedSensorPressed = false;
     return;
   }
+
+  sharedSensorPressed = sensor.isPressed();
 
   if (!continuousMode) {
     checkAlarmMilestones();
   }
 
   updateBeepPattern();
+
+  sharedAlarmLevel = currentLevel;
 }

@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Info } from "lucide-react"
+import { AlertTriangle, Info, Lock } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { subscribeToProjects } from "@/lib/firebase/projects"
+import { useRole } from "@/lib/hooks/use-role"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
@@ -29,6 +30,7 @@ const STATUS_VARIANTS: Record<ProjectStatus, "default" | "secondary" | "outline"
 export default function ProjectsPage() {
   const [projects, setProjects] = useState<ProjectFirestore[]>([])
   const [loading, setLoading] = useState(true)
+  const { isAdmin } = useRole()
 
   useEffect(() => {
     const unsubscribe = subscribeToProjects((firestoreProjects) => {
@@ -74,11 +76,18 @@ export default function ProjectsPage() {
           {projects.map((project) => {
             const Icon = getIconComponent(project.iconName)
             const accentClasses = getAccentClasses(project.accentColor)
+            const isProjectDisabled =
+              !isAdmin && (project.status === "maintenance" || project.status === "inactive")
 
             return (
               <Card
                 key={project.id}
-                className="group flex h-full flex-col border-border/60 bg-card/80 transition hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg focus-within:ring-2 focus-within:ring-primary/40"
+                className={cn(
+                  "group flex h-full flex-col border-border/60 bg-card/80 transition",
+                  !isProjectDisabled &&
+                    "hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg focus-within:ring-2 focus-within:ring-primary/40",
+                  isProjectDisabled && "cursor-not-allowed opacity-50 grayscale"
+                )}
               >
                 <CardContent className="flex flex-1 flex-col gap-4 p-6">
                   <div className="flex items-start justify-between">
@@ -94,7 +103,7 @@ export default function ProjectsPage() {
                       <Badge variant={STATUS_VARIANTS[project.status]}>
                         {STATUS_LABELS[project.status]}
                       </Badge>
-                      {project.statusReason && (
+                      {!isProjectDisabled && project.statusReason && (
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <button
@@ -119,11 +128,42 @@ export default function ProjectsPage() {
                       {project.description}
                     </p>
                   </div>
+                  {isProjectDisabled && (
+                    <div className="rounded-lg border border-border/50 bg-muted/80 px-3 py-2 text-xs">
+                      <div className="flex items-center gap-2 text-foreground">
+                        {project.status === "maintenance" ? (
+                          <AlertTriangle className="h-4 w-4 text-amber-500" />
+                        ) : (
+                          <Lock className="h-4 w-4 text-muted-foreground" />
+                        )}
+                        <p className="font-semibold">
+                          {project.status === "maintenance"
+                            ? "Under Maintenance"
+                            : "Temporarily Inactive"}
+                        </p>
+                      </div>
+                      <p className="mt-1 text-muted-foreground">
+                        {project.statusReason ||
+                          "This project is temporarily unavailable."}
+                      </p>
+                    </div>
+                  )}
                 </CardContent>
                 <CardFooter className="p-6 pt-0">
-                  <Button asChild className="w-full">
-                    <Link href={`/projects/${project.id}`}>Open Dashboard</Link>
-                  </Button>
+                  {isProjectDisabled ? (
+                    <Button
+                      disabled
+                      className="w-full"
+                      title={`Project is currently ${project.status}`}
+                      aria-label={`Dashboard unavailable - project is ${project.status}`}
+                    >
+                      Dashboard Unavailable
+                    </Button>
+                  ) : (
+                    <Button asChild className="w-full">
+                      <Link href={`/projects/${project.id}`}>Open Dashboard</Link>
+                    </Button>
+                  )}
                 </CardFooter>
               </Card>
             )

@@ -64,13 +64,12 @@ export function DeleteSeedConfirmDialog({
             <AlertTriangle className="h-5 w-5" />
             <AlertDialogTitle>DANGER: Destructive Action</AlertDialogTitle>
           </div>
-          <AlertDialogDescription className="space-y-3 pt-2">
-            <p>
-              You are about to{" "}
-              <strong className="text-destructive">DELETE all {count}</strong>{" "}
-              {entityName.toLowerCase()} and reset to default seed data.
-            </p>
-
+          <AlertDialogDescription>
+            You are about to{" "}
+            <strong className="text-destructive">DELETE all {count}</strong>{" "}
+            {entityName.toLowerCase()} and reset to default seed data.
+          </AlertDialogDescription>
+          <div className="space-y-3 pt-2">
             <div className="rounded-md bg-destructive/10 p-3 text-sm">
               <p className="font-medium text-destructive mb-2">
                 This will PERMANENTLY REMOVE:
@@ -95,7 +94,7 @@ export function DeleteSeedConfirmDialog({
                 disabled={loading}
               />
             </div>
-          </AlertDialogDescription>
+          </div>
         </AlertDialogHeader>
 
         <AlertDialogFooter className="gap-2 sm:gap-0">

@@ -81,11 +81,11 @@ export function DeleteProjectDialog({
             </div>
             <AlertDialogTitle>Delete Project</AlertDialogTitle>
           </div>
-          <AlertDialogDescription className="space-y-3 pt-3">
-            <p>
-              Are you sure you want to delete <strong>{project?.name}</strong>?
-              This action cannot be undone.
-            </p>
+          <AlertDialogDescription>
+            Are you sure you want to delete <strong>{project?.name}</strong>?
+            This action cannot be undone.
+          </AlertDialogDescription>
+          <div className="space-y-3 pt-3">
             <p className="text-sm text-muted-foreground">
               Note: If you manually created a dashboard page for this project
               (e.g., <code>/projects/{project?.id}/page.tsx</code>),
@@ -103,7 +103,7 @@ export function DeleteProjectDialog({
                 disabled={isDeleting}
               />
             </div>
-          </AlertDialogDescription>
+          </div>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>

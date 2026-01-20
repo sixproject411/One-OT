@@ -1,25 +1,52 @@
+"use client"
+
+import { useEffect, useState } from "react"
 import Link from "next/link"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { PROJECTS } from "@/lib/data/projects"
-import type { Project } from "@/lib/types/project"
+import { subscribeToProjects } from "@/lib/firebase/projects"
 import { cn } from "@/lib/utils"
+import type { MergedProject, ProjectStatus } from "@/lib/types/project"
 
-const STATUS_LABELS: Record<Project["status"], string> = {
+const STATUS_LABELS: Record<ProjectStatus, string> = {
   active: "Active",
   maintenance: "Maintenance",
   inactive: "Inactive",
 }
 
-const STATUS_VARIANTS: Record<Project["status"], "default" | "secondary" | "outline"> = {
+const STATUS_VARIANTS: Record<ProjectStatus, "default" | "secondary" | "outline"> = {
   active: "default",
   maintenance: "secondary",
   inactive: "outline",
 }
 
 export default function ProjectsPage() {
+  const [projects, setProjects] = useState<MergedProject[]>(PROJECTS)
+
+  useEffect(() => {
+    const unsubscribe = subscribeToProjects((firestoreProjects) => {
+      const merged = PROJECTS.map((project) => {
+        const firestoreProject = firestoreProjects.find(
+          (entry) => entry.id === project.id
+        )
+
+        return {
+          ...project,
+          status: firestoreProject?.status || project.status,
+          statusReason: firestoreProject?.statusReason || "",
+        }
+      })
+
+      setProjects(merged)
+    })
+
+    return () => unsubscribe()
+  }, [])
+
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
       <div className="mb-6 flex flex-col gap-2">
@@ -35,7 +62,7 @@ export default function ProjectsPage() {
         </p>
       </div>
       <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
-        {PROJECTS.map((project) => {
+        {projects.map((project) => {
           const Icon = project.icon
 
           return (
@@ -48,9 +75,19 @@ export default function ProjectsPage() {
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">
                     <Icon className={cn("h-6 w-6", project.accent)} />
                   </div>
-                  <Badge variant={STATUS_VARIANTS[project.status]}>
-                    {STATUS_LABELS[project.status]}
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={STATUS_VARIANTS[project.status]}>
+                      {STATUS_LABELS[project.status]}
+                    </Badge>
+                    {project.statusReason && (
+                      <Tooltip>
+                        <TooltipTrigger className="text-xs">ℹ️</TooltipTrigger>
+                        <TooltipContent className="max-w-xs">
+                          <p>{project.statusReason}</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    )}
+                  </div>
                 </div>
                 <div className="space-y-2">
                   <h3 className="text-lg font-semibold tracking-tight text-foreground">

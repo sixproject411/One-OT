@@ -1,3 +1,4 @@
+import type { Timestamp } from "firebase/firestore"
 import type { LucideIcon } from "lucide-react"
 
 export const PROJECT_STATUSES = ["active", "maintenance", "inactive"] as const
@@ -20,4 +21,19 @@ export interface Project {
   status: ProjectStatus
   href: string
   accent: string
+}
+
+export interface ProjectFirestore {
+  id: string
+  status: ProjectStatus
+  statusReason: string
+  updatedAt: Timestamp
+  updatedBy: string
+  createdAt: Timestamp
+}
+
+export interface MergedProject extends Project {
+  statusReason?: string
+  updatedAt?: Timestamp
+  updatedBy?: string
 }

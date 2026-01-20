@@ -3,11 +3,22 @@
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
 
-import { Activity, ChevronUp, LayoutGrid, LogOut, Moon, Sun, User } from "lucide-react"
+import {
+  Activity,
+  ChevronUp,
+  Info,
+  LayoutGrid,
+  LogOut,
+  Moon,
+  Shield,
+  Sun,
+  User,
+} from "lucide-react"
 import { toast } from "sonner"
 import { useTheme } from "next-themes"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,8 +40,10 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
+import { Separator } from "@/components/ui/separator"
 import { logout } from "@/lib/firebase/auth"
 import { useAuth } from "@/lib/firebase/auth-context"
+import { useRole } from "@/lib/hooks/use-role"
 
 const navItems = [
   {
@@ -48,12 +61,18 @@ const navItems = [
     href: "/activity",
     icon: Activity,
   },
+  {
+    label: "About",
+    href: "/about",
+    icon: Info,
+  },
 ]
 
 export function AppSidebar() {
   const pathname = usePathname()
   const router = useRouter()
   const { userProfile } = useAuth()
+  const { isAdmin } = useRole()
   const { setTheme } = useTheme()
 
   const initials = userProfile?.fullName
@@ -113,6 +132,40 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+
+        {isAdmin && (
+          <>
+            <Separator className="my-2" />
+            <SidebarGroup>
+              <SidebarGroupLabel className="flex items-center gap-2">
+                <Shield className="h-4 w-4 text-destructive" />
+                <span>Admin Area</span>
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={pathname.startsWith("/admin")}
+                      tooltip="Manage Projects"
+                    >
+                      <Link href="/admin/projects">
+                        <Shield className="h-4 w-4" />
+                        <span>Manage Projects</span>
+                        <Badge
+                          variant="destructive"
+                          className="ml-auto text-[10px]"
+                        >
+                          Admin
+                        </Badge>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </>
+        )}
       </SidebarContent>
 
       <SidebarFooter>

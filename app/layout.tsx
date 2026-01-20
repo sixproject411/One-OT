@@ -2,9 +2,11 @@ import type { Metadata } from "next"
 import Script from "next/script"
 import { Geist, Geist_Mono } from "next/font/google"
 import "./globals.css"
-import { AuthProvider } from "@/lib/firebase/auth-context"
-import { ThemeProvider } from "@/components/theme-provider"
+
 import { Toaster } from "@/components/ui/sonner"
+import { SidebarLayout } from "@/components/sidebar-layout"
+import { ThemeProvider } from "@/components/theme-provider"
+import { AuthProvider } from "@/lib/firebase/auth-context"
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -47,7 +49,9 @@ export default function RootLayout({
           storageKey="ot-upa-theme"
           disableTransitionOnChange
         >
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider>
+            <SidebarLayout>{children}</SidebarLayout>
+          </AuthProvider>
           <Toaster />
         </ThemeProvider>
       </body>

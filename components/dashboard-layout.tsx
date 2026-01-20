@@ -2,13 +2,6 @@
 
 import type { ReactNode } from "react"
 
-import {
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/components/ui/sidebar"
-import { Separator } from "@/components/ui/separator"
-import { AppSidebar } from "@/components/app-sidebar"
 import { ProtectedRoute } from "@/components/auth/protected-route"
 
 interface DashboardLayoutProps {
@@ -18,28 +11,7 @@ interface DashboardLayoutProps {
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
     <ProtectedRoute>
-      <SidebarProvider defaultOpen={false}>
-        <AppSidebar />
-        <SidebarInset>
-          <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/70 md:h-16">
-            <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="h-4" />
-            <div className="flex flex-1 items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-                  OT-UPA Insight
-                </span>
-              </div>
-              <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
-                <span>Version 0.1</span>
-                <span className="h-1 w-1 rounded-full bg-muted-foreground/60" />
-                <span>Factory Ops</span>
-              </div>
-            </div>
-          </header>
-          <div className="flex flex-1 flex-col">{children}</div>
-        </SidebarInset>
-      </SidebarProvider>
+      {children}
     </ProtectedRoute>
   )
 }

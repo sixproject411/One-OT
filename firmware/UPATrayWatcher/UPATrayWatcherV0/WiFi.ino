@@ -1,13 +1,7 @@
 void wifiTask(void *parameter) {
+  static bool initialDeviceInfoSent = false;
+
   initWiFi();
-
-  vTaskDelay(pdMS_TO_TICKS(2000));
-
-  initFirebase();
-
-  vTaskDelay(pdMS_TO_TICKS(1000));
-
-  setDeviceInfo();
 
   while (1) {
     wm.process();
@@ -24,6 +18,13 @@ void wifiTask(void *parameter) {
 
     if (wifiConnected && internetConnected) {
       app.loop();
+
+      if (!initialDeviceInfoSent && app.ready()) {
+        setDeviceInfo();
+        initialDeviceInfoSent = true;
+        Serial.println(F("Firebase: Device Info Sent"));
+      }
+
       syncFirebase();
       processFirebaseResult();
     }
@@ -125,7 +126,9 @@ void checkInternetConnection() {
     internetConnected = true;
     Serial.println(F("Internet: AVAILABLE"));
 
-    if (wasInternetConnected) {
+    if (!firebaseInitialized) {
+      initFirebase();
+    } else if (wasInternetConnected) {
       Serial.println(F("Internet: Recovered, refreshing Firebase..."));
       refreshFirebase();
     }

@@ -1,12 +1,3 @@
-enum DeviceInfoState {
-  INFO_PENDING,
-  INFO_SENDING,
-  INFO_SENT
-};
-
-DeviceInfoState deviceInfoState = INFO_PENDING;
-unsigned long lastDeviceInfoAttempt = 0;
-
 void initFirebase() {
   Firebase.printf("Firebase Client v%s\n", FIREBASE_CLIENT_VERSION);
 
@@ -99,18 +90,17 @@ void setDeviceInfo() {
 
   unsigned long now = millis();
 
-  // Retry backoff (30s) or Timeout check (60s stuck in SENDING)
   if (deviceInfoState == INFO_SENDING) {
     if (now - lastDeviceInfoAttempt > 60000) {
-      deviceInfoState = INFO_PENDING;  // Timeout, force retry
+      deviceInfoState = INFO_PENDING;
     } else {
-      return;  // Still waiting
+      return;
     }
   }
 
   if (deviceInfoState == INFO_PENDING) {
     if (now - lastDeviceInfoAttempt < 30000 && lastDeviceInfoAttempt != 0) {
-      return;  // Backoff period
+      return;
     }
 
     lastDeviceInfoAttempt = now;

@@ -53,6 +53,15 @@ uint8_t previousAlarmLevel = 0;
 unsigned long lastFirebaseSync = 0;
 bool firebaseInitialized = false;
 
+enum DeviceInfoState {
+  INFO_PENDING,
+  INFO_SENDING,
+  INFO_SENT
+};
+
+DeviceInfoState deviceInfoState = INFO_PENDING;
+unsigned long lastDeviceInfoAttempt = 0;
+
 void setup() {
   Serial.begin(SERIAL_BAUD);
   sensor.begin();

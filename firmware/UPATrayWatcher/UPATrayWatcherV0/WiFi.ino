@@ -1,6 +1,4 @@
 void wifiTask(void *parameter) {
-  static bool initialDeviceInfoSent = false;
-
   initWiFi();
 
   while (1) {
@@ -19,11 +17,7 @@ void wifiTask(void *parameter) {
     if (wifiConnected && internetConnected) {
       app.loop();
 
-      if (!initialDeviceInfoSent && app.ready()) {
-        setDeviceInfo();
-        initialDeviceInfoSent = true;
-        Serial.println(F("Firebase: Device Info Sent"));
-      }
+      setDeviceInfo();
 
       syncFirebase();
       processFirebaseResult();
@@ -70,6 +64,7 @@ void checkConnectivity() {
     Serial.println(F("WiFi: Disconnected from Router"));
   } else if (!wifiConnected && currentWiFiStatus) {
     wifiConnected = true;
+    wifiConfigMode = false;
     Serial.print(F("WiFi: Connected to Router | "));
     Serial.println(WiFi.localIP());
   }
@@ -128,9 +123,6 @@ void checkInternetConnection() {
 
     if (!firebaseInitialized) {
       initFirebase();
-    } else if (wasInternetConnected) {
-      Serial.println(F("Internet: Recovered, refreshing Firebase..."));
-      refreshFirebase();
     }
     wasInternetConnected = true;
   }

@@ -1,29 +1,23 @@
+enum DeviceInfoState {
+  INFO_PENDING,
+  INFO_SENDING,
+  INFO_SENT
+};
+
+DeviceInfoState deviceInfoState = INFO_PENDING;
+unsigned long lastDeviceInfoAttempt = 0;
+
 void initFirebase() {
   Firebase.printf("Firebase Client v%s\n", FIREBASE_CLIENT_VERSION);
 
   set_ssl_client_insecure_and_buffer(ssl_client);
 
-  initializeApp(aClient, app, getAuth(user_auth), auth_debug_print, "authTask");
+  initializeApp(aClient, app, getAuth(user_auth), asyncResultHandler, "authTask");
   app.getApp<RealtimeDatabase>(Database);
   Database.url(FIREBASE_DATABASE_URL);
 
   firebaseInitialized = true;
   Serial.println(F("Firebase: Initialized"));
-}
-
-void refreshFirebase() {
-  if (!firebaseInitialized) return;
-
-  Serial.println(F("Firebase: Refreshing session..."));
-
-  Database.resetApp();
-
-  vTaskDelay(pdMS_TO_TICKS(500));
-
-  app.getApp<RealtimeDatabase>(Database);
-  Database.url(FIREBASE_DATABASE_URL);
-
-  Serial.println(F("Firebase: Session refreshed"));
 }
 
 void syncFirebase() {
@@ -33,8 +27,11 @@ void syncFirebase() {
   bool shouldSync = false;
 
   if (FIREBASE_CHANGE_DETECT && sharedAlarmLevel != previousAlarmLevel) {
-    shouldSync = true;
-    previousAlarmLevel = sharedAlarmLevel;
+    unsigned long now = millis();
+    if (now - lastFirebaseSync >= FIREBASE_MIN_SYNC_INTERVAL_MS) {
+      shouldSync = true;
+      previousAlarmLevel = sharedAlarmLevel;
+    }
   }
 
   if (millis() - lastFirebaseSync >= FIREBASE_SYNC_INTERVAL_MS) {
@@ -45,7 +42,7 @@ void syncFirebase() {
     object_t json, ts_obj;
     JsonWriter writer;
 
-    static char pathBuffer[80];
+    static char pathBuffer[128];
     snprintf(pathBuffer, sizeof(pathBuffer), "/projects/UPATrayWatcher/devices/%s/status", DEVICE_ID);
 
     writer.create(ts_obj, ".sv", "timestamp");
@@ -62,27 +59,74 @@ void syncFirebase() {
   }
 }
 
-void processFirebaseResult() {
-  if (!firebaseResult.isResult()) return;
-
-  if (firebaseResult.isError()) {
-    Firebase.printf("Firebase Error: %d, %s\n", firebaseResult.error().code(), firebaseResult.error().message().c_str());
+void asyncResultHandler(AsyncResult &aResult) {
+  if (aResult.uid() == "setDeviceInfoTask") {
+    if (aResult.isError()) {
+       Serial.println(F("Device Info: Send Failed, will retry..."));
+       deviceInfoState = INFO_PENDING; 
+    } else if (aResult.available()) {
+       Serial.println(F("Device Info: Sent Successfully"));
+       deviceInfoState = INFO_SENT;
+    }
   }
+
+  if (!aResult.isResult()) return;
+
+  if (aResult.isError()) {
+    Firebase.printf("Firebase Error: %s, msg: %s, code: %d\n",
+                    aResult.uid().c_str(),
+                    aResult.error().message().c_str(),
+                    aResult.error().code());
+  }
+
+  if (aResult.isEvent()) {
+    Firebase.printf("Firebase Event: %s, msg: %s, code: %d\n",
+                    aResult.uid().c_str(),
+                    aResult.eventLog().message().c_str(),
+                    aResult.eventLog().code());
+  }
+}
+
+void processFirebaseResult() {
+  asyncResultHandler(firebaseResult);
 }
 
 void setDeviceInfo() {
   if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
   if (!app.ready()) return;
+  
+  if (deviceInfoState == INFO_SENT) return;
 
-  object_t json;
-  JsonWriter writer;
+  unsigned long now = millis();
 
-  static char pathBuffer[80];
-  snprintf(pathBuffer, sizeof(pathBuffer), "/projects/UPATrayWatcher/devices/%s/info", DEVICE_ID);
+  // Retry backoff (30s) or Timeout check (60s stuck in SENDING)
+  if (deviceInfoState == INFO_SENDING) {
+      if (now - lastDeviceInfoAttempt > 60000) {
+          deviceInfoState = INFO_PENDING; // Timeout, force retry
+      } else {
+          return; // Still waiting
+      }
+  }
 
-  writer.create(json, "name", string_t(DEVICE_NAME));
-  writer.create(json, "location", string_t(DEVICE_LOCATION));
-  writer.create(json, "firmware", string_t(FIRMWARE_VERSION));
+  if (deviceInfoState == INFO_PENDING) {
+      if (now - lastDeviceInfoAttempt < 30000 && lastDeviceInfoAttempt != 0) {
+          return; // Backoff period
+      }
 
-  Database.set<object_t>(aClient, pathBuffer, json, firebaseResult);
+      lastDeviceInfoAttempt = now;
+      deviceInfoState = INFO_SENDING;
+      
+      object_t json;
+      JsonWriter writer;
+
+      static char pathBuffer[128];
+      snprintf(pathBuffer, sizeof(pathBuffer), "/projects/UPATrayWatcher/devices/%s/info", DEVICE_ID);
+
+      writer.create(json, "name", string_t(DEVICE_NAME));
+      writer.create(json, "location", string_t(DEVICE_LOCATION));
+      writer.create(json, "firmware", string_t(FIRMWARE_VERSION));
+
+      Database.set<object_t>(aClient, pathBuffer, json, asyncResultHandler, "setDeviceInfoTask");
+      Serial.println(F("Device Info: Sending..."));
+  }
 }

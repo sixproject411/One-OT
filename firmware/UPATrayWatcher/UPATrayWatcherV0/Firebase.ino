@@ -1,14 +1,3 @@
-SSL_CLIENT ssl_client;
-AsyncClient aClient(ssl_client);
-NoAuth no_auth;
-FirebaseApp app;
-RealtimeDatabase Database;
-AsyncResult firebaseResult;
-
-uint8_t previousAlarmLevel = 0;
-unsigned long lastFirebaseSync = 0;
-bool firebaseInitialized = false;
-
 void initFirebase() {
   Firebase.printf("Firebase Client v%s\n", FIREBASE_CLIENT_VERSION);
 

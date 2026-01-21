@@ -5,9 +5,8 @@
 #include <WiFiManager.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
-
 #include <FirebaseClient.h>
-#include "ExampleFunctions.h"
+#include "ExampleFunctions.h"  // Provides the functions used in the FirebaseClient examples.
 #include "Config.h"
 
 const unsigned long MILESTONES[NUM_LEVELS] = {
@@ -35,6 +34,17 @@ bool isBeeping = false;
 uint8_t beepsRemaining = 0;
 bool buzzerState = false;
 unsigned long lastBeepTime = 0;
+
+SSL_CLIENT ssl_client;
+AsyncClient aClient(ssl_client);
+NoAuth no_auth;
+FirebaseApp app;
+RealtimeDatabase Database;
+AsyncResult firebaseResult;
+
+uint8_t previousAlarmLevel = 0;
+unsigned long lastFirebaseSync = 0;
+bool firebaseInitialized = false;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);

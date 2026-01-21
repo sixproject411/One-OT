@@ -66,8 +66,8 @@
 #define WIFI_TASK_CORE 0
 #define WIFI_TASK_CYCLE_MS 100
 
-#define FIREBASE_API_KEY ""
-#define FIREBASE_DATABASE_URL "https://your-project.firebaseio.com"
+#define FIREBASE_API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
+#define FIREBASE_DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com/"
 #define FIREBASE_SYNC_INTERVAL_MS 30000
 #define FIREBASE_CHANGE_DETECT true
 

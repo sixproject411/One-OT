@@ -59,15 +59,16 @@
 #define DEVICE_ID "device_001"
 #define DEVICE_NAME "Tray Watcher A1"
 #define DEVICE_LOCATION "Line A"
+#define FIRMWARE_VERSION "2.0.0"
 
 #define WIFI_TASK_STACK_SIZE 10240
 #define WIFI_TASK_PRIORITY 1
 #define WIFI_TASK_CORE 0
 #define WIFI_TASK_CYCLE_MS 100
 
-#define FIREBASE_TASK_STACK_SIZE 8192
-#define FIREBASE_TASK_PRIORITY 1
-#define FIREBASE_TASK_CORE 0
-#define FIREBASE_SYNC_INTERVAL_MS 5000
+#define FIREBASE_API_KEY ""
+#define FIREBASE_DATABASE_URL "https://your-project.firebaseio.com"
+#define FIREBASE_SYNC_INTERVAL_MS 30000
+#define FIREBASE_CHANGE_DETECT true
 
 #endif

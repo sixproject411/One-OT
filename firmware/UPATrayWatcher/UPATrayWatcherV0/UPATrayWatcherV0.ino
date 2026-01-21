@@ -1,7 +1,13 @@
+#define ENABLE_USER_AUTH
+#define ENABLE_DATABASE
+
 #include <EasyButton.h>
 #include <WiFiManager.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+
+#include <FirebaseClient.h>
+#include "ExampleFunctions.h"
 #include "Config.h"
 
 const unsigned long MILESTONES[NUM_LEVELS] = {

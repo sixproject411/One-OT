@@ -62,11 +62,11 @@ void syncFirebase() {
 void asyncResultHandler(AsyncResult &aResult) {
   if (aResult.uid() == "setDeviceInfoTask") {
     if (aResult.isError()) {
-       Serial.println(F("Device Info: Send Failed, will retry..."));
-       deviceInfoState = INFO_PENDING; 
+      Serial.println(F("Device Info: Send Failed, will retry..."));
+      deviceInfoState = INFO_PENDING;
     } else if (aResult.available()) {
-       Serial.println(F("Device Info: Sent Successfully"));
-       deviceInfoState = INFO_SENT;
+      Serial.println(F("Device Info: Sent Successfully"));
+      deviceInfoState = INFO_SENT;
     }
   }
 
@@ -94,39 +94,39 @@ void processFirebaseResult() {
 void setDeviceInfo() {
   if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
   if (!app.ready()) return;
-  
+
   if (deviceInfoState == INFO_SENT) return;
 
   unsigned long now = millis();
 
   // Retry backoff (30s) or Timeout check (60s stuck in SENDING)
   if (deviceInfoState == INFO_SENDING) {
-      if (now - lastDeviceInfoAttempt > 60000) {
-          deviceInfoState = INFO_PENDING; // Timeout, force retry
-      } else {
-          return; // Still waiting
-      }
+    if (now - lastDeviceInfoAttempt > 60000) {
+      deviceInfoState = INFO_PENDING;  // Timeout, force retry
+    } else {
+      return;  // Still waiting
+    }
   }
 
   if (deviceInfoState == INFO_PENDING) {
-      if (now - lastDeviceInfoAttempt < 30000 && lastDeviceInfoAttempt != 0) {
-          return; // Backoff period
-      }
+    if (now - lastDeviceInfoAttempt < 30000 && lastDeviceInfoAttempt != 0) {
+      return;  // Backoff period
+    }
 
-      lastDeviceInfoAttempt = now;
-      deviceInfoState = INFO_SENDING;
-      
-      object_t json;
-      JsonWriter writer;
+    lastDeviceInfoAttempt = now;
+    deviceInfoState = INFO_SENDING;
 
-      static char pathBuffer[128];
-      snprintf(pathBuffer, sizeof(pathBuffer), "/projects/UPATrayWatcher/devices/%s/info", DEVICE_ID);
+    object_t json;
+    JsonWriter writer;
 
-      writer.create(json, "name", string_t(DEVICE_NAME));
-      writer.create(json, "location", string_t(DEVICE_LOCATION));
-      writer.create(json, "firmware", string_t(FIRMWARE_VERSION));
+    static char pathBuffer[128];
+    snprintf(pathBuffer, sizeof(pathBuffer), "/projects/UPATrayWatcher/devices/%s/info", DEVICE_ID);
 
-      Database.set<object_t>(aClient, pathBuffer, json, asyncResultHandler, "setDeviceInfoTask");
-      Serial.println(F("Device Info: Sending..."));
+    writer.create(json, "name", string_t(DEVICE_NAME));
+    writer.create(json, "location", string_t(DEVICE_LOCATION));
+    writer.create(json, "firmware", string_t(FIRMWARE_VERSION));
+
+    Database.set<object_t>(aClient, pathBuffer, json, asyncResultHandler, "setDeviceInfoTask");
+    Serial.println(F("Device Info: Sending..."));
   }
 }

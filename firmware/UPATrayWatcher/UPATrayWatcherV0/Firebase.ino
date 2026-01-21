@@ -11,8 +11,23 @@ void initFirebase() {
   Serial.println(F("Firebase: Initialized"));
 }
 
+void refreshFirebase() {
+  if (!firebaseInitialized) return;
+
+  Serial.println(F("Firebase: Refreshing session..."));
+
+  Database.resetApp();
+
+  vTaskDelay(pdMS_TO_TICKS(500));
+
+  app.getApp<RealtimeDatabase>(Database);
+  Database.url(FIREBASE_DATABASE_URL);
+
+  Serial.println(F("Firebase: Session refreshed"));
+}
+
 void syncFirebase() {
-  if (!wifiConnected || !firebaseInitialized) return;
+  if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
   if (!app.ready()) return;
 
   bool shouldSync = false;
@@ -30,7 +45,8 @@ void syncFirebase() {
     object_t json, ts_obj;
     JsonWriter writer;
 
-    String path = String("/projects/UPATrayWatcher/devices/") + DEVICE_ID + "/status";
+    static char pathBuffer[80];
+    snprintf(pathBuffer, sizeof(pathBuffer), "/projects/UPATrayWatcher/devices/%s/status", DEVICE_ID);
 
     writer.create(ts_obj, ".sv", "timestamp");
 
@@ -40,7 +56,7 @@ void syncFirebase() {
     writer.create(json, "uptime", (int)(millis() / 1000));
     writer.create(json, "timestamp", ts_obj);
 
-    Database.update(aClient, path.c_str(), json, firebaseResult);
+    Database.update(aClient, pathBuffer, json, firebaseResult);
 
     lastFirebaseSync = millis();
   }
@@ -55,17 +71,18 @@ void processFirebaseResult() {
 }
 
 void setDeviceInfo() {
-  if (!wifiConnected || !firebaseInitialized) return;
+  if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
   if (!app.ready()) return;
 
   object_t json;
   JsonWriter writer;
 
-  String path = String("/projects/UPATrayWatcher/devices/") + DEVICE_ID + "/info";
+  static char pathBuffer[80];
+  snprintf(pathBuffer, sizeof(pathBuffer), "/projects/UPATrayWatcher/devices/%s/info", DEVICE_ID);
 
   writer.create(json, "name", string_t(DEVICE_NAME));
   writer.create(json, "location", string_t(DEVICE_LOCATION));
   writer.create(json, "firmware", string_t(FIRMWARE_VERSION));
 
-  Database.set<object_t>(aClient, path.c_str(), json, firebaseResult);
+  Database.set<object_t>(aClient, pathBuffer, json, firebaseResult);
 }

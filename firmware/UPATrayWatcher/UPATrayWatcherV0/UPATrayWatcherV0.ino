@@ -22,9 +22,12 @@ TaskHandle_t wifiTaskHandle = NULL;
 WiFiManager wm;
 volatile bool wifiConfigMode = false;
 volatile bool wifiConnected = false;
+volatile bool internetConnected = false;
 unsigned long lastWiFiCheck = 0;
+unsigned long lastInternetCheck = 0;
 unsigned long lastReconnectAttempt = 0;
-unsigned long wifiDisconnectedAt = 0;
+unsigned long offlineStartTime = 0;
+bool wasInternetConnected = false;
 
 volatile uint8_t sharedAlarmLevel = 0;
 volatile bool sharedSensorPressed = false;

@@ -14,10 +14,15 @@ void wifiTask(void *parameter) {
 
     if (millis() - lastWiFiCheck >= WIFI_STATUS_CHECK_INTERVAL) {
       lastWiFiCheck = millis();
-      checkWiFiStatus();
+      checkConnectivity();
     }
 
-    if (wifiConnected) {
+    if (millis() - lastInternetCheck >= INTERNET_CHECK_INTERVAL) {
+      lastInternetCheck = millis();
+      checkInternetConnection();
+    }
+
+    if (wifiConnected && internetConnected) {
       app.loop();
       syncFirebase();
       processFirebaseResult();
@@ -46,31 +51,76 @@ void initWiFi() {
   }
 }
 
-void checkWiFiStatus() {
-  bool currentStatus = (WiFi.status() == WL_CONNECTED);
+void checkConnectivity() {
+  bool currentWiFiStatus = (WiFi.status() == WL_CONNECTED);
 
-  if (wifiConnected && !currentStatus) {
+  if (wifiConnected && !currentWiFiStatus) {
     wifiConnected = false;
-    wifiDisconnectedAt = millis();
-    Serial.println(F("WiFi: Disconnected"));
-  } else if (!wifiConnected && currentStatus) {
+    internetConnected = false;
+    Serial.println(F("WiFi: Disconnected from Router"));
+  } else if (!wifiConnected && currentWiFiStatus) {
     wifiConnected = true;
-    wifiDisconnectedAt = 0;
-    Serial.print(F("WiFi: Reconnected | "));
+    Serial.print(F("WiFi: Connected to Router | "));
     Serial.println(WiFi.localIP());
   }
 
   if (!wifiConnected && !wifiConfigMode) {
-    if (wifiDisconnectedAt > 0 && (millis() - wifiDisconnectedAt >= WIFI_MAX_OFFLINE_MS)) {
-      Serial.println(F("WiFi: Offline timeout, restarting..."));
+    if (millis() - lastReconnectAttempt >= WIFI_RECONNECT_INTERVAL) {
+      if (WiFi.status() == WL_DISCONNECTED || WiFi.status() == WL_NO_SSID_AVAIL) {
+        lastReconnectAttempt = millis();
+        attemptReconnect();
+      }
+    }
+  }
+
+  bool isOnline = wifiConnected && internetConnected;
+
+  if (!isOnline) {
+    if (offlineStartTime == 0) {
+      offlineStartTime = millis();
+      Serial.println(F("Connectivity: OFFLINE"));
+    } else if (millis() - offlineStartTime >= WIFI_MAX_OFFLINE_MS) {
+      Serial.println(F("Connectivity: Offline timeout, restarting..."));
       delay(1000);
       ESP.restart();
     }
-
-    if (millis() - lastReconnectAttempt >= WIFI_RECONNECT_INTERVAL) {
-      lastReconnectAttempt = millis();
-      attemptReconnect();
+  } else {
+    if (offlineStartTime > 0) {
+      Serial.println(F("Connectivity: ONLINE"));
+      offlineStartTime = 0;
     }
+  }
+}
+
+void checkInternetConnection() {
+  if (!wifiConnected) {
+    if (internetConnected) {
+      internetConnected = false;
+      wasInternetConnected = false;
+    }
+    return;
+  }
+
+  WiFiClient client;
+  bool hasInternet = false;
+
+  if (client.connect(INTERNET_CHECK_HOST, INTERNET_CHECK_PORT, INTERNET_CHECK_TIMEOUT)) {
+    hasInternet = true;
+    client.stop();
+  }
+
+  if (internetConnected && !hasInternet) {
+    internetConnected = false;
+    Serial.println(F("Internet: LOST"));
+  } else if (!internetConnected && hasInternet) {
+    internetConnected = true;
+    Serial.println(F("Internet: AVAILABLE"));
+
+    if (wasInternetConnected) {
+      Serial.println(F("Internet: Recovered, refreshing Firebase..."));
+      refreshFirebase();
+    }
+    wasInternetConnected = true;
   }
 }
 

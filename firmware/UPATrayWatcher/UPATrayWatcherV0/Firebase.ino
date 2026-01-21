@@ -1,10 +1,9 @@
 void initFirebase() {
   Firebase.printf("Firebase Client v%s\n", FIREBASE_CLIENT_VERSION);
 
-  ssl_client.setInsecure();
-  ssl_client.setBufferSizes(1024, 512);
+  set_ssl_client_insecure_and_buffer(ssl_client);
 
-  initializeApp(aClient, app, getAuth(no_auth));
+  initializeApp(aClient, app, getAuth(user_auth), auth_debug_print, "authTask");
   app.getApp<RealtimeDatabase>(Database);
   Database.url(FIREBASE_DATABASE_URL);
 
@@ -28,16 +27,18 @@ void syncFirebase() {
   }
 
   if (shouldSync) {
-    object_t json;
+    object_t json, ts_obj;
     JsonWriter writer;
 
     String path = String("/devices/") + DEVICE_ID + "/status";
 
+    writer.create(ts_obj, ".sv", "timestamp");
+    
     writer.create(json, "alarmLevel", (int)sharedAlarmLevel);
     writer.create(json, "sensorPressed", sharedSensorPressed);
     writer.create(json, "wifiRSSI", WiFi.RSSI());
     writer.create(json, "uptime", (int)(millis() / 1000));
-    writer.create(json, "timestamp", (int)(millis() / 1000));
+    writer.create(json, "timestamp", ts_obj);
 
     Database.update(aClient, path.c_str(), json, firebaseResult);
 
@@ -49,7 +50,7 @@ void processFirebaseResult() {
   if (!firebaseResult.isResult()) return;
 
   if (firebaseResult.isError()) {
-    Serial.println(F("Firebase: Sync error"));
+    Firebase.printf("Firebase Error: %d, %s\n", firebaseResult.error().code(), firebaseResult.error().message().c_str());
   }
 }
 

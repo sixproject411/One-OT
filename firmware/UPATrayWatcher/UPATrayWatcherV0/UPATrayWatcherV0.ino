@@ -6,7 +6,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <FirebaseClient.h>
-#include "ExampleFunctions.h"  // Provides the functions used in the FirebaseClient examples.
+#include <ExampleFunctions.h>
 #include "Config.h"
 
 const unsigned long MILESTONES[NUM_LEVELS] = {
@@ -36,8 +36,10 @@ bool buzzerState = false;
 unsigned long lastBeepTime = 0;
 
 SSL_CLIENT ssl_client;
+
+using AsyncClient = AsyncClientClass;
 AsyncClient aClient(ssl_client);
-NoAuth no_auth;
+UserAuth user_auth(FIREBASE_API_KEY, FIREBASE_AUTH_EMAIL, FIREBASE_AUTH_PASSWORD, FIREBASE_AUTH_EXPIRE_PERIOD);
 FirebaseApp app;
 RealtimeDatabase Database;
 AsyncResult firebaseResult;

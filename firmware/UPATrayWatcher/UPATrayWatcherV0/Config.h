@@ -56,7 +56,7 @@
 #define WIFI_RECONNECT_INTERVAL 30000
 #define WIFI_STATUS_CHECK_INTERVAL 5000
 
-#define DEVICE_ID "device_001"
+#define DEVICE_ID "device-1"
 #define DEVICE_NAME "Tray Watcher A1"
 #define DEVICE_LOCATION "Line A"
 #define FIRMWARE_VERSION "2.0.0"
@@ -68,6 +68,9 @@
 
 #define FIREBASE_API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
 #define FIREBASE_DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com/"
+#define FIREBASE_AUTH_EMAIL "admin@gmail.com"
+#define FIREBASE_AUTH_PASSWORD "admin123"
+#define FIREBASE_AUTH_EXPIRE_PERIOD 3000
 #define FIREBASE_SYNC_INTERVAL_MS 30000
 #define FIREBASE_CHANGE_DETECT true
 

@@ -3,6 +3,7 @@
 
 #include <EasyButton.h>
 #include <WiFiManager.h>
+#include <ESPmDNS.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <FirebaseClient.h>

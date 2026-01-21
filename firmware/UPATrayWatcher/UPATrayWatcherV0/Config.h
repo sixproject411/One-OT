@@ -66,6 +66,7 @@
 #define DEVICE_NAME "Tray Watcher A1"
 #define DEVICE_LOCATION "Line A"
 #define FIRMWARE_VERSION "2.0.0"
+#define MDNS_HOSTNAME "upa"
 
 #define WIFI_TASK_STACK_SIZE 10240
 #define WIFI_TASK_PRIORITY 1

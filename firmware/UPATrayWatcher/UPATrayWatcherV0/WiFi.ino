@@ -45,6 +45,15 @@ void initWiFi() {
     wifiConnected = true;
     Serial.print(F("WiFi: Connected | "));
     Serial.println(WiFi.localIP());
+
+    if (MDNS.begin(MDNS_HOSTNAME)) {
+      MDNS.addService("http", "tcp", 80);
+      Serial.print(F("mDNS: Started | http://"));
+      Serial.print(MDNS_HOSTNAME);
+      Serial.println(F(".local"));
+    } else {
+      Serial.println(F("mDNS: Start Failed"));
+    }
   } else {
     wifiConfigMode = true;
     Serial.println(F("WiFi: Config Portal Active"));
@@ -151,6 +160,15 @@ void configModeCallback(WiFiManager *myWiFiManager) {
   wifiConfigMode = true;
   Serial.print(F("WiFi: AP Mode | "));
   Serial.println(WiFi.softAPIP());
+
+  if (MDNS.begin(MDNS_HOSTNAME)) {
+    MDNS.addService("http", "tcp", 80);
+    Serial.print(F("mDNS: AP Started | http://"));
+    Serial.print(MDNS_HOSTNAME);
+    Serial.println(F(".local"));
+  } else {
+    Serial.println(F("mDNS: AP Start Failed"));
+  }
 }
 
 void saveConfigCallback() {

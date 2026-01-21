@@ -30,7 +30,7 @@ void syncFirebase() {
     object_t json, ts_obj;
     JsonWriter writer;
 
-    String path = String("/devices/") + DEVICE_ID + "/status";
+    String path = String("/projects/UPATrayWatcher/devices/") + DEVICE_ID + "/status";
 
     writer.create(ts_obj, ".sv", "timestamp");
     
@@ -61,7 +61,7 @@ void setDeviceInfo() {
   object_t json;
   JsonWriter writer;
 
-  String path = String("/devices/") + DEVICE_ID + "/info";
+  String path = String("/projects/UPATrayWatcher/devices/") + DEVICE_ID + "/info";
 
   writer.create(json, "name", string_t(DEVICE_NAME));
   writer.create(json, "location", string_t(DEVICE_LOCATION));

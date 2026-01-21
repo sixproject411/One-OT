@@ -9,6 +9,7 @@
 #include <FirebaseClient.h>
 #include <ExampleFunctions.h>
 #include "Config.h"
+#include "esp_task_wdt.h"
 
 const unsigned long MILESTONES[NUM_LEVELS] = {
   LEVEL_1_MS, LEVEL_2_MS, LEVEL_3_MS, LEVEL_4_MS, LEVEL_5_MS,
@@ -67,6 +68,8 @@ void setup() {
   sensor.begin();
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
+
+  esp_task_wdt_deinit();
 
   Serial.print(F("TrayWatcher V2.0 | "));
   Serial.println(F(MODE_NAME));

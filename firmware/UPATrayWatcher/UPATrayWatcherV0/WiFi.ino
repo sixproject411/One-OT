@@ -34,6 +34,7 @@ void initWiFi() {
   wm.setConfigPortalTimeout(WIFI_CONFIG_PORTAL_TIMEOUT);
   wm.setAPCallback(configModeCallback);
   wm.setSaveConfigCallback(saveConfigCallback);
+  wm.setConfigPortalTimeoutCallback(configPortalTimeoutCallback);
 
   if (wm.autoConnect(WIFI_AP_NAME, WIFI_AP_PASSWORD)) {
     wifiConnected = true;
@@ -106,6 +107,11 @@ void saveConfigCallback() {
   Serial.println(F("WiFi: Saved | Restarting..."));
   delay(1000);
   ESP.restart();
+}
+
+void configPortalTimeoutCallback() {
+  wifiConfigMode = false;
+  Serial.println(F("WiFi: Config Portal Timeout"));
 }
 
 void printWiFiInfo() {

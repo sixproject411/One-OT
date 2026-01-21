@@ -10,7 +10,6 @@ void wifiTask(void *parameter) {
   setDeviceInfo();
 
   while (1) {
-    app.loop();
     wm.process();
 
     if (millis() - lastWiFiCheck >= WIFI_STATUS_CHECK_INTERVAL) {
@@ -18,8 +17,11 @@ void wifiTask(void *parameter) {
       checkWiFiStatus();
     }
 
-    syncFirebase();
-    processFirebaseResult();
+    if (wifiConnected) {
+      app.loop();
+      syncFirebase();
+      processFirebaseResult();
+    }
 
     vTaskDelay(pdMS_TO_TICKS(WIFI_TASK_CYCLE_MS));
   }

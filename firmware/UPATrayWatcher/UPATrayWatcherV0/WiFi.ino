@@ -50,14 +50,22 @@ void checkWiFiStatus() {
 
   if (wifiConnected && !currentStatus) {
     wifiConnected = false;
+    wifiDisconnectedAt = millis();
     Serial.println(F("WiFi: Disconnected"));
   } else if (!wifiConnected && currentStatus) {
     wifiConnected = true;
+    wifiDisconnectedAt = 0;
     Serial.print(F("WiFi: Reconnected | "));
     Serial.println(WiFi.localIP());
   }
 
   if (!wifiConnected && !wifiConfigMode) {
+    if (wifiDisconnectedAt > 0 && (millis() - wifiDisconnectedAt >= WIFI_MAX_OFFLINE_MS)) {
+      Serial.println(F("WiFi: Offline timeout, restarting..."));
+      delay(1000);
+      ESP.restart();
+    }
+
     if (millis() - lastReconnectAttempt >= WIFI_RECONNECT_INTERVAL) {
       lastReconnectAttempt = millis();
       attemptReconnect();

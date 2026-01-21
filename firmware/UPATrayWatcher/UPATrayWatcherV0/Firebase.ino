@@ -33,7 +33,7 @@ void syncFirebase() {
     String path = String("/projects/UPATrayWatcher/devices/") + DEVICE_ID + "/status";
 
     writer.create(ts_obj, ".sv", "timestamp");
-    
+
     writer.create(json, "alarmLevel", (int)sharedAlarmLevel);
     writer.create(json, "sensorPressed", sharedSensorPressed);
     writer.create(json, "wifiRSSI", WiFi.RSSI());

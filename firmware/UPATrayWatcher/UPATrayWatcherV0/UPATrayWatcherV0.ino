@@ -24,6 +24,7 @@ volatile bool wifiConfigMode = false;
 volatile bool wifiConnected = false;
 unsigned long lastWiFiCheck = 0;
 unsigned long lastReconnectAttempt = 0;
+unsigned long wifiDisconnectedAt = 0;
 
 volatile uint8_t sharedAlarmLevel = 0;
 volatile bool sharedSensorPressed = false;

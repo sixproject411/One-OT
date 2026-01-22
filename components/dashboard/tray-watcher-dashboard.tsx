@@ -14,6 +14,12 @@ import {
   Wifi,
 } from "lucide-react"
 
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -86,6 +92,42 @@ function formatHistoryTimestamp(eventAt?: TrayWatcherHistoryEvent["eventAt"]) {
     return "-"
   }
   return eventAt.toDate().toLocaleString()
+}
+
+function getProductionShift(date: Date) {
+  const hours = date.getHours()
+  // Shift 1: 06:00 - 13:59
+  // Shift 2: 14:00 - 21:59
+  // Shift 3: 22:00 - 05:59 (next day but counted as today) OR 00:00 - 05:59 (previous day)
+
+  let shift = 0
+  let productionDate = new Date(date)
+
+  if (hours >= 6 && hours < 14) {
+    shift = 1
+  } else if (hours >= 14 && hours < 22) {
+    shift = 2
+  } else {
+    shift = 3
+    // If it's between 00:00 and 06:00, it belongs to the previous day's Shift 3
+    if (hours < 6) {
+      productionDate.setDate(productionDate.getDate() - 1)
+    }
+  }
+
+  // Set time to 00:00:00 for consistent grouping keys
+  productionDate.setHours(0, 0, 0, 0)
+
+  return {
+    shift,
+    dateKey: productionDate.toISOString().split("T")[0], // YYYY-MM-DD
+    displayDate: productionDate.toLocaleDateString("id-ID", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }),
+  }
 }
 
 function DeviceCard({ device, isSelected, onSelect }: DeviceCardProps) {
@@ -422,6 +464,33 @@ export function TrayWatcherDashboard({
     return () => unsubscribe()
   }, [])
 
+  const groupedHistory = useMemo(() => {
+    const groups: Record<
+      string,
+      {
+        displayDate: string
+        shifts: Record<number, TrayWatcherHistoryEvent[]>
+      }
+    > = {}
+
+    historyEvents.forEach((event) => {
+      if (!event.eventAt) return
+      const date = event.eventAt.toDate()
+      const { shift, dateKey, displayDate } = getProductionShift(date)
+
+      if (!groups[dateKey]) {
+        groups[dateKey] = {
+          displayDate,
+          shifts: { 1: [], 2: [], 3: [] },
+        }
+      }
+      groups[dateKey].shifts[shift].push(event)
+    })
+
+    // Sort dates descending
+    return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]))
+  }, [historyEvents])
+
   const selectedDevice = useMemo(() => {
     if (!selectedDeviceId) {
       return null
@@ -548,8 +617,8 @@ export function TrayWatcherDashboard({
                     No loss events recorded yet.
                   </p>
                 ) : (
-                  <div className="grid gap-4 lg:grid-cols-[1fr_2fr]">
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                  <div className="space-y-6">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       <Card className="border-border/60">
                         <CardContent className="space-y-1 p-4">
                           <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
@@ -570,7 +639,7 @@ export function TrayWatcherDashboard({
                           </p>
                         </CardContent>
                       </Card>
-                      <Card className="border-border/60">
+                      <Card className="col-span-2 border-border/60 sm:col-span-1">
                         <CardContent className="space-y-1 p-4">
                           <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
                             Latest Device
@@ -581,48 +650,94 @@ export function TrayWatcherDashboard({
                         </CardContent>
                       </Card>
                     </div>
-                    <div className="rounded-lg border border-border/60">
-                      <div className="overflow-x-auto">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead>Time</TableHead>
-                              <TableHead>Device</TableHead>
-                              <TableHead>Location</TableHead>
-                              <TableHead>Firmware</TableHead>
-                              <TableHead>Alarm</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {historyEvents.map((event) => (
-                              <TableRow key={event.id}>
-                                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                                  {formatHistoryTimestamp(event.eventAt)}
-                                </TableCell>
-                                <TableCell className="text-sm font-medium text-foreground">
-                                  {event.deviceId}
-                                </TableCell>
-                                <TableCell className="text-sm text-muted-foreground">
-                                  {event.location || "-"}
-                                </TableCell>
-                                <TableCell className="text-sm text-muted-foreground">
-                                  {event.firmware || "-"}
-                                </TableCell>
-                                <TableCell>
-                                  <Badge
-                                    variant={
-                                      event.alarmLevel >= 15 ? "destructive" : "secondary"
-                                    }
-                                  >
-                                    {event.alarmLevel >= 15 ? "STUCK" : `Level ${event.alarmLevel}`}
-                                  </Badge>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-                    </div>
+
+                    <Accordion type="multiple" className="w-full">
+                      {groupedHistory.map(([dateKey, group]) => (
+                        <AccordionItem key={dateKey} value={dateKey}>
+                          <AccordionTrigger className="text-base font-semibold hover:no-underline">
+                            {group.displayDate}
+                          </AccordionTrigger>
+                          <AccordionContent>
+                            <div className="flex flex-col gap-8 pt-2">
+                              {([1, 2, 3] as const).map((shiftNum) => {
+                                const events = group.shifts[shiftNum]
+                                if (events.length === 0) return null
+
+                                return (
+                                  <div key={shiftNum} className="space-y-3">
+                                    <div className="flex items-center justify-between border-l-2 border-primary/40 pl-3">
+                                      <div>
+                                        <h4 className="font-semibold text-foreground">
+                                          Shift {shiftNum}
+                                        </h4>
+                                        <p className="text-xs text-muted-foreground">
+                                          {shiftNum === 1
+                                            ? "06:00 - 14:00"
+                                            : shiftNum === 2
+                                              ? "14:00 - 22:00"
+                                              : "22:00 - 06:00"}
+                                        </p>
+                                      </div>
+                                      <Badge variant="secondary">
+                                        {events.length} Events
+                                      </Badge>
+                                    </div>
+
+                                    <div className="rounded-lg border border-border/60">
+                                      <div className="overflow-x-auto">
+                                        <Table>
+                                          <TableHeader>
+                                            <TableRow className="hover:bg-transparent">
+                                              <TableHead className="w-[180px]">Time</TableHead>
+                                              <TableHead>Device</TableHead>
+                                              <TableHead>Location</TableHead>
+                                              <TableHead>Firmware</TableHead>
+                                              <TableHead>Alarm</TableHead>
+                                            </TableRow>
+                                          </TableHeader>
+                                          <TableBody>
+                                            {events.map((event) => (
+                                              <TableRow key={event.id}>
+                                                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                                  {formatHistoryTimestamp(event.eventAt)}
+                                                </TableCell>
+                                                <TableCell className="text-sm font-medium text-foreground">
+                                                  {event.deviceId}
+                                                </TableCell>
+                                                <TableCell className="text-sm text-muted-foreground">
+                                                  {event.location || "-"}
+                                                </TableCell>
+                                                <TableCell className="text-sm text-muted-foreground">
+                                                  {event.firmware || "-"}
+                                                </TableCell>
+                                                <TableCell>
+                                                  <Badge
+                                                    variant={
+                                                      event.alarmLevel >= 15
+                                                        ? "destructive"
+                                                        : "secondary"
+                                                    }
+                                                    className="whitespace-nowrap"
+                                                  >
+                                                    {event.alarmLevel >= 15
+                                                      ? "STUCK"
+                                                      : `Level ${event.alarmLevel}`}
+                                                  </Badge>
+                                                </TableCell>
+                                              </TableRow>
+                                            ))}
+                                          </TableBody>
+                                        </Table>
+                                      </div>
+                                    </div>
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          </AccordionContent>
+                        </AccordionItem>
+                      ))}
+                    </Accordion>
                   </div>
                 )}
               </CardContent>

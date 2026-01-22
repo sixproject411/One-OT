@@ -18,11 +18,11 @@ void syncFirebase() {
 
   bool shouldSync = false;
 
-  if (FIREBASE_CHANGE_DETECT && sharedAlarmLevel != previousAlarmLevel) {
+  if (FIREBASE_CHANGE_DETECT && currentLevel != previousAlarmLevel) {
     unsigned long now = millis();
     if (now - lastFirebaseSync >= FIREBASE_MIN_SYNC_INTERVAL_MS) {
       shouldSync = true;
-      previousAlarmLevel = sharedAlarmLevel;
+      previousAlarmLevel = currentLevel;
     }
   }
 
@@ -39,8 +39,8 @@ void syncFirebase() {
 
     writer.create(ts_obj, ".sv", "timestamp");
 
-    writer.create(o1, "alarmLevel", (int)sharedAlarmLevel);
-    writer.create(o2, "sensorPressed", sharedSensorPressed);
+    writer.create(o1, "alarmLevel", (int)currentLevel);
+    writer.create(o2, "sensorPressed", sensorPressedState);
     writer.create(o3, "wifiRSSI", WiFi.RSSI());
     writer.create(o4, "uptime", (int)(millis() / 1000));
     writer.create(o5, "timestamp", ts_obj);
@@ -166,7 +166,7 @@ bool sendHistoryEvent(uint8_t level) {
 
   Values::StringValue deviceIdValue(DEVICE_ID);
   Values::IntegerValue alarmValue((int)level);
-  Values::BooleanValue sensorValue(sharedSensorPressed);
+  Values::BooleanValue sensorValue(sensorPressedState);
   Values::IntegerValue wifiValue(WiFi.RSSI());
   Values::IntegerValue uptimeValue((int)(millis() / 1000));
   Values::StringValue locationValue(DEVICE_LOCATION);

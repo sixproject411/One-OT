@@ -33,10 +33,9 @@ unsigned long lastReconnectAttempt = 0;
 unsigned long offlineStartTime = 0;
 bool wasInternetConnected = false;
 
-volatile uint8_t sharedAlarmLevel = 0;
-volatile bool sharedSensorPressed = false;
+volatile bool sensorPressedState = false;
 
-uint8_t currentLevel = 0;
+volatile uint8_t currentLevel = 0;
 bool continuousMode = false;
 bool isBeeping = false;
 uint8_t beepsRemaining = 0;
@@ -100,18 +99,15 @@ void loop() {
 
   if (sensor.isReleased()) {
     resetAlarmSystem();
-    sharedAlarmLevel = 0;
-    sharedSensorPressed = false;
+    sensorPressedState = false;
     return;
   }
 
-  sharedSensorPressed = sensor.isPressed();
+  sensorPressedState = sensor.isPressed();
 
   if (!continuousMode) {
     checkAlarmMilestones();
   }
 
   updateBeepPattern();
-
-  sharedAlarmLevel = currentLevel;
 }

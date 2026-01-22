@@ -1,5 +1,6 @@
 import {
   collection,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -20,6 +21,19 @@ export interface TrayWatcherHistoryEvent {
   wifiRSSI?: number
   uptimeSeconds?: number
   sensorPressed?: boolean
+}
+
+export async function getAllTrayWatcherHistory(projectId: string): Promise<TrayWatcherHistoryEvent[]> {
+  const historyQuery = query(
+    collection(db, "projects", projectId, "history"),
+    orderBy("eventAt", "desc")
+  )
+
+  const snapshot = await getDocs(historyQuery)
+  return snapshot.docs.map((doc) => ({
+    ...(doc.data() as Omit<TrayWatcherHistoryEvent, "id">),
+    id: doc.id,
+  }))
 }
 
 export function subscribeTrayWatcherHistory(

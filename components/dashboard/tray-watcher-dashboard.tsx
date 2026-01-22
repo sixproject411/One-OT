@@ -8,8 +8,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   CalendarIcon,
+  Download,
   History,
   Info,
+  Loader2,
   Radio,
   Settings,
   Signal,
@@ -17,6 +19,7 @@ import {
   Wifi,
 } from "lucide-react"
 import { type DateRange } from "react-day-picker"
+import { toast } from "sonner"
 
 import {
   Accordion,
@@ -28,6 +31,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -41,10 +50,12 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import {
+  getAllTrayWatcherHistory,
   subscribeTrayWatcherHistory,
   type TrayWatcherHistoryEvent,
 } from "@/lib/firebase/tray-watcher-history"
 import { subscribeTrayWatcherDevices } from "@/lib/firebase/tray-watcher"
+import { exportToExcel } from "@/lib/utils/excel"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { cn } from "@/lib/utils"
 import type { AccentColor } from "@/lib/constants/project-config"
@@ -127,7 +138,7 @@ function getProductionShift(date: Date) {
   return {
     shift,
     dateKey: productionDate.toISOString().split("T")[0], // YYYY-MM-DD
-    displayDate: productionDate.toLocaleDateString("id-ID", {
+    displayDate: productionDate.toLocaleDateString("en-US", {
       weekday: "long",
       year: "numeric",
       month: "long",
@@ -439,9 +450,64 @@ export function TrayWatcherDashboard({
     from: subDays(new Date(), 7),
     to: new Date(),
   })
+  const [exportLoading, setExportLoading] = useState(false)
 
   const accent = getAccentClasses(accentColor)
   const Icon = getIconComponent(iconName)
+
+  const handleExport = async (type: "current" | "all") => {
+    try {
+      setExportLoading(true)
+      let dataToExport: TrayWatcherHistoryEvent[] = []
+      let filename = `tray-watcher-export-${format(new Date(), "yyyy-MM-dd")}`
+
+      if (type === "current") {
+        dataToExport = historyEvents
+        if (dateRange?.from) {
+          filename += `-custom-range`
+        } else {
+          filename += `-current-view`
+        }
+      } else {
+        // Fetch all history
+        dataToExport = await getAllTrayWatcherHistory("tray-watcher") // Assuming project ID is fixed or passed. The prop is projectName, but history uses "tray-watcher" hardcoded in useEffect. I should probably use a prop or the hardcoded value.
+        // Wait, in useEffect it is hardcoded to "tray-watcher". I should respect that.
+        filename += `-all-history`
+      }
+
+      if (dataToExport.length === 0) {
+        toast.error("No data available to export")
+        return
+      }
+
+      // Format data for Excel
+      const formattedData = dataToExport.map((event) => {
+        const date = event.eventAt ? event.eventAt.toDate() : new Date()
+        const { shift, displayDate } = getProductionShift(date)
+        
+        return {
+          "Event Time": event.eventAt ? format(event.eventAt.toDate(), "yyyy-MM-dd HH:mm:ss") : "-",
+          "Production Date": displayDate,
+          "Shift": shift,
+          "Device ID": event.deviceId,
+          "Device Location": event.location || "-",
+          "Firmware": event.firmware || "-",
+          "Alarm Level": event.alarmLevel,
+          "Status": event.alarmLevel >= 15 ? "STUCK" : "Normal",
+          "WiFi RSSI": event.wifiRSSI || 0,
+          "Uptime (s)": event.uptimeSeconds || 0,
+        }
+      })
+
+      exportToExcel(formattedData, filename)
+      toast.success(`Successfully exported ${dataToExport.length} records`)
+    } catch (error) {
+      console.error("Export failed:", error)
+      toast.error("Failed to export data")
+    } finally {
+      setExportLoading(false)
+    }
+  }
 
   useEffect(() => {
     const unsubscribe = subscribeTrayWatcherDevices(
@@ -658,6 +724,26 @@ export function TrayWatcherDashboard({
                   </Popover>
                 </div>
                 <div className="flex items-center gap-2">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" disabled={exportLoading}>
+                        {exportLoading ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="mr-2 h-4 w-4" />
+                        )}
+                        Export
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => handleExport("current")}>
+                        Export Current View
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleExport("all")}>
+                        Export All History
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                   <Popover>
                     <PopoverTrigger asChild>
                       <Button

@@ -2,17 +2,21 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { format, subDays } from "date-fns"
 import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  CalendarIcon,
   History,
+  Info,
   Radio,
   Settings,
   Signal,
   Timer,
   Wifi,
 } from "lucide-react"
+import { type DateRange } from "react-day-picker"
 
 import {
   Accordion,
@@ -22,7 +26,9 @@ import {
 } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
   Table,
@@ -429,6 +435,10 @@ export function TrayWatcherDashboard({
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState("devices")
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
+  const [dateRange, setDateRange] = useState<DateRange | undefined>({
+    from: subDays(new Date(), 7),
+    to: new Date(),
+  })
 
   const accent = getAccentClasses(accentColor)
   const Icon = getIconComponent(iconName)
@@ -449,6 +459,11 @@ export function TrayWatcherDashboard({
   }, [])
 
   useEffect(() => {
+    // Only subscribe if we have valid dates
+    if (!dateRange?.from || !dateRange?.to) {
+      return
+    }
+
     const unsubscribe = subscribeTrayWatcherHistory(
       "tray-watcher",
       (events) => {
@@ -458,11 +473,12 @@ export function TrayWatcherDashboard({
       (err) => {
         setHistoryError(err.message)
         setHistoryLoading(false)
-      }
+      },
+      { from: dateRange.from, to: dateRange.to }
     )
 
     return () => unsubscribe()
-  }, [])
+  }, [dateRange])
 
   const groupedHistory = useMemo(() => {
     const groups: Record<
@@ -599,11 +615,49 @@ export function TrayWatcherDashboard({
 
           <TabsContent value="history" className="space-y-6">
             <Card className="border-border/60">
-              <CardHeader>
+              <CardHeader className="flex flex-col gap-4 space-y-0 sm:flex-row sm:items-center sm:justify-between">
                 <CardTitle className="flex items-center gap-2 text-base">
                   <History className="h-4 w-4" />
                   History & Loss Events
                 </CardTitle>
+                <div className="flex items-center gap-2">
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        id="date"
+                        variant={"outline"}
+                        className={cn(
+                          "w-[260px] justify-start text-left font-normal",
+                          !dateRange && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {dateRange?.from ? (
+                          dateRange.to ? (
+                            <>
+                              {format(dateRange.from, "LLL dd, y")} -{" "}
+                              {format(dateRange.to, "LLL dd, y")}
+                            </>
+                          ) : (
+                            format(dateRange.from, "LLL dd, y")
+                          )
+                        ) : (
+                          <span>Pick a date</span>
+                        )}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="end">
+                      <Calendar
+                        initialFocus
+                        mode="range"
+                        defaultMonth={dateRange?.from}
+                        selected={dateRange}
+                        onSelect={setDateRange}
+                        numberOfMonths={2}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </div>
               </CardHeader>
               <CardContent className="space-y-4 text-sm">
                 {historyError ? (

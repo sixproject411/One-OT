@@ -3,8 +3,9 @@ import {
   onSnapshot,
   orderBy,
   query,
-  type Timestamp,
+  Timestamp,
   type Unsubscribe,
+  where,
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
@@ -24,12 +25,26 @@ export interface TrayWatcherHistoryEvent {
 export function subscribeTrayWatcherHistory(
   projectId: string,
   onData: (events: TrayWatcherHistoryEvent[]) => void,
-  onError?: (error: Error) => void
+  onError: ((error: Error) => void) | undefined,
+  dateRange?: { from: Date; to: Date }
 ): Unsubscribe {
-  const historyQuery = query(
+  let historyQuery = query(
     collection(db, "projects", projectId, "history"),
     orderBy("eventAt", "desc")
   )
+
+  if (dateRange) {
+    // Ensure we cover the full day for 'to' date
+    const endOfDay = new Date(dateRange.to)
+    endOfDay.setHours(23, 59, 59, 999)
+
+    historyQuery = query(
+      collection(db, "projects", projectId, "history"),
+      where("eventAt", ">=", Timestamp.fromDate(dateRange.from)),
+      where("eventAt", "<=", Timestamp.fromDate(endOfDay)),
+      orderBy("eventAt", "desc")
+    )
+  }
 
   return onSnapshot(historyQuery, {
     next: (snapshot) => {

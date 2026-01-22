@@ -12,10 +12,13 @@ import {
   History,
   Info,
   Loader2,
+  MoreHorizontal,
+  Pencil,
   Radio,
   Settings,
   Signal,
   Timer,
+  Trash2,
   Wifi,
 } from "lucide-react"
 import { type DateRange } from "react-day-picker"
@@ -27,16 +30,36 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -50,8 +73,10 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import {
+  deleteTrayWatcherHistoryEvent,
   getAllTrayWatcherHistory,
   subscribeTrayWatcherHistory,
+  updateTrayWatcherHistoryEvent,
   type TrayWatcherHistoryEvent,
 } from "@/lib/firebase/tray-watcher-history"
 import { subscribeTrayWatcherDevices } from "@/lib/firebase/tray-watcher"
@@ -451,6 +476,8 @@ export function TrayWatcherDashboard({
     to: new Date(),
   })
   const [exportLoading, setExportLoading] = useState(false)
+  const [editingEvent, setEditingEvent] = useState<TrayWatcherHistoryEvent | null>(null)
+  const [deletingEventId, setDeletingEventId] = useState<string | null>(null)
 
   const accent = getAccentClasses(accentColor)
   const Icon = getIconComponent(iconName)
@@ -506,6 +533,37 @@ export function TrayWatcherDashboard({
       toast.error("Failed to export data")
     } finally {
       setExportLoading(false)
+    }
+  }
+
+  const handleUpdateEvent = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingEvent) return
+
+    try {
+      await updateTrayWatcherHistoryEvent("tray-watcher", editingEvent.id, {
+        location: editingEvent.location,
+        firmware: editingEvent.firmware,
+        alarmLevel: Number(editingEvent.alarmLevel),
+      })
+      toast.success("Event updated successfully")
+      setEditingEvent(null)
+    } catch (error) {
+      console.error("Update failed:", error)
+      toast.error("Failed to update event")
+    }
+  }
+
+  const handleDeleteEvent = async () => {
+    if (!deletingEventId) return
+
+    try {
+      await deleteTrayWatcherHistoryEvent("tray-watcher", deletingEventId)
+      toast.success("Event deleted successfully")
+      setDeletingEventId(null)
+    } catch (error) {
+      console.error("Delete failed:", error)
+      toast.error("Failed to delete event")
     }
   }
 
@@ -870,6 +928,7 @@ export function TrayWatcherDashboard({
                                               <TableHead>Location</TableHead>
                                               <TableHead>Firmware</TableHead>
                                               <TableHead>Alarm</TableHead>
+                                              <TableHead className="w-[50px]"></TableHead>
                                             </TableRow>
                                           </TableHeader>
                                           <TableBody>
@@ -901,6 +960,36 @@ export function TrayWatcherDashboard({
                                                       : `Level ${event.alarmLevel}`}
                                                   </Badge>
                                                 </TableCell>
+                                                <TableCell>
+                                                  <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                      <Button
+                                                        variant="ghost"
+                                                        className="h-8 w-8 p-0"
+                                                      >
+                                                        <span className="sr-only">Open menu</span>
+                                                        <MoreHorizontal className="h-4 w-4" />
+                                                      </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end">
+                                                      <DropdownMenuItem
+                                                        onClick={() => setEditingEvent(event)}
+                                                      >
+                                                        <Pencil className="mr-2 h-4 w-4" />
+                                                        Edit
+                                                      </DropdownMenuItem>
+                                                      <DropdownMenuItem
+                                                        onClick={() =>
+                                                          setDeletingEventId(event.id)
+                                                        }
+                                                        className="text-destructive focus:text-destructive"
+                                                      >
+                                                        <Trash2 className="mr-2 h-4 w-4" />
+                                                        Delete
+                                                      </DropdownMenuItem>
+                                                    </DropdownMenuContent>
+                                                  </DropdownMenu>
+                                                </TableCell>
                                               </TableRow>
                                             ))}
                                           </TableBody>
@@ -926,6 +1015,94 @@ export function TrayWatcherDashboard({
           </TabsContent>
         </Tabs>
       </div>
+
+      <Dialog open={!!editingEvent} onOpenChange={(open) => !open && setEditingEvent(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Event</DialogTitle>
+            <DialogDescription>
+              Make changes to the event details here. Click save when you're done.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleUpdateEvent}>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="location" className="text-right">
+                  Location
+                </Label>
+                <Input
+                  id="location"
+                  value={editingEvent?.location || ""}
+                  onChange={(e) =>
+                    setEditingEvent((prev) =>
+                      prev ? { ...prev, location: e.target.value } : null
+                    )
+                  }
+                  className="col-span-3"
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="firmware" className="text-right">
+                  Firmware
+                </Label>
+                <Input
+                  id="firmware"
+                  value={editingEvent?.firmware || ""}
+                  onChange={(e) =>
+                    setEditingEvent((prev) =>
+                      prev ? { ...prev, firmware: e.target.value } : null
+                    )
+                  }
+                  className="col-span-3"
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="alarmLevel" className="text-right">
+                  Alarm Level
+                </Label>
+                <Input
+                  id="alarmLevel"
+                  type="number"
+                  value={editingEvent?.alarmLevel || 0}
+                  onChange={(e) =>
+                    setEditingEvent((prev) =>
+                      prev ? { ...prev, alarmLevel: Number(e.target.value) } : null
+                    )
+                  }
+                  className="col-span-3"
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="submit">Save changes</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={!!deletingEventId}
+        onOpenChange={(open) => !open && setDeletingEventId(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete this event from the
+              history log.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteEvent}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

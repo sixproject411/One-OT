@@ -1,11 +1,14 @@
 import {
   collection,
+  deleteDoc,
+  doc,
   getDocs,
   onSnapshot,
   orderBy,
   query,
   Timestamp,
   type Unsubscribe,
+  updateDoc,
   where,
 } from "firebase/firestore"
 
@@ -21,6 +24,20 @@ export interface TrayWatcherHistoryEvent {
   wifiRSSI?: number
   uptimeSeconds?: number
   sensorPressed?: boolean
+}
+
+export async function updateTrayWatcherHistoryEvent(
+  projectId: string,
+  eventId: string,
+  data: Partial<Omit<TrayWatcherHistoryEvent, "id" | "eventAt">>
+) {
+  const docRef = doc(db, "projects", projectId, "history", eventId)
+  await updateDoc(docRef, data)
+}
+
+export async function deleteTrayWatcherHistoryEvent(projectId: string, eventId: string) {
+  const docRef = doc(db, "projects", projectId, "history", eventId)
+  await deleteDoc(docRef)
 }
 
 export async function getAllTrayWatcherHistory(projectId: string): Promise<TrayWatcherHistoryEvent[]> {

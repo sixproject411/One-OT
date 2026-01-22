@@ -156,7 +156,7 @@ String getTimestampString(uint64_t sec, uint32_t nano) {
   return buf;
 }
 
-bool sendHistoryEvent() {
+bool sendHistoryEvent(uint8_t level) {
   if (!wifiConnected || !internetConnected || !firebaseInitialized) return false;
   if (!app.ready()) return false;
   if (!timeSynced) return false;
@@ -165,7 +165,7 @@ bool sendHistoryEvent() {
   if (now <= 0) return false;
 
   Values::StringValue deviceIdValue(DEVICE_ID);
-  Values::IntegerValue alarmValue((int)sharedAlarmLevel);
+  Values::IntegerValue alarmValue((int)level);
   Values::BooleanValue sensorValue(sharedSensorPressed);
   Values::IntegerValue wifiValue(WiFi.RSSI());
   Values::IntegerValue uptimeValue((int)(millis() / 1000));

@@ -59,6 +59,9 @@ unsigned long lastFirebaseSync = 0;
 bool firebaseInitialized = false;
 bool historySent = false;
 bool timeSynced = false;
+bool timeSyncRequested = false;
+bool historyPending = false;
+uint8_t historyPendingLevel = 0;
 
 enum DeviceInfoState {
   INFO_PENDING,

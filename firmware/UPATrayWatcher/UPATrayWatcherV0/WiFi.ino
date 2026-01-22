@@ -24,8 +24,19 @@ void wifiTask(void *parameter) {
       processFirestoreResult();
     }
 
-    if (internetConnected && !timeSynced) {
+    if (internetConnected && !timeSyncRequested) {
       initTimeSync();
+    }
+
+    if (timeSyncRequested && !timeSynced && hasValidTime()) {
+      timeSynced = true;
+    }
+
+    if (wifiConnected && internetConnected && historyPending && timeSynced && app.ready()) {
+      if (sendHistoryEvent(historyPendingLevel)) {
+        historyPending = false;
+        historySent = true;
+      }
     }
 
     vTaskDelay(pdMS_TO_TICKS(WIFI_TASK_CYCLE_MS));
@@ -140,12 +151,12 @@ bool hasValidTime() {
 }
 
 void initTimeSync() {
-  if (timeSynced) {
+  if (timeSyncRequested) {
     return;
   }
 
   configTime(NTP_GMT_OFFSET_SEC, NTP_DAYLIGHT_OFFSET_SEC, NTP_SERVER);
-  timeSynced = hasValidTime();
+  timeSyncRequested = true;
 }
 
 void attemptReconnect() {

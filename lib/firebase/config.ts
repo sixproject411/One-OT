@@ -14,7 +14,7 @@ const firebaseConfig = {
 }
 
 // Prevent multiple initializations (Next.js hot reload issue)
-const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp()
+export const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp()
 
 // Export auth instance
 export const auth = getAuth(app)

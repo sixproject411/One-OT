@@ -191,7 +191,7 @@ function DeviceCard({ device, isSelected, onSelect }: DeviceCardProps) {
         <div className="flex items-center justify-between">
           <CardTitle className="text-base font-semibold">{name}</CardTitle>
           <Badge variant={isContinuous ? "destructive" : "outline"}>
-            {isContinuous ? "STUCK" : "Normal"}
+            {isContinuous ? "OVERDUE" : "FRESH"}
           </Badge>
         </div>
         <p className="text-xs text-muted-foreground">ID: {device.id}</p>
@@ -251,7 +251,7 @@ function TrayWatcherDeviceDetail({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={isContinuousMode ? "destructive" : "outline"}>
-            {isContinuousMode ? "CRITICAL: TRAY STUCK" : "Normal Mode"}
+            {isContinuousMode ? "CRITICAL: QUALITY RISK" : "QUALITY SECURE"}
           </Badge>
           <Button onClick={onBack}>
             Back to Devices
@@ -308,9 +308,9 @@ function TrayWatcherDeviceDetail({
             <div className="flex items-center gap-3 text-destructive">
               <AlertTriangle className="h-4 w-4" />
               <div>
-                <p className="font-semibold">Violation Detected</p>
+                <p className="font-semibold">Quality Warning</p>
                 <p className="text-xs text-destructive/80">
-                  Tray has exceeded maximum limit (45s). Immediate action required.
+                  Exposure limit exceeded (45s). Risk of product losing crispness (melempem).
                 </p>
               </div>
             </div>
@@ -328,8 +328,8 @@ function TrayWatcherDeviceDetail({
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Alarm level increments every 3 seconds of continuous sensor press.
-              Level 15 triggers continuous mode.
+              Risk level increases every 3 seconds of exposure.
+              Level 15 indicates high risk of texture loss.
             </p>
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
                 {MILESTONE_SECONDS.map((seconds, index) => {
@@ -522,7 +522,7 @@ export function TrayWatcherDashboard({
           "Device Location": event.location || "-",
           "Firmware": event.firmware || "-",
           "Alarm Level": event.alarmLevel,
-          "Status": event.alarmLevel >= 15 ? "STUCK" : "Normal",
+          "Status": event.alarmLevel >= 15 ? "OVERDUE" : "FRESH",
           "WiFi RSSI": event.wifiRSSI || 0,
           "Uptime (s)": event.uptimeSeconds || 0,
         }
@@ -960,7 +960,7 @@ export function TrayWatcherDashboard({
                                                     className="whitespace-nowrap"
                                                   >
                                                     {event.alarmLevel >= 15
-                                                      ? "STUCK"
+                                                      ? "OVERDUE"
                                                       : `Level ${event.alarmLevel}`}
                                                   </Badge>
                                                 </TableCell>

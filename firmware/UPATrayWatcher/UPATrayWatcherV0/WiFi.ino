@@ -21,6 +21,11 @@ void wifiTask(void *parameter) {
 
       syncFirebase();
       processFirebaseResult();
+      processFirestoreResult();
+    }
+
+    if (internetConnected && !timeSynced) {
+      initTimeSync();
     }
 
     vTaskDelay(pdMS_TO_TICKS(WIFI_TASK_CYCLE_MS));
@@ -124,8 +129,23 @@ void checkInternetConnection() {
     if (!firebaseInitialized) {
       initFirebase();
     }
+    initTimeSync();
     wasInternetConnected = true;
   }
+}
+
+bool hasValidTime() {
+  time_t now = time(nullptr);
+  return now > 1700000000;
+}
+
+void initTimeSync() {
+  if (timeSynced) {
+    return;
+  }
+
+  configTime(NTP_GMT_OFFSET_SEC, NTP_DAYLIGHT_OFFSET_SEC, NTP_SERVER);
+  timeSynced = hasValidTime();
 }
 
 void attemptReconnect() {

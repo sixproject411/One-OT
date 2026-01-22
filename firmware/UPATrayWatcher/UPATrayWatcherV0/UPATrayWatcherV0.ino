@@ -1,5 +1,6 @@
 #define ENABLE_USER_AUTH
 #define ENABLE_DATABASE
+#define ENABLE_FIRESTORE
 
 #include <EasyButton.h>
 #include <WiFiManager.h>
@@ -8,6 +9,7 @@
 #include <freertos/task.h>
 #include <FirebaseClient.h>
 #include <ExampleFunctions.h>
+#include <time.h>
 #include "Config.h"
 #include "esp_task_wdt.h"
 
@@ -48,11 +50,15 @@ AsyncClient aClient(ssl_client);
 UserAuth user_auth(FIREBASE_API_KEY, FIREBASE_AUTH_EMAIL, FIREBASE_AUTH_PASSWORD, FIREBASE_AUTH_EXPIRE_PERIOD);
 FirebaseApp app;
 RealtimeDatabase Database;
+Firestore::Documents Docs;
 AsyncResult firebaseResult;
+AsyncResult firestoreResult;
 
 uint8_t previousAlarmLevel = 0;
 unsigned long lastFirebaseSync = 0;
 bool firebaseInitialized = false;
+bool historySent = false;
+bool timeSynced = false;
 
 enum DeviceInfoState {
   INFO_PENDING,

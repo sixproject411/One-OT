@@ -6,6 +6,7 @@ void initFirebase() {
   initializeApp(aClient, app, getAuth(user_auth), asyncResultHandler, "authTask");
   app.getApp<RealtimeDatabase>(Database);
   Database.url(FIREBASE_DATABASE_URL);
+  app.getApp<Firestore::Documents>(Docs);
 
   firebaseInitialized = true;
   Serial.println(F("Firebase: Initialized"));
@@ -84,6 +85,10 @@ void processFirebaseResult() {
   asyncResultHandler(firebaseResult);
 }
 
+void processFirestoreResult() {
+  asyncResultHandler(firestoreResult);
+}
+
 void setDeviceInfo() {
   if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
   if (!app.ready()) return;
@@ -123,4 +128,68 @@ void setDeviceInfo() {
     Database.set<object_t>(aClient, pathBuffer, json, asyncResultHandler, "setDeviceInfoTask");
     Serial.println(F("Device Info: Sending..."));
   }
+}
+
+String getTimestampString(uint64_t sec, uint32_t nano) {
+  if (sec > 0x3afff4417f) {
+    sec = 0x3afff4417f;
+  }
+
+  if (nano > 0x3b9ac9ff) {
+    nano = 0x3b9ac9ff;
+  }
+
+  time_t now = sec;
+  struct tm ts = *gmtime(&now);
+  char buf[80];
+
+  String format = "%Y-%m-%dT%H:%M:%S";
+
+  if (nano > 0) {
+    String fraction = String(double(nano) / 1000000000.0f, 9);
+    fraction.remove(0, 1);
+    format += fraction;
+  }
+  format += "Z";
+
+  strftime(buf, sizeof(buf), format.c_str(), &ts);
+  return buf;
+}
+
+bool sendHistoryEvent() {
+  if (!wifiConnected || !internetConnected || !firebaseInitialized) return false;
+  if (!app.ready()) return false;
+  if (!timeSynced) return false;
+
+  time_t now = time(nullptr);
+  if (now <= 0) return false;
+
+  Values::StringValue deviceIdValue(DEVICE_ID);
+  Values::IntegerValue alarmValue((int)sharedAlarmLevel);
+  Values::BooleanValue sensorValue(sharedSensorPressed);
+  Values::IntegerValue wifiValue(WiFi.RSSI());
+  Values::IntegerValue uptimeValue((int)(millis() / 1000));
+  Values::StringValue locationValue(DEVICE_LOCATION);
+  Values::StringValue firmwareValue(FIRMWARE_VERSION);
+  Values::TimestampValue tsValue(getTimestampString(now, 0));
+
+  Document<Values::Value> doc("deviceId", Values::Value(deviceIdValue));
+  doc.add("alarmLevel", Values::Value(alarmValue))
+    .add("sensorPressed", Values::Value(sensorValue))
+    .add("wifiRSSI", Values::Value(wifiValue))
+    .add("uptimeSeconds", Values::Value(uptimeValue))
+    .add("location", Values::Value(locationValue))
+    .add("firmware", Values::Value(firmwareValue))
+    .add("eventAt", Values::Value(tsValue));
+
+  String documentPath = "projects/tray-watcher/history";
+  Docs.createDocument(
+    aClient,
+    Firestore::Parent(FIREBASE_PROJECT_ID),
+    documentPath,
+    DocumentMask(),
+    doc,
+    firestoreResult
+  );
+  return true;
 }

@@ -75,11 +75,16 @@
 
 #define FIREBASE_API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
 #define FIREBASE_DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com/"
+#define FIREBASE_PROJECT_ID "ot-upa-insight"
 #define FIREBASE_AUTH_EMAIL "admin@gmail.com"
 #define FIREBASE_AUTH_PASSWORD "admin123"
 #define FIREBASE_AUTH_EXPIRE_PERIOD 3000
 #define FIREBASE_SYNC_INTERVAL_MS 30000
 #define FIREBASE_MIN_SYNC_INTERVAL_MS 1000
 #define FIREBASE_CHANGE_DETECT true
+
+#define NTP_SERVER "pool.ntp.org"
+#define NTP_GMT_OFFSET_SEC 0
+#define NTP_DAYLIGHT_OFFSET_SEC 0
 
 #endif

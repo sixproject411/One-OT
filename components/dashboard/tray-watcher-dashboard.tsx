@@ -18,8 +18,20 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getAccentClasses } from "@/lib/constants/project-config"
+import {
+  subscribeTrayWatcherHistory,
+  type TrayWatcherHistoryEvent,
+} from "@/lib/firebase/tray-watcher-history"
 import { subscribeTrayWatcherDevices } from "@/lib/firebase/tray-watcher"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { cn } from "@/lib/utils"
@@ -67,6 +79,13 @@ function formatUptime(uptime?: number) {
     return `${minutes}m ${seconds}s`
   }
   return `${seconds}s`
+}
+
+function formatHistoryTimestamp(eventAt?: TrayWatcherHistoryEvent["eventAt"]) {
+  if (!eventAt) {
+    return "-"
+  }
+  return eventAt.toDate().toLocaleString()
 }
 
 function DeviceCard({ device, isSelected, onSelect }: DeviceCardProps) {
@@ -311,34 +330,6 @@ function TrayWatcherDeviceDetail({
   )
 }
 
-function HistoryPlaceholder() {
-  return (
-    <Card className="border-border/60">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-base">
-          <History className="h-4 w-4" />
-          History & Loss Events
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-4 text-sm text-muted-foreground">
-        <p>
-          Historical telemetry and loss events will appear here once logging is enabled for Tray
-          Watcher devices.
-        </p>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, index) => (
-            <div key={`history-placeholder-${index}`} className="rounded-lg border p-3">
-              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Pending</p>
-              <p className="mt-2 text-sm font-medium text-foreground">Loss Event Timeline</p>
-              <p className="text-xs text-muted-foreground">Coming soon</p>
-            </div>
-          ))}
-        </div>
-      </CardContent>
-    </Card>
-  )
-}
-
 function SettingsPlaceholder() {
   return (
     <Card className="border-border/60">
@@ -381,6 +372,9 @@ export function TrayWatcherDashboard({
   const [devices, setDevices] = useState<TrayWatcherDeviceSnapshot[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [historyEvents, setHistoryEvents] = useState<TrayWatcherHistoryEvent[]>([])
+  const [historyLoading, setHistoryLoading] = useState(true)
+  const [historyError, setHistoryError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState("devices")
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
 
@@ -396,6 +390,22 @@ export function TrayWatcherDashboard({
       (err) => {
         setError(err.message)
         setLoading(false)
+      }
+    )
+
+    return () => unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    const unsubscribe = subscribeTrayWatcherHistory(
+      "tray-watcher",
+      (events) => {
+        setHistoryEvents(events)
+        setHistoryLoading(false)
+      },
+      (err) => {
+        setHistoryError(err.message)
+        setHistoryLoading(false)
       }
     )
 
@@ -509,7 +519,98 @@ export function TrayWatcherDashboard({
           </TabsContent>
 
           <TabsContent value="history" className="space-y-6">
-            <HistoryPlaceholder />
+            <Card className="border-border/60">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <History className="h-4 w-4" />
+                  History & Loss Events
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4 text-sm">
+                {historyError ? (
+                  <p className="text-sm text-destructive">
+                    Failed to load history: {historyError}
+                  </p>
+                ) : historyLoading ? (
+                  <p className="text-sm text-muted-foreground">Loading history...</p>
+                ) : historyEvents.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No loss events recorded yet.
+                  </p>
+                ) : (
+                  <div className="grid gap-4 lg:grid-cols-[1fr_2fr]">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                      <Card className="border-border/60">
+                        <CardContent className="space-y-1 p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                            Total Events
+                          </p>
+                          <p className="text-2xl font-semibold text-foreground">
+                            {historyEvents.length}
+                          </p>
+                        </CardContent>
+                      </Card>
+                      <Card className="border-border/60">
+                        <CardContent className="space-y-1 p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                            Latest Event
+                          </p>
+                          <p className="text-sm font-semibold text-foreground">
+                            {formatHistoryTimestamp(historyEvents[0]?.eventAt)}
+                          </p>
+                        </CardContent>
+                      </Card>
+                      <Card className="border-border/60">
+                        <CardContent className="space-y-1 p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                            Latest Device
+                          </p>
+                          <p className="text-sm font-semibold text-foreground">
+                            {historyEvents[0]?.deviceId}
+                          </p>
+                        </CardContent>
+                      </Card>
+                    </div>
+                    <div className="rounded-lg border border-border/60">
+                      <div className="overflow-x-auto">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Time</TableHead>
+                              <TableHead>Device</TableHead>
+                              <TableHead>Location</TableHead>
+                              <TableHead>Firmware</TableHead>
+                              <TableHead>Alarm</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {historyEvents.map((event) => (
+                              <TableRow key={event.id}>
+                                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                  {formatHistoryTimestamp(event.eventAt)}
+                                </TableCell>
+                                <TableCell className="text-sm font-medium text-foreground">
+                                  {event.deviceId}
+                                </TableCell>
+                                <TableCell className="text-sm text-muted-foreground">
+                                  {event.location || "-"}
+                                </TableCell>
+                                <TableCell className="text-sm text-muted-foreground">
+                                  {event.firmware || "-"}
+                                </TableCell>
+                                <TableCell>
+                                  <Badge variant="secondary">Level {event.alarmLevel}</Badge>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </TabsContent>
 
           <TabsContent value="settings" className="space-y-6">

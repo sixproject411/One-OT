@@ -24,6 +24,11 @@ void triggerAlarmLevel(uint8_t level) {
   if (level >= 15) {
     Serial.println(F("CONTINUOUS MODE"));
     continuousMode = true;
+    if (!historySent) {
+      if (sendHistoryEvent()) {
+        historySent = true;
+      }
+    }
     startContinuousAlarm();
   } else {
     startBeepPattern(level);
@@ -90,6 +95,7 @@ void resetAlarmSystem() {
 
   currentLevel = 0;
   continuousMode = false;
+  historySent = false;
   isBeeping = false;
   beepsRemaining = 0;
   buzzerState = false;

@@ -616,10 +616,47 @@ export function TrayWatcherDashboard({
           <TabsContent value="history" className="space-y-6">
             <Card className="border-border/60">
               <CardHeader className="flex flex-col gap-4 space-y-0 sm:flex-row sm:items-center sm:justify-between">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <History className="h-4 w-4" />
-                  History & Loss Events
-                </CardTitle>
+                <div className="flex items-center gap-2">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <History className="h-4 w-4" />
+                    History & Loss Events
+                  </CardTitle>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-6 w-6 rounded-full">
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                        <span className="sr-only">Shift Info</span>
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-80 p-4" align="start">
+                      <div className="space-y-3">
+                        <h4 className="font-semibold leading-none">Operational Shifts</h4>
+                        <p className="text-sm text-muted-foreground">
+                          Events are grouped by production day shifts:
+                        </p>
+                        <div className="grid gap-2 text-sm">
+                          <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border p-2">
+                            <span className="font-medium text-foreground">Shift 1</span>
+                            <span className="text-muted-foreground">06:00 - 14:00</span>
+                          </div>
+                          <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border p-2">
+                            <span className="font-medium text-foreground">Shift 2</span>
+                            <span className="text-muted-foreground">14:00 - 22:00</span>
+                          </div>
+                          <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border border-primary/20 bg-primary/5 p-2">
+                            <span className="font-medium text-foreground">Shift 3</span>
+                            <div className="flex flex-col">
+                              <span className="text-muted-foreground">22:00 - 06:00</span>
+                              <span className="text-[10px] text-muted-foreground/80">
+                                *Cross-day shift counts towards the starting day
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
                 <div className="flex items-center gap-2">
                   <Popover>
                     <PopoverTrigger asChild>

@@ -98,14 +98,15 @@ function DeviceCard({ device, isSelected, onSelect }: DeviceCardProps) {
     <Card
       className={cn(
         "border-border/60 transition",
-        isSelected && "border-primary/50 shadow-sm"
+        isSelected && "border-primary/50 shadow-sm",
+        isContinuous && "border-destructive/60 bg-destructive/5"
       )}
     >
       <CardHeader className="space-y-2">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base font-semibold">{name}</CardTitle>
-          <Badge variant={isContinuous ? "secondary" : "outline"}>
-            {isContinuous ? "Continuous" : "Normal"}
+          <Badge variant={isContinuous ? "destructive" : "outline"}>
+            {isContinuous ? "STUCK" : "Normal"}
           </Badge>
         </div>
         <p className="text-xs text-muted-foreground">ID: {device.id}</p>
@@ -164,8 +165,8 @@ function TrayWatcherDeviceDetail({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={isContinuousMode ? "secondary" : "outline"}>
-            {isContinuousMode ? "Continuous Mode" : "Normal Mode"}
+          <Badge variant={isContinuousMode ? "destructive" : "outline"}>
+            {isContinuousMode ? "CRITICAL: TRAY STUCK" : "Normal Mode"}
           </Badge>
           <Button onClick={onBack}>
             Back to Devices
@@ -217,18 +218,18 @@ function TrayWatcherDeviceDetail({
       </div>
 
       {isContinuousMode && (
-        <Card className="border-amber-500/40 bg-amber-500/10">
+        <Card className="border-destructive/50 bg-destructive/10">
           <CardContent className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3 text-amber-700">
+            <div className="flex items-center gap-3 text-destructive">
               <AlertTriangle className="h-4 w-4" />
               <div>
-                <p className="font-semibold">Loss risk detected</p>
-                <p className="text-xs text-amber-700/80">
-                  Continuous mode indicates the tray is stuck beyond 45s.
+                <p className="font-semibold">Violation Detected</p>
+                <p className="text-xs text-destructive/80">
+                  Tray has exceeded maximum limit (45s). Immediate action required.
                 </p>
               </div>
             </div>
-            <Badge variant="secondary" className="w-fit bg-amber-500/20 text-amber-700">
+            <Badge variant="destructive" className="w-fit">
               Level {alarmLevel}
             </Badge>
           </CardContent>
@@ -245,28 +246,37 @@ function TrayWatcherDeviceDetail({
               Alarm level increments every 3 seconds of continuous sensor press.
               Level 15 triggers continuous mode.
             </p>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-              {MILESTONE_SECONDS.map((seconds, index) => {
-                const level = index + 1
-                const isActive = alarmLevel >= level
-                return (
-                  <div
-                    key={`level-${level}`}
-                    className={cn(
-                      "rounded-lg border px-3 py-2 text-xs font-medium transition",
-                      isActive
-                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600"
-                        : "border-border/60 text-muted-foreground"
-                    )}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span>Lvl {level}</span>
-                      <span>{seconds}s</span>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                {MILESTONE_SECONDS.map((seconds, index) => {
+                  const level = index + 1
+                  const isActive = alarmLevel >= level
+                  const isCriticalStep = level === 15
+
+                  let borderClass = "border-border/60 text-muted-foreground"
+                  if (isActive) {
+                    if (isCriticalStep) {
+                      borderClass = "border-destructive/50 bg-destructive/10 text-destructive"
+                    } else {
+                      borderClass = "border-emerald-500/40 bg-emerald-500/10 text-emerald-600"
+                    }
+                  }
+
+                  return (
+                    <div
+                      key={`level-${level}`}
+                      className={cn(
+                        "rounded-lg border px-3 py-2 text-xs font-medium transition",
+                        borderClass
+                      )}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span>Lvl {level}</span>
+                        <span>{seconds}s</span>
+                      </div>
                     </div>
-                  </div>
-                )
-              })}
-            </div>
+                  )
+                })}
+              </div>
           </CardContent>
         </Card>
 
@@ -599,7 +609,13 @@ export function TrayWatcherDashboard({
                                   {event.firmware || "-"}
                                 </TableCell>
                                 <TableCell>
-                                  <Badge variant="secondary">Level {event.alarmLevel}</Badge>
+                                  <Badge
+                                    variant={
+                                      event.alarmLevel >= 15 ? "destructive" : "secondary"
+                                    }
+                                  >
+                                    {event.alarmLevel >= 15 ? "STUCK" : `Level ${event.alarmLevel}`}
+                                  </Badge>
                                 </TableCell>
                               </TableRow>
                             ))}

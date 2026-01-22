@@ -2,183 +2,111 @@
 
 This is a Next.js 16 App Router project with TypeScript, React 19, Shadcn UI, Tailwind CSS v4, and Firebase.
 
-## Build, Lint, and Test Commands
+## 1. Environment & Commands
 
-```bash
-# Development server (port 3113)
-pnpm dev
+### Package Manager
+- **MUST use `pnpm`**. Do not use `npm` or `yarn`.
+- Install dependencies: `pnpm install`
+- Add packages: `pnpm add <package>` (or `pnpm add -D <package>` for dev)
 
-# Production build
-pnpm build
+### Build & Verification
+Since there is no dedicated test runner (Jest/Vitest) currently configured, "testing" implies running linting and type checking.
 
-# Start production server (port 3114)
-pnpm start
+- **Development Server:** `pnpm dev` (Runs on port 3113)
+- **Production Build:** `pnpm build` (Checks for type errors and build issues)
+- **Start Production:** `pnpm start` (Runs on port 3114)
+- **Linting:** `pnpm lint` (Runs ESLint)
+- **Type Checking:** `npx tsc --noEmit` (Crucial for verifying TypeScript correctness)
 
-# Run ESLint
-pnpm lint
+**Agent Note:** Before marking a task as complete, ALWAYS run `pnpm lint && npx tsc --noEmit` to ensure no regressions.
 
-# Install dependencies (ALWAYS use pnpm, never npm/yarn)
-pnpm install
+### Testing
+- **Current Status:** No unit test framework is set up.
+- **Verification:** Manually verify changes via the UI or by writing temporary scripts in `scripts/`.
+- **If adding tests:** Recommend installing Vitest (`pnpm add -D vitest @vitejs/plugin-react jsdom @testing-library/react`).
 
-# Add new package
-pnpm add package-name
-
-# Add dev dependency
-pnpm add -D package-name
-
-# Remove package
-pnpm remove package-name
-
-# Install Shadcn UI component
-pnpm dlx shadcn@latest add button card dialog form input
-
-# Type-check TypeScript (included in build, can run separately)
-npx tsc --noEmit
-```
-
-**Note:** This project does not currently have test files or a test runner configured.
-
-## Code Style Guidelines
+## 2. Code Style & Conventions
 
 ### TypeScript
-- Use TypeScript for ALL code with strict mode enabled
-- Prefer `interface` over `type` for object shapes
-- Avoid `any` - use `unknown` or proper types
-- Use type inference when possible
-- Avoid enums - use `as const` objects instead
+- **Strict Mode:** Enabled. Do not use `any`; use `unknown` if necessary or refine types.
+- **Interfaces vs Types:**
+  - Use `interface` for public API definitions, component props, and object shapes.
+  - Use `type` for unions, intersections, and primitives.
+- **Props:** Suffix component props with `Props` (e.g., `UserCardProps`).
+- **Enums:** Avoid TypeScript enums. Use `as const` objects for better tree-shaking and safety.
 
-```typescript
-// Good
-interface UserProfile { id: string; name: string }
-type Status = "idle" | "loading" | "success"
-const Status = { Idle: "idle", Loading: "loading" } as const
+### React Components
+- **Declaration:** Use `function ComponentName() {}` syntax. Do not use arrow functions for top-level components.
+- **Client vs Server:**
+  - By default, components are Server Components.
+  - Add `'use client'` at the very top only when using hooks (`useState`, `useEffect`) or browser-only APIs.
+- **Exports:** Use named exports (`export { Component }`) or `export function Component`. Avoid default exports for utility files.
+- **Hooks:** Structure components as:
+  1. Hooks (`useForm`, `useState`)
+  2. Derived state / Memos
+  3. Handlers (`onSubmit`, `handleClick`)
+  4. Render (JSX)
 
-// Bad
-type UserProfile = { id: string; name: string }
-enum Status { Idle, Loading, Success }
-```
+### Tailwind CSS & UI
+- **Version:** Tailwind CSS v4.
+- **Styling:** Use utility classes. Avoid arbitrary values (`w-[123px]`) where possible; use theme tokens.
+- **Conditional Classes:** ALWAYS use the `cn()` utility from `@/lib/utils` for merging classes.
+  ```tsx
+  <div className={cn("bg-red-500", isActive && "bg-blue-500", className)} />
+  ```
+- **Animations:** Use `tw-animate-css` or standard Tailwind animation utilities.
 
-### Naming Conventions
-- `camelCase` for variables, functions, and constants
-- `PascalCase` for React components, interfaces, and types
-- `kebab-case` for files and folders
-- Use descriptive boolean names with auxiliary verbs: `isLoading`, `hasPermission`, `canSubmit`
-- Suffix component props with `Props`: `UserCardProps`
-
-### Imports Organization
-Order imports into groups separated by blank lines:
-1. React and Next.js imports
-2. Third-party libraries
-3. UI components (`@/components/ui/*`)
-4. Local components
-5. Utils and helpers (`@/lib/*`)
-6. Types
+### Imports
+Group imports in the following order:
+1. React / Next.js core (`react`, `next/*`)
+2. External libraries (`date-fns`, `zod`, etc.)
+3. UI Components (`@/components/ui/*`)
+4. Feature Components (`@/components/features/*`)
+5. Utils / Hooks / Lib (`@/lib/*`, `@/hooks/*`)
+6. Types (`@/types/*`)
 
 ```typescript
 import { useState } from "react"
-import Link from "next/link"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { usePathname } from "next/navigation"
+import { format } from "date-fns"
+
 import { Button } from "@/components/ui/button"
-import { UserCard } from "@/components/user-card"
+import { ProjectCard } from "@/components/projects/project-card"
 import { cn } from "@/lib/utils"
-import type { User } from "@/types/user"
-```
-
-### React Components
-- Use function declarations (`function MyComponent()`), not arrow functions
-- Server Components are default in App Router - minimize `use client`
-- Component structure order: props interface → component function → hooks → handlers → derived state → render → JSX
-- Use the `cn()` utility for conditional Tailwind classes
-- Use `sonner` for toast notifications
-
-```typescript
-import { toast } from "sonner"
-
-interface ButtonProps {
-  variant?: "default" | "outline" | "ghost"
-  className?: string
-}
-
-export function Button({ variant = "default", className }: ButtonProps) {
-  return <button className={cn("base-class", variant && variant, className)} />
-}
-```
-
-### Tailwind CSS
-- Use Tailwind v4 with `@tailwindcss/postcss`
-- Use `cn()` utility for conditional classes
-- Avoid hardcoded colors - use design tokens
-- Use `tw-animate-css` for animations
-
-### Forms and Validation
-- Use `react-hook-form` with `zod` resolvers
-- Create Zod schemas for form validation
-- Use Shadcn Form components with `FormField`, `FormItem`, `FormLabel`, etc.
-
-```typescript
-import { z } from "zod"
-import { useForm } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
-
-const loginSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
-})
-
-type LoginFormData = z.infer<typeof loginSchema>
-
-export function LoginForm() {
-  const form = useForm<LoginFormData>({
-    resolver: zodResolver(loginSchema),
-  })
-
-  function onSubmit(data: LoginFormData) {
-    console.log(data)
-  }
-
-  return <form onSubmit={form.handleSubmit(onSubmit)}>{/* ... */}</form>
-}
-```
-
-### Firebase
-- Initialize Firebase apps in `lib/firebase.ts`
-- Use Firebase services (Auth, Firestore, etc.) in server-safe contexts
-- Keep Firebase client-side code in Client Components
-- Never expose Firebase service account keys
-
-### Error Handling
-- Handle errors explicitly with specific error types
-- Never expose sensitive information in error messages
-- Log errors internally, return generic messages to users
-- Use `try/catch` with proper error typing
-
-```typescript
-try {
-  await riskyOperation()
-} catch (error) {
-  if (error instanceof ValidationError) { /* handle */ }
-  console.error("Operation failed:", error)
-  toast.error("An error occurred")
-  throw new Error("An error occurred")
-}
 ```
 
 ### File Structure
-```
-app/
-  ├── layout.tsx         # Root layout
-  ├── page.tsx           # Home page
-  ├── loading.tsx        # Loading UI
-  ├── error.tsx          # Error UI
-  └── [slug]/            # Dynamic routes
-lib/
-  ├── utils.ts           # Utility functions (cn, etc.)
-  └── firebase.ts        # Firebase initialization
-components/
-  ├── ui/                # Shadcn UI components
-  └── [feature]/         # Feature-specific components
-types/                   # TypeScript type definitions
-```
+- **App Router:** Follow Next.js 13+ conventions (`layout.tsx`, `page.tsx`, `loading.tsx`).
+- **Components:**
+  - `components/ui`: Generic, reusable UI primitives (Shadcn).
+  - `components/<feature>`: Domain-specific components.
+- **Lib:**
+  - `lib/firebase.ts`: Firebase initialization.
+  - `lib/utils.ts`: Helper functions.
+
+## 3. Error Handling
+- **Defensive Programming:** Use specific error types where possible.
+- **UI Feedback:** Use `sonner` for toast notifications on error.
+- **Server Actions:** Return strict objects `{ success: boolean, error?: string, data?: T }` rather than throwing errors to the client boundary unless critical.
+
+## 4. Naming Conventions
+- **Files:** `kebab-case.tsx` (e.g., `user-profile.tsx`).
+- **Components:** `PascalCase` (e.g., `UserProfile`).
+- **Functions/Variables:** `camelCase` (e.g., `fetchUserData`).
+- **Constants:** `UPPER_SNAKE_CASE` (e.g., `MAX_RETRY_COUNT`).
+- **Booleans:** Prefix with `is`, `has`, `should` (e.g., `isLoading`, `hasError`).
+
+## 5. Specific Rules & Patterns
+
+### Forms
+- Use `react-hook-form` + `zod` for all complex forms.
+- Define schemas separate from the component if they are large.
+- Use `Form`, `FormControl`, `FormField`, `FormItem`, `FormLabel`, `FormMessage` from `@/components/ui/form`.
+
+### Firebase
+- Initialize only once in `lib/firebase.ts`.
+- Ensure strict separation of client-side (Auth, Firestore Client) and server-side (Admin SDK, if used) logic.
+- **Security:** NEVER commit `.env` files or hardcode API keys.
 
 ### Critical Rules
 - **ALWAYS use pnpm** - never npm or yarn

@@ -70,7 +70,7 @@ Factory environments contain numerous machines, devices, and equipment that requ
 - Monitor operational parameters (temperature, pressure, speed, etc.)
 - Track production metrics and KPIs
 - Receive instant alerts for anomalies
-- Control equipment remotely (where permitted)
+- Manage projects and users dynamically
 
 ---
 
@@ -81,10 +81,10 @@ OT-UPA-Insight is an industrial IoT (Internet of Things) monitoring and control 
 ### Key Characteristics
 
 - **Web-based**: Accessible from any modern web browser
-- **Real-time**: Live data updates for immediate visibility
-- **Scalable**: Designed to support multiple equipment types and future expansion
+- **Real-time**: Live data updates using Firebase Realtime Database & Firestore
+- **Scalable**: Dynamic project management allows adding new monitoring points without code changes
 - **User-friendly**: Intuitive interface suitable for plant workers and supervisors
-- **Secure**: Role-based access control for different user levels
+- **Secure**: Role-based access control (Admin, User, etc.) with Firebase Auth
 
 ---
 
@@ -92,70 +92,53 @@ OT-UPA-Insight is an industrial IoT (Internet of Things) monitoring and control 
 
 ### Core Features
 
-1. **Dashboard Overview**
+1. **Dynamic Dashboard**
    - Real-time factory status summary
-   - Equipment health indicators
-   - Critical alerts display
-   - Key performance metrics
+   - Dynamic project cards with live status
+   - Quick access to active monitoring modules
 
-2. **Equipment Monitoring**
-   - Live status indicators (running/stopped/maintenance)
-   - Operational parameters display
-   - Historical trend charts
-   - Equipment cards with quick stats
+2. **Admin & Management**
+   - **Project Management**: Create, edit, and manage IoT projects directly from the UI
+   - **User Management**: Manage user access, roles, and permissions
+   - **Position Management**: Define job roles and hierarchy
+   - **Data Seeding**: Tools to reset or seed initial data for testing/deployment
 
-3. **Alert System**
-   - Real-time notifications for anomalies
-   - Configurable threshold alerts
-   - Alert history and logs
-   - Escalation workflow support
+3. **Monitoring Modules**
+   - **Universal Project View**: Generic status and parameter monitoring for any configured project
+   - **Tray Watcher**: Specialized module for tracking tray movements and loss detection
+   - **Energy Monitoring**: (Planned) Power consumption and efficiency tracking
+   - **Automation Control**: (Planned) Remote control for specific machinery
 
-4. **Reports & Analytics**
-   - Production reports
-   - Equipment utilization metrics
-   - Energy consumption analysis
-   - Export capabilities (PDF, Excel)
+4. **Data Tools**
+   - **Export**: Export user and project data to JSON/Excel
+   - **Logs**: Activity logging for security and audit trails
 
-5. **User Management**
+5. **Security**
    - Firebase Authentication
-   - Role-based access control (user/admin)
-   - User profile management
-   - Activity logging
-
-### Future Enhancements
-
-- Remote control capabilities
-- Predictive maintenance module
-- Mobile application
-- Multi-site support
-- Advanced analytics with ML
-- Integration with ERP systems
+   - Protected Admin Routes
+   - Role-Based Access Control (RBAC)
 
 ---
 
 ## Projects
 
-OT-UPA-Insight currently hosts the following IoT monitoring projects:
+OT-UPA-Insight supports dynamic project creation. The following are key project types currently supported or in development:
 
-### 1. UPA Energy Monitoring
+### 1. Tray Watcher (Active)
 **Category**: Monitoring | **Status**: Active
 
-Real-time power consumption, peak load, and energy efficiency monitoring for factory equipment.
+A specialized module to track tray movement across production stations, detecting losses and optimizing throughput.
+- **Real-time Tracking**: Live count of trays at each station
+- **History**: Historical logs of tray movement
+- **Alerts**: Notifications for unexpected tray delays or losses
 
-### 2. UPA Mixer Automation
-**Category**: Automation | **Status**: Active
-
-Automation control for mixing lines with live temperature checks and process optimization.
-
-### 3. UPA Biscuit Counter
-**Category**: Analytics | **Status**: Active
-
-Production counting and throughput tracking for biscuit manufacturing lines.
-
-### 4. UPA Tray Watcher
+### 2. General IoT Monitoring (Dynamic)
 **Category**: Monitoring | **Status**: Active
 
-Tray movement tracking and loss detection across production stations.
+The platform allows creating generic "Projects" which can represent any machine or line.
+- **Status Tracking**: Online/Offline/Maintenance status
+- **Parameter Monitoring**: Configurable data points
+- **Project Cards**: Summary view on the dashboard
 
 ---
 
@@ -175,7 +158,7 @@ Tray movement tracking and loss detection across production stations.
 
 3. **Engineers (R&D/Project)**
    - Configure equipment settings
-   - Add new devices
+   - Add new devices via Admin panel
    - System administration
    - Manage project status
 
@@ -205,8 +188,8 @@ Tray movement tracking and loss detection across production stations.
 | Technology | Purpose |
 |------------|---------|
 | **Firebase Auth** | Authentication service |
-| **Firebase Firestore** | Real-time database |
-| **Node.js** | Runtime environment (future) |
+| **Firebase Firestore** | NoSQL database for structured data (Projects, Users) |
+| **Firebase Realtime Database** | Low-latency sync for live IoT data (Tray Watcher) |
 
 ### Infrastructure
 
@@ -246,6 +229,17 @@ Tray movement tracking and loss detection across production stations.
 
    ```bash
    cp .env.example .env.local
+   ```
+   
+   Ensure you have the following variables:
+   ```env
+   NEXT_PUBLIC_FIREBASE_API_KEY=...
+   NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=...
+   NEXT_PUBLIC_FIREBASE_DATABASE_URL=...
+   NEXT_PUBLIC_FIREBASE_PROJECT_ID=...
+   NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=...
+   NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
+   NEXT_PUBLIC_FIREBASE_APP_ID=...
    ```
 
 4. **Start the development server**
@@ -303,22 +297,6 @@ pnpm install
 
 # Install specific package
 pnpm add <package-name>
-
-# Install dev dependency
-pnpm add -D <package-name>
-
-# Remove package
-pnpm remove <package-name>
-```
-
-### UI Components
-
-```bash
-# Add Shadcn UI component
-pnpm dlx shadcn@latest add <component-name>
-
-# Example: Add button and card
-pnpm dlx shadcn@latest add button card dialog form input table
 ```
 
 ---
@@ -331,14 +309,12 @@ OT-UPA-Insight/
 │   ├── (dashboard)/              # Protected dashboard routes
 │   │   ├── about/                # About page
 │   │   ├── activity/             # Activity log page
-│   │   ├── admin/                # Admin pages
-│   │   │   └── projects/         # Project status management
+│   │   ├── admin/                # Admin Panel
+│   │   │   ├── projects/         # Project management
+│   │   │   └── users/            # User management
 │   │   ├── profile/              # User profile page
-│   │   └── projects/             # Project hub & individual projects
-│   │       ├── energy-monitoring/
-│   │       ├── mixer-automation/
-│   │       ├── biscuit-counter/
-│   │       └── tray-watcher/
+│   │   └── projects/             # Project Hub
+│   │       └── [id]/             # Dynamic Project Details
 │   ├── auth/                     # Authentication routes
 │   │   ├── login/
 │   │   ├── register/
@@ -347,38 +323,30 @@ OT-UPA-Insight/
 │   ├── page.tsx                  # Home page (redirects to projects)
 │   └── globals.css               # Global styles
 ├── components/
-│   ├── admin/                    # Admin-specific components
-│   ├── auth/                     # Authentication components
-│   ├── dashboard/                # Dashboard layout components
-│   ├── profile/                  # Profile management components
-│   ├── projects/                 # Project-related components
-│   ├── sidebar-layout.tsx        # Sidebar layout wrapper
-│   ├── dashboard-layout.tsx      # Dashboard content wrapper
-│   └── ui/                       # Shadcn UI components
+│   ├── admin/                    # Admin components (Dialogs, Tables)
+│   ├── auth/                     # Auth forms and guards
+│   ├── dashboard/                # Dashboard widgets
+│   ├── layout/                   # Layout components (Header, Sidebar)
+│   ├── profile/                  # Profile forms
+│   ├── projects/                 # Project cards & grids
+│   └── ui/                       # Shadcn UI primitives
 ├── lib/
 │   ├── firebase/
-│   │   ├── auth.ts               # Auth functions
-│   │   ├── auth-context.tsx      # Auth provider
-│   │   ├── config.ts             # Firebase initialization
-│   │   ├── firestore.ts          # Firestore operations
-│   │   └── projects.ts           # Project data operations
-│   ├── data/
-│   │   └── projects.ts           # Static project definitions
-│   ├── hooks/
-│   │   └── use-role.ts           # Role-based access hook
-│   ├── types/
-│   │   ├── project.ts            # Project types
-│   │   └── user.ts               # User types
-│   └── utils/
-│       ├── validators.ts         # Zod validation schemas
-│       └── random-account.ts     # Utility functions
+│   │   ├── auth.ts               # Auth logic
+│   │   ├── config.ts             # App initialization
+│   │   ├── firestore.ts          # DB helpers
+│   │   ├── rtdb.ts               # Realtime DB initialization
+│   │   ├── tray-watcher.ts       # Specific feature logic
+│   │   └── seed-*.ts             # Data seeding utilities
+│   ├── hooks/                    # Custom React hooks
+│   ├── types/                    # TS interfaces
+│   └── utils/                    # Shared utilities
 ├── public/                       # Static assets
-├── AGENTS.md                     # Development guidelines
-├── eslint.config.mjs             # ESLint configuration
-├── next.config.ts                # Next.js configuration
-├── package.json                  # Project dependencies
-├── pnpm-lock.yaml                # pnpm lock file
-└── tsconfig.json                 # TypeScript configuration
+├── AGENTS.md                     # Agentic Development Guidelines
+├── eslint.config.mjs             # ESLint config
+├── next.config.ts                # Next.js config
+├── package.json                  # Dependencies
+└── tsconfig.json                 # TypeScript config
 ```
 
 ---
@@ -393,47 +361,24 @@ OT-UPA-Insight/
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐        │
 │  │   Projects  │  │   Admin     │  │   Profile   │        │
 │  └─────────────┘  └─────────────┘  └─────────────┘        │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐        │
-│  │   About     │  │   Activity  │  │   Auth      │        │
-│  └─────────────┘  └─────────────┘  └─────────────┘        │
-└─────────────────────────────────────────────────────────────┘
-                               │
-                               ▼
+│         │               │                │                  │
+└─────────┼───────────────┼────────────────┼──────────────────┘
+          │               │                │
+          ▼               ▼                ▼
 ┌─────────────────────────────────────────────────────────────┐
 │                      Firebase Platform                       │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐        │
-│  │  Auth       │  │ Firestore   │  │   (Future)  │        │
-│  │  Service    │  │  Database   │  │   Cloud Fn  │        │
+│  │  Auth       │  │ Firestore   │  │ Realtime DB │        │
+│  │  Service    │  │ (Metadata)  │  │ (Live Data) │        │
 │  └─────────────┘  └─────────────┘  └─────────────┘        │
 └─────────────────────────────────────────────────────────────┘
 ```
 
 ### Data Flow
 
-1. **Frontend → Firebase Auth**: User authentication and session management
-2. **Frontend → Firestore**: Real-time data sync for project status and user profiles
-3. **Project Pages**: Individual dashboards for each IoT monitoring project
-4. **Admin Panel**: Real-time project status management with live updates
-
-### Routing Structure
-
-```
-/                           # Redirects to /projects
-├── auth/
-│   ├── login/              # User login
-│   ├── register/           # User registration
-│   └── forgot-password/    # Password recovery
-├── projects/               # Project hub (main dashboard)
-│   ├── energy-monitoring/  # Energy monitoring project
-│   ├── mixer-automation/   # Mixer automation project
-│   ├── biscuit-counter/    # Production counter project
-│   └── tray-watcher/       # Tray tracking project
-├── about/                  # About OT Group & project info
-├── activity/               # Activity log (placeholder)
-├── profile/                # User profile management
-└── admin/
-    └── projects/           # Admin project status management
-```
+1. **Frontend → Firebase Auth**: User authentication and session management.
+2. **Frontend → Firestore**: Stores User Profiles, Project Metadata (Name, Status, Config), and Logs.
+3. **Frontend → Realtime DB**: Stores high-frequency IoT data (e.g., Tray Watcher sensor data) for live updates.
 
 ---
 
@@ -457,27 +402,7 @@ main          # Production-ready code
 develop       # Development branch
 feature/*     # Feature branches
 bugfix/*      # Bug fix branches
-hotfix/*      # Emergency fixes
 ```
-
-### Commit Messages
-
-Follow conventional commit format:
-
-```
-<type>(<scope>): <description>
-
-Types:
-- feat: New feature
-- fix: Bug fix
-- docs: Documentation
-- style: Formatting
-- refactor: Restructuring
-- test: Testing
-- chore: Maintenance
-```
-
-Example: `feat(projects): add real-time status update`
 
 ---
 
@@ -485,20 +410,18 @@ Example: `feat(projects): add real-time status update`
 
 ### Security Measures
 
-- Firebase Authentication with email/password
-- Role-based access control (user/admin)
-- Secure session persistence (local/session)
-- Input validation with Zod schemas
-- Environment variables for sensitive config
+- **Authentication**: Firebase Auth (Email/Password).
+- **Authorization**: Custom RBAC system (Super Admin, Admin, User).
+- **Route Protection**: `protected-route.tsx` and `admin-route.tsx` guards.
+- **Validation**: Zod schemas for all form inputs.
+- **Environment**: Sensitive keys managed via `.env`.
 
 ### Sensitive Data
 
 Never commit:
-
-- `.env` files with credentials
+- `.env` files
 - API keys or tokens
 - Passwords or secrets
-- Configuration files with sensitive data
 
 ---
 
@@ -520,13 +443,3 @@ Internal use only - PT Ultra Prima Abadi (OT Group)
 ### Support
 
 For technical support or questions, contact the development team through internal channels.
-
----
-
-## Acknowledgments
-
-- Built with [Next.js](https://nextjs.org)
-- UI Components by [Shadcn UI](https://ui.shadcn.com)
-- Styled with [Tailwind CSS](https://tailwindcss.com)
-- Icons by [Lucide](https://lucide.dev)
-- Authentication & Database by [Firebase](https://firebase.google.com)

@@ -18,10 +18,10 @@ void triggerAlarmLevel(uint8_t level) {
   Serial.print(F("LVL "));
   Serial.print(level);
   Serial.print(F(" | "));
-  Serial.print(MILESTONES[level - 1] / 1000);
+  Serial.print(MILESTONES[level - 1] / MS_PER_SEC);
   Serial.println(F("s"));
 
-  if (level >= 15) {
+  if (level >= NUM_LEVELS) {
     Serial.println(F("CONTINUOUS MODE"));
     continuousMode = true;
     if (!historySent && !historyPending) {

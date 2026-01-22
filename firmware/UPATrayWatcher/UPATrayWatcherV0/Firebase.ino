@@ -35,14 +35,14 @@ void syncFirebase() {
     JsonWriter writer;
 
     static char pathBuffer[128];
-    snprintf(pathBuffer, sizeof(pathBuffer), "/projects/UPATrayWatcher/devices/%s/status", DEVICE_ID);
+    snprintf(pathBuffer, sizeof(pathBuffer), RTDB_PATH_STATUS, DEVICE_ID);
 
     writer.create(ts_obj, ".sv", "timestamp");
 
     writer.create(o1, "alarmLevel", (int)currentLevel);
     writer.create(o2, "sensorPressed", sensorPressedState);
     writer.create(o3, "wifiRSSI", WiFi.RSSI());
-    writer.create(o4, "uptime", (int)(millis() / 1000));
+    writer.create(o4, "uptime", (int)(millis() / MS_PER_SEC));
     writer.create(o5, "timestamp", ts_obj);
 
     writer.join(json, 5, o1, o2, o3, o4, o5);
@@ -98,7 +98,7 @@ void setDeviceInfo() {
   unsigned long now = millis();
 
   if (deviceInfoState == INFO_SENDING) {
-    if (now - lastDeviceInfoAttempt > 60000) {
+    if (now - lastDeviceInfoAttempt > DEVICE_INFO_TIMEOUT_MS) {
       deviceInfoState = INFO_PENDING;
     } else {
       return;
@@ -106,7 +106,7 @@ void setDeviceInfo() {
   }
 
   if (deviceInfoState == INFO_PENDING) {
-    if (now - lastDeviceInfoAttempt < 30000 && lastDeviceInfoAttempt != 0) {
+    if (now - lastDeviceInfoAttempt < DEVICE_INFO_RETRY_MS && lastDeviceInfoAttempt != 0) {
       return;
     }
 
@@ -117,7 +117,7 @@ void setDeviceInfo() {
     JsonWriter writer;
 
     static char pathBuffer[128];
-    snprintf(pathBuffer, sizeof(pathBuffer), "/projects/UPATrayWatcher/devices/%s/info", DEVICE_ID);
+    snprintf(pathBuffer, sizeof(pathBuffer), RTDB_PATH_INFO, DEVICE_ID);
 
     writer.create(o1, "name", string_t(DEVICE_NAME));
     writer.create(o2, "location", string_t(DEVICE_LOCATION));
@@ -131,22 +131,22 @@ void setDeviceInfo() {
 }
 
 String getTimestampString(uint64_t sec, uint32_t nano) {
-  if (sec > 0x3afff4417f) {
-    sec = 0x3afff4417f;
+  if (sec > MAX_TIMESTAMP_SEC) {
+    sec = MAX_TIMESTAMP_SEC;
   }
 
-  if (nano > 0x3b9ac9ff) {
-    nano = 0x3b9ac9ff;
+  if (nano > MAX_TIMESTAMP_NANO) {
+    nano = MAX_TIMESTAMP_NANO;
   }
 
   time_t now = sec;
   struct tm ts = *gmtime(&now);
-  char buf[80];
+  char buf[TIMESTAMP_BUF_SIZE];
 
-  String format = "%Y-%m-%dT%H:%M:%S";
+  String format = TIMESTAMP_FORMAT;
 
   if (nano > 0) {
-    String fraction = String(double(nano) / 1000000000.0f, 9);
+    String fraction = String(double(nano) / NANOS_PER_SEC, 9);
     fraction.remove(0, 1);
     format += fraction;
   }
@@ -168,7 +168,7 @@ bool sendHistoryEvent(uint8_t level) {
   Values::IntegerValue alarmValue((int)level);
   Values::BooleanValue sensorValue(sensorPressedState);
   Values::IntegerValue wifiValue(WiFi.RSSI());
-  Values::IntegerValue uptimeValue((int)(millis() / 1000));
+  Values::IntegerValue uptimeValue((int)(millis() / MS_PER_SEC));
   Values::StringValue locationValue(DEVICE_LOCATION);
   Values::StringValue firmwareValue(FIRMWARE_VERSION);
   Values::TimestampValue tsValue(getTimestampString(now, 0));
@@ -182,7 +182,7 @@ bool sendHistoryEvent(uint8_t level) {
     .add("firmware", Values::Value(firmwareValue))
     .add("eventAt", Values::Value(tsValue));
 
-  String documentPath = "projects/tray-watcher/history";
+  String documentPath = FIRESTORE_COLLECTION_HISTORY;
   Docs.createDocument(
     aClient,
     Firestore::Parent(FIREBASE_PROJECT_ID),

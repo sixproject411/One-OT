@@ -58,7 +58,7 @@ void initWiFi() {
     Serial.println(WiFi.localIP());
 
     if (MDNS.begin(MDNS_HOSTNAME)) {
-      MDNS.addService("http", "tcp", 80);
+      MDNS.addService("http", MDNS_SERVICE_PROTOCOL, MDNS_PORT);
       Serial.print(F("mDNS: Started | http://"));
       Serial.print(MDNS_HOSTNAME);
       Serial.println(F(".local"));
@@ -102,7 +102,7 @@ void checkConnectivity() {
       Serial.println(F("Connectivity: OFFLINE"));
     } else if (millis() - offlineStartTime >= WIFI_MAX_OFFLINE_MS) {
       Serial.println(F("Connectivity: Offline timeout, restarting..."));
-      delay(1000);
+      delay(RESTART_DELAY_MS);
       ESP.restart();
     }
   } else {
@@ -147,7 +147,7 @@ void checkInternetConnection() {
 
 bool hasValidTime() {
   time_t now = time(nullptr);
-  return now > 1700000000;
+  return now > MIN_VALID_EPOCH;
 }
 
 void initTimeSync() {
@@ -178,7 +178,7 @@ String getDeviceIP() {
 void resetWiFiSettings() {
   Serial.println(F("WiFi: Resetting..."));
   wm.resetSettings();
-  delay(1000);
+  delay(RESTART_DELAY_MS);
   ESP.restart();
 }
 
@@ -188,7 +188,7 @@ void configModeCallback(WiFiManager *myWiFiManager) {
   Serial.println(WiFi.softAPIP());
 
   if (MDNS.begin(MDNS_HOSTNAME)) {
-    MDNS.addService("http", "tcp", 80);
+    MDNS.addService("http", MDNS_SERVICE_PROTOCOL, MDNS_PORT);
     Serial.print(F("mDNS: AP Started | http://"));
     Serial.print(MDNS_HOSTNAME);
     Serial.println(F(".local"));
@@ -199,7 +199,7 @@ void configModeCallback(WiFiManager *myWiFiManager) {
 
 void saveConfigCallback() {
   Serial.println(F("WiFi: Saved | Restarting..."));
-  delay(1000);
+  delay(RESTART_DELAY_MS);
   ESP.restart();
 }
 

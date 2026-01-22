@@ -19,7 +19,7 @@ const unsigned long MILESTONES[NUM_LEVELS] = {
   LEVEL_11_MS, LEVEL_12_MS, LEVEL_13_MS, LEVEL_14_MS, LEVEL_15_MS
 };
 
-EasyButton sensor(SENSOR_PIN, 50, true, true);
+EasyButton sensor(SENSOR_PIN, SENSOR_DEBOUNCE_MS, true, true);
 
 TaskHandle_t wifiTaskHandle = NULL;
 

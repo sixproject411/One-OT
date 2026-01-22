@@ -7,7 +7,7 @@ void testSensor() {
   Serial.println(F("Testing sensor - Press within 5 seconds"));
 
   unsigned long startTime = millis();
-  while (millis() - startTime < 5000) {
+  while (millis() - startTime < SENSOR_TEST_TIMEOUT_MS) {
     sensor.read();
     if (sensor.wasPressed()) {
       Serial.println(F("Sensor detected!"));

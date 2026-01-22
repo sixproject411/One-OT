@@ -3,10 +3,10 @@ void setBuzzer(bool state) {
 }
 
 void testBuzzer() {
-  for (uint8_t i = 0; i < 3; i++) {
+  for (uint8_t i = 0; i < BUZZER_TEST_CYCLES; i++) {
     setBuzzer(true);
-    delay(100);
+    delay(BUZZER_TEST_DELAY_MS);
     setBuzzer(false);
-    delay(100);
+    delay(BUZZER_TEST_DELAY_MS);
   }
 }

@@ -148,7 +148,7 @@ function TrayWatcherDeviceDetail({
           <Badge variant={isContinuousMode ? "secondary" : "outline"}>
             {isContinuousMode ? "Continuous Mode" : "Normal Mode"}
           </Badge>
-          <Button variant="outline" onClick={onBack}>
+          <Button onClick={onBack}>
             Back to Devices
           </Button>
         </div>

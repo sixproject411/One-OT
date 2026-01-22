@@ -6,7 +6,9 @@ import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  History,
   Radio,
+  Settings,
   Signal,
   Timer,
   Wifi,
@@ -16,48 +18,380 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getAccentClasses } from "@/lib/constants/project-config"
-import { subscribeTrayWatcherInfo, subscribeTrayWatcherStatus } from "@/lib/firebase/tray-watcher"
+import { subscribeTrayWatcherDevices } from "@/lib/firebase/tray-watcher"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { cn } from "@/lib/utils"
 import type { AccentColor } from "@/lib/constants/project-config"
-import type { TrayWatcherInfo, TrayWatcherStatus } from "@/lib/firebase/tray-watcher"
+import type { TrayWatcherDeviceSnapshot } from "@/lib/firebase/tray-watcher"
 
 interface TrayWatcherDashboardProps {
-  deviceId: string
   projectName: string
   projectDescription: string
   iconName: string
   accentColor: AccentColor
 }
 
+interface DeviceCardProps {
+  device: TrayWatcherDeviceSnapshot
+  isSelected: boolean
+  onSelect: (deviceId: string) => void
+}
+
 const MILESTONE_SECONDS = Array.from({ length: 15 }, (_, index) => (index + 1) * 3)
 
+function formatTimestamp(timestamp?: number) {
+  if (!timestamp) {
+    return "Waiting for sync"
+  }
+  const timeValue = Number(timestamp)
+  if (!Number.isFinite(timeValue)) {
+    return "Waiting for sync"
+  }
+  return new Date(timeValue).toLocaleString()
+}
+
+function formatUptime(uptime?: number) {
+  if (!uptime) {
+    return "0s"
+  }
+  const totalSeconds = Math.max(0, Math.floor(uptime))
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  if (hours > 0) {
+    return `${hours}h ${minutes}m ${seconds}s`
+  }
+  if (minutes > 0) {
+    return `${minutes}m ${seconds}s`
+  }
+  return `${seconds}s`
+}
+
+function DeviceCard({ device, isSelected, onSelect }: DeviceCardProps) {
+  const alarmLevel = device.status?.alarmLevel ?? 0
+  const isContinuous = alarmLevel >= 15
+  const name = device.info?.name || device.id
+  const lastUpdate = formatTimestamp(device.status?.timestamp)
+
+  return (
+    <Card
+      className={cn(
+        "border-border/60 transition",
+        isSelected && "border-primary/50 shadow-sm"
+      )}
+    >
+      <CardHeader className="space-y-2">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base font-semibold">{name}</CardTitle>
+          <Badge variant={isContinuous ? "secondary" : "outline"}>
+            {isContinuous ? "Continuous" : "Normal"}
+          </Badge>
+        </div>
+        <p className="text-xs text-muted-foreground">ID: {device.id}</p>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">Location</span>
+          <span className="font-medium text-foreground">
+            {device.info?.location || "-"}
+          </span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">Firmware</span>
+          <span className="font-medium text-foreground">
+            {device.info?.firmware || "-"}
+          </span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span className="text-muted-foreground">Last Update</span>
+          <span className="font-medium text-foreground">{lastUpdate}</span>
+        </div>
+        <Button className="w-full" onClick={() => onSelect(device.id)}>
+          Open Device
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+function TrayWatcherDeviceDetail({
+  device,
+  onBack,
+}: {
+  device: TrayWatcherDeviceSnapshot
+  onBack: () => void
+}) {
+  const status = device.status
+  const info = device.info
+  const alarmLevel = status?.alarmLevel ?? 0
+  const isContinuousMode = alarmLevel >= 15
+  const uptimeLabel = formatUptime(status?.uptime)
+  const lastUpdateLabel = formatTimestamp(status?.timestamp)
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
+            Device Detail
+          </p>
+          <h2 className="text-2xl font-semibold text-foreground">
+            {info?.name || device.id}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {info?.location || "Unknown location"} • Firmware {info?.firmware || "-"}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={isContinuousMode ? "secondary" : "outline"}>
+            {isContinuousMode ? "Continuous Mode" : "Normal Mode"}
+          </Badge>
+          <Button variant="outline" onClick={onBack}>
+            Back to Devices
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Card className="border-border/60">
+          <CardHeader className="space-y-1">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Alarm Level
+            </CardTitle>
+            <div className="text-3xl font-semibold text-foreground">
+              {alarmLevel}
+            </div>
+          </CardHeader>
+        </Card>
+        <Card className="border-border/60">
+          <CardHeader className="space-y-1">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Last Update
+            </CardTitle>
+            <div className="text-base font-semibold text-foreground">
+              {lastUpdateLabel}
+            </div>
+          </CardHeader>
+        </Card>
+        <Card className="border-border/60">
+          <CardHeader className="space-y-1">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Device Uptime
+            </CardTitle>
+            <div className="text-base font-semibold text-foreground">
+              {uptimeLabel}
+            </div>
+          </CardHeader>
+        </Card>
+        <Card className="border-border/60">
+          <CardHeader className="space-y-1">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Sensor Status
+            </CardTitle>
+            <div className="text-base font-semibold text-foreground">
+              {status?.sensorPressed ? "Pressed" : "Released"}
+            </div>
+          </CardHeader>
+        </Card>
+      </div>
+
+      {isContinuousMode && (
+        <Card className="border-amber-500/40 bg-amber-500/10">
+          <CardContent className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3 text-amber-700">
+              <AlertTriangle className="h-4 w-4" />
+              <div>
+                <p className="font-semibold">Loss risk detected</p>
+                <p className="text-xs text-amber-700/80">
+                  Continuous mode indicates the tray is stuck beyond 45s.
+                </p>
+              </div>
+            </div>
+            <Badge variant="secondary" className="w-fit bg-amber-500/20 text-amber-700">
+              Level {alarmLevel}
+            </Badge>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+        <Card className="border-border/60">
+          <CardHeader>
+            <CardTitle className="text-base font-semibold">Milestone Ladder</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Alarm level increments every 3 seconds of continuous sensor press.
+              Level 15 triggers continuous mode.
+            </p>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {MILESTONE_SECONDS.map((seconds, index) => {
+                const level = index + 1
+                const isActive = alarmLevel >= level
+                return (
+                  <div
+                    key={`level-${level}`}
+                    className={cn(
+                      "rounded-lg border px-3 py-2 text-xs font-medium transition",
+                      isActive
+                        ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600"
+                        : "border-border/60 text-muted-foreground"
+                    )}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span>Lvl {level}</span>
+                      <span>{seconds}s</span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="border-border/60">
+          <CardHeader>
+            <CardTitle className="text-base font-semibold">Device Health</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <Wifi className="h-4 w-4" />
+                WiFi RSSI
+              </span>
+              <span className="font-semibold text-foreground">
+                {status?.wifiRSSI ?? 0} dBm
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 text-muted-foreground">
+                <Signal className="h-4 w-4" />
+                Live Signal
+              </span>
+              <span className="font-semibold text-foreground">
+                {status ? "Online" : "Waiting"}
+              </span>
+            </div>
+            <Separator />
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <Activity className="h-4 w-4" />
+                  Device Name
+                </span>
+                <span className="font-semibold text-foreground">
+                  {info?.name || "-"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <Radio className="h-4 w-4" />
+                  Location
+                </span>
+                <span className="font-semibold text-foreground">
+                  {info?.location || "-"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <Timer className="h-4 w-4" />
+                  Firmware
+                </span>
+                <span className="font-semibold text-foreground">
+                  {info?.firmware || "-"}
+                </span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+function HistoryPlaceholder() {
+  return (
+    <Card className="border-border/60">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <History className="h-4 w-4" />
+          History & Loss Events
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm text-muted-foreground">
+        <p>
+          Historical telemetry and loss events will appear here once logging is enabled for Tray
+          Watcher devices.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={`history-placeholder-${index}`} className="rounded-lg border p-3">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Pending</p>
+              <p className="mt-2 text-sm font-medium text-foreground">Loss Event Timeline</p>
+              <p className="text-xs text-muted-foreground">Coming soon</p>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function SettingsPlaceholder() {
+  return (
+    <Card className="border-border/60">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Settings className="h-4 w-4" />
+          Device Settings
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm text-muted-foreground">
+        <p>
+          Configuration tools for device thresholds, alerting rules, and operational preferences
+          will be available here.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[
+            "Threshold calibration",
+            "Alert recipients",
+            "Maintenance windows",
+            "Device metadata",
+          ].map((item) => (
+            <div key={item} className="rounded-lg border p-3">
+              <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Planned</p>
+              <p className="mt-2 text-sm font-medium text-foreground">{item}</p>
+              <p className="text-xs text-muted-foreground">Awaiting configuration</p>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
 export function TrayWatcherDashboard({
-  deviceId,
   projectName,
   projectDescription,
   iconName,
   accentColor,
 }: TrayWatcherDashboardProps) {
-  const [status, setStatus] = useState<TrayWatcherStatus | null>(null)
-  const [info, setInfo] = useState<TrayWatcherInfo | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [devices, setDevices] = useState<TrayWatcherDeviceSnapshot[]>([])
   const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState("devices")
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
 
   const accent = getAccentClasses(accentColor)
   const Icon = getIconComponent(iconName)
 
   useEffect(() => {
-    let statusReady = false
-    let infoReady = false
-
-    const unsubscribeStatus = subscribeTrayWatcherStatus(
-      deviceId,
+    const unsubscribe = subscribeTrayWatcherDevices(
       (data) => {
-        setStatus(data)
-        statusReady = true
-        setLoading(!(statusReady && infoReady))
+        setDevices(data)
+        setLoading(false)
       },
       (err) => {
         setError(err.message)
@@ -65,55 +399,25 @@ export function TrayWatcherDashboard({
       }
     )
 
-    const unsubscribeInfo = subscribeTrayWatcherInfo(
-      deviceId,
-      (data) => {
-        setInfo(data)
-        infoReady = true
-        setLoading(!(statusReady && infoReady))
-      },
-      (err) => {
-        setError(err.message)
-        setLoading(false)
-      }
-    )
+    return () => unsubscribe()
+  }, [])
 
-    return () => {
-      unsubscribeStatus()
-      unsubscribeInfo()
+  const selectedDevice = useMemo(() => {
+    if (!selectedDeviceId) {
+      return null
     }
-  }, [deviceId])
+    return devices.find((device) => device.id === selectedDeviceId) ?? null
+  }, [devices, selectedDeviceId])
 
-  const alarmLevel = status?.alarmLevel ?? 0
-  const isContinuousMode = alarmLevel >= 15
-
-  const lastUpdateLabel = useMemo(() => {
-    if (!status?.timestamp) {
-      return "Waiting for sync"
+  useEffect(() => {
+    if (!selectedDeviceId || devices.length === 0) {
+      return
     }
-    const timestamp = Number(status.timestamp)
-    if (!Number.isFinite(timestamp)) {
-      return "Waiting for sync"
+    const stillExists = devices.some((device) => device.id === selectedDeviceId)
+    if (!stillExists) {
+      setSelectedDeviceId(null)
     }
-    return new Date(timestamp).toLocaleString()
-  }, [status?.timestamp])
-
-  const uptimeLabel = useMemo(() => {
-    if (!status?.uptime) {
-      return "0s"
-    }
-    const totalSeconds = Math.max(0, Math.floor(status.uptime))
-    const hours = Math.floor(totalSeconds / 3600)
-    const minutes = Math.floor((totalSeconds % 3600) / 60)
-    const seconds = totalSeconds % 60
-    if (hours > 0) {
-      return `${hours}h ${minutes}m ${seconds}s`
-    }
-    if (minutes > 0) {
-      return `${minutes}m ${seconds}s`
-    }
-    return `${seconds}s`
-  }, [status?.uptime])
+  }, [devices, selectedDeviceId])
 
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
@@ -137,7 +441,7 @@ export function TrayWatcherDashboard({
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
-                Live Monitoring
+                Tray Watcher Control
               </p>
               <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">
                 {projectName}
@@ -148,10 +452,8 @@ export function TrayWatcherDashboard({
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <Badge variant={isContinuousMode ? "secondary" : "outline"}>
-              {isContinuousMode ? "Continuous Mode" : "Normal Mode"}
-            </Badge>
-            <Badge variant="outline">Device: {deviceId}</Badge>
+            <Badge variant="outline">Devices: {devices.length}</Badge>
+            <Badge variant="outline">Realtime RTDB</Badge>
           </div>
         </div>
 
@@ -164,163 +466,56 @@ export function TrayWatcherDashboard({
           </Card>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Card className="border-border/60">
-            <CardHeader className="space-y-1">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Alarm Level
-              </CardTitle>
-              <div className="text-3xl font-semibold text-foreground">
-                {loading ? "--" : alarmLevel}
-              </div>
-            </CardHeader>
-          </Card>
-          <Card className="border-border/60">
-            <CardHeader className="space-y-1">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Last Update
-              </CardTitle>
-              <div className="text-base font-semibold text-foreground">
-                {loading ? "Waiting..." : lastUpdateLabel}
-              </div>
-            </CardHeader>
-          </Card>
-          <Card className="border-border/60">
-            <CardHeader className="space-y-1">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Device Uptime
-              </CardTitle>
-              <div className="text-base font-semibold text-foreground">
-                {loading ? "--" : uptimeLabel}
-              </div>
-            </CardHeader>
-          </Card>
-          <Card className="border-border/60">
-            <CardHeader className="space-y-1">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Sensor Status
-              </CardTitle>
-              <div className="text-base font-semibold text-foreground">
-                {loading
-                  ? "--"
-                  : status?.sensorPressed
-                    ? "Pressed"
-                    : "Released"}
-              </div>
-            </CardHeader>
-          </Card>
-        </div>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+          <TabsList className="w-full justify-start sm:w-auto">
+            <TabsTrigger value="devices">Devices</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
+            <TabsTrigger value="settings">Settings</TabsTrigger>
+          </TabsList>
 
-        {isContinuousMode && (
-          <Card className="border-amber-500/40 bg-amber-500/10">
-            <CardContent className="flex flex-col gap-2 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3 text-amber-700">
-                <AlertTriangle className="h-4 w-4" />
-                <div>
-                  <p className="font-semibold">Loss risk detected</p>
-                  <p className="text-xs text-amber-700/80">
-                    Continuous mode indicates the tray is stuck beyond 45s.
-                  </p>
-                </div>
+          <TabsContent value="devices" className="space-y-6">
+            {loading ? (
+              <Card className="border-border/60">
+                <CardContent className="p-6 text-sm text-muted-foreground">
+                  Loading device list...
+                </CardContent>
+              </Card>
+            ) : devices.length === 0 ? (
+              <Card className="border-border/60">
+                <CardContent className="p-6 text-sm text-muted-foreground">
+                  No Tray Watcher devices detected yet.
+                </CardContent>
+              </Card>
+            ) : selectedDevice ? (
+              <TrayWatcherDeviceDetail
+                device={selectedDevice}
+                onBack={() => setSelectedDeviceId(null)}
+              />
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {devices.map((device) => (
+                  <DeviceCard
+                    key={device.id}
+                    device={device}
+                    isSelected={device.id === selectedDeviceId}
+                    onSelect={(deviceId) => {
+                      setSelectedDeviceId(deviceId)
+                      setActiveTab("devices")
+                    }}
+                  />
+                ))}
               </div>
-              <Badge variant="secondary" className="w-fit bg-amber-500/20 text-amber-700">
-                Level {alarmLevel}
-              </Badge>
-            </CardContent>
-          </Card>
-        )}
+            )}
+          </TabsContent>
 
-        <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
-          <Card className="border-border/60">
-            <CardHeader>
-              <CardTitle className="text-base font-semibold">Milestone Ladder</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <p className="text-sm text-muted-foreground">
-                Alarm level increments every 3 seconds of continuous sensor press.
-                Level 15 triggers continuous mode.
-              </p>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-                {MILESTONE_SECONDS.map((seconds, index) => {
-                  const level = index + 1
-                  const isActive = alarmLevel >= level
-                  return (
-                    <div
-                      key={`level-${level}`}
-                      className={cn(
-                        "rounded-lg border px-3 py-2 text-xs font-medium transition",
-                        isActive
-                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-600"
-                          : "border-border/60 text-muted-foreground"
-                      )}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span>Lvl {level}</span>
-                        <span>{seconds}s</span>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </CardContent>
-          </Card>
+          <TabsContent value="history" className="space-y-6">
+            <HistoryPlaceholder />
+          </TabsContent>
 
-          <Card className="border-border/60">
-            <CardHeader>
-              <CardTitle className="text-base font-semibold">Device Health</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4 text-sm">
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-2 text-muted-foreground">
-                  <Wifi className="h-4 w-4" />
-                  WiFi RSSI
-                </span>
-                <span className="font-semibold text-foreground">
-                  {loading ? "--" : `${status?.wifiRSSI ?? 0} dBm`}
-                </span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="flex items-center gap-2 text-muted-foreground">
-                  <Signal className="h-4 w-4" />
-                  Live Signal
-                </span>
-                <span className="font-semibold text-foreground">
-                  {loading ? "--" : status ? "Online" : "Waiting"}
-                </span>
-              </div>
-              <Separator />
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-muted-foreground">
-                    <Activity className="h-4 w-4" />
-                    Device Name
-                  </span>
-                  <span className="font-semibold text-foreground">
-                    {info?.name || "-"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-muted-foreground">
-                    <Radio className="h-4 w-4" />
-                    Location
-                  </span>
-                  <span className="font-semibold text-foreground">
-                    {info?.location || "-"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="flex items-center gap-2 text-muted-foreground">
-                    <Timer className="h-4 w-4" />
-                    Firmware
-                  </span>
-                  <span className="font-semibold text-foreground">
-                    {info?.firmware || "-"}
-                  </span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+          <TabsContent value="settings" className="space-y-6">
+            <SettingsPlaceholder />
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   )

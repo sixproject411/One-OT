@@ -16,6 +16,12 @@ export interface TrayWatcherInfo {
   firmware: string
 }
 
+export interface TrayWatcherDeviceSnapshot {
+  id: string
+  info: TrayWatcherInfo | null
+  status: TrayWatcherStatus | null
+}
+
 function getDeviceStatusPath(deviceId: string) {
   return `/projects/UPATrayWatcher/devices/${deviceId}/status`
 }
@@ -51,6 +57,39 @@ export function subscribeTrayWatcherInfo(
     infoRef,
     (snapshot) => {
       onData(snapshot.val() as TrayWatcherInfo | null)
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}
+
+export function subscribeTrayWatcherDevices(
+  onData: (devices: TrayWatcherDeviceSnapshot[]) => void,
+  onError?: (error: Error) => void
+) {
+  const devicesRef = ref(rtdb, "/projects/UPATrayWatcher/devices")
+  return onValue(
+    devicesRef,
+    (snapshot) => {
+      const rawData = snapshot.val() as
+        | Record<string, { info?: TrayWatcherInfo; status?: TrayWatcherStatus }>
+        | null
+
+      if (!rawData) {
+        onData([])
+        return
+      }
+
+      const devices = Object.entries(rawData)
+        .map(([id, data]) => ({
+          id,
+          info: data.info ?? null,
+          status: data.status ?? null,
+        }))
+        .sort((a, b) => a.id.localeCompare(b.id))
+
+      onData(devices)
     },
     (error) => {
       onError?.(error)

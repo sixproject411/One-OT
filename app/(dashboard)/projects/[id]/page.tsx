@@ -21,7 +21,6 @@ export default async function ProjectDetailPage({
   if (project.id === "tray-watcher") {
     return (
       <TrayWatcherDashboard
-        deviceId="device-1"
         projectName={project.name}
         projectDescription={project.description}
         iconName={project.iconName}

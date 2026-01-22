@@ -80,6 +80,7 @@ import {
   type TrayWatcherHistoryEvent,
 } from "@/lib/firebase/tray-watcher-history"
 import { subscribeTrayWatcherDevices } from "@/lib/firebase/tray-watcher"
+import { useRole } from "@/lib/hooks/use-role"
 import { exportToExcel } from "@/lib/utils/excel"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { cn } from "@/lib/utils"
@@ -479,6 +480,7 @@ export function TrayWatcherDashboard({
   const [editingEvent, setEditingEvent] = useState<TrayWatcherHistoryEvent | null>(null)
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null)
 
+  const { isAdmin } = useRole()
   const accent = getAccentClasses(accentColor)
   const Icon = getIconComponent(iconName)
 
@@ -928,7 +930,7 @@ export function TrayWatcherDashboard({
                                               <TableHead>Location</TableHead>
                                               <TableHead>Firmware</TableHead>
                                               <TableHead>Alarm</TableHead>
-                                              <TableHead className="w-[50px]"></TableHead>
+                                              {isAdmin && <TableHead className="w-[50px]"></TableHead>}
                                             </TableRow>
                                           </TableHeader>
                                           <TableBody>
@@ -960,36 +962,38 @@ export function TrayWatcherDashboard({
                                                       : `Level ${event.alarmLevel}`}
                                                   </Badge>
                                                 </TableCell>
-                                                <TableCell>
-                                                  <DropdownMenu>
-                                                    <DropdownMenuTrigger asChild>
-                                                      <Button
-                                                        variant="ghost"
-                                                        className="h-8 w-8 p-0"
-                                                      >
-                                                        <span className="sr-only">Open menu</span>
-                                                        <MoreHorizontal className="h-4 w-4" />
-                                                      </Button>
-                                                    </DropdownMenuTrigger>
-                                                    <DropdownMenuContent align="end">
-                                                      <DropdownMenuItem
-                                                        onClick={() => setEditingEvent(event)}
-                                                      >
-                                                        <Pencil className="mr-2 h-4 w-4" />
-                                                        Edit
-                                                      </DropdownMenuItem>
-                                                      <DropdownMenuItem
-                                                        onClick={() =>
-                                                          setDeletingEventId(event.id)
-                                                        }
-                                                        className="text-destructive focus:text-destructive"
-                                                      >
-                                                        <Trash2 className="mr-2 h-4 w-4" />
-                                                        Delete
-                                                      </DropdownMenuItem>
-                                                    </DropdownMenuContent>
-                                                  </DropdownMenu>
-                                                </TableCell>
+                                                {isAdmin && (
+                                                  <TableCell>
+                                                    <DropdownMenu>
+                                                      <DropdownMenuTrigger asChild>
+                                                        <Button
+                                                          variant="ghost"
+                                                          className="h-8 w-8 p-0"
+                                                        >
+                                                          <span className="sr-only">Open menu</span>
+                                                          <MoreHorizontal className="h-4 w-4" />
+                                                        </Button>
+                                                      </DropdownMenuTrigger>
+                                                      <DropdownMenuContent align="end">
+                                                        <DropdownMenuItem
+                                                          onClick={() => setEditingEvent(event)}
+                                                        >
+                                                          <Pencil className="mr-2 h-4 w-4" />
+                                                          Edit
+                                                        </DropdownMenuItem>
+                                                        <DropdownMenuItem
+                                                          onClick={() =>
+                                                            setDeletingEventId(event.id)
+                                                          }
+                                                          className="text-destructive focus:text-destructive"
+                                                        >
+                                                          <Trash2 className="mr-2 h-4 w-4" />
+                                                          Delete
+                                                        </DropdownMenuItem>
+                                                      </DropdownMenuContent>
+                                                    </DropdownMenu>
+                                                  </TableCell>
+                                                )}
                                               </TableRow>
                                             ))}
                                           </TableBody>

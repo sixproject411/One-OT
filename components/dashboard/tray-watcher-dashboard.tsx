@@ -783,10 +783,10 @@ export function TrayWatcherDashboard({
                     </PopoverContent>
                   </Popover>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="outline" disabled={exportLoading}>
+                      <Button variant="outline" disabled={exportLoading} className="w-full sm:w-auto">
                         {exportLoading ? (
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : (
@@ -810,19 +810,21 @@ export function TrayWatcherDashboard({
                         id="date"
                         variant={"outline"}
                         className={cn(
-                          "w-[260px] justify-start text-left font-normal",
+                          "w-full justify-start text-left font-normal sm:w-[260px]",
                           !dateRange && "text-muted-foreground"
                         )}
                       >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
                         {dateRange?.from ? (
                           dateRange.to ? (
-                            <>
+                            <span className="truncate">
                               {format(dateRange.from, "LLL dd, y")} -{" "}
                               {format(dateRange.to, "LLL dd, y")}
-                            </>
+                            </span>
                           ) : (
-                            format(dateRange.from, "LLL dd, y")
+                            <span className="truncate">
+                              {format(dateRange.from, "LLL dd, y")}
+                            </span>
                           )
                         ) : (
                           <span>Pick a date</span>

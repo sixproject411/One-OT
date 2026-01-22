@@ -310,7 +310,7 @@ function TrayWatcherDeviceDetail({
               <div>
                 <p className="font-semibold">Quality Warning</p>
                 <p className="text-xs text-destructive/80">
-                  Exposure limit exceeded (45s). Risk of product losing crispness (melempem).
+                  Exposure limit exceeded (45s). Risk of product losing crispness.
                 </p>
               </div>
             </div>

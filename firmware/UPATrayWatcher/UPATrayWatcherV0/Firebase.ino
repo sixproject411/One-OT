@@ -30,7 +30,7 @@ void syncFirebase() {
   }
 
   if (shouldSync) {
-    object_t json, ts_obj;
+    object_t json, ts_obj, o1, o2, o3, o4, o5;
     JsonWriter writer;
 
     static char pathBuffer[128];
@@ -38,11 +38,13 @@ void syncFirebase() {
 
     writer.create(ts_obj, ".sv", "timestamp");
 
-    writer.create(json, "alarmLevel", (int)sharedAlarmLevel);
-    writer.create(json, "sensorPressed", sharedSensorPressed);
-    writer.create(json, "wifiRSSI", WiFi.RSSI());
-    writer.create(json, "uptime", (int)(millis() / 1000));
-    writer.create(json, "timestamp", ts_obj);
+    writer.create(o1, "alarmLevel", (int)sharedAlarmLevel);
+    writer.create(o2, "sensorPressed", sharedSensorPressed);
+    writer.create(o3, "wifiRSSI", WiFi.RSSI());
+    writer.create(o4, "uptime", (int)(millis() / 1000));
+    writer.create(o5, "timestamp", ts_obj);
+
+    writer.join(json, 5, o1, o2, o3, o4, o5);
 
     Database.update(aClient, pathBuffer, json, firebaseResult);
 
@@ -106,15 +108,17 @@ void setDeviceInfo() {
     lastDeviceInfoAttempt = now;
     deviceInfoState = INFO_SENDING;
 
-    object_t json;
+    object_t json, o1, o2, o3;
     JsonWriter writer;
 
     static char pathBuffer[128];
     snprintf(pathBuffer, sizeof(pathBuffer), "/projects/UPATrayWatcher/devices/%s/info", DEVICE_ID);
 
-    writer.create(json, "name", string_t(DEVICE_NAME));
-    writer.create(json, "location", string_t(DEVICE_LOCATION));
-    writer.create(json, "firmware", string_t(FIRMWARE_VERSION));
+    writer.create(o1, "name", string_t(DEVICE_NAME));
+    writer.create(o2, "location", string_t(DEVICE_LOCATION));
+    writer.create(o3, "firmware", string_t(FIRMWARE_VERSION));
+
+    writer.join(json, 3, o1, o2, o3);
 
     Database.set<object_t>(aClient, pathBuffer, json, asyncResultHandler, "setDeviceInfoTask");
     Serial.println(F("Device Info: Sending..."));

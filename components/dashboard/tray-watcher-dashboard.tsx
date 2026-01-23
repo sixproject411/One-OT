@@ -98,9 +98,11 @@ interface DeviceCardProps {
   device: TrayWatcherDeviceSnapshot
   isSelected: boolean
   onSelect: (deviceId: string) => void
+  now: number
 }
 
 const MILESTONE_SECONDS = Array.from({ length: 15 }, (_, index) => (index + 1) * 3)
+const ONLINE_THRESHOLD_MS = 120_000
 
 function formatTimestamp(timestamp?: number) {
   if (!timestamp) {
@@ -135,6 +137,17 @@ function formatHistoryTimestamp(eventAt?: TrayWatcherHistoryEvent["eventAt"]) {
     return "-"
   }
   return eventAt.toDate().toLocaleString()
+}
+
+function isDeviceOnline(timestamp?: number, now = Date.now()) {
+  if (!timestamp) {
+    return false
+  }
+  const timeValue = Number(timestamp)
+  if (!Number.isFinite(timeValue)) {
+    return false
+  }
+  return now - timeValue <= ONLINE_THRESHOLD_MS
 }
 
 function getProductionShift(date: Date) {
@@ -173,9 +186,10 @@ function getProductionShift(date: Date) {
   }
 }
 
-function DeviceCard({ device, isSelected, onSelect }: DeviceCardProps) {
+function DeviceCard({ device, isSelected, onSelect, now }: DeviceCardProps) {
   const alarmLevel = device.status?.alarmLevel ?? 0
   const isContinuous = alarmLevel >= 15
+  const isOnline = isDeviceOnline(device.status?.timestamp, now)
   const name = device.info?.name || device.id
   const lastUpdate = formatTimestamp(device.status?.timestamp)
 
@@ -188,11 +202,19 @@ function DeviceCard({ device, isSelected, onSelect }: DeviceCardProps) {
       )}
     >
       <CardHeader className="space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base font-semibold">{name}</CardTitle>
-          <Badge variant={isContinuous ? "destructive" : "outline"}>
-            {isContinuous ? "OVERDUE" : "FRESH"}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant={isOnline ? "secondary" : "outline"}
+              className={cn(!isOnline && "text-muted-foreground")}
+            >
+              {isOnline ? "ONLINE" : "OFFLINE"}
+            </Badge>
+            <Badge variant={isContinuous ? "destructive" : "outline"}>
+              {isContinuous ? "OVERDUE" : "FRESH"}
+            </Badge>
+          </div>
         </div>
         <p className="text-xs text-muted-foreground">ID: {device.id}</p>
       </CardHeader>
@@ -224,14 +246,17 @@ function DeviceCard({ device, isSelected, onSelect }: DeviceCardProps) {
 function TrayWatcherDeviceDetail({
   device,
   onBack,
+  now,
 }: {
   device: TrayWatcherDeviceSnapshot
   onBack: () => void
+  now: number
 }) {
   const status = device.status
   const info = device.info
   const alarmLevel = status?.alarmLevel ?? 0
   const isContinuousMode = alarmLevel >= 15
+  const isOnline = isDeviceOnline(status?.timestamp, now)
   const uptimeLabel = formatUptime(status?.uptime)
   const lastUpdateLabel = formatTimestamp(status?.timestamp)
 
@@ -385,7 +410,7 @@ function TrayWatcherDeviceDetail({
                 Live Signal
               </span>
               <span className="font-semibold text-foreground">
-                {status ? "Online" : "Waiting"}
+                {isOnline ? "Online" : "Offline"}
               </span>
             </div>
             <Separator />
@@ -472,6 +497,7 @@ export function TrayWatcherDashboard({
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState("devices")
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: subDays(new Date(), 7),
     to: new Date(),
@@ -582,6 +608,14 @@ export function TrayWatcherDashboard({
     )
 
     return () => unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setNow(Date.now())
+    }, 30_000)
+
+    return () => window.clearInterval(interval)
   }, [])
 
   useEffect(() => {
@@ -721,6 +755,7 @@ export function TrayWatcherDashboard({
               <TrayWatcherDeviceDetail
                 device={selectedDevice}
                 onBack={() => setSelectedDeviceId(null)}
+                now={now}
               />
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -733,6 +768,7 @@ export function TrayWatcherDashboard({
                       setSelectedDeviceId(deviceId)
                       setActiveTab("devices")
                     }}
+                    now={now}
                   />
                 ))}
               </div>

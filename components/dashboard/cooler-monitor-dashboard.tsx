@@ -2,21 +2,43 @@
 
 import { createElement, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { format, subDays } from "date-fns"
 import {
   Activity,
   AlertTriangle,
   ArrowLeft,
+  CalendarIcon,
   CheckCircle2,
+  Download,
   Fan,
+  History,
+  Info,
   Loader2,
   MapPin,
+  MoreHorizontal,
+  Pencil,
+  Settings,
   Signal,
   Thermometer,
+  Trash2,
   Wifi,
 } from "lucide-react"
+import { type DateRange } from "react-day-picker"
+import { toast } from "sonner"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
 import {
   Card,
   CardContent,
@@ -25,13 +47,49 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
   getAccentClasses,
   type AccentColor,
 } from "@/lib/constants/project-config"
 import {
+  deleteCoolerMonitorHistoryEvent,
+  getAllCoolerMonitorHistory,
+  subscribeCoolerMonitorHistory,
+  updateCoolerMonitorHistoryEvent,
+  type CoolerMonitorHistoryEvent,
+} from "@/lib/firebase/cooler-monitor-history"
+import {
   CoolerMonitorDeviceSnapshot,
   subscribeCoolerMonitorDevices,
 } from "@/lib/firebase/cooler-monitor"
+import { useRole } from "@/lib/hooks/use-role"
+import { exportToExcel } from "@/lib/utils/excel"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 
@@ -45,6 +103,60 @@ interface CoolerMonitorDashboardProps {
 function formatTimestamp(timestamp?: number) {
   if (!timestamp) return "Waiting for signal"
   return new Date(timestamp).toLocaleString()
+}
+
+function formatHistoryTimestamp(eventAt?: CoolerMonitorHistoryEvent["eventAt"]) {
+  if (!eventAt) {
+    return "-"
+  }
+  return eventAt.toDate().toLocaleString()
+}
+
+function formatUptime(uptime?: number) {
+  if (!uptime) {
+    return "0s"
+  }
+  const totalSeconds = Math.max(0, Math.floor(uptime))
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  if (hours > 0) {
+    return `${hours}h ${minutes}m ${seconds}s`
+  }
+  if (minutes > 0) {
+    return `${minutes}m ${seconds}s`
+  }
+  return `${seconds}s`
+}
+
+function getProductionShift(date: Date) {
+  const hours = date.getHours()
+  let shift = 0
+  const productionDate = new Date(date)
+
+  if (hours >= 6 && hours < 14) {
+    shift = 1
+  } else if (hours >= 14 && hours < 22) {
+    shift = 2
+  } else {
+    shift = 3
+    if (hours < 6) {
+      productionDate.setDate(productionDate.getDate() - 1)
+    }
+  }
+
+  productionDate.setHours(0, 0, 0, 0)
+
+  return {
+    shift,
+    dateKey: productionDate.toISOString().split("T")[0],
+    displayDate: productionDate.toLocaleDateString("en-US", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    }),
+  }
 }
 
 // LED Indicator Component
@@ -272,7 +384,19 @@ export function CoolerMonitorDashboard({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
+  const [historyEvents, setHistoryEvents] = useState<CoolerMonitorHistoryEvent[]>([])
+  const [historyLoading, setHistoryLoading] = useState(true)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+  const [activeTab, setActiveTab] = useState("devices")
+  const [dateRange, setDateRange] = useState<DateRange | undefined>({
+    from: subDays(new Date(), 7),
+    to: new Date(),
+  })
+  const [exportLoading, setExportLoading] = useState(false)
+  const [editingEvent, setEditingEvent] = useState<CoolerMonitorHistoryEvent | null>(null)
+  const [deletingEventId, setDeletingEventId] = useState<string | null>(null)
 
+  const { isAdmin } = useRole()
   const accent = getAccentClasses(accentColor)
   const iconElement = useMemo(
     () => createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) }),
@@ -298,10 +422,153 @@ export function CoolerMonitorDashboard({
     return () => unsubscribe()
   }, [selectedDeviceId])
 
+  useEffect(() => {
+    if (!dateRange?.from || !dateRange?.to) {
+      return
+    }
+
+    const unsubscribe = subscribeCoolerMonitorHistory(
+      "cooler-monitor",
+      (events) => {
+        setHistoryEvents(events)
+        setHistoryLoading(false)
+      },
+      (err) => {
+        setHistoryError(err.message)
+        setHistoryLoading(false)
+      },
+      { from: dateRange.from, to: dateRange.to }
+    )
+
+    return () => unsubscribe()
+  }, [dateRange])
+
+  const groupedHistory = useMemo(() => {
+    const groups: Record<
+      string,
+      {
+        displayDate: string
+        shifts: Record<number, CoolerMonitorHistoryEvent[]>
+      }
+    > = {}
+
+    historyEvents.forEach((event) => {
+      if (!event.eventAt) return
+      const date = event.eventAt.toDate()
+      const { shift, dateKey, displayDate } = getProductionShift(date)
+
+      if (!groups[dateKey]) {
+        groups[dateKey] = {
+          displayDate,
+          shifts: { 1: [], 2: [], 3: [] },
+        }
+      }
+      groups[dateKey].shifts[shift].push(event)
+    })
+
+    return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]))
+  }, [historyEvents])
+
+  const selectedDevice = useMemo(() => {
+    if (!selectedDeviceId) {
+      return null
+    }
+    return devices.find((device) => device.id === selectedDeviceId) ?? null
+  }, [devices, selectedDeviceId])
+
+  useEffect(() => {
+    if (!selectedDeviceId || devices.length === 0) {
+      return
+    }
+    const stillExists = devices.some((device) => device.id === selectedDeviceId)
+    if (!stillExists) {
+      setSelectedDeviceId(null)
+    }
+  }, [devices, selectedDeviceId])
+
+  const handleExport = async (type: "current" | "all") => {
+    try {
+      setExportLoading(true)
+      let dataToExport: CoolerMonitorHistoryEvent[] = []
+      let filename = `cooler-monitor-export-${format(new Date(), "yyyy-MM-dd")}`
+
+      if (type === "current") {
+        dataToExport = historyEvents
+        if (dateRange?.from) {
+          filename += `-custom-range`
+        } else {
+          filename += `-current-view`
+        }
+      } else {
+        dataToExport = await getAllCoolerMonitorHistory("cooler-monitor")
+        filename += `-all-history`
+      }
+
+      if (dataToExport.length === 0) {
+        toast.error("No data available to export")
+        return
+      }
+
+      const formattedData = dataToExport.map((event) => {
+        const date = event.eventAt ? event.eventAt.toDate() : new Date()
+        const { shift, displayDate } = getProductionShift(date)
+
+        return {
+          "Event Time": event.eventAt ? format(event.eventAt.toDate(), "yyyy-MM-dd HH:mm:ss") : "-",
+          "Production Date": displayDate,
+          Shift: shift,
+          "Device ID": event.deviceId,
+          "Device Location": event.location || "-",
+          Firmware: event.firmware || "-",
+          "LED State": event.ledState,
+          "WiFi RSSI": event.wifiRSSI || 0,
+          "Uptime (s)": event.uptimeSeconds || 0,
+        }
+      })
+
+      exportToExcel(formattedData, filename)
+      toast.success(`Successfully exported ${dataToExport.length} records`)
+    } catch (error) {
+      console.error("Export failed:", error)
+      toast.error("Failed to export data")
+    } finally {
+      setExportLoading(false)
+    }
+  }
+
+  const handleUpdateEvent = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!editingEvent) return
+
+    try {
+      await updateCoolerMonitorHistoryEvent("cooler-monitor", editingEvent.id, {
+        location: editingEvent.location,
+        firmware: editingEvent.firmware,
+        ledState: editingEvent.ledState,
+      })
+      toast.success("Event updated successfully")
+      setEditingEvent(null)
+    } catch (error) {
+      console.error("Update failed:", error)
+      toast.error("Failed to update event")
+    }
+  }
+
+  const handleDeleteEvent = async () => {
+    if (!deletingEventId) return
+
+    try {
+      await deleteCoolerMonitorHistoryEvent("cooler-monitor", deletingEventId)
+      toast.success("Event deleted successfully")
+      setDeletingEventId(null)
+    } catch (error) {
+      console.error("Delete failed:", error)
+      toast.error("Failed to delete event")
+    }
+  }
+
   // Responsive: On mobile/tablet, detailed view might be separate or below. 
   // For simplicity, we toggle views on small screens, split on large.
-  const selectedDevice = devices.find((d) => d.id === selectedDeviceId)
-
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
       <Button variant="ghost" asChild className="mb-6">
@@ -312,7 +579,6 @@ export function CoolerMonitorDashboard({
       </Button>
 
       <div className="flex flex-col gap-6">
-        {/* Header */}
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <div
@@ -340,76 +606,473 @@ export function CoolerMonitorDashboard({
               <Signal className="h-3 w-3 text-emerald-500" /> Realtime
             </Badge>
             <Badge variant="secondary" className="h-7">
-               {devices.length} Units
+              {devices.length} Units
             </Badge>
           </div>
         </div>
 
-        {error && (
-          <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
-            Sync Error: {error}
-          </div>
-        )}
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+          <TabsList className="w-full justify-start sm:w-auto">
+            <TabsTrigger value="devices">Devices</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
+            <TabsTrigger value="settings">Settings</TabsTrigger>
+          </TabsList>
 
-        {loading ? (
-          <div className="flex h-[400px] flex-col items-center justify-center text-muted-foreground">
-            <Loader2 className="mb-4 h-8 w-8 animate-spin text-primary" />
-            <p>Scanning for AC controllers...</p>
-          </div>
-        ) : devices.length === 0 ? (
-          <Card className="border-border/60">
-            <CardContent className="flex flex-col items-center justify-center p-12 text-center">
-              <div className="rounded-full bg-muted p-4">
-                <Fan className="h-8 w-8 text-muted-foreground" />
+          <TabsContent value="devices" className="space-y-6">
+            {error && (
+              <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+                Sync Error: {error}
               </div>
-              <h3 className="mt-4 text-lg font-semibold">No Units Found</h3>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Please ensure the LED controllers are powered and connected to the network.
-              </p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-6 lg:grid-cols-[1fr_2fr]">
-             {/* Device List Column */}
-             <div className={cn("space-y-4", selectedDeviceId ? "hidden lg:block" : "block")}>
-                <div className="flex items-center justify-between">
-                   <h3 className="text-sm font-medium text-muted-foreground">Detected Units</h3>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
-                   {devices.map(device => (
-                      <DeviceCard 
-                        key={device.id} 
-                        device={device} 
+            )}
+
+            {loading ? (
+              <div className="flex h-[400px] flex-col items-center justify-center text-muted-foreground">
+                <Loader2 className="mb-4 h-8 w-8 animate-spin text-primary" />
+                <p>Scanning for AC controllers...</p>
+              </div>
+            ) : devices.length === 0 ? (
+              <Card className="border-border/60">
+                <CardContent className="flex flex-col items-center justify-center p-12 text-center">
+                  <div className="rounded-full bg-muted p-4">
+                    <Fan className="h-8 w-8 text-muted-foreground" />
+                  </div>
+                  <h3 className="mt-4 text-lg font-semibold">No Units Found</h3>
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    Please ensure the LED controllers are powered and connected to the network.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid gap-6 lg:grid-cols-[1fr_2fr]">
+                <div className={cn("space-y-4", selectedDeviceId ? "hidden lg:block" : "block")}> 
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-medium text-muted-foreground">Detected Units</h3>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+                    {devices.map((device) => (
+                      <DeviceCard
+                        key={device.id}
+                        device={device}
                         isSelected={device.id === selectedDeviceId}
                         onSelect={(id) => setSelectedDeviceId(id)}
                       />
-                   ))}
+                    ))}
+                  </div>
                 </div>
-             </div>
 
-             {/* Detail Column */}
-             <div className={cn("lg:block", !selectedDeviceId ? "hidden lg:block" : "block")}>
-                {selectedDevice ? (
-                   <DeviceDetail 
-                      device={selectedDevice} 
-                      onBack={() => setSelectedDeviceId(null)}
-                   />
-                ) : (
-                   // Empty state for large screens
-                   <Card className="flex h-full min-h-[400px] flex-col items-center justify-center border-dashed bg-muted/30 text-center">
+                <div className={cn("lg:block", !selectedDeviceId ? "hidden lg:block" : "block")}>
+                  {selectedDevice ? (
+                    <DeviceDetail device={selectedDevice} onBack={() => setSelectedDeviceId(null)} />
+                  ) : (
+                    <Card className="flex h-full min-h-[400px] flex-col items-center justify-center border-dashed bg-muted/30 text-center">
                       <div className="rounded-full bg-muted p-4">
-                         <Thermometer className="h-8 w-8 text-muted-foreground" />
+                        <Thermometer className="h-8 w-8 text-muted-foreground" />
                       </div>
                       <h3 className="mt-4 text-lg font-semibold">Select a Unit</h3>
                       <p className="max-w-xs text-sm text-muted-foreground">
-                         Select an AC controller from the list to view its realtime status and diagnostics.
+                        Select an AC controller from the list to view its realtime status and diagnostics.
                       </p>
-                   </Card>
+                    </Card>
+                  )}
+                </div>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="history" className="space-y-6">
+            <Card className="border-border/60">
+              <CardHeader className="flex flex-col gap-4 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-center gap-2">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <History className="h-4 w-4" />
+                    History & Fault Events
+                  </CardTitle>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-6 w-6 rounded-full">
+                        <Info className="h-4 w-4 text-muted-foreground" />
+                        <span className="sr-only">Shift Info</span>
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-80 p-4" align="start">
+                      <div className="space-y-3">
+                        <h4 className="font-semibold leading-none">Operational Shifts</h4>
+                        <p className="text-sm text-muted-foreground">
+                          Events are grouped by production day shifts:
+                        </p>
+                        <div className="grid gap-2 text-sm">
+                          <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border p-2">
+                            <span className="font-medium text-foreground">Shift 1</span>
+                            <span className="text-muted-foreground">06:00 - 14:00</span>
+                          </div>
+                          <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border p-2">
+                            <span className="font-medium text-foreground">Shift 2</span>
+                            <span className="text-muted-foreground">14:00 - 22:00</span>
+                          </div>
+                          <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border border-primary/20 bg-primary/5 p-2">
+                            <span className="font-medium text-foreground">Shift 3</span>
+                            <div className="flex flex-col">
+                              <span className="text-muted-foreground">22:00 - 06:00</span>
+                              <span className="text-[10px] text-muted-foreground/80">
+                                *Cross-day shift counts towards the starting day
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" disabled={exportLoading} className="w-full sm:w-auto">
+                        {exportLoading ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="mr-2 h-4 w-4" />
+                        )}
+                        Export
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => handleExport("current")}>
+                        Export Current View
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleExport("all")}>
+                        Export All History
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        id="date"
+                        variant="outline"
+                        className={cn(
+                          "w-full justify-start text-left font-normal sm:w-[260px]",
+                          !dateRange && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
+                        {dateRange?.from ? (
+                          dateRange.to ? (
+                            <span className="truncate">
+                              {format(dateRange.from, "LLL dd, y")} - {" "}
+                              {format(dateRange.to, "LLL dd, y")}
+                            </span>
+                          ) : (
+                            <span className="truncate">{format(dateRange.from, "LLL dd, y")}</span>
+                          )
+                        ) : (
+                          <span>Pick a date</span>
+                        )}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="end">
+                      <Calendar
+                        initialFocus
+                        mode="range"
+                        defaultMonth={dateRange?.from}
+                        selected={dateRange}
+                        onSelect={setDateRange}
+                        numberOfMonths={2}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-6 text-sm">
+                {historyError ? (
+                  <p className="text-sm text-destructive">Failed to load history: {historyError}</p>
+                ) : historyLoading ? (
+                  <p className="text-sm text-muted-foreground">Loading history...</p>
+                ) : historyEvents.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No fault events recorded yet.</p>
+                ) : (
+                  <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
+                    <div className="space-y-4">
+                      <Card className="border-border/60">
+                        <CardContent className="space-y-1 p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                            Total Events
+                          </p>
+                          <p className="text-2xl font-semibold text-foreground">
+                            {historyEvents.length}
+                          </p>
+                        </CardContent>
+                      </Card>
+                      <Card className="border-border/60">
+                        <CardContent className="space-y-1 p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                            Latest Event
+                          </p>
+                          <p className="text-sm font-semibold text-foreground">
+                            {formatHistoryTimestamp(historyEvents[0]?.eventAt)}
+                          </p>
+                        </CardContent>
+                      </Card>
+                      <Card className="border-border/60">
+                        <CardContent className="space-y-1 p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                            Latest Device
+                          </p>
+                          <p className="text-sm font-semibold text-foreground">
+                            {historyEvents[0]?.deviceId}
+                          </p>
+                        </CardContent>
+                      </Card>
+                      <Card className="border-border/60">
+                        <CardContent className="space-y-2 p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                            Last Status
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <Badge
+                              variant={historyEvents[0]?.ledState === "blink" ? "destructive" : "secondary"}
+                              className="uppercase"
+                            >
+                              {historyEvents[0]?.ledState || "-"}
+                            </Badge>
+                            <span className="text-xs text-muted-foreground">
+                              {historyEvents[0]?.location || "Unknown location"}
+                            </span>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </div>
+
+                    <div className="space-y-4">
+                      {groupedHistory.map(([dateKey, group]) => (
+                        <Card key={dateKey} className="border-border/60">
+                          <CardHeader className="space-y-1">
+                            <CardTitle className="text-base font-semibold">{group.displayDate}</CardTitle>
+                            <p className="text-xs text-muted-foreground">Grouped by production shifts</p>
+                          </CardHeader>
+                          <CardContent className="space-y-6">
+                            {([1, 2, 3] as const).map((shiftNum) => {
+                              const events = group.shifts[shiftNum]
+                              if (events.length === 0) return null
+
+                              return (
+                                <div key={shiftNum} className="space-y-3">
+                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                    <div>
+                                      <h4 className="text-sm font-semibold text-foreground">Shift {shiftNum}</h4>
+                                      <p className="text-xs text-muted-foreground">
+                                        {shiftNum === 1
+                                          ? "06:00 - 14:00"
+                                          : shiftNum === 2
+                                            ? "14:00 - 22:00"
+                                            : "22:00 - 06:00"}
+                                      </p>
+                                    </div>
+                                    <Badge variant="secondary">{events.length} Events</Badge>
+                                  </div>
+
+                                  <div className="rounded-lg border border-border/60">
+                                    <div className="overflow-x-auto">
+                                      <Table>
+                                        <TableHeader>
+                                          <TableRow className="hover:bg-transparent">
+                                            <TableHead className="w-[160px]">Time</TableHead>
+                                            <TableHead>Device</TableHead>
+                                            <TableHead>Location</TableHead>
+                                            <TableHead>Firmware</TableHead>
+                                            <TableHead>State</TableHead>
+                                            <TableHead>RSSI</TableHead>
+                                            <TableHead>Uptime</TableHead>
+                                            {isAdmin && <TableHead className="w-[50px]"></TableHead>}
+                                          </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                          {events.map((event) => (
+                                            <TableRow key={event.id}>
+                                              <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                                {formatHistoryTimestamp(event.eventAt)}
+                                              </TableCell>
+                                              <TableCell className="text-sm font-medium text-foreground">
+                                                {event.deviceId}
+                                              </TableCell>
+                                              <TableCell className="text-sm text-muted-foreground">
+                                                {event.location || "-"}
+                                              </TableCell>
+                                              <TableCell className="text-sm text-muted-foreground">
+                                                {event.firmware || "-"}
+                                              </TableCell>
+                                              <TableCell>
+                                                <Badge
+                                                  variant={event.ledState === "blink" ? "destructive" : "secondary"}
+                                                  className="uppercase"
+                                                >
+                                                  {event.ledState}
+                                                </Badge>
+                                              </TableCell>
+                                              <TableCell className="text-sm text-muted-foreground">
+                                                {event.wifiRSSI ?? 0} dBm
+                                              </TableCell>
+                                              <TableCell className="text-sm text-muted-foreground">
+                                                {formatUptime(event.uptimeSeconds)}
+                                              </TableCell>
+                                              {isAdmin && (
+                                                <TableCell>
+                                                  <DropdownMenu>
+                                                    <DropdownMenuTrigger asChild>
+                                                      <Button variant="ghost" className="h-8 w-8 p-0">
+                                                        <span className="sr-only">Open menu</span>
+                                                        <MoreHorizontal className="h-4 w-4" />
+                                                      </Button>
+                                                    </DropdownMenuTrigger>
+                                                    <DropdownMenuContent align="end">
+                                                      <DropdownMenuItem onClick={() => setEditingEvent(event)}>
+                                                        <Pencil className="mr-2 h-4 w-4" />
+                                                        Edit
+                                                      </DropdownMenuItem>
+                                                      <DropdownMenuItem
+                                                        onClick={() => setDeletingEventId(event.id)}
+                                                        className="text-destructive focus:text-destructive"
+                                                      >
+                                                        <Trash2 className="mr-2 h-4 w-4" />
+                                                        Delete
+                                                      </DropdownMenuItem>
+                                                    </DropdownMenuContent>
+                                                  </DropdownMenu>
+                                                </TableCell>
+                                              )}
+                                            </TableRow>
+                                          ))}
+                                        </TableBody>
+                                      </Table>
+                                    </div>
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  </div>
                 )}
-             </div>
-          </div>
-        )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="settings" className="space-y-6">
+            <Card className="border-border/60">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Settings className="h-4 w-4" />
+                  Device Settings
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4 text-sm text-muted-foreground">
+                <p>
+                  Configuration tools for alarm thresholds, notification routing, and maintenance
+                  preferences will be available here.
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {["Alarm thresholds", "Notification contacts", "Maintenance windows", "Device metadata"].map(
+                    (item) => (
+                      <div key={item} className="rounded-lg border p-3">
+                        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Planned</p>
+                        <p className="mt-2 text-sm font-medium text-foreground">{item}</p>
+                        <p className="text-xs text-muted-foreground">Awaiting configuration</p>
+                      </div>
+                    )
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
       </div>
+
+      <Dialog open={!!editingEvent} onOpenChange={(open) => !open && setEditingEvent(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Event</DialogTitle>
+            <DialogDescription>
+              Make changes to the event details here. Click save when you&apos;re done.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleUpdateEvent}>
+            <div className="grid gap-4 py-4">
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="location" className="text-right">
+                  Location
+                </Label>
+                <Input
+                  id="location"
+                  value={editingEvent?.location || ""}
+                  onChange={(event) =>
+                    setEditingEvent((prev) => (prev ? { ...prev, location: event.target.value } : null))
+                  }
+                  className="col-span-3"
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="firmware" className="text-right">
+                  Firmware
+                </Label>
+                <Input
+                  id="firmware"
+                  value={editingEvent?.firmware || ""}
+                  onChange={(event) =>
+                    setEditingEvent((prev) => (prev ? { ...prev, firmware: event.target.value } : null))
+                  }
+                  className="col-span-3"
+                />
+              </div>
+              <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="ledState" className="text-right">
+                  LED State
+                </Label>
+                <Select
+                  value={editingEvent?.ledState || "off"}
+                  onValueChange={(value) =>
+                    setEditingEvent((prev) =>
+                      prev ? { ...prev, ledState: value as CoolerMonitorHistoryEvent["ledState"] } : null
+                    )
+                  }
+                >
+                  <SelectTrigger id="ledState" className="col-span-3">
+                    <SelectValue placeholder="Select state" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="on">On</SelectItem>
+                    <SelectItem value="off">Off</SelectItem>
+                    <SelectItem value="blink">Blink</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button type="submit">Save changes</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deletingEventId} onOpenChange={(open) => !open && setDeletingEventId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete this event from the history log.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteEvent}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

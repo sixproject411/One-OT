@@ -1,6 +1,15 @@
+#define ENABLE_USER_AUTH
+#define ENABLE_DATABASE
 
 #include <EasyButton.h>
+#include <ESPmDNS.h>
+#include <FirebaseClient.h>
+#include <WiFiManager.h>
+#include <ExampleFunctions.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 #include "Config.h"
+#include "esp_task_wdt.h"
 
 EasyButton button(BUTTON_PIN, BUTTON_DEBOUNCE_MS, true, true);
 
@@ -10,11 +19,24 @@ enum FeedbackState {
   FEEDBACK_ERROR
 };
 
+TaskHandle_t wifiTaskHandle = NULL;
+
+WiFiManager wm;
+volatile bool wifiConfigMode = false;
+volatile bool wifiConnected = false;
+volatile bool internetConnected = false;
+unsigned long lastWiFiCheck = 0;
+unsigned long lastInternetCheck = 0;
+unsigned long lastReconnectAttempt = 0;
+unsigned long offlineStartTime = 0;
+bool wasInternetConnected = false;
+
 bool isRelayOn = false;
 bool feedbackOn = false;
 bool rawFeedbackState = false;
 bool debouncedFeedbackState = false;
 FeedbackState feedbackState = FEEDBACK_OFF;
+FeedbackState previousFeedbackState = FEEDBACK_OFF;
 unsigned long lastStatusLog = 0;
 unsigned long relayOffAt = 0;
 unsigned long lastFeedbackChangeMs = 0;
@@ -22,12 +44,44 @@ unsigned long lastRawChangeMs = 0;
 unsigned long blinkWindowStartMs = 0;
 uint8_t blinkToggleCount = 0;
 
+SSL_CLIENT ssl_client;
+
+using AsyncClient = AsyncClientClass;
+AsyncClient aClient(ssl_client);
+UserAuth user_auth(FIREBASE_API_KEY, FIREBASE_AUTH_EMAIL, FIREBASE_AUTH_PASSWORD, FIREBASE_AUTH_EXPIRE_PERIOD);
+FirebaseApp app;
+RealtimeDatabase Database;
+AsyncResult firebaseResult;
+
+unsigned long lastFirebaseSync = 0;
+bool firebaseInitialized = false;
+
+enum DeviceInfoState {
+  INFO_PENDING,
+  INFO_SENDING,
+  INFO_SENT
+};
+
+DeviceInfoState deviceInfoState = INFO_PENDING;
+unsigned long lastDeviceInfoAttempt = 0;
+
 void setup() {
   Serial.begin(SERIAL_BAUD);
   initHardware();
   button.begin();
   button.onPressed(onButtonPressed);
   setRelayState(false);
+
+  esp_task_wdt_deinit();
+
+  xTaskCreatePinnedToCore(
+    wifiTask,
+    "WiFiTask",
+    WIFI_TASK_STACK_SIZE,
+    NULL,
+    WIFI_TASK_PRIORITY,
+    &wifiTaskHandle,
+    WIFI_TASK_CORE);
 }
 
 void loop() {

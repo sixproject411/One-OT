@@ -19,4 +19,47 @@
 #define SERIAL_BAUD 115200
 #define STATUS_LOG_INTERVAL_MS 500
 
+#define WIFI_AP_NAME "UPACoolerMonitor:device-1"
+#define WIFI_AP_PASSWORD ""
+#define WIFI_CONFIG_PORTAL_TIMEOUT 120
+#define WIFI_RECONNECT_INTERVAL 8000
+#define WIFI_STATUS_CHECK_INTERVAL 5000
+#define WIFI_MAX_OFFLINE_MS 900000
+#define RESTART_DELAY_MS 1000
+
+#define INTERNET_CHECK_HOST "8.8.8.8"
+#define INTERNET_CHECK_PORT 53
+#define INTERNET_CHECK_INTERVAL 10000
+#define INTERNET_CHECK_TIMEOUT 2000
+
+#define DEVICE_ID "device-1"
+#define DEVICE_NAME "Cooler Monitor A1"
+#define DEVICE_LOCATION "Cooler Room"
+#define FIRMWARE_VERSION "1.0.0"
+#define MDNS_HOSTNAME "upa"
+#define MDNS_PORT 80
+#define MDNS_SERVICE_PROTOCOL "tcp"
+
+#define WIFI_TASK_STACK_SIZE 65536
+#define WIFI_TASK_PRIORITY 1
+#define WIFI_TASK_CORE 0
+#define WIFI_TASK_CYCLE_MS 100
+
+#define FIREBASE_API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
+#define FIREBASE_DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com/"
+#define FIREBASE_PROJECT_ID "ot-upa-insight"
+#define FIREBASE_AUTH_EMAIL "admin@gmail.com"
+#define FIREBASE_AUTH_PASSWORD "admin123"
+#define FIREBASE_AUTH_EXPIRE_PERIOD 3000
+#define FIREBASE_SYNC_INTERVAL_MS 10000
+#define FIREBASE_MIN_SYNC_INTERVAL_MS 1000
+#define FIREBASE_CHANGE_DETECT true
+
+#define RTDB_PATH_STATUS "/projects/UPACoolerMonitor/devices/%s/status"
+#define RTDB_PATH_INFO "/projects/UPACoolerMonitor/devices/%s/info"
+#define DEVICE_INFO_TIMEOUT_MS 30000
+#define DEVICE_INFO_RETRY_MS 15000
+
+#define MS_PER_SEC 1000
+
 #endif

@@ -10,12 +10,23 @@ void setRelayState(bool shouldTurnOn) {
   digitalWrite(RELAY_PIN, isRelayOn ? RELAY_ON_LEVEL : RELAY_OFF_LEVEL);
 }
 
-void toggleRelayState() {
-  setRelayState(!isRelayOn);
+void onButtonPressed() {
+  startRelayPulse();
 }
 
-void onButtonPressed() {
-  toggleRelayState();
+void startRelayPulse() {
+  setRelayState(true);
+  relayOffAt = millis() + RELAY_PULSE_MS;
+}
+
+void handleRelayPulse() {
+  if (!isRelayOn) {
+    return;
+  }
+
+  if (millis() >= relayOffAt) {
+    setRelayState(false);
+  }
 }
 
 void updateFeedback() {
@@ -29,8 +40,6 @@ void logStatusIfNeeded() {
   }
 
   lastStatusLog = now;
-  Serial.print(F("Relay: "));
-  Serial.print(isRelayOn ? F("ON") : F("OFF"));
-  Serial.print(F(" | Feedback: "));
+  Serial.print(F("AC: "));
   Serial.println(feedbackOn ? F("ON") : F("OFF"));
 }

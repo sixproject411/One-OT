@@ -8,7 +8,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   CalendarIcon,
-  CheckCircle2,
   Download,
   Fan,
   History,
@@ -100,9 +99,22 @@ interface CoolerMonitorDashboardProps {
   accentColor: AccentColor
 }
 
+const ONLINE_THRESHOLD_MS = 120_000
+
 function formatTimestamp(timestamp?: number) {
   if (!timestamp) return "Waiting for signal"
   return new Date(timestamp).toLocaleString()
+}
+
+function isDeviceOnline(timestamp?: number, now = Date.now()) {
+  if (!timestamp) {
+    return false
+  }
+  const timeValue = Number(timestamp)
+  if (!Number.isFinite(timeValue)) {
+    return false
+  }
+  return now - timeValue <= ONLINE_THRESHOLD_MS
 }
 
 function formatHistoryTimestamp(eventAt?: CoolerMonitorHistoryEvent["eventAt"]) {
@@ -210,14 +222,17 @@ function DeviceCard({
   device,
   isSelected,
   onSelect,
+  now,
 }: {
   device: CoolerMonitorDeviceSnapshot
   isSelected: boolean
   onSelect: (id: string) => void
+  now: number
 }) {
   const ledState = device.status?.ledState || "off"
   const isBlinking = ledState === "blink"
   const isOn = ledState === "on"
+  const isOnline = isDeviceOnline(device.status?.timestamp, now)
   
   return (
     <Card
@@ -248,17 +263,14 @@ function DeviceCard({
         />
       </CardHeader>
       <CardContent>
-        <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>Firmware: {device.info?.firmware || "-"}</span>
-          <span>
-             {device.status?.timestamp ? (
-                <span className="flex items-center gap-1">
-                   <CheckCircle2 className="h-3 w-3 text-emerald-500" /> Live
-                </span>
-             ) : (
-                "Offline"
-             )}
-          </span>
+          <Badge
+            variant={isOnline ? "secondary" : "outline"}
+            className={cn("h-6 px-2 text-[10px] uppercase", !isOnline && "text-muted-foreground")}
+          >
+            {isOnline ? "Online" : "Offline"}
+          </Badge>
         </div>
       </CardContent>
     </Card>
@@ -268,13 +280,16 @@ function DeviceCard({
 function DeviceDetail({
   device,
   onBack,
+  now,
 }: {
   device: CoolerMonitorDeviceSnapshot
   onBack: () => void
+  now: number
 }) {
   const ledState = device.status?.ledState || "off"
   const lastUpdate = formatTimestamp(device.status?.timestamp)
   const isAlarm = ledState === "blink"
+  const isOnline = isDeviceOnline(device.status?.timestamp, now)
 
   return (
     <div className="space-y-6">
@@ -302,9 +317,9 @@ function DeviceDetail({
               Check Controller
             </Badge>
           )}
-          <Badge variant="outline" className="h-8">
+          <Badge variant={isOnline ? "secondary" : "outline"} className="h-8">
             <Wifi className="mr-2 h-3 w-3" />
-            Connected
+            {isOnline ? "Online" : "Offline"}
           </Badge>
         </div>
       </div>
@@ -393,6 +408,7 @@ export function CoolerMonitorDashboard({
   const [historyLoading, setHistoryLoading] = useState(true)
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState("devices")
+  const [now, setNow] = useState(() => Date.now())
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: subDays(new Date(), 7),
     to: new Date(),
@@ -426,6 +442,14 @@ export function CoolerMonitorDashboard({
     )
     return () => unsubscribe()
   }, [selectedDeviceId])
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setNow(Date.now())
+    }, 30_000)
+
+    return () => window.clearInterval(interval)
+  }, [])
 
   useEffect(() => {
     if (!dateRange?.from || !dateRange?.to) {
@@ -660,6 +684,7 @@ export function CoolerMonitorDashboard({
                         device={device}
                         isSelected={device.id === selectedDeviceId}
                         onSelect={(id) => setSelectedDeviceId(id)}
+                        now={now}
                       />
                     ))}
                   </div>
@@ -667,7 +692,11 @@ export function CoolerMonitorDashboard({
 
                 <div className={cn("lg:block", !selectedDeviceId ? "hidden lg:block" : "block")}>
                   {selectedDevice ? (
-                    <DeviceDetail device={selectedDevice} onBack={() => setSelectedDeviceId(null)} />
+                    <DeviceDetail
+                      device={selectedDevice}
+                      onBack={() => setSelectedDeviceId(null)}
+                      now={now}
+                    />
                   ) : (
                     <Card className="flex h-full min-h-[400px] flex-col items-center justify-center border-dashed bg-muted/30 text-center">
                       <div className="rounded-full bg-muted p-4">

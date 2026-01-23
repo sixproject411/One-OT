@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 
 import { DashboardPlaceholder } from "@/components/dashboard/dashboard-placeholder"
+import { MixerDashboard } from "@/components/dashboard/mixer-dashboard"
 import { TrayWatcherDashboard } from "@/components/dashboard/tray-watcher-dashboard"
 import { getProjectById } from "@/lib/firebase/projects"
 
@@ -21,6 +22,17 @@ export default async function ProjectDetailPage({
   if (project.id === "tray-watcher") {
     return (
       <TrayWatcherDashboard
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
+  }
+
+  if (project.id === "mixer-automation") {
+    return (
+      <MixerDashboard
         projectName={project.name}
         projectDescription={project.description}
         iconName={project.iconName}

@@ -1,0 +1,95 @@
+import { onValue, ref } from "firebase/database"
+
+import { rtdb } from "@/lib/firebase/rtdb"
+
+export interface CoolerMonitorStatus {
+  ledState: "on" | "off" | "blink"
+  timestamp: number
+}
+
+export interface CoolerMonitorInfo {
+  name: string
+  location: string
+  firmware: string
+}
+
+export interface CoolerMonitorDeviceSnapshot {
+  id: string
+  info: CoolerMonitorInfo | null
+  status: CoolerMonitorStatus | null
+}
+
+function getDeviceStatusPath(deviceId: string) {
+  return `/projects/UPACoolerMonitor/devices/${deviceId}/status`
+}
+
+function getDeviceInfoPath(deviceId: string) {
+  return `/projects/UPACoolerMonitor/devices/${deviceId}/info`
+}
+
+export function subscribeCoolerMonitorStatus(
+  deviceId: string,
+  onData: (status: CoolerMonitorStatus | null) => void,
+  onError?: (error: Error) => void
+) {
+  const statusRef = ref(rtdb, getDeviceStatusPath(deviceId))
+  return onValue(
+    statusRef,
+    (snapshot) => {
+      onData(snapshot.val() as CoolerMonitorStatus | null)
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}
+
+export function subscribeCoolerMonitorInfo(
+  deviceId: string,
+  onData: (info: CoolerMonitorInfo | null) => void,
+  onError?: (error: Error) => void
+) {
+  const infoRef = ref(rtdb, getDeviceInfoPath(deviceId))
+  return onValue(
+    infoRef,
+    (snapshot) => {
+      onData(snapshot.val() as CoolerMonitorInfo | null)
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}
+
+export function subscribeCoolerMonitorDevices(
+  onData: (devices: CoolerMonitorDeviceSnapshot[]) => void,
+  onError?: (error: Error) => void
+) {
+  const devicesRef = ref(rtdb, "/projects/UPACoolerMonitor/devices")
+  return onValue(
+    devicesRef,
+    (snapshot) => {
+      const rawData = snapshot.val() as
+        | Record<string, { info?: CoolerMonitorInfo; status?: CoolerMonitorStatus }>
+        | null
+
+      if (!rawData) {
+        onData([])
+        return
+      }
+
+      const devices = Object.entries(rawData)
+        .map(([id, data]) => ({
+          id,
+          info: data.info ?? null,
+          status: data.status ?? null,
+        }))
+        .sort((a, b) => a.id.localeCompare(b.id))
+
+      onData(devices)
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}

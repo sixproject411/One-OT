@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { DashboardPlaceholder } from "@/components/dashboard/dashboard-placeholder"
 import { MixerDashboard } from "@/components/dashboard/mixer-dashboard"
 import { TrayWatcherDashboard } from "@/components/dashboard/tray-watcher-dashboard"
+import { CoolerMonitorDashboard } from "@/components/dashboard/cooler-monitor-dashboard"
 import { getProjectById } from "@/lib/firebase/projects"
 
 interface ProjectDetailPageProps {
@@ -33,6 +34,17 @@ export default async function ProjectDetailPage({
   if (project.id === "mixer-automation") {
     return (
       <MixerDashboard
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
+  }
+
+  if (project.id === "cooler-monitor") {
+    return (
+      <CoolerMonitorDashboard
         projectName={project.name}
         projectDescription={project.description}
         iconName={project.iconName}

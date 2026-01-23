@@ -144,7 +144,7 @@ function getProductionShift(date: Date) {
   // Shift 3: 22:00 - 05:59 (next day but counted as today) OR 00:00 - 05:59 (previous day)
 
   let shift = 0
-  let productionDate = new Date(date)
+  const productionDate = new Date(date)
 
   if (hours >= 6 && hours < 14) {
     shift = 1
@@ -1027,7 +1027,7 @@ export function TrayWatcherDashboard({
           <DialogHeader>
             <DialogTitle>Edit Event</DialogTitle>
             <DialogDescription>
-              Make changes to the event details here. Click save when you're done.
+              Make changes to the event details here. Click save when you&apos;re done.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleUpdateEvent}>

@@ -3,6 +3,11 @@ void initHardware() {
   pinMode(FEEDBACK_PIN, INPUT);
   pinMode(RELAY_PIN, OUTPUT);
   digitalWrite(RELAY_PIN, RELAY_OFF_LEVEL);
+  rawFeedbackState = digitalRead(FEEDBACK_PIN) == FEEDBACK_ACTIVE_LEVEL;
+  debouncedFeedbackState = rawFeedbackState;
+  feedbackOn = debouncedFeedbackState;
+  lastRawChangeMs = millis();
+  lastFeedbackChangeMs = lastRawChangeMs;
 }
 
 void setRelayState(bool shouldTurnOn) {
@@ -33,14 +38,22 @@ void updateFeedback() {
   bool rawState = digitalRead(FEEDBACK_PIN) == FEEDBACK_ACTIVE_LEVEL;
   unsigned long now = millis();
 
-  if (rawState != feedbackOn) {
-    feedbackOn = rawState;
-    lastFeedbackChangeMs = now;
-    blinkToggleCount++;
+  if (rawState != rawFeedbackState) {
+    rawFeedbackState = rawState;
+    lastRawChangeMs = now;
+  }
 
-    if (blinkWindowStartMs == 0) {
-      blinkWindowStartMs = now;
-      blinkToggleCount = 1;
+  if (now - lastRawChangeMs >= FEEDBACK_DEBOUNCE_MS) {
+    if (debouncedFeedbackState != rawFeedbackState) {
+      debouncedFeedbackState = rawFeedbackState;
+      feedbackOn = debouncedFeedbackState;
+      lastFeedbackChangeMs = now;
+      blinkToggleCount++;
+
+      if (blinkWindowStartMs == 0) {
+        blinkWindowStartMs = now;
+        blinkToggleCount = 1;
+      }
     }
   }
 
@@ -65,14 +78,18 @@ void logStatusIfNeeded() {
   lastStatusLog = now;
   Serial.print(F("AC: "));
   if (feedbackState == FEEDBACK_ON) {
-    Serial.println(F("ON"));
-    return;
+    Serial.print(F("ON"));
+  } else if (feedbackState == FEEDBACK_OFF) {
+    Serial.print(F("OFF"));
+  } else {
+    Serial.print(F("ERROR"));
   }
 
-  if (feedbackState == FEEDBACK_OFF) {
-    Serial.println(F("OFF"));
-    return;
-  }
-
-  Serial.println(F("ERROR"));
+  Serial.print(F(" | raw: "));
+  Serial.print(rawFeedbackState ? 1 : 0);
+  Serial.print(F(" | toggles: "));
+  Serial.print(blinkToggleCount);
+  Serial.print(F(" | last: "));
+  Serial.print(now - lastFeedbackChangeMs);
+  Serial.println(F("ms"));
 }

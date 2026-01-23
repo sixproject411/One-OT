@@ -12,10 +12,13 @@ enum FeedbackState {
 
 bool isRelayOn = false;
 bool feedbackOn = false;
+bool rawFeedbackState = false;
+bool debouncedFeedbackState = false;
 FeedbackState feedbackState = FEEDBACK_OFF;
 unsigned long lastStatusLog = 0;
 unsigned long relayOffAt = 0;
 unsigned long lastFeedbackChangeMs = 0;
+unsigned long lastRawChangeMs = 0;
 unsigned long blinkWindowStartMs = 0;
 uint8_t blinkToggleCount = 0;
 

@@ -30,7 +30,30 @@ void handleRelayPulse() {
 }
 
 void updateFeedback() {
-  feedbackOn = digitalRead(FEEDBACK_PIN) == FEEDBACK_ACTIVE_LEVEL;
+  bool rawState = digitalRead(FEEDBACK_PIN) == FEEDBACK_ACTIVE_LEVEL;
+  unsigned long now = millis();
+
+  if (rawState != feedbackOn) {
+    feedbackOn = rawState;
+    lastFeedbackChangeMs = now;
+    blinkToggleCount++;
+
+    if (blinkWindowStartMs == 0) {
+      blinkWindowStartMs = now;
+      blinkToggleCount = 1;
+    }
+  }
+
+  if (blinkWindowStartMs != 0 && now - blinkWindowStartMs > FEEDBACK_BLINK_WINDOW_MS) {
+    blinkWindowStartMs = 0;
+    blinkToggleCount = 0;
+  }
+
+  if (blinkToggleCount >= FEEDBACK_BLINK_TOGGLES) {
+    feedbackState = FEEDBACK_ERROR;
+  } else if (now - lastFeedbackChangeMs >= FEEDBACK_STABLE_MS) {
+    feedbackState = feedbackOn ? FEEDBACK_ON : FEEDBACK_OFF;
+  }
 }
 
 void logStatusIfNeeded() {
@@ -41,5 +64,15 @@ void logStatusIfNeeded() {
 
   lastStatusLog = now;
   Serial.print(F("AC: "));
-  Serial.println(feedbackOn ? F("ON") : F("OFF"));
+  if (feedbackState == FEEDBACK_ON) {
+    Serial.println(F("ON"));
+    return;
+  }
+
+  if (feedbackState == FEEDBACK_OFF) {
+    Serial.println(F("OFF"));
+    return;
+  }
+
+  Serial.println(F("ERROR"));
 }

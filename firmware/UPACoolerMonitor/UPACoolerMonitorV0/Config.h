@@ -1,0 +1,17 @@
+#ifndef CONFIG_H
+#define CONFIG_H
+
+#define BUTTON_PIN 32
+#define FEEDBACK_PIN 33
+#define RELAY_PIN 25
+
+#define RELAY_ON_LEVEL LOW
+#define RELAY_OFF_LEVEL HIGH
+
+#define FEEDBACK_ACTIVE_LEVEL HIGH
+
+#define BUTTON_DEBOUNCE_MS 50
+#define SERIAL_BAUD 115200
+#define STATUS_LOG_INTERVAL_MS 500
+
+#endif

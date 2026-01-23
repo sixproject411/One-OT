@@ -6,16 +6,17 @@ void initFirebase() {
   initializeApp(aClient, app, getAuth(user_auth), asyncResultHandler, "authTask");
   app.getApp<RealtimeDatabase>(Database);
   Database.url(FIREBASE_DATABASE_URL);
+  app.getApp<Firestore::Documents>(Docs);
 
   firebaseInitialized = true;
   Serial.println(F("Firebase: Initialized"));
 }
 
-const char *getLedStateString() {
-  if (feedbackState == FEEDBACK_ON) {
+const char *getLedStateStringForState(FeedbackState state) {
+  if (state == FEEDBACK_ON) {
     return "on";
   }
-  if (feedbackState == FEEDBACK_ERROR) {
+  if (state == FEEDBACK_ERROR) {
     return "blink";
   }
   return "off";
@@ -47,7 +48,7 @@ void syncFirebase() {
     snprintf(pathBuffer, sizeof(pathBuffer), RTDB_PATH_STATUS, DEVICE_ID);
 
     writer.create(ts_obj, ".sv", "timestamp");
-    writer.create(o1, "ledState", string_t(getLedStateString()));
+    writer.create(o1, "ledState", string_t(getLedStateStringForState(feedbackState)));
     writer.create(o2, "timestamp", ts_obj);
 
     writer.join(json, 2, o1, o2);
@@ -90,6 +91,10 @@ void processFirebaseResult() {
   asyncResultHandler(firebaseResult);
 }
 
+void processFirestoreResult() {
+  asyncResultHandler(firestoreResult);
+}
+
 void setDeviceInfo() {
   if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
   if (!app.ready()) return;
@@ -129,4 +134,66 @@ void setDeviceInfo() {
     Database.set<object_t>(aClient, pathBuffer, json, asyncResultHandler, "setDeviceInfoTask");
     Serial.println(F("Device Info: Sending..."));
   }
+}
+
+String getTimestampString(uint64_t sec, uint32_t nano) {
+  if (sec > MAX_TIMESTAMP_SEC) {
+    sec = MAX_TIMESTAMP_SEC;
+  }
+
+  if (nano > MAX_TIMESTAMP_NANO) {
+    nano = MAX_TIMESTAMP_NANO;
+  }
+
+  time_t now = sec;
+  struct tm ts = *gmtime(&now);
+  char buf[TIMESTAMP_BUF_SIZE];
+
+  String format = TIMESTAMP_FORMAT;
+
+  if (nano > 0) {
+    String fraction = String(double(nano) / NANOS_PER_SEC, 9);
+    fraction.remove(0, 1);
+    format += fraction;
+  }
+  format += "Z";
+
+  strftime(buf, sizeof(buf), format.c_str(), &ts);
+  return buf;
+}
+
+bool sendHistoryEvent(FeedbackState state) {
+  if (!wifiConnected || !internetConnected || !firebaseInitialized) return false;
+  if (!app.ready()) return false;
+  if (!timeSynced) return false;
+
+  time_t now = time(nullptr);
+  if (now <= 0) return false;
+
+  Values::StringValue deviceIdValue(DEVICE_ID);
+  Values::StringValue ledStateValue(getLedStateStringForState(state));
+  Values::IntegerValue wifiValue(WiFi.RSSI());
+  Values::IntegerValue uptimeValue((int)(millis() / MS_PER_SEC));
+  Values::StringValue locationValue(DEVICE_LOCATION);
+  Values::StringValue firmwareValue(FIRMWARE_VERSION);
+  Values::TimestampValue tsValue(getTimestampString(now, 0));
+
+  Document<Values::Value> doc("deviceId", Values::Value(deviceIdValue));
+  doc.add("ledState", Values::Value(ledStateValue))
+    .add("wifiRSSI", Values::Value(wifiValue))
+    .add("uptimeSeconds", Values::Value(uptimeValue))
+    .add("location", Values::Value(locationValue))
+    .add("firmware", Values::Value(firmwareValue))
+    .add("eventAt", Values::Value(tsValue));
+
+  String documentPath = FIRESTORE_COLLECTION_HISTORY;
+  Docs.createDocument(
+    aClient,
+    Firestore::Parent(FIREBASE_PROJECT_ID),
+    documentPath,
+    DocumentMask(),
+    doc,
+    firestoreResult
+  );
+  return true;
 }

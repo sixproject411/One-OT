@@ -1,5 +1,6 @@
 #define ENABLE_USER_AUTH
 #define ENABLE_DATABASE
+#define ENABLE_FIRESTORE
 
 #include <EasyButton.h>
 #include <ESPmDNS.h>
@@ -8,6 +9,7 @@
 #include <ExampleFunctions.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include <time.h>
 #include "Config.h"
 #include "esp_task_wdt.h"
 
@@ -37,6 +39,7 @@ bool rawFeedbackState = false;
 bool debouncedFeedbackState = false;
 FeedbackState feedbackState = FEEDBACK_OFF;
 FeedbackState previousFeedbackState = FEEDBACK_OFF;
+FeedbackState lastHistoryState = FEEDBACK_OFF;
 unsigned long lastStatusLog = 0;
 unsigned long relayOffAt = 0;
 unsigned long lastFeedbackChangeMs = 0;
@@ -51,10 +54,17 @@ AsyncClient aClient(ssl_client);
 UserAuth user_auth(FIREBASE_API_KEY, FIREBASE_AUTH_EMAIL, FIREBASE_AUTH_PASSWORD, FIREBASE_AUTH_EXPIRE_PERIOD);
 FirebaseApp app;
 RealtimeDatabase Database;
+Firestore::Documents Docs;
 AsyncResult firebaseResult;
+AsyncResult firestoreResult;
 
 unsigned long lastFirebaseSync = 0;
 bool firebaseInitialized = false;
+bool timeSynced = false;
+bool timeSyncRequested = false;
+bool historyPending = false;
+bool historySent = false;
+FeedbackState historyPendingState = FEEDBACK_OFF;
 
 enum DeviceInfoState {
   INFO_PENDING,
@@ -87,6 +97,16 @@ void setup() {
 void loop() {
   button.read();
   updateFeedback();
+
+  if (feedbackState == FEEDBACK_ERROR && lastHistoryState != FEEDBACK_ERROR) {
+    historyPending = true;
+    historySent = false;
+    historyPendingState = feedbackState;
+    lastHistoryState = feedbackState;
+  } else if (feedbackState != FEEDBACK_ERROR) {
+    lastHistoryState = feedbackState;
+  }
+
   handleRelayPulse();
   logStatusIfNeeded();
 }

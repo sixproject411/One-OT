@@ -19,6 +19,22 @@ void wifiTask(void *parameter) {
       setDeviceInfo();
       syncFirebase();
       processFirebaseResult();
+      processFirestoreResult();
+    }
+
+    if (internetConnected && !timeSyncRequested) {
+      initTimeSync();
+    }
+
+    if (timeSyncRequested && !timeSynced && hasValidTime()) {
+      timeSynced = true;
+    }
+
+    if (wifiConnected && internetConnected && historyPending && timeSynced && app.ready()) {
+      if (sendHistoryEvent(historyPendingState)) {
+        historyPending = false;
+        historySent = true;
+      }
     }
 
     vTaskDelay(pdMS_TO_TICKS(WIFI_TASK_CYCLE_MS));
@@ -122,8 +138,23 @@ void checkInternetConnection() {
     if (!firebaseInitialized) {
       initFirebase();
     }
+    initTimeSync();
     wasInternetConnected = true;
   }
+}
+
+bool hasValidTime() {
+  time_t now = time(nullptr);
+  return now > MIN_VALID_EPOCH;
+}
+
+void initTimeSync() {
+  if (timeSyncRequested) {
+    return;
+  }
+
+  configTime(NTP_GMT_OFFSET_SEC, NTP_DAYLIGHT_OFFSET_SEC, NTP_SERVER);
+  timeSyncRequested = true;
 }
 
 void attemptReconnect() {

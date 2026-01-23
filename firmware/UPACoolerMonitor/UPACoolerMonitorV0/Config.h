@@ -57,9 +57,21 @@
 
 #define RTDB_PATH_STATUS "/projects/UPACoolerMonitor/devices/%s/status"
 #define RTDB_PATH_INFO "/projects/UPACoolerMonitor/devices/%s/info"
+#define FIRESTORE_COLLECTION_HISTORY "projects/cooler-monitor/history"
 #define DEVICE_INFO_TIMEOUT_MS 30000
 #define DEVICE_INFO_RETRY_MS 15000
 
+#define MAX_TIMESTAMP_SEC 0x3afff4417f
+#define MAX_TIMESTAMP_NANO 0x3b9ac9ff
+#define TIMESTAMP_FORMAT "%Y-%m-%dT%H:%M:%S"
+#define TIMESTAMP_BUF_SIZE 80
+
+#define NTP_SERVER "pool.ntp.org"
+#define NTP_GMT_OFFSET_SEC 0
+#define NTP_DAYLIGHT_OFFSET_SEC 0
+#define MIN_VALID_EPOCH 1700000000
+
 #define MS_PER_SEC 1000
+#define NANOS_PER_SEC 1000000000.0f
 
 #endif

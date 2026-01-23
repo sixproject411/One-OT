@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { createElement, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import {
   Activity,
@@ -148,7 +148,7 @@ function MixerControlPanel({ device }: { device: MixerDeviceSnapshot }) {
     try {
       await sendMixerCommand(device.id, { action: "STOP" })
       toast.warning("Stopping water flow...")
-    } catch (error) {
+    } catch (_error) {
       toast.error("Failed to send stop command")
     }
   }
@@ -157,7 +157,7 @@ function MixerControlPanel({ device }: { device: MixerDeviceSnapshot }) {
     try {
       await sendMixerCommand(device.id, { action: "RESET" })
       toast.success("Reset command sent")
-    } catch (error) {
+    } catch (_error) {
       toast.error("Failed to reset")
     }
   }
@@ -333,7 +333,10 @@ export function MixerDashboard({
   const [error, setError] = useState<string | null>(null)
   
   const accent = getAccentClasses(accentColor)
-  const Icon = getIconComponent(iconName)
+  const iconElement = useMemo(
+    () => createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) }),
+    [accent.text, iconName]
+  )
 
   useEffect(() => {
     const unsubscribe = subscribeMixerDevices(
@@ -368,7 +371,7 @@ export function MixerDashboard({
                 accent.bg
               )}
             >
-              <Icon className={cn("h-6 w-6", accent.text)} />
+              {iconElement}
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
@@ -377,6 +380,9 @@ export function MixerDashboard({
               <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">
                 {projectName}
               </h1>
+              <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
+                {projectDescription}
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">

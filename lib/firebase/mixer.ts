@@ -35,10 +35,6 @@ function getDeviceStatusPath(deviceId: string) {
   return `/projects/UPAMixerAutomation/devices/${deviceId}/status`
 }
 
-function getDeviceInfoPath(deviceId: string) {
-  return `/projects/UPAMixerAutomation/devices/${deviceId}/info`
-}
-
 function getDeviceCommandPath(deviceId: string) {
   return `/projects/UPAMixerAutomation/devices/${deviceId}/command`
 }

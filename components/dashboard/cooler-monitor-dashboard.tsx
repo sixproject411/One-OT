@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { createElement, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import {
   Activity,
@@ -262,13 +262,6 @@ function DeviceDetail({
   )
 }
 
-// Wrapper for dynamic icon to avoid "nested component" lint error
-const DynamicProjectIcon = ({ iconName, className }: { iconName: string, className?: string }) => {
-  // eslint-disable-next-line react-hooks/static-components
-  const Icon = getIconComponent(iconName)
-  return <Icon className={className} />
-}
-
 export function CoolerMonitorDashboard({
   projectName,
   projectDescription,
@@ -281,6 +274,10 @@ export function CoolerMonitorDashboard({
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
 
   const accent = getAccentClasses(accentColor)
+  const iconElement = useMemo(
+    () => createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) }),
+    [accent.text, iconName]
+  )
 
   useEffect(() => {
     const unsubscribe = subscribeCoolerMonitorDevices(
@@ -324,7 +321,7 @@ export function CoolerMonitorDashboard({
                 accent.bg
               )}
             >
-              <DynamicProjectIcon iconName={iconName} className={cn("h-6 w-6", accent.text)} />
+              {iconElement}
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">

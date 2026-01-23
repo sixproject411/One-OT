@@ -901,7 +901,7 @@ export function TrayWatcherDashboard({
 
                                 return (
                                   <div key={shiftNum} className="space-y-3">
-                                    <div className="flex items-center justify-between border-l-2 border-primary/40 pl-3">
+                                    <div className="flex flex-col gap-2 border-l-2 border-primary/40 pl-3 sm:flex-row sm:items-center sm:justify-between">
                                       <div>
                                         <h4 className="font-semibold text-foreground">
                                           Shift {shiftNum}
@@ -914,8 +914,8 @@ export function TrayWatcherDashboard({
                                               : "22:00 - 06:00"}
                                         </p>
                                       </div>
-                                      <Badge variant="secondary">
-                                        {events.length} Events
+                                      <Badge variant="secondary" className="font-mono tabular-nums">
+                                        Total Shift {shiftNum}: {events.length}
                                       </Badge>
                                     </div>
 

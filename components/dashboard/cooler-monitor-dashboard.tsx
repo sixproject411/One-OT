@@ -860,19 +860,21 @@ export function CoolerMonitorDashboard({
 
                               return (
                                 <div key={shiftNum} className="space-y-3">
-                                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                                    <div>
-                                      <h4 className="text-sm font-semibold text-foreground">Shift {shiftNum}</h4>
-                                      <p className="text-xs text-muted-foreground">
-                                        {shiftNum === 1
-                                          ? "06:00 - 14:00"
-                                          : shiftNum === 2
-                                            ? "14:00 - 22:00"
-                                            : "22:00 - 06:00"}
-                                      </p>
+                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                                      <div>
+                                        <h4 className="text-sm font-semibold text-foreground">Shift {shiftNum}</h4>
+                                        <p className="text-xs text-muted-foreground">
+                                          {shiftNum === 1
+                                            ? "06:00 - 14:00"
+                                            : shiftNum === 2
+                                              ? "14:00 - 22:00"
+                                              : "22:00 - 06:00"}
+                                        </p>
+                                      </div>
+                                      <Badge variant="secondary" className="font-mono tabular-nums">
+                                        Total Shift {shiftNum}: {events.length}
+                                      </Badge>
                                     </div>
-                                    <Badge variant="secondary">{events.length} Events</Badge>
-                                  </div>
 
                                   <div className="space-y-3 lg:hidden">
                                     {events.map((event) => (

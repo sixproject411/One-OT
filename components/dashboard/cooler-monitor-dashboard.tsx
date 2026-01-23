@@ -728,7 +728,7 @@ export function CoolerMonitorDashboard({
                     </PopoverContent>
                   </Popover>
                 </div>
-                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:flex-wrap">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="outline" disabled={exportLoading} className="w-full sm:w-auto">
@@ -755,19 +755,18 @@ export function CoolerMonitorDashboard({
                         id="date"
                         variant="outline"
                         className={cn(
-                          "w-full justify-start text-left font-normal sm:w-[260px]",
+                          "w-full min-w-0 justify-start text-left font-normal sm:w-full lg:w-[260px]",
                           !dateRange && "text-muted-foreground"
                         )}
                       >
                         <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
                         {dateRange?.from ? (
                           dateRange.to ? (
-                            <span className="truncate">
-                              {format(dateRange.from, "LLL dd, y")} - {" "}
-                              {format(dateRange.to, "LLL dd, y")}
+                            <span className="block truncate">
+                              {format(dateRange.from, "LLL dd, y")} - {format(dateRange.to, "LLL dd, y")}
                             </span>
                           ) : (
-                            <span className="truncate">{format(dateRange.from, "LLL dd, y")}</span>
+                            <span className="block truncate">{format(dateRange.from, "LLL dd, y")}</span>
                           )
                         ) : (
                           <span>Pick a date</span>

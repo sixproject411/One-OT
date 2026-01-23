@@ -39,9 +39,15 @@ import { createProject, updateProject, getNextProjectOrder } from "@/lib/firebas
 import { PROJECT_STATUSES } from "@/lib/types/project"
 import { PROJECT_CATEGORIES } from "@/lib/constants/project-config"
 import { isValidIconName } from "@/lib/utils/icon-mapper"
+import { cn } from "@/lib/utils"
 import type { ProjectCategory, AccentColor, ProjectStatus } from "@/lib/types/project"
 
 const projectFormSchema = z.object({
+  id: z
+    .string()
+    .min(3, "Project ID must be at least 3 characters")
+    .max(64, "Project ID is too long")
+    .regex(/^[a-z0-9-]+$/, "Use lowercase letters, numbers, and dashes only"),
   name: z
     .string()
     .min(3, "Project name must be at least 3 characters")
@@ -100,6 +106,7 @@ export function ProjectDialog({
   const form = useForm<ProjectFormData>({
     resolver: zodResolver(projectFormSchema),
     defaultValues: {
+      id: "",
       name: "",
       description: "",
       iconName: "Gauge",
@@ -123,6 +130,7 @@ export function ProjectDialog({
   useEffect(() => {
     if (project && open) {
       form.reset({
+        id: project.id,
         name: project.name,
         description: project.description,
         iconName: project.iconName,
@@ -134,6 +142,7 @@ export function ProjectDialog({
       })
     } else if (!open) {
       form.reset({
+        id: "",
         name: "",
         description: "",
         iconName: "Gauge",
@@ -157,7 +166,10 @@ export function ProjectDialog({
         return
       }
 
+      const projectId = isEditMode ? project.id : data.id.trim()
+
       const formData = {
+        id: projectId,
         name: data.name.trim(),
         description: data.description.trim(),
         iconName: data.iconName,
@@ -213,22 +225,57 @@ export function ProjectDialog({
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
-            <FormField
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Project Name</FormLabel>
-                  <FormControl>
-                    <Input placeholder="e.g., UPA Energy Monitoring" {...field} />
-                  </FormControl>
-                  <FormDescription>
-                    Displayed in project list and dashboard
-                  </FormDescription>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="id"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Project ID</FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="e.g., tray-watcher"
+                        {...field}
+                        onChange={(event) => {
+                          const value = event.target.value
+                            .toLowerCase()
+                            .replace(/\s+/g, "-")
+                          field.onChange(value)
+                        }}
+                        readOnly={isEditMode}
+                        aria-readonly={isEditMode}
+                        className={cn(
+                          isEditMode && "bg-muted/40 text-muted-foreground"
+                        )}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {isEditMode
+                        ? "Project ID is locked after creation"
+                        : "Used in URLs. Lowercase, numbers, and dashes only."}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Project Name</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g., UPA Energy Monitoring" {...field} />
+                    </FormControl>
+                    <FormDescription>
+                      Displayed in project list and dashboard
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
 
             <FormField
               control={form.control}

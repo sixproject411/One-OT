@@ -97,10 +97,16 @@ export async function createProject(
       }
     }
 
-    const slug = data.name
-      .toLowerCase()
-      .replace(/\s+/g, "-")
-      .replace(/[^a-z0-9-]/g, "")
+    const projectId = data.id.trim()
+    const projectDocRef = doc(db, "projects", projectId)
+    const existingProject = await getDoc(projectDocRef)
+
+    if (existingProject.exists()) {
+      return {
+        error: `Project ID "${projectId}" already exists`,
+        id: null,
+      }
+    }
 
     const existingQuery = query(
       collection(db, "projects"),
@@ -115,9 +121,10 @@ export async function createProject(
       }
     }
 
-    const docRef = doc(collection(db, "projects"), slug)
-    await setDoc(docRef, {
-      ...data,
+    const { id: _, ...projectData } = data
+
+    await setDoc(projectDocRef, {
+      ...projectData,
       name: data.name.trim(),
       description: data.description.trim(),
       statusReason: data.statusReason.trim(),
@@ -127,7 +134,7 @@ export async function createProject(
       updatedBy: adminEmail,
     })
 
-    return { error: null, id: docRef.id }
+    return { error: null, id: projectDocRef.id }
   } catch (error) {
     console.error("Create project error:", error)
     return {
@@ -171,8 +178,10 @@ export async function updateProject(
       }
     }
 
+    const { id: _, ...projectData } = data
+
     await updateDoc(docRef, {
-      ...data,
+      ...projectData,
       name: data.name.trim(),
       description: data.description.trim(),
       statusReason: data.statusReason.trim(),

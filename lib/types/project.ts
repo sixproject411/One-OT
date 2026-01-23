@@ -25,6 +25,7 @@ export interface ProjectFirestore {
 }
 
 export interface ProjectFormData {
+  id: string
   name: string
   description: string
   iconName: string

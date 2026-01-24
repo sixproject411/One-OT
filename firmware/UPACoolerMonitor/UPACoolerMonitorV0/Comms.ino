@@ -12,6 +12,9 @@ void handleSerialInput() {
         shouldReportMem = true;
         memReportLoopPrinted = false;
       }
+      if (command == "STATUS") {
+        printStatus();
+      }
     } else if (ch != '\r') {
       serialInputBuffer += ch;
     }
@@ -32,4 +35,16 @@ void printMemStatus(const char *tag) {
   Serial.print(freeHeap);
   Serial.print(F(" | largest "));
   Serial.println(largestBlock);
+}
+
+void printStatus() {
+  bool firebaseReady = firebaseInitialized && app.ready();
+
+  Serial.println(F("STATUS:"));
+  Serial.print(F("  WIFI      : "));
+  Serial.println(wifiConnected ? F("CONNECTED") : F("DISCONNECTED"));
+  Serial.print(F("  INTERNET  : "));
+  Serial.println(internetConnected ? F("CONNECTED") : F("DISCONNECTED"));
+  Serial.print(F("  FIREBASE  : "));
+  Serial.println(firebaseReady ? F("READY") : F("NOT_READY"));
 }

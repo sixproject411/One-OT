@@ -17,6 +17,22 @@ void syncFirebase() {
   if (!firebaseReachable) return;
   if (!app.ready()) return;
 
+  if (statusUpdatePending) {
+    if (millis() - statusUpdateQueuedAt < FIREBASE_STATUS_UPDATE_TIMEOUT_MS) {
+      return;
+    }
+    aClient.stopAsync("statusUpdateTask");
+    statusUpdatePending = false;
+    unsigned long now = millis();
+    if (now - lastStatusUpdateErrorLogMs >= FIREBASE_ERROR_LOG_INTERVAL_MS) {
+      FirebaseError err = aClient.lastError();
+      Firebase.printf("RTDB Abort Error: status update, msg: %s, code: %d\n",
+                      err.message().c_str(),
+                      err.code());
+      lastStatusUpdateErrorLogMs = now;
+    }
+  }
+
   bool shouldSync = false;
 
   if (FIREBASE_CHANGE_DETECT && currentLevel != previousAlarmLevel) {
@@ -29,13 +45,6 @@ void syncFirebase() {
 
   if (millis() - lastFirebaseSync >= FIREBASE_SYNC_INTERVAL_MS) {
     shouldSync = true;
-  }
-
-  if (statusUpdatePending) {
-    if (millis() - statusUpdateQueuedAt < FIREBASE_STATUS_UPDATE_TIMEOUT_MS) {
-      return;
-    }
-    statusUpdatePending = false;
   }
 
   if (shouldSync) {

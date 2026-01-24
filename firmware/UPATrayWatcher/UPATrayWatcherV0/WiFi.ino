@@ -218,6 +218,10 @@ void checkInternetConnection() {
     internetConnected = true;
     Serial.println(F("Internet: AVAILABLE"));
 
+    aClient.stopAsync(true);
+    statusUpdatePending = false;
+    statusUpdateQueuedAt = 0;
+
     if (!firebaseInitialized) {
       initFirebase();
     }

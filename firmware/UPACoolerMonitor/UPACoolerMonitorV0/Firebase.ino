@@ -61,21 +61,47 @@ void syncFirebase() {
   }
 }
 
+String extractJsonStringValue(const String &payload, const String &key) {
+  String token = String('"') + key + String('"');
+  int keyIndex = payload.indexOf(token);
+  if (keyIndex < 0) {
+    return "";
+  }
+
+  int colonIndex = payload.indexOf(':', keyIndex + token.length());
+  if (colonIndex < 0) {
+    return "";
+  }
+
+  int valueStart = payload.indexOf('"', colonIndex + 1);
+  if (valueStart < 0) {
+    return "";
+  }
+
+  int valueEnd = payload.indexOf('"', valueStart + 1);
+  if (valueEnd < 0) {
+    return "";
+  }
+
+  return payload.substring(valueStart + 1, valueEnd);
+}
+
 void updateControlState(const char *payload) {
-  FirebaseJson json;
-  FirebaseJsonData data;
-  json.setJsonData(payload);
+  String content = String(payload);
+  String action = extractJsonStringValue(content, "action");
+  String status = extractJsonStringValue(content, "status");
+  String requestId = extractJsonStringValue(content, "requestId");
 
-  if (json.get(data, "action")) {
-    controlAction = data.stringValue;
+  if (action.length() > 0) {
+    controlAction = action;
   }
 
-  if (json.get(data, "status")) {
-    controlStatus = data.stringValue;
+  if (status.length() > 0) {
+    controlStatus = status;
   }
 
-  if (json.get(data, "requestId")) {
-    controlRequestId = data.stringValue;
+  if (requestId.length() > 0) {
+    controlRequestId = requestId;
   }
 }
 

@@ -5,7 +5,6 @@
 #include <EasyButton.h>
 #include <ESPmDNS.h>
 #include <FirebaseClient.h>
-#include <FirebaseJson.h>
 #include <WiFiManager.h>
 #include <ExampleFunctions.h>
 #include <freertos/FreeRTOS.h>

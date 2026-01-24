@@ -66,12 +66,7 @@ void syncFirebase() {
     Database.update(aClient, pathBuffer, json, asyncResultHandler, "statusUpdateTask");
     statusUpdatePending = true;
     statusUpdateQueuedAt = millis();
-
-    unsigned long now = millis();
-    if (now - lastFirebaseStatusLogMs >= FIREBASE_STATUS_LOG_INTERVAL_MS) {
-      Serial.println(F("Firebase: RTDB status update queued"));
-      lastFirebaseStatusLogMs = now;
-    }
+    Serial.println(F("RTDB: status update sent"));
 
     lastFirebaseSync = millis();
   }
@@ -165,6 +160,7 @@ void maybeHandleControlCommand() {
   Database.update(aClient, pathBuffer, json, asyncResultHandler, "controlUpdateTask");
   controlUpdatePending = true;
   controlUpdateQueuedAt = millis();
+  Serial.println(F("RTDB: control update sent"));
 }
 
 void handleControlStream(AsyncResult &aResult) {
@@ -243,6 +239,26 @@ void asyncResultHandler(AsyncResult &aResult) {
     }
   }
 
+  if (aResult.uid() == "statusUpdateTask" && aResult.isError()) {
+    unsigned long now = millis();
+    if (now - lastStatusUpdateErrorLogMs >= FIREBASE_ERROR_LOG_INTERVAL_MS) {
+      Firebase.printf("RTDB Error: status update, msg: %s, code: %d\n",
+                      aResult.error().message().c_str(),
+                      aResult.error().code());
+      lastStatusUpdateErrorLogMs = now;
+    }
+  }
+
+  if (aResult.uid() == "controlUpdateTask" && aResult.isError()) {
+    unsigned long now = millis();
+    if (now - lastControlUpdateErrorLogMs >= FIREBASE_ERROR_LOG_INTERVAL_MS) {
+      Firebase.printf("RTDB Error: control update, msg: %s, code: %d\n",
+                      aResult.error().message().c_str(),
+                      aResult.error().code());
+      lastControlUpdateErrorLogMs = now;
+    }
+  }
+
   if (aResult.isError()) {
     unsigned long now = millis();
     if (now - lastFirebaseErrorLogMs >= FIREBASE_ERROR_LOG_INTERVAL_MS) {
@@ -278,14 +294,24 @@ void asyncResultHandler(AsyncResult &aResult) {
   if (aResult.available()) {
     unsigned long now = millis();
     if (now - lastFirebaseResultLogMs >= FIREBASE_RESULT_LOG_INTERVAL_MS) {
-      if (aResult.uid() == "statusUpdateTask") {
-        Firebase.printf("Firebase Result: status update\n");
-      } else if (aResult.uid() == "controlUpdateTask") {
-        Firebase.printf("Firebase Result: control update\n");
-      } else {
-        Firebase.printf("Firebase Result: %s\n", aResult.uid().c_str());
-      }
+      Firebase.printf("Firebase Result: %s\n", aResult.uid().c_str());
       lastFirebaseResultLogMs = now;
+    }
+  }
+
+  if (aResult.uid() == "statusUpdateTask" && aResult.available()) {
+    unsigned long now = millis();
+    if (now - lastStatusUpdateResultLogMs >= FIREBASE_STATUS_LOG_INTERVAL_MS) {
+      Serial.println(F("RTDB: status update ok"));
+      lastStatusUpdateResultLogMs = now;
+    }
+  }
+
+  if (aResult.uid() == "controlUpdateTask" && aResult.available()) {
+    unsigned long now = millis();
+    if (now - lastControlUpdateResultLogMs >= FIREBASE_STATUS_LOG_INTERVAL_MS) {
+      Serial.println(F("RTDB: control update ok"));
+      lastControlUpdateResultLogMs = now;
     }
   }
 }

@@ -7,6 +7,7 @@
 #include <ESPmDNS.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include "esp_heap_caps.h"
 #include <FirebaseClient.h>
 #include <ExampleFunctions.h>
 #include <time.h>
@@ -65,6 +66,9 @@ unsigned long lastFirebaseErrorLogMs = 0;
 unsigned long lastFirebaseEventLogMs = 0;
 unsigned long lastFirebaseStatusLogMs = 0;
 unsigned long lastReconnectLogMs = 0;
+volatile bool shouldReportMem = false;
+volatile bool memReportLoopPrinted = false;
+String serialInputBuffer = "";
 
 enum DeviceInfoState {
   INFO_PENDING,
@@ -99,6 +103,12 @@ void setup() {
 }
 
 void loop() {
+  handleSerialInput();
+  if (shouldReportMem && !memReportLoopPrinted) {
+    printMemStatus("Loop");
+    memReportLoopPrinted = true;
+  }
+
   sensor.read();
 
   if (sensor.isReleased()) {

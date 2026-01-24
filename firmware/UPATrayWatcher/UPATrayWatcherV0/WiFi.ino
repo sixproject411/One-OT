@@ -41,6 +41,12 @@ void wifiTask(void *parameter) {
       }
     }
 
+    if (shouldReportMem && memReportLoopPrinted) {
+      printMemStatus("WiFi");
+      shouldReportMem = false;
+      memReportLoopPrinted = false;
+    }
+
     vTaskDelay(pdMS_TO_TICKS(WIFI_TASK_CYCLE_MS));
   }
 }

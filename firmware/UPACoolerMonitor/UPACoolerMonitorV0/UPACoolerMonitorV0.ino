@@ -5,6 +5,7 @@
 #include <EasyButton.h>
 #include <ESPmDNS.h>
 #include <FirebaseClient.h>
+#include <FirebaseJson.h>
 #include <WiFiManager.h>
 #include <ExampleFunctions.h>
 #include <freertos/FreeRTOS.h>
@@ -50,7 +51,7 @@ uint8_t blinkToggleCount = 0;
 SSL_CLIENT ssl_client, control_ssl_client;
 
 using AsyncClient = AsyncClientClass;
-AsyncClient aClient(ssl_client), controlClient(control_ssl_client);
+AsyncClient aClient(ssl_client), controlStreamClient(control_ssl_client);
 UserAuth user_auth(FIREBASE_API_KEY, FIREBASE_AUTH_EMAIL, FIREBASE_AUTH_PASSWORD, FIREBASE_AUTH_EXPIRE_PERIOD);
 FirebaseApp app;
 RealtimeDatabase Database;
@@ -65,9 +66,12 @@ bool timeSyncRequested = false;
 bool historyPending = false;
 bool historySent = false;
 FeedbackState historyPendingState = FEEDBACK_OFF;
-unsigned long lastControlPoll = 0;
 unsigned long lastControlPulseMs = 0;
 String lastControlRequestId = "";
+String controlAction = "";
+String controlStatus = "";
+String controlRequestId = "";
+bool controlStreamStarted = false;
 
 enum DeviceInfoState {
   INFO_PENDING,

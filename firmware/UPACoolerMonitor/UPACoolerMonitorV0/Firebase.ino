@@ -3,6 +3,7 @@ void initFirebase() {
 
   set_ssl_client_insecure_and_buffer(ssl_client);
   set_ssl_client_insecure_and_buffer(control_ssl_client);
+  controlStreamClient.setSSEFilters("get,put,patch,keep-alive,cancel,auth_revoked");
 
   initializeApp(aClient, app, getAuth(user_auth), asyncResultHandler, "authTask");
   app.getApp<RealtimeDatabase>(Database);
@@ -60,52 +61,56 @@ void syncFirebase() {
   }
 }
 
-void pollControlCommand() {
-  if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
-  if (!app.ready()) return;
+void updateControlState(const char *payload) {
+  FirebaseJson json;
+  FirebaseJsonData data;
+  json.setJsonData(payload);
+
+  if (json.get(data, "action")) {
+    controlAction = data.stringValue;
+  }
+
+  if (json.get(data, "status")) {
+    controlStatus = data.stringValue;
+  }
+
+  if (json.get(data, "requestId")) {
+    controlRequestId = data.stringValue;
+  }
+}
+
+void maybeHandleControlCommand() {
+  if (controlAction != "pulse") {
+    return;
+  }
+
+  if (controlStatus == "done") {
+    return;
+  }
+
+  if (controlRequestId.length() == 0) {
+    return;
+  }
+
+  if (controlRequestId == lastControlRequestId) {
+    return;
+  }
 
   unsigned long now = millis();
-  if (now - lastControlPoll < CONTROL_POLL_INTERVAL_MS) {
-    return;
-  }
-  lastControlPoll = now;
-
-  static char pathBuffer[128];
-  snprintf(pathBuffer, sizeof(pathBuffer), RTDB_PATH_CONTROL, DEVICE_ID);
-
-  String action = Database.get<String>(controlClient, String(pathBuffer) + "/action");
-  if (action.length() == 0) {
-    return;
-  }
-
-  String status = Database.get<String>(controlClient, String(pathBuffer) + "/status");
-  if (status == "done") {
-    return;
-  }
-
-  String requestId = Database.get<String>(controlClient, String(pathBuffer) + "/requestId");
-  if (requestId.length() == 0) {
-    return;
-  }
-
-  if (requestId == lastControlRequestId) {
-    return;
-  }
-
-  if (action != "pulse") {
-    return;
-  }
-
   if (now - lastControlPulseMs < CONTROL_MIN_PULSE_INTERVAL_MS) {
     return;
   }
 
   startRelayPulse();
   lastControlPulseMs = now;
-  lastControlRequestId = requestId;
+  lastControlRequestId = controlRequestId;
+  controlStatus = "done";
 
   object_t json, ts_obj, o1, o2;
   JsonWriter writer;
+
+  static char pathBuffer[128];
+  snprintf(pathBuffer, sizeof(pathBuffer), RTDB_PATH_CONTROL, DEVICE_ID);
 
   writer.create(o1, "status", string_t("done"));
   writer.create(ts_obj, ".sv", "timestamp");
@@ -113,6 +118,51 @@ void pollControlCommand() {
   writer.join(json, 2, o1, o2);
 
   Database.update(aClient, pathBuffer, json, firebaseResult);
+}
+
+void handleControlStream(AsyncResult &aResult) {
+  if (!aResult.isResult()) {
+    return;
+  }
+
+  if (aResult.isError()) {
+    controlStreamStarted = false;
+    return;
+  }
+
+  if (!aResult.available()) {
+    return;
+  }
+
+  RealtimeDatabaseResult &stream = aResult.to<RealtimeDatabaseResult>();
+  if (!stream.isStream()) {
+    return;
+  }
+
+  String path = stream.dataPath();
+  if (path == "/" || path.length() == 0) {
+    updateControlState(stream.to<const char *>());
+  } else if (path == "/action") {
+    controlAction = stream.to<String>();
+  } else if (path == "/status") {
+    controlStatus = stream.to<String>();
+  } else if (path == "/requestId") {
+    controlRequestId = stream.to<String>();
+  }
+
+  maybeHandleControlCommand();
+}
+
+void startControlStream() {
+  if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
+  if (!app.ready()) return;
+  if (controlStreamStarted) return;
+
+  static char pathBuffer[128];
+  snprintf(pathBuffer, sizeof(pathBuffer), RTDB_PATH_CONTROL, DEVICE_ID);
+
+  Database.get(controlStreamClient, pathBuffer, handleControlStream, true, "controlStream");
+  controlStreamStarted = true;
 }
 
 void asyncResultHandler(AsyncResult &aResult) {

@@ -2,6 +2,7 @@ void initFirebase() {
   Firebase.printf("Firebase Client v%s\n", FIREBASE_CLIENT_VERSION);
 
   set_ssl_client_insecure_and_buffer(ssl_client);
+  set_ssl_client_insecure_and_buffer(control_ssl_client);
 
   initializeApp(aClient, app, getAuth(user_auth), asyncResultHandler, "authTask");
   app.getApp<RealtimeDatabase>(Database);
@@ -72,17 +73,17 @@ void pollControlCommand() {
   static char pathBuffer[128];
   snprintf(pathBuffer, sizeof(pathBuffer), RTDB_PATH_CONTROL, DEVICE_ID);
 
-  String action = Database.get<String>(aClient, String(pathBuffer) + "/action");
+  String action = Database.get<String>(controlClient, String(pathBuffer) + "/action");
   if (action.length() == 0) {
     return;
   }
 
-  String status = Database.get<String>(aClient, String(pathBuffer) + "/status");
+  String status = Database.get<String>(controlClient, String(pathBuffer) + "/status");
   if (status == "done") {
     return;
   }
 
-  String requestId = Database.get<String>(aClient, String(pathBuffer) + "/requestId");
+  String requestId = Database.get<String>(controlClient, String(pathBuffer) + "/requestId");
   if (requestId.length() == 0) {
     return;
   }

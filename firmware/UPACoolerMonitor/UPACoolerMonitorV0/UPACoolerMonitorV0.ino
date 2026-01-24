@@ -47,10 +47,10 @@ unsigned long lastRawChangeMs = 0;
 unsigned long blinkWindowStartMs = 0;
 uint8_t blinkToggleCount = 0;
 
-SSL_CLIENT ssl_client;
+SSL_CLIENT ssl_client, control_ssl_client;
 
 using AsyncClient = AsyncClientClass;
-AsyncClient aClient(ssl_client);
+AsyncClient aClient(ssl_client), controlClient(control_ssl_client);
 UserAuth user_auth(FIREBASE_API_KEY, FIREBASE_AUTH_EMAIL, FIREBASE_AUTH_PASSWORD, FIREBASE_AUTH_EXPIRE_PERIOD);
 FirebaseApp app;
 RealtimeDatabase Database;

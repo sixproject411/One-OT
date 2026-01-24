@@ -1,5 +1,3 @@
-unsigned long lastReconnectLogMs = 0;
-
 void wifiTask(void *parameter) {
   initWiFi();
 

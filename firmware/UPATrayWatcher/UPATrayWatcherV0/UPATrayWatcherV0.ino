@@ -61,6 +61,10 @@ bool timeSynced = false;
 bool timeSyncRequested = false;
 bool historyPending = false;
 uint8_t historyPendingLevel = 0;
+unsigned long lastFirebaseErrorLogMs = 0;
+unsigned long lastFirebaseEventLogMs = 0;
+unsigned long lastFirebaseStatusLogMs = 0;
+unsigned long lastReconnectLogMs = 0;
 
 enum DeviceInfoState {
   INFO_PENDING,

@@ -71,6 +71,11 @@ String controlAction = "";
 String controlStatus = "";
 String controlRequestId = "";
 bool controlStreamStarted = false;
+unsigned long lastFirebaseErrorLogMs = 0;
+unsigned long lastFirebaseEventLogMs = 0;
+unsigned long lastFirebaseStatusLogMs = 0;
+unsigned long lastControlStreamLogMs = 0;
+unsigned long lastReconnectLogMs = 0;
 
 enum DeviceInfoState {
   INFO_PENDING,

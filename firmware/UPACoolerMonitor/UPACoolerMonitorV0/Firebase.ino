@@ -1,8 +1,3 @@
-unsigned long lastFirebaseErrorLogMs = 0;
-unsigned long lastFirebaseEventLogMs = 0;
-unsigned long lastFirebaseStatusLogMs = 0;
-unsigned long lastControlStreamLogMs = 0;
-
 void initFirebase() {
   Firebase.printf("Firebase Client v%s\n", FIREBASE_CLIENT_VERSION);
 

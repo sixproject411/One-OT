@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { format, subDays } from "date-fns"
 import {
@@ -524,6 +524,10 @@ export function TrayWatcherDashboard({
   const [editingEvent, setEditingEvent] = useState<TrayWatcherHistoryEvent | null>(null)
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null)
 
+  // Refs for realtime notification logic
+  const lastHistoryEventIdRef = useRef<string | null>(null)
+  const isFirstHistoryLoadRef = useRef(true)
+
   const { isAdmin } = useRole()
   const accent = getAccentClasses(accentColor)
   const Icon = getIconComponent(iconName)
@@ -657,6 +661,40 @@ export function TrayWatcherDashboard({
 
     return () => unsubscribe()
   }, [dateRange])
+
+  // Realtime notification effect
+  useEffect(() => {
+    if (historyEvents.length === 0) return
+
+    const latestEvent = historyEvents[0]
+
+    // Initial load: just sync the ref, don't alert
+    if (isFirstHistoryLoadRef.current) {
+      lastHistoryEventIdRef.current = latestEvent.id
+      isFirstHistoryLoadRef.current = false
+      return
+    }
+
+    // Check for new event
+    if (latestEvent.id !== lastHistoryEventIdRef.current) {
+      lastHistoryEventIdRef.current = latestEvent.id
+
+      // Trigger alert if condition met
+      if (latestEvent.alarmLevel >= 15) {
+        toast.error("Critical Tray Overdue!", {
+          description: `Device ${latestEvent.deviceId} at ${latestEvent.location || "Unknown"} reached Level ${latestEvent.alarmLevel}`,
+          action: {
+            label: "Check",
+            onClick: () => {
+              setActiveTab("devices")
+              setSelectedDeviceId(latestEvent.deviceId)
+            },
+          },
+          duration: 8000,
+        })
+      }
+    }
+  }, [historyEvents])
 
   const filteredHistoryEvents = useMemo(() => {
     if (!historySearchQuery.trim()) {

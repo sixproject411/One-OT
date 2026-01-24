@@ -1,6 +1,6 @@
 "use client"
 
-import { createElement, useEffect, useMemo, useState } from "react"
+import { createElement, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { format, subDays } from "date-fns"
 import {
@@ -558,6 +558,10 @@ export function CoolerMonitorDashboard({
   const [editingEvent, setEditingEvent] = useState<CoolerMonitorHistoryEvent | null>(null)
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null)
 
+  // Refs for realtime notification logic
+  const lastHistoryEventIdRef = useRef<string | null>(null)
+  const isFirstHistoryLoadRef = useRef(true)
+
   const { isAdmin } = useRole()
   const accent = getAccentClasses(accentColor)
   const iconElement = useMemo(
@@ -612,6 +616,40 @@ export function CoolerMonitorDashboard({
 
     return () => unsubscribe()
   }, [dateRange])
+
+  // Realtime notification effect
+  useEffect(() => {
+    if (historyEvents.length === 0) return
+
+    const latestEvent = historyEvents[0]
+
+    // Initial load: just sync the ref, don't alert
+    if (isFirstHistoryLoadRef.current) {
+      lastHistoryEventIdRef.current = latestEvent.id
+      isFirstHistoryLoadRef.current = false
+      return
+    }
+
+    // Check for new event
+    if (latestEvent.id !== lastHistoryEventIdRef.current) {
+      lastHistoryEventIdRef.current = latestEvent.id
+
+      // Trigger alert if condition met
+      if (latestEvent.ledState === "blink") {
+        toast.error("AC Controller Fault Detected!", {
+          description: `Device ${latestEvent.deviceId} at ${latestEvent.location || "Unknown"} is reporting an alarm state.`,
+          action: {
+            label: "Check",
+            onClick: () => {
+              setActiveTab("devices")
+              setSelectedDeviceId(latestEvent.deviceId)
+            },
+          },
+          duration: 8000,
+        })
+      }
+    }
+  }, [historyEvents])
 
   const filteredHistoryEvents = useMemo(() => {
     if (!historySearchQuery.trim()) {

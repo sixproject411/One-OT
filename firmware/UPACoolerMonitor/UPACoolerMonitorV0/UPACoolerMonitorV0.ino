@@ -129,5 +129,5 @@ void loop() {
   }
 
   handleRelayPulse();
-  logStatusIfNeeded();
+  // logStatusIfNeeded();
 }

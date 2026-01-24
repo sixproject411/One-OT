@@ -135,9 +135,7 @@ void checkInternetConnection() {
 
   bool dnsOk = WiFi.hostByName(INTERNET_CHECK_HOSTNAME, resolvedIp);
   if (dnsOk && client.connect(INTERNET_CHECK_HOSTNAME, INTERNET_CHECK_PORT, INTERNET_CHECK_TIMEOUT)) {
-    client.print(String("GET ") + INTERNET_CHECK_PATH + " HTTP/1.1\r\n" +
-                 "Host: " + INTERNET_CHECK_HOSTNAME + "\r\n" +
-                 "Connection: close\r\n\r\n");
+    client.print(String("GET ") + INTERNET_CHECK_PATH + " HTTP/1.1\r\n" + "Host: " + INTERNET_CHECK_HOSTNAME + "\r\n" + "Connection: close\r\n\r\n");
 
     unsigned long startMs = millis();
     while (client.connected() && !client.available() && millis() - startMs < INTERNET_CHECK_TIMEOUT) {

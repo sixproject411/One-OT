@@ -330,32 +330,17 @@ function DeviceDetail({
             {device.info?.location} • ID: {device.id}
           </p>
         </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
-          <div className="flex flex-wrap items-center gap-2">
-            {isAlarm && (
-              <Badge variant="destructive" className="h-8 animate-pulse px-3">
-                <AlertTriangle className="mr-2 h-4 w-4" />
-                Check Controller
-              </Badge>
-            )}
-            <Badge variant={isOnline ? "secondary" : "outline"} className="h-8">
-              <Wifi className="mr-2 h-3 w-3" />
-              {isOnline ? "Online" : "Offline"}
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+          {isAlarm && (
+            <Badge variant="destructive" className="h-8 animate-pulse px-3">
+              <AlertTriangle className="mr-2 h-4 w-4" />
+              Check Controller
             </Badge>
-          </div>
-          <div className="flex flex-col items-start gap-1 sm:items-end">
-            <Button
-              onClick={handlePowerPulse}
-              disabled={!isOnline || powerLoading}
-              className="w-full sm:w-auto"
-            >
-              <Power className="mr-2 h-4 w-4" />
-              {powerLoading ? "Sending..." : "Power Button"}
-            </Button>
-            {!isOnline && (
-              <span className="text-xs text-muted-foreground">Device offline</span>
-            )}
-          </div>
+          )}
+          <Badge variant={isOnline ? "secondary" : "outline"} className="h-8">
+            <Wifi className="mr-2 h-3 w-3" />
+            {isOnline ? "Online" : "Offline"}
+          </Badge>
         </div>
       </div>
 
@@ -425,6 +410,31 @@ function DeviceDetail({
           )}
         </div>
       </div>
+
+      <Card className="border-border/60">
+        <CardHeader className="space-y-1">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Power className="h-4 w-4" />
+            Remote Control
+          </CardTitle>
+          <CardDescription>
+            Virtual momentary power button. Use to trigger a short relay pulse.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-sm text-muted-foreground">
+            {isOnline ? "Device ready for remote control." : "Device offline. Command disabled."}
+          </div>
+          <Button
+            onClick={handlePowerPulse}
+            disabled={!isOnline || powerLoading}
+            className="w-full sm:w-auto"
+          >
+            <Power className="mr-2 h-4 w-4" />
+            {powerLoading ? "Sending..." : "Power Button"}
+          </Button>
+        </CardContent>
+      </Card>
     </div>
   )
 }

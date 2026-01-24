@@ -126,9 +126,13 @@ void checkInternetConnection() {
       internetConnected = false;
       wasInternetConnected = false;
     }
+    lastInternetCheckMs = millis();
+    lastInternetLatencyMs = 0;
+    lastInternetCheckOk = false;
     return;
   }
 
+  unsigned long startMs = millis();
   WiFiClient client;
   bool hasInternet = false;
   IPAddress resolvedIp;
@@ -151,6 +155,10 @@ void checkInternetConnection() {
     }
     client.stop();
   }
+
+  lastInternetLatencyMs = millis() - startMs;
+  lastInternetCheckMs = millis();
+  lastInternetCheckOk = hasInternet;
 
   if (internetConnected && !hasInternet) {
     internetConnected = false;

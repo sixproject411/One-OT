@@ -15,6 +15,9 @@ void handleSerialInput() {
       if (command == "STATUS") {
         printStatus();
       }
+      if (command == "HELP") {
+        printHelp();
+      }
     } else if (ch != '\r') {
       serialInputBuffer += ch;
     }
@@ -47,12 +50,37 @@ void printMemStatus(const char *tag) {
 
 void printStatus() {
   bool firebaseReady = firebaseInitialized && app.ready();
+  unsigned long now = millis();
+  unsigned long ageMs = lastInternetCheckMs == 0 ? 0 : now - lastInternetCheckMs;
 
   Serial.println(F("STATUS:"));
   Serial.print(F("  WIFI                  : "));
   Serial.println(wifiConnected ? F("CONNECTED") : F("DISCONNECTED"));
   Serial.print(F("  INTERNET              : "));
   Serial.println(internetConnected ? F("CONNECTED") : F("DISCONNECTED"));
+  Serial.print(F("  INTERNET RTT          : "));
+  if (lastInternetCheckMs == 0) {
+    Serial.println(F("N/A"));
+  } else {
+    Serial.print(lastInternetLatencyMs);
+    Serial.println(F(" ms"));
+  }
+  Serial.print(F("  INTERNET LAST CHECK   : "));
+  if (lastInternetCheckMs == 0) {
+    Serial.println(F("N/A"));
+  } else {
+    Serial.print(ageMs / 1000);
+    Serial.println(F(" s ago"));
+  }
+  Serial.print(F("  INTERNET CHECK OK     : "));
+  Serial.println(lastInternetCheckOk ? F("YES") : F("NO"));
   Serial.print(F("  FIREBASE              : "));
   Serial.println(firebaseReady ? F("READY") : F("NOT_READY"));
+}
+
+void printHelp() {
+  Serial.println(F("HELP:"));
+  Serial.println(F("  STATUS   : show WiFi/Internet/Firebase status"));
+  Serial.println(F("  MEMSIZE  : show stack/heap status for Loop and WiFi task"));
+  Serial.println(F("  HELP     : show this list"));
 }

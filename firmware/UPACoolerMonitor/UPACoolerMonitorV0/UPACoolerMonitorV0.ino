@@ -33,6 +33,9 @@ unsigned long lastInternetCheck = 0;
 unsigned long lastReconnectAttempt = 0;
 unsigned long offlineStartTime = 0;
 bool wasInternetConnected = false;
+unsigned long lastInternetCheckMs = 0;
+unsigned long lastInternetLatencyMs = 0;
+bool lastInternetCheckOk = false;
 
 bool isRelayOn = false;
 bool feedbackOn = false;

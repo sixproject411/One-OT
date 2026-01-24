@@ -1,3 +1,8 @@
+unsigned long lastFirebaseErrorLogMs = 0;
+unsigned long lastFirebaseEventLogMs = 0;
+unsigned long lastFirebaseStatusLogMs = 0;
+unsigned long lastControlStreamLogMs = 0;
+
 void initFirebase() {
   Firebase.printf("Firebase Client v%s\n", FIREBASE_CLIENT_VERSION);
 
@@ -56,6 +61,12 @@ void syncFirebase() {
     writer.join(json, 2, o1, o2);
 
     Database.update(aClient, pathBuffer, json, firebaseResult);
+
+    unsigned long now = millis();
+    if (now - lastFirebaseStatusLogMs >= FIREBASE_STATUS_LOG_INTERVAL_MS) {
+      Serial.println(F("Firebase: RTDB status update queued"));
+      lastFirebaseStatusLogMs = now;
+    }
 
     lastFirebaseSync = millis();
   }
@@ -132,6 +143,9 @@ void maybeHandleControlCommand() {
   lastControlRequestId = controlRequestId;
   controlStatus = "done";
 
+  Serial.print(F("Control: pulse request "));
+  Serial.println(controlRequestId);
+
   object_t json, ts_obj, o1, o2;
   JsonWriter writer;
 
@@ -153,6 +167,11 @@ void handleControlStream(AsyncResult &aResult) {
 
   if (aResult.isError()) {
     controlStreamStarted = false;
+    unsigned long now = millis();
+    if (now - lastControlStreamLogMs >= FIREBASE_STATUS_LOG_INTERVAL_MS) {
+      Serial.println(F("Control: stream error, will retry"));
+      lastControlStreamLogMs = now;
+    }
     return;
   }
 
@@ -189,6 +208,7 @@ void startControlStream() {
 
   Database.get(controlStreamClient, pathBuffer, handleControlStream, true, "controlStream");
   controlStreamStarted = true;
+  Serial.println(F("Control: stream started"));
 }
 
 void asyncResultHandler(AsyncResult &aResult) {
@@ -205,17 +225,25 @@ void asyncResultHandler(AsyncResult &aResult) {
   if (!aResult.isResult()) return;
 
   if (aResult.isError()) {
-    Firebase.printf("Firebase Error: %s, msg: %s, code: %d\n",
-                    aResult.uid().c_str(),
-                    aResult.error().message().c_str(),
-                    aResult.error().code());
+    unsigned long now = millis();
+    if (now - lastFirebaseErrorLogMs >= FIREBASE_ERROR_LOG_INTERVAL_MS) {
+      Firebase.printf("Firebase Error: %s, msg: %s, code: %d\n",
+                      aResult.uid().c_str(),
+                      aResult.error().message().c_str(),
+                      aResult.error().code());
+      lastFirebaseErrorLogMs = now;
+    }
   }
 
   if (aResult.isEvent()) {
-    Firebase.printf("Firebase Event: %s, msg: %s, code: %d\n",
-                    aResult.uid().c_str(),
-                    aResult.eventLog().message().c_str(),
-                    aResult.eventLog().code());
+    unsigned long now = millis();
+    if (now - lastFirebaseEventLogMs >= FIREBASE_EVENT_LOG_INTERVAL_MS) {
+      Firebase.printf("Firebase Event: %s, msg: %s, code: %d\n",
+                      aResult.uid().c_str(),
+                      aResult.eventLog().message().c_str(),
+                      aResult.eventLog().code());
+      lastFirebaseEventLogMs = now;
+    }
   }
 }
 

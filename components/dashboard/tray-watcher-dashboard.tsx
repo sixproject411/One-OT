@@ -116,6 +116,7 @@ interface DeviceCardProps {
 const MILESTONE_SECONDS = Array.from({ length: 15 }, (_, index) => (index + 1) * 3)
 const ONLINE_THRESHOLD_MS = 120_000
 const ITEMS_PER_PAGE = 8
+const HISTORY_DAYS_PER_PAGE = 7
 
 function formatTimestamp(timestamp?: number) {
   if (!timestamp) {
@@ -508,6 +509,8 @@ export function TrayWatcherDashboard({
   const [historyEvents, setHistoryEvents] = useState<TrayWatcherHistoryEvent[]>([])
   const [historyLoading, setHistoryLoading] = useState(true)
   const [historyError, setHistoryError] = useState<string | null>(null)
+  const [historySearchQuery, setHistorySearchQuery] = useState("")
+  const [historyPage, setHistoryPage] = useState(1)
   const [activeTab, setActiveTab] = useState("devices")
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
   const [deviceSearchQuery, setDeviceSearchQuery] = useState("")
@@ -655,6 +658,43 @@ export function TrayWatcherDashboard({
     return () => unsubscribe()
   }, [dateRange])
 
+  const filteredHistoryEvents = useMemo(() => {
+    if (!historySearchQuery.trim()) {
+      return historyEvents
+    }
+
+    const lowered = historySearchQuery.toLowerCase()
+    return historyEvents.filter((event) => {
+      const eventDate = event.eventAt?.toDate()
+      const formattedTimestamp = eventDate
+        ? format(eventDate, "yyyy-MM-dd HH:mm:ss")
+        : ""
+      const formattedDate = eventDate ? format(eventDate, "yyyy-MM-dd") : ""
+      const formattedSlashDate = eventDate ? format(eventDate, "MM/dd/yyyy") : ""
+      const formattedLocale = eventDate ? format(eventDate, "PPpp") : ""
+      const statusLabel = event.alarmLevel >= 15 ? "overdue" : "fresh"
+      const shiftLabel = event.eventAt
+        ? `shift ${getProductionShift(event.eventAt.toDate()).shift}`
+        : ""
+      const searchableText = [
+        event.deviceId,
+        event.location ?? "",
+        event.firmware ?? "",
+        String(event.alarmLevel),
+        statusLabel,
+        shiftLabel,
+        formattedTimestamp,
+        formattedDate,
+        formattedSlashDate,
+        formattedLocale,
+      ]
+        .join(" ")
+        .toLowerCase()
+
+    return searchableText.includes(lowered)
+  })
+  }, [historyEvents, historySearchQuery])
+
   const groupedHistory = useMemo(() => {
     const groups: Record<
       string,
@@ -664,7 +704,7 @@ export function TrayWatcherDashboard({
       }
     > = {}
 
-    historyEvents.forEach((event) => {
+    filteredHistoryEvents.forEach((event) => {
       if (!event.eventAt) return
       const date = event.eventAt.toDate()
       const { shift, dateKey, displayDate } = getProductionShift(date)
@@ -680,7 +720,18 @@ export function TrayWatcherDashboard({
 
     // Sort dates descending
     return Object.entries(groups).sort((a, b) => b[0].localeCompare(a[0]))
-  }, [historyEvents])
+  }, [filteredHistoryEvents])
+
+  const historyDays = groupedHistory
+  const totalHistoryPages = Math.max(
+    1,
+    Math.ceil(historyDays.length / HISTORY_DAYS_PER_PAGE)
+  )
+  const safeHistoryPage = Math.min(historyPage, totalHistoryPages)
+  const paginatedHistoryDays = historyDays.slice(
+    (safeHistoryPage - 1) * HISTORY_DAYS_PER_PAGE,
+    safeHistoryPage * HISTORY_DAYS_PER_PAGE
+  )
 
   const selectedDevice = useMemo(() => {
     if (!selectedDeviceId) {
@@ -989,6 +1040,31 @@ export function TrayWatcherDashboard({
                   </Popover>
                 </div>
                 <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:flex-wrap">
+                  <div className="relative w-full min-w-[200px] sm:w-[240px]">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      placeholder="Search history..."
+                      value={historySearchQuery}
+                      onChange={(event) => {
+                        setHistorySearchQuery(event.target.value)
+                        setHistoryPage(1)
+                      }}
+                      className="pl-9 pr-9"
+                    />
+                    {historySearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHistorySearchQuery("")
+                          setHistoryPage(1)
+                        }}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                      >
+                        <X className="h-4 w-4" />
+                        <span className="sr-only">Clear search</span>
+                      </button>
+                    )}
+                  </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="outline" disabled={exportLoading} className="w-full sm:w-auto">
@@ -1039,7 +1115,10 @@ export function TrayWatcherDashboard({
                         mode="range"
                         defaultMonth={dateRange?.from}
                         selected={dateRange}
-                        onSelect={setDateRange}
+                        onSelect={(range) => {
+                          setDateRange(range)
+                          setHistoryPage(1)
+                        }}
                         numberOfMonths={2}
                       />
                     </PopoverContent>
@@ -1057,8 +1136,26 @@ export function TrayWatcherDashboard({
                   <p className="text-sm text-muted-foreground">
                     No loss events recorded yet.
                   </p>
+                ) : filteredHistoryEvents.length === 0 ? (
+                  <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    <p>No history days match your search.</p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-4"
+                      onClick={() => {
+                        setHistorySearchQuery("")
+                        setHistoryPage(1)
+                      }}
+                    >
+                      Clear search
+                    </Button>
+                  </div>
                 ) : (
                   <div className="space-y-6">
+                    <p className="text-xs text-muted-foreground">
+                      Showing {paginatedHistoryDays.length} of {historyDays.length} days
+                    </p>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       <Card className="border-border/60">
                         <CardContent className="space-y-1 p-4">
@@ -1066,7 +1163,7 @@ export function TrayWatcherDashboard({
                             Total Events
                           </p>
                           <p className="text-2xl font-semibold text-foreground">
-                            {historyEvents.length}
+                            {filteredHistoryEvents.length}
                           </p>
                         </CardContent>
                       </Card>
@@ -1076,7 +1173,7 @@ export function TrayWatcherDashboard({
                             Latest Event
                           </p>
                           <p className="text-sm font-semibold text-foreground">
-                            {formatHistoryTimestamp(historyEvents[0]?.eventAt)}
+                            {formatHistoryTimestamp(filteredHistoryEvents[0]?.eventAt)}
                           </p>
                         </CardContent>
                       </Card>
@@ -1086,14 +1183,14 @@ export function TrayWatcherDashboard({
                             Latest Device
                           </p>
                           <p className="text-sm font-semibold text-foreground">
-                            {historyEvents[0]?.deviceId}
+                            {filteredHistoryEvents[0]?.deviceId}
                           </p>
                         </CardContent>
                       </Card>
                     </div>
 
                     <Accordion type="multiple" className="w-full">
-                      {groupedHistory.map(([dateKey, group]) => (
+                      {paginatedHistoryDays.map(([dateKey, group]) => (
                         <AccordionItem key={dateKey} value={dateKey}>
                           <AccordionTrigger className="text-base font-semibold hover:no-underline">
                             {group.displayDate}
@@ -1199,6 +1296,75 @@ export function TrayWatcherDashboard({
                         </AccordionItem>
                       ))}
                     </Accordion>
+
+                    {historyDays.length > 0 && totalHistoryPages > 1 && (
+                      <div className="flex justify-center">
+                        <Pagination>
+                          <PaginationContent>
+                            <PaginationItem>
+                              <PaginationPrevious
+                                href="#"
+                                onClick={(event) => {
+                                  event.preventDefault()
+                                  if (safeHistoryPage > 1) {
+                                    setHistoryPage(safeHistoryPage - 1)
+                                  }
+                                }}
+                                className={cn(
+                                  safeHistoryPage <= 1 && "pointer-events-none opacity-50"
+                                )}
+                                aria-disabled={safeHistoryPage <= 1}
+                              />
+                            </PaginationItem>
+
+                            <div className="hidden sm:contents">
+                              {generatePageNumbers(safeHistoryPage, totalHistoryPages).map(
+                                (pageNum, idx) =>
+                                  pageNum === "..." ? (
+                                    <PaginationItem key={`ellipsis-${idx}`}>
+                                      <PaginationEllipsis />
+                                    </PaginationItem>
+                                  ) : (
+                                    <PaginationItem key={pageNum}>
+                                      <PaginationLink
+                                        href="#"
+                                        onClick={(event) => {
+                                          event.preventDefault()
+                                          setHistoryPage(pageNum as number)
+                                        }}
+                                        isActive={safeHistoryPage === pageNum}
+                                      >
+                                        {pageNum}
+                                      </PaginationLink>
+                                    </PaginationItem>
+                                  )
+                              )}
+                            </div>
+
+                            <div className="flex items-center px-2 text-sm text-muted-foreground sm:hidden">
+                              Page {safeHistoryPage} of {totalHistoryPages}
+                            </div>
+
+                            <PaginationItem>
+                              <PaginationNext
+                                href="#"
+                                onClick={(event) => {
+                                  event.preventDefault()
+                                  if (safeHistoryPage < totalHistoryPages) {
+                                    setHistoryPage(safeHistoryPage + 1)
+                                  }
+                                }}
+                                className={cn(
+                                  safeHistoryPage >= totalHistoryPages &&
+                                    "pointer-events-none opacity-50"
+                                )}
+                                aria-disabled={safeHistoryPage >= totalHistoryPages}
+                              />
+                            </PaginationItem>
+                          </PaginationContent>
+                        </Pagination>
+                      </div>
+                    )}
                   </div>
                 )}
               </CardContent>

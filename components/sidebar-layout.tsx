@@ -41,7 +41,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
                 </div>
               </div>
             </header>
-            <div className="flex flex-1 flex-col">{children}</div>
+            <div className="flex flex-1 flex-col min-w-0">{children}</div>
           </SidebarInset>
         </>
       ) : (

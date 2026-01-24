@@ -1028,144 +1028,77 @@ export function CoolerMonitorDashboard({
                                       </Badge>
                                     </div>
 
-                                  <div className="space-y-3 lg:hidden">
-                                    {events.map((event) => (
-                                      <Card key={event.id} className="border-border/60">
-                                        <CardContent className="space-y-4 p-4">
-                                          <div className="flex flex-wrap items-center justify-between gap-2">
-                                            <div>
-                                              <p className="text-xs text-muted-foreground">Event Time</p>
-                                              <p className="text-sm font-semibold text-foreground">
-                                                {formatHistoryTimestamp(event.eventAt)}
-                                              </p>
-                                            </div>
+                                  <Table>
+                                    <TableHeader>
+                                      <TableRow className="hover:bg-transparent">
+                                        <TableHead className="w-[160px]">Time</TableHead>
+                                        <TableHead>Device</TableHead>
+                                        <TableHead>Location</TableHead>
+                                        <TableHead>Firmware</TableHead>
+                                        <TableHead>State</TableHead>
+                                        <TableHead>RSSI</TableHead>
+                                        <TableHead>Uptime</TableHead>
+                                        {isAdmin && <TableHead className="w-[50px]"></TableHead>}
+                                      </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                      {events.map((event) => (
+                                        <TableRow key={event.id}>
+                                          <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                            {formatHistoryTimestamp(event.eventAt)}
+                                          </TableCell>
+                                          <TableCell className="text-sm font-medium text-foreground">
+                                            {event.deviceId}
+                                          </TableCell>
+                                          <TableCell className="text-sm text-muted-foreground">
+                                            {event.location || "-"}
+                                          </TableCell>
+                                          <TableCell className="text-sm text-muted-foreground">
+                                            {event.firmware || "-"}
+                                          </TableCell>
+                                          <TableCell>
                                             <Badge
                                               variant={event.ledState === "blink" ? "destructive" : "secondary"}
                                               className="uppercase"
                                             >
                                               {event.ledState}
                                             </Badge>
-                                          </div>
-
-                                          <div className="grid gap-3 sm:grid-cols-2">
-                                            <div>
-                                              <p className="text-xs text-muted-foreground">Device ID</p>
-                                              <p className="text-sm font-medium text-foreground">{event.deviceId}</p>
-                                            </div>
-                                            <div>
-                                              <p className="text-xs text-muted-foreground">Location</p>
-                                              <p className="text-sm text-foreground">{event.location || "-"}</p>
-                                            </div>
-                                            <div>
-                                              <p className="text-xs text-muted-foreground">Firmware</p>
-                                              <p className="text-sm text-foreground">{event.firmware || "-"}</p>
-                                            </div>
-                                            <div>
-                                              <p className="text-xs text-muted-foreground">WiFi RSSI</p>
-                                              <p className="text-sm text-foreground">{event.wifiRSSI ?? 0} dBm</p>
-                                            </div>
-                                            <div>
-                                              <p className="text-xs text-muted-foreground">Uptime</p>
-                                              <p className="text-sm text-foreground">
-                                                {formatUptime(event.uptimeSeconds)}
-                                              </p>
-                                            </div>
-                                          </div>
-
+                                          </TableCell>
+                                          <TableCell className="text-sm text-muted-foreground">
+                                            {event.wifiRSSI ?? 0} dBm
+                                          </TableCell>
+                                          <TableCell className="text-sm text-muted-foreground">
+                                            {formatUptime(event.uptimeSeconds)}
+                                          </TableCell>
                                           {isAdmin && (
-                                            <div className="flex flex-wrap gap-2">
-                                              <Button variant="outline" size="sm" onClick={() => setEditingEvent(event)}>
-                                                <Pencil className="mr-2 h-4 w-4" />
-                                                Edit
-                                              </Button>
-                                              <Button
-                                                variant="destructive"
-                                                size="sm"
-                                                onClick={() => setDeletingEventId(event.id)}
-                                              >
-                                                <Trash2 className="mr-2 h-4 w-4" />
-                                                Delete
-                                              </Button>
-                                            </div>
-                                          )}
-                                        </CardContent>
-                                      </Card>
-                                    ))}
-                                  </div>
-
-                                  <div className="hidden lg:block">
-                                    <Table>
-                                      <TableHeader>
-                                        <TableRow className="hover:bg-transparent">
-                                          <TableHead className="w-[160px]">Time</TableHead>
-                                          <TableHead>Device</TableHead>
-                                          <TableHead>Location</TableHead>
-                                          <TableHead>Firmware</TableHead>
-                                          <TableHead>State</TableHead>
-                                          <TableHead>RSSI</TableHead>
-                                          <TableHead>Uptime</TableHead>
-                                          {isAdmin && <TableHead className="w-[50px]"></TableHead>}
-                                        </TableRow>
-                                      </TableHeader>
-                                      <TableBody>
-                                        {events.map((event) => (
-                                          <TableRow key={event.id}>
-                                            <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                                              {formatHistoryTimestamp(event.eventAt)}
-                                            </TableCell>
-                                            <TableCell className="text-sm font-medium text-foreground">
-                                              {event.deviceId}
-                                            </TableCell>
-                                            <TableCell className="text-sm text-muted-foreground">
-                                              {event.location || "-"}
-                                            </TableCell>
-                                            <TableCell className="text-sm text-muted-foreground">
-                                              {event.firmware || "-"}
-                                            </TableCell>
                                             <TableCell>
-                                              <Badge
-                                                variant={event.ledState === "blink" ? "destructive" : "secondary"}
-                                                className="uppercase"
-                                              >
-                                                {event.ledState}
-                                              </Badge>
+                                              <DropdownMenu>
+                                                <DropdownMenuTrigger asChild>
+                                                  <Button variant="ghost" className="h-8 w-8 p-0">
+                                                    <span className="sr-only">Open menu</span>
+                                                    <MoreHorizontal className="h-4 w-4" />
+                                                  </Button>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent align="end">
+                                                  <DropdownMenuItem onClick={() => setEditingEvent(event)}>
+                                                    <Pencil className="mr-2 h-4 w-4" />
+                                                    Edit
+                                                  </DropdownMenuItem>
+                                                  <DropdownMenuItem
+                                                    onClick={() => setDeletingEventId(event.id)}
+                                                    className="text-destructive focus:text-destructive"
+                                                  >
+                                                    <Trash2 className="mr-2 h-4 w-4" />
+                                                    Delete
+                                                  </DropdownMenuItem>
+                                                </DropdownMenuContent>
+                                              </DropdownMenu>
                                             </TableCell>
-                                            <TableCell className="text-sm text-muted-foreground">
-                                              {event.wifiRSSI ?? 0} dBm
-                                            </TableCell>
-                                            <TableCell className="text-sm text-muted-foreground">
-                                              {formatUptime(event.uptimeSeconds)}
-                                            </TableCell>
-                                            {isAdmin && (
-                                              <TableCell>
-                                                <DropdownMenu>
-                                                  <DropdownMenuTrigger asChild>
-                                                    <Button variant="ghost" className="h-8 w-8 p-0">
-                                                      <span className="sr-only">Open menu</span>
-                                                      <MoreHorizontal className="h-4 w-4" />
-                                                    </Button>
-                                                  </DropdownMenuTrigger>
-                                                  <DropdownMenuContent align="end">
-                                                    <DropdownMenuItem onClick={() => setEditingEvent(event)}>
-                                                      <Pencil className="mr-2 h-4 w-4" />
-                                                      Edit
-                                                    </DropdownMenuItem>
-                                                    <DropdownMenuItem
-                                                      onClick={() => setDeletingEventId(event.id)}
-                                                      className="text-destructive focus:text-destructive"
-                                                    >
-                                                      <Trash2 className="mr-2 h-4 w-4" />
-                                                      Delete
-                                                    </DropdownMenuItem>
-                                                  </DropdownMenuContent>
-                                                </DropdownMenu>
-                                              </TableCell>
-                                            )}
-                                          </TableRow>
-                                        ))}
-                                      </TableBody>
-                                    </Table>
-                                  </div>
+                                          )}
+                                        </TableRow>
+                                      ))}
+                                    </TableBody>
+                                  </Table>
                                 </div>
                               )
                             })}

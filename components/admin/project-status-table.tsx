@@ -13,7 +13,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent } from "@/components/ui/card"
 import {
   Select,
   SelectContent,
@@ -212,7 +211,7 @@ export function ProjectStatusTable({
           </div>
         </div>
 
-        <div className="hidden rounded-lg border border-border/60 lg:block">
+        <div className="rounded-lg border border-border/60 overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/50">
@@ -378,129 +377,7 @@ export function ProjectStatusTable({
           </Table>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:hidden">
-          {projects.map((project) => {
-            const Icon = getIconComponent(project.iconName)
-            const accentClasses = getAccentClasses(project.accentColor)
-            const lastUpdated = project.updatedAt
-              ?.toDate()
-              .toLocaleString()
 
-            return (
-              <Card key={project.id} className="border-border/60">
-                <CardContent className="space-y-4 p-4">
-                  <div className="flex items-start gap-3">
-                    <div
-                      className={cn(
-                        "flex h-10 w-10 items-center justify-center rounded-lg shrink-0",
-                        accentClasses.bg
-                      )}
-                    >
-                      <Icon className={cn("h-5 w-5", accentClasses.text)} />
-                    </div>
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="font-medium text-foreground truncate">
-                          {project.name}
-                        </p>
-                        <Badge variant="outline" className="shrink-0 text-xs">
-                          #{project.order}
-                        </Badge>
-                      </div>
-                      <p className="text-sm text-muted-foreground line-clamp-2">
-                        {project.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline" className="capitalize">
-                      {project.category.replace("-", " ")}
-                    </Badge>
-                    <Badge variant={STATUS_VARIANTS[project.status]}>
-                      {STATUS_LABELS[project.status]}
-                    </Badge>
-                  </div>
-
-                  {project.statusReason && (
-                    <div className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground">Note:</span>{" "}
-                      {project.statusReason}
-                    </div>
-                  )}
-
-                  <div className="space-y-1 text-xs text-muted-foreground">
-                    {project.updatedBy ? (
-                      <>
-                        <p>Updated by {project.updatedBy}</p>
-                        {lastUpdated && <p>{lastUpdated}</p>}
-                      </>
-                    ) : (
-                      <p>No updates yet</p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap gap-2">
-                    <Select
-                      value={project.status}
-                      onValueChange={(value) =>
-                        handleStatusChange(project, value)
-                      }
-                    >
-                      <SelectTrigger className="flex-1 min-w-0 h-9 justify-between">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="active">
-                          <span className="flex items-center gap-2">
-                            <Check className="h-4 w-4 text-emerald-500" />
-                            Active
-                          </span>
-                        </SelectItem>
-                        <SelectItem value="maintenance">
-                          <span className="flex items-center gap-2">
-                            <AlertTriangle className="h-4 w-4 text-amber-500" />
-                            Maintenance
-                          </span>
-                        </SelectItem>
-                        <SelectItem value="inactive">
-                          <span className="flex items-center gap-2">
-                            <Ban className="h-4 w-4 text-muted-foreground" />
-                            Inactive
-                          </span>
-                        </SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => handleExportSingle(project)}
-                      className="h-9 w-9"
-                    >
-                      <Download className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => handleEditClick(project)}
-                      className="h-9 w-9"
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => handleDeleteClick(project)}
-                      className="h-9 w-9 text-destructive hover:text-destructive"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )
-          })}
-        </div>
       </div>
 
       <StatusUpdateDialog

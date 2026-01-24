@@ -93,6 +93,24 @@ void asyncResultHandler(AsyncResult &aResult) {
       lastFirebaseEventLogMs = now;
     }
   }
+
+  if (aResult.isDebug()) {
+    unsigned long now = millis();
+    if (now - lastFirebaseDebugLogMs >= FIREBASE_DEBUG_LOG_INTERVAL_MS) {
+      Firebase.printf("Firebase Debug: %s, msg: %s\n",
+                      aResult.uid().c_str(),
+                      aResult.debug().c_str());
+      lastFirebaseDebugLogMs = now;
+    }
+  }
+
+  if (aResult.available()) {
+    unsigned long now = millis();
+    if (now - lastFirebaseResultLogMs >= FIREBASE_RESULT_LOG_INTERVAL_MS) {
+      Firebase.printf("Firebase Result: %s\n", aResult.uid().c_str());
+      lastFirebaseResultLogMs = now;
+    }
+  }
 }
 
 void processFirebaseResult() {

@@ -36,6 +36,10 @@ bool wasInternetConnected = false;
 unsigned long lastInternetCheckMs = 0;
 unsigned long lastInternetLatencyMs = 0;
 bool lastInternetCheckOk = false;
+unsigned long lastWiFiReasonLogMs = 0;
+uint8_t lastWiFiReason = 255;
+unsigned long lastInternetReasonLogMs = 0;
+String lastInternetFailReason = "";
 
 volatile bool sensorPressedState = false;
 
@@ -69,6 +73,8 @@ unsigned long lastFirebaseErrorLogMs = 0;
 unsigned long lastFirebaseEventLogMs = 0;
 unsigned long lastFirebaseStatusLogMs = 0;
 unsigned long lastReconnectLogMs = 0;
+unsigned long lastFirebaseDebugLogMs = 0;
+unsigned long lastFirebaseResultLogMs = 0;
 volatile bool shouldReportMem = false;
 volatile bool memReportLoopPrinted = false;
 String serialInputBuffer = "";

@@ -75,6 +75,22 @@ void initWiFi() {
   } else {
     wifiConfigMode = true;
     Serial.println(F("WiFi: Config Portal Active"));
+    logWiFiFailureReason("Connect failed");
+  }
+}
+
+void logWiFiFailureReason(const char *context) {
+  unsigned long now = millis();
+  uint8_t reason = wm.getLastConxResult();
+  if (reason != lastWiFiReason || now - lastWiFiReasonLogMs >= WIFI_REASON_LOG_INTERVAL_MS) {
+    Serial.print(F("WiFi: "));
+    Serial.print(context);
+    Serial.print(F(" | status: "));
+    Serial.print(wm.getWLStatusString(WiFi.status()));
+    Serial.print(F(" | reason: "));
+    Serial.println(wm.getWLStatusString(reason));
+    lastWiFiReason = reason;
+    lastWiFiReasonLogMs = now;
   }
 }
 
@@ -85,6 +101,7 @@ void checkConnectivity() {
     wifiConnected = false;
     internetConnected = false;
     Serial.println(F("WiFi: Disconnected from Router"));
+    logWiFiFailureReason("Disconnected");
   } else if (!wifiConnected && currentWiFiStatus) {
     wifiConnected = true;
     wifiConfigMode = false;
@@ -129,6 +146,7 @@ void checkInternetConnection() {
     lastInternetCheckMs = millis();
     lastInternetLatencyMs = 0;
     lastInternetCheckOk = false;
+    lastInternetFailReason = "";
     return;
   }
 
@@ -136,21 +154,34 @@ void checkInternetConnection() {
   WiFiClient client;
   bool hasInternet = false;
   IPAddress resolvedIp;
+  String failReason = "";
 
   bool dnsOk = WiFi.hostByName(INTERNET_CHECK_HOSTNAME, resolvedIp);
-  if (dnsOk && client.connect(INTERNET_CHECK_HOSTNAME, INTERNET_CHECK_PORT, INTERNET_CHECK_TIMEOUT)) {
+  if (!dnsOk) {
+    failReason = "DNS_FAIL";
+  } else if (!client.connect(INTERNET_CHECK_HOSTNAME, INTERNET_CHECK_PORT, INTERNET_CHECK_TIMEOUT)) {
+    failReason = "CONNECT_FAIL";
+  } else {
     client.print(String("GET ") + INTERNET_CHECK_PATH + " HTTP/1.1\r\n" + "Host: " + INTERNET_CHECK_HOSTNAME + "\r\n" + "Connection: close\r\n\r\n");
 
-    unsigned long startMs = millis();
-    while (client.connected() && !client.available() && millis() - startMs < INTERNET_CHECK_TIMEOUT) {
+    unsigned long waitStartMs = millis();
+    while (client.connected() && !client.available() && millis() - waitStartMs < INTERNET_CHECK_TIMEOUT) {
       delay(10);
     }
 
-    String statusLine = client.readStringUntil('\n');
-    if (statusLine.startsWith("HTTP/1.1 ")) {
-      int code = statusLine.substring(9, 12).toInt();
-      if (code == INTERNET_CHECK_EXPECTED_CODE) {
-        hasInternet = true;
+    if (!client.available()) {
+      failReason = "TIMEOUT";
+    } else {
+      String statusLine = client.readStringUntil('\n');
+      if (statusLine.startsWith("HTTP/1.1 ")) {
+        int code = statusLine.substring(9, 12).toInt();
+        if (code == INTERNET_CHECK_EXPECTED_CODE) {
+          hasInternet = true;
+        } else {
+          failReason = "HTTP_" + String(code);
+        }
+      } else {
+        failReason = "HTTP_BAD";
       }
     }
     client.stop();
@@ -159,6 +190,20 @@ void checkInternetConnection() {
   lastInternetLatencyMs = millis() - startMs;
   lastInternetCheckMs = millis();
   lastInternetCheckOk = hasInternet;
+
+  if (!hasInternet) {
+    if (failReason.length() == 0) {
+      failReason = "UNKNOWN";
+    }
+    if (failReason != lastInternetFailReason || millis() - lastInternetReasonLogMs >= INTERNET_REASON_LOG_INTERVAL_MS) {
+      Serial.print(F("Internet: CHECK FAIL | "));
+      Serial.println(failReason);
+      lastInternetFailReason = failReason;
+      lastInternetReasonLogMs = millis();
+    }
+  } else {
+    lastInternetFailReason = "";
+  }
 
   if (internetConnected && !hasInternet) {
     internetConnected = false;
@@ -192,7 +237,7 @@ void initTimeSync() {
 void attemptReconnect() {
   unsigned long now = millis();
   if (now - lastReconnectLogMs >= WIFI_RECONNECT_LOG_INTERVAL_MS) {
-    Serial.println(F("WiFi: Reconnect attempt"));
+    logWiFiFailureReason("Reconnect attempt");
     lastReconnectLogMs = now;
   }
   WiFi.reconnect();

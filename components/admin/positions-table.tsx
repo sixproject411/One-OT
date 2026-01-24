@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { Edit, Trash2, Archive, ArchiveRestore, Plus } from "lucide-react"
+import { AlertTriangle, Archive, ArchiveRestore, Edit, Plus, Trash2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -14,7 +14,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { PositionDialog } from "@/components/admin/position-dialog"
 import { DeleteConfirmDialog } from "@/components/admin/delete-confirm-dialog"
@@ -37,7 +36,6 @@ import { AdvancedSeedDropdown } from "@/components/admin/advanced-seed-dropdown"
 import { useAuth } from "@/lib/firebase/auth-context"
 import type { PositionFirestore } from "@/lib/types/position"
 import type { SeedStats } from "@/lib/firebase/seed-projects"
-import { AlertTriangle } from "lucide-react"
 
 interface PositionsTableProps {
   isEmpty: boolean
@@ -234,8 +232,8 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
           </AlertDescription>
         </Alert>
 
-        <div className="hidden rounded-lg border md:block">
-          <Table>
+        <div className="w-full max-w-full overflow-x-auto rounded-lg border">
+          <Table className="min-w-max">
             <TableHeader>
               <TableRow className="bg-muted/50">
                 <TableHead className="w-12">Order</TableHead>
@@ -309,57 +307,6 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
           </Table>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:hidden">
-          {positions.map((pos) => (
-            <Card key={pos.id}>
-              <CardContent className="p-4 space-y-3">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h4 className="font-semibold">{pos.name}</h4>
-                    <p className="text-sm text-muted-foreground">
-                      {pos.department} • {pos.level}
-                    </p>
-                  </div>
-                  <Badge variant={pos.active ? "default" : "secondary"}>
-                    {pos.active ? "Active" : "Archived"}
-                  </Badge>
-                </div>
-
-                {pos.description && (
-                  <p className="text-sm text-muted-foreground">
-                    {pos.description}
-                  </p>
-                )}
-
-                <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => handleEdit(pos)}>
-                    <Edit className="h-4 w-4 mr-1" />
-                    Edit
-                  </Button>
-                  {pos.active ? (
-                    <Button size="sm" variant="outline" onClick={() => handleArchive(pos)}>
-                      <Archive className="h-4 w-4 mr-1" />
-                      Archive
-                    </Button>
-                  ) : (
-                    <Button size="sm" variant="outline" onClick={() => handleRestore(pos)}>
-                      <ArchiveRestore className="h-4 w-4 mr-1" />
-                      Restore
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => handleDeleteClick(pos)}
-                  >
-                    <Trash2 className="h-4 w-4 mr-1 text-destructive" />
-                    Delete
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
       </div>
 
       {seedStats && (

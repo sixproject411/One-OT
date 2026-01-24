@@ -15,7 +15,6 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent } from "@/components/ui/card"
 import {
   Select,
   SelectContent,
@@ -185,8 +184,8 @@ export function UsersTable() {
         )}
 
         {filteredUsers.length > 0 && (
-          <div className="hidden rounded-lg border md:block">
-            <Table>
+          <div className="w-full max-w-full overflow-x-auto rounded-lg border">
+            <Table className="min-w-max">
               <TableHeader>
                 <TableRow className="bg-muted/50">
                   <TableHead>Name</TableHead>
@@ -229,39 +228,6 @@ export function UsersTable() {
                 ))}
               </TableBody>
             </Table>
-          </div>
-        )}
-
-        {filteredUsers.length > 0 && (
-          <div className="grid gap-4 md:hidden">
-            {filteredUsers.map((user) => (
-              <Card key={user.uid}>
-                <CardContent className="p-4 space-y-3">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h4 className="font-semibold">{user.fullName}</h4>
-                      <p className="text-sm text-muted-foreground">{user.email}</p>
-                    </div>
-                    <Badge variant={user.role === "admin" ? "destructive" : "secondary"}>
-                      {user.role}
-                    </Badge>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-sm">
-                    <div><span className="text-muted-foreground">ID:</span> <span className="font-mono">{user.idNumber}</span></div>
-                    <div><span className="text-muted-foreground">Phone:</span> {user.phoneNumber}</div>
-                  </div>
-                  <Badge variant="outline">{user.position}</Badge>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => handleEdit(user)} className="flex-1">
-                      <Edit className="h-4 w-4 mr-1" /> Edit
-                    </Button>
-                    <Button size="sm" variant="outline" onClick={() => handleDeleteClick(user)} className="flex-1">
-                      <Trash2 className="h-4 w-4 mr-1 text-destructive" /> Delete
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
           </div>
         )}
       </div>

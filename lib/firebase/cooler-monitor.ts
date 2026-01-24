@@ -19,6 +19,14 @@ export interface CoolerMonitorDeviceSnapshot {
   status: CoolerMonitorStatus | null
 }
 
+export interface CoolerMonitorControlCommand {
+  action?: string
+  requestId?: string
+  requestedAt?: number
+  processedAt?: number
+  status?: string
+}
+
 function getDeviceStatusPath(deviceId: string) {
   return `/projects/UPACoolerMonitor/devices/${deviceId}/status`
 }
@@ -91,6 +99,23 @@ export function subscribeCoolerMonitorDevices(
         .sort((a, b) => a.id.localeCompare(b.id))
 
       onData(devices)
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}
+
+export function subscribeCoolerMonitorControl(
+  deviceId: string,
+  onData: (control: CoolerMonitorControlCommand | null) => void,
+  onError?: (error: Error) => void
+) {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  return onValue(
+    controlRef,
+    (snapshot) => {
+      onData(snapshot.val() as CoolerMonitorControlCommand | null)
     },
     (error) => {
       onError?.(error)

@@ -85,8 +85,10 @@ import {
   type CoolerMonitorHistoryEvent,
 } from "@/lib/firebase/cooler-monitor-history"
 import {
+  CoolerMonitorControlCommand,
   CoolerMonitorDeviceSnapshot,
   sendCoolerMonitorPowerPulse,
+  subscribeCoolerMonitorControl,
   subscribeCoolerMonitorDevices,
 } from "@/lib/firebase/cooler-monitor"
 import { useRole } from "@/lib/hooks/use-role"
@@ -102,6 +104,7 @@ interface CoolerMonitorDashboardProps {
 }
 
 const ONLINE_THRESHOLD_MS = 120_000
+const CONTROL_TIMEOUT_MS = 30_000
 
 function formatTimestamp(timestamp?: number) {
   if (!timestamp) return "Waiting for signal"
@@ -124,6 +127,17 @@ function formatHistoryTimestamp(eventAt?: CoolerMonitorHistoryEvent["eventAt"]) 
     return "-"
   }
   return eventAt.toDate().toLocaleString()
+}
+
+function formatControlTimestamp(timestamp?: number) {
+  if (!timestamp) {
+    return "-"
+  }
+  const timeValue = Number(timestamp)
+  if (!Number.isFinite(timeValue)) {
+    return "-"
+  }
+  return new Date(timeValue).toLocaleString()
 }
 
 function formatUptime(uptime?: number) {
@@ -293,6 +307,7 @@ function DeviceDetail({
   const isAlarm = ledState === "blink"
   const isOnline = isDeviceOnline(device.status?.timestamp, now)
   const [powerLoading, setPowerLoading] = useState(false)
+  const [controlCommand, setControlCommand] = useState<CoolerMonitorControlCommand | null>(null)
 
   const handlePowerPulse = async () => {
     if (!isOnline || powerLoading) {
@@ -310,6 +325,41 @@ function DeviceDetail({
       setPowerLoading(false)
     }
   }
+
+  useEffect(() => {
+    const unsubscribe = subscribeCoolerMonitorControl(
+      device.id,
+      (control) => {
+        setControlCommand(control)
+      },
+      (error) => {
+        console.error("Failed to read control status", error)
+      }
+    )
+
+    return () => unsubscribe()
+  }, [device.id])
+
+  const controlStatus = useMemo(() => {
+    if (!controlCommand) {
+      return "idle"
+    }
+
+    const status = controlCommand.status?.toLowerCase()
+    const requestedAt = controlCommand.requestedAt
+    if (status === "done") {
+      return "done"
+    }
+
+    if (status === "pending") {
+      if (requestedAt && now - requestedAt > CONTROL_TIMEOUT_MS) {
+        return "timeout"
+      }
+      return "pending"
+    }
+
+    return "idle"
+  }, [controlCommand, now])
 
   return (
     <div className="space-y-6">
@@ -421,9 +471,37 @@ function DeviceDetail({
             Virtual momentary power button. Use to trigger a short relay pulse.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-sm text-muted-foreground">
-            {isOnline ? "Device ready for remote control." : "Device offline. Command disabled."}
+        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {controlStatus === "pending" && (
+                <Badge variant="secondary">Pending</Badge>
+              )}
+              {controlStatus === "done" && (
+                <Badge variant="secondary" className="text-emerald-600">
+                  Done
+                </Badge>
+              )}
+              {controlStatus === "timeout" && (
+                <Badge variant="destructive">Timed out</Badge>
+              )}
+              {controlStatus === "idle" && (
+                <Badge variant="outline" className="text-muted-foreground">
+                  No command yet
+                </Badge>
+              )}
+            </div>
+            <div className="text-sm text-muted-foreground">
+              {controlStatus === "pending" && (
+                <>Requested at {formatControlTimestamp(controlCommand?.requestedAt)}</>
+              )}
+              {controlStatus === "done" && (
+                <>Processed at {formatControlTimestamp(controlCommand?.processedAt)}</>
+              )}
+              {controlStatus === "timeout" && "Timed out"}
+              {controlStatus === "idle" &&
+                (isOnline ? "Device ready for remote control." : "Device offline. Command disabled.")}
+            </div>
           </div>
           <Button
             onClick={handlePowerPulse}

@@ -59,6 +59,61 @@ void syncFirebase() {
   }
 }
 
+void pollControlCommand() {
+  if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
+  if (!app.ready()) return;
+
+  unsigned long now = millis();
+  if (now - lastControlPoll < CONTROL_POLL_INTERVAL_MS) {
+    return;
+  }
+  lastControlPoll = now;
+
+  static char pathBuffer[128];
+  snprintf(pathBuffer, sizeof(pathBuffer), RTDB_PATH_CONTROL, DEVICE_ID);
+
+  String action = Database.get<String>(aClient, String(pathBuffer) + "/action");
+  if (action.length() == 0) {
+    return;
+  }
+
+  String status = Database.get<String>(aClient, String(pathBuffer) + "/status");
+  if (status == "done") {
+    return;
+  }
+
+  String requestId = Database.get<String>(aClient, String(pathBuffer) + "/requestId");
+  if (requestId.length() == 0) {
+    return;
+  }
+
+  if (requestId == lastControlRequestId) {
+    return;
+  }
+
+  if (action != "pulse") {
+    return;
+  }
+
+  if (now - lastControlPulseMs < CONTROL_MIN_PULSE_INTERVAL_MS) {
+    return;
+  }
+
+  startRelayPulse();
+  lastControlPulseMs = now;
+  lastControlRequestId = requestId;
+
+  object_t json, ts_obj, o1, o2;
+  JsonWriter writer;
+
+  writer.create(o1, "status", string_t("done"));
+  writer.create(ts_obj, ".sv", "timestamp");
+  writer.create(o2, "processedAt", ts_obj);
+  writer.join(json, 2, o1, o2);
+
+  Database.update(aClient, pathBuffer, json, firebaseResult);
+}
+
 void asyncResultHandler(AsyncResult &aResult) {
   if (aResult.uid() == "setDeviceInfoTask") {
     if (aResult.isError()) {

@@ -1,4 +1,4 @@
-import { onValue, ref } from "firebase/database"
+import { onValue, ref, serverTimestamp, set } from "firebase/database"
 
 import { rtdb } from "@/lib/firebase/rtdb"
 
@@ -25,6 +25,10 @@ function getDeviceStatusPath(deviceId: string) {
 
 function getDeviceInfoPath(deviceId: string) {
   return `/projects/UPACoolerMonitor/devices/${deviceId}/info`
+}
+
+function getDeviceControlPath(deviceId: string) {
+  return `/projects/UPACoolerMonitor/devices/${deviceId}/control`
 }
 
 export function subscribeCoolerMonitorStatus(
@@ -92,4 +96,25 @@ export function subscribeCoolerMonitorDevices(
       onError?.(error)
     }
   )
+}
+
+function createRequestId() {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID()
+  }
+  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+export async function sendCoolerMonitorPowerPulse(deviceId: string) {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  const requestId = createRequestId()
+
+  await set(controlRef, {
+    action: "pulse",
+    requestId,
+    requestedAt: serverTimestamp(),
+    status: "pending",
+  })
+
+  return requestId
 }

@@ -18,6 +18,7 @@ void wifiTask(void *parameter) {
       app.loop();
       setDeviceInfo();
       syncFirebase();
+      pollControlCommand();
       processFirebaseResult();
       processFirestoreResult();
     }

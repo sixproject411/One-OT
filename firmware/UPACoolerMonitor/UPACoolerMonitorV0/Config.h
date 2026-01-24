@@ -57,9 +57,13 @@
 
 #define RTDB_PATH_STATUS "/projects/UPACoolerMonitor/devices/%s/status"
 #define RTDB_PATH_INFO "/projects/UPACoolerMonitor/devices/%s/info"
+#define RTDB_PATH_CONTROL "/projects/UPACoolerMonitor/devices/%s/control"
 #define FIRESTORE_COLLECTION_HISTORY "projects/cooler-monitor/history"
 #define DEVICE_INFO_TIMEOUT_MS 30000
 #define DEVICE_INFO_RETRY_MS 15000
+
+#define CONTROL_POLL_INTERVAL_MS 1000
+#define CONTROL_MIN_PULSE_INTERVAL_MS 500
 
 #define MAX_TIMESTAMP_SEC 0x3afff4417f
 #define MAX_TIMESTAMP_NANO 0x3b9ac9ff

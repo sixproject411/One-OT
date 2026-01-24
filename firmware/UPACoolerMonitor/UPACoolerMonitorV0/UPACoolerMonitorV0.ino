@@ -65,6 +65,9 @@ bool timeSyncRequested = false;
 bool historyPending = false;
 bool historySent = false;
 FeedbackState historyPendingState = FEEDBACK_OFF;
+unsigned long lastControlPoll = 0;
+unsigned long lastControlPulseMs = 0;
+String lastControlRequestId = "";
 
 enum DeviceInfoState {
   INFO_PENDING,

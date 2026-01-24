@@ -16,6 +16,7 @@ import {
   MapPin,
   MoreHorizontal,
   Pencil,
+  Power,
   Settings,
   Signal,
   Thermometer,
@@ -85,6 +86,7 @@ import {
 } from "@/lib/firebase/cooler-monitor-history"
 import {
   CoolerMonitorDeviceSnapshot,
+  sendCoolerMonitorPowerPulse,
   subscribeCoolerMonitorDevices,
 } from "@/lib/firebase/cooler-monitor"
 import { useRole } from "@/lib/hooks/use-role"
@@ -290,6 +292,24 @@ function DeviceDetail({
   const lastUpdate = formatTimestamp(device.status?.timestamp)
   const isAlarm = ledState === "blink"
   const isOnline = isDeviceOnline(device.status?.timestamp, now)
+  const [powerLoading, setPowerLoading] = useState(false)
+
+  const handlePowerPulse = async () => {
+    if (!isOnline || powerLoading) {
+      return
+    }
+
+    try {
+      setPowerLoading(true)
+      await sendCoolerMonitorPowerPulse(device.id)
+      toast.success("Power button sent")
+    } catch (error) {
+      console.error("Failed to send power pulse", error)
+      toast.error("Failed to send power command")
+    } finally {
+      setPowerLoading(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -310,17 +330,32 @@ function DeviceDetail({
             {device.info?.location} • ID: {device.id}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {isAlarm && (
-            <Badge variant="destructive" className="h-8 animate-pulse px-3">
-              <AlertTriangle className="mr-2 h-4 w-4" />
-              Check Controller
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
+          <div className="flex flex-wrap items-center gap-2">
+            {isAlarm && (
+              <Badge variant="destructive" className="h-8 animate-pulse px-3">
+                <AlertTriangle className="mr-2 h-4 w-4" />
+                Check Controller
+              </Badge>
+            )}
+            <Badge variant={isOnline ? "secondary" : "outline"} className="h-8">
+              <Wifi className="mr-2 h-3 w-3" />
+              {isOnline ? "Online" : "Offline"}
             </Badge>
-          )}
-          <Badge variant={isOnline ? "secondary" : "outline"} className="h-8">
-            <Wifi className="mr-2 h-3 w-3" />
-            {isOnline ? "Online" : "Offline"}
-          </Badge>
+          </div>
+          <div className="flex flex-col items-start gap-1 sm:items-end">
+            <Button
+              onClick={handlePowerPulse}
+              disabled={!isOnline || powerLoading}
+              className="w-full sm:w-auto"
+            >
+              <Power className="mr-2 h-4 w-4" />
+              {powerLoading ? "Sending..." : "Power Button"}
+            </Button>
+            {!isOnline && (
+              <span className="text-xs text-muted-foreground">Device offline</span>
+            )}
+          </div>
         </div>
       </div>
 

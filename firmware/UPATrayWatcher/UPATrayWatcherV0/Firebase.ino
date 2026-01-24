@@ -1,3 +1,7 @@
+unsigned long lastFirebaseErrorLogMs = 0;
+unsigned long lastFirebaseEventLogMs = 0;
+unsigned long lastFirebaseStatusLogMs = 0;
+
 void initFirebase() {
   Firebase.printf("Firebase Client v%s\n", FIREBASE_CLIENT_VERSION);
 
@@ -49,6 +53,12 @@ void syncFirebase() {
 
     Database.update(aClient, pathBuffer, json, firebaseResult);
 
+    unsigned long now = millis();
+    if (now - lastFirebaseStatusLogMs >= FIREBASE_STATUS_LOG_INTERVAL_MS) {
+      Serial.println(F("Firebase: RTDB status update queued"));
+      lastFirebaseStatusLogMs = now;
+    }
+
     lastFirebaseSync = millis();
   }
 }
@@ -67,17 +77,25 @@ void asyncResultHandler(AsyncResult &aResult) {
   if (!aResult.isResult()) return;
 
   if (aResult.isError()) {
-    Firebase.printf("Firebase Error: %s, msg: %s, code: %d\n",
-                    aResult.uid().c_str(),
-                    aResult.error().message().c_str(),
-                    aResult.error().code());
+    unsigned long now = millis();
+    if (now - lastFirebaseErrorLogMs >= FIREBASE_ERROR_LOG_INTERVAL_MS) {
+      Firebase.printf("Firebase Error: %s, msg: %s, code: %d\n",
+                      aResult.uid().c_str(),
+                      aResult.error().message().c_str(),
+                      aResult.error().code());
+      lastFirebaseErrorLogMs = now;
+    }
   }
 
   if (aResult.isEvent()) {
-    Firebase.printf("Firebase Event: %s, msg: %s, code: %d\n",
-                    aResult.uid().c_str(),
-                    aResult.eventLog().message().c_str(),
-                    aResult.eventLog().code());
+    unsigned long now = millis();
+    if (now - lastFirebaseEventLogMs >= FIREBASE_EVENT_LOG_INTERVAL_MS) {
+      Firebase.printf("Firebase Event: %s, msg: %s, code: %d\n",
+                      aResult.uid().c_str(),
+                      aResult.eventLog().message().c_str(),
+                      aResult.eventLog().code());
+      lastFirebaseEventLogMs = now;
+    }
   }
 }
 

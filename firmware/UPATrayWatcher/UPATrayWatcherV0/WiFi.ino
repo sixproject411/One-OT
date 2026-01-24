@@ -1,3 +1,5 @@
+unsigned long lastReconnectLogMs = 0;
+
 void wifiTask(void *parameter) {
   initWiFi();
 
@@ -30,12 +32,14 @@ void wifiTask(void *parameter) {
 
     if (timeSyncRequested && !timeSynced && hasValidTime()) {
       timeSynced = true;
+      Serial.println(F("Time: Synced"));
     }
 
     if (wifiConnected && internetConnected && historyPending && timeSynced && app.ready()) {
       if (sendHistoryEvent(historyPendingLevel)) {
         historyPending = false;
         historySent = true;
+        Serial.println(F("Firebase: History event sent"));
       }
     }
 
@@ -160,6 +164,11 @@ void initTimeSync() {
 }
 
 void attemptReconnect() {
+  unsigned long now = millis();
+  if (now - lastReconnectLogMs >= WIFI_RECONNECT_LOG_INTERVAL_MS) {
+    Serial.println(F("WiFi: Reconnect attempt"));
+    lastReconnectLogMs = now;
+  }
   WiFi.reconnect();
 }
 

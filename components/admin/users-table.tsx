@@ -1,11 +1,20 @@
 "use client"
 
-import { useEffect, useState, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { Edit, Trash2, Search, Filter } from "lucide-react"
+import { Edit, Filter, Search, Trash2, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
 import {
   Table,
   TableBody,
@@ -26,8 +35,12 @@ import { UserEditDialog } from "@/components/admin/user-edit-dialog"
 import { DeleteConfirmDialog } from "@/components/admin/delete-confirm-dialog"
 import { subscribeToUsers, deleteUser } from "@/lib/firebase/users"
 import { getActivePositions } from "@/lib/firebase/positions"
+import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
+import { cn } from "@/lib/utils"
 import type { UserProfile } from "@/lib/types/user"
 import type { PositionFirestore } from "@/lib/types/position"
+
+const ITEMS_PER_PAGE = 8
 
 export function UsersTable() {
   const [users, setUsers] = useState<UserProfile[]>([])
@@ -36,7 +49,8 @@ export function UsersTable() {
   const [searchQuery, setSearchQuery] = useState("")
   const [positionFilter, setPositionFilter] = useState<string>("all")
   const [roleFilter, setRoleFilter] = useState<string>("all")
-  
+  const [currentPage, setCurrentPage] = useState(1)
+
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null)
@@ -88,11 +102,22 @@ export function UsersTable() {
     })
   }, [users, searchQuery, positionFilter, roleFilter])
 
+  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / ITEMS_PER_PAGE))
+  const safePage = Math.min(currentPage, totalPages)
+
+  const paginatedUsers = useMemo(() => {
+    const startIndex = (safePage - 1) * ITEMS_PER_PAGE
+    return filteredUsers.slice(startIndex, startIndex + ITEMS_PER_PAGE)
+  }, [filteredUsers, safePage])
+
   const stats = useMemo(() => ({
     total: users.length,
     admins: users.filter((u) => u.role === "admin").length,
     filtered: filteredUsers.length,
   }), [users, filteredUsers])
+
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 || positionFilter !== "all" || roleFilter !== "all"
 
   function handleEdit(user: UserProfile) {
     setSelectedUser(user)
@@ -129,7 +154,9 @@ export function UsersTable() {
           <div>
             <h3 className="text-lg font-semibold">Users</h3>
             <p className="text-sm text-muted-foreground">
-              {stats.filtered} of {stats.total} users
+              {hasActiveFilters
+                ? `Showing ${stats.filtered} of ${stats.total} users`
+                : `${stats.total} users`}
               {stats.admins > 0 && ` • ${stats.admins} admin(s)`}
             </p>
           </div>
@@ -141,12 +168,34 @@ export function UsersTable() {
             <Input
               placeholder="Search by name, email, or ID..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setCurrentPage(1)
+              }}
+              className="pl-9 pr-9"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("")
+                  setCurrentPage(1)
+                }}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+              >
+                <X className="h-4 w-4" />
+                <span className="sr-only">Clear search</span>
+              </button>
+            )}
           </div>
 
-          <Select value={positionFilter} onValueChange={setPositionFilter}>
+          <Select
+            value={positionFilter}
+            onValueChange={(value) => {
+              setPositionFilter(value)
+              setCurrentPage(1)
+            }}
+          >
             <SelectTrigger className="w-full sm:w-[200px]">
               <Filter className="mr-2 h-4 w-4" />
               <SelectValue placeholder="All Positions" />
@@ -161,7 +210,13 @@ export function UsersTable() {
             </SelectContent>
           </Select>
 
-          <Select value={roleFilter} onValueChange={setRoleFilter}>
+          <Select
+            value={roleFilter}
+            onValueChange={(value) => {
+              setRoleFilter(value)
+              setCurrentPage(1)
+            }}
+          >
             <SelectTrigger className="w-full sm:w-[150px]">
               <SelectValue placeholder="All Roles" />
             </SelectTrigger>
@@ -176,10 +231,22 @@ export function UsersTable() {
         {filteredUsers.length === 0 && (
           <div className="rounded-lg border border-dashed p-8 text-center">
             <p className="text-sm text-muted-foreground">
-              {searchQuery || positionFilter !== "all" || roleFilter !== "all"
-                ? "No users match your filters"
-                : "No users found"}
+              {hasActiveFilters ? "No users match your filters" : "No users found"}
             </p>
+            {hasActiveFilters && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearchQuery("")
+                  setPositionFilter("all")
+                  setRoleFilter("all")
+                  setCurrentPage(1)
+                }}
+                className="mt-4"
+              >
+                Clear filters
+              </Button>
+            )}
           </div>
         )}
 
@@ -199,7 +266,7 @@ export function UsersTable() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredUsers.map((user) => (
+                {paginatedUsers.map((user) => (
                   <TableRow key={user.uid}>
                     <TableCell className="font-medium">{user.fullName}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{user.email}</TableCell>
@@ -228,6 +295,65 @@ export function UsersTable() {
                 ))}
               </TableBody>
             </Table>
+          </div>
+        )}
+
+        {filteredUsers.length > 0 && totalPages > 1 && (
+          <div className="flex justify-center">
+            <Pagination>
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    href="#"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      if (safePage > 1) setCurrentPage(safePage - 1)
+                    }}
+                    className={cn(safePage <= 1 && "pointer-events-none opacity-50")}
+                    aria-disabled={safePage <= 1}
+                  />
+                </PaginationItem>
+
+                <div className="hidden sm:contents">
+                  {generatePageNumbers(safePage, totalPages).map((pageNum, idx) =>
+                    pageNum === "..." ? (
+                      <PaginationItem key={`ellipsis-${idx}`}>
+                        <PaginationEllipsis />
+                      </PaginationItem>
+                    ) : (
+                      <PaginationItem key={pageNum}>
+                        <PaginationLink
+                          href="#"
+                          onClick={(event) => {
+                            event.preventDefault()
+                            setCurrentPage(pageNum as number)
+                          }}
+                          isActive={safePage === pageNum}
+                        >
+                          {pageNum}
+                        </PaginationLink>
+                      </PaginationItem>
+                    )
+                  )}
+                </div>
+
+                <div className="flex items-center px-2 text-sm text-muted-foreground sm:hidden">
+                  Page {safePage} of {totalPages}
+                </div>
+
+                <PaginationItem>
+                  <PaginationNext
+                    href="#"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      if (safePage < totalPages) setCurrentPage(safePage + 1)
+                    }}
+                    className={cn(safePage >= totalPages && "pointer-events-none opacity-50")}
+                    aria-disabled={safePage >= totalPages}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
           </div>
         )}
       </div>

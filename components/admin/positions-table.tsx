@@ -1,10 +1,29 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { AlertTriangle, Archive, ArchiveRestore, Edit, Plus, Trash2 } from "lucide-react"
+import {
+  AlertTriangle,
+  Archive,
+  ArchiveRestore,
+  Edit,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
 import {
   Table,
   TableBody,
@@ -34,8 +53,12 @@ import { DeleteSeedConfirmDialog } from "@/components/admin/delete-seed-confirm-
 import { SeedInfoDialog } from "@/components/admin/seed-info-dialog"
 import { AdvancedSeedDropdown } from "@/components/admin/advanced-seed-dropdown"
 import { useAuth } from "@/lib/firebase/auth-context"
+import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
+import { cn } from "@/lib/utils"
 import type { PositionFirestore } from "@/lib/types/position"
 import type { SeedStats } from "@/lib/firebase/seed-projects"
+
+const ITEMS_PER_PAGE = 8
 
 interface PositionsTableProps {
   isEmpty: boolean
@@ -48,6 +71,8 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [selectedPosition, setSelectedPosition] = useState<PositionFirestore | null>(null)
+  const [searchQuery, setSearchQuery] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
   const { userProfile } = useAuth()
 
   const [seedLoading, setSeedLoading] = useState(false)
@@ -64,6 +89,37 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
 
     return unsubscribe
   }, [])
+
+  const filteredPositions = useMemo(() => {
+    if (!searchQuery.trim()) {
+      return positions
+    }
+
+    const lowered = searchQuery.toLowerCase()
+    return positions.filter((pos) => {
+      const searchable = [
+        pos.name,
+        pos.department,
+        pos.level,
+        pos.description ?? "",
+        pos.active ? "active" : "archived",
+      ]
+        .join(" ")
+        .toLowerCase()
+
+      return searchable.includes(lowered)
+    })
+  }, [positions, searchQuery])
+
+  const totalPages = Math.max(1, Math.ceil(filteredPositions.length / ITEMS_PER_PAGE))
+  const safePage = Math.min(currentPage, totalPages)
+
+  const paginatedPositions = useMemo(() => {
+    const startIndex = (safePage - 1) * ITEMS_PER_PAGE
+    return filteredPositions.slice(startIndex, startIndex + ITEMS_PER_PAGE)
+  }, [filteredPositions, safePage])
+
+  const hasActiveFilters = searchQuery.trim().length > 0
 
   async function handleInitialSeed() {
     setSeedLoading(true)
@@ -192,14 +248,43 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
   return (
     <>
       <div className="space-y-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3 className="text-lg font-semibold">Positions</h3>
-            <p className="text-sm text-muted-foreground">
-              {positions.length} positions configured
-            </p>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="space-y-2">
+            <div>
+              <h3 className="text-lg font-semibold">Positions</h3>
+              <p className="text-sm text-muted-foreground">
+                {hasActiveFilters
+                  ? `Showing ${filteredPositions.length} of ${positions.length} positions`
+                  : `${positions.length} positions configured`}
+              </p>
+            </div>
+            <div className="relative w-full max-w-md">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Search by name, department, level..."
+                value={searchQuery}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value)
+                  setCurrentPage(1)
+                }}
+                className="pl-9 pr-9"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("")
+                    setCurrentPage(1)
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                >
+                  <X className="h-4 w-4" />
+                  <span className="sr-only">Clear search</span>
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <AdvancedSeedDropdown
               entityName="Positions"
               onReseed={() => {
@@ -232,80 +317,159 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
           </AlertDescription>
         </Alert>
 
-        <div className="w-full max-w-full overflow-x-auto rounded-lg border">
-          <Table className="min-w-max">
-            <TableHeader>
-              <TableRow className="bg-muted/50">
-                <TableHead className="w-12">Order</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Department</TableHead>
-                <TableHead>Level</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {positions.map((pos) => (
-                <TableRow key={pos.id}>
-                  <TableCell className="font-mono text-xs">
-                    {pos.order}
-                  </TableCell>
-                  <TableCell className="font-medium">{pos.name}</TableCell>
-                  <TableCell>
-                    <Badge variant="outline">{pos.department}</Badge>
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {pos.level}
-                  </TableCell>
-                  <TableCell className="max-w-xs truncate text-sm text-muted-foreground">
-                    {pos.description || "-"}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={pos.active ? "default" : "secondary"}>
-                      {pos.active ? "Active" : "Archived"}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1 sm:gap-2">
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        onClick={() => handleEdit(pos)}
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      {pos.active ? (
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          onClick={() => handleArchive(pos)}
-                        >
-                          <Archive className="h-4 w-4" />
-                        </Button>
-                      ) : (
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          onClick={() => handleRestore(pos)}
-                        >
-                          <ArchiveRestore className="h-4 w-4" />
-                        </Button>
-                      )}
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        onClick={() => handleDeleteClick(pos)}
-                      >
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
-                    </div>
-                  </TableCell>
+        {filteredPositions.length === 0 ? (
+          <div className="rounded-lg border border-dashed p-8 text-center">
+            <p className="text-sm text-muted-foreground">
+              {hasActiveFilters ? "No positions match your search" : "No positions found"}
+            </p>
+            {hasActiveFilters && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearchQuery("")
+                  setCurrentPage(1)
+                }}
+                className="mt-4"
+              >
+                Clear search
+              </Button>
+            )}
+          </div>
+        ) : (
+          <div className="w-full max-w-full overflow-x-auto rounded-lg border">
+            <Table className="min-w-max">
+              <TableHeader>
+                <TableRow className="bg-muted/50">
+                  <TableHead className="w-12">Order</TableHead>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Department</TableHead>
+                  <TableHead>Level</TableHead>
+                  <TableHead>Description</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {paginatedPositions.map((pos) => (
+                  <TableRow key={pos.id}>
+                    <TableCell className="font-mono text-xs">
+                      {pos.order}
+                    </TableCell>
+                    <TableCell className="font-medium">{pos.name}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{pos.department}</Badge>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {pos.level}
+                    </TableCell>
+                    <TableCell className="max-w-xs truncate text-sm text-muted-foreground">
+                      {pos.description || "-"}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={pos.active ? "default" : "secondary"}>
+                        {pos.active ? "Active" : "Archived"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1 sm:gap-2">
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          onClick={() => handleEdit(pos)}
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        {pos.active ? (
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            onClick={() => handleArchive(pos)}
+                          >
+                            <Archive className="h-4 w-4" />
+                          </Button>
+                        ) : (
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            onClick={() => handleRestore(pos)}
+                          >
+                            <ArchiveRestore className="h-4 w-4" />
+                          </Button>
+                        )}
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          onClick={() => handleDeleteClick(pos)}
+                        >
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+
+        {filteredPositions.length > 0 && totalPages > 1 && (
+          <div className="flex justify-center">
+            <Pagination>
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    href="#"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      if (safePage > 1) setCurrentPage(safePage - 1)
+                    }}
+                    className={cn(safePage <= 1 && "pointer-events-none opacity-50")}
+                    aria-disabled={safePage <= 1}
+                  />
+                </PaginationItem>
+
+                <div className="hidden sm:contents">
+                  {generatePageNumbers(safePage, totalPages).map((pageNum, idx) =>
+                    pageNum === "..." ? (
+                      <PaginationItem key={`ellipsis-${idx}`}>
+                        <PaginationEllipsis />
+                      </PaginationItem>
+                    ) : (
+                      <PaginationItem key={pageNum}>
+                        <PaginationLink
+                          href="#"
+                          onClick={(event) => {
+                            event.preventDefault()
+                            setCurrentPage(pageNum as number)
+                          }}
+                          isActive={safePage === pageNum}
+                        >
+                          {pageNum}
+                        </PaginationLink>
+                      </PaginationItem>
+                    )
+                  )}
+                </div>
+
+                <div className="flex items-center px-2 text-sm text-muted-foreground sm:hidden">
+                  Page {safePage} of {totalPages}
+                </div>
+
+                <PaginationItem>
+                  <PaginationNext
+                    href="#"
+                    onClick={(event) => {
+                      event.preventDefault()
+                      if (safePage < totalPages) setCurrentPage(safePage + 1)
+                    }}
+                    className={cn(safePage >= totalPages && "pointer-events-none opacity-50")}
+                    aria-disabled={safePage >= totalPages}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
+          </div>
+        )}
 
       </div>
 

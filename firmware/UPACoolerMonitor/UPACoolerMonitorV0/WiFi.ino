@@ -131,9 +131,26 @@ void checkInternetConnection() {
 
   WiFiClient client;
   bool hasInternet = false;
+  IPAddress resolvedIp;
 
-  if (client.connect(INTERNET_CHECK_HOST, INTERNET_CHECK_PORT, INTERNET_CHECK_TIMEOUT)) {
-    hasInternet = true;
+  bool dnsOk = WiFi.hostByName(INTERNET_CHECK_HOSTNAME, resolvedIp);
+  if (dnsOk && client.connect(INTERNET_CHECK_HOSTNAME, INTERNET_CHECK_PORT, INTERNET_CHECK_TIMEOUT)) {
+    client.print(String("GET ") + INTERNET_CHECK_PATH + " HTTP/1.1\r\n" +
+                 "Host: " + INTERNET_CHECK_HOSTNAME + "\r\n" +
+                 "Connection: close\r\n\r\n");
+
+    unsigned long startMs = millis();
+    while (client.connected() && !client.available() && millis() - startMs < INTERNET_CHECK_TIMEOUT) {
+      delay(10);
+    }
+
+    String statusLine = client.readStringUntil('\n');
+    if (statusLine.startsWith("HTTP/1.1 ")) {
+      int code = statusLine.substring(9, 12).toInt();
+      if (code == INTERNET_CHECK_EXPECTED_CODE) {
+        hasInternet = true;
+      }
+    }
     client.stop();
   }
 

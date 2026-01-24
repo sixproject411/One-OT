@@ -15,11 +15,13 @@ import {
   MoreHorizontal,
   Pencil,
   Radio,
+  Search,
   Settings,
   Signal,
   Timer,
   Trash2,
   Wifi,
+  X,
 } from "lucide-react"
 import { type DateRange } from "react-day-picker"
 import { toast } from "sonner"
@@ -60,6 +62,15 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -81,6 +92,7 @@ import {
 } from "@/lib/firebase/tray-watcher-history"
 import { subscribeTrayWatcherDevices } from "@/lib/firebase/tray-watcher"
 import { useRole } from "@/lib/hooks/use-role"
+import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
 import { exportToExcel } from "@/lib/utils/excel"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { cn } from "@/lib/utils"
@@ -103,6 +115,7 @@ interface DeviceCardProps {
 
 const MILESTONE_SECONDS = Array.from({ length: 15 }, (_, index) => (index + 1) * 3)
 const ONLINE_THRESHOLD_MS = 120_000
+const ITEMS_PER_PAGE = 8
 
 function formatTimestamp(timestamp?: number) {
   if (!timestamp) {
@@ -497,6 +510,8 @@ export function TrayWatcherDashboard({
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState("devices")
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
+  const [deviceSearchQuery, setDeviceSearchQuery] = useState("")
+  const [devicePage, setDevicePage] = useState(1)
   const [now, setNow] = useState(() => Date.now())
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: subDays(new Date(), 7),
@@ -674,6 +689,38 @@ export function TrayWatcherDashboard({
     return devices.find((device) => device.id === selectedDeviceId) ?? null
   }, [devices, selectedDeviceId])
 
+  const filteredDevices = useMemo(() => {
+    if (!deviceSearchQuery.trim()) {
+      return devices
+    }
+
+    const lowered = deviceSearchQuery.toLowerCase()
+    return devices.filter((device) => {
+      const statusLabel = isDeviceOnline(device.status?.timestamp, now)
+        ? "online"
+        : "offline"
+      const searchableText = [
+        device.id,
+        device.info?.name ?? "",
+        device.info?.location ?? "",
+        device.info?.firmware ?? "",
+        statusLabel,
+      ]
+        .join(" ")
+        .toLowerCase()
+
+      return searchableText.includes(lowered)
+    })
+  }, [devices, deviceSearchQuery, now])
+
+  const totalDevicePages = Math.max(1, Math.ceil(filteredDevices.length / ITEMS_PER_PAGE))
+  const safeDevicePage = Math.min(devicePage, totalDevicePages)
+
+  const paginatedDevices = useMemo(() => {
+    const startIndex = (safeDevicePage - 1) * ITEMS_PER_PAGE
+    return filteredDevices.slice(startIndex, startIndex + ITEMS_PER_PAGE)
+  }, [filteredDevices, safeDevicePage])
+
   useEffect(() => {
     if (!selectedDeviceId || devices.length === 0) {
       return
@@ -758,19 +805,141 @@ export function TrayWatcherDashboard({
                 now={now}
               />
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {devices.map((device) => (
-                  <DeviceCard
-                    key={device.id}
-                    device={device}
-                    isSelected={device.id === selectedDeviceId}
-                    onSelect={(deviceId) => {
-                      setSelectedDeviceId(deviceId)
-                      setActiveTab("devices")
-                    }}
-                    now={now}
-                  />
-                ))}
+              <div className="space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="relative w-full max-w-md">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      placeholder="Search devices by name, ID, location..."
+                      value={deviceSearchQuery}
+                      onChange={(event) => {
+                        setDeviceSearchQuery(event.target.value)
+                        setDevicePage(1)
+                      }}
+                      className="pl-9 pr-9"
+                    />
+                    {deviceSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeviceSearchQuery("")
+                          setDevicePage(1)
+                        }}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                      >
+                        <X className="h-4 w-4" />
+                        <span className="sr-only">Clear search</span>
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {deviceSearchQuery
+                      ? `Showing ${filteredDevices.length} of ${devices.length} devices`
+                      : `${devices.length} devices`}
+                  </p>
+                </div>
+
+                {filteredDevices.length === 0 ? (
+                  <Card className="border-border/60">
+                    <CardContent className="space-y-2 p-6 text-sm text-muted-foreground">
+                      <p>No devices match your search.</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setDeviceSearchQuery("")
+                          setDevicePage(1)
+                        }}
+                      >
+                        Clear search
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {paginatedDevices.map((device) => (
+                      <DeviceCard
+                        key={device.id}
+                        device={device}
+                        isSelected={device.id === selectedDeviceId}
+                        onSelect={(deviceId) => {
+                          setSelectedDeviceId(deviceId)
+                          setActiveTab("devices")
+                        }}
+                        now={now}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {filteredDevices.length > 0 && totalDevicePages > 1 && (
+                  <div className="flex justify-center">
+                    <Pagination>
+                      <PaginationContent>
+                        <PaginationItem>
+                          <PaginationPrevious
+                            href="#"
+                            onClick={(event) => {
+                              event.preventDefault()
+                              if (safeDevicePage > 1) {
+                                setDevicePage(safeDevicePage - 1)
+                              }
+                            }}
+                            className={cn(
+                              safeDevicePage <= 1 && "pointer-events-none opacity-50"
+                            )}
+                            aria-disabled={safeDevicePage <= 1}
+                          />
+                        </PaginationItem>
+
+                        <div className="hidden sm:contents">
+                          {generatePageNumbers(safeDevicePage, totalDevicePages).map(
+                            (pageNum, idx) =>
+                              pageNum === "..." ? (
+                                <PaginationItem key={`ellipsis-${idx}`}>
+                                  <PaginationEllipsis />
+                                </PaginationItem>
+                              ) : (
+                                <PaginationItem key={pageNum}>
+                                  <PaginationLink
+                                    href="#"
+                                    onClick={(event) => {
+                                      event.preventDefault()
+                                      setDevicePage(pageNum as number)
+                                    }}
+                                    isActive={safeDevicePage === pageNum}
+                                  >
+                                    {pageNum}
+                                  </PaginationLink>
+                                </PaginationItem>
+                              )
+                          )}
+                        </div>
+
+                        <div className="flex items-center px-2 text-sm text-muted-foreground sm:hidden">
+                          Page {safeDevicePage} of {totalDevicePages}
+                        </div>
+
+                        <PaginationItem>
+                          <PaginationNext
+                            href="#"
+                            onClick={(event) => {
+                              event.preventDefault()
+                              if (safeDevicePage < totalDevicePages) {
+                                setDevicePage(safeDevicePage + 1)
+                              }
+                            }}
+                            className={cn(
+                              safeDevicePage >= totalDevicePages &&
+                                "pointer-events-none opacity-50"
+                            )}
+                            aria-disabled={safeDevicePage >= totalDevicePages}
+                          />
+                        </PaginationItem>
+                      </PaginationContent>
+                    </Pagination>
+                  </div>
+                )}
               </div>
             )}
           </TabsContent>

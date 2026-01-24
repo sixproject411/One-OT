@@ -40,6 +40,10 @@ unsigned long lastWiFiReasonLogMs = 0;
 uint8_t lastWiFiReason = 255;
 unsigned long lastInternetReasonLogMs = 0;
 String lastInternetFailReason = "";
+bool firebaseReachable = false;
+bool lastFirebaseReachable = false;
+unsigned long lastFirebaseReachCheckMs = 0;
+unsigned long lastFirebaseReachLogMs = 0;
 
 volatile bool sensorPressedState = false;
 
@@ -75,6 +79,8 @@ unsigned long lastFirebaseStatusLogMs = 0;
 unsigned long lastReconnectLogMs = 0;
 unsigned long lastFirebaseDebugLogMs = 0;
 unsigned long lastFirebaseResultLogMs = 0;
+bool statusUpdatePending = false;
+unsigned long statusUpdateQueuedAt = 0;
 volatile bool shouldReportMem = false;
 volatile bool memReportLoopPrinted = false;
 String serialInputBuffer = "";

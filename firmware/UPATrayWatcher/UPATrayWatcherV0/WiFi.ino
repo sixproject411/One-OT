@@ -14,6 +14,11 @@ void wifiTask(void *parameter) {
       checkInternetConnection();
     }
 
+    if (millis() - lastFirebaseReachCheckMs >= FIREBASE_REACH_CHECK_INTERVAL_MS) {
+      lastFirebaseReachCheckMs = millis();
+      checkFirebaseReachability();
+    }
+
     if (wifiConnected && internetConnected) {
       app.loop();
 
@@ -218,6 +223,25 @@ void checkInternetConnection() {
     }
     initTimeSync();
     wasInternetConnected = true;
+  }
+}
+
+void checkFirebaseReachability() {
+  bool reachable = false;
+  IPAddress resolvedIp;
+
+  if (wifiConnected && internetConnected) {
+    reachable = WiFi.hostByName(FIREBASE_DATABASE_HOST, resolvedIp);
+  }
+
+  firebaseReachable = reachable;
+
+  unsigned long now = millis();
+  if (firebaseReachable != lastFirebaseReachable || now - lastFirebaseReachLogMs >= FIREBASE_REACH_LOG_INTERVAL_MS) {
+    Serial.print(F("Firebase: Host "));
+    Serial.println(firebaseReachable ? F("REACHABLE") : F("UNREACHABLE"));
+    lastFirebaseReachable = firebaseReachable;
+    lastFirebaseReachLogMs = now;
   }
 }
 

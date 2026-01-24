@@ -14,6 +14,7 @@ void initFirebase() {
 
 void syncFirebase() {
   if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
+  if (!firebaseReachable) return;
   if (!app.ready()) return;
 
   bool shouldSync = false;
@@ -28,6 +29,13 @@ void syncFirebase() {
 
   if (millis() - lastFirebaseSync >= FIREBASE_SYNC_INTERVAL_MS) {
     shouldSync = true;
+  }
+
+  if (statusUpdatePending) {
+    if (millis() - statusUpdateQueuedAt < FIREBASE_STATUS_UPDATE_TIMEOUT_MS) {
+      return;
+    }
+    statusUpdatePending = false;
   }
 
   if (shouldSync) {
@@ -47,7 +55,9 @@ void syncFirebase() {
 
     writer.join(json, 5, o1, o2, o3, o4, o5);
 
-    Database.update(aClient, pathBuffer, json, firebaseResult);
+    Database.update(aClient, pathBuffer, json, asyncResultHandler, "statusUpdateTask");
+    statusUpdatePending = true;
+    statusUpdateQueuedAt = millis();
 
     unsigned long now = millis();
     if (now - lastFirebaseStatusLogMs >= FIREBASE_STATUS_LOG_INTERVAL_MS) {
@@ -71,6 +81,12 @@ void asyncResultHandler(AsyncResult &aResult) {
   }
 
   if (!aResult.isResult()) return;
+
+  if (aResult.uid() == "statusUpdateTask") {
+    if (aResult.isError() || aResult.available()) {
+      statusUpdatePending = false;
+    }
+  }
 
   if (aResult.isError()) {
     unsigned long now = millis();
@@ -107,7 +123,11 @@ void asyncResultHandler(AsyncResult &aResult) {
   if (aResult.available()) {
     unsigned long now = millis();
     if (now - lastFirebaseResultLogMs >= FIREBASE_RESULT_LOG_INTERVAL_MS) {
-      Firebase.printf("Firebase Result: %s\n", aResult.uid().c_str());
+      if (aResult.uid() == "statusUpdateTask") {
+        Firebase.printf("Firebase Result: status update\n");
+      } else {
+        Firebase.printf("Firebase Result: %s\n", aResult.uid().c_str());
+      }
       lastFirebaseResultLogMs = now;
     }
   }

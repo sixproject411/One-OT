@@ -83,6 +83,7 @@
 
 #define FIREBASE_API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
 #define FIREBASE_DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com/"
+#define FIREBASE_DATABASE_HOST "ot-upa-insight-default-rtdb.firebaseio.com"
 #define FIREBASE_PROJECT_ID "ot-upa-insight"
 #define FIREBASE_AUTH_EMAIL "admin@gmail.com"
 #define FIREBASE_AUTH_PASSWORD "admin123"
@@ -95,6 +96,9 @@
 #define FIREBASE_STATUS_LOG_INTERVAL_MS 15000
 #define FIREBASE_DEBUG_LOG_INTERVAL_MS 15000
 #define FIREBASE_RESULT_LOG_INTERVAL_MS 15000
+#define FIREBASE_STATUS_UPDATE_TIMEOUT_MS 20000
+#define FIREBASE_REACH_CHECK_INTERVAL_MS 30000
+#define FIREBASE_REACH_LOG_INTERVAL_MS 15000
 
 #define RTDB_PATH_STATUS "/projects/UPATrayWatcher/devices/%s/status"
 #define RTDB_PATH_INFO "/projects/UPATrayWatcher/devices/%s/info"

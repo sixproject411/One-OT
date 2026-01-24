@@ -26,6 +26,7 @@ const char *getLedStateStringForState(FeedbackState state) {
 
 void syncFirebase() {
   if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
+  if (!firebaseReachable) return;
   if (!app.ready()) return;
 
   bool shouldSync = false;
@@ -42,6 +43,13 @@ void syncFirebase() {
     shouldSync = true;
   }
 
+  if (statusUpdatePending) {
+    if (millis() - statusUpdateQueuedAt < FIREBASE_STATUS_UPDATE_TIMEOUT_MS) {
+      return;
+    }
+    statusUpdatePending = false;
+  }
+
   if (shouldSync) {
     object_t json, ts_obj, o1, o2;
     JsonWriter writer;
@@ -55,7 +63,9 @@ void syncFirebase() {
 
     writer.join(json, 2, o1, o2);
 
-    Database.update(aClient, pathBuffer, json, firebaseResult);
+    Database.update(aClient, pathBuffer, json, asyncResultHandler, "statusUpdateTask");
+    statusUpdatePending = true;
+    statusUpdateQueuedAt = millis();
 
     unsigned long now = millis();
     if (now - lastFirebaseStatusLogMs >= FIREBASE_STATUS_LOG_INTERVAL_MS) {
@@ -152,7 +162,9 @@ void maybeHandleControlCommand() {
   writer.create(o2, "processedAt", ts_obj);
   writer.join(json, 2, o1, o2);
 
-  Database.update(aClient, pathBuffer, json, firebaseResult);
+  Database.update(aClient, pathBuffer, json, asyncResultHandler, "controlUpdateTask");
+  controlUpdatePending = true;
+  controlUpdateQueuedAt = millis();
 }
 
 void handleControlStream(AsyncResult &aResult) {
@@ -219,6 +231,18 @@ void asyncResultHandler(AsyncResult &aResult) {
 
   if (!aResult.isResult()) return;
 
+  if (aResult.uid() == "statusUpdateTask") {
+    if (aResult.isError() || aResult.available()) {
+      statusUpdatePending = false;
+    }
+  }
+
+  if (aResult.uid() == "controlUpdateTask") {
+    if (aResult.isError() || aResult.available()) {
+      controlUpdatePending = false;
+    }
+  }
+
   if (aResult.isError()) {
     unsigned long now = millis();
     if (now - lastFirebaseErrorLogMs >= FIREBASE_ERROR_LOG_INTERVAL_MS) {
@@ -254,7 +278,13 @@ void asyncResultHandler(AsyncResult &aResult) {
   if (aResult.available()) {
     unsigned long now = millis();
     if (now - lastFirebaseResultLogMs >= FIREBASE_RESULT_LOG_INTERVAL_MS) {
-      Firebase.printf("Firebase Result: %s\n", aResult.uid().c_str());
+      if (aResult.uid() == "statusUpdateTask") {
+        Firebase.printf("Firebase Result: status update\n");
+      } else if (aResult.uid() == "controlUpdateTask") {
+        Firebase.printf("Firebase Result: control update\n");
+      } else {
+        Firebase.printf("Firebase Result: %s\n", aResult.uid().c_str());
+      }
       lastFirebaseResultLogMs = now;
     }
   }

@@ -1,9 +1,3 @@
-#include "esp_heap_caps.h"
-
-extern volatile bool shouldReportMem;
-extern volatile bool memReportLoopPrinted;
-extern String serialInputBuffer;
-
 void handleSerialInput() {
   while (Serial.available() > 0) {
     char ch = (char)Serial.read();

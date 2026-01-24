@@ -212,7 +212,7 @@ export function ProjectStatusTable({
           </div>
         </div>
 
-        <div className="hidden rounded-lg border border-border/60 md:block">
+        <div className="hidden rounded-lg border border-border/60 lg:block">
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/50">
@@ -440,14 +440,14 @@ export function ProjectStatusTable({
                     )}
                   </div>
 
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Select
                       value={project.status}
                       onValueChange={(value) =>
                         handleStatusChange(project, value)
                       }
                     >
-                      <SelectTrigger className="flex-1 h-9 justify-between">
+                      <SelectTrigger className="flex-1 min-w-0 h-9 justify-between">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>

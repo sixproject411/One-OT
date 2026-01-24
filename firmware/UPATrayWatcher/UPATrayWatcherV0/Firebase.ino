@@ -203,7 +203,6 @@ bool sendHistoryEvent(uint8_t level) {
     documentPath,
     DocumentMask(),
     doc,
-    firestoreResult
-  );
+    firestoreResult);
   return true;
 }

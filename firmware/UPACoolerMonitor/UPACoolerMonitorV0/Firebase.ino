@@ -348,7 +348,6 @@ bool sendHistoryEvent(FeedbackState state) {
     documentPath,
     DocumentMask(),
     doc,
-    firestoreResult
-  );
+    firestoreResult);
   return true;
 }

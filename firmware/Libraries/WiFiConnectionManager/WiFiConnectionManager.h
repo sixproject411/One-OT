@@ -12,69 +12,69 @@ typedef std::function<void(String)> ConfigModeCallback;
 
 class WiFiConnectionManager {
 public:
-    struct Config {
-        const char* apName = "TrayWatcher-Setup";
-        const char* apPassword = "";
-        const char* internetCheckUrl = "http://connectivitycheck.gstatic.com/generate_204";
-        unsigned long internetCheckIntervalMs = 5000;
-        unsigned long configPortalTimeoutSec = 120;
-        unsigned long maxOfflineMsBeforeReset = 900000;
-        unsigned long maxDisconnectMsBeforePortal = 180000;
-        bool enableWatchdog = false;
-    };
+  struct Config {
+    const char* apName = "TrayWatcher-Setup";
+    const char* apPassword = "";
+    const char* internetCheckUrl = "http://connectivitycheck.gstatic.com/generate_204";
+    unsigned long internetCheckIntervalMs = 5000;
+    unsigned long configPortalTimeoutSec = 120;
+    unsigned long maxOfflineMsBeforeReset = 900000;
+    unsigned long maxDisconnectMsBeforePortal = 180000;
+    bool enableWatchdog = false;
+  };
 
-    WiFiConnectionManager();
+  WiFiConnectionManager();
 
-    void begin(Config config);
-    void loop();
+  void begin(Config config);
+  void loop();
 
-    void startConfigPortal();
-    void stopConfigPortal();
-    void resetSettings();
-    void retryConnection();
+  void startConfigPortal();
+  void stopConfigPortal();
+  void resetSettings();
+  void retryConnection();
 
-    bool isWiFiConnected() const;
-    bool isInternetConnected() const;
-    bool isConfigPortalActive() const;
-    String getDeviceIP() const;
-    String getSSID() const;
-    int getRSSI() const;
-    String getDisconnectReason() const;
+  bool isWiFiConnected() const;
+  bool isInternetConnected() const;
+  bool isConfigPortalActive() const;
+  String getDeviceIP() const;
+  String getSSID() const;
+  int getRSSI() const;
+  String getDisconnectReason() const;
 
-    void onWiFiConnect(ConnectionCallback cb);
-    void onWiFiDisconnect(ConnectionCallback cb);
-    void onInternetAvailable(ConnectionCallback cb);
-    void onInternetLost(ConnectionCallback cb);
-    void onConfigModeStart(ConfigModeCallback cb);
-    void onConfigModeEnd(ConnectionCallback cb);
+  void onWiFiConnect(ConnectionCallback cb);
+  void onWiFiDisconnect(ConnectionCallback cb);
+  void onInternetAvailable(ConnectionCallback cb);
+  void onInternetLost(ConnectionCallback cb);
+  void onConfigModeStart(ConfigModeCallback cb);
+  void onConfigModeEnd(ConnectionCallback cb);
 
 private:
-    Config _config;
-    WiFiManager _wm;
+  Config _config;
+  WiFiManager _wm;
 
-    volatile bool _wifiConnected = false;
-    bool _internetConnected = false;
-    bool _configPortalActive = false;
-    bool _manualConfigTriggered = false;
+  volatile bool _wifiConnected = false;
+  bool _internetConnected = false;
+  bool _configPortalActive = false;
+  bool _manualConfigTriggered = false;
 
-    unsigned long _lastInternetCheck = 0;
-    unsigned long _disconnectStartTime = 0;
-    unsigned long _offlineStartTime = 0;
-    String _lastDisconnectReasonStr = "None";
+  unsigned long _lastInternetCheck = 0;
+  unsigned long _disconnectStartTime = 0;
+  unsigned long _offlineStartTime = 0;
+  String _lastDisconnectReasonStr = "None";
 
-    ConnectionCallback _cbWiFiConnect = nullptr;
-    ConnectionCallback _cbWiFiDisconnect = nullptr;
-    ConnectionCallback _cbInternetAvailable = nullptr;
-    ConnectionCallback _cbInternetLost = nullptr;
-    ConfigModeCallback _cbConfigModeStart = nullptr;
-    ConnectionCallback _cbConfigModeEnd = nullptr;
+  ConnectionCallback _cbWiFiConnect = nullptr;
+  ConnectionCallback _cbWiFiDisconnect = nullptr;
+  ConnectionCallback _cbInternetAvailable = nullptr;
+  ConnectionCallback _cbInternetLost = nullptr;
+  ConfigModeCallback _cbConfigModeStart = nullptr;
+  ConnectionCallback _cbConfigModeEnd = nullptr;
 
-    void _setupWiFiEvents();
-    void _checkInternet();
-    void _handleWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info);
-    
-    void _wmConfigModeCallback(WiFiManager *myWiFiManager);
-    void _wmSaveConfigCallback();
+  void _setupWiFiEvents();
+  void _checkInternet();
+  void _handleWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info);
+
+  void _wmConfigModeCallback(WiFiManager* myWiFiManager);
+  void _wmSaveConfigCallback();
 };
 
 #endif

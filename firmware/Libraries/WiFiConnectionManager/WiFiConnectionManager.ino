@@ -3,73 +3,70 @@
 WiFiConnectionManager wifiManager;
 
 void setup() {
-    Serial.begin(115200);
-    
-    WiFiConnectionManager::Config config;
-    config.apName = "MyRobustDevice";
-    config.apPassword = "password123";
-    config.internetCheckIntervalMs = 5000;
-    config.maxDisconnectMsBeforePortal = 60000; 
+  Serial.begin(115200);
 
-    wifiManager.onWiFiConnect([](){
-        Serial.println("EVENT: WiFi Connected");
-    });
+  WiFiConnectionManager::Config config;
+  config.apName = "MyRobustDevice";
+  config.apPassword = "password123";
+  config.internetCheckIntervalMs = 5000;
+  config.maxDisconnectMsBeforePortal = 60000;
 
-    wifiManager.onWiFiDisconnect([](){
-        Serial.println("EVENT: WiFi Disconnected");
-    });
+  wifiManager.onWiFiConnect([]() {
+    Serial.println("EVENT: WiFi Connected");
+  });
 
-    wifiManager.onInternetAvailable([](){
-        Serial.println("EVENT: Internet Available");
-    });
+  wifiManager.onWiFiDisconnect([]() {
+    Serial.println("EVENT: WiFi Disconnected");
+  });
 
-    wifiManager.onInternetLost([](){
-        Serial.println("EVENT: Internet Lost");
-    });
+  wifiManager.onInternetAvailable([]() {
+    Serial.println("EVENT: Internet Available");
+  });
 
-    wifiManager.onConfigModeStart([](String ip){
-        Serial.println("EVENT: Config Mode Started at " + ip);
-    });
+  wifiManager.onInternetLost([]() {
+    Serial.println("EVENT: Internet Lost");
+  });
 
-    wifiManager.onConfigModeEnd([](){
-        Serial.println("EVENT: Config Mode Ended");
-    });
+  wifiManager.onConfigModeStart([](String ip) {
+    Serial.println("EVENT: Config Mode Started at " + ip);
+  });
 
-    wifiManager.begin(config);
-    Serial.println("System Ready. Commands: config, stop, reset, retry");
+  wifiManager.onConfigModeEnd([]() {
+    Serial.println("EVENT: Config Mode Ended");
+  });
+
+  wifiManager.begin(config);
+  Serial.println("System Ready. Commands: config, stop, reset, retry");
 }
 
 void loop() {
-    wifiManager.loop();
+  wifiManager.loop();
 
-    if (Serial.available()) {
-        String input = Serial.readStringUntil('\n');
-        input.trim();
+  if (Serial.available()) {
+    String input = Serial.readStringUntil('\n');
+    input.trim();
 
-        if (input == "config") {
-            Serial.println("CMD: Starting Config Portal...");
-            wifiManager.startConfigPortal();
-        } 
-        else if (input == "stop") {
-             Serial.println("CMD: Stopping Config Portal...");
-             wifiManager.stopConfigPortal();
-        }
-        else if (input == "reset") {
-            Serial.println("CMD: Resetting Settings...");
-            wifiManager.resetSettings();
-        }
-        else if (input == "retry") {
-            Serial.println("CMD: Retrying Connection...");
-            wifiManager.retryConnection();
-        }
+    if (input == "config") {
+      Serial.println("CMD: Starting Config Portal...");
+      wifiManager.startConfigPortal();
+    } else if (input == "stop") {
+      Serial.println("CMD: Stopping Config Portal...");
+      wifiManager.stopConfigPortal();
+    } else if (input == "reset") {
+      Serial.println("CMD: Resetting Settings...");
+      wifiManager.resetSettings();
+    } else if (input == "retry") {
+      Serial.println("CMD: Retrying Connection...");
+      wifiManager.retryConnection();
     }
+  }
 
-    static unsigned long lastPrint = 0;
-    if (millis() - lastPrint > 2000) {
-        lastPrint = millis();
-        Serial.printf("Status: WiFi=%d, Internet=%d, IP=%s\n", 
-            wifiManager.isWiFiConnected(), 
-            wifiManager.isInternetConnected(), 
-            wifiManager.getDeviceIP().c_str());
-    }
+  static unsigned long lastPrint = 0;
+  if (millis() - lastPrint > 2000) {
+    lastPrint = millis();
+    Serial.printf("Status: WiFi=%d, Internet=%d, IP=%s\n",
+                  wifiManager.isWiFiConnected(),
+                  wifiManager.isInternetConnected(),
+                  wifiManager.getDeviceIP().c_str());
+  }
 }

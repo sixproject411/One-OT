@@ -2,15 +2,9 @@
 
 WiFiConnectionManager wifiManager;
 
-#define LED_PIN 2
-#define TRIGGER_PIN 0
-
 void setup() {
     Serial.begin(115200);
     
-    pinMode(LED_PIN, OUTPUT);
-    pinMode(TRIGGER_PIN, INPUT_PULLUP);
-
     WiFiConnectionManager::Config config;
     config.apName = "MyRobustDevice";
     config.apPassword = "password123";
@@ -23,17 +17,14 @@ void setup() {
 
     wifiManager.onWiFiDisconnect([](){
         Serial.println("EVENT: WiFi Disconnected");
-        digitalWrite(LED_PIN, LOW);
     });
 
     wifiManager.onInternetAvailable([](){
         Serial.println("EVENT: Internet Available");
-        digitalWrite(LED_PIN, HIGH);
     });
 
     wifiManager.onInternetLost([](){
         Serial.println("EVENT: Internet Lost");
-        digitalWrite(LED_PIN, LOW);
     });
 
     wifiManager.onConfigModeStart([](String ip){
@@ -45,17 +36,31 @@ void setup() {
     });
 
     wifiManager.begin(config);
+    Serial.println("System Ready. Commands: config, stop, reset, retry");
 }
 
 void loop() {
     wifiManager.loop();
 
-    if (digitalRead(TRIGGER_PIN) == LOW) {
-        delay(50);
-        if (digitalRead(TRIGGER_PIN) == LOW) {
-            Serial.println("Button Pressed: Starting Config Portal");
+    if (Serial.available()) {
+        String input = Serial.readStringUntil('\n');
+        input.trim();
+
+        if (input == "config") {
+            Serial.println("CMD: Starting Config Portal...");
             wifiManager.startConfigPortal();
-            while(digitalRead(TRIGGER_PIN) == LOW); 
+        } 
+        else if (input == "stop") {
+             Serial.println("CMD: Stopping Config Portal...");
+             wifiManager.stopConfigPortal();
+        }
+        else if (input == "reset") {
+            Serial.println("CMD: Resetting Settings...");
+            wifiManager.resetSettings();
+        }
+        else if (input == "retry") {
+            Serial.println("CMD: Retrying Connection...");
+            wifiManager.retryConnection();
         }
     }
 

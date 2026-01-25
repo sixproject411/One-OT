@@ -13,7 +13,7 @@ typedef std::function<void(String)> ConfigModeCallback;
 class WiFiConnectionManager {
 public:
   struct Config {
-    const char* apName = "TrayWatcher-Setup";
+    const char* apName = "Device-Setup";
     const char* apPassword = "";
     const char* internetCheckUrl = "http://connectivitycheck.gstatic.com/generate_204";
     unsigned long internetCheckIntervalMs = 5000;

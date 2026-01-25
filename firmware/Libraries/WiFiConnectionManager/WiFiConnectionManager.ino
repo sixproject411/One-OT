@@ -6,8 +6,8 @@ void setup() {
   Serial.begin(115200);
 
   WiFiConnectionManager::Config config;
-    config.apName = "Device-Setup";
-    config.apPassword = "";
+  config.apName = "Device-Setup";
+  config.apPassword = "";
   config.internetCheckIntervalMs = 5000;
   config.maxDisconnectMsBeforePortal = 60000;
 

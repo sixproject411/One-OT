@@ -62,7 +62,7 @@ void loop() {
   }
 
   static unsigned long lastPrint = 0;
-  if (millis() - lastPrint > 2000) {
+  if (millis() - lastPrint > 10000) {
     lastPrint = millis();
     Serial.printf("Status: WiFi=%d, Internet=%d, IP=%s\n",
                   wifiManager.isWiFiConnected(),

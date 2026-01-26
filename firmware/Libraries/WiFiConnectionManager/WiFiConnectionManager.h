@@ -11,8 +11,8 @@ typedef std::function<void()> ConnectionCallback;
 typedef std::function<void(String)> ConfigModeCallback;
 
 enum PortalTimeoutBehavior {
-    PORTAL_CLOSE_AND_RETRY,
-    PORTAL_REOPEN_LOOP
+  PORTAL_CLOSE_AND_RETRY,
+  PORTAL_REOPEN_LOOP
 };
 
 class WiFiConnectionManager {

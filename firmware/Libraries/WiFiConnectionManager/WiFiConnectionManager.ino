@@ -10,7 +10,7 @@ void setup() {
   config.apPassword = "";
   config.internetCheckIntervalMs = 5000;
   config.maxDisconnectMsBeforePortal = 60000;
-  config.portalTimeoutAction = PORTAL_REOPEN_LOOP;
+  config.portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
 
   wifiManager.onWiFiConnect([]() {
     Serial.println("EVENT: WiFi Connected");
@@ -63,7 +63,7 @@ void loop() {
   }
 
   static unsigned long lastPrint = 0;
-  if (millis() - lastPrint > 10000) {
+  if (millis() - lastPrint > 3500) {
     lastPrint = millis();
     Serial.printf("Status: WiFi=%d, Internet=%d, IP=%s\n",
                   wifiManager.isWiFiConnected(),

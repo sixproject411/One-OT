@@ -2,11 +2,11 @@
 #include <FirebaseJsonWrapper.h>
 #include <WiFiClientSecure.h>
 
-#define API_KEY "YOUR_API_KEY"
-#define USER_EMAIL "user@example.com"
-#define USER_PASSWORD "secret123"
-#define PROJECT_ID "your-project-id"
-#define DATABASE_URL "https://your-project-id-default-rtdb.firebaseio.com/"
+#define API_KEY "AIzaSyAW9KbhpZXz5A7Vha7PA8IcHo9m58jfMgc"
+#define USER_EMAIL "admin@gmail.com"
+#define USER_PASSWORD "admin123"
+#define PROJECT_ID "ot-upa-insight-testing"
+#define DATABASE_URL "https://ot-upa-insight-testing-default-rtdb.firebaseio.com"
 
 WiFiConnectionManager wifiManager;
 WiFiClientSecure ssl_client;
@@ -23,18 +23,18 @@ void setup() {
   WiFiConnectionManager::Config config;
   config.apName = "Device-Setup";
   config.internetCheckIntervalMs = 10000;
-  
+
   wifiManager.onWiFiConnect([]() {
     Serial.println("EVENT: WiFi Connected");
   });
 
   wifiManager.onInternetAvailable([]() {
     Serial.println("EVENT: Internet Available! Starting Firebase...");
-    
+
     configTime(0, 0, "pool.ntp.org");
-    
+
     fb.begin(aClient, API_KEY, USER_EMAIL, USER_PASSWORD, PROJECT_ID, DATABASE_URL);
-    
+
     isFirebaseReady = true;
   });
 
@@ -52,7 +52,7 @@ void loop() {
   if (Serial.available()) {
     String input = Serial.readStringUntil('\n');
     input.trim();
-    
+
     if (input == "test_rtdb") {
       runRTDBTest();
     } else if (input == "test_firestore") {
@@ -66,14 +66,17 @@ void loop() {
 }
 
 void runRTDBTest() {
-  if (!fb.isReady()) { Serial.println("Error: Firebase not ready"); return; }
+  if (!fb.isReady()) {
+    Serial.println("Error: Firebase not ready");
+    return;
+  }
   Serial.println("--- Starting RTDB Test ---");
 
   JsonDocument doc;
   doc["sensor"] = "temp_sensor_1";
   doc["value"] = 25.5;
   doc["ts"] = millis();
-  
+
   Serial.println("Writing to RTDB: test/sensor");
   fb.rtdb().set("test/sensor", doc, [](AsyncResult& aResult) {
     if (aResult.isError()) {
@@ -97,14 +100,17 @@ void runRTDBTest() {
 }
 
 void runFirestoreTest() {
-  if (!fb.isReady()) { Serial.println("Error: Firebase not ready"); return; }
+  if (!fb.isReady()) {
+    Serial.println("Error: Firebase not ready");
+    return;
+  }
   Serial.println("--- Starting Firestore Test ---");
 
   JsonDocument doc;
   doc["name"] = "Wrapper Test";
   doc["active"] = true;
   doc["config"]["threshold"] = 80;
-  
+
   doc["location"]["_lat"] = 37.7749;
   doc["location"]["_lng"] = -122.4194;
 
@@ -119,8 +125,8 @@ void runFirestoreTest() {
 
   JsonDocument patchDoc;
   patchDoc["status"] = "online";
-  patchDoc["config"]["mode"] = "turbo"; 
-  
+  patchDoc["config"]["mode"] = "turbo";
+
   Serial.println("Patching Document...");
   fb.firestore().patchDocument("tests/wrapper_test_1", patchDoc, [](AsyncResult& aResult) {
     if (aResult.isError()) {
@@ -134,16 +140,16 @@ void runFirestoreTest() {
   fb.firestore().getDocument("tests/wrapper_test_1", [](AsyncResult& aResult) {
     JsonDocument readDoc;
     FirestoreToJson::parseResponse(aResult.payload(), readDoc);
-    
+
     if (!readDoc.isNull()) {
       Serial.print("Firestore Read Flattened: ");
       serializeJson(readDoc, Serial);
       Serial.println();
-      
+
       if (readDoc.containsKey("_id")) {
-        Serial.printf("Doc ID: %s, Updated: %s\n", 
-          readDoc["_id"].as<const char*>(), 
-          readDoc["_updatedAt"].as<const char*>());
+        Serial.printf("Doc ID: %s, Updated: %s\n",
+                      readDoc["_id"].as<const char*>(),
+                      readDoc["_updatedAt"].as<const char*>());
       }
     } else {
       Serial.println("Firestore Read Failed or Empty");
@@ -152,8 +158,8 @@ void runFirestoreTest() {
 }
 
 void printStatus() {
-  Serial.printf("WiFi: %d, Internet: %d, FirebaseReady: %d\n", 
-    wifiManager.isWiFiConnected(), 
-    wifiManager.isInternetConnected(),
-    fb.isReady());
+  Serial.printf("WiFi: %d, Internet: %d, FirebaseReady: %d\n",
+                wifiManager.isWiFiConnected(),
+                wifiManager.isInternetConnected(),
+                fb.isReady());
 }

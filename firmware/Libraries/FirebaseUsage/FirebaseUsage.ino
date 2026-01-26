@@ -1,6 +1,6 @@
 #define ENABLE_USER_AUTH
 #define ENABLE_DATABASE
-#define FIREBASE_ASYNC_QUEUE_LIMIT 5
+#define FIREBASE_ASYNC_QUEUE_LIMIT 20
 
 #include <FirebaseClient.h>
 #include <WiFiConnectionManager.h>

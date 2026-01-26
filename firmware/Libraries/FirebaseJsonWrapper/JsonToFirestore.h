@@ -31,10 +31,15 @@ public:
             return Values::Value(mapValue);
         }
         else if (variant.is<JsonArray>()) {
-            Values::ArrayValue arrayValue;
             JsonArray arr = variant.as<JsonArray>();
-            for (JsonVariant v : arr) {
-                arrayValue.add(convert(v));
+            size_t size = arr.size();
+            if (size == 0) {
+                return Values::Value(Values::NullValue());
+            }
+            
+            Values::ArrayValue arrayValue(convert(arr[0]));
+            for (size_t i = 1; i < size; i++) {
+                arrayValue.add(convert(arr[i]));
             }
             return Values::Value(arrayValue);
         }

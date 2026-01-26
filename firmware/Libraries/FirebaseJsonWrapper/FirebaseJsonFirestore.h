@@ -50,7 +50,7 @@ public:
         
         Document<Values::Value> doc = JsonToFirestore::createDocument(json);
         PatchDocumentOptions options(updateMask, mask, Precondition());
-        return _docs.patchDocument(*_client, _parent, path, options, doc);
+        return _docs.patch(*_client, _parent, path, options, doc);
     }
 
     void patchDocument(const String& path, JsonVariant json, AsyncResultCallback cb, const String& uid = "") {
@@ -60,7 +60,7 @@ public:
 
         Document<Values::Value> doc = JsonToFirestore::createDocument(json);
         PatchDocumentOptions options(updateMask, mask, Precondition());
-        _docs.patchDocument(*_client, _parent, path, options, doc, cb, uid);
+        _docs.patch(*_client, _parent, path, options, doc, cb, uid);
     }
     
     bool getDocument(const String& path, JsonDocument& doc, const String& mask = "") {

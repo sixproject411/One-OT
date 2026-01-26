@@ -34,7 +34,7 @@ public:
                 convert(doc, dst.add<JsonObject>());
             }
         } else if (src.is<JsonObject>()) {
-            JsonObject obj = src.as<JsonObject>();
+            JsonObjectConst obj = src.as<JsonObjectConst>();
             if (isValueObject(obj)) {
                  convertValue(src, dst);
             } else {

@@ -49,31 +49,19 @@ void printMemStatus(const char *tag) {
 }
 
 void printStatus() {
+  bool wifiOk = wifiManager.isWiFiConnected();
+  bool internetOk = wifiManager.isInternetConnected();
   bool firebaseReady = firebaseInitialized && app.ready();
-  unsigned long now = millis();
-  unsigned long ageMs = lastInternetCheckMs == 0 ? 0 : now - lastInternetCheckMs;
 
   Serial.println(F("STATUS:"));
   Serial.print(F("  WIFI                  : "));
-  Serial.println(wifiConnected ? F("CONNECTED") : F("DISCONNECTED"));
+  Serial.println(wifiOk ? F("CONNECTED") : F("DISCONNECTED"));
   Serial.print(F("  INTERNET              : "));
-  Serial.println(internetConnected ? F("CONNECTED") : F("DISCONNECTED"));
-  Serial.print(F("  INTERNET RTT          : "));
-  if (lastInternetCheckMs == 0) {
-    Serial.println(F("N/A"));
-  } else {
-    Serial.print(lastInternetLatencyMs);
-    Serial.println(F(" ms"));
-  }
-  Serial.print(F("  INTERNET LAST CHECK   : "));
-  if (lastInternetCheckMs == 0) {
-    Serial.println(F("N/A"));
-  } else {
-    Serial.print(ageMs / 1000);
-    Serial.println(F(" s ago"));
-  }
-  Serial.print(F("  INTERNET CHECK OK     : "));
-  Serial.println(lastInternetCheckOk ? F("YES") : F("NO"));
+  Serial.println(internetOk ? F("CONNECTED") : F("DISCONNECTED"));
+  Serial.print(F("  IP                    : "));
+  Serial.println(wifiOk ? wifiManager.getDeviceIP() : F("0.0.0.0"));
+  Serial.print(F("  RSSI                  : "));
+  Serial.println(wifiOk ? WiFi.RSSI() : 0);
   Serial.print(F("  FIREBASE              : "));
   Serial.println(firebaseReady ? F("READY") : F("NOT_READY"));
 }

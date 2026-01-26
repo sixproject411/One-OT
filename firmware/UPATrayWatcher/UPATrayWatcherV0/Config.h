@@ -50,23 +50,14 @@
 
 #define SERIAL_BAUD 115200
 
-#define WIFI_AP_NAME "UPATrayWatcher:device-1"
+#define WIFI_AP_NAME "Device-Setup"
 #define WIFI_AP_PASSWORD ""
 #define WIFI_CONFIG_PORTAL_TIMEOUT 120
-#define WIFI_RECONNECT_INTERVAL 4000
-#define WIFI_STATUS_CHECK_INTERVAL 2000
 #define WIFI_MAX_OFFLINE_MS 900000
-#define RESTART_DELAY_MS 1000
-#define WIFI_RECONNECT_LOG_INTERVAL_MS 15000
-#define WIFI_REASON_LOG_INTERVAL_MS 15000
+#define WIFI_MAX_DISCONNECT_MS 180000
 
-#define INTERNET_CHECK_HOSTNAME "connectivitycheck.android.com"
-#define INTERNET_CHECK_PATH "/generate_204"
-#define INTERNET_CHECK_PORT 80
-#define INTERNET_CHECK_EXPECTED_CODE 204
+#define WIFI_INTERNET_CHECK_URL "http://connectivitycheck.gstatic.com/generate_204"
 #define INTERNET_CHECK_INTERVAL 5000
-#define INTERNET_CHECK_TIMEOUT 2000
-#define INTERNET_REASON_LOG_INTERVAL_MS 10000
 
 #define DEVICE_ID "device-1"
 #define DEVICE_NAME "Tray Watcher A1"
@@ -83,11 +74,11 @@
 
 #define FIREBASE_API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
 #define FIREBASE_DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com/"
-#define FIREBASE_DATABASE_HOST "ot-upa-insight-default-rtdb.firebaseio.com"
 #define FIREBASE_PROJECT_ID "ot-upa-insight"
 #define FIREBASE_AUTH_EMAIL "admin@gmail.com"
 #define FIREBASE_AUTH_PASSWORD "admin123"
 #define FIREBASE_AUTH_EXPIRE_PERIOD 3000
+#define FIREBASE_ASYNC_QUEUE_LIMIT 50
 #define FIREBASE_SYNC_INTERVAL_MS 5000
 #define FIREBASE_MIN_SYNC_INTERVAL_MS 500
 #define FIREBASE_CHANGE_DETECT true
@@ -97,8 +88,6 @@
 #define FIREBASE_DEBUG_LOG_INTERVAL_MS 15000
 #define FIREBASE_RESULT_LOG_INTERVAL_MS 15000
 #define FIREBASE_STATUS_UPDATE_TIMEOUT_MS 10000
-#define FIREBASE_REACH_CHECK_INTERVAL_MS 10000
-#define FIREBASE_REACH_LOG_INTERVAL_MS 15000
 
 #define RTDB_PATH_STATUS "/projects/UPATrayWatcher/devices/%s/status"
 #define RTDB_PATH_INFO "/projects/UPATrayWatcher/devices/%s/info"

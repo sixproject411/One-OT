@@ -12,9 +12,13 @@ void initFirebase() {
   Serial.println(F("Firebase: Initialized"));
 }
 
+bool canEnqueue() {
+  return firebaseInitialized && app.ready() && wifiManager.isWiFiConnected() && wifiManager.isInternetConnected() && aClient.taskCount() < FIREBASE_ASYNC_QUEUE_LIMIT;
+}
+
 void syncFirebase() {
-  if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
-  if (!firebaseReachable) return;
+  if (!firebaseInitialized) return;
+  if (!wifiManager.isWiFiConnected() || !wifiManager.isInternetConnected()) return;
   if (!app.ready()) return;
 
   if (statusUpdatePending) {
@@ -48,6 +52,7 @@ void syncFirebase() {
   }
 
   if (shouldSync) {
+    if (!canEnqueue()) return;
     object_t json, ts_obj, o1, o2, o3, o4, o5;
     JsonWriter writer;
 
@@ -160,8 +165,7 @@ void processFirestoreResult() {
 }
 
 void setDeviceInfo() {
-  if (!wifiConnected || !internetConnected || !firebaseInitialized) return;
-  if (!app.ready()) return;
+  if (!canEnqueue()) return;
 
   if (deviceInfoState == INFO_SENT) return;
 
@@ -227,8 +231,7 @@ String getTimestampString(uint64_t sec, uint32_t nano) {
 }
 
 bool sendHistoryEvent(uint8_t level) {
-  if (!wifiConnected || !internetConnected || !firebaseInitialized) return false;
-  if (!app.ready()) return false;
+  if (!canEnqueue()) return false;
   if (!timeSynced) return false;
 
   time_t now = time(nullptr);

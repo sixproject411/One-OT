@@ -3,7 +3,7 @@
 #define ENABLE_FIRESTORE
 
 #include <EasyButton.h>
-#include <WiFiManager.h>
+#include <WiFiConnectionManager.h>
 #include <ESPmDNS.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -24,26 +24,8 @@ EasyButton sensor(SENSOR_PIN, SENSOR_DEBOUNCE_MS, true, true);
 
 TaskHandle_t wifiTaskHandle = NULL;
 
-WiFiManager wm;
-volatile bool wifiConfigMode = false;
-volatile bool wifiConnected = false;
-volatile bool internetConnected = false;
-unsigned long lastWiFiCheck = 0;
-unsigned long lastInternetCheck = 0;
-unsigned long lastReconnectAttempt = 0;
-unsigned long offlineStartTime = 0;
-bool wasInternetConnected = false;
-unsigned long lastInternetCheckMs = 0;
-unsigned long lastInternetLatencyMs = 0;
-bool lastInternetCheckOk = false;
-unsigned long lastWiFiReasonLogMs = 0;
-uint8_t lastWiFiReason = 255;
-unsigned long lastInternetReasonLogMs = 0;
-String lastInternetFailReason = "";
-bool firebaseReachable = false;
-bool lastFirebaseReachable = false;
-unsigned long lastFirebaseReachCheckMs = 0;
-unsigned long lastFirebaseReachLogMs = 0;
+WiFiConnectionManager wifiManager;
+WiFiConnectionManager::Config wifiConfig;
 
 volatile bool sensorPressedState = false;
 
@@ -76,7 +58,6 @@ uint8_t historyPendingLevel = 0;
 unsigned long lastFirebaseErrorLogMs = 0;
 unsigned long lastFirebaseEventLogMs = 0;
 unsigned long lastFirebaseStatusLogMs = 0;
-unsigned long lastReconnectLogMs = 0;
 unsigned long lastFirebaseDebugLogMs = 0;
 unsigned long lastFirebaseResultLogMs = 0;
 bool statusUpdatePending = false;

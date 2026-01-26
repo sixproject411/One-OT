@@ -56,7 +56,19 @@ void WiFiConnectionManager::loop() {
     if (!_configPortalActive && _disconnectStartTime > 0) {
       unsigned long disconnectedDuration = millis() - _disconnectStartTime;
       if (disconnectedDuration > _config.maxDisconnectMsBeforePortal) {
-        startConfigPortal();
+        switch (_config.disconnectTimeoutAction) {
+          case DISCONNECT_OPEN_PORTAL:
+            startConfigPortal();
+            break;
+          case DISCONNECT_RETRY_ONLY:
+            retryConnection();
+            break;
+          case DISCONNECT_RESET:
+            ESP.restart();
+            break;
+          default:
+            break;
+        }
         _disconnectStartTime = 0;
       }
     }
@@ -66,7 +78,20 @@ void WiFiConnectionManager::loop() {
     if (_offlineStartTime == 0) {
       _offlineStartTime = millis();
     } else if (millis() - _offlineStartTime > _config.maxOfflineMsBeforeReset) {
-      ESP.restart();
+      switch (_config.offlineTimeoutAction) {
+        case OFFLINE_RESET:
+          ESP.restart();
+          break;
+        case OFFLINE_OPEN_PORTAL:
+          startConfigPortal();
+          break;
+        case OFFLINE_RETRY_ONLY:
+          retryConnection();
+          break;
+        default:
+          break;
+      }
+      _offlineStartTime = 0;
     }
   } else {
     _offlineStartTime = 0;
@@ -213,7 +238,18 @@ void WiFiConnectionManager::_wmSaveConfigCallback() {
 
 void WiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
   _configPortalActive = false;
-  if (_config.portalTimeoutAction == PORTAL_REOPEN_LOOP) {
-    _triggerPortalRestart = true;
+  switch (_config.portalTimeoutAction) {
+    case PORTAL_REOPEN_LOOP:
+      _triggerPortalRestart = true;
+      break;
+    case PORTAL_RESET:
+      ESP.restart();
+      break;
+    case PORTAL_RETRY_ONLY:
+    case PORTAL_CLOSE_AND_RETRY:
+      retryConnection();
+      break;
+    default:
+      break;
   }
 }

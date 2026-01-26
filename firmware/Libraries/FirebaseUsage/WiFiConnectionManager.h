@@ -12,7 +12,21 @@ typedef std::function<void(String)> ConfigModeCallback;
 
 enum PortalTimeoutBehavior {
   PORTAL_CLOSE_AND_RETRY,
-  PORTAL_REOPEN_LOOP
+  PORTAL_REOPEN_LOOP,
+  PORTAL_RESET,
+  PORTAL_RETRY_ONLY
+};
+
+enum DisconnectTimeoutAction {
+  DISCONNECT_OPEN_PORTAL,
+  DISCONNECT_RETRY_ONLY,
+  DISCONNECT_RESET
+};
+
+enum OfflineTimeoutAction {
+  OFFLINE_RESET,
+  OFFLINE_OPEN_PORTAL,
+  OFFLINE_RETRY_ONLY
 };
 
 class WiFiConnectionManager {
@@ -27,6 +41,8 @@ public:
     unsigned long maxDisconnectMsBeforePortal = 180000;
     bool enableWatchdog = false;
     PortalTimeoutBehavior portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
+    DisconnectTimeoutAction disconnectTimeoutAction = DISCONNECT_OPEN_PORTAL;
+    OfflineTimeoutAction offlineTimeoutAction = OFFLINE_RESET;
   };
 
   WiFiConnectionManager();

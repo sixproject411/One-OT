@@ -28,133 +28,138 @@ bool firebaseInitialized = false;
 unsigned long lastRunMs = 0;
 const unsigned long intervalMs = 5000;
 
-void processData(AsyncResult &aResult)
-{
-    if (!aResult.isResult())
-        return;
+void processData(AsyncResult &aResult) {
+  if (!aResult.isResult())
+    return;
 
-    if (aResult.isEvent())
-        Firebase.printf("Event task: %s, msg: %s, code: %d\n", aResult.uid().c_str(), aResult.eventLog().message().c_str(), aResult.eventLog().code());
+  if (aResult.isEvent())
+    Firebase.printf("Event task: %s, msg: %s, code: %d\n", aResult.uid().c_str(), aResult.eventLog().message().c_str(), aResult.eventLog().code());
 
-    if (aResult.isDebug())
-        Firebase.printf("Debug task: %s, msg: %s\n", aResult.uid().c_str(), aResult.debug().c_str());
+  if (aResult.isDebug())
+    Firebase.printf("Debug task: %s, msg: %s\n", aResult.uid().c_str(), aResult.debug().c_str());
 
-    if (aResult.isError())
-        Firebase.printf("Error task: %s, msg: %s, code: %d\n", aResult.uid().c_str(), aResult.error().message().c_str(), aResult.error().code());
+  if (aResult.isError())
+    Firebase.printf("Error task: %s, msg: %s, code: %d\n", aResult.uid().c_str(), aResult.error().message().c_str(), aResult.error().code());
 
-    if (aResult.available())
-        Firebase.printf("task: %s, payload: %s\n", aResult.uid().c_str(), aResult.c_str());
+  if (aResult.available())
+    Firebase.printf("task: %s, payload: %s\n", aResult.uid().c_str(), aResult.c_str());
 }
 
-void setup()
-{
-    Serial.begin(115200);
+void setup() {
+  Serial.begin(115200);
 
-    wifiConfig.apName = "OT-UPA-Insight-Setup";
-    wifiConfig.apPassword = "";
-    wifiConfig.internetCheckIntervalMs = 5000;
-    wifiConfig.maxDisconnectMsBeforePortal = 60000;
-    wifiConfig.portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
+  wifiConfig.apName = "OT-UPA-Insight-Setup";
+  wifiConfig.apPassword = "";
+  wifiConfig.internetCheckIntervalMs = 5000;
+  wifiConfig.maxDisconnectMsBeforePortal = 60000;
+  wifiConfig.portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
 
-    wifiManager.onWiFiConnect([]() { Serial.println("WiFi connected"); });
-    wifiManager.onWiFiDisconnect([]() { Serial.println("WiFi disconnected"); });
-    wifiManager.onInternetAvailable([]() { Serial.println("Internet available"); });
-    wifiManager.onInternetLost([]() { Serial.println("Internet lost"); });
-    wifiManager.onConfigModeStart([](String ssid) { Serial.println(String("Config portal: ") + ssid); });
-    wifiManager.onConfigModeEnd([]() { Serial.println("Config portal closed"); });
+  wifiManager.onWiFiConnect([]() {
+    Serial.println("WiFi connected");
+  });
+  wifiManager.onWiFiDisconnect([]() {
+    Serial.println("WiFi disconnected");
+  });
+  wifiManager.onInternetAvailable([]() {
+    Serial.println("Internet available");
+  });
+  wifiManager.onInternetLost([]() {
+    Serial.println("Internet lost");
+  });
+  wifiManager.onConfigModeStart([](String ssid) {
+    Serial.println(String("Config portal: ") + ssid);
+  });
+  wifiManager.onConfigModeEnd([]() {
+    Serial.println("Config portal closed");
+  });
 
-    wifiManager.begin(wifiConfig);
+  wifiManager.begin(wifiConfig);
 }
 
-void loop()
-{
-    wifiManager.loop();
+void loop() {
+  wifiManager.loop();
 
-    if (!firebaseInitialized)
-    {
-        if (wifiManager.isWiFiConnected() && wifiManager.isInternetConnected())
-        {
-            set_ssl_client_insecure_and_buffer(ssl_client);
-            initializeApp(aClient, app, getAuth(user_auth), auth_debug_print, "authTask");
-            app.getApp<RealtimeDatabase>(Database);
-            Database.url(DATABASE_URL);
-            firebaseInitialized = true;
-        }
-        return;
+  if (!firebaseInitialized) {
+    if (wifiManager.isWiFiConnected() && wifiManager.isInternetConnected()) {
+      set_ssl_client_insecure_and_buffer(ssl_client);
+      initializeApp(aClient, app, getAuth(user_auth), auth_debug_print, "authTask");
+      app.getApp<RealtimeDatabase>(Database);
+      Database.url(DATABASE_URL);
+      firebaseInitialized = true;
     }
+    return;
+  }
 
-    app.loop();
-    processData(rtdbResult);
+  app.loop();
+  processData(rtdbResult);
 
-    if (!wifiManager.isWiFiConnected() || !wifiManager.isInternetConnected())
-    {
-        aClient.stopAsync(true);
-        return;
-    }
+  if (!wifiManager.isWiFiConnected() || !wifiManager.isInternetConnected()) {
+    aClient.stopAsync(true);
+    return;
+  }
 
-    if (app.ready() && millis() - lastRunMs >= intervalMs)
-    {
-        lastRunMs = millis();
+  if (app.ready() && millis() - lastRunMs >= intervalMs) {
+    lastRunMs = millis();
 
-        int intValue = random(0, 100000);
-        bool boolValue = random(0, 2) == 1;
-        float floatValue = static_cast<float>(random(0, 100000)) / 100.0f;
-        double doubleValue = static_cast<double>(random(0, 1000000)) / 1000.0;
-        String stringValue = String("value-") + String(random(0, 100000));
+    int intValue = random(0, 100000);
+    bool boolValue = random(0, 2) == 1;
+    float floatValue = static_cast<float>(random(0, 100000)) / 100.0f;
+    double doubleValue = static_cast<double>(random(0, 1000000)) / 1000.0;
+    String stringValue = String("value-") + String(random(0, 100000));
 
-        JsonWriter writer;
-        object_t json, obj1, obj2;
-        writer.create(obj1, "int", intValue);
-        writer.create(obj2, "string", stringValue);
-        writer.join(json, 2, obj1, obj2);
+    JsonWriter writer;
+    object_t json, obj1, obj2;
+    writer.create(obj1, "int", intValue);
+    writer.create(obj2, "string", stringValue);
+    writer.join(json, 2, obj1, obj2);
 
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.set<String>(aClient, "/examples/FirebaseUsage/string", stringValue, rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.set<String>(aClient, "/examples/FirebaseUsage/string", stringValue, rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.set<int>(aClient, "/examples/FirebaseUsage/int", intValue, rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.set<int>(aClient, "/examples/FirebaseUsage/int", intValue, rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.set<bool>(aClient, "/examples/FirebaseUsage/bool", boolValue, rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.set<bool>(aClient, "/examples/FirebaseUsage/bool", boolValue, rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.set<number_t>(aClient, "/examples/FirebaseUsage/float", number_t(floatValue, 2), rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.set<number_t>(aClient, "/examples/FirebaseUsage/float", number_t(floatValue, 2), rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.set<number_t>(aClient, "/examples/FirebaseUsage/double", number_t(doubleValue, 3), rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.set<number_t>(aClient, "/examples/FirebaseUsage/double", number_t(doubleValue, 3), rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.set<object_t>(aClient, "/examples/FirebaseUsage/json", json, rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.set<object_t>(aClient, "/examples/FirebaseUsage/json", json, rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.get(aClient, "/examples/FirebaseUsage/string", rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.get(aClient, "/examples/FirebaseUsage/string", rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.get(aClient, "/examples/FirebaseUsage/int", rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.get(aClient, "/examples/FirebaseUsage/int", rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.get(aClient, "/examples/FirebaseUsage/bool", rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.get(aClient, "/examples/FirebaseUsage/bool", rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.get(aClient, "/examples/FirebaseUsage/float", rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.get(aClient, "/examples/FirebaseUsage/float", rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.get(aClient, "/examples/FirebaseUsage/double", rtdbResult);
-        if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
-            return;
+    Database.get(aClient, "/examples/FirebaseUsage/double", rtdbResult);
+    if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+      return;
 
-        Database.get(aClient, "/examples/FirebaseUsage/json", rtdbResult);
-    }
+    Database.get(aClient, "/examples/FirebaseUsage/json", rtdbResult);
+  }
 }

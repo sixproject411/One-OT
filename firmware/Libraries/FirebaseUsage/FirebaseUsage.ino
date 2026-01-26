@@ -2,7 +2,7 @@
 #define ENABLE_DATABASE
 #define ENABLE_FIRESTORE
 #define ENABLE_FIRESTORE_QUERY
-#define FIREBASE_ASYNC_QUEUE_LIMIT 30
+#define FIREBASE_ASYNC_QUEUE_LIMIT 50
 
 #include <FirebaseClient.h>
 #include <WiFiConnectionManager.h>

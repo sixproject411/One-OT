@@ -63,6 +63,10 @@ void processData(AsyncResult &aResult) {
     Serial.printf("Queue: %u\n", static_cast<unsigned>(aClient.taskCount()));
 }
 
+bool canEnqueue() {
+  return app.ready() && wifiManager.isWiFiConnected() && wifiManager.isInternetConnected() && aClient.taskCount() < FIREBASE_ASYNC_QUEUE_LIMIT;
+}
+
 String getTimestampString(uint64_t sec, uint32_t nano) {
   if (sec > 0x3afff4417f)
     sec = 0x3afff4417f;
@@ -90,13 +94,7 @@ String getTimestampString(uint64_t sec, uint32_t nano) {
 }
 
 void firestoreSend() {
-  if (!app.ready())
-    return;
-
-  if (!wifiManager.isWiFiConnected() || !wifiManager.isInternetConnected())
-    return;
-
-  if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+  if (!canEnqueue())
     return;
 
   int intValue = random(0, 100000);
@@ -128,13 +126,7 @@ void firestoreSend() {
 }
 
 void firestoreGetLast() {
-  if (!app.ready())
-    return;
-
-  if (!wifiManager.isWiFiConnected() || !wifiManager.isInternetConnected())
-    return;
-
-  if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
+  if (!canEnqueue())
     return;
 
   StructuredQuery query;
@@ -148,6 +140,193 @@ void firestoreGetLast() {
   Docs.runQuery(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), "history", options, rtdbResult);
 }
 
+void firestoreList() {
+  if (!canEnqueue())
+    return;
+
+  ListDocumentsOptions listOptions;
+  listOptions.pageSize(10).showMissing(false);
+
+  Docs.list(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), "history", listOptions, rtdbResult);
+}
+
+void firestoreGetId(const String &docId) {
+  if (!canEnqueue())
+    return;
+
+  if (docId.length() == 0)
+    return;
+
+  String docPath = String("history/") + docId;
+  Docs.get(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, GetDocumentOptions(), rtdbResult);
+}
+
+void firestoreDeleteId(const String &docId) {
+  if (!canEnqueue())
+    return;
+
+  if (docId.length() == 0)
+    return;
+
+  String docPath = String("history/") + docId;
+  Docs.deleteDoc(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, Precondition(), rtdbResult);
+}
+
+bool parseOperator(const String &op, FieldFilterOperator::OPERATOR_TYPE &result) {
+  if (op == "==") {
+    result = FieldFilterOperator::EQUAL;
+    return true;
+  }
+  if (op == "!=") {
+    result = FieldFilterOperator::NOT_EQUAL;
+    return true;
+  }
+  if (op == ">") {
+    result = FieldFilterOperator::GREATER_THAN;
+    return true;
+  }
+  if (op == ">=") {
+    result = FieldFilterOperator::GREATER_THAN_OR_EQUAL;
+    return true;
+  }
+  if (op == "<") {
+    result = FieldFilterOperator::LESS_THAN;
+    return true;
+  }
+  if (op == "<=") {
+    result = FieldFilterOperator::LESS_THAN_OR_EQUAL;
+    return true;
+  }
+  return false;
+}
+
+bool parseValue(const String &input, Values::Value &result) {
+  String trimmed = input;
+  trimmed.trim();
+  if (trimmed.length() == 0)
+    return false;
+
+  String lower = trimmed;
+  lower.toLowerCase();
+  if (lower == "true") {
+    result = Values::Value(Values::BooleanValue(true));
+    return true;
+  }
+  if (lower == "false") {
+    result = Values::Value(Values::BooleanValue(false));
+    return true;
+  }
+
+  char *endInt = nullptr;
+  long long intVal = strtoll(trimmed.c_str(), &endInt, 10);
+  if (endInt && *endInt == '\0') {
+    result = Values::Value(Values::IntegerValue(intVal));
+    return true;
+  }
+
+  char *endFloat = nullptr;
+  double doubleVal = strtod(trimmed.c_str(), &endFloat);
+  if (endFloat && *endFloat == '\0') {
+    result = Values::Value(Values::DoubleValue(number_t(doubleVal, 6)));
+    return true;
+  }
+
+  result = Values::Value(Values::StringValue(trimmed));
+  return true;
+}
+
+void firestoreQuery(const String &field, const String &op, const String &value) {
+  if (!canEnqueue())
+    return;
+
+  FieldFilterOperator::OPERATOR_TYPE opType;
+  if (!parseOperator(op, opType))
+    return;
+
+  Values::Value val;
+  if (!parseValue(value, val))
+    return;
+
+  StructuredQuery query;
+  query.from(CollectionSelector("history"));
+
+  FieldFilter fieldFilter;
+  fieldFilter.field(FieldReference(field)).op(opType).value(val);
+  Filter filter(fieldFilter);
+  query.where(filter);
+  query.orderBy(Order(FieldReference("createdAt"), FilterSort::DESCENDING));
+  query.limit(10);
+
+  QueryOptions options;
+  options.structuredQuery(query);
+
+  Docs.runQuery(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), "history", options, rtdbResult);
+}
+
+void printHelp() {
+  Serial.println("HELP");
+  Serial.println("FIRESTORE_SEND");
+  Serial.println("FIRESTORE_GET_LAST");
+  Serial.println("FIRESTORE_LIST");
+  Serial.println("FIRESTORE_GET_ID <docId>");
+  Serial.println("FIRESTORE_DELETE_ID <docId>");
+  Serial.println("FIRESTORE_QUERY <field> <op> <value>");
+  Serial.println("Example: FIRESTORE_GET_ID abc123");
+  Serial.println("Example: FIRESTORE_QUERY intValue >= 100");
+}
+
+void handleCommand(const String &commandLine) {
+  String line = commandLine;
+  line.trim();
+  if (line.length() == 0)
+    return;
+
+  if (line.equalsIgnoreCase("HELP")) {
+    printHelp();
+    return;
+  }
+  if (line.equalsIgnoreCase("FIRESTORE_SEND")) {
+    firestoreSend();
+    return;
+  }
+  if (line.equalsIgnoreCase("FIRESTORE_GET_LAST")) {
+    firestoreGetLast();
+    return;
+  }
+  if (line.equalsIgnoreCase("FIRESTORE_LIST")) {
+    firestoreList();
+    return;
+  }
+  if (line.startsWith("FIRESTORE_GET_ID")) {
+    String arg = line.substring(String("FIRESTORE_GET_ID").length());
+    arg.trim();
+    firestoreGetId(arg);
+    return;
+  }
+  if (line.startsWith("FIRESTORE_DELETE_ID")) {
+    String arg = line.substring(String("FIRESTORE_DELETE_ID").length());
+    arg.trim();
+    firestoreDeleteId(arg);
+    return;
+  }
+  if (line.startsWith("FIRESTORE_QUERY")) {
+    String rest = line.substring(String("FIRESTORE_QUERY").length());
+    rest.trim();
+    int firstSpace = rest.indexOf(' ');
+    if (firstSpace < 0)
+      return;
+    int secondSpace = rest.indexOf(' ', firstSpace + 1);
+    if (secondSpace < 0)
+      return;
+    String field = rest.substring(0, firstSpace);
+    String op = rest.substring(firstSpace + 1, secondSpace);
+    String value = rest.substring(secondSpace + 1);
+    value.trim();
+    firestoreQuery(field, op, value);
+    return;
+  }
+}
+
 void handleSerial() {
   while (Serial.available() > 0) {
     char c = static_cast<char>(Serial.read());
@@ -156,13 +335,7 @@ void handleSerial() {
         continue;
       String command = serialBuffer;
       serialBuffer = "";
-      command.trim();
-      if (command.length() == 0)
-        continue;
-      if (command.equalsIgnoreCase("FIRESTORE_SEND"))
-        firestoreSend();
-      else if (command.equalsIgnoreCase("FIRESTORE_GET_LAST"))
-        firestoreGetLast();
+      handleCommand(command);
     } else {
       serialBuffer += c;
     }

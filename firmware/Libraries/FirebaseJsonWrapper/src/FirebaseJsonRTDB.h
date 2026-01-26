@@ -15,6 +15,11 @@ public:
     RTDBWrapper(AsyncClientClass& client, const String& databaseUrl) 
         : _client(&client), _rtdb(databaseUrl) {}
 
+    // Bind this service to the FirebaseApp for Auth Token management
+    void bind(FirebaseApp& app) {
+        app.getApp<RealtimeDatabase>(_rtdb);
+    }
+
     void setUrl(const String& url) {
         _rtdb.url(url);
     }
@@ -24,11 +29,9 @@ public:
         _rtdb.set(*_client, path, value, cb, uid);
     }
 
-    // Overload for JsonDocument/JsonVariant
     void set(const String& path, const JsonVariant& json, AsyncResultCallback cb = NULL, const String& uid = "") {
         String jsonString;
         serializeJson(json, jsonString);
-        // FirebaseClient accepts object_t for JSON string
         _rtdb.set(*_client, path, object_t(jsonString), cb, uid);
     }
 
@@ -54,12 +57,10 @@ public:
         _rtdb.update(*_client, path, object_t(jsonString), cb, uid);
     }
 
-    // Standard async get
     void get(const String& path, AsyncResultCallback cb, const String& uid = "") {
         _rtdb.get(*_client, path, cb, false, uid);
     }
 
-    // Helper to deserialize payload inside callback
     static bool toDoc(AsyncResult& result, JsonDocument& doc) {
         if (result.payload().length() > 0) {
             DeserializationError error = deserializeJson(doc, result.payload());

@@ -18,6 +18,11 @@ public:
     FirestoreWrapper(AsyncClientClass& client, const String& projectId, const String& databaseId = "(default)") 
         : _client(&client), _parent(projectId, databaseId) {}
 
+    // Bind this service to the FirebaseApp for Auth Token management
+    void bind(FirebaseApp& app) {
+        app.getApp<Firestore::Documents>(_docs);
+    }
+
     void setProjectId(const String& projectId) {
         _parent = Firestore::Parent(projectId, _parent.getDatabaseId());
     }

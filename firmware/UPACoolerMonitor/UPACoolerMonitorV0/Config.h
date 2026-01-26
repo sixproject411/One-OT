@@ -19,12 +19,13 @@
 #define SERIAL_BAUD 115200
 #define STATUS_LOG_INTERVAL_MS 500
 
-#define WIFI_AP_NAME "UPACoolerMonitor:device-1"
+#define WIFI_AP_NAME "Device-Setup"
 #define WIFI_AP_PASSWORD ""
 #define WIFI_CONFIG_PORTAL_TIMEOUT 120
 #define WIFI_MAX_OFFLINE_MS 900000
+#define WIFI_MAX_DISCONNECT_MS 180000
 
-#define WIFI_INTERNET_CHECK_URL "http://connectivitycheck.android.com/generate_204"
+#define WIFI_INTERNET_CHECK_URL "http://connectivitycheck.gstatic.com/generate_204"
 #define INTERNET_CHECK_INTERVAL 5000
 
 #define DEVICE_ID "device-1"

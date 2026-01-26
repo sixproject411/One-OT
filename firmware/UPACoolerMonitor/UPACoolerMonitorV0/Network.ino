@@ -47,11 +47,11 @@ void initWiFiManager() {
   wifiConfig.internetCheckIntervalMs = INTERNET_CHECK_INTERVAL;
   wifiConfig.configPortalTimeoutSec = WIFI_CONFIG_PORTAL_TIMEOUT;
   wifiConfig.maxOfflineMsBeforeReset = WIFI_MAX_OFFLINE_MS;
-  wifiConfig.maxDisconnectMsBeforePortal = WIFI_MAX_OFFLINE_MS;
+  wifiConfig.maxDisconnectMsBeforePortal = WIFI_MAX_DISCONNECT_MS;
   wifiConfig.enableWatchdog = false;
   wifiConfig.portalTimeoutAction = PORTAL_RETRY_ONLY;
-  wifiConfig.disconnectTimeoutAction = DISCONNECT_RESET;
-  wifiConfig.offlineTimeoutAction = OFFLINE_RESET;
+  wifiConfig.disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
+  wifiConfig.offlineTimeoutAction = OFFLINE_RETRY_ONLY;
 
   wifiManager.onWiFiConnect(handleWiFiConnect);
   wifiManager.onWiFiDisconnect(handleWiFiDisconnect);

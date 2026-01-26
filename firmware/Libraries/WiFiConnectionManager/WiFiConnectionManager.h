@@ -10,6 +10,11 @@
 typedef std::function<void()> ConnectionCallback;
 typedef std::function<void(String)> ConfigModeCallback;
 
+enum PortalTimeoutBehavior {
+    PORTAL_CLOSE_AND_RETRY,
+    PORTAL_REOPEN_LOOP
+};
+
 class WiFiConnectionManager {
 public:
   struct Config {
@@ -21,6 +26,7 @@ public:
     unsigned long maxOfflineMsBeforeReset = 900000;
     unsigned long maxDisconnectMsBeforePortal = 180000;
     bool enableWatchdog = false;
+    PortalTimeoutBehavior portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
   };
 
   WiFiConnectionManager();
@@ -56,6 +62,7 @@ private:
   bool _internetConnected = false;
   bool _configPortalActive = false;
   bool _manualConfigTriggered = false;
+  bool _triggerPortalRestart = false;
 
   unsigned long _lastInternetCheck = 0;
   unsigned long _disconnectStartTime = 0;
@@ -75,6 +82,7 @@ private:
 
   void _wmConfigModeCallback(WiFiManager* myWiFiManager);
   void _wmSaveConfigCallback();
+  void _wmConfigPortalTimeoutCallback();
 };
 
 #endif

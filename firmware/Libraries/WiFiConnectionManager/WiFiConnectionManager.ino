@@ -10,6 +10,7 @@ void setup() {
   config.apPassword = "";
   config.internetCheckIntervalMs = 5000;
   config.maxDisconnectMsBeforePortal = 60000;
+  config.portalTimeoutAction = PORTAL_REOPEN_LOOP;
 
   wifiManager.onWiFiConnect([]() {
     Serial.println("EVENT: WiFi Connected");

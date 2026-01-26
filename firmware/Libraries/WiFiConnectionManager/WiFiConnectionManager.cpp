@@ -18,6 +18,7 @@ void WiFiConnectionManager::begin(Config config) {
 
   _wm.setAPCallback(std::bind(&WiFiConnectionManager::_wmConfigModeCallback, this, std::placeholders::_1));
   _wm.setSaveConfigCallback(std::bind(&WiFiConnectionManager::_wmSaveConfigCallback, this));
+  _wm.setConfigPortalTimeoutCallback(std::bind(&WiFiConnectionManager::_wmConfigPortalTimeoutCallback, this));
 
   if (!_wm.autoConnect(_config.apName, _config.apPassword)) {
     if (!_wifiConnected) {
@@ -28,6 +29,11 @@ void WiFiConnectionManager::begin(Config config) {
 
 void WiFiConnectionManager::loop() {
   _wm.process();
+
+  if (_triggerPortalRestart) {
+    _triggerPortalRestart = false;
+    startConfigPortal();
+  }
 
   if (_config.enableWatchdog) {
 #if defined(ESP32)
@@ -79,6 +85,7 @@ void WiFiConnectionManager::stopConfigPortal() {
   _wm.stopConfigPortal();
   _configPortalActive = false;
   _manualConfigTriggered = false;
+  _triggerPortalRestart = false;
 }
 
 void WiFiConnectionManager::resetSettings() {
@@ -202,4 +209,11 @@ void WiFiConnectionManager::_wmSaveConfigCallback() {
   _configPortalActive = false;
   _manualConfigTriggered = false;
   if (_cbConfigModeEnd) _cbConfigModeEnd();
+}
+
+void WiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
+  _configPortalActive = false;
+  if (_config.portalTimeoutAction == PORTAL_REOPEN_LOOP) {
+    _triggerPortalRestart = true;
+  }
 }

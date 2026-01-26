@@ -41,7 +41,6 @@ public:
 
         initializeApp(*_client, _app, getAuth(*_userAuth));
         
-        // Setup initial bindings if they exist
         if (_firestore) _firestore->bind(_app);
         if (_rtdb) _rtdb->bind(_app);
     }
@@ -57,7 +56,7 @@ public:
     FirestoreWrapper& firestore() {
         if (!_firestore) {
             _firestore = new FirestoreWrapper(*_client, _projectId, _dbId);
-            _firestore->bind(_app); // Critical: Bind to Auth
+            _firestore->bind(_app);
         }
         return *_firestore;
     }
@@ -65,7 +64,7 @@ public:
     RTDBWrapper& rtdb() {
         if (!_rtdb) {
             _rtdb = new RTDBWrapper(*_client, _dbUrl);
-            _rtdb->bind(_app); // Critical: Bind to Auth
+            _rtdb->bind(_app);
         }
         return *_rtdb;
     }

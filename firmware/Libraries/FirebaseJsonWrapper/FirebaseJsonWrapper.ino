@@ -2,27 +2,17 @@
 #include <FirebaseJsonWrapper.h>
 #include <WiFiClientSecure.h>
 
-// ==========================================
-// CONFIGURATION
-// ==========================================
-// Your WiFi is managed by WiFiConnectionManager (AP: Device-Setup)
-
-// Firebase Config
 #define API_KEY "YOUR_API_KEY"
 #define USER_EMAIL "user@example.com"
 #define USER_PASSWORD "secret123"
 #define PROJECT_ID "your-project-id"
-#define DATABASE_URL "https://your-project-id-default-rtdb.firebaseio.com/" // Optional
+#define DATABASE_URL "https://your-project-id-default-rtdb.firebaseio.com/"
 
-// ==========================================
-// GLOBAL OBJECTS
-// ==========================================
 WiFiConnectionManager wifiManager;
 WiFiClientSecure ssl_client;
 AsyncClient aClient(ssl_client, getNetwork(ssl_client));
 FirebaseJson fb;
 
-// Flags to control test flow
 bool isFirebaseReady = false;
 unsigned long lastRun = 0;
 
@@ -30,12 +20,10 @@ void setup() {
   Serial.begin(115200);
   Serial.println("\n\n=== FirebaseJsonWrapper Example ===\n");
 
-  // 1. Configure WiFi Manager
   WiFiConnectionManager::Config config;
   config.apName = "Device-Setup";
   config.internetCheckIntervalMs = 10000;
   
-  // 2. Setup Callbacks
   wifiManager.onWiFiConnect([]() {
     Serial.println("EVENT: WiFi Connected");
   });
@@ -43,31 +31,24 @@ void setup() {
   wifiManager.onInternetAvailable([]() {
     Serial.println("EVENT: Internet Available! Starting Firebase...");
     
-    // CRITICAL: Sync Time for Firebase Auth
     configTime(0, 0, "pool.ntp.org");
     
-    // Initialize Firebase Wrapper (Handles Auth automatically)
-    // begin(client, apiKey, email, password, projectId, dbUrl)
     fb.begin(aClient, API_KEY, USER_EMAIL, USER_PASSWORD, PROJECT_ID, DATABASE_URL);
     
     isFirebaseReady = true;
   });
 
-  // 3. Start WiFi Manager
   wifiManager.begin(config);
   Serial.println("System Started. Waiting for Internet...");
 }
 
 void loop() {
-  // 1. Maintain WiFi State
   wifiManager.loop();
 
-  // 2. Maintain Firebase Auth (Must be called frequently)
   if (isFirebaseReady) {
     fb.loop();
   }
 
-  // 3. Handle Serial Commands for Testing
   if (Serial.available()) {
     String input = Serial.readStringUntil('\n');
     input.trim();
@@ -84,15 +65,10 @@ void loop() {
   }
 }
 
-// ==========================================
-// TEST FUNCTIONS
-// ==========================================
-
 void runRTDBTest() {
   if (!fb.isReady()) { Serial.println("Error: Firebase not ready"); return; }
   Serial.println("--- Starting RTDB Test ---");
 
-  // 1. Write Data
   JsonDocument doc;
   doc["sensor"] = "temp_sensor_1";
   doc["value"] = 25.5;
@@ -107,7 +83,6 @@ void runRTDBTest() {
     }
   });
 
-  // 2. Read Data
   Serial.println("Reading from RTDB: test/sensor");
   fb.rtdb().get("test/sensor", [](AsyncResult& aResult) {
     JsonDocument readDoc;
@@ -125,13 +100,11 @@ void runFirestoreTest() {
   if (!fb.isReady()) { Serial.println("Error: Firebase not ready"); return; }
   Serial.println("--- Starting Firestore Test ---");
 
-  // 1. Create Document with Special Types
   JsonDocument doc;
   doc["name"] = "Wrapper Test";
   doc["active"] = true;
   doc["config"]["threshold"] = 80;
   
-  // GeoPoint Convention
   doc["location"]["_lat"] = 37.7749;
   doc["location"]["_lng"] = -122.4194;
 
@@ -144,8 +117,6 @@ void runFirestoreTest() {
     }
   });
 
-  // 2. Patch Document (Partial Update)
-  // Only updates 'status' and 'config.mode', preserving other fields
   JsonDocument patchDoc;
   patchDoc["status"] = "online";
   patchDoc["config"]["mode"] = "turbo"; 
@@ -159,11 +130,9 @@ void runFirestoreTest() {
     }
   });
 
-  // 3. Read and Flatten
   Serial.println("Reading Document...");
   fb.firestore().getDocument("tests/wrapper_test_1", [](AsyncResult& aResult) {
     JsonDocument readDoc;
-    // Helper to parse Firestore JSON -> Simple JSON
     FirestoreToJson::parseResponse(aResult.payload(), readDoc);
     
     if (!readDoc.isNull()) {
@@ -171,7 +140,6 @@ void runFirestoreTest() {
       serializeJson(readDoc, Serial);
       Serial.println();
       
-      // Access Metadata
       if (readDoc.containsKey("_id")) {
         Serial.printf("Doc ID: %s, Updated: %s\n", 
           readDoc["_id"].as<const char*>(), 

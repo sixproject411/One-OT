@@ -15,7 +15,6 @@ public:
     RTDBWrapper(AsyncClientClass& client, const String& databaseUrl) 
         : _client(&client), _rtdb(databaseUrl) {}
 
-    // Bind this service to the FirebaseApp for Auth Token management
     void bind(FirebaseApp& app) {
         app.getApp<RealtimeDatabase>(_rtdb);
     }

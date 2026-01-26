@@ -26,19 +26,16 @@ public:
 
             convertMap(src["fields"], dst);
         } else if (src.containsKey("documents")) {
-            // Flatten list response into array of simple objects
             dst.to<JsonArray>();
             JsonArrayConst docs = src["documents"];
             for (JsonVariantConst doc : docs) {
                 convert(doc, dst.add<JsonObject>());
             }
         } else if (src.is<JsonObject>()) {
-            // Handle raw Value object (e.g. {"stringValue": "..."})
             JsonObject obj = src.as<JsonObject>();
             if (isValueObject(obj)) {
                  convertValue(src, dst);
             } else {
-                 // Unknown structure or empty
                  dst.set(src);
             }
         } else {
@@ -56,7 +53,6 @@ public:
 
 private:
     static bool isValueObject(JsonObjectConst obj) {
-        // Quick check if object looks like a Firestore Value
         return obj.containsKey("stringValue") || 
                obj.containsKey("booleanValue") || 
                obj.containsKey("integerValue") || 
@@ -72,7 +68,6 @@ private:
         if (!fields.is<JsonObject>()) return;
         
         JsonObjectConst obj = fields.as<JsonObjectConst>();
-        // Don't wipe dst if we already added _id/_meta
         if (!dst.is<JsonObject>()) dst.to<JsonObject>(); 
         
         for (JsonPairConst p : obj) {

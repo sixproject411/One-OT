@@ -130,7 +130,7 @@ void firestoreGetLast() {
     return;
 
   StructuredQuery query;
-  query.from(CollectionSelector("history"));
+  query.from(CollectionSelector("history", false));
   query.orderBy(Order(FieldReference("createdAt"), FilterSort::DESCENDING));
   query.limit(1);
 
@@ -248,7 +248,7 @@ void firestoreQuery(const String &field, const String &op, const String &value) 
     return;
 
   StructuredQuery query;
-  query.from(CollectionSelector("history"));
+  query.from(CollectionSelector("history", false));
 
   FieldFilter fieldFilter;
   fieldFilter.field(FieldReference(field)).op(opType).value(val);

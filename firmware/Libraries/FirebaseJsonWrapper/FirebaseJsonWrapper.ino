@@ -13,7 +13,7 @@ using AsyncClient = AsyncClientClass;
 
 WiFiConnectionManager wifiManager;
 WiFiClientSecure ssl_client;
-AsyncClient aClient(ssl_client, getNetwork(ssl_client));
+AsyncClient aClient(ssl_client);
 FirebaseJson fb;
 
 bool isFirebaseReady = false;

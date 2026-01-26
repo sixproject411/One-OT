@@ -23,7 +23,8 @@ FirebaseApp app;
 RealtimeDatabase Database;
 
 bool firebaseInitialized = false;
-bool taskDone = false;
+unsigned long lastRunMs = 0;
+const unsigned long intervalMs = 5000;
 
 void setup()
 {
@@ -62,19 +63,67 @@ void loop()
 
     app.loop();
 
-    if (app.ready() && wifiManager.isInternetConnected() && !taskDone)
+    if (app.ready() && wifiManager.isInternetConnected() && millis() - lastRunMs >= intervalMs)
     {
-        taskDone = true;
+        lastRunMs = millis();
 
-        bool setOk = Database.set<String>(aClient, "/examples/FirebaseUsage/message", "Hello from device");
-        if (setOk)
-            Serial.println("RTDB set ok");
-        else
+        int intValue = random(0, 100000);
+        bool boolValue = random(0, 2) == 1;
+        float floatValue = static_cast<float>(random(0, 100000)) / 100.0f;
+        double doubleValue = static_cast<double>(random(0, 1000000)) / 1000.0;
+        String stringValue = String("value-") + String(random(0, 100000));
+
+        JsonWriter writer;
+        object_t json, obj1, obj2;
+        writer.create(obj1, "int", intValue);
+        writer.create(obj2, "string", stringValue);
+        writer.join(json, 2, obj1, obj2);
+
+        bool okString = Database.set<String>(aClient, "/examples/FirebaseUsage/string", stringValue);
+        bool okInt = Database.set<int>(aClient, "/examples/FirebaseUsage/int", intValue);
+        bool okBool = Database.set<bool>(aClient, "/examples/FirebaseUsage/bool", boolValue);
+        bool okFloat = Database.set<number_t>(aClient, "/examples/FirebaseUsage/float", number_t(floatValue, 2));
+        bool okDouble = Database.set<number_t>(aClient, "/examples/FirebaseUsage/double", number_t(doubleValue, 3));
+        bool okJson = Database.set<object_t>(aClient, "/examples/FirebaseUsage/json", json);
+
+        if (!(okString && okInt && okBool && okFloat && okDouble && okJson))
             Firebase.printf("RTDB set error: %s (%d)\n", aClient.lastError().message().c_str(), aClient.lastError().code());
+        else
+            Serial.println("RTDB set ok");
 
-        String value = Database.get<String>(aClient, "/examples/FirebaseUsage/message");
+        String getStringValue = Database.get<String>(aClient, "/examples/FirebaseUsage/string");
         if (aClient.lastError().code() == 0)
-            Serial.println(value);
+            Serial.println(getStringValue);
+        else
+            Firebase.printf("RTDB get error: %s (%d)\n", aClient.lastError().message().c_str(), aClient.lastError().code());
+
+        int getIntValue = Database.get<int>(aClient, "/examples/FirebaseUsage/int");
+        if (aClient.lastError().code() == 0)
+            Serial.println(getIntValue);
+        else
+            Firebase.printf("RTDB get error: %s (%d)\n", aClient.lastError().message().c_str(), aClient.lastError().code());
+
+        bool getBoolValue = Database.get<bool>(aClient, "/examples/FirebaseUsage/bool");
+        if (aClient.lastError().code() == 0)
+            Serial.println(getBoolValue ? "true" : "false");
+        else
+            Firebase.printf("RTDB get error: %s (%d)\n", aClient.lastError().message().c_str(), aClient.lastError().code());
+
+        float getFloatValue = Database.get<float>(aClient, "/examples/FirebaseUsage/float");
+        if (aClient.lastError().code() == 0)
+            Serial.println(getFloatValue, 2);
+        else
+            Firebase.printf("RTDB get error: %s (%d)\n", aClient.lastError().message().c_str(), aClient.lastError().code());
+
+        double getDoubleValue = Database.get<double>(aClient, "/examples/FirebaseUsage/double");
+        if (aClient.lastError().code() == 0)
+            Serial.println(getDoubleValue, 3);
+        else
+            Firebase.printf("RTDB get error: %s (%d)\n", aClient.lastError().message().c_str(), aClient.lastError().code());
+
+        String getJsonValue = Database.get<String>(aClient, "/examples/FirebaseUsage/json");
+        if (aClient.lastError().code() == 0)
+            Serial.println(getJsonValue);
         else
             Firebase.printf("RTDB get error: %s (%d)\n", aClient.lastError().message().c_str(), aClient.lastError().code());
     }

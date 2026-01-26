@@ -349,7 +349,7 @@ void setup() {
   wifiConfig.apPassword = "";
   wifiConfig.internetCheckIntervalMs = 5000;
   wifiConfig.maxDisconnectMsBeforePortal = 60000;
-  wifiConfig.portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
+  wifiConfig.portalTimeoutAction = PORTAL_RETRY_ONLY;
   wifiConfig.disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
   wifiConfig.offlineTimeoutAction = OFFLINE_RETRY_ONLY;
 

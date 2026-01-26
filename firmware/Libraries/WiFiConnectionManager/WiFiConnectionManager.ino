@@ -10,7 +10,7 @@ void setup() {
   config.apPassword = "";
   config.internetCheckIntervalMs = 5000;
   config.maxDisconnectMsBeforePortal = 60000;
-  config.portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
+  config.portalTimeoutAction = PORTAL_RETRY_ONLY;
   config.disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
   config.offlineTimeoutAction = OFFLINE_RETRY_ONLY;
 

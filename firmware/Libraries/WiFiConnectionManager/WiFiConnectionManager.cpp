@@ -53,6 +53,8 @@ void WiFiConnectionManager::loop() {
       if (_cbInternetLost) _cbInternetLost();
     }
 
+    _scheduleRetry();
+
     if (!_configPortalActive && _disconnectStartTime > 0) {
       unsigned long disconnectedDuration = millis() - _disconnectStartTime;
       if (disconnectedDuration > _config.maxDisconnectMsBeforePortal) {
@@ -61,7 +63,7 @@ void WiFiConnectionManager::loop() {
             startConfigPortal();
             break;
           case DISCONNECT_RETRY_ONLY:
-            retryConnection();
+            _scheduleRetry();
             break;
           case DISCONNECT_RESET:
             ESP.restart();
@@ -74,7 +76,7 @@ void WiFiConnectionManager::loop() {
     }
   }
 
-  if (!_internetConnected && !_configPortalActive) {
+  if (_wifiConnected && !_internetConnected && !_configPortalActive) {
     if (_offlineStartTime == 0) {
       _offlineStartTime = millis();
     } else if (millis() - _offlineStartTime > _config.maxOfflineMsBeforeReset) {
@@ -86,7 +88,7 @@ void WiFiConnectionManager::loop() {
           startConfigPortal();
           break;
         case OFFLINE_RETRY_ONLY:
-          retryConnection();
+          _scheduleRetry();
           break;
         default:
           break;
@@ -183,6 +185,7 @@ void WiFiConnectionManager::_handleWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t 
     case ARDUINO_EVENT_WIFI_STA_GOT_IP:
       _wifiConnected = true;
       _disconnectStartTime = 0;
+      _resetRetry();
       if (_cbWiFiConnect) _cbWiFiConnect();
       break;
     case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
@@ -210,6 +213,7 @@ void WiFiConnectionManager::_checkInternet() {
   if (!_wifiConnected) return;
 
   HTTPClient http;
+  http.setTimeout(5000);
   http.begin(_config.internetCheckUrl);
   int httpCode = http.GET();
 
@@ -218,6 +222,7 @@ void WiFiConnectionManager::_checkInternet() {
 
   if (hasInternet && !_internetConnected) {
     _internetConnected = true;
+    _resetRetry();
     if (_cbInternetAvailable) _cbInternetAvailable();
   } else if (!hasInternet && _internetConnected) {
     _internetConnected = false;
@@ -247,9 +252,34 @@ void WiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
       break;
     case PORTAL_RETRY_ONLY:
     case PORTAL_CLOSE_AND_RETRY:
-      retryConnection();
+      _scheduleRetry();
       break;
     default:
       break;
   }
+}
+
+void WiFiConnectionManager::_scheduleRetry() {
+  unsigned long now = millis();
+  if (_lastRetryAttemptMs > 0 && now - _lastRetryAttemptMs < _retryIntervalMs) {
+    return;
+  }
+
+  _lastRetryAttemptMs = now;
+  retryConnection();
+
+  if (_retryIntervalMs < 10000) {
+    _retryIntervalMs = 10000;
+  } else if (_retryIntervalMs < 20000) {
+    _retryIntervalMs = 20000;
+  } else if (_retryIntervalMs < 40000) {
+    _retryIntervalMs = 40000;
+  } else {
+    _retryIntervalMs = 60000;
+  }
+}
+
+void WiFiConnectionManager::_resetRetry() {
+  _retryIntervalMs = 5000;
+  _lastRetryAttemptMs = 0;
 }

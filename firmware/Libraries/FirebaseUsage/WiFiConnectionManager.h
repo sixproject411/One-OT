@@ -40,9 +40,9 @@ public:
     unsigned long maxOfflineMsBeforeReset = 900000;
     unsigned long maxDisconnectMsBeforePortal = 180000;
     bool enableWatchdog = false;
-    PortalTimeoutBehavior portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
-    DisconnectTimeoutAction disconnectTimeoutAction = DISCONNECT_OPEN_PORTAL;
-    OfflineTimeoutAction offlineTimeoutAction = OFFLINE_RESET;
+    PortalTimeoutBehavior portalTimeoutAction = PORTAL_RETRY_ONLY;
+    DisconnectTimeoutAction disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
+    OfflineTimeoutAction offlineTimeoutAction = OFFLINE_RETRY_ONLY;
   };
 
   WiFiConnectionManager();
@@ -83,6 +83,8 @@ private:
   unsigned long _lastInternetCheck = 0;
   unsigned long _disconnectStartTime = 0;
   unsigned long _offlineStartTime = 0;
+  unsigned long _lastRetryAttemptMs = 0;
+  unsigned long _retryIntervalMs = 5000;
   String _lastDisconnectReasonStr = "None";
 
   ConnectionCallback _cbWiFiConnect = nullptr;
@@ -95,6 +97,8 @@ private:
   void _setupWiFiEvents();
   void _checkInternet();
   void _handleWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info);
+  void _scheduleRetry();
+  void _resetRetry();
 
   void _wmConfigModeCallback(WiFiManager* myWiFiManager);
   void _wmSaveConfigCallback();

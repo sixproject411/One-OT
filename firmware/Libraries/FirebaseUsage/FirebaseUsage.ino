@@ -62,10 +62,12 @@ void setup() {
   Serial.begin(115200);
 
   wifiConfig.apName = "OT-UPA-Insight-Setup";
-  wifiConfig.apPassword = "";
-  wifiConfig.internetCheckIntervalMs = 5000;
-  wifiConfig.maxDisconnectMsBeforePortal = 60000;
-  wifiConfig.portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
+  config.apPassword = "";
+  config.internetCheckIntervalMs = 5000;
+  config.maxDisconnectMsBeforePortal = 60000;
+  config.portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
+  config.disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
+  config.offlineTimeoutAction = OFFLINE_RETRY_ONLY;
 
   wifiManager.onWiFiConnect([]() {
     Serial.println("WiFi connected");

@@ -11,8 +11,8 @@ void setup() {
   config.internetCheckIntervalMs = 5000;
   config.maxDisconnectMsBeforePortal = 60000;
   config.portalTimeoutAction = PORTAL_CLOSE_AND_RETRY;
-  config.disconnectTimeoutAction = DISCONNECT_OPEN_PORTAL;
-  config.offlineTimeoutAction = OFFLINE_RESET;
+  config.disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
+  config.offlineTimeoutAction = OFFLINE_RETRY_ONLY;
 
   wifiManager.onWiFiConnect([]() {
     Serial.println("EVENT: WiFi Connected");

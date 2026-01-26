@@ -32,17 +32,30 @@ void processData(AsyncResult &aResult) {
   if (!aResult.isResult())
     return;
 
-  if (aResult.isEvent())
+  bool showQueue = false;
+
+  if (aResult.isEvent()) {
     Firebase.printf("Event task: %s, msg: %s, code: %d\n", aResult.uid().c_str(), aResult.eventLog().message().c_str(), aResult.eventLog().code());
+    showQueue = true;
+  }
 
-  if (aResult.isDebug())
+  if (aResult.isDebug()) {
     Firebase.printf("Debug task: %s, msg: %s\n", aResult.uid().c_str(), aResult.debug().c_str());
+    showQueue = true;
+  }
 
-  if (aResult.isError())
+  if (aResult.isError()) {
     Firebase.printf("Error task: %s, msg: %s, code: %d\n", aResult.uid().c_str(), aResult.error().message().c_str(), aResult.error().code());
+    showQueue = true;
+  }
 
-  if (aResult.available())
+  if (aResult.available()) {
     Firebase.printf("task: %s, payload: %s\n", aResult.uid().c_str(), aResult.c_str());
+    showQueue = true;
+  }
+
+  if (showQueue)
+    Serial.printf("Queue: %u\n", static_cast<unsigned>(aClient.taskCount()));
 }
 
 void setup() {

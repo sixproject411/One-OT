@@ -253,29 +253,30 @@ function DeviceCard({
   isSelected,
   onSelect,
   now,
-  isRecentlyUpdated,
+  updateState,
 }: {
   device: CoolerMonitorDeviceSnapshot
   isSelected: boolean
   onSelect: (id: string) => void
   now: number
-  isRecentlyUpdated: boolean
+  updateState: "flash" | null
 }) {
   const ledState = device.status?.ledState || "off"
   const isBlinking = ledState === "blink"
   const isOn = ledState === "on"
   const isOnline = isDeviceOnline(device.status?.timestamp, now)
-  
+  const safeUpdateState = isBlinking ? null : updateState
+
   return (
     <Card
       onClick={() => onSelect(device.id)}
+      data-update={safeUpdateState ?? undefined}
       className={cn(
         "cursor-pointer border-border/60 transition-all hover:border-primary/40 hover:shadow-md",
+        "transition-colors transition-shadow duration-500 ease-out motion-reduce:transition-none",
+        "data-[update=flash]:bg-primary/10 data-[update=flash]:ring-2 data-[update=flash]:ring-primary/60",
         isSelected && "border-primary ring-1 ring-primary",
-        isBlinking && "animate-pulse border-red-500/50 bg-red-500/5",
-        isRecentlyUpdated &&
-          !isBlinking &&
-          "animate-[pulse_0.6s_ease-in-out_2] bg-primary/10 ring-2 ring-primary/60"
+        isBlinking && "animate-pulse border-red-500/50 bg-red-500/5"
       )}
     >
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
@@ -327,6 +328,8 @@ function DeviceDetail({
   const isOnline = isDeviceOnline(device.status?.timestamp, now)
   const [powerLoading, setPowerLoading] = useState(false)
   const [controlCommand, setControlCommand] = useState<CoolerMonitorControlState>({ state: 0 })
+  const [cooldownUntil, setCooldownUntil] = useState<number | null>(null)
+  const [cooldownNow, setCooldownNow] = useState(() => Date.now())
 
   const handlePowerPulse = async () => {
     if (!isOnline || powerLoading) {
@@ -336,6 +339,7 @@ function DeviceDetail({
     try {
       setPowerLoading(true)
       await sendCoolerMonitorPowerPulse(device.id)
+      setCooldownUntil(Date.now() + 10_000)
       toast.success("Power button sent")
     } catch (error) {
       console.error("Failed to send power pulse", error)
@@ -359,6 +363,29 @@ function DeviceDetail({
     return () => unsubscribe()
   }, [device.id])
 
+  useEffect(() => {
+    if (!cooldownUntil) {
+      return
+    }
+
+    setCooldownNow(Date.now())
+    const interval = window.setInterval(() => {
+      const nowValue = Date.now()
+      setCooldownNow(nowValue)
+      if (nowValue >= cooldownUntil) {
+        setCooldownUntil(null)
+      }
+    }, 1000)
+
+    return () => window.clearInterval(interval)
+  }, [cooldownUntil])
+
+  useEffect(() => {
+    if (controlCommand.state === 0 && cooldownUntil) {
+      setCooldownUntil(null)
+    }
+  }, [controlCommand.state, cooldownUntil])
+
   const controlStatus = useMemo(() => {
     const requestedAt = controlCommand.lastRequestedAt
     if (controlCommand.state === 1) {
@@ -370,6 +397,11 @@ function DeviceDetail({
 
     return "idle"
   }, [controlCommand, now])
+
+  const isCooldown = cooldownUntil !== null && cooldownNow < cooldownUntil
+  const remainingCooldown = isCooldown
+    ? Math.max(1, Math.ceil((cooldownUntil - cooldownNow) / 1000))
+    : 0
 
   return (
     <div className="space-y-6">
@@ -487,6 +519,9 @@ function DeviceDetail({
               {controlStatus === "pending" && (
                 <Badge variant="secondary">Pending</Badge>
               )}
+              {isCooldown && (
+                <Badge variant="secondary">Cooldown {remainingCooldown}s</Badge>
+              )}
               {controlStatus === "timeout" && (
                 <Badge variant="destructive">Timed out</Badge>
               )}
@@ -505,14 +540,18 @@ function DeviceDetail({
                 (isOnline ? "Device ready for remote control." : "Device offline. Command disabled.")}
             </div>
           </div>
-          <Button
-            onClick={handlePowerPulse}
-            disabled={!isOnline || powerLoading}
-            className="w-full sm:w-auto"
-          >
-            <Power className="mr-2 h-4 w-4" />
-            {powerLoading ? "Sending..." : "Power Button"}
-          </Button>
+            <Button
+              onClick={handlePowerPulse}
+              disabled={!isOnline || powerLoading || isCooldown}
+              className="w-full sm:w-auto"
+            >
+              <Power className="mr-2 h-4 w-4" />
+              {powerLoading
+                ? "Sending..."
+                : isCooldown
+                  ? `Waiting ${remainingCooldown}s`
+                  : "Power Button"}
+            </Button>
         </CardContent>
       </Card>
     </div>
@@ -538,7 +577,7 @@ export function CoolerMonitorDashboard({
   const [historyPage, setHistoryPage] = useState(1)
   const [activeTab, setActiveTab] = useState("devices")
   const [now, setNow] = useState(() => Date.now())
-  const [recentlyUpdatedIds, setRecentlyUpdatedIds] = useState<Set<string>>(() => new Set())
+  const [updateStates, setUpdateStates] = useState<Record<string, "flash">>({})
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: subDays(new Date(), 7),
     to: new Date(),
@@ -554,6 +593,29 @@ export function CoolerMonitorDashboard({
   const lastDeviceFingerprintRef = useRef<Map<string, string>>(new Map())
   const updatePulseTimersRef = useRef<Map<string, number>>(new Map())
 
+  const triggerUpdatePulse = (id: string) => {
+    const existingTimer = updatePulseTimersRef.current.get(id)
+    if (existingTimer) {
+      window.clearTimeout(existingTimer)
+    }
+
+    setUpdateStates((prev) => ({ ...prev, [id]: "flash" }))
+
+    const timer = window.setTimeout(() => {
+      setUpdateStates((prev) => {
+        if (!(id in prev)) {
+          return prev
+        }
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      updatePulseTimersRef.current.delete(id)
+    }, 450)
+
+    updatePulseTimersRef.current.set(id, timer)
+  }
+
   const { isAdmin } = useRole()
   const accent = getAccentClasses(accentColor)
   const iconElement = useMemo(
@@ -568,14 +630,7 @@ export function CoolerMonitorDashboard({
         const updatedIds: string[] = []
 
         data.forEach((device) => {
-          const fingerprint = [
-            device.status?.timestamp ?? "",
-            device.status?.ledState ?? "",
-            device.info?.firmware ?? "",
-            device.info?.location ?? "",
-          ]
-            .join("|")
-            .trim()
+          const fingerprint = String(device.status?.timestamp ?? "")
 
           nextFingerprint.set(device.id, fingerprint)
 
@@ -591,29 +646,7 @@ export function CoolerMonitorDashboard({
         }
 
         if (updatedIds.length > 0) {
-          setRecentlyUpdatedIds((prev) => {
-            const next = new Set(prev)
-            updatedIds.forEach((id) => {
-              next.add(id)
-              const existingTimer = updatePulseTimersRef.current.get(id)
-              if (existingTimer) {
-                window.clearTimeout(existingTimer)
-              }
-              const timer = window.setTimeout(() => {
-                setRecentlyUpdatedIds((current) => {
-                  if (!current.has(id)) {
-                    return current
-                  }
-                  const updated = new Set(current)
-                  updated.delete(id)
-                  return updated
-                })
-                updatePulseTimersRef.current.delete(id)
-              }, 700)
-              updatePulseTimersRef.current.set(id, timer)
-            })
-            return next
-          })
+          updatedIds.forEach((id) => triggerUpdatePulse(id))
         }
 
         setDevices(data)
@@ -633,9 +666,10 @@ export function CoolerMonitorDashboard({
   }, [selectedDeviceId])
 
   useEffect(() => {
+    const timers = updatePulseTimersRef.current
     return () => {
-      updatePulseTimersRef.current.forEach((timer) => window.clearTimeout(timer))
-      updatePulseTimersRef.current.clear()
+      timers.forEach((timer) => window.clearTimeout(timer))
+      timers.clear()
     }
   }, [])
 
@@ -1045,7 +1079,7 @@ export function CoolerMonitorDashboard({
                           isSelected={device.id === selectedDeviceId}
                           onSelect={(id) => setSelectedDeviceId(id)}
                           now={now}
-                          isRecentlyUpdated={recentlyUpdatedIds.has(device.id)}
+                          updateState={updateStates[device.id] ?? null}
                         />
                       ))}
                     </div>

@@ -9,6 +9,9 @@ void setup() {
   config.apName = "Device-Setup";
   config.apPassword = "";
   config.internetCheckIntervalMs = 5000;
+  config.connectTimeoutSec = 20;
+  config.connectRetries = 5;
+  config.enableConfigPortal = false;
   config.maxDisconnectMsBeforePortal = 60000;
   config.portalTimeoutAction = PORTAL_RETRY_ONLY;
   config.disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;

@@ -15,6 +15,9 @@ void WiFiConnectionManager::begin(Config config) {
 
   _wm.setConfigPortalBlocking(false);
   _wm.setConfigPortalTimeout(_config.configPortalTimeoutSec);
+  _wm.setConnectTimeout(_config.connectTimeoutSec);
+  _wm.setConnectRetries(_config.connectRetries);
+  _wm.setEnableConfigPortal(_config.enableConfigPortal);
 
   _wm.setAPCallback(std::bind(&WiFiConnectionManager::_wmConfigModeCallback, this, std::placeholders::_1));
   _wm.setSaveConfigCallback(std::bind(&WiFiConnectionManager::_wmSaveConfigCallback, this));

@@ -14,6 +14,10 @@ String getDeviceControlPath() {
   return getDeviceBasePath() + "/control";
 }
 
+String getDeviceControlStatePath() {
+  return getDeviceControlPath() + "/state";
+}
+
 String getLedStateString() {
   if (feedbackState == FEEDBACK_ERROR) {
     return "blink";
@@ -211,81 +215,18 @@ void publishDeviceStatusIfDue() {
   Database.set<object_t>(aClient, getDeviceStatusPath(), payload, firebaseResult);
 }
 
-String getJsonStringValue(const String &json, const String &key) {
-  String pattern = String("\"") + key + "\":";
-  int idx = json.indexOf(pattern);
-  if (idx < 0) {
-    return "";
-  }
-
-  int pos = idx + pattern.length();
-  while (pos < json.length() && json[pos] == ' ') {
-    pos++;
-  }
-  if (pos >= json.length()) {
-    return "";
-  }
-
-  if (json[pos] == '"') {
-    pos++;
-    int end = json.indexOf('"', pos);
-    if (end < 0) {
-      return "";
-    }
-    return json.substring(pos, end);
-  }
-
-  int end = json.indexOf(',', pos);
-  if (end < 0) {
-    end = json.indexOf('}', pos);
-  }
-  if (end < 0) {
-    return "";
-  }
-  String value = json.substring(pos, end);
-  value.trim();
-  return value;
-}
-
-void updateControlStatus(const String &status) {
-  if (!canEnqueue()) {
-    return;
-  }
-
-  JsonWriter writer;
-  object_t obj1, obj2, payload;
-  writer.create(obj1, "status", status);
-  writer.create(obj2, "processedAt", number_t(getEpochMillis()));
-  writer.join(payload, 2, obj1, obj2);
-
-  Database.update<object_t>(aClient, getDeviceControlPath(), payload, firebaseResult);
-}
-
 void processControlResult(AsyncResult &aResult) {
   if (!aResult.available()) {
     return;
   }
 
-  String payload = aResult.data();
-  if (payload.length() == 0 || payload == "null") {
+  int state = aResult.to<int>();
+  if (state != 1) {
     return;
   }
 
-  String action = getJsonStringValue(payload, "action");
-  String status = getJsonStringValue(payload, "status");
-  String requestId = getJsonStringValue(payload, "requestId");
-
-  if (action != "pulse" || status != "pending") {
-    return;
-  }
-
-  if (requestId.length() == 0 || requestId == lastControlRequestId) {
-    return;
-  }
-
-  lastControlRequestId = requestId;
   startRelayPulse();
-  updateControlStatus("done");
+  Database.set<int>(aClient, getDeviceControlStatePath(), 0, firebaseResult);
 }
 
 void pollControlIfDue() {
@@ -298,7 +239,7 @@ void pollControlIfDue() {
   }
 
   lastControlPollMs = millis();
-  Database.get(aClient, getDeviceControlPath(), controlResult);
+  Database.get(aClient, getDeviceControlStatePath(), controlResult);
 }
 
 String createRequestId() {

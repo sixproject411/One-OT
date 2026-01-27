@@ -1,4 +1,4 @@
-import { onValue, ref, serverTimestamp, set } from "firebase/database"
+import { onValue, ref, set } from "firebase/database"
 
 import { rtdb } from "@/lib/firebase/rtdb"
 
@@ -19,12 +19,9 @@ export interface CoolerMonitorDeviceSnapshot {
   status: CoolerMonitorStatus | null
 }
 
-export interface CoolerMonitorControlCommand {
-  action?: string
-  requestId?: string
-  requestedAt?: number
-  processedAt?: number
-  status?: string
+export interface CoolerMonitorControlState {
+  state: number
+  lastRequestedAt?: number
 }
 
 function getDeviceStatusPath(deviceId: string) {
@@ -108,14 +105,15 @@ export function subscribeCoolerMonitorDevices(
 
 export function subscribeCoolerMonitorControl(
   deviceId: string,
-  onData: (control: CoolerMonitorControlCommand | null) => void,
+  onData: (control: CoolerMonitorControlState) => void,
   onError?: (error: Error) => void
 ) {
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
   return onValue(
     controlRef,
     (snapshot) => {
-      onData(snapshot.val() as CoolerMonitorControlCommand | null)
+      const value = snapshot.val() as CoolerMonitorControlState | null
+      onData(value ?? { state: 0 })
     },
     (error) => {
       onError?.(error)
@@ -123,23 +121,10 @@ export function subscribeCoolerMonitorControl(
   )
 }
 
-function createRequestId() {
-  if (globalThis.crypto?.randomUUID) {
-    return globalThis.crypto.randomUUID()
-  }
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`
-}
-
 export async function sendCoolerMonitorPowerPulse(deviceId: string) {
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
-  const requestId = createRequestId()
-
   await set(controlRef, {
-    action: "pulse",
-    requestId,
-    requestedAt: serverTimestamp(),
-    status: "pending",
+    state: 1,
+    lastRequestedAt: Date.now(),
   })
-
-  return requestId
 }

@@ -96,7 +96,7 @@ import {
   type CoolerMonitorHistoryEvent,
 } from "@/lib/firebase/cooler-monitor-history"
 import {
-  CoolerMonitorControlCommand,
+  CoolerMonitorControlState,
   CoolerMonitorDeviceSnapshot,
   sendCoolerMonitorPowerPulse,
   subscribeCoolerMonitorControl,
@@ -321,7 +321,7 @@ function DeviceDetail({
   const isAlarm = ledState === "blink"
   const isOnline = isDeviceOnline(device.status?.timestamp, now)
   const [powerLoading, setPowerLoading] = useState(false)
-  const [controlCommand, setControlCommand] = useState<CoolerMonitorControlCommand | null>(null)
+  const [controlCommand, setControlCommand] = useState<CoolerMonitorControlState>({ state: 0 })
 
   const handlePowerPulse = async () => {
     if (!isOnline || powerLoading) {
@@ -355,17 +355,8 @@ function DeviceDetail({
   }, [device.id])
 
   const controlStatus = useMemo(() => {
-    if (!controlCommand) {
-      return "idle"
-    }
-
-    const status = controlCommand.status?.toLowerCase()
-    const requestedAt = controlCommand.requestedAt
-    if (status === "done") {
-      return "done"
-    }
-
-    if (status === "pending") {
+    const requestedAt = controlCommand.lastRequestedAt
+    if (controlCommand.state === 1) {
       if (requestedAt && now - requestedAt > CONTROL_TIMEOUT_MS) {
         return "timeout"
       }
@@ -491,11 +482,6 @@ function DeviceDetail({
               {controlStatus === "pending" && (
                 <Badge variant="secondary">Pending</Badge>
               )}
-              {controlStatus === "done" && (
-                <Badge variant="secondary" className="text-emerald-600">
-                  Done
-                </Badge>
-              )}
               {controlStatus === "timeout" && (
                 <Badge variant="destructive">Timed out</Badge>
               )}
@@ -507,10 +493,7 @@ function DeviceDetail({
             </div>
             <div className="text-sm text-muted-foreground">
               {controlStatus === "pending" && (
-                <>Requested at {formatControlTimestamp(controlCommand?.requestedAt)}</>
-              )}
-              {controlStatus === "done" && (
-                <>Processed at {formatControlTimestamp(controlCommand?.processedAt)}</>
+                <>Requested at {formatControlTimestamp(controlCommand.lastRequestedAt)}</>
               )}
               {controlStatus === "timeout" && "Timed out"}
               {controlStatus === "idle" &&

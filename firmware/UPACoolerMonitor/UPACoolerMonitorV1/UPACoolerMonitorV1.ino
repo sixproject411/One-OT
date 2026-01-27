@@ -55,7 +55,6 @@ bool infoSent = false;
 bool timeReady = false;
 unsigned long lastStatusUploadMs = 0;
 unsigned long lastControlPollMs = 0;
-String lastControlRequestId = "";
 String lastLedState = "";
 
 void setup() {

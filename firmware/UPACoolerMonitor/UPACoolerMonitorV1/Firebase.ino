@@ -29,8 +29,8 @@ String getLedStateString() {
 }
 
 void setupWiFiManager() {
-  wifiConfig.apName = "OT-UPA-Insight-Setup";
-  wifiConfig.apPassword = "";
+  wifiConfig.apName = WIFI_AP_NAME;
+  wifiConfig.apPassword = WIFI_AP_PASSWORD;
   wifiConfig.internetCheckIntervalMs = 5000;
   wifiConfig.maxDisconnectMsBeforePortal = 60000;
   wifiConfig.portalTimeoutAction = PORTAL_RETRY_ONLY;

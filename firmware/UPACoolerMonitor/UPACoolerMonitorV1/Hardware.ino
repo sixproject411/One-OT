@@ -1,7 +1,9 @@
 void initHardware() {
   pinMode(FEEDBACK_PIN, INPUT_PULLUP);
   pinMode(RELAY_PIN, OUTPUT);
+  pinMode(WIFI_LED_PIN, OUTPUT);
   digitalWrite(RELAY_PIN, RELAY_OFF_LEVEL);
+  digitalWrite(WIFI_LED_PIN, WIFI_LED_OFF_LEVEL);
   rawFeedbackState = digitalRead(FEEDBACK_PIN) == FEEDBACK_ACTIVE_LEVEL;
   debouncedFeedbackState = rawFeedbackState;
   feedbackOn = debouncedFeedbackState;
@@ -27,6 +29,11 @@ void handleRelayPulse() {
   if (millis() >= relayOffAt) {
     setRelayState(false);
   }
+}
+
+void updateWifiIndicator() {
+  bool isConnected = wifiManager.isWiFiConnected() && wifiManager.isInternetConnected();
+  digitalWrite(WIFI_LED_PIN, isConnected ? WIFI_LED_ON_LEVEL : WIFI_LED_OFF_LEVEL);
 }
 
 void updateFeedback() {

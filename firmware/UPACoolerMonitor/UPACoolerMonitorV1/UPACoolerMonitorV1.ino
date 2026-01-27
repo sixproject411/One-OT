@@ -72,6 +72,7 @@ void loop() {
   }
 
   runWiFiManager();
+  updateWifiIndicator();
   updateFeedback();
   handleRelayPulse();
   if (isStatusDebugEnabled) {

@@ -2,8 +2,8 @@
 #define CONFIG_H
 
 #define BUTTON_PIN 16
-#define FEEDBACK_PIN 17
-#define RELAY_PIN 2
+#define FEEDBACK_PIN 13
+#define RELAY_PIN 27
 
 #define RELAY_ON_LEVEL LOW
 #define RELAY_OFF_LEVEL HIGH

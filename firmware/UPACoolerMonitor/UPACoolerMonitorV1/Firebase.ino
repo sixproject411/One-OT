@@ -256,8 +256,8 @@ void processControlResult(AsyncResult &aResult) {
     int value = data.to<int>();
     if (value > 0) {
       uint16_t nextPulseMs = value > RELAY_PULSE_MAX_MS
-                                ? RELAY_PULSE_MAX_MS
-                                : static_cast<uint16_t>(value);
+                               ? RELAY_PULSE_MAX_MS
+                               : static_cast<uint16_t>(value);
       if (nextPulseMs != relayPulseMs) {
         relayPulseMs = nextPulseMs;
         preferences.putUShort("pulseMs", relayPulseMs);

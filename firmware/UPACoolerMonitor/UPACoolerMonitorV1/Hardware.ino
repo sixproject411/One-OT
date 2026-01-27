@@ -104,6 +104,10 @@ void logStatusIfNeeded() {
   Serial.print(blinkToggleCount);
   Serial.print(F(" | mode: "));
   Serial.print(feedbackMode == FEEDBACK_MODE_ANALOG ? F("analog") : F("digital"));
+  Serial.print(F(" | threshold: "));
+  Serial.print(feedbackThreshold);
+  Serial.print(F(" | pulse: "));
+  Serial.print(relayPulseMs);
   Serial.print(F(" | adc: "));
   Serial.print(lastFeedbackAdc);
   Serial.print(F(" | last: "));

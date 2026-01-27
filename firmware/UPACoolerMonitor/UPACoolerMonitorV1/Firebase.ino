@@ -22,6 +22,14 @@ String getDeviceControlPulsePath() {
   return getDeviceControlPath() + "/pulseMs";
 }
 
+String getDeviceControlFeedbackModePath() {
+  return getDeviceControlPath() + "/feedbackMode";
+}
+
+String getDeviceControlFeedbackThresholdPath() {
+  return getDeviceControlPath() + "/feedbackThreshold";
+}
+
 String getLedStateString() {
   if (feedbackState == FEEDBACK_ERROR) {
     return "blink";
@@ -272,6 +280,62 @@ void processPulseResult(AsyncResult &aResult) {
   preferences.putUShort("pulseMs", relayPulseMs);
 }
 
+void processFeedbackModeResult(AsyncResult &aResult) {
+  if (!aResult.available()) {
+    return;
+  }
+
+  String payload = aResult.c_str();
+  payload.trim();
+  if (payload.length() == 0 || payload == "null") {
+    return;
+  }
+
+  int value = aResult.to<RealtimeDatabaseResult>().to<int>();
+  if (value != FEEDBACK_MODE_DIGITAL && value != FEEDBACK_MODE_ANALOG) {
+    return;
+  }
+
+  uint8_t nextMode = static_cast<uint8_t>(value);
+  if (nextMode == feedbackMode) {
+    return;
+  }
+
+  feedbackMode = nextMode;
+  preferences.putUChar("fbMode", feedbackMode);
+}
+
+void processFeedbackThresholdResult(AsyncResult &aResult) {
+  if (!aResult.available()) {
+    return;
+  }
+
+  String payload = aResult.c_str();
+  payload.trim();
+  if (payload.length() == 0 || payload == "null") {
+    return;
+  }
+
+  int value = aResult.to<RealtimeDatabaseResult>().to<int>();
+  if (value <= 0) {
+    return;
+  }
+
+  uint16_t nextThreshold = FEEDBACK_THRESHOLD_DEFAULT;
+  if (value > FEEDBACK_THRESHOLD_MAX) {
+    nextThreshold = FEEDBACK_THRESHOLD_MAX;
+  } else {
+    nextThreshold = static_cast<uint16_t>(value);
+  }
+
+  if (nextThreshold == feedbackThreshold) {
+    return;
+  }
+
+  feedbackThreshold = nextThreshold;
+  preferences.putUShort("fbTh", feedbackThreshold);
+}
+
 void pollControlIfDue() {
   if (!canEnqueue()) {
     return;
@@ -285,17 +349,19 @@ void pollControlIfDue() {
   Database.get(aClient, getDeviceControlStatePath(), controlResult);
 }
 
-void pollPulseMsIfDue() {
+void pollSettingsIfDue() {
   if (!canEnqueue()) {
     return;
   }
 
-  if (millis() - lastPulsePollMs < FIREBASE_CONTROL_POLL_MS) {
+  if (millis() - lastSettingsPollMs < FIREBASE_CONTROL_POLL_MS) {
     return;
   }
 
-  lastPulsePollMs = millis();
+  lastSettingsPollMs = millis();
   Database.get(aClient, getDeviceControlPulsePath(), pulseResult);
+  Database.get(aClient, getDeviceControlFeedbackModePath(), feedbackModeResult);
+  Database.get(aClient, getDeviceControlFeedbackThresholdPath(), feedbackThresholdResult);
 }
 
 String createRequestId() {
@@ -348,6 +414,8 @@ void handleFirebaseTasks() {
   processFirebaseResult(firebaseResult);
   processControlResult(controlResult);
   processPulseResult(pulseResult);
+  processFeedbackModeResult(feedbackModeResult);
+  processFeedbackThresholdResult(feedbackThresholdResult);
 
   if (!wifiManager.isWiFiConnected() || !wifiManager.isInternetConnected()) {
     aClient.stopAsync(true);
@@ -361,6 +429,6 @@ void handleFirebaseTasks() {
   publishDeviceInfoOnce();
   publishDeviceStatusIfDue();
   pollControlIfDue();
-  pollPulseMsIfDue();
+  pollSettingsIfDue();
   logBlinkHistoryIfNeeded();
 }

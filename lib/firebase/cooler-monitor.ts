@@ -23,6 +23,8 @@ export interface CoolerMonitorControlState {
   state: number
   lastRequestedAt?: number
   pulseMs?: number | null
+  feedbackMode?: number | null
+  feedbackThreshold?: number | null
 }
 
 function getDeviceStatusPath(deviceId: string) {
@@ -114,7 +116,14 @@ export function subscribeCoolerMonitorControl(
     controlRef,
     (snapshot) => {
       const value = snapshot.val() as CoolerMonitorControlState | null
-      onData(value ?? { state: 0, pulseMs: null })
+      onData(
+        value ?? {
+          state: 0,
+          pulseMs: null,
+          feedbackMode: null,
+          feedbackThreshold: null,
+        }
+      )
     },
     (error) => {
       onError?.(error)
@@ -134,5 +143,17 @@ export async function setCoolerMonitorPulseMs(deviceId: string, pulseMs: number 
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
   await update(controlRef, {
     pulseMs,
+  })
+}
+
+export async function setCoolerMonitorFeedbackSettings(
+  deviceId: string,
+  feedbackMode: number,
+  feedbackThreshold: number
+) {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  await update(controlRef, {
+    feedbackMode,
+    feedbackThreshold,
   })
 }

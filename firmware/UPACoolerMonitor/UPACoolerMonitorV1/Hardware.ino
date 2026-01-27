@@ -1,10 +1,20 @@
+bool readFeedbackRawState() {
+  if (feedbackMode == FEEDBACK_MODE_ANALOG) {
+    int rawValue = analogRead(FEEDBACK_ANALOG_PIN);
+    return rawValue > feedbackThreshold;
+  }
+
+  return digitalRead(FEEDBACK_PIN) == FEEDBACK_ACTIVE_LEVEL;
+}
+
 void initHardware() {
   pinMode(FEEDBACK_PIN, INPUT_PULLUP);
+  pinMode(FEEDBACK_ANALOG_PIN, INPUT);
   pinMode(RELAY_PIN, OUTPUT);
   pinMode(WIFI_LED_PIN, OUTPUT);
   digitalWrite(RELAY_PIN, RELAY_OFF_LEVEL);
   digitalWrite(WIFI_LED_PIN, WIFI_LED_OFF_LEVEL);
-  rawFeedbackState = digitalRead(FEEDBACK_PIN) == FEEDBACK_ACTIVE_LEVEL;
+  rawFeedbackState = readFeedbackRawState();
   debouncedFeedbackState = rawFeedbackState;
   feedbackOn = debouncedFeedbackState;
   lastRawChangeMs = millis();
@@ -37,7 +47,7 @@ void updateWifiIndicator() {
 }
 
 void updateFeedback() {
-  bool rawState = digitalRead(FEEDBACK_PIN) == FEEDBACK_ACTIVE_LEVEL;
+  bool rawState = readFeedbackRawState();
   unsigned long now = millis();
 
   if (rawState != rawFeedbackState) {

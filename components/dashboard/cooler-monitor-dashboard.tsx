@@ -99,6 +99,7 @@ import {
   CoolerMonitorControlState,
   CoolerMonitorDeviceSnapshot,
   sendCoolerMonitorPowerPulse,
+  setCoolerMonitorFeedbackSettings,
   setCoolerMonitorPulseMs,
   subscribeCoolerMonitorControl,
   subscribeCoolerMonitorDevices,
@@ -122,6 +123,10 @@ const ITEMS_PER_PAGE = 8
 const HISTORY_DAYS_PER_PAGE = 7
 const RELAY_PULSE_DEFAULT_MS = 200
 const RELAY_PULSE_MAX_MS = 5000
+const FEEDBACK_THRESHOLD_DEFAULT = 2000
+const FEEDBACK_THRESHOLD_MAX = 4095
+const FEEDBACK_MODE_DIGITAL = 0
+const FEEDBACK_MODE_ANALOG = 1
 
 function formatTimestamp(timestamp?: number) {
   if (!timestamp) return "Waiting for signal"
@@ -585,10 +590,16 @@ export function CoolerMonitorDashboard({
   const [settingsControl, setSettingsControl] = useState<CoolerMonitorControlState>({
     state: 0,
     pulseMs: null,
+    feedbackMode: null,
+    feedbackThreshold: null,
   })
   const [pulseInput, setPulseInput] = useState("")
   const [pulseDirty, setPulseDirty] = useState(false)
   const [pulseSaving, setPulseSaving] = useState(false)
+  const [feedbackModeInput, setFeedbackModeInput] = useState<"digital" | "analog">("digital")
+  const [feedbackThresholdInput, setFeedbackThresholdInput] = useState("")
+  const [feedbackDirty, setFeedbackDirty] = useState(false)
+  const [feedbackSaving, setFeedbackSaving] = useState(false)
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: subDays(new Date(), 7),
     to: new Date(),
@@ -775,7 +786,15 @@ export function CoolerMonitorDashboard({
     }
     setPulseDirty(false)
     setPulseInput("")
-    setSettingsControl({ state: 0, pulseMs: null })
+    setFeedbackDirty(false)
+    setFeedbackModeInput("digital")
+    setFeedbackThresholdInput("")
+    setSettingsControl({
+      state: 0,
+      pulseMs: null,
+      feedbackMode: null,
+      feedbackThreshold: null,
+    })
   }, [settingsDeviceId])
 
   useEffect(() => {
@@ -788,6 +807,22 @@ export function CoolerMonitorDashboard({
       setPulseInput("")
     }
   }, [settingsControl.pulseMs, settingsDeviceId, pulseDirty])
+
+  useEffect(() => {
+    if (!settingsDeviceId || feedbackDirty) {
+      return
+    }
+
+    const modeValue =
+      settingsControl.feedbackMode === FEEDBACK_MODE_ANALOG ? "analog" : "digital"
+    setFeedbackModeInput(modeValue)
+
+    if (settingsControl.feedbackThreshold) {
+      setFeedbackThresholdInput(String(settingsControl.feedbackThreshold))
+    } else {
+      setFeedbackThresholdInput("")
+    }
+  }, [settingsControl.feedbackMode, settingsControl.feedbackThreshold, settingsDeviceId, feedbackDirty])
 
   const filteredHistoryEvents = useMemo(() => {
     if (!historySearchQuery.trim()) {
@@ -902,10 +937,24 @@ export function CoolerMonitorDashboard({
     return filteredDevices.slice(startIndex, startIndex + ITEMS_PER_PAGE)
   }, [filteredDevices, safeDevicePage])
 
+  const settingsDevice = useMemo(() => {
+    if (!settingsDeviceId) {
+      return null
+    }
+    return devices.find((device) => device.id === settingsDeviceId) ?? null
+  }, [devices, settingsDeviceId])
+
   const activePulseMs =
     settingsControl.pulseMs && settingsControl.pulseMs > 0
       ? settingsControl.pulseMs
       : RELAY_PULSE_DEFAULT_MS
+
+  const activeFeedbackMode =
+    settingsControl.feedbackMode === FEEDBACK_MODE_ANALOG ? "analog" : "digital"
+  const activeFeedbackThreshold =
+    settingsControl.feedbackThreshold && settingsControl.feedbackThreshold > 0
+      ? settingsControl.feedbackThreshold
+      : FEEDBACK_THRESHOLD_DEFAULT
 
   useEffect(() => {
     if (!selectedDeviceId || devices.length === 0) {
@@ -1049,6 +1098,45 @@ export function CoolerMonitorDashboard({
       toast.error("Failed to update pulse duration")
     } finally {
       setPulseSaving(false)
+    }
+  }
+
+  const handleFeedbackSave = async () => {
+    if (!settingsDeviceId) {
+      return
+    }
+
+    const nextMode = feedbackModeInput === "analog" ? FEEDBACK_MODE_ANALOG : FEEDBACK_MODE_DIGITAL
+    const rawThreshold = feedbackThresholdInput.trim()
+    let nextThreshold = FEEDBACK_THRESHOLD_DEFAULT
+
+    if (rawThreshold.length > 0) {
+      const parsed = Number(rawThreshold)
+      if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
+        toast.error("Threshold must be a whole number")
+        return
+      }
+      if (parsed <= 0) {
+        toast.error("Threshold must be greater than 0")
+        return
+      }
+      if (parsed > FEEDBACK_THRESHOLD_MAX) {
+        toast.error(`Threshold must be ${FEEDBACK_THRESHOLD_MAX} or less`)
+        return
+      }
+      nextThreshold = parsed
+    }
+
+    try {
+      setFeedbackSaving(true)
+      await setCoolerMonitorFeedbackSettings(settingsDeviceId, nextMode, nextThreshold)
+      setFeedbackDirty(false)
+      toast.success("Feedback settings updated")
+    } catch (error) {
+      console.error("Failed to update feedback settings", error)
+      toast.error("Failed to update feedback settings")
+    } finally {
+      setFeedbackSaving(false)
     }
   }
 
@@ -1686,7 +1774,43 @@ export function CoolerMonitorDashboard({
           </TabsContent>
 
           <TabsContent value="settings" className="space-y-6">
-            <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+            <Card className="border-border/60">
+              <CardHeader className="space-y-1">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Settings className="h-4 w-4" />
+                  Target Device
+                </CardTitle>
+                <CardDescription>Select a device to configure settings.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                {devices.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No devices available.</p>
+                ) : (
+                  <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center">
+                    <Label htmlFor="settings-device" className="text-sm">
+                      Device
+                    </Label>
+                    <Select
+                      value={settingsDeviceId ?? ""}
+                      onValueChange={(value) => setSettingsDeviceId(value)}
+                    >
+                      <SelectTrigger id="settings-device">
+                        <SelectValue placeholder="Select device" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {devices.map((device) => (
+                          <SelectItem key={device.id} value={device.id}>
+                            {device.info?.name || device.id}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <div className="grid gap-6 lg:grid-cols-2">
               <Card className="border-border/60">
                 <CardHeader className="space-y-1">
                   <CardTitle className="flex items-center gap-2 text-base">
@@ -1694,33 +1818,16 @@ export function CoolerMonitorDashboard({
                     Relay Pulse Duration
                   </CardTitle>
                   <CardDescription>
-                    Configure the relay pulse length per device. Leave blank to use the default.
+                    Configure the relay pulse length. Leave blank to use the default.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {devices.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No devices available.</p>
+                  {!settingsDeviceId ? (
+                    <p className="text-sm text-muted-foreground">Select a device to edit pulse settings.</p>
                   ) : (
                     <div className="space-y-4">
-                      <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center">
-                        <Label htmlFor="settings-device" className="text-sm">
-                          Device
-                        </Label>
-                        <Select
-                          value={settingsDeviceId ?? ""}
-                          onValueChange={(value) => setSettingsDeviceId(value)}
-                        >
-                          <SelectTrigger id="settings-device">
-                            <SelectValue placeholder="Select device" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {devices.map((device) => (
-                              <SelectItem key={device.id} value={device.id}>
-                                {device.info?.name || device.id}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                      <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                        Editing: {settingsDevice?.info?.name || settingsDeviceId}
                       </div>
 
                       <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-start">
@@ -1783,31 +1890,132 @@ export function CoolerMonitorDashboard({
               </Card>
 
               <Card className="border-border/60">
-                <CardHeader>
+                <CardHeader className="space-y-1">
                   <CardTitle className="flex items-center gap-2 text-base">
                     <Settings className="h-4 w-4" />
-                    Device Settings
+                    Feedback Settings
                   </CardTitle>
+                  <CardDescription>
+                    Choose digital feedback or analog threshold mode.
+                  </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-4 text-sm text-muted-foreground">
-                  <p>
-                    Configuration tools for alarm thresholds, notification routing, and maintenance
-                    preferences will be available here.
-                  </p>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {["Alarm thresholds", "Notification contacts", "Maintenance windows", "Device metadata"].map(
-                      (item) => (
-                        <div key={item} className="rounded-lg border p-3">
-                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Planned</p>
-                          <p className="mt-2 text-sm font-medium text-foreground">{item}</p>
-                          <p className="text-xs text-muted-foreground">Awaiting configuration</p>
+                <CardContent className="space-y-4">
+                  {!settingsDeviceId ? (
+                    <p className="text-sm text-muted-foreground">Select a device to edit feedback settings.</p>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                        Editing: {settingsDevice?.info?.name || settingsDeviceId}
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center">
+                        <Label htmlFor="feedback-mode" className="text-sm">
+                          Feedback Mode
+                        </Label>
+                        <Select
+                          value={feedbackModeInput}
+                          onValueChange={(value) => {
+                            setFeedbackModeInput(value as "digital" | "analog")
+                            setFeedbackDirty(true)
+                          }}
+                        >
+                          <SelectTrigger id="feedback-mode">
+                            <SelectValue placeholder="Select mode" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="digital">Digital (GPIO)</SelectItem>
+                            <SelectItem value="analog">Analog (ADC)</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-start">
+                        <Label htmlFor="feedback-threshold" className="text-sm">
+                          Analog Threshold
+                        </Label>
+                        <div className="space-y-2">
+                          <Input
+                            id="feedback-threshold"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={FEEDBACK_THRESHOLD_MAX}
+                            placeholder={`Default (${FEEDBACK_THRESHOLD_DEFAULT})`}
+                            value={feedbackThresholdInput}
+                            onChange={(event) => {
+                              setFeedbackThresholdInput(event.target.value)
+                              setFeedbackDirty(true)
+                            }}
+                            disabled={feedbackModeInput !== "analog"}
+                          />
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <span>Range 1-{FEEDBACK_THRESHOLD_MAX}.</span>
+                            <Badge variant="secondary" className="uppercase">
+                              Active {activeFeedbackMode} • {activeFeedbackThreshold}
+                            </Badge>
+                            {activeFeedbackMode === "digital" && (
+                              <Badge variant="outline" className="uppercase text-muted-foreground">
+                                Threshold ignored
+                              </Badge>
+                            )}
+                          </div>
                         </div>
-                      )
-                    )}
-                  </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            setFeedbackModeInput("digital")
+                            setFeedbackThresholdInput("")
+                            setFeedbackDirty(true)
+                          }}
+                          disabled={feedbackSaving}
+                          className="sm:w-auto"
+                        >
+                          Use default
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={handleFeedbackSave}
+                          disabled={feedbackSaving || !settingsDeviceId}
+                          className="sm:w-auto"
+                        >
+                          {feedbackSaving ? "Saving..." : "Save"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </div>
+
+            <Card className="border-border/60">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Settings className="h-4 w-4" />
+                  Device Settings
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4 text-sm text-muted-foreground">
+                <p>
+                  Configuration tools for alarm thresholds, notification routing, and maintenance
+                  preferences will be available here.
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  {["Alarm thresholds", "Notification contacts", "Maintenance windows", "Device metadata"].map(
+                    (item) => (
+                      <div key={item} className="rounded-lg border p-3">
+                        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Planned</p>
+                        <p className="mt-2 text-sm font-medium text-foreground">{item}</p>
+                        <p className="text-xs text-muted-foreground">Awaiting configuration</p>
+                      </div>
+                    )
+                  )}
+                </div>
+              </CardContent>
+            </Card>
           </TabsContent>
         </Tabs>
       </div>

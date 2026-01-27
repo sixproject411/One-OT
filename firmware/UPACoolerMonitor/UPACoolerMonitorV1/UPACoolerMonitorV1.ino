@@ -48,24 +48,30 @@ Firestore::Documents Docs;
 AsyncResult firebaseResult;
 AsyncResult controlResult;
 AsyncResult pulseResult;
+AsyncResult feedbackModeResult;
+AsyncResult feedbackThresholdResult;
 
 bool firebaseInitialized = false;
 bool infoSent = false;
 bool timeReady = false;
 unsigned long lastStatusUploadMs = 0;
 unsigned long lastControlPollMs = 0;
-unsigned long lastPulsePollMs = 0;
+unsigned long lastSettingsPollMs = 0;
 String lastLedState = "";
 int lastControlState = 0;
 bool isStatusDebugEnabled = false;
 unsigned long lastControlTriggerMs = 0;
 uint16_t relayPulseMs = RELAY_PULSE_DEFAULT_MS;
+uint8_t feedbackMode = FEEDBACK_MODE_DIGITAL;
+uint16_t feedbackThreshold = FEEDBACK_THRESHOLD_DEFAULT;
 Preferences preferences;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
   preferences.begin("cooler", false);
   relayPulseMs = preferences.getUShort("pulseMs", RELAY_PULSE_DEFAULT_MS);
+  feedbackMode = preferences.getUChar("fbMode", FEEDBACK_MODE_DIGITAL);
+  feedbackThreshold = preferences.getUShort("fbTh", FEEDBACK_THRESHOLD_DEFAULT);
   initHardware();
   setRelayState(false);
   setupWiFiManager();

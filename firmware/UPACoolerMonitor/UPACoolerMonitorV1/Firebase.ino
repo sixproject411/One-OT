@@ -1,5 +1,3 @@
-#include <Preferences.h>
-
 String getDeviceBasePath() {
   return String("/projects/UPACoolerMonitor/devices/") + DEVICE_ID;
 }
@@ -243,10 +241,6 @@ void processControlResult(AsyncResult &aResult) {
   lastControlState = state;
 }
 
-extern Preferences preferences;
-extern uint16_t relayPulseMs;
-extern unsigned long lastPulsePollMs;
-
 void processPulseResult(AsyncResult &aResult) {
   if (!aResult.available()) {
     return;
@@ -254,18 +248,20 @@ void processPulseResult(AsyncResult &aResult) {
 
   String payload = aResult.c_str();
   payload.trim();
-  bool isNullPayload = payload.length() == 0 || payload == "null";
-  uint16_t nextPulseMs = RELAY_PULSE_DEFAULT_MS;
+  if (payload.length() == 0 || payload == "null") {
+    return;
+  }
 
-  if (!isNullPayload) {
-    int value = aResult.to<RealtimeDatabaseResult>().to<int>();
-    if (value <= 0) {
-      nextPulseMs = RELAY_PULSE_DEFAULT_MS;
-    } else if (value > RELAY_PULSE_MAX_MS) {
-      nextPulseMs = RELAY_PULSE_MAX_MS;
-    } else {
-      nextPulseMs = static_cast<uint16_t>(value);
-    }
+  int value = aResult.to<RealtimeDatabaseResult>().to<int>();
+  if (value <= 0) {
+    return;
+  }
+
+  uint16_t nextPulseMs = RELAY_PULSE_DEFAULT_MS;
+  if (value > RELAY_PULSE_MAX_MS) {
+    nextPulseMs = RELAY_PULSE_MAX_MS;
+  } else {
+    nextPulseMs = static_cast<uint16_t>(value);
   }
 
   if (nextPulseMs == relayPulseMs) {

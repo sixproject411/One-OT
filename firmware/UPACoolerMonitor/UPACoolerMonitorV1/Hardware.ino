@@ -1,5 +1,3 @@
-extern uint16_t relayPulseMs;
-
 void initHardware() {
   pinMode(FEEDBACK_PIN, INPUT_PULLUP);
   pinMode(RELAY_PIN, OUTPUT);

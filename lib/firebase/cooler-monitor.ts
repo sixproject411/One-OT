@@ -133,6 +133,6 @@ export async function sendCoolerMonitorPowerPulse(deviceId: string) {
 export async function setCoolerMonitorPulseMs(deviceId: string, pulseMs: number | null) {
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
   await update(controlRef, {
-    pulseMs: pulseMs ?? null,
+    pulseMs,
   })
 }

@@ -1031,13 +1031,19 @@ export function CoolerMonitorDashboard({
         return
       }
       nextPulseMs = parsed
+    } else {
+      nextPulseMs = RELAY_PULSE_DEFAULT_MS
     }
 
     try {
       setPulseSaving(true)
       await setCoolerMonitorPulseMs(settingsDeviceId, nextPulseMs)
       setPulseDirty(false)
-      toast.success(nextPulseMs ? "Pulse duration updated" : "Pulse duration reset to default")
+      toast.success(
+        nextPulseMs === RELAY_PULSE_DEFAULT_MS
+          ? "Pulse duration reset to default"
+          : "Pulse duration updated"
+      )
     } catch (error) {
       console.error("Failed to update pulse duration", error)
       toast.error("Failed to update pulse duration")

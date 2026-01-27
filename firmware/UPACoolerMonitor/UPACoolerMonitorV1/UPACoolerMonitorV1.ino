@@ -64,6 +64,7 @@ unsigned long lastControlTriggerMs = 0;
 uint16_t relayPulseMs = RELAY_PULSE_DEFAULT_MS;
 uint8_t feedbackMode = FEEDBACK_MODE_DIGITAL;
 uint16_t feedbackThreshold = FEEDBACK_THRESHOLD_DEFAULT;
+uint16_t lastFeedbackAdc = 0;
 Preferences preferences;
 
 void setup() {

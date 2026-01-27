@@ -1,9 +1,10 @@
 bool readFeedbackRawState() {
   if (feedbackMode == FEEDBACK_MODE_ANALOG) {
-    int rawValue = analogRead(FEEDBACK_ANALOG_PIN);
-    return rawValue > feedbackThreshold;
+    lastFeedbackAdc = analogRead(FEEDBACK_ANALOG_PIN);
+    return lastFeedbackAdc > feedbackThreshold;
   }
 
+  lastFeedbackAdc = 0;
   return digitalRead(FEEDBACK_PIN) == FEEDBACK_ACTIVE_LEVEL;
 }
 
@@ -101,6 +102,10 @@ void logStatusIfNeeded() {
   Serial.print(rawFeedbackState ? 1 : 0);
   Serial.print(F(" | toggles: "));
   Serial.print(blinkToggleCount);
+  Serial.print(F(" | mode: "));
+  Serial.print(feedbackMode == FEEDBACK_MODE_ANALOG ? F("analog") : F("digital"));
+  Serial.print(F(" | adc: "));
+  Serial.print(lastFeedbackAdc);
   Serial.print(F(" | last: "));
   Serial.print(now - lastFeedbackChangeMs);
   Serial.println(F("ms"));

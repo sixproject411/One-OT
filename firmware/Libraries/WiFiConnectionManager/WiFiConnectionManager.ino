@@ -15,6 +15,7 @@ void setup() {
   config.infiniteRetry = true;
   config.retryIntervalMs = 5000;
   config.maxRetryIntervalMs = 30000;
+  config.portalStartTimeoutMs = 5000;
   config.maxDisconnectMsBeforePortal = 60000;
   config.portalTimeoutAction = PORTAL_RETRY_ONLY;
   config.disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
@@ -42,6 +43,10 @@ void setup() {
 
   wifiManager.onConfigModeEnd([]() {
     Serial.println("EVENT: Config Mode Ended");
+  });
+
+  wifiManager.onConfigModeStartFailed([]() {
+    Serial.println("EVENT: Config Mode Start Failed");
   });
 
   wifiManager.begin(config);

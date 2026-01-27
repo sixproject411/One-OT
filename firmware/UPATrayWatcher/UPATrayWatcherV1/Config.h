@@ -50,60 +50,6 @@
 
 #define SERIAL_BAUD 115200
 
-#define WIFI_AP_NAME "Device-Setup"
-#define WIFI_AP_PASSWORD ""
-#define WIFI_CONFIG_PORTAL_TIMEOUT 120
-#define WIFI_MAX_OFFLINE_MS 900000
-#define WIFI_MAX_DISCONNECT_MS 180000
-
-#define WIFI_INTERNET_CHECK_URL "http://connectivitycheck.gstatic.com/generate_204"
-#define INTERNET_CHECK_INTERVAL 5000
-
-#define DEVICE_ID "device-1"
-#define DEVICE_NAME "Tray Watcher A1"
-#define DEVICE_LOCATION "Line A"
-#define FIRMWARE_VERSION "2.0.0"
-#define MDNS_HOSTNAME "upa"
-#define MDNS_PORT 80
-#define MDNS_SERVICE_PROTOCOL "tcp"
-
-#define WIFI_TASK_STACK_SIZE 65536
-#define WIFI_TASK_PRIORITY 1
-#define WIFI_TASK_CORE 0
-#define WIFI_TASK_CYCLE_MS 100
-
-#define FIREBASE_API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
-#define FIREBASE_DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com/"
-#define FIREBASE_PROJECT_ID "ot-upa-insight"
-#define FIREBASE_AUTH_EMAIL "admin@gmail.com"
-#define FIREBASE_AUTH_PASSWORD "admin123"
-#define FIREBASE_AUTH_EXPIRE_PERIOD 3000
-#define FIREBASE_ASYNC_QUEUE_LIMIT 50
-#define FIREBASE_SYNC_INTERVAL_MS 5000
-#define FIREBASE_MIN_SYNC_INTERVAL_MS 500
-#define FIREBASE_CHANGE_DETECT true
-#define FIREBASE_ERROR_LOG_INTERVAL_MS 5000
-#define FIREBASE_EVENT_LOG_INTERVAL_MS 5000
-#define FIREBASE_STATUS_LOG_INTERVAL_MS 15000
-#define FIREBASE_DEBUG_LOG_INTERVAL_MS 15000
-#define FIREBASE_RESULT_LOG_INTERVAL_MS 15000
-#define FIREBASE_STATUS_UPDATE_TIMEOUT_MS 10000
-
-#define RTDB_PATH_STATUS "/projects/UPATrayWatcher/devices/%s/status"
-#define RTDB_PATH_INFO "/projects/UPATrayWatcher/devices/%s/info"
-#define FIRESTORE_COLLECTION_HISTORY "projects/tray-watcher/history"
-#define DEVICE_INFO_TIMEOUT_MS 30000
-#define DEVICE_INFO_RETRY_MS 15000
-#define MAX_TIMESTAMP_SEC 0x3afff4417f
-#define MAX_TIMESTAMP_NANO 0x3b9ac9ff
-#define TIMESTAMP_FORMAT "%Y-%m-%dT%H:%M:%S"
-#define TIMESTAMP_BUF_SIZE 80
-
-#define NTP_SERVER "pool.ntp.org"
-#define NTP_GMT_OFFSET_SEC 0
-#define NTP_DAYLIGHT_OFFSET_SEC 0
-#define MIN_VALID_EPOCH 1700000000
-
 #define SENSOR_DEBOUNCE_MS 50
 #define SENSOR_TEST_TIMEOUT_MS 5000
 
@@ -111,6 +57,5 @@
 #define BUZZER_TEST_DELAY_MS 100
 
 #define MS_PER_SEC 1000
-#define NANOS_PER_SEC 1000000000.0f
 
 #endif

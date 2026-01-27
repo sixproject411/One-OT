@@ -49,26 +49,20 @@ void printMemStatus(const char *tag) {
 }
 
 void printStatus() {
-  bool wifiOk = wifiManager.isWiFiConnected();
-  bool internetOk = wifiManager.isInternetConnected();
-  bool firebaseReady = firebaseInitialized && app.ready();
-
   Serial.println(F("STATUS:"));
-  Serial.print(F("  WIFI                  : "));
-  Serial.println(wifiOk ? F("CONNECTED") : F("DISCONNECTED"));
-  Serial.print(F("  INTERNET              : "));
-  Serial.println(internetOk ? F("CONNECTED") : F("DISCONNECTED"));
-  Serial.print(F("  IP                    : "));
-  Serial.println(wifiOk ? wifiManager.getDeviceIP() : F("0.0.0.0"));
-  Serial.print(F("  RSSI                  : "));
-  Serial.println(wifiOk ? WiFi.RSSI() : 0);
-  Serial.print(F("  FIREBASE              : "));
-  Serial.println(firebaseReady ? F("READY") : F("NOT_READY"));
+  Serial.print(F("  SENSOR                : "));
+  Serial.println(sensorPressedState ? F("PRESSED") : F("RELEASED"));
+  Serial.print(F("  ALARM LEVEL           : "));
+  Serial.println(currentLevel);
+  Serial.print(F("  MODE                  : "));
+  Serial.println(continuousMode ? F("CONTINUOUS") : F("NORMAL"));
+  Serial.print(F("  BEEPING               : "));
+  Serial.println(isBeeping ? F("YES") : F("NO"));
 }
 
 void printHelp() {
   Serial.println(F("HELP:"));
-  Serial.println(F("  STATUS   : show WiFi/Internet/Firebase status"));
-  Serial.println(F("  MEMSIZE  : show stack/heap status for Loop and WiFi task"));
+  Serial.println(F("  STATUS   : show sensor and alarm status"));
+  Serial.println(F("  MEMSIZE  : show stack/heap status for Loop task"));
   Serial.println(F("  HELP     : show this list"));
 }

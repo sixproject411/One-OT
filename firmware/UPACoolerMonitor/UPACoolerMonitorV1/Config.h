@@ -19,4 +19,18 @@
 #define SERIAL_BAUD 115200
 #define STATUS_LOG_INTERVAL_MS 500
 
+#define DEVICE_ID "device-1"
+#define DEVICE_NAME "Cooler Monitor A1"
+#define DEVICE_LOCATION "Cooler Room"
+#define DEVICE_FIRMWARE "1.0.0"
+
+#define API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
+#define USER_EMAIL "admin@gmail.com"
+#define USER_PASSWORD "admin123"
+#define DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com"
+#define FIREBASE_PROJECT_ID "ot-upa-insight"
+
+#define FIREBASE_STATUS_INTERVAL_MS 2000
+#define FIREBASE_CONTROL_POLL_MS 1000
+
 #endif

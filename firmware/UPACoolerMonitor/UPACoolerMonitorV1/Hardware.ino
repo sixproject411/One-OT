@@ -1,3 +1,5 @@
+extern uint16_t relayPulseMs;
+
 void initHardware() {
   pinMode(FEEDBACK_PIN, INPUT_PULLUP);
   pinMode(RELAY_PIN, OUTPUT);
@@ -18,7 +20,7 @@ void setRelayState(bool shouldTurnOn) {
 
 void startRelayPulse() {
   setRelayState(true);
-  relayOffAt = millis() + RELAY_PULSE_MS;
+  relayOffAt = millis() + relayPulseMs;
 }
 
 void handleRelayPulse() {

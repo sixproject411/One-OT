@@ -99,6 +99,7 @@ import {
   CoolerMonitorControlState,
   CoolerMonitorDeviceSnapshot,
   sendCoolerMonitorPowerPulse,
+  setCoolerMonitorPulseMs,
   subscribeCoolerMonitorControl,
   subscribeCoolerMonitorDevices,
 } from "@/lib/firebase/cooler-monitor"
@@ -119,6 +120,8 @@ const ONLINE_THRESHOLD_MS = 120_000
 const CONTROL_TIMEOUT_MS = 30_000
 const ITEMS_PER_PAGE = 8
 const HISTORY_DAYS_PER_PAGE = 7
+const RELAY_PULSE_DEFAULT_MS = 200
+const RELAY_PULSE_MAX_MS = 5000
 
 function formatTimestamp(timestamp?: number) {
   if (!timestamp) return "Waiting for signal"
@@ -578,6 +581,14 @@ export function CoolerMonitorDashboard({
   const [activeTab, setActiveTab] = useState("devices")
   const [now, setNow] = useState(() => Date.now())
   const [updateStates, setUpdateStates] = useState<Record<string, "flash">>({})
+  const [settingsDeviceId, setSettingsDeviceId] = useState<string | null>(null)
+  const [settingsControl, setSettingsControl] = useState<CoolerMonitorControlState>({
+    state: 0,
+    pulseMs: null,
+  })
+  const [pulseInput, setPulseInput] = useState("")
+  const [pulseDirty, setPulseDirty] = useState(false)
+  const [pulseSaving, setPulseSaving] = useState(false)
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: subDays(new Date(), 7),
     to: new Date(),
@@ -656,6 +667,10 @@ export function CoolerMonitorDashboard({
         if (!selectedDeviceId && data.length > 0 && window.innerWidth >= 1024) {
            setSelectedDeviceId(data[0].id)
         }
+
+        if (!settingsDeviceId && data.length > 0) {
+          setSettingsDeviceId(selectedDeviceId ?? data[0].id)
+        }
       },
       (err) => {
         setError(err.message)
@@ -663,7 +678,7 @@ export function CoolerMonitorDashboard({
       }
     )
     return () => unsubscribe()
-  }, [selectedDeviceId])
+  }, [selectedDeviceId, settingsDeviceId])
 
   useEffect(() => {
     const timers = updatePulseTimersRef.current
@@ -735,6 +750,44 @@ export function CoolerMonitorDashboard({
       }
     }
   }, [historyEvents])
+
+  useEffect(() => {
+    if (!settingsDeviceId) {
+      return
+    }
+
+    const unsubscribe = subscribeCoolerMonitorControl(
+      settingsDeviceId,
+      (control) => {
+        setSettingsControl(control)
+      },
+      (error) => {
+        console.error("Failed to read control status", error)
+      }
+    )
+
+    return () => unsubscribe()
+  }, [settingsDeviceId])
+
+  useEffect(() => {
+    if (!settingsDeviceId) {
+      return
+    }
+    setPulseDirty(false)
+    setPulseInput("")
+    setSettingsControl({ state: 0, pulseMs: null })
+  }, [settingsDeviceId])
+
+  useEffect(() => {
+    if (!settingsDeviceId || pulseDirty) {
+      return
+    }
+    if (settingsControl.pulseMs) {
+      setPulseInput(String(settingsControl.pulseMs))
+    } else {
+      setPulseInput("")
+    }
+  }, [settingsControl.pulseMs, settingsDeviceId, pulseDirty])
 
   const filteredHistoryEvents = useMemo(() => {
     if (!historySearchQuery.trim()) {
@@ -849,6 +902,11 @@ export function CoolerMonitorDashboard({
     return filteredDevices.slice(startIndex, startIndex + ITEMS_PER_PAGE)
   }, [filteredDevices, safeDevicePage])
 
+  const activePulseMs =
+    settingsControl.pulseMs && settingsControl.pulseMs > 0
+      ? settingsControl.pulseMs
+      : RELAY_PULSE_DEFAULT_MS
+
   useEffect(() => {
     if (!selectedDeviceId || devices.length === 0) {
       return
@@ -858,6 +916,16 @@ export function CoolerMonitorDashboard({
       setSelectedDeviceId(null)
     }
   }, [devices, selectedDeviceId])
+
+  useEffect(() => {
+    if (!settingsDeviceId || devices.length === 0) {
+      return
+    }
+    const stillExists = devices.some((device) => device.id === settingsDeviceId)
+    if (!stillExists) {
+      setSettingsDeviceId(devices[0]?.id ?? null)
+    }
+  }, [devices, settingsDeviceId])
 
   const handleExport = async (type: "current" | "all") => {
     try {
@@ -937,6 +1005,44 @@ export function CoolerMonitorDashboard({
     } catch (error) {
       console.error("Delete failed:", error)
       toast.error("Failed to delete event")
+    }
+  }
+
+  const handlePulseSave = async () => {
+    if (!settingsDeviceId) {
+      return
+    }
+
+    const rawValue = pulseInput.trim()
+    let nextPulseMs: number | null = null
+
+    if (rawValue.length > 0) {
+      const parsed = Number(rawValue)
+      if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
+        toast.error("Pulse duration must be a whole number")
+        return
+      }
+      if (parsed <= 0) {
+        toast.error("Pulse duration must be greater than 0")
+        return
+      }
+      if (parsed > RELAY_PULSE_MAX_MS) {
+        toast.error(`Pulse duration must be ${RELAY_PULSE_MAX_MS} ms or less`)
+        return
+      }
+      nextPulseMs = parsed
+    }
+
+    try {
+      setPulseSaving(true)
+      await setCoolerMonitorPulseMs(settingsDeviceId, nextPulseMs)
+      setPulseDirty(false)
+      toast.success(nextPulseMs ? "Pulse duration updated" : "Pulse duration reset to default")
+    } catch (error) {
+      console.error("Failed to update pulse duration", error)
+      toast.error("Failed to update pulse duration")
+    } finally {
+      setPulseSaving(false)
     }
   }
 
@@ -1574,31 +1680,128 @@ export function CoolerMonitorDashboard({
           </TabsContent>
 
           <TabsContent value="settings" className="space-y-6">
-            <Card className="border-border/60">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <Settings className="h-4 w-4" />
-                  Device Settings
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm text-muted-foreground">
-                <p>
-                  Configuration tools for alarm thresholds, notification routing, and maintenance
-                  preferences will be available here.
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {["Alarm thresholds", "Notification contacts", "Maintenance windows", "Device metadata"].map(
-                    (item) => (
-                      <div key={item} className="rounded-lg border p-3">
-                        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Planned</p>
-                        <p className="mt-2 text-sm font-medium text-foreground">{item}</p>
-                        <p className="text-xs text-muted-foreground">Awaiting configuration</p>
+            <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+              <Card className="border-border/60">
+                <CardHeader className="space-y-1">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Settings className="h-4 w-4" />
+                    Relay Pulse Duration
+                  </CardTitle>
+                  <CardDescription>
+                    Configure the relay pulse length per device. Leave blank to use the default.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {devices.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No devices available.</p>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center">
+                        <Label htmlFor="settings-device" className="text-sm">
+                          Device
+                        </Label>
+                        <Select
+                          value={settingsDeviceId ?? ""}
+                          onValueChange={(value) => setSettingsDeviceId(value)}
+                        >
+                          <SelectTrigger id="settings-device">
+                            <SelectValue placeholder="Select device" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {devices.map((device) => (
+                              <SelectItem key={device.id} value={device.id}>
+                                {device.info?.name || device.id}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
-                    )
+
+                      <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-start">
+                        <Label htmlFor="pulse-ms" className="text-sm">
+                          Relay Pulse (ms)
+                        </Label>
+                        <div className="space-y-2">
+                          <Input
+                            id="pulse-ms"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={RELAY_PULSE_MAX_MS}
+                            placeholder={`Default (${RELAY_PULSE_DEFAULT_MS} ms)`}
+                            value={pulseInput}
+                            onChange={(event) => {
+                              setPulseInput(event.target.value)
+                              setPulseDirty(true)
+                            }}
+                          />
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <span>Max {RELAY_PULSE_MAX_MS} ms.</span>
+                            <Badge variant="secondary" className="uppercase">
+                              Active {activePulseMs} ms
+                            </Badge>
+                            {!settingsControl.pulseMs && (
+                              <Badge variant="outline" className="uppercase text-muted-foreground">
+                                Default
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            setPulseInput("")
+                            setPulseDirty(true)
+                          }}
+                          disabled={pulseSaving}
+                          className="sm:w-auto"
+                        >
+                          Use default
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={handlePulseSave}
+                          disabled={pulseSaving || !settingsDeviceId}
+                          className="sm:w-auto"
+                        >
+                          {pulseSaving ? "Saving..." : "Save"}
+                        </Button>
+                      </div>
+                    </div>
                   )}
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+
+              <Card className="border-border/60">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Settings className="h-4 w-4" />
+                    Device Settings
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4 text-sm text-muted-foreground">
+                  <p>
+                    Configuration tools for alarm thresholds, notification routing, and maintenance
+                    preferences will be available here.
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {["Alarm thresholds", "Notification contacts", "Maintenance windows", "Device metadata"].map(
+                      (item) => (
+                        <div key={item} className="rounded-lg border p-3">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Planned</p>
+                          <p className="mt-2 text-sm font-medium text-foreground">{item}</p>
+                          <p className="text-xs text-muted-foreground">Awaiting configuration</p>
+                        </div>
+                      )
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
           </TabsContent>
         </Tabs>
       </div>

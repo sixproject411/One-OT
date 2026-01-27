@@ -4,6 +4,7 @@
 #define FIREBASE_ASYNC_QUEUE_LIMIT 13
 
 #include <FirebaseClient.h>
+#include <Preferences.h>
 #include <WiFiConnectionManager.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -46,19 +47,25 @@ RealtimeDatabase Database;
 Firestore::Documents Docs;
 AsyncResult firebaseResult;
 AsyncResult controlResult;
+AsyncResult pulseResult;
 
 bool firebaseInitialized = false;
 bool infoSent = false;
 bool timeReady = false;
 unsigned long lastStatusUploadMs = 0;
 unsigned long lastControlPollMs = 0;
+unsigned long lastPulsePollMs = 0;
 String lastLedState = "";
 int lastControlState = 0;
 bool isStatusDebugEnabled = false;
 unsigned long lastControlTriggerMs = 0;
+uint16_t relayPulseMs = RELAY_PULSE_DEFAULT_MS;
+Preferences preferences;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
+  preferences.begin("cooler", false);
+  relayPulseMs = preferences.getUShort("pulseMs", RELAY_PULSE_DEFAULT_MS);
   initHardware();
   setRelayState(false);
   setupWiFiManager();

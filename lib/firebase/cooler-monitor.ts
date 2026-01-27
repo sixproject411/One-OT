@@ -1,4 +1,4 @@
-import { onValue, ref, set } from "firebase/database"
+import { onValue, ref, update } from "firebase/database"
 
 import { rtdb } from "@/lib/firebase/rtdb"
 
@@ -22,6 +22,7 @@ export interface CoolerMonitorDeviceSnapshot {
 export interface CoolerMonitorControlState {
   state: number
   lastRequestedAt?: number
+  pulseMs?: number | null
 }
 
 function getDeviceStatusPath(deviceId: string) {
@@ -113,7 +114,7 @@ export function subscribeCoolerMonitorControl(
     controlRef,
     (snapshot) => {
       const value = snapshot.val() as CoolerMonitorControlState | null
-      onData(value ?? { state: 0 })
+      onData(value ?? { state: 0, pulseMs: null })
     },
     (error) => {
       onError?.(error)
@@ -123,8 +124,15 @@ export function subscribeCoolerMonitorControl(
 
 export async function sendCoolerMonitorPowerPulse(deviceId: string) {
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
-  await set(controlRef, {
+  await update(controlRef, {
     state: 1,
     lastRequestedAt: Date.now(),
+  })
+}
+
+export async function setCoolerMonitorPulseMs(deviceId: string, pulseMs: number | null) {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  await update(controlRef, {
+    pulseMs: pulseMs ?? null,
   })
 }

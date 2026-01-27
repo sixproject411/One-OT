@@ -1,5 +1,4 @@
 void initHardware() {
-  pinMode(BUTTON_PIN, INPUT_PULLUP);
   pinMode(FEEDBACK_PIN, INPUT);
   pinMode(RELAY_PIN, OUTPUT);
   digitalWrite(RELAY_PIN, RELAY_OFF_LEVEL);

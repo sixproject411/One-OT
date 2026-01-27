@@ -15,6 +15,9 @@ void handleSerialInput() {
       if (command == "STATUS") {
         printStatus();
       }
+      if (command == "PULSE") {
+        startRelayPulse();
+      }
       if (command == "HELP") {
         printHelp();
       }
@@ -72,5 +75,6 @@ void printHelp() {
   Serial.println(F("HELP:"));
   Serial.println(F("  STATUS   : show relay and feedback status"));
   Serial.println(F("  MEMSIZE  : show stack/heap status for Loop task"));
+  Serial.println(F("  PULSE    : trigger relay pulse"));
   Serial.println(F("  HELP     : show this list"));
 }

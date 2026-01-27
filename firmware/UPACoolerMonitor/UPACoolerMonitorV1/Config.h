@@ -1,7 +1,6 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
-#define BUTTON_PIN 16
 #define FEEDBACK_PIN 13
 #define RELAY_PIN 27
 
@@ -10,7 +9,6 @@
 
 #define FEEDBACK_ACTIVE_LEVEL HIGH
 
-#define BUTTON_DEBOUNCE_MS 50
 #define RELAY_PULSE_MS 200
 #define FEEDBACK_DEBOUNCE_MS 80
 #define FEEDBACK_STABLE_MS 3000

@@ -1,5 +1,5 @@
 void initHardware() {
-  pinMode(FEEDBACK_PIN, INPUT);
+  pinMode(FEEDBACK_PIN, INPUT_PULLUP);
   pinMode(RELAY_PIN, OUTPUT);
   digitalWrite(RELAY_PIN, RELAY_OFF_LEVEL);
   rawFeedbackState = digitalRead(FEEDBACK_PIN) == FEEDBACK_ACTIVE_LEVEL;

@@ -253,11 +253,13 @@ function DeviceCard({
   isSelected,
   onSelect,
   now,
+  isRecentlyUpdated,
 }: {
   device: CoolerMonitorDeviceSnapshot
   isSelected: boolean
   onSelect: (id: string) => void
   now: number
+  isRecentlyUpdated: boolean
 }) {
   const ledState = device.status?.ledState || "off"
   const isBlinking = ledState === "blink"
@@ -270,7 +272,10 @@ function DeviceCard({
       className={cn(
         "cursor-pointer border-border/60 transition-all hover:border-primary/40 hover:shadow-md",
         isSelected && "border-primary ring-1 ring-primary",
-        isBlinking && "animate-pulse border-red-500/50 bg-red-500/5"
+        isBlinking && "animate-pulse border-red-500/50 bg-red-500/5",
+        isRecentlyUpdated &&
+          !isBlinking &&
+          "animate-[pulse_0.6s_ease-in-out_2] bg-primary/10 ring-2 ring-primary/60"
       )}
     >
       <CardHeader className="flex flex-row items-start justify-between space-y-0 pb-2">
@@ -533,6 +538,7 @@ export function CoolerMonitorDashboard({
   const [historyPage, setHistoryPage] = useState(1)
   const [activeTab, setActiveTab] = useState("devices")
   const [now, setNow] = useState(() => Date.now())
+  const [recentlyUpdatedIds, setRecentlyUpdatedIds] = useState<Set<string>>(() => new Set())
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: subDays(new Date(), 7),
     to: new Date(),
@@ -544,6 +550,9 @@ export function CoolerMonitorDashboard({
   // Refs for realtime notification logic
   const lastHistoryEventIdRef = useRef<string | null>(null)
   const isFirstHistoryLoadRef = useRef(true)
+  const isFirstDeviceLoadRef = useRef(true)
+  const lastDeviceFingerprintRef = useRef<Map<string, string>>(new Map())
+  const updatePulseTimersRef = useRef<Map<string, number>>(new Map())
 
   const { isAdmin } = useRole()
   const accent = getAccentClasses(accentColor)
@@ -555,6 +564,58 @@ export function CoolerMonitorDashboard({
   useEffect(() => {
     const unsubscribe = subscribeCoolerMonitorDevices(
       (data) => {
+        const nextFingerprint = new Map<string, string>()
+        const updatedIds: string[] = []
+
+        data.forEach((device) => {
+          const fingerprint = [
+            device.status?.timestamp ?? "",
+            device.status?.ledState ?? "",
+            device.info?.firmware ?? "",
+            device.info?.location ?? "",
+          ]
+            .join("|")
+            .trim()
+
+          nextFingerprint.set(device.id, fingerprint)
+
+          const previousFingerprint = lastDeviceFingerprintRef.current.get(device.id)
+          if (!isFirstDeviceLoadRef.current && previousFingerprint && previousFingerprint !== fingerprint) {
+            updatedIds.push(device.id)
+          }
+        })
+
+        lastDeviceFingerprintRef.current = nextFingerprint
+        if (isFirstDeviceLoadRef.current) {
+          isFirstDeviceLoadRef.current = false
+        }
+
+        if (updatedIds.length > 0) {
+          setRecentlyUpdatedIds((prev) => {
+            const next = new Set(prev)
+            updatedIds.forEach((id) => {
+              next.add(id)
+              const existingTimer = updatePulseTimersRef.current.get(id)
+              if (existingTimer) {
+                window.clearTimeout(existingTimer)
+              }
+              const timer = window.setTimeout(() => {
+                setRecentlyUpdatedIds((current) => {
+                  if (!current.has(id)) {
+                    return current
+                  }
+                  const updated = new Set(current)
+                  updated.delete(id)
+                  return updated
+                })
+                updatePulseTimersRef.current.delete(id)
+              }, 700)
+              updatePulseTimersRef.current.set(id, timer)
+            })
+            return next
+          })
+        }
+
         setDevices(data)
         setLoading(false)
         
@@ -570,6 +631,13 @@ export function CoolerMonitorDashboard({
     )
     return () => unsubscribe()
   }, [selectedDeviceId])
+
+  useEffect(() => {
+    return () => {
+      updatePulseTimersRef.current.forEach((timer) => window.clearTimeout(timer))
+      updatePulseTimersRef.current.clear()
+    }
+  }, [])
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -977,6 +1045,7 @@ export function CoolerMonitorDashboard({
                           isSelected={device.id === selectedDeviceId}
                           onSelect={(id) => setSelectedDeviceId(id)}
                           now={now}
+                          isRecentlyUpdated={recentlyUpdatedIds.has(device.id)}
                         />
                       ))}
                     </div>

@@ -53,6 +53,7 @@ bool timeReady = false;
 unsigned long lastStatusUploadMs = 0;
 unsigned long lastControlPollMs = 0;
 String lastLedState = "";
+int lastControlState = 0;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);

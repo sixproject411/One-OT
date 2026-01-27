@@ -221,12 +221,11 @@ void processControlResult(AsyncResult &aResult) {
   }
 
   int state = aResult.to<RealtimeDatabaseResult>().to<int>();
-  if (state != 1) {
-    return;
+  if (state == 1 && lastControlState != 1) {
+    startRelayPulse();
+    Database.set<int>(aClient, getDeviceControlStatePath(), 0, firebaseResult);
   }
-
-  startRelayPulse();
-  Database.set<int>(aClient, getDeviceControlStatePath(), 0, firebaseResult);
+  lastControlState = state;
 }
 
 void pollControlIfDue() {

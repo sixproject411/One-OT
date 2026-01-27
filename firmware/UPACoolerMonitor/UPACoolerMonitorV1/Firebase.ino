@@ -221,9 +221,18 @@ void processControlResult(AsyncResult &aResult) {
   }
 
   int state = aResult.to<RealtimeDatabaseResult>().to<int>();
-  if (state == 1 && lastControlState != 1) {
-    startRelayPulse();
-    Database.set<int>(aClient, getDeviceControlStatePath(), 0, firebaseResult);
+  unsigned long now = millis();
+  if (state == 1) {
+    if (lastControlState != 1) {
+      startRelayPulse();
+      lastControlTriggerMs = now;
+      Database.set<int>(aClient, getDeviceControlStatePath(), 0, firebaseResult);
+    } else if (lastControlTriggerMs > 0 && now - lastControlTriggerMs >= FIREBASE_CONTROL_RESET_MS) {
+      Database.set<int>(aClient, getDeviceControlStatePath(), 0, firebaseResult);
+      lastControlTriggerMs = 0;
+    }
+  } else {
+    lastControlTriggerMs = 0;
   }
   lastControlState = state;
 }

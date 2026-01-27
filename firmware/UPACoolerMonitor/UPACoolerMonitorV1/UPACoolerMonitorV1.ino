@@ -55,6 +55,7 @@ unsigned long lastControlPollMs = 0;
 String lastLedState = "";
 int lastControlState = 0;
 bool isStatusDebugEnabled = false;
+unsigned long lastControlTriggerMs = 0;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);

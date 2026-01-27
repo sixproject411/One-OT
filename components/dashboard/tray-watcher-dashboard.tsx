@@ -111,6 +111,7 @@ interface DeviceCardProps {
   isSelected: boolean
   onSelect: (deviceId: string) => void
   now: number
+  updateState: "flash" | null
 }
 
 const MILESTONE_SECONDS = Array.from({ length: 15 }, (_, index) => (index + 1) * 3)
@@ -200,7 +201,7 @@ function getProductionShift(date: Date) {
   }
 }
 
-function DeviceCard({ device, isSelected, onSelect, now }: DeviceCardProps) {
+function DeviceCard({ device, isSelected, onSelect, now, updateState }: DeviceCardProps) {
   const alarmLevel = device.status?.alarmLevel ?? 0
   const isContinuous = alarmLevel >= 15
   const isOnline = isDeviceOnline(device.status?.timestamp, now)
@@ -211,9 +212,12 @@ function DeviceCard({ device, isSelected, onSelect, now }: DeviceCardProps) {
     <Card
       className={cn(
         "border-border/60 transition",
+        "transition-colors transition-shadow duration-500 ease-out motion-reduce:transition-none",
+        "data-[update=flash]:bg-primary/10 data-[update=flash]:ring-2 data-[update=flash]:ring-primary/60",
         isSelected && "border-primary/50 shadow-sm",
         isContinuous && "border-destructive/60 bg-destructive/5"
       )}
+      data-update={updateState ?? undefined}
     >
       <CardHeader className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -516,6 +520,7 @@ export function TrayWatcherDashboard({
   const [deviceSearchQuery, setDeviceSearchQuery] = useState("")
   const [devicePage, setDevicePage] = useState(1)
   const [now, setNow] = useState(() => Date.now())
+  const [updateStates, setUpdateStates] = useState<Record<string, "flash">>({})
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
     from: subDays(new Date(), 7),
     to: new Date(),
@@ -527,10 +532,36 @@ export function TrayWatcherDashboard({
   // Refs for realtime notification logic
   const lastHistoryEventIdRef = useRef<string | null>(null)
   const isFirstHistoryLoadRef = useRef(true)
+  const isFirstDeviceLoadRef = useRef(true)
+  const lastDeviceFingerprintRef = useRef<Map<string, string>>(new Map())
+  const updatePulseTimersRef = useRef<Map<string, number>>(new Map())
 
   const { isAdmin } = useRole()
   const accent = getAccentClasses(accentColor)
   const Icon = getIconComponent(iconName)
+
+  const triggerUpdatePulse = (id: string) => {
+    const existingTimer = updatePulseTimersRef.current.get(id)
+    if (existingTimer) {
+      window.clearTimeout(existingTimer)
+    }
+
+    setUpdateStates((prev) => ({ ...prev, [id]: "flash" }))
+
+    const timer = window.setTimeout(() => {
+      setUpdateStates((prev) => {
+        if (!(id in prev)) {
+          return prev
+        }
+        const next = { ...prev }
+        delete next[id]
+        return next
+      })
+      updatePulseTimersRef.current.delete(id)
+    }, 450)
+
+    updatePulseTimersRef.current.set(id, timer)
+  }
 
   const handleExport = async (type: "current" | "all") => {
     try {
@@ -620,6 +651,28 @@ export function TrayWatcherDashboard({
   useEffect(() => {
     const unsubscribe = subscribeTrayWatcherDevices(
       (data) => {
+        const nextFingerprint = new Map<string, string>()
+        const updatedIds: string[] = []
+
+        data.forEach((device) => {
+          const fingerprint = String(device.status?.timestamp ?? "")
+          nextFingerprint.set(device.id, fingerprint)
+
+          const previousFingerprint = lastDeviceFingerprintRef.current.get(device.id)
+          if (!isFirstDeviceLoadRef.current && previousFingerprint && previousFingerprint !== fingerprint) {
+            updatedIds.push(device.id)
+          }
+        })
+
+        lastDeviceFingerprintRef.current = nextFingerprint
+        if (isFirstDeviceLoadRef.current) {
+          isFirstDeviceLoadRef.current = false
+        }
+
+        if (updatedIds.length > 0) {
+          updatedIds.forEach((id) => triggerUpdatePulse(id))
+        }
+
         setDevices(data)
         setLoading(false)
       },
@@ -630,6 +683,14 @@ export function TrayWatcherDashboard({
     )
 
     return () => unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    const timers = updatePulseTimersRef.current
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer))
+      timers.clear()
+    }
   }, [])
 
   useEffect(() => {
@@ -956,6 +1017,7 @@ export function TrayWatcherDashboard({
                           setActiveTab("devices")
                         }}
                         now={now}
+                        updateState={updateStates[device.id] ?? null}
                       />
                     ))}
                   </div>

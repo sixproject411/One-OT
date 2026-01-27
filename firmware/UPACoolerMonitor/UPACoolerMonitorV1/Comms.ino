@@ -15,6 +15,12 @@ void handleSerialInput() {
       if (command == "STATUS") {
         printStatus();
       }
+      if (command == "DEBUG_ON") {
+        isStatusDebugEnabled = true;
+      }
+      if (command == "DEBUG_OFF") {
+        isStatusDebugEnabled = false;
+      }
       if (command == "PULSE") {
         startRelayPulse();
       }
@@ -75,6 +81,8 @@ void printHelp() {
   Serial.println(F("HELP:"));
   Serial.println(F("  STATUS   : show relay and feedback status"));
   Serial.println(F("  MEMSIZE  : show stack/heap status for Loop task"));
+  Serial.println(F("  DEBUG_ON : enable status logging"));
+  Serial.println(F("  DEBUG_OFF: disable status logging"));
   Serial.println(F("  PULSE    : trigger relay pulse"));
   Serial.println(F("  HELP     : show this list"));
 }

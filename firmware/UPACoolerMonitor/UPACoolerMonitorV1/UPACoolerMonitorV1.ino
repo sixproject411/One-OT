@@ -54,6 +54,7 @@ unsigned long lastStatusUploadMs = 0;
 unsigned long lastControlPollMs = 0;
 String lastLedState = "";
 int lastControlState = 0;
+bool isStatusDebugEnabled = false;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
@@ -72,5 +73,8 @@ void loop() {
   runWiFiManager();
   updateFeedback();
   handleRelayPulse();
+  if (isStatusDebugEnabled) {
+    logStatusIfNeeded();
+  }
   handleFirebaseTasks();
 }

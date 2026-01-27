@@ -45,7 +45,6 @@ public:
     bool infiniteRetry = true;
     unsigned long retryIntervalMs = 5000;
     unsigned long maxRetryIntervalMs = 30000;
-    unsigned long portalStartTimeoutMs = 5000;
     bool enableWatchdog = false;
     PortalTimeoutBehavior portalTimeoutAction = PORTAL_RETRY_ONLY;
     DisconnectTimeoutAction disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
@@ -76,7 +75,6 @@ public:
   void onInternetLost(ConnectionCallback cb);
   void onConfigModeStart(ConfigModeCallback cb);
   void onConfigModeEnd(ConnectionCallback cb);
-  void onConfigModeStartFailed(ConnectionCallback cb);
 
 private:
   Config _config;
@@ -87,14 +85,12 @@ private:
   bool _configPortalActive = false;
   bool _manualConfigTriggered = false;
   bool _triggerPortalRestart = false;
-  bool _portalStartPending = false;
 
   unsigned long _lastInternetCheck = 0;
   unsigned long _disconnectStartTime = 0;
   unsigned long _offlineStartTime = 0;
   unsigned long _lastRetryAttemptMs = 0;
   unsigned long _retryIntervalMs = 5000;
-  unsigned long _portalStartRequestMs = 0;
   String _lastDisconnectReasonStr = "None";
 
   ConnectionCallback _cbWiFiConnect = nullptr;
@@ -103,7 +99,6 @@ private:
   ConnectionCallback _cbInternetLost = nullptr;
   ConfigModeCallback _cbConfigModeStart = nullptr;
   ConnectionCallback _cbConfigModeEnd = nullptr;
-  ConnectionCallback _cbConfigModeStartFailed = nullptr;
 
   void _setupWiFiEvents();
   void _checkInternet();

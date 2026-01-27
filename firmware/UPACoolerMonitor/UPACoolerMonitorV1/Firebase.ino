@@ -220,7 +220,7 @@ void processControlResult(AsyncResult &aResult) {
     return;
   }
 
-  int state = aResult.to<int>();
+  int state = aResult.to<RealtimeDatabaseResult>().to<int>();
   if (state != 1) {
     return;
   }

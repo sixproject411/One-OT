@@ -15,10 +15,6 @@ void setRelayState(bool shouldTurnOn) {
   digitalWrite(RELAY_PIN, isRelayOn ? RELAY_ON_LEVEL : RELAY_OFF_LEVEL);
 }
 
-void onButtonPressed() {
-  startRelayPulse();
-}
-
 void startRelayPulse() {
   setRelayState(true);
   relayOffAt = millis() + RELAY_PULSE_MS;

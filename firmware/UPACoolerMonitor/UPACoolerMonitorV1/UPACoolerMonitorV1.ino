@@ -3,7 +3,6 @@
 #define ENABLE_FIRESTORE
 #define FIREBASE_ASYNC_QUEUE_LIMIT 50
 
-#include <EasyButton.h>
 #include <FirebaseClient.h>
 #include <WiFiConnectionManager.h>
 #include <freertos/FreeRTOS.h>
@@ -12,8 +11,6 @@
 #include "esp_heap_caps.h"
 #include "Config.h"
 #include <time.h>
-
-EasyButton button(BUTTON_PIN, BUTTON_DEBOUNCE_MS, true, true);
 
 enum FeedbackState {
   FEEDBACK_OFF,
@@ -60,8 +57,6 @@ String lastLedState = "";
 void setup() {
   Serial.begin(SERIAL_BAUD);
   initHardware();
-  button.begin();
-  button.onPressed(onButtonPressed);
   setRelayState(false);
   setupWiFiManager();
 }
@@ -74,7 +69,6 @@ void loop() {
   }
 
   runWiFiManager();
-  button.read();
   updateFeedback();
   handleRelayPulse();
   handleFirebaseTasks();

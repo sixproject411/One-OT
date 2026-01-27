@@ -4,6 +4,7 @@
 #define FIREBASE_ASYNC_QUEUE_LIMIT 13
 
 #include <FirebaseClient.h>
+#include <FirebaseJson.h>
 #include <Preferences.h>
 #include <WiFiConnectionManager.h>
 #include <freertos/FreeRTOS.h>
@@ -47,16 +48,12 @@ RealtimeDatabase Database;
 Firestore::Documents Docs;
 AsyncResult firebaseResult;
 AsyncResult controlResult;
-AsyncResult pulseResult;
-AsyncResult feedbackModeResult;
-AsyncResult feedbackThresholdResult;
 
 bool firebaseInitialized = false;
 bool infoSent = false;
 bool timeReady = false;
 unsigned long lastStatusUploadMs = 0;
 unsigned long lastControlPollMs = 0;
-unsigned long lastSettingsPollMs = 0;
 String lastLedState = "";
 int lastControlState = 0;
 bool isStatusDebugEnabled = false;

@@ -18,18 +18,6 @@ String getDeviceControlStatePath() {
   return getDeviceControlPath() + "/state";
 }
 
-String getDeviceControlPulsePath() {
-  return getDeviceControlPath() + "/pulseMs";
-}
-
-String getDeviceControlFeedbackModePath() {
-  return getDeviceControlPath() + "/feedbackMode";
-}
-
-String getDeviceControlFeedbackThresholdPath() {
-  return getDeviceControlPath() + "/feedbackThreshold";
-}
-
 String getLedStateString() {
   if (feedbackState == FEEDBACK_ERROR) {
     return "blink";
@@ -232,108 +220,74 @@ void processControlResult(AsyncResult &aResult) {
     return;
   }
 
-  int state = aResult.to<RealtimeDatabaseResult>().to<int>();
-  unsigned long now = millis();
-  if (state == 1) {
-    if (lastControlState != 1) {
-      startRelayPulse();
-      lastControlTriggerMs = now;
-      Database.set<int>(aClient, getDeviceControlStatePath(), 0, firebaseResult);
-    } else if (lastControlTriggerMs > 0 && now - lastControlTriggerMs >= FIREBASE_CONTROL_RESET_MS) {
-      Database.set<int>(aClient, getDeviceControlStatePath(), 0, firebaseResult);
+  String payload = aResult.c_str();
+  payload.trim();
+  if (payload.length() == 0 || payload == "null") {
+    return;
+  }
+  FirebaseJson json(payload);
+  FirebaseJsonData data;
+  bool hasState = false;
+  int state = 0;
+
+  if (json.get(data, "state") && data.success) {
+    state = data.to<int>();
+    hasState = true;
+  }
+
+  if (hasState) {
+    unsigned long now = millis();
+    if (state == 1) {
+      if (lastControlState != 1) {
+        startRelayPulse();
+        lastControlTriggerMs = now;
+        Database.set<int>(aClient, getDeviceControlStatePath(), 0, firebaseResult);
+      } else if (lastControlTriggerMs > 0 && now - lastControlTriggerMs >= FIREBASE_CONTROL_RESET_MS) {
+        Database.set<int>(aClient, getDeviceControlStatePath(), 0, firebaseResult);
+        lastControlTriggerMs = 0;
+      }
+    } else {
       lastControlTriggerMs = 0;
     }
-  } else {
-    lastControlTriggerMs = 0;
-  }
-  lastControlState = state;
-}
-
-void processPulseResult(AsyncResult &aResult) {
-  if (!aResult.available()) {
-    return;
+    lastControlState = state;
   }
 
-  String payload = aResult.c_str();
-  payload.trim();
-  if (payload.length() == 0 || payload == "null") {
-    return;
+  if (json.get(data, "pulseMs") && data.success) {
+    int value = data.to<int>();
+    if (value > 0) {
+      uint16_t nextPulseMs = value > RELAY_PULSE_MAX_MS
+                                ? RELAY_PULSE_MAX_MS
+                                : static_cast<uint16_t>(value);
+      if (nextPulseMs != relayPulseMs) {
+        relayPulseMs = nextPulseMs;
+        preferences.putUShort("pulseMs", relayPulseMs);
+      }
+    }
   }
 
-  int value = aResult.to<RealtimeDatabaseResult>().to<int>();
-  if (value <= 0) {
-    return;
+  if (json.get(data, "feedbackMode") && data.success) {
+    int value = data.to<int>();
+    if (value == FEEDBACK_MODE_DIGITAL || value == FEEDBACK_MODE_ANALOG) {
+      uint8_t nextMode = static_cast<uint8_t>(value);
+      if (nextMode != feedbackMode) {
+        feedbackMode = nextMode;
+        preferences.putUChar("fbMode", feedbackMode);
+      }
+    }
   }
 
-  uint16_t nextPulseMs = RELAY_PULSE_DEFAULT_MS;
-  if (value > RELAY_PULSE_MAX_MS) {
-    nextPulseMs = RELAY_PULSE_MAX_MS;
-  } else {
-    nextPulseMs = static_cast<uint16_t>(value);
+  if (json.get(data, "feedbackThreshold") && data.success) {
+    int value = data.to<int>();
+    if (value > 0) {
+      uint16_t nextThreshold = value > FEEDBACK_THRESHOLD_MAX
+                                 ? FEEDBACK_THRESHOLD_MAX
+                                 : static_cast<uint16_t>(value);
+      if (nextThreshold != feedbackThreshold) {
+        feedbackThreshold = nextThreshold;
+        preferences.putUShort("fbTh", feedbackThreshold);
+      }
+    }
   }
-
-  if (nextPulseMs == relayPulseMs) {
-    return;
-  }
-
-  relayPulseMs = nextPulseMs;
-  preferences.putUShort("pulseMs", relayPulseMs);
-}
-
-void processFeedbackModeResult(AsyncResult &aResult) {
-  if (!aResult.available()) {
-    return;
-  }
-
-  String payload = aResult.c_str();
-  payload.trim();
-  if (payload.length() == 0 || payload == "null") {
-    return;
-  }
-
-  int value = aResult.to<RealtimeDatabaseResult>().to<int>();
-  if (value != FEEDBACK_MODE_DIGITAL && value != FEEDBACK_MODE_ANALOG) {
-    return;
-  }
-
-  uint8_t nextMode = static_cast<uint8_t>(value);
-  if (nextMode == feedbackMode) {
-    return;
-  }
-
-  feedbackMode = nextMode;
-  preferences.putUChar("fbMode", feedbackMode);
-}
-
-void processFeedbackThresholdResult(AsyncResult &aResult) {
-  if (!aResult.available()) {
-    return;
-  }
-
-  String payload = aResult.c_str();
-  payload.trim();
-  if (payload.length() == 0 || payload == "null") {
-    return;
-  }
-
-  int value = aResult.to<RealtimeDatabaseResult>().to<int>();
-  if (value <= 0) {
-    return;
-  }
-
-  uint16_t nextThreshold = FEEDBACK_THRESHOLD_DEFAULT;
-  if (value > FEEDBACK_THRESHOLD_MAX) {
-    nextThreshold = FEEDBACK_THRESHOLD_MAX;
-  } else {
-    nextThreshold = static_cast<uint16_t>(value);
-  }
-
-  if (nextThreshold == feedbackThreshold) {
-    return;
-  }
-
-  feedbackThreshold = nextThreshold;
-  preferences.putUShort("fbTh", feedbackThreshold);
 }
 
 void pollControlIfDue() {
@@ -346,22 +300,7 @@ void pollControlIfDue() {
   }
 
   lastControlPollMs = millis();
-  Database.get(aClient, getDeviceControlStatePath(), controlResult);
-}
-
-void pollSettingsIfDue() {
-  if (!canEnqueue()) {
-    return;
-  }
-
-  if (millis() - lastSettingsPollMs < FIREBASE_CONTROL_POLL_MS) {
-    return;
-  }
-
-  lastSettingsPollMs = millis();
-  Database.get(aClient, getDeviceControlPulsePath(), pulseResult);
-  Database.get(aClient, getDeviceControlFeedbackModePath(), feedbackModeResult);
-  Database.get(aClient, getDeviceControlFeedbackThresholdPath(), feedbackThresholdResult);
+  Database.get(aClient, getDeviceControlPath(), controlResult);
 }
 
 String createRequestId() {
@@ -413,9 +352,6 @@ void handleFirebaseTasks() {
   app.loop();
   processFirebaseResult(firebaseResult);
   processControlResult(controlResult);
-  processPulseResult(pulseResult);
-  processFeedbackModeResult(feedbackModeResult);
-  processFeedbackThresholdResult(feedbackThresholdResult);
 
   if (!wifiManager.isWiFiConnected() || !wifiManager.isInternetConnected()) {
     aClient.stopAsync(true);
@@ -429,6 +365,5 @@ void handleFirebaseTasks() {
   publishDeviceInfoOnce();
   publishDeviceStatusIfDue();
   pollControlIfDue();
-  pollSettingsIfDue();
   logBlinkHistoryIfNeeded();
 }

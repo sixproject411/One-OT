@@ -24,6 +24,9 @@ void handleSerialInput() {
       if (command == "PULSE") {
         startRelayPulse();
       }
+      if (command == "PORTAL") {
+        wifiManager.startConfigPortal();
+      }
       if (command == "HELP") {
         printHelp();
       }
@@ -84,5 +87,6 @@ void printHelp() {
   Serial.println(F("  DEBUG_ON : enable status logging"));
   Serial.println(F("  DEBUG_OFF: disable status logging"));
   Serial.println(F("  PULSE    : trigger relay pulse"));
+  Serial.println(F("  PORTAL   : start wifi portal"));
   Serial.println(F("  HELP     : show this list"));
 }

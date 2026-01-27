@@ -12,6 +12,9 @@ void setup() {
   config.connectTimeoutSec = 20;
   config.connectRetries = 5;
   config.enableConfigPortal = false;
+  config.infiniteRetry = true;
+  config.retryIntervalMs = 5000;
+  config.maxRetryIntervalMs = 30000;
   config.maxDisconnectMsBeforePortal = 60000;
   config.portalTimeoutAction = PORTAL_RETRY_ONLY;
   config.disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;

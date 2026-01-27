@@ -19,6 +19,12 @@ void WiFiConnectionManager::begin(Config config) {
   _wm.setConnectRetries(_config.connectRetries);
   _wm.setEnableConfigPortal(_config.enableConfigPortal);
 
+  if (_config.maxRetryIntervalMs < _config.retryIntervalMs) {
+    _config.maxRetryIntervalMs = _config.retryIntervalMs;
+  }
+  _retryIntervalMs = _config.retryIntervalMs;
+  _lastRetryAttemptMs = 0;
+
   _wm.setAPCallback(std::bind(&WiFiConnectionManager::_wmConfigModeCallback, this, std::placeholders::_1));
   _wm.setSaveConfigCallback(std::bind(&WiFiConnectionManager::_wmSaveConfigCallback, this));
   _wm.setConfigPortalTimeoutCallback(std::bind(&WiFiConnectionManager::_wmConfigPortalTimeoutCallback, this));
@@ -58,7 +64,7 @@ void WiFiConnectionManager::loop() {
 
     _scheduleRetry();
 
-    if (!_configPortalActive && _disconnectStartTime > 0) {
+    if (!_config.infiniteRetry && !_configPortalActive && _disconnectStartTime > 0) {
       unsigned long disconnectedDuration = millis() - _disconnectStartTime;
       if (disconnectedDuration > _config.maxDisconnectMsBeforePortal) {
         switch (_config.disconnectTimeoutAction) {
@@ -82,7 +88,7 @@ void WiFiConnectionManager::loop() {
   if (_wifiConnected && !_internetConnected && !_configPortalActive) {
     if (_offlineStartTime == 0) {
       _offlineStartTime = millis();
-    } else if (millis() - _offlineStartTime > _config.maxOfflineMsBeforeReset) {
+    } else if (!_config.infiniteRetry && millis() - _offlineStartTime > _config.maxOfflineMsBeforeReset) {
       switch (_config.offlineTimeoutAction) {
         case OFFLINE_RESET:
           ESP.restart();
@@ -246,6 +252,11 @@ void WiFiConnectionManager::_wmSaveConfigCallback() {
 
 void WiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
   _configPortalActive = false;
+  if (_config.infiniteRetry) {
+    _scheduleRetry();
+    return;
+  }
+
   switch (_config.portalTimeoutAction) {
     case PORTAL_REOPEN_LOOP:
       _triggerPortalRestart = true;
@@ -271,18 +282,19 @@ void WiFiConnectionManager::_scheduleRetry() {
   _lastRetryAttemptMs = now;
   retryConnection();
 
-  if (_retryIntervalMs < 10000) {
-    _retryIntervalMs = 10000;
-  } else if (_retryIntervalMs < 20000) {
-    _retryIntervalMs = 20000;
-  } else if (_retryIntervalMs < 40000) {
-    _retryIntervalMs = 40000;
-  } else {
-    _retryIntervalMs = 60000;
+  if (_retryIntervalMs < _config.maxRetryIntervalMs) {
+    unsigned long nextInterval = _retryIntervalMs * 2;
+    if (nextInterval < _config.retryIntervalMs) {
+      nextInterval = _config.retryIntervalMs;
+    }
+    if (nextInterval > _config.maxRetryIntervalMs) {
+      nextInterval = _config.maxRetryIntervalMs;
+    }
+    _retryIntervalMs = nextInterval;
   }
 }
 
 void WiFiConnectionManager::_resetRetry() {
-  _retryIntervalMs = 5000;
+  _retryIntervalMs = _config.retryIntervalMs;
   _lastRetryAttemptMs = 0;
 }

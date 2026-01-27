@@ -42,6 +42,9 @@ public:
     unsigned long maxOfflineMsBeforeReset = 900000;
     unsigned long maxDisconnectMsBeforePortal = 180000;
     bool enableConfigPortal = false;
+    bool infiniteRetry = true;
+    unsigned long retryIntervalMs = 5000;
+    unsigned long maxRetryIntervalMs = 30000;
     bool enableWatchdog = false;
     PortalTimeoutBehavior portalTimeoutAction = PORTAL_RETRY_ONLY;
     DisconnectTimeoutAction disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;

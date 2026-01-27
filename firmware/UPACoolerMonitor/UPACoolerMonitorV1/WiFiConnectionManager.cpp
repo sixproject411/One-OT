@@ -24,6 +24,8 @@ void WiFiConnectionManager::begin(Config config) {
   }
   _retryIntervalMs = _config.retryIntervalMs;
   _lastRetryAttemptMs = 0;
+  _portalStartPending = false;
+  _portalStartRequestMs = 0;
 
   _wm.setAPCallback(std::bind(&WiFiConnectionManager::_wmConfigModeCallback, this, std::placeholders::_1));
   _wm.setSaveConfigCallback(std::bind(&WiFiConnectionManager::_wmSaveConfigCallback, this));
@@ -62,7 +64,9 @@ void WiFiConnectionManager::loop() {
       if (_cbInternetLost) _cbInternetLost();
     }
 
-    _scheduleRetry();
+    if (!_configPortalActive && !_portalStartPending) {
+      _scheduleRetry();
+    }
 
     if (!_config.infiniteRetry && !_configPortalActive && _disconnectStartTime > 0) {
       unsigned long disconnectedDuration = millis() - _disconnectStartTime;
@@ -107,11 +111,24 @@ void WiFiConnectionManager::loop() {
   } else {
     _offlineStartTime = 0;
   }
+
+  if (_portalStartPending) {
+    if (_configPortalActive || _wm.getConfigPortalActive()) {
+      _portalStartPending = false;
+      _portalStartRequestMs = 0;
+    } else if (_config.portalStartTimeoutMs > 0 && millis() - _portalStartRequestMs > _config.portalStartTimeoutMs) {
+      _portalStartPending = false;
+      _portalStartRequestMs = 0;
+      if (_cbConfigModeStartFailed) _cbConfigModeStartFailed();
+    }
+  }
 }
 
 void WiFiConnectionManager::startConfigPortal() {
-  if (!_configPortalActive) {
+  if (!_configPortalActive && !_portalStartPending) {
     _manualConfigTriggered = true;
+    _portalStartPending = true;
+    _portalStartRequestMs = millis();
     _wm.setConfigPortalTimeout(_config.configPortalTimeoutSec);
     _wm.startConfigPortal(_config.apName, _config.apPassword);
   }
@@ -122,6 +139,8 @@ void WiFiConnectionManager::stopConfigPortal() {
   _configPortalActive = false;
   _manualConfigTriggered = false;
   _triggerPortalRestart = false;
+  _portalStartPending = false;
+  _portalStartRequestMs = 0;
 }
 
 void WiFiConnectionManager::resetSettings() {
@@ -185,6 +204,10 @@ void WiFiConnectionManager::onConfigModeEnd(ConnectionCallback cb) {
   _cbConfigModeEnd = cb;
 }
 
+void WiFiConnectionManager::onConfigModeStartFailed(ConnectionCallback cb) {
+  _cbConfigModeStartFailed = cb;
+}
+
 void WiFiConnectionManager::_setupWiFiEvents() {
   WiFi.onEvent(std::bind(&WiFiConnectionManager::_handleWiFiEvent, this, std::placeholders::_1, std::placeholders::_2));
 }
@@ -241,12 +264,16 @@ void WiFiConnectionManager::_checkInternet() {
 
 void WiFiConnectionManager::_wmConfigModeCallback(WiFiManager *myWiFiManager) {
   _configPortalActive = true;
+  _portalStartPending = false;
+  _portalStartRequestMs = 0;
   if (_cbConfigModeStart) _cbConfigModeStart(WiFi.softAPIP().toString());
 }
 
 void WiFiConnectionManager::_wmSaveConfigCallback() {
   _configPortalActive = false;
   _manualConfigTriggered = false;
+  _portalStartPending = false;
+  _portalStartRequestMs = 0;
   if (_cbConfigModeEnd) _cbConfigModeEnd();
 }
 

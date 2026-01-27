@@ -1,0 +1,108 @@
+#ifndef WIFI_CONNECTION_MANAGER_H
+#define WIFI_CONNECTION_MANAGER_H
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <WiFiManager.h>
+#include <HTTPClient.h>
+#include <functional>
+
+typedef std::function<void()> ConnectionCallback;
+typedef std::function<void(String)> ConfigModeCallback;
+
+enum PortalTimeoutBehavior {
+  PORTAL_CLOSE_AND_RETRY,
+  PORTAL_REOPEN_LOOP,
+  PORTAL_RESET,
+  PORTAL_RETRY_ONLY
+};
+
+enum DisconnectTimeoutAction {
+  DISCONNECT_OPEN_PORTAL,
+  DISCONNECT_RETRY_ONLY,
+  DISCONNECT_RESET
+};
+
+enum OfflineTimeoutAction {
+  OFFLINE_RESET,
+  OFFLINE_OPEN_PORTAL,
+  OFFLINE_RETRY_ONLY
+};
+
+class WiFiConnectionManager {
+public:
+  struct Config {
+    const char* apName = "Device-Setup";
+    const char* apPassword = "";
+    const char* internetCheckUrl = "http://connectivitycheck.gstatic.com/generate_204";
+    unsigned long internetCheckIntervalMs = 5000;
+    unsigned long configPortalTimeoutSec = 120;
+    unsigned long maxOfflineMsBeforeReset = 900000;
+    unsigned long maxDisconnectMsBeforePortal = 180000;
+    bool enableWatchdog = false;
+    PortalTimeoutBehavior portalTimeoutAction = PORTAL_RETRY_ONLY;
+    DisconnectTimeoutAction disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
+    OfflineTimeoutAction offlineTimeoutAction = OFFLINE_RETRY_ONLY;
+  };
+
+  WiFiConnectionManager();
+
+  void begin(Config config);
+  void loop();
+
+  void startConfigPortal();
+  void stopConfigPortal();
+  void resetSettings();
+  void retryConnection();
+
+  bool isWiFiConnected() const;
+  bool isInternetConnected() const;
+  bool isConfigPortalActive() const;
+  String getDeviceIP() const;
+  String getSSID() const;
+  int getRSSI() const;
+  String getDisconnectReason() const;
+
+  void onWiFiConnect(ConnectionCallback cb);
+  void onWiFiDisconnect(ConnectionCallback cb);
+  void onInternetAvailable(ConnectionCallback cb);
+  void onInternetLost(ConnectionCallback cb);
+  void onConfigModeStart(ConfigModeCallback cb);
+  void onConfigModeEnd(ConnectionCallback cb);
+
+private:
+  Config _config;
+  WiFiManager _wm;
+
+  volatile bool _wifiConnected = false;
+  bool _internetConnected = false;
+  bool _configPortalActive = false;
+  bool _manualConfigTriggered = false;
+  bool _triggerPortalRestart = false;
+
+  unsigned long _lastInternetCheck = 0;
+  unsigned long _disconnectStartTime = 0;
+  unsigned long _offlineStartTime = 0;
+  unsigned long _lastRetryAttemptMs = 0;
+  unsigned long _retryIntervalMs = 5000;
+  String _lastDisconnectReasonStr = "None";
+
+  ConnectionCallback _cbWiFiConnect = nullptr;
+  ConnectionCallback _cbWiFiDisconnect = nullptr;
+  ConnectionCallback _cbInternetAvailable = nullptr;
+  ConnectionCallback _cbInternetLost = nullptr;
+  ConfigModeCallback _cbConfigModeStart = nullptr;
+  ConnectionCallback _cbConfigModeEnd = nullptr;
+
+  void _setupWiFiEvents();
+  void _checkInternet();
+  void _handleWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info);
+  void _scheduleRetry();
+  void _resetRetry();
+
+  void _wmConfigModeCallback(WiFiManager* myWiFiManager);
+  void _wmSaveConfigCallback();
+  void _wmConfigPortalTimeoutCallback();
+};
+
+#endif

@@ -23,6 +23,7 @@ export interface CoolerMonitorControlState {
   state: number
   lastRequestedAt?: number
   pulseMs?: number | null
+  timeoutMs?: number | null
   feedbackMode?: number | null
   feedbackThreshold?: number | null
 }
@@ -120,6 +121,7 @@ export function subscribeCoolerMonitorControl(
         value ?? {
           state: 0,
           pulseMs: null,
+          timeoutMs: null,
           feedbackMode: null,
           feedbackThreshold: null,
         }
@@ -166,6 +168,13 @@ export async function setCoolerMonitorPulseMs(deviceId: string, pulseMs: number 
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
   await update(controlRef, {
     pulseMs,
+  })
+}
+
+export async function setCoolerMonitorTimeoutMs(deviceId: string, timeoutMs: number | null) {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  await update(controlRef, {
+    timeoutMs,
   })
 }
 

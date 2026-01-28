@@ -102,6 +102,7 @@ import {
   sendCoolerMonitorPowerPulse,
   setCoolerMonitorFeedbackSettings,
   setCoolerMonitorPulseMs,
+  setCoolerMonitorTimeoutMs,
   subscribeCoolerMonitorControl,
   subscribeCoolerMonitorDevices,
 } from "@/lib/firebase/cooler-monitor"
@@ -119,7 +120,8 @@ interface CoolerMonitorDashboardProps {
 }
 
 const ONLINE_THRESHOLD_MS = 120_000
-const CONTROL_TIMEOUT_MS = 15_000
+const CONTROL_TIMEOUT_DEFAULT_MS = 15_000
+const CONTROL_TIMEOUT_MAX_MS = 120_000
 const ITEMS_PER_PAGE = 8
 const HISTORY_DAYS_PER_PAGE = 7
 const RELAY_PULSE_DEFAULT_MS = 200
@@ -340,6 +342,10 @@ function DeviceDetail({
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null)
   const [cooldownNow, setCooldownNow] = useState(() => Date.now())
   const lastResetRequestAtRef = useRef<number | null>(null)
+  const controlTimeoutMs = useMemo(() => {
+    const timeoutMs = controlCommand.timeoutMs
+    return timeoutMs && timeoutMs > 0 ? timeoutMs : CONTROL_TIMEOUT_DEFAULT_MS
+  }, [controlCommand.timeoutMs])
 
   const handlePowerPulse = async () => {
     if (!isOnline || powerLoading) {
@@ -349,7 +355,7 @@ function DeviceDetail({
     try {
       setPowerLoading(true)
       await sendCoolerMonitorPowerPulse(device.id)
-      setCooldownUntil(Date.now() + 15_000)
+      setCooldownUntil(Date.now() + controlTimeoutMs)
       toast.success("Power button sent")
     } catch (error) {
       console.error("Failed to send power pulse", error)
@@ -399,14 +405,14 @@ function DeviceDetail({
   const controlStatus = useMemo(() => {
     const requestedAt = controlCommand.lastRequestedAt
     if (controlCommand.state === 1) {
-      if (requestedAt && now - requestedAt > CONTROL_TIMEOUT_MS) {
+      if (requestedAt && now - requestedAt > controlTimeoutMs) {
         return "timeout"
       }
       return "pending"
     }
 
     return "idle"
-  }, [controlCommand, now])
+  }, [controlCommand, controlTimeoutMs, now])
 
   useEffect(() => {
     if (controlStatus !== "timeout") {
@@ -615,12 +621,16 @@ export function CoolerMonitorDashboard({
   const [settingsControl, setSettingsControl] = useState<CoolerMonitorControlState>({
     state: 0,
     pulseMs: null,
+    timeoutMs: null,
     feedbackMode: null,
     feedbackThreshold: null,
   })
   const [pulseInput, setPulseInput] = useState("")
   const [pulseDirty, setPulseDirty] = useState(false)
   const [pulseSaving, setPulseSaving] = useState(false)
+  const [timeoutInput, setTimeoutInput] = useState("")
+  const [timeoutDirty, setTimeoutDirty] = useState(false)
+  const [timeoutSaving, setTimeoutSaving] = useState(false)
   const [feedbackModeInput, setFeedbackModeInput] = useState<"digital" | "analog">("digital")
   const [feedbackThresholdInput, setFeedbackThresholdInput] = useState("")
   const [feedbackDirty, setFeedbackDirty] = useState(false)
@@ -811,12 +821,15 @@ export function CoolerMonitorDashboard({
     }
     setPulseDirty(false)
     setPulseInput("")
+    setTimeoutDirty(false)
+    setTimeoutInput("")
     setFeedbackDirty(false)
     setFeedbackModeInput("digital")
     setFeedbackThresholdInput("")
     setSettingsControl({
       state: 0,
       pulseMs: null,
+      timeoutMs: null,
       feedbackMode: null,
       feedbackThreshold: null,
     })
@@ -832,6 +845,17 @@ export function CoolerMonitorDashboard({
       setPulseInput("")
     }
   }, [settingsControl.pulseMs, settingsDeviceId, pulseDirty])
+
+  useEffect(() => {
+    if (!settingsDeviceId || timeoutDirty) {
+      return
+    }
+    if (settingsControl.timeoutMs) {
+      setTimeoutInput(String(settingsControl.timeoutMs))
+    } else {
+      setTimeoutInput("")
+    }
+  }, [settingsControl.timeoutMs, settingsDeviceId, timeoutDirty])
 
   useEffect(() => {
     if (!settingsDeviceId || feedbackDirty) {
@@ -973,6 +997,11 @@ export function CoolerMonitorDashboard({
     settingsControl.pulseMs && settingsControl.pulseMs > 0
       ? settingsControl.pulseMs
       : RELAY_PULSE_DEFAULT_MS
+
+  const activeTimeoutMs =
+    settingsControl.timeoutMs && settingsControl.timeoutMs > 0
+      ? settingsControl.timeoutMs
+      : CONTROL_TIMEOUT_DEFAULT_MS
 
   const activeFeedbackMode =
     settingsControl.feedbackMode === FEEDBACK_MODE_ANALOG ? "analog" : "digital"
@@ -1123,6 +1152,50 @@ export function CoolerMonitorDashboard({
       toast.error("Failed to update pulse duration")
     } finally {
       setPulseSaving(false)
+    }
+  }
+
+  const handleTimeoutSave = async () => {
+    if (!settingsDeviceId) {
+      return
+    }
+
+    const rawValue = timeoutInput.trim()
+    let nextTimeoutMs: number | null = null
+
+    if (rawValue.length > 0) {
+      const parsed = Number(rawValue)
+      if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
+        toast.error("Timeout duration must be a whole number")
+        return
+      }
+      if (parsed <= 0) {
+        toast.error("Timeout duration must be greater than 0")
+        return
+      }
+      if (parsed > CONTROL_TIMEOUT_MAX_MS) {
+        toast.error(`Timeout duration must be ${CONTROL_TIMEOUT_MAX_MS} ms or less`)
+        return
+      }
+      nextTimeoutMs = parsed
+    } else {
+      nextTimeoutMs = CONTROL_TIMEOUT_DEFAULT_MS
+    }
+
+    try {
+      setTimeoutSaving(true)
+      await setCoolerMonitorTimeoutMs(settingsDeviceId, nextTimeoutMs)
+      setTimeoutDirty(false)
+      toast.success(
+        nextTimeoutMs === CONTROL_TIMEOUT_DEFAULT_MS
+          ? "Timeout duration reset to default"
+          : "Timeout duration updated"
+      )
+    } catch (error) {
+      console.error("Failed to update timeout duration", error)
+      toast.error("Failed to update timeout duration")
+    } finally {
+      setTimeoutSaving(false)
     }
   }
 
@@ -2008,6 +2081,84 @@ export function CoolerMonitorDashboard({
                           className="sm:w-auto"
                         >
                           {feedbackSaving ? "Saving..." : "Save"}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card className="border-border/60 lg:col-span-2">
+                <CardHeader className="space-y-1">
+                  <CardTitle className="flex items-center gap-2 text-base">
+                    <Settings className="h-4 w-4" />
+                    Control Timeout
+                  </CardTitle>
+                  <CardDescription>
+                    Set the wait time before a control command is marked as timed out.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  {!settingsDeviceId ? (
+                    <p className="text-sm text-muted-foreground">Select a device to edit timeout settings.</p>
+                  ) : (
+                    <div className="space-y-4">
+                      <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                        Editing: {settingsDevice?.info?.name || settingsDeviceId}
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-start">
+                        <Label htmlFor="timeout-ms" className="text-sm">
+                          Timeout (ms)
+                        </Label>
+                        <div className="space-y-2">
+                          <Input
+                            id="timeout-ms"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            max={CONTROL_TIMEOUT_MAX_MS}
+                            placeholder={`Default (${CONTROL_TIMEOUT_DEFAULT_MS} ms)`}
+                            value={timeoutInput}
+                            onChange={(event) => {
+                              setTimeoutInput(event.target.value)
+                              setTimeoutDirty(true)
+                            }}
+                          />
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <span>Max {CONTROL_TIMEOUT_MAX_MS} ms.</span>
+                            <Badge variant="secondary" className="uppercase">
+                              Active {activeTimeoutMs} ms
+                            </Badge>
+                            {!settingsControl.timeoutMs && (
+                              <Badge variant="outline" className="uppercase text-muted-foreground">
+                                Default
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => {
+                            setTimeoutInput("")
+                            setTimeoutDirty(true)
+                          }}
+                          disabled={timeoutSaving}
+                          className="sm:w-auto"
+                        >
+                          Use default
+                        </Button>
+                        <Button
+                          type="button"
+                          onClick={handleTimeoutSave}
+                          disabled={timeoutSaving || !settingsDeviceId}
+                          className="sm:w-auto"
+                        >
+                          {timeoutSaving ? "Saving..." : "Save"}
                         </Button>
                       </div>
                     </div>

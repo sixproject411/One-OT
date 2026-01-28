@@ -89,6 +89,10 @@ import {
   type AccentColor,
 } from "@/lib/constants/project-config"
 import {
+  createActivityLog,
+  type ActivityLogPayload,
+} from "@/lib/firebase/activity"
+import {
   deleteCoolerMonitorHistoryEvent,
   getAllCoolerMonitorHistory,
   subscribeCoolerMonitorHistory,
@@ -106,6 +110,7 @@ import {
   subscribeCoolerMonitorControl,
   subscribeCoolerMonitorDevices,
 } from "@/lib/firebase/cooler-monitor"
+import { useAuth } from "@/lib/firebase/auth-context"
 import { useRole } from "@/lib/hooks/use-role"
 import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
 import { exportToExcel } from "@/lib/utils/excel"
@@ -130,6 +135,12 @@ const FEEDBACK_THRESHOLD_DEFAULT = 2000
 const FEEDBACK_THRESHOLD_MAX = 4095
 const FEEDBACK_MODE_DIGITAL = 0
 const FEEDBACK_MODE_ANALOG = 1
+const COOLER_MONITOR_PROJECT_ID = "cooler-monitor"
+
+type ActivityLogEntry = Omit<
+  ActivityLogPayload,
+  "projectId" | "projectName" | "userId" | "userName" | "userEmail" | "role"
+>
 
 function formatTimestamp(timestamp?: number) {
   if (!timestamp) return "Waiting for signal"
@@ -329,11 +340,13 @@ function DeviceDetail({
   onBack,
   now,
   isAdmin,
+  onLogActivity,
 }: {
   device: CoolerMonitorDeviceSnapshot
   onBack: () => void
   now: number
   isAdmin: boolean
+  onLogActivity: (payload: ActivityLogEntry) => void
 }) {
   const ledState = device.status?.ledState || "off"
   const lastUpdate = formatTimestamp(device.status?.timestamp)
@@ -363,6 +376,15 @@ function DeviceDetail({
       await sendCoolerMonitorPowerPulse(device.id)
       setCooldownUntil(Date.now() + controlTimeoutMs)
       toast.success("Power button sent")
+      onLogActivity({
+        action: "power_pulse",
+        entityType: "device",
+        entityId: device.id,
+        metadata: {
+          forceOffline,
+          isOnline,
+        },
+      })
     } catch (error) {
       console.error("Failed to send power pulse", error)
       toast.error("Failed to send power command")
@@ -639,6 +661,7 @@ export function CoolerMonitorDashboard({
   iconName,
   accentColor,
 }: CoolerMonitorDashboardProps) {
+  const { user, userProfile } = useAuth()
   const [devices, setDevices] = useState<CoolerMonitorDeviceSnapshot[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -677,7 +700,8 @@ export function CoolerMonitorDashboard({
   })
   const [exportLoading, setExportLoading] = useState(false)
   const [editingEvent, setEditingEvent] = useState<CoolerMonitorHistoryEvent | null>(null)
-  const [deletingEventId, setDeletingEventId] = useState<string | null>(null)
+  const [editingEventSnapshot, setEditingEventSnapshot] = useState<CoolerMonitorHistoryEvent | null>(null)
+  const [deletingEvent, setDeletingEvent] = useState<CoolerMonitorHistoryEvent | null>(null)
 
   // Refs for realtime notification logic
   const lastHistoryEventIdRef = useRef<string | null>(null)
@@ -715,6 +739,28 @@ export function CoolerMonitorDashboard({
     () => createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) }),
     [accent.text, iconName]
   )
+
+  const logActivity = async (payload: ActivityLogEntry) => {
+    if (!user) {
+      return
+    }
+
+    const activityPayload: ActivityLogPayload = {
+      projectId: COOLER_MONITOR_PROJECT_ID,
+      projectName,
+      userId: user.uid,
+      userName: userProfile?.fullName || user.displayName || "Unknown User",
+      userEmail: userProfile?.email || user.email || undefined,
+      role: userProfile?.role,
+      ...payload,
+    }
+
+    try {
+      await createActivityLog(COOLER_MONITOR_PROJECT_ID, activityPayload)
+    } catch (error) {
+      console.error("Failed to write activity log", error)
+    }
+  }
 
   useEffect(() => {
     const unsubscribe = subscribeCoolerMonitorDevices(
@@ -1126,8 +1172,28 @@ export function CoolerMonitorDashboard({
         firmware: editingEvent.firmware,
         ledState: editingEvent.ledState,
       })
+      if (editingEventSnapshot) {
+        void logActivity({
+          action: "history_edit",
+          entityType: "history_event",
+          entityId: editingEvent.id,
+          metadata: {
+            before: {
+              location: editingEventSnapshot.location ?? "",
+              firmware: editingEventSnapshot.firmware ?? "",
+              ledState: editingEventSnapshot.ledState,
+            },
+            after: {
+              location: editingEvent.location ?? "",
+              firmware: editingEvent.firmware ?? "",
+              ledState: editingEvent.ledState,
+            },
+          },
+        })
+      }
       toast.success("Event updated successfully")
       setEditingEvent(null)
+      setEditingEventSnapshot(null)
     } catch (error) {
       console.error("Update failed:", error)
       toast.error("Failed to update event")
@@ -1135,12 +1201,25 @@ export function CoolerMonitorDashboard({
   }
 
   const handleDeleteEvent = async () => {
-    if (!deletingEventId) return
+    if (!deletingEvent) return
+    const eventToDelete = deletingEvent
 
     try {
-      await deleteCoolerMonitorHistoryEvent("cooler-monitor", deletingEventId)
+      await deleteCoolerMonitorHistoryEvent("cooler-monitor", eventToDelete.id)
+      void logActivity({
+        action: "history_delete",
+        entityType: "history_event",
+        entityId: eventToDelete.id,
+        metadata: {
+          location: eventToDelete.location ?? "",
+          firmware: eventToDelete.firmware ?? "",
+          ledState: eventToDelete.ledState,
+          deviceId: eventToDelete.deviceId,
+          eventAt: eventToDelete.eventAt?.toDate().toISOString(),
+        },
+      })
       toast.success("Event deleted successfully")
-      setDeletingEventId(null)
+      setDeletingEvent(null)
     } catch (error) {
       console.error("Delete failed:", error)
       toast.error("Failed to delete event")
@@ -1174,10 +1253,23 @@ export function CoolerMonitorDashboard({
       nextPulseMs = RELAY_PULSE_DEFAULT_MS
     }
 
+    const previousPulseMs = settingsControl.pulseMs ?? RELAY_PULSE_DEFAULT_MS
+
     try {
       setPulseSaving(true)
       await setCoolerMonitorPulseMs(settingsDeviceId, nextPulseMs)
       setPulseDirty(false)
+      void logActivity({
+        action: "settings_update",
+        entityType: "device",
+        entityId: settingsDeviceId,
+        metadata: {
+          field: "pulseMs",
+          before: previousPulseMs,
+          after: nextPulseMs,
+          usedDefault: nextPulseMs === RELAY_PULSE_DEFAULT_MS,
+        },
+      })
       toast.success(
         nextPulseMs === RELAY_PULSE_DEFAULT_MS
           ? "Pulse duration reset to default"
@@ -1218,10 +1310,23 @@ export function CoolerMonitorDashboard({
       nextTimeoutMs = CONTROL_TIMEOUT_DEFAULT_MS
     }
 
+    const previousTimeoutMs = settingsControl.timeoutMs ?? CONTROL_TIMEOUT_DEFAULT_MS
+
     try {
       setTimeoutSaving(true)
       await setCoolerMonitorTimeoutMs(settingsDeviceId, nextTimeoutMs)
       setTimeoutDirty(false)
+      void logActivity({
+        action: "settings_update",
+        entityType: "device",
+        entityId: settingsDeviceId,
+        metadata: {
+          field: "timeoutMs",
+          before: previousTimeoutMs,
+          after: nextTimeoutMs,
+          usedDefault: nextTimeoutMs === CONTROL_TIMEOUT_DEFAULT_MS,
+        },
+      })
       toast.success(
         nextTimeoutMs === CONTROL_TIMEOUT_DEFAULT_MS
           ? "Timeout duration reset to default"
@@ -1261,10 +1366,28 @@ export function CoolerMonitorDashboard({
       nextThreshold = parsed
     }
 
+    const previousFeedback = {
+      mode: activeFeedbackMode,
+      threshold: activeFeedbackThreshold,
+    }
+
     try {
       setFeedbackSaving(true)
       await setCoolerMonitorFeedbackSettings(settingsDeviceId, nextMode, nextThreshold)
       setFeedbackDirty(false)
+      void logActivity({
+        action: "settings_update",
+        entityType: "device",
+        entityId: settingsDeviceId,
+        metadata: {
+          field: "feedback",
+          before: previousFeedback,
+          after: {
+            mode: feedbackModeInput,
+            threshold: nextThreshold,
+          },
+        },
+      })
       toast.success("Feedback settings updated")
     } catch (error) {
       console.error("Failed to update feedback settings", error)
@@ -1490,12 +1613,13 @@ export function CoolerMonitorDashboard({
                 </div>
 
                 <div className={cn("lg:block", !selectedDeviceId ? "hidden lg:block" : "block")}>
-                  {selectedDevice ? (
+                      {selectedDevice ? (
                     <DeviceDetail
                       device={selectedDevice}
                       onBack={() => setSelectedDeviceId(null)}
                       now={now}
                       isAdmin={isAdmin}
+                      onLogActivity={logActivity}
                     />
                   ) : (
                     <Card className="flex h-full min-h-[400px] flex-col items-center justify-center border-dashed bg-muted/30 text-center">
@@ -1807,12 +1931,17 @@ export function CoolerMonitorDashboard({
                                                   </Button>
                                                 </DropdownMenuTrigger>
                                                 <DropdownMenuContent align="end">
-                                                  <DropdownMenuItem onClick={() => setEditingEvent(event)}>
+                                                  <DropdownMenuItem
+                                                    onClick={() => {
+                                                      setEditingEvent(event)
+                                                      setEditingEventSnapshot({ ...event })
+                                                    }}
+                                                  >
                                                     <Pencil className="mr-2 h-4 w-4" />
                                                     Edit
                                                   </DropdownMenuItem>
                                                   <DropdownMenuItem
-                                                    onClick={() => setDeletingEventId(event.id)}
+                                                    onClick={() => setDeletingEvent(event)}
                                                     className="text-destructive focus:text-destructive"
                                                   >
                                                     <Trash2 className="mr-2 h-4 w-4" />
@@ -2233,7 +2362,15 @@ export function CoolerMonitorDashboard({
         </Tabs>
       </div>
 
-      <Dialog open={!!editingEvent} onOpenChange={(open) => !open && setEditingEvent(null)}>
+      <Dialog
+        open={!!editingEvent}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditingEvent(null)
+            setEditingEventSnapshot(null)
+          }
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Edit Event</DialogTitle>
@@ -2299,7 +2436,14 @@ export function CoolerMonitorDashboard({
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={!!deletingEventId} onOpenChange={(open) => !open && setDeletingEventId(null)}>
+      <AlertDialog
+        open={!!deletingEvent}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeletingEvent(null)
+          }
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>

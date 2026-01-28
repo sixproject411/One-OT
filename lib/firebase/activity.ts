@@ -1,0 +1,115 @@
+import {
+  addDoc,
+  collection,
+  collectionGroup,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  Timestamp,
+  where,
+  limit,
+  type Unsubscribe,
+} from "firebase/firestore"
+
+import { db } from "@/lib/firebase/config"
+import type { Role } from "@/lib/types/user"
+
+export const ACTIVITY_ACTIONS = [
+  "power_pulse",
+  "history_edit",
+  "history_delete",
+  "settings_update",
+] as const
+
+export type ActivityLogAction = (typeof ACTIVITY_ACTIONS)[number]
+
+export interface ActivityLog {
+  id: string
+  projectId: string
+  projectName?: string
+  userId: string
+  userName?: string
+  userEmail?: string
+  role?: Role
+  action: ActivityLogAction
+  entityType: string
+  entityId?: string
+  metadata?: Record<string, unknown>
+  createdAt?: Timestamp
+}
+
+export interface ActivityLogPayload {
+  projectId: string
+  projectName?: string
+  userId: string
+  userName?: string
+  userEmail?: string
+  role?: Role
+  action: ActivityLogAction
+  entityType: string
+  entityId?: string
+  metadata?: Record<string, unknown>
+}
+
+export interface ActivityLogQueryOptions {
+  isAdmin: boolean
+  userId?: string
+  projectId?: string
+  limitCount?: number
+  dateRange?: { from: Date; to: Date }
+}
+
+export async function createActivityLog(projectId: string, payload: ActivityLogPayload) {
+  const activityCollection = collection(db, "projects", projectId, "activity")
+  await addDoc(activityCollection, {
+    ...payload,
+    projectId,
+    createdAt: serverTimestamp(),
+  })
+}
+
+export function subscribeActivityLog(
+  options: ActivityLogQueryOptions,
+  onData: (events: ActivityLog[]) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  const constraints = []
+  const effectiveUserId = options.userId ?? "__missing__"
+
+  if (!options.isAdmin) {
+    constraints.push(where("userId", "==", effectiveUserId))
+  }
+
+  if (options.projectId) {
+    constraints.push(where("projectId", "==", options.projectId))
+  }
+
+  if (options.dateRange) {
+    const endOfDay = new Date(options.dateRange.to)
+    endOfDay.setHours(23, 59, 59, 999)
+    constraints.push(where("createdAt", ">=", Timestamp.fromDate(options.dateRange.from)))
+    constraints.push(where("createdAt", "<=", Timestamp.fromDate(endOfDay)))
+  }
+
+  constraints.push(orderBy("createdAt", "desc"))
+
+  if (options.limitCount) {
+    constraints.push(limit(options.limitCount))
+  }
+
+  const activityQuery = query(collectionGroup(db, "activity"), ...constraints)
+
+  return onSnapshot(activityQuery, {
+    next: (snapshot) => {
+      const activities = snapshot.docs.map((docSnapshot) => ({
+        ...(docSnapshot.data() as Omit<ActivityLog, "id">),
+        id: docSnapshot.id,
+      }))
+      onData(activities)
+    },
+    error: (error) => {
+      onError?.(error)
+    },
+  })
+}

@@ -2,11 +2,14 @@ import {
   addDoc,
   collection,
   collectionGroup,
+  deleteDoc,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   Timestamp,
+  doc,
+  updateDoc,
   where,
   limit,
   type Unsubscribe,
@@ -112,4 +115,18 @@ export function subscribeActivityLog(
       onError?.(error)
     },
   })
+}
+
+export async function updateActivityLog(
+  projectId: string,
+  activityId: string,
+  data: { metadata: Record<string, unknown> }
+) {
+  const activityRef = doc(db, "projects", projectId, "activity", activityId)
+  await updateDoc(activityRef, data)
+}
+
+export async function deleteActivityLog(projectId: string, activityId: string) {
+  const activityRef = doc(db, "projects", projectId, "activity", activityId)
+  await deleteDoc(activityRef)
 }

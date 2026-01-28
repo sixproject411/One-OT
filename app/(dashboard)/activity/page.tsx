@@ -1,8 +1,18 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { format } from "date-fns"
-import { Activity, Power, Settings, Trash2, Pencil, Search, X } from "lucide-react"
+import {
+  Activity,
+  MoreHorizontal,
+  Power,
+  Settings,
+  Trash2,
+  Pencil,
+  Search,
+  X,
+} from "lucide-react"
+import { toast } from "sonner"
 
 import {
   Accordion,
@@ -13,7 +23,22 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import {
   Pagination,
   PaginationContent,
@@ -23,6 +48,7 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination"
+import { Textarea } from "@/components/ui/textarea"
 import {
   Table,
   TableBody,
@@ -32,7 +58,9 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import {
+  deleteActivityLog,
   subscribeActivityLog,
+  updateActivityLog,
   type ActivityLog,
   type ActivityLogAction,
 } from "@/lib/firebase/activity"
@@ -87,6 +115,11 @@ export default function ActivityPage() {
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [currentPage, setCurrentPage] = useState(1)
+  const [editingActivity, setEditingActivity] = useState<ActivityLog | null>(null)
+  const [editingMetadata, setEditingMetadata] = useState("")
+  const [editingSaving, setEditingSaving] = useState(false)
+  const [deletingActivity, setDeletingActivity] = useState<ActivityLog | null>(null)
+  const [deleteSaving, setDeleteSaving] = useState(false)
 
   useEffect(() => {
     if (authLoading) {
@@ -162,6 +195,66 @@ export default function ActivityPage() {
     const startIndex = (safePage - 1) * ITEMS_PER_PAGE
     return filteredActivity.slice(startIndex, startIndex + ITEMS_PER_PAGE)
   }, [filteredActivity, safePage])
+
+  const handleEditOpen = (entry: ActivityLog) => {
+    setEditingActivity(entry)
+    setEditingMetadata(JSON.stringify(entry.metadata ?? {}, null, 2))
+  }
+
+  const handleEditSubmit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!editingActivity) {
+      return
+    }
+
+    let nextMetadata: Record<string, unknown>
+
+    try {
+      const parsed = editingMetadata.trim().length
+        ? JSON.parse(editingMetadata)
+        : {}
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        toast.error("Metadata must be a JSON object")
+        return
+      }
+      nextMetadata = parsed as Record<string, unknown>
+    } catch {
+      toast.error("Metadata must be valid JSON")
+      return
+    }
+
+    try {
+      setEditingSaving(true)
+      await updateActivityLog(editingActivity.projectId, editingActivity.id, {
+        metadata: nextMetadata,
+      })
+      toast.success("Activity metadata updated")
+      setEditingActivity(null)
+    } catch (error) {
+      console.error("Failed to update activity", error)
+      toast.error("Failed to update activity")
+    } finally {
+      setEditingSaving(false)
+    }
+  }
+
+  const handleDeleteActivity = async () => {
+    if (!deletingActivity) {
+      return
+    }
+
+    try {
+      setDeleteSaving(true)
+      await deleteActivityLog(deletingActivity.projectId, deletingActivity.id)
+      toast.success("Activity deleted")
+      setDeletingActivity(null)
+    } catch (error) {
+      console.error("Failed to delete activity", error)
+      toast.error("Failed to delete activity")
+    } finally {
+      setDeleteSaving(false)
+    }
+  }
 
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
@@ -262,6 +355,7 @@ export default function ActivityPage() {
                       <TableHead className="whitespace-nowrap">Target</TableHead>
                       {isAdmin && <TableHead className="whitespace-nowrap">User</TableHead>}
                       <TableHead className="whitespace-nowrap">Details</TableHead>
+                      {isAdmin && <TableHead className="whitespace-nowrap"></TableHead>}
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -305,6 +399,31 @@ export default function ActivityPage() {
                               </AccordionItem>
                             </Accordion>
                           </TableCell>
+                          {isAdmin && (
+                            <TableCell>
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" className="h-8 w-8 p-0">
+                                    <span className="sr-only">Open menu</span>
+                                    <MoreHorizontal className="h-4 w-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem onClick={() => handleEditOpen(entry)}>
+                                    <Pencil className="mr-2 h-4 w-4" />
+                                    Edit metadata
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => setDeletingActivity(entry)}
+                                    className="text-destructive focus:text-destructive"
+                                  >
+                                    <Trash2 className="mr-2 h-4 w-4" />
+                                    Delete
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            </TableCell>
+                          )}
                         </TableRow>
                       )
                     })}
@@ -378,6 +497,76 @@ export default function ActivityPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog
+        open={!!editingActivity}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditingActivity(null)
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-[640px]">
+          <DialogHeader>
+            <DialogTitle>Edit Activity Metadata</DialogTitle>
+            <DialogDescription>
+              Update the metadata JSON for this activity entry. Use valid JSON object format.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleEditSubmit} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="activity-metadata">Metadata (JSON)</Label>
+              <Textarea
+                id="activity-metadata"
+                value={editingMetadata}
+                onChange={(event) => setEditingMetadata(event.target.value)}
+                className="min-h-[220px] font-mono text-xs"
+              />
+            </div>
+            <DialogFooter>
+              <Button type="submit" disabled={editingSaving}>
+                {editingSaving ? "Saving..." : "Save changes"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={!!deletingActivity}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeletingActivity(null)
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete Activity Entry</DialogTitle>
+            <DialogDescription>
+              This action cannot be undone. The activity entry will be permanently removed.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => setDeletingActivity(null)}
+              disabled={deleteSaving}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              type="button"
+              onClick={handleDeleteActivity}
+              disabled={deleteSaving}
+            >
+              {deleteSaving ? "Deleting..." : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

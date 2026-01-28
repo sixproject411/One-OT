@@ -20,6 +20,7 @@ export async function createUserProfile(
       role: "user", // Default role for all new registrations
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
+      lastSeenAt: serverTimestamp(),
     })
 
     return { error: null }
@@ -53,6 +54,7 @@ export async function getUserProfile(uid: string) {
       role: data.role || "user", // Fallback for old users without role
       createdAt: data.createdAt,
       updatedAt: data.updatedAt,
+      lastSeenAt: data.lastSeenAt,
     } as UserProfile
 
     return { data: profile, error: null }

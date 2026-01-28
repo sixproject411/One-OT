@@ -1,10 +1,13 @@
 "use client"
 
-import { createContext, useContext, useEffect, useState } from "react"
+import { createContext, useContext, useEffect, useRef, useState } from "react"
 import { User, onAuthStateChanged } from "firebase/auth"
 import { auth } from "./config"
 import { getUserProfile } from "./firestore"
+import { shouldUpdateLastSeen, updateUserLastSeen } from "./users"
 import type { UserProfile } from "@/lib/types/user"
+
+const LAST_SEEN_THROTTLE_MS = 15 * 60 * 1000
 
 interface AuthContextType {
   user: User | null
@@ -23,6 +26,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState(0)
+  const lastSeenUpdateRef = useRef<{ uid: string; at: number } | null>(null)
 
   useEffect(() => {
     let isSubscribed = true
@@ -50,6 +54,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           } else {
             setUserProfile(data)
             setError(null)
+
+            if (data) {
+              const now = Date.now()
+              const lastUpdate = lastSeenUpdateRef.current
+              const recentlyUpdated =
+                lastUpdate?.uid === user.uid &&
+                now - lastUpdate.at < LAST_SEEN_THROTTLE_MS
+
+              if (!recentlyUpdated && shouldUpdateLastSeen(data.lastSeenAt, LAST_SEEN_THROTTLE_MS)) {
+                lastSeenUpdateRef.current = { uid: user.uid, at: now }
+                updateUserLastSeen(user.uid).catch((updateError) => {
+                  console.error("Last seen update error:", updateError)
+                })
+              }
+            }
           }
         } else {
           setUserProfile(null)

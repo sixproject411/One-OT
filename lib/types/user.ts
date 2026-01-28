@@ -27,6 +27,7 @@ export interface UserProfile {
   role: Role
   createdAt: Timestamp
   updatedAt: Timestamp
+  lastSeenAt?: Timestamp
 }
 
 // Profile data for registration (before Firestore timestamps)

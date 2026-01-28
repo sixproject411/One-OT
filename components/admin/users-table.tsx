@@ -299,6 +299,7 @@ export function UsersTable() {
                   <TableHead>Role</TableHead>
                   <TableHead>Phone</TableHead>
                   <TableHead>Joined</TableHead>
+                  <TableHead className="hidden md:table-cell">Last Active</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -317,6 +318,9 @@ export function UsersTable() {
                     <TableCell className="text-sm text-muted-foreground">{user.phoneNumber}</TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {user.createdAt?.toDate().toLocaleDateString()}
+                    </TableCell>
+                    <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
+                      {user.lastSeenAt?.toDate().toLocaleString() ?? "—"}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">

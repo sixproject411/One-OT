@@ -10,6 +10,7 @@ import {
   orderBy,
   onSnapshot,
   serverTimestamp,
+  type Timestamp,
   type Unsubscribe,
 } from "firebase/firestore"
 import { db } from "./config"
@@ -108,6 +109,32 @@ export async function updateUserProfile(
     console.error("Update user profile error:", error)
     return {
       error: "Failed to update user profile. Please try again.",
+    }
+  }
+}
+
+export function shouldUpdateLastSeen(
+  lastSeenAt: Timestamp | null | undefined,
+  throttleMs: number
+) {
+  if (!lastSeenAt) {
+    return true
+  }
+
+  const lastSeenTime = lastSeenAt.toDate().getTime()
+  return Date.now() - lastSeenTime >= throttleMs
+}
+
+export async function updateUserLastSeen(uid: string) {
+  try {
+    await updateDoc(doc(db, "users", uid), {
+      lastSeenAt: serverTimestamp(),
+    })
+    return { error: null }
+  } catch (error) {
+    console.error("Update user last seen error:", error)
+    return {
+      error: "Failed to update last seen. Please try again.",
     }
   }
 }

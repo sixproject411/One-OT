@@ -18,7 +18,6 @@ void WiFiConnectionManager::begin(Config config) {
   _wm.setConnectTimeout(_config.connectTimeoutSec);
   _wm.setConnectRetries(_config.connectRetries);
   _wm.setEnableConfigPortal(_config.enableConfigPortal);
-  _wm.setSaveConnect(false);
 
   if (_config.maxRetryIntervalMs < _config.retryIntervalMs) {
     _config.maxRetryIntervalMs = _config.retryIntervalMs;
@@ -32,9 +31,10 @@ void WiFiConnectionManager::begin(Config config) {
   _wm.setSaveConfigCallback(std::bind(&WiFiConnectionManager::_wmSaveConfigCallback, this));
   _wm.setConfigPortalTimeoutCallback(std::bind(&WiFiConnectionManager::_wmConfigPortalTimeoutCallback, this));
 
-  WiFi.begin();
-  if (!_wifiConnected) {
-    _disconnectStartTime = millis();
+  if (!_wm.autoConnect(_config.apName, _config.apPassword)) {
+    if (!_wifiConnected) {
+      _disconnectStartTime = millis();
+    }
   }
 }
 
@@ -119,7 +119,6 @@ void WiFiConnectionManager::loop() {
     } else if (_config.portalStartTimeoutMs > 0 && millis() - _portalStartRequestMs > _config.portalStartTimeoutMs) {
       _portalStartPending = false;
       _portalStartRequestMs = 0;
-      WiFi.begin();
       if (_cbConfigModeStartFailed) _cbConfigModeStartFailed();
     }
   }
@@ -127,8 +126,6 @@ void WiFiConnectionManager::loop() {
 
 void WiFiConnectionManager::startConfigPortal() {
   if (!_configPortalActive && !_portalStartPending) {
-    WiFi.disconnect(true);
-    WiFi.mode(WIFI_AP_STA);
     _manualConfigTriggered = true;
     _portalStartPending = true;
     _portalStartRequestMs = millis();
@@ -277,7 +274,6 @@ void WiFiConnectionManager::_wmSaveConfigCallback() {
   _manualConfigTriggered = false;
   _portalStartPending = false;
   _portalStartRequestMs = 0;
-  WiFi.begin();
   if (_cbConfigModeEnd) _cbConfigModeEnd();
 }
 

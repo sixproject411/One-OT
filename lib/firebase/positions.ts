@@ -14,7 +14,11 @@ import {
   type Unsubscribe,
 } from "firebase/firestore"
 import { db } from "./config"
-import type { PositionFirestore, PositionFormData } from "@/lib/types/position"
+import type {
+  PositionFirestore,
+  PositionFormData,
+  PositionOptions,
+} from "@/lib/types/position"
 import { generatePositionSlug } from "@/lib/types/position"
 
 export async function getActivePositions(): Promise<PositionFirestore[]> {
@@ -32,6 +36,105 @@ export async function getActivePositions(): Promise<PositionFirestore[]> {
   } catch (error) {
     console.error("Get active positions error:", error)
     return []
+  }
+}
+
+const POSITION_OPTIONS_DOC = "meta"
+const POSITION_OPTIONS_COLLECTION = "position-options"
+
+function normalizeOptions(values: string[]): string[] {
+  const map = new Map<string, string>()
+
+  values
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .forEach((value) => {
+      const key = value.toLowerCase()
+      if (!map.has(key)) {
+        map.set(key, value)
+      }
+    })
+
+  return Array.from(map.values())
+}
+
+export async function getPositionOptions(): Promise<PositionOptions | null> {
+  try {
+    const docRef = doc(db, POSITION_OPTIONS_COLLECTION, POSITION_OPTIONS_DOC)
+    const docSnap = await getDoc(docRef)
+
+    if (!docSnap.exists()) {
+      return null
+    }
+
+    const data = docSnap.data() as PositionOptions
+    return {
+      departments: data.departments ?? [],
+      levels: data.levels ?? [],
+      updatedAt: data.updatedAt,
+      updatedBy: data.updatedBy,
+    }
+  } catch (error) {
+    console.error("Get position options error:", error)
+    return null
+  }
+}
+
+export function subscribeToPositionOptions(
+  callback: (options: PositionOptions) => void
+): Unsubscribe {
+  const docRef = doc(db, POSITION_OPTIONS_COLLECTION, POSITION_OPTIONS_DOC)
+
+  return onSnapshot(
+    docRef,
+    {
+      next: (snapshot) => {
+        if (!snapshot.exists()) {
+          callback({ departments: [], levels: [] })
+          return
+        }
+
+        const data = snapshot.data() as PositionOptions
+        callback({
+          departments: data.departments ?? [],
+          levels: data.levels ?? [],
+          updatedAt: data.updatedAt,
+          updatedBy: data.updatedBy,
+        })
+      },
+      error: (error) => {
+        console.error("Position options subscription error:", error)
+        callback({ departments: [], levels: [] })
+      },
+    }
+  )
+}
+
+export async function updatePositionOptions(
+  departments: string[],
+  levels: string[],
+  adminEmail: string
+) {
+  try {
+    const docRef = doc(db, POSITION_OPTIONS_COLLECTION, POSITION_OPTIONS_DOC)
+    const cleanedDepartments = normalizeOptions(departments)
+    const cleanedLevels = normalizeOptions(levels)
+
+    await setDoc(
+      docRef,
+      {
+        departments: cleanedDepartments,
+        levels: cleanedLevels,
+        updatedAt: serverTimestamp(),
+        updatedBy: adminEmail || "unknown",
+      },
+      { merge: true }
+    )
+
+    return { error: null }
+  } catch (error) {
+    console.error("Update position options error:", error)
+    return { error: "Failed to update position options. Please try again." }
   }
 }
 

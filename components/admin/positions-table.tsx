@@ -9,6 +9,7 @@ import {
   Edit,
   Plus,
   Search,
+  Settings,
   Trash2,
   X,
 } from "lucide-react"
@@ -35,9 +36,11 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { PositionDialog } from "@/components/admin/position-dialog"
+import { PositionOptionsDialog } from "@/components/admin/position-options-dialog"
 import { DeleteConfirmDialog } from "@/components/admin/delete-confirm-dialog"
 import {
   subscribeToPositions,
+  subscribeToPositionOptions,
   deletePosition,
   archivePosition,
   restorePosition,
@@ -55,7 +58,7 @@ import { AdvancedSeedDropdown } from "@/components/admin/advanced-seed-dropdown"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
 import { cn } from "@/lib/utils"
-import type { PositionFirestore } from "@/lib/types/position"
+import type { PositionFirestore, PositionOptions } from "@/lib/types/position"
 import type { SeedStats } from "@/lib/firebase/seed-projects"
 
 const ITEMS_PER_PAGE = 8
@@ -69,11 +72,14 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
   const [positions, setPositions] = useState<PositionFirestore[]>([])
   const [loading, setLoading] = useState(true)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [optionsDialogOpen, setOptionsDialogOpen] = useState(false)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [selectedPosition, setSelectedPosition] = useState<PositionFirestore | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [currentPage, setCurrentPage] = useState(1)
   const { userProfile } = useAuth()
+  const [positionOptions, setPositionOptions] = useState<PositionOptions | null>(null)
+  const [optionsLoaded, setOptionsLoaded] = useState(false)
 
   const [seedLoading, setSeedLoading] = useState(false)
   const [reseedDialogOpen, setReseedDialogOpen] = useState(false)
@@ -85,6 +91,15 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
     const unsubscribe = subscribeToPositions((data) => {
       setPositions(data)
       setLoading(false)
+    })
+
+    return unsubscribe
+  }, [])
+
+  useEffect(() => {
+    const unsubscribe = subscribeToPositionOptions((data) => {
+      setPositionOptions(data)
+      setOptionsLoaded(true)
     })
 
     return unsubscribe
@@ -120,6 +135,12 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
   }, [filteredPositions, safePage])
 
   const hasActiveFilters = searchQuery.trim().length > 0
+  const hasOptions = Boolean(
+    positionOptions?.departments.length && positionOptions?.levels.length
+  )
+  const optionsKey = positionOptions
+    ? `${positionOptions.departments.join("|")}-${positionOptions.levels.join("|")}`
+    : "empty"
 
   async function handleInitialSeed() {
     setSeedLoading(true)
@@ -297,17 +318,46 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
               disabled={seedLoading}
             />
             <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setOptionsDialogOpen(true)}
+              className="sm:w-auto"
+            >
+              <Settings className="mr-2 h-4 w-4" />
+              Manage Options
+            </Button>
+            <Button
               onClick={() => {
                 setSelectedPosition(null)
                 setDialogOpen(true)
               }}
               size="sm"
+              disabled={!hasOptions}
             >
               <Plus className="h-4 w-4 mr-2" />
               Add Position
             </Button>
           </div>
         </div>
+
+        {optionsLoaded && !hasOptions && (
+          <Alert variant="destructive">
+            <AlertTriangle className="h-4 w-4" />
+            <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <span>
+                Department and level options are not configured. Add them before
+                creating or editing positions.
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setOptionsDialogOpen(true)}
+              >
+                Configure Options
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
 
         <Alert>
           <AlertTriangle className="h-4 w-4" />
@@ -501,9 +551,21 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
       )}
 
       <PositionDialog
+        key={`${optionsKey}-${dialogOpen ? "open" : "closed"}`}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         position={selectedPosition}
+        adminEmail={userProfile?.email || "admin"}
+        positionOptions={positionOptions}
+        onManageOptions={() => setOptionsDialogOpen(true)}
+      />
+
+      <PositionOptionsDialog
+        key={`${optionsKey}-${optionsDialogOpen ? "open" : "closed"}`}
+        open={optionsDialogOpen}
+        onOpenChange={setOptionsDialogOpen}
+        options={positionOptions}
+        positions={positions}
         adminEmail={userProfile?.email || "admin"}
       />
 

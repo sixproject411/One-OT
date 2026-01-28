@@ -25,23 +25,12 @@ export interface PositionFormData {
   active: boolean
 }
 
-export const DEPARTMENTS = [
-  "Production",
-  "Engineering",
-  "Quality Control",
-] as const
-
-export type Department = (typeof DEPARTMENTS)[number]
-
-export const LEVELS = [
-  "Manager",
-  "Senior Manager",
-  "Supervisor",
-  "Kepala Shift",
-  "Staff",
-] as const
-
-export type Level = (typeof LEVELS)[number]
+export interface PositionOptions {
+  departments: string[]
+  levels: string[]
+  updatedAt?: Timestamp
+  updatedBy?: string
+}
 
 export function generatePositionSlug(name: string): string {
   return name

@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { AlertTriangle } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
@@ -34,8 +35,9 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { createPosition, updatePosition } from "@/lib/firebase/positions"
-import { DEPARTMENTS, LEVELS } from "@/lib/types/position"
+import type { PositionOptions } from "@/lib/types/position"
 
 const positionFormSchema = z.object({
   name: z.string().min(2, "Position name must be at least 2 characters").max(100, "Position name is too long"),
@@ -61,6 +63,8 @@ interface PositionDialogProps {
     active: boolean
   } | null
   adminEmail: string
+  positionOptions: PositionOptions | null
+  onManageOptions?: () => void
 }
 
 export function PositionDialog({
@@ -68,16 +72,29 @@ export function PositionDialog({
   onOpenChange,
   position,
   adminEmail,
+  positionOptions,
+  onManageOptions,
 }: PositionDialogProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isEditMode = !!position
+  const departmentOptions = useMemo(
+    () => positionOptions?.departments ?? [],
+    [positionOptions]
+  )
+  const levelOptions = useMemo(
+    () => positionOptions?.levels ?? [],
+    [positionOptions]
+  )
+  const hasOptions = departmentOptions.length > 0 && levelOptions.length > 0
+  const defaultDepartment = departmentOptions[0] ?? ""
+  const defaultLevel = levelOptions[0] ?? ""
 
   const form = useForm<PositionFormData>({
     resolver: zodResolver(positionFormSchema),
     defaultValues: {
       name: "",
-      department: "Production",
-      level: "Staff",
+      department: defaultDepartment,
+      level: defaultLevel,
       description: "",
       order: "10",
       active: true,
@@ -97,19 +114,25 @@ export function PositionDialog({
     } else if (!open) {
       form.reset({
         name: "",
-        department: "Production",
-        level: "Staff",
+        department: defaultDepartment,
+        level: defaultLevel,
         description: "",
         order: "10",
         active: true,
       })
     }
-  }, [position, open, form])
+  }, [position, open, form, defaultDepartment, defaultLevel])
 
   async function onSubmit(data: PositionFormData) {
     setIsSubmitting(true)
 
     try {
+      if (!hasOptions) {
+        toast.error("Please configure department and level options first")
+        setIsSubmitting(false)
+        return
+      }
+
       const orderNum = parseInt(data.order, 10)
       if (isNaN(orderNum) || orderNum < 1 || orderNum > 99) {
         toast.error("Order must be a number between 1 and 99")
@@ -147,8 +170,8 @@ export function PositionDialog({
       onOpenChange(false)
       form.reset({
         name: "",
-        department: "Production",
-        level: "Staff",
+        department: defaultDepartment,
+        level: defaultLevel,
         description: "",
         order: "10",
         active: true,
@@ -177,6 +200,28 @@ export function PositionDialog({
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+            {!hasOptions && (
+              <Alert variant="destructive">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <span>
+                    Department and level options are not configured yet. Add them
+                    before creating or editing positions.
+                  </span>
+                  {onManageOptions && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={onManageOptions}
+                    >
+                      Configure Options
+                    </Button>
+                  )}
+                </AlertDescription>
+              </Alert>
+            )}
+
             <FormField
               control={form.control}
               name="name"
@@ -194,7 +239,7 @@ export function PositionDialog({
               )}
             />
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="department"
@@ -204,6 +249,7 @@ export function PositionDialog({
                     <Select
                       onValueChange={field.onChange}
                       value={field.value}
+                      disabled={!hasOptions}
                     >
                       <FormControl>
                         <SelectTrigger>
@@ -211,7 +257,7 @@ export function PositionDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {DEPARTMENTS.map((dept) => (
+                        {departmentOptions.map((dept) => (
                           <SelectItem key={dept} value={dept}>
                             {dept}
                           </SelectItem>
@@ -232,6 +278,7 @@ export function PositionDialog({
                     <Select
                       onValueChange={field.onChange}
                       value={field.value}
+                      disabled={!hasOptions}
                     >
                       <FormControl>
                         <SelectTrigger>
@@ -239,7 +286,7 @@ export function PositionDialog({
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        {LEVELS.map((level) => (
+                        {levelOptions.map((level) => (
                           <SelectItem key={level} value={level}>
                             {level}
                           </SelectItem>
@@ -272,7 +319,7 @@ export function PositionDialog({
               )}
             />
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="order"
@@ -326,7 +373,7 @@ export function PositionDialog({
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isSubmitting}>
+              <Button type="submit" disabled={isSubmitting || !hasOptions}>
                 {isSubmitting
                   ? "Saving..."
                   : isEditMode

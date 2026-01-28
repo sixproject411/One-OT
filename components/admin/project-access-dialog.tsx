@@ -58,9 +58,18 @@ export function ProjectAccessDialog({
     return () => unsubscribe()
   }, [open])
 
+  const eligibleUsers = useMemo(
+    () => users.filter((user) => user.role !== "admin"),
+    [users]
+  )
+  const eligibleUserIds = useMemo(
+    () => new Set(eligibleUsers.map((user) => user.uid)),
+    [eligibleUsers]
+  )
+
   const filteredUsers = useMemo(() => {
     const query = searchQuery.trim().toLowerCase()
-    const sorted = [...users].sort((a, b) =>
+    const sorted = [...eligibleUsers].sort((a, b) =>
       a.fullName.localeCompare(b.fullName)
     )
 
@@ -81,9 +90,13 @@ export function ProjectAccessDialog({
 
       return searchable.includes(query)
     })
-  }, [users, searchQuery])
+  }, [eligibleUsers, searchQuery])
 
-  const selectionCount = allowAll ? users.length : selectedUserIds.length
+  const selectedEligibleCount = useMemo(
+    () => selectedUserIds.filter((id) => eligibleUserIds.has(id)).length,
+    [selectedUserIds, eligibleUserIds]
+  )
+  const selectionCount = allowAll ? eligibleUsers.length : selectedEligibleCount
   const isLoading = open && !hasLoaded
   const hasRestrictedAccess = !allowAll
 
@@ -104,9 +117,12 @@ export function ProjectAccessDialog({
     }
 
     setIsSaving(true)
+    const nextSelectedIds = selectedUserIds.filter((id) =>
+      eligibleUserIds.has(id)
+    )
     const { error } = await updateProjectAccess(
       project.id,
-      allowAll ? [] : selectedUserIds,
+      allowAll ? [] : nextSelectedIds,
       adminEmail
     )
 

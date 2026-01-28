@@ -50,10 +50,16 @@ void setupWiFiManager() {
     Serial.println("Internet lost");
   });
   wifiManager.onConfigModeStart([](String ssid) {
+    isPortalMode = true;
     Serial.println(String("Config portal: ") + ssid);
   });
   wifiManager.onConfigModeEnd([]() {
+    isPortalMode = false;
     Serial.println("Config portal closed");
+  });
+  wifiManager.onConfigModeStartFailed([]() {
+    isPortalMode = false;
+    Serial.println("Config portal start failed");
   });
 
   wifiManager.begin(wifiConfig);

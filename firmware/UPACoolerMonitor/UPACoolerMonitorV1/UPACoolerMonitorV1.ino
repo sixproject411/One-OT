@@ -33,6 +33,9 @@ unsigned long blinkWindowStartMs = 0;
 uint8_t blinkToggleCount = 0;
 volatile bool shouldReportMem = false;
 volatile bool memReportLoopPrinted = false;
+volatile bool portalRequested = false;
+volatile unsigned long lastPortalIsrMs = 0;
+bool isPortalMode = false;
 String serialInputBuffer = "";
 WiFiConnectionManager wifiManager;
 WiFiConnectionManager::Config wifiConfig;
@@ -76,6 +79,17 @@ void setup() {
 }
 
 void loop() {
+  if (portalRequested) {
+    portalRequested = false;
+    isPortalMode = true;
+    wifiManager.startConfigPortal();
+  }
+
+  if (isPortalMode) {
+    runWiFiManager();
+    return;
+  }
+
   handleSerialInput();
   if (shouldReportMem && !memReportLoopPrinted) {
     printMemStatus("Loop");

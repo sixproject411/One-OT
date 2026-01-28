@@ -42,6 +42,9 @@
 #define WIFI_LED_ON_LEVEL HIGH
 #define WIFI_LED_OFF_LEVEL LOW
 
+#define PORTAL_BUTTON_PIN 16
+#define PORTAL_ISR_DEBOUNCE_MS 250
+
 #define WIFI_AP_NAME "UPA-CoolerMonitor:device-1"
 #define WIFI_AP_PASSWORD ""
 

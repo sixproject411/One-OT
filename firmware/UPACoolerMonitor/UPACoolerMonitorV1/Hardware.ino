@@ -1,3 +1,12 @@
+void IRAM_ATTR onPortalButtonIsr() {
+  unsigned long now = millis();
+  if (now - lastPortalIsrMs < PORTAL_ISR_DEBOUNCE_MS) {
+    return;
+  }
+  lastPortalIsrMs = now;
+  portalRequested = true;
+}
+
 bool readFeedbackRawState() {
   if (feedbackMode == FEEDBACK_MODE_ANALOG) {
     lastFeedbackAdc = analogRead(FEEDBACK_ANALOG_PIN);
@@ -13,6 +22,8 @@ void initHardware() {
   pinMode(FEEDBACK_ANALOG_PIN, INPUT);
   pinMode(RELAY_PIN, OUTPUT);
   pinMode(WIFI_LED_PIN, OUTPUT);
+  pinMode(PORTAL_BUTTON_PIN, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(PORTAL_BUTTON_PIN), onPortalButtonIsr, FALLING);
   digitalWrite(RELAY_PIN, RELAY_OFF_LEVEL);
   digitalWrite(WIFI_LED_PIN, WIFI_LED_OFF_LEVEL);
   rawFeedbackState = readFeedbackRawState();

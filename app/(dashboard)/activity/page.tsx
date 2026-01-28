@@ -191,75 +191,16 @@ export default function ActivityPage() {
               <div className="text-xs text-muted-foreground">
                 Showing {filteredActivity.length} activity entries
               </div>
-
-              <div className="space-y-3 md:hidden">
-                {filteredActivity.map((entry) => {
-                  const actionConfig = ACTION_CONFIG[entry.action]
-                  const Icon = actionConfig.icon
-
-                  return (
-                    <Card key={entry.id} className="border-border/60">
-                      <CardContent className="space-y-3 p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <p className="text-xs text-muted-foreground">{formatActivityTime(entry)}</p>
-                            <div className="flex items-center gap-2 text-sm font-semibold">
-                              <Icon className="h-4 w-4" /> {actionConfig.label}
-                            </div>
-                            <p className="text-xs text-muted-foreground">
-                              {entry.projectName ?? entry.projectId}
-                            </p>
-                          </div>
-                          <Badge variant={actionConfig.variant} className="uppercase">
-                            {entry.action.replace("_", " ")}
-                          </Badge>
-                        </div>
-
-                        <div className="rounded-md border bg-muted/30 p-3 text-xs">
-                          <div className="flex items-center justify-between">
-                            <span className="text-muted-foreground">Target</span>
-                            <span className="font-medium text-foreground">
-                              {getTargetLabel(entry)}
-                            </span>
-                          </div>
-                          {isAdmin && (
-                            <div className="mt-2 flex items-center justify-between">
-                              <span className="text-muted-foreground">User</span>
-                              <span className="font-medium text-foreground">
-                                {entry.userName ?? entry.userEmail ?? "Unknown"}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-
-                        <Accordion type="single" collapsible className="w-full">
-                          <AccordionItem value={`details-${entry.id}`} className="border-0">
-                            <AccordionTrigger className="py-2 text-xs">
-                              Details
-                            </AccordionTrigger>
-                            <AccordionContent>
-                              <pre className="whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
-                                {renderMetadata(entry.metadata)}
-                              </pre>
-                            </AccordionContent>
-                          </AccordionItem>
-                        </Accordion>
-                      </CardContent>
-                    </Card>
-                  )
-                })}
-              </div>
-
-              <div className="hidden md:block">
-                <Table>
+              <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+                <Table className="min-w-[900px]">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-[180px]">Time</TableHead>
-                      <TableHead>Project</TableHead>
-                      <TableHead>Action</TableHead>
-                      <TableHead>Target</TableHead>
-                      {isAdmin && <TableHead>User</TableHead>}
-                      <TableHead>Details</TableHead>
+                      <TableHead className="w-[180px] whitespace-nowrap">Time</TableHead>
+                      <TableHead className="whitespace-nowrap">Project</TableHead>
+                      <TableHead className="whitespace-nowrap">Action</TableHead>
+                      <TableHead className="whitespace-nowrap">Target</TableHead>
+                      {isAdmin && <TableHead className="whitespace-nowrap">User</TableHead>}
+                      <TableHead className="whitespace-nowrap">Details</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -269,13 +210,13 @@ export default function ActivityPage() {
 
                       return (
                         <TableRow key={entry.id}>
-                          <TableCell className="text-xs text-muted-foreground">
+                          <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
                             {formatActivityTime(entry)}
                           </TableCell>
-                          <TableCell className="text-sm font-medium">
+                          <TableCell className="whitespace-nowrap text-sm font-medium">
                             {entry.projectName ?? entry.projectId}
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="whitespace-nowrap">
                             <div className="flex items-center gap-2">
                               <Icon className="h-4 w-4 text-muted-foreground" />
                               <Badge variant={actionConfig.variant} className="uppercase">
@@ -283,22 +224,20 @@ export default function ActivityPage() {
                               </Badge>
                             </div>
                           </TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
+                          <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                             {getTargetLabel(entry)}
                           </TableCell>
                           {isAdmin && (
-                            <TableCell className="text-sm text-muted-foreground">
+                            <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
                               {entry.userName ?? entry.userEmail ?? "Unknown"}
                             </TableCell>
                           )}
                           <TableCell className="min-w-[220px]">
                             <Accordion type="single" collapsible className="w-full">
                               <AccordionItem value={`details-${entry.id}`} className="border-0">
-                                <AccordionTrigger className="py-2 text-xs">
-                                  View
-                                </AccordionTrigger>
+                                <AccordionTrigger className="py-2 text-xs">View</AccordionTrigger>
                                 <AccordionContent>
-                                  <pre className="whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
+                                  <pre className="max-w-[360px] whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
                                     {renderMetadata(entry.metadata)}
                                   </pre>
                                 </AccordionContent>

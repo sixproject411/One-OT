@@ -130,6 +130,14 @@ export default function ActivityPage() {
     }
     const lowered = searchQuery.toLowerCase()
     return scopedActivity.filter((entry) => {
+      const createdAtDate = entry.createdAt?.toDate()
+      const timeSearch = createdAtDate
+        ? [
+            format(createdAtDate, "PPpp"),
+            format(createdAtDate, "yyyy-MM-dd HH:mm:ss"),
+            createdAtDate.toISOString(),
+          ]
+        : []
       const searchableText = [
         entry.projectName ?? entry.projectId,
         entry.action,
@@ -138,6 +146,7 @@ export default function ActivityPage() {
         entry.userName ?? "",
         entry.userEmail ?? "",
         JSON.stringify(entry.metadata ?? {}),
+        ...timeSearch,
       ]
         .join(" ")
         .toLowerCase()

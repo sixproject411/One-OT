@@ -9,6 +9,7 @@ import {
   Edit,
   Info,
   Search,
+  Users,
   Trash2,
   X,
 } from "lucide-react"
@@ -43,6 +44,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
 import { ProjectDialog } from "@/components/admin/project-dialog"
+import { ProjectAccessDialog } from "@/components/admin/project-access-dialog"
 import { DeleteProjectDialog } from "@/components/admin/delete-project-dialog"
 import { ExportJsonDialog } from "@/components/admin/export-json-dialog"
 import { SeedEmptyState } from "@/components/admin/seed-empty-state"
@@ -118,6 +120,8 @@ export function ProjectStatusTable({
   const [exportJsonData, setExportJsonData] = useState("")
   const [exportFilename, setExportFilename] = useState("")
   const [exportTitle, setExportTitle] = useState("")
+  const [accessDialogOpen, setAccessDialogOpen] = useState(false)
+  const [accessProject, setAccessProject] = useState<ProjectFirestore | null>(null)
 
   async function handleInitialSeed() {
     setSeedLoading(true)
@@ -208,6 +212,11 @@ export function ProjectStatusTable({
     setExportFilename(`${project.id}.json`)
     setExportTitle(`Export: ${project.name}`)
     setExportDialogOpen(true)
+  }
+
+  function handleAccessClick(project: ProjectFirestore) {
+    setAccessProject(project)
+    setAccessDialogOpen(true)
   }
 
   if (isEmpty) {
@@ -424,6 +433,19 @@ export function ProjectStatusTable({
                                 <Button
                                   variant="ghost"
                                   size="icon"
+                                  onClick={() => handleAccessClick(project)}
+                                  className="h-8 w-8"
+                                >
+                                  <Users className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Manage access</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
                                   onClick={() => handleEditClick(project)}
                                   className="h-8 w-8"
                                 >
@@ -550,6 +572,21 @@ export function ProjectStatusTable({
           filename={exportFilename}
           title={exportTitle}
           description="Preview and export project data as JSON"
+        />
+        <ProjectAccessDialog
+          key={`${accessProject?.id ?? "access"}-${accessDialogOpen ? "open" : "closed"}`}
+          open={accessDialogOpen}
+          onOpenChange={(nextOpen) => {
+            setAccessDialogOpen(nextOpen)
+            if (!nextOpen) {
+              setAccessProject(null)
+            }
+          }}
+          project={accessProject}
+          adminEmail={adminEmail}
+          onSuccess={() => {
+            setAccessProject(null)
+          }}
         />
       </>
     )

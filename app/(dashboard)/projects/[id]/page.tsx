@@ -1,9 +1,11 @@
+import type { ReactNode } from "react"
 import { notFound } from "next/navigation"
 
 import { DashboardPlaceholder } from "@/components/dashboard/dashboard-placeholder"
 import { MixerDashboard } from "@/components/dashboard/mixer-dashboard"
 import { TrayWatcherDashboard } from "@/components/dashboard/tray-watcher-dashboard"
 import { CoolerMonitorDashboard } from "@/components/dashboard/cooler-monitor-dashboard"
+import { ProjectAccessRoute } from "@/components/auth/project-access-route"
 import { getProjectById } from "@/lib/firebase/projects"
 
 interface ProjectDetailPageProps {
@@ -20,8 +22,10 @@ export default async function ProjectDetailPage({
     notFound()
   }
 
+  let dashboard: ReactNode
+
   if (project.id === "tray-watcher") {
-    return (
+    dashboard = (
       <TrayWatcherDashboard
         projectName={project.name}
         projectDescription={project.description}
@@ -29,10 +33,8 @@ export default async function ProjectDetailPage({
         accentColor={project.accentColor}
       />
     )
-  }
-
-  if (project.id === "mixer-automation") {
-    return (
+  } else if (project.id === "mixer-automation") {
+    dashboard = (
       <MixerDashboard
         projectName={project.name}
         projectDescription={project.description}
@@ -40,10 +42,8 @@ export default async function ProjectDetailPage({
         accentColor={project.accentColor}
       />
     )
-  }
-
-  if (project.id === "cooler-monitor") {
-    return (
+  } else if (project.id === "cooler-monitor") {
+    dashboard = (
       <CoolerMonitorDashboard
         projectName={project.name}
         projectDescription={project.description}
@@ -51,20 +51,29 @@ export default async function ProjectDetailPage({
         accentColor={project.accentColor}
       />
     )
+  } else {
+    dashboard = (
+      <DashboardPlaceholder
+        title={project.name}
+        subtitle={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+        features={[
+          "Real-time monitoring dashboard",
+          "Historical data analysis",
+          "Alert and notification system",
+          "Performance metrics tracking",
+        ]}
+      />
+    )
   }
 
   return (
-    <DashboardPlaceholder
-      title={project.name}
-      subtitle={project.description}
-      iconName={project.iconName}
-      accentColor={project.accentColor}
-      features={[
-        "Real-time monitoring dashboard",
-        "Historical data analysis",
-        "Alert and notification system",
-        "Performance metrics tracking",
-      ]}
-    />
+    <ProjectAccessRoute
+      allowedUserIds={project.allowedUserIds}
+      projectName={project.name}
+    >
+      {dashboard}
+    </ProjectAccessRoute>
   )
 }

@@ -17,6 +17,7 @@ export interface ProjectFirestore {
   accentColor: AccentColor
   status: ProjectStatus
   statusReason: string
+  allowedUserIds?: string[]
   order: number
   createdAt: Timestamp
   createdBy: string
@@ -46,6 +47,7 @@ export interface Project {
   accentColor: AccentColor
   status: ProjectStatus
   statusReason: string
+  allowedUserIds?: string[]
   order: number
   href: string
   accent: string

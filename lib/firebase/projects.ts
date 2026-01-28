@@ -246,3 +246,24 @@ export async function updateProjectStatus(
     }
   }
 }
+
+export async function updateProjectAccess(
+  projectId: string,
+  allowedUserIds: string[],
+  adminEmail: string
+) {
+  try {
+    await updateDoc(doc(db, "projects", projectId), {
+      allowedUserIds,
+      updatedAt: serverTimestamp(),
+      updatedBy: adminEmail || "unknown",
+    })
+
+    return { error: null }
+  } catch (error) {
+    console.error("Update project access error:", error)
+    return {
+      error: "Failed to update project access. Please try again.",
+    }
+  }
+}

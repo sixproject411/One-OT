@@ -20,6 +20,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { subscribeToProjects } from "@/lib/firebase/projects"
+import { useAuth } from "@/lib/firebase/auth-context"
 import { useRole } from "@/lib/hooks/use-role"
 import {
   useProjectsFilter,
@@ -65,6 +66,7 @@ function ProjectsLoadingFallback() {
 function ProjectsContent() {
   const [projects, setProjects] = useState<ProjectFirestore[]>([])
   const [loading, setLoading] = useState(true)
+  const { userProfile } = useAuth()
   const { isAdmin } = useRole()
 
   const {
@@ -173,9 +175,17 @@ function ProjectsContent() {
             {paginatedProjects.map((project) => {
               const Icon = getIconComponent(project.iconName)
               const accentClasses = getAccentClasses(project.accentColor)
-              const isProjectDisabled =
+              const userId = userProfile?.uid ?? null
+              const hasRestrictedAccess = Boolean(project.allowedUserIds?.length)
+              const hasAccess =
+                isAdmin ||
+                !hasRestrictedAccess ||
+                (userId ? project.allowedUserIds?.includes(userId) : false)
+              const isAccessRestricted = !isAdmin && hasRestrictedAccess && !hasAccess
+              const isStatusRestricted =
                 !isAdmin &&
                 (project.status === "maintenance" || project.status === "inactive")
+              const isProjectDisabled = isAccessRestricted || isStatusRestricted
 
               return (
                 <Card
@@ -229,20 +239,26 @@ function ProjectsContent() {
                     {isProjectDisabled && (
                       <div className="rounded-lg border border-border/50 bg-muted/80 px-3 py-2 text-xs">
                         <div className="flex items-center gap-2 text-foreground">
-                          {project.status === "maintenance" ? (
+                          {isAccessRestricted ? (
+                            <Lock className="h-4 w-4 text-muted-foreground" />
+                          ) : project.status === "maintenance" ? (
                             <AlertTriangle className="h-4 w-4 text-amber-500" />
                           ) : (
                             <Lock className="h-4 w-4 text-muted-foreground" />
                           )}
                           <p className="font-semibold">
-                            {project.status === "maintenance"
-                              ? "Under Maintenance"
-                              : "Temporarily Inactive"}
+                            {isAccessRestricted
+                              ? "Access Restricted"
+                              : project.status === "maintenance"
+                                ? "Under Maintenance"
+                                : "Temporarily Inactive"}
                           </p>
                         </div>
                         <p className="mt-1 text-muted-foreground">
-                          {project.statusReason ||
-                            "This project is temporarily unavailable."}
+                          {isAccessRestricted
+                            ? "You do not have access to this project. Contact an admin."
+                            : project.statusReason ||
+                              "This project is temporarily unavailable."}
                         </p>
                       </div>
                     )}
@@ -252,10 +268,18 @@ function ProjectsContent() {
                       <Button
                         disabled
                         className="w-full"
-                        title={`Project is currently ${project.status}`}
-                        aria-label={`Dashboard unavailable - project is ${project.status}`}
+                        title={
+                          isAccessRestricted
+                            ? "Access restricted"
+                            : `Project is currently ${project.status}`
+                        }
+                        aria-label={
+                          isAccessRestricted
+                            ? "Access restricted"
+                            : `Dashboard unavailable - project is ${project.status}`
+                        }
                       >
-                        Dashboard Unavailable
+                        {isAccessRestricted ? "Access Restricted" : "Dashboard Unavailable"}
                       </Button>
                     ) : (
                       <Button asChild className="w-full">

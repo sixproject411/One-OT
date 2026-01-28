@@ -98,6 +98,7 @@ import {
 import {
   CoolerMonitorControlState,
   CoolerMonitorDeviceSnapshot,
+  resetCoolerMonitorControlState,
   sendCoolerMonitorPowerPulse,
   setCoolerMonitorFeedbackSettings,
   setCoolerMonitorPulseMs,
@@ -118,7 +119,7 @@ interface CoolerMonitorDashboardProps {
 }
 
 const ONLINE_THRESHOLD_MS = 120_000
-const CONTROL_TIMEOUT_MS = 30_000
+const CONTROL_TIMEOUT_MS = 15_000
 const ITEMS_PER_PAGE = 8
 const HISTORY_DAYS_PER_PAGE = 7
 const RELAY_PULSE_DEFAULT_MS = 200
@@ -338,6 +339,7 @@ function DeviceDetail({
   const [controlCommand, setControlCommand] = useState<CoolerMonitorControlState>({ state: 0 })
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null)
   const [cooldownNow, setCooldownNow] = useState(() => Date.now())
+  const lastResetRequestAtRef = useRef<number | null>(null)
 
   const handlePowerPulse = async () => {
     if (!isOnline || powerLoading) {
@@ -347,7 +349,7 @@ function DeviceDetail({
     try {
       setPowerLoading(true)
       await sendCoolerMonitorPowerPulse(device.id)
-      setCooldownUntil(Date.now() + 10_000)
+      setCooldownUntil(Date.now() + 15_000)
       toast.success("Power button sent")
     } catch (error) {
       console.error("Failed to send power pulse", error)
@@ -405,6 +407,29 @@ function DeviceDetail({
 
     return "idle"
   }, [controlCommand, now])
+
+  useEffect(() => {
+    if (controlStatus !== "timeout") {
+      return
+    }
+    if (controlCommand.state !== 1) {
+      return
+    }
+
+    const requestedAt = controlCommand.lastRequestedAt
+    if (!requestedAt) {
+      return
+    }
+    if (lastResetRequestAtRef.current === requestedAt) {
+      return
+    }
+
+    lastResetRequestAtRef.current = requestedAt
+    resetCoolerMonitorControlState(device.id, requestedAt).catch((error) => {
+      console.error("Failed to reset control state", error)
+      toast.error("Failed to reset control timeout")
+    })
+  }, [controlCommand.lastRequestedAt, controlCommand.state, controlStatus, device.id])
 
   const isCooldown = cooldownUntil !== null && cooldownNow < cooldownUntil
   const remainingCooldown = isCooldown

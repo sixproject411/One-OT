@@ -1,4 +1,4 @@
-import { onValue, ref, update } from "firebase/database"
+import { onValue, ref, runTransaction, update } from "firebase/database"
 
 import { rtdb } from "@/lib/firebase/rtdb"
 
@@ -136,6 +136,29 @@ export async function sendCoolerMonitorPowerPulse(deviceId: string) {
   await update(controlRef, {
     state: 1,
     lastRequestedAt: Date.now(),
+  })
+}
+
+export async function resetCoolerMonitorControlState(
+  deviceId: string,
+  lastRequestedAt: number
+) {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  await runTransaction(controlRef, (current) => {
+    if (!current || typeof current !== "object") {
+      return
+    }
+
+    const control = current as CoolerMonitorControlState
+
+    if (control.state !== 1 || control.lastRequestedAt !== lastRequestedAt) {
+      return
+    }
+
+    return {
+      ...control,
+      state: 0,
+    }
   })
 }
 

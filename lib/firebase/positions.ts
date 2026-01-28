@@ -5,6 +5,7 @@ import {
   getDoc,
   setDoc,
   updateDoc,
+  writeBatch,
   deleteDoc,
   query,
   where,
@@ -136,6 +137,127 @@ export async function updatePositionOptions(
     console.error("Update position options error:", error)
     return { error: "Failed to update position options. Please try again." }
   }
+}
+
+async function countPositionsByField(
+  field: "department" | "level",
+  value: string
+): Promise<number> {
+  try {
+    const q = query(collection(db, "positions"), where(field, "==", value))
+    const snapshot = await getDocs(q)
+    return snapshot.size
+  } catch (error) {
+    console.error("Count positions error:", error)
+    return 0
+  }
+}
+
+export async function countPositionsByDepartment(value: string): Promise<number> {
+  return countPositionsByField("department", value)
+}
+
+export async function countPositionsByLevel(value: string): Promise<number> {
+  return countPositionsByField("level", value)
+}
+
+async function renamePositionOption(
+  field: "department" | "level",
+  oldValue: string,
+  newValue: string,
+  adminEmail: string
+) {
+  try {
+    const docRef = doc(db, POSITION_OPTIONS_COLLECTION, POSITION_OPTIONS_DOC)
+    const docSnap = await getDoc(docRef)
+
+    if (!docSnap.exists()) {
+      return { error: "Position options not configured yet." }
+    }
+
+    const data = docSnap.data() as PositionOptions
+    const currentValues =
+      field === "department" ? data.departments ?? [] : data.levels ?? []
+
+    const trimmedNewValue = newValue.trim()
+    if (!trimmedNewValue) {
+      return { error: "New value cannot be empty." }
+    }
+
+    const oldValueKey = oldValue.trim().toLowerCase()
+    const newValueKey = trimmedNewValue.toLowerCase()
+
+    if (!currentValues.some((value) => value.toLowerCase() === oldValueKey)) {
+      return { error: "Value not found in options." }
+    }
+
+    const isDuplicate = currentValues.some(
+      (value) =>
+        value.toLowerCase() === newValueKey && value.toLowerCase() !== oldValueKey
+    )
+
+    if (isDuplicate) {
+      return { error: "This value already exists." }
+    }
+
+    const updatedValues = currentValues.map((value) =>
+      value.toLowerCase() === oldValueKey ? trimmedNewValue : value
+    )
+
+    const q = query(collection(db, "positions"), where(field, "==", oldValue))
+    const snapshot = await getDocs(q)
+    const docs = snapshot.docs
+
+    const batchSize = 450
+    let updatedCount = 0
+
+    for (let index = 0; index < docs.length; index += batchSize) {
+      const batch = writeBatch(db)
+      const slice = docs.slice(index, index + batchSize)
+
+      slice.forEach((docSnap) => {
+        batch.update(docSnap.ref, {
+          [field]: trimmedNewValue,
+          updatedAt: serverTimestamp(),
+          updatedBy: adminEmail || "unknown",
+        })
+      })
+
+      if (slice.length > 0) {
+        await batch.commit()
+        updatedCount += slice.length
+      }
+    }
+
+    await updateDoc(docRef, {
+      [field === "department" ? "departments" : "levels"]: normalizeOptions(
+        updatedValues
+      ),
+      updatedAt: serverTimestamp(),
+      updatedBy: adminEmail || "unknown",
+    })
+
+    return { error: null, updatedCount }
+  } catch (error) {
+    console.error("Rename position option error:", error)
+    return { error: "Failed to rename option. Please try again." }
+  }
+}
+
+export async function renameDepartment(
+  oldValue: string,
+  newValue: string,
+  adminEmail: string
+) {
+  return renamePositionOption("department", oldValue, newValue, adminEmail)
+}
+
+export async function renameLevel(
+  oldValue: string,
+  newValue: string,
+  adminEmail: string
+) {
+  return renamePositionOption("level", oldValue, newValue, adminEmail)
 }
 
 export async function getAllPositions(): Promise<PositionFirestore[]> {

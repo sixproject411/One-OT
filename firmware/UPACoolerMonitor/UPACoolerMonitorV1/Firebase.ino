@@ -61,6 +61,10 @@ void setupWiFiManager() {
     isPortalMode = false;
     Serial.println("Config portal start failed");
   });
+  wifiManager.onConfigModeTimeout([]() {
+    isPortalMode = false;
+    Serial.println("Config portal timeout");
+  });
 
   wifiManager.begin(wifiConfig);
 }

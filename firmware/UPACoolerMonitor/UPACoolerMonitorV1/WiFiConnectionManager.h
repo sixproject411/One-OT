@@ -77,6 +77,7 @@ public:
   void onConfigModeStart(ConfigModeCallback cb);
   void onConfigModeEnd(ConnectionCallback cb);
   void onConfigModeStartFailed(ConnectionCallback cb);
+  void onConfigModeTimeout(ConnectionCallback cb);
 
 private:
   Config _config;
@@ -104,6 +105,7 @@ private:
   ConfigModeCallback _cbConfigModeStart = nullptr;
   ConnectionCallback _cbConfigModeEnd = nullptr;
   ConnectionCallback _cbConfigModeStartFailed = nullptr;
+  ConnectionCallback _cbConfigModeTimeout = nullptr;
 
   void _setupWiFiEvents();
   void _checkInternet();

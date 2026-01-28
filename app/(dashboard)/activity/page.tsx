@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { format } from "date-fns"
-import { Activity, Power, Settings, Trash2, Pencil, X } from "lucide-react"
+import { Activity, Power, Settings, Trash2, Pencil, Search, X } from "lucide-react"
 
 import {
   Accordion,
@@ -11,8 +11,18 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
 import {
   Table,
   TableBody,
@@ -28,6 +38,9 @@ import {
 } from "@/lib/firebase/activity"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { useRole } from "@/lib/hooks/use-role"
+import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
+
+const ITEMS_PER_PAGE = 10
 
 const ACTION_CONFIG: Record<
   ActivityLogAction,
@@ -73,6 +86,7 @@ export default function ActivityPage() {
   const [hasSnapshot, setHasSnapshot] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
+  const [currentPage, setCurrentPage] = useState(1)
 
   useEffect(() => {
     if (authLoading) {
@@ -102,11 +116,15 @@ export default function ActivityPage() {
   const effectiveActivity = useMemo(() => (user ? activity : []), [activity, user])
   const effectiveError = user ? error : null
 
-  const filteredActivity = useMemo(() => {
-    const scopedActivity =
+  const scopedActivity = useMemo(
+    () =>
       !isAdmin && user
         ? effectiveActivity.filter((entry) => entry.userId === user.uid)
-        : effectiveActivity
+        : effectiveActivity,
+    [effectiveActivity, isAdmin, user]
+  )
+
+  const filteredActivity = useMemo(() => {
     if (!searchQuery.trim()) {
       return scopedActivity
     }
@@ -125,7 +143,16 @@ export default function ActivityPage() {
         .toLowerCase()
       return searchableText.includes(lowered)
     })
-  }, [effectiveActivity, isAdmin, searchQuery, user])
+  }, [scopedActivity, searchQuery])
+
+  const totalCount = scopedActivity.length
+  const filteredCount = filteredActivity.length
+  const totalPages = Math.max(1, Math.ceil(filteredCount / ITEMS_PER_PAGE))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedActivity = useMemo(() => {
+    const startIndex = (safePage - 1) * ITEMS_PER_PAGE
+    return filteredActivity.slice(startIndex, startIndex + ITEMS_PER_PAGE)
+  }, [filteredActivity, safePage])
 
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
@@ -152,16 +179,23 @@ export default function ActivityPage() {
             </CardDescription>
           </div>
           <div className="relative w-full sm:w-[280px]">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               placeholder="Search activity..."
               value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              className="pr-9"
+              onChange={(event) => {
+                setSearchQuery(event.target.value)
+                setCurrentPage(1)
+              }}
+              className="pl-9 pr-9"
             />
             {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSearchQuery("")}
+                onClick={() => {
+                  setSearchQuery("")
+                  setCurrentPage(1)
+                }}
                 className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
               >
                 <X className="h-4 w-4" />
@@ -179,17 +213,35 @@ export default function ActivityPage() {
             <div className="flex min-h-[200px] items-center justify-center text-sm text-muted-foreground">
               Loading activity...
             </div>
-          ) : filteredActivity.length === 0 ? (
+          ) : totalCount === 0 ? (
             <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 text-center">
               <p className="text-lg font-semibold">No activity yet</p>
               <p className="text-sm text-muted-foreground">
                 Activity tracking will appear here once enabled.
               </p>
             </div>
+          ) : filteredCount === 0 ? (
+            <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 text-center">
+              <p className="text-lg font-semibold">No activity found</p>
+              <p className="text-sm text-muted-foreground">
+                No activity matches &ldquo;{searchQuery}&rdquo;.
+              </p>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearchQuery("")
+                  setCurrentPage(1)
+                }}
+              >
+                Clear search
+              </Button>
+            </div>
           ) : (
             <div className="space-y-6">
               <div className="text-xs text-muted-foreground">
-                Showing {filteredActivity.length} activity entries
+                {searchQuery.trim()
+                  ? `Showing ${filteredCount} of ${totalCount} entries`
+                  : `${totalCount} entries`}
               </div>
               <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
                 <Table className="min-w-[900px]">
@@ -204,7 +256,7 @@ export default function ActivityPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredActivity.map((entry) => {
+                    {paginatedActivity.map((entry) => {
                       const actionConfig = ACTION_CONFIG[entry.action]
                       const Icon = actionConfig.icon
 
@@ -250,6 +302,69 @@ export default function ActivityPage() {
                   </TableBody>
                 </Table>
               </div>
+
+              {totalPages > 1 && (
+                <div className="mt-4 flex justify-center">
+                  <Pagination>
+                    <PaginationContent>
+                      <PaginationItem>
+                        <PaginationPrevious
+                          href="#"
+                          onClick={(event) => {
+                            event.preventDefault()
+                            if (safePage > 1) {
+                              setCurrentPage(safePage - 1)
+                            }
+                          }}
+                          className={safePage <= 1 ? "pointer-events-none opacity-50" : undefined}
+                          aria-disabled={safePage <= 1}
+                        />
+                      </PaginationItem>
+
+                      <div className="hidden sm:contents">
+                        {generatePageNumbers(safePage, totalPages).map((pageNum, idx) =>
+                          pageNum === "..." ? (
+                            <PaginationItem key={`ellipsis-${idx}`}>
+                              <PaginationEllipsis />
+                            </PaginationItem>
+                          ) : (
+                            <PaginationItem key={pageNum}>
+                              <PaginationLink
+                                href="#"
+                                onClick={(event) => {
+                                  event.preventDefault()
+                                  setCurrentPage(pageNum as number)
+                                }}
+                                isActive={safePage === pageNum}
+                              >
+                                {pageNum}
+                              </PaginationLink>
+                            </PaginationItem>
+                          )
+                        )}
+                      </div>
+
+                      <div className="flex items-center px-2 text-sm text-muted-foreground sm:hidden">
+                        Page {safePage} of {totalPages}
+                      </div>
+
+                      <PaginationItem>
+                        <PaginationNext
+                          href="#"
+                          onClick={(event) => {
+                            event.preventDefault()
+                            if (safePage < totalPages) {
+                              setCurrentPage(safePage + 1)
+                            }
+                          }}
+                          className={safePage >= totalPages ? "pointer-events-none opacity-50" : undefined}
+                          aria-disabled={safePage >= totalPages}
+                        />
+                      </PaginationItem>
+                    </PaginationContent>
+                  </Pagination>
+                </div>
+              )}
             </div>
           )}
         </CardContent>

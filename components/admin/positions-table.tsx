@@ -1,21 +1,57 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core"
+import { restrictToVerticalAxis } from "@dnd-kit/modifiers"
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
 import { toast } from "sonner"
 import {
   AlertTriangle,
   Archive,
   ArchiveRestore,
   Edit,
+  GripVertical,
   Plus,
   Search,
   Settings,
+  Save,
   Trash2,
   X,
 } from "lucide-react"
 
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import {
   Pagination,
   PaginationContent,
@@ -39,11 +75,14 @@ import { PositionDialog } from "@/components/admin/position-dialog"
 import { PositionOptionsDialog } from "@/components/admin/position-options-dialog"
 import { DeleteConfirmDialog } from "@/components/admin/delete-confirm-dialog"
 import {
+  applyPositionOrder,
+  sortPositionsByMode,
   subscribeToPositions,
   subscribeToPositionOptions,
   deletePosition,
   archivePosition,
   restorePosition,
+  updatePositionOrderMode,
 } from "@/lib/firebase/positions"
 import {
   seedPositionsAdditive,
@@ -58,10 +97,45 @@ import { AdvancedSeedDropdown } from "@/components/admin/advanced-seed-dropdown"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
 import { cn } from "@/lib/utils"
-import type { PositionFirestore, PositionOptions } from "@/lib/types/position"
+import type {
+  PositionFirestore,
+  PositionOptions,
+  PositionOrderMode,
+} from "@/lib/types/position"
 import type { SeedStats } from "@/lib/firebase/seed-projects"
 
 const ITEMS_PER_PAGE = 8
+const ORDER_MODE_OPTIONS: {
+  value: PositionOrderMode
+  label: string
+  description: string
+}[] = [
+  {
+    value: "custom",
+    label: "Custom",
+    description: "Manually arrange positions via drag & drop.",
+  },
+  {
+    value: "alpha-asc",
+    label: "Alphabetical (A-Z)",
+    description: "Sort by name from A to Z.",
+  },
+  {
+    value: "alpha-desc",
+    label: "Alphabetical (Z-A)",
+    description: "Sort by name from Z to A.",
+  },
+  {
+    value: "created-desc",
+    label: "Created (Newest)",
+    description: "Newest positions appear first.",
+  },
+  {
+    value: "created-asc",
+    label: "Created (Oldest)",
+    description: "Oldest positions appear first.",
+  },
+]
 
 interface PositionsTableProps {
   isEmpty: boolean
@@ -80,6 +154,12 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
   const { userProfile } = useAuth()
   const [positionOptions, setPositionOptions] = useState<PositionOptions | null>(null)
   const [optionsLoaded, setOptionsLoaded] = useState(false)
+  const [orderMode, setOrderMode] = useState<PositionOrderMode>("custom")
+  const [pendingOrderMode, setPendingOrderMode] = useState<PositionOrderMode>("custom")
+  const [orderModeSaving, setOrderModeSaving] = useState(false)
+  const [orderDraft, setOrderDraft] = useState<PositionFirestore[]>([])
+  const [orderDirty, setOrderDirty] = useState(false)
+  const [orderSaving, setOrderSaving] = useState(false)
 
   const [seedLoading, setSeedLoading] = useState(false)
   const [reseedDialogOpen, setReseedDialogOpen] = useState(false)
@@ -105,13 +185,27 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
     return unsubscribe
   }, [])
 
+  useEffect(() => {
+    if (!positionOptions?.orderMode) {
+      return
+    }
+    setOrderMode(positionOptions.orderMode)
+    setPendingOrderMode(positionOptions.orderMode)
+    setOrderDirty(false)
+  }, [positionOptions?.orderMode])
+
+  const sortedPositions = useMemo(
+    () => sortPositionsByMode(positions, orderMode),
+    [positions, orderMode]
+  )
+
   const filteredPositions = useMemo(() => {
     if (!searchQuery.trim()) {
-      return positions
+      return sortedPositions
     }
 
     const lowered = searchQuery.toLowerCase()
-    return positions.filter((pos) => {
+    return sortedPositions.filter((pos) => {
       const searchable = [
         pos.name,
         pos.department,
@@ -124,7 +218,24 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
 
       return searchable.includes(lowered)
     })
-  }, [positions, searchQuery])
+  }, [sortedPositions, searchQuery])
+
+  const orderIndexMap = useMemo(() => {
+    const map = new Map<string, number>()
+    sortedPositions.forEach((pos, index) => {
+      map.set(pos.id, index + 1)
+    })
+    return map
+  }, [sortedPositions])
+
+  const pendingModeMeta = useMemo(
+    () => ORDER_MODE_OPTIONS.find((item) => item.value === pendingOrderMode),
+    [pendingOrderMode]
+  )
+  const activeModeMeta = useMemo(
+    () => ORDER_MODE_OPTIONS.find((item) => item.value === orderMode),
+    [orderMode]
+  )
 
   const totalPages = Math.max(1, Math.ceil(filteredPositions.length / ITEMS_PER_PAGE))
   const safePage = Math.min(currentPage, totalPages)
@@ -139,8 +250,23 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
     positionOptions?.departments.length && positionOptions?.levels.length
   )
   const optionsKey = positionOptions
-    ? `${positionOptions.departments.join("|")}-${positionOptions.levels.join("|")}`
+    ? `${positionOptions.departments.join("|")}-${positionOptions.levels.join("|")}-${
+        positionOptions.orderMode ?? "custom"
+      }`
     : "empty"
+
+  useEffect(() => {
+    if (orderMode !== "custom") {
+      if (orderDirty) {
+        setOrderDirty(false)
+      }
+      return
+    }
+    if (orderDirty) {
+      return
+    }
+    setOrderDraft(sortedPositions)
+  }, [orderMode, orderDirty, sortedPositions])
 
   async function handleInitialSeed() {
     setSeedLoading(true)
@@ -237,6 +363,87 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
     } else {
       toast.success(`Position "${position.name}" restored`)
     }
+  }
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  )
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event
+    if (!over || active.id === over.id) {
+      return
+    }
+
+    const oldIndex = orderDraft.findIndex((pos) => pos.id === active.id)
+    const newIndex = orderDraft.findIndex((pos) => pos.id === over.id)
+
+    if (oldIndex === -1 || newIndex === -1) {
+      return
+    }
+
+    setOrderDraft((items) => arrayMove(items, oldIndex, newIndex))
+    setOrderDirty(true)
+  }
+
+  async function handleSaveOrder() {
+    if (!orderDirty || orderDraft.length === 0) {
+      return
+    }
+
+    setOrderSaving(true)
+    const orderedIds = orderDraft.map((pos) => pos.id)
+    const { error } = await applyPositionOrder(
+      orderedIds,
+      userProfile?.email || "admin"
+    )
+
+    if (error) {
+      toast.error(error)
+      setOrderSaving(false)
+      return
+    }
+
+    toast.success("Custom order saved")
+    setOrderSaving(false)
+    setOrderDirty(false)
+  }
+
+  async function handleApplyOrderMode() {
+    if (pendingOrderMode === orderMode) {
+      return
+    }
+
+    setOrderModeSaving(true)
+    const adminEmail = userProfile?.email || "admin"
+
+    if (pendingOrderMode === "custom") {
+      const basePositions = sortPositionsByMode(positions, orderMode)
+      const orderedIds = basePositions.map((pos) => pos.id)
+      const { error } = await applyPositionOrder(orderedIds, adminEmail)
+
+      if (error) {
+        toast.error(error)
+        setOrderModeSaving(false)
+        return
+      }
+
+      setOrderDraft(basePositions)
+      setOrderDirty(false)
+    }
+
+    const { error } = await updatePositionOrderMode(pendingOrderMode, adminEmail)
+    if (error) {
+      toast.error(error)
+      setOrderModeSaving(false)
+      return
+    }
+
+    setOrderMode(pendingOrderMode)
+    toast.success("Order mode updated")
+    setOrderModeSaving(false)
   }
 
   function handleEdit(position: PositionFirestore) {
@@ -367,6 +574,118 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
           </AlertDescription>
         </Alert>
 
+        <Card className="border-border/60">
+          <CardHeader className="space-y-1">
+            <CardTitle className="text-base">Order Management</CardTitle>
+            <CardDescription>
+              Control how positions are sorted across the application.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-foreground">Order mode</p>
+                <Select
+                  value={pendingOrderMode}
+                  onValueChange={(value) =>
+                    setPendingOrderMode(value as PositionOrderMode)
+                  }
+                >
+                  <SelectTrigger className="w-full sm:w-[260px]">
+                    <SelectValue placeholder="Select order mode" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ORDER_MODE_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {pendingModeMeta?.description ?? ""}
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setPendingOrderMode(orderMode)}
+                  disabled={pendingOrderMode === orderMode || orderModeSaving}
+                >
+                  Reset
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleApplyOrderMode}
+                  disabled={pendingOrderMode === orderMode || orderModeSaving}
+                >
+                  {orderModeSaving ? "Applying..." : "Apply Mode"}
+                </Button>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              Active mode: <span className="font-medium text-foreground">{activeModeMeta?.label}</span>
+            </div>
+
+            {orderMode === "custom" && (
+              <div className="space-y-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-foreground">
+                      Custom order
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Drag positions to reorder. Changes apply to dropdown menus too.
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleSaveOrder}
+                    disabled={!orderDirty || orderSaving}
+                  >
+                    <Save className="mr-2 h-4 w-4" />
+                    {orderSaving ? "Saving..." : "Save Order"}
+                  </Button>
+                </div>
+
+                {orderDraft.length === 0 ? (
+                  <div className="rounded-lg border border-dashed p-4 text-center text-sm text-muted-foreground">
+                    No positions to reorder yet.
+                  </div>
+                ) : (
+                  <ScrollArea className="h-[320px] rounded-lg border border-border/60 bg-background">
+                    <DndContext
+                      sensors={sensors}
+                      collisionDetection={closestCenter}
+                      modifiers={[restrictToVerticalAxis]}
+                      onDragEnd={handleDragEnd}
+                    >
+                      <SortableContext
+                        items={orderDraft.map((pos) => pos.id)}
+                        strategy={verticalListSortingStrategy}
+                      >
+                        <div className="space-y-2 p-3">
+                          {orderDraft.map((position, index) => (
+                            <SortablePositionItem
+                              key={position.id}
+                              position={position}
+                              index={index}
+                            />
+                          ))}
+                        </div>
+                      </SortableContext>
+                    </DndContext>
+                  </ScrollArea>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         {filteredPositions.length === 0 ? (
           <div className="rounded-lg border border-dashed p-8 text-center">
             <p className="text-sm text-muted-foreground">
@@ -403,7 +722,7 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
                 {paginatedPositions.map((pos) => (
                   <TableRow key={pos.id}>
                     <TableCell className="font-mono text-xs">
-                      {pos.order}
+                      {orderIndexMap.get(pos.id) ?? pos.order}
                     </TableCell>
                     <TableCell className="font-medium">{pos.name}</TableCell>
                     <TableCell>
@@ -577,5 +896,60 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
         onConfirm={handleDelete}
       />
     </>
+  )
+}
+
+function SortablePositionItem({
+  position,
+  index,
+}: {
+  position: PositionFirestore
+  index: number
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: position.id })
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn(
+        "flex flex-col gap-3 rounded-lg border border-border/60 bg-background px-3 py-2 shadow-sm sm:flex-row sm:items-center sm:justify-between",
+        isDragging && "bg-muted/60"
+      )}
+    >
+      <div className="flex items-start gap-3 sm:items-center">
+        <button
+          ref={setActivatorNodeRef}
+          type="button"
+          className="mt-0.5 rounded-md border border-border/60 p-1 text-muted-foreground transition hover:text-foreground sm:mt-0"
+          aria-label={`Drag ${position.name}`}
+          {...attributes}
+          {...listeners}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+        <div>
+          <p className="text-sm font-medium text-foreground">{position.name}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Badge variant="outline">{position.department}</Badge>
+            <span>{position.level}</span>
+          </div>
+        </div>
+      </div>
+      <div className="text-xs text-muted-foreground">#{index + 1}</div>
+    </div>
   )
 }

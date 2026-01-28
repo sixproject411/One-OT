@@ -25,9 +25,17 @@ export interface PositionFormData {
   active: boolean
 }
 
+export type PositionOrderMode =
+  | "custom"
+  | "alpha-asc"
+  | "alpha-desc"
+  | "created-asc"
+  | "created-desc"
+
 export interface PositionOptions {
   departments: string[]
   levels: string[]
+  orderMode?: PositionOrderMode
   updatedAt?: Timestamp
   updatedBy?: string
 }

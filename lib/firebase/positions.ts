@@ -19,21 +19,25 @@ import type {
   PositionFirestore,
   PositionFormData,
   PositionOptions,
+  PositionOrderMode,
 } from "@/lib/types/position"
 import { generatePositionSlug } from "@/lib/types/position"
 
 export async function getActivePositions(): Promise<PositionFirestore[]> {
   try {
+    const options = await getPositionOptions()
+    const orderMode = options?.orderMode ?? DEFAULT_ORDER_MODE
     const q = query(
       collection(db, "positions"),
       where("active", "==", true),
       orderBy("order", "asc")
     )
     const snapshot = await getDocs(q)
-    return snapshot.docs.map((doc) => ({
+    const positions = snapshot.docs.map((doc) => ({
       ...(doc.data() as PositionFirestore),
       id: doc.id,
     }))
+    return sortPositionsByMode(positions, orderMode)
   } catch (error) {
     console.error("Get active positions error:", error)
     return []
@@ -42,6 +46,7 @@ export async function getActivePositions(): Promise<PositionFirestore[]> {
 
 const POSITION_OPTIONS_DOC = "meta"
 const POSITION_OPTIONS_COLLECTION = "position-options"
+const DEFAULT_ORDER_MODE: PositionOrderMode = "custom"
 
 function normalizeOptions(values: string[]): string[] {
   const map = new Map<string, string>()
@@ -72,6 +77,7 @@ export async function getPositionOptions(): Promise<PositionOptions | null> {
     return {
       departments: data.departments ?? [],
       levels: data.levels ?? [],
+      orderMode: data.orderMode ?? DEFAULT_ORDER_MODE,
       updatedAt: data.updatedAt,
       updatedBy: data.updatedBy,
     }
@@ -91,7 +97,11 @@ export function subscribeToPositionOptions(
     {
       next: (snapshot) => {
         if (!snapshot.exists()) {
-          callback({ departments: [], levels: [] })
+          callback({
+            departments: [],
+            levels: [],
+            orderMode: DEFAULT_ORDER_MODE,
+          })
           return
         }
 
@@ -99,13 +109,18 @@ export function subscribeToPositionOptions(
         callback({
           departments: data.departments ?? [],
           levels: data.levels ?? [],
+          orderMode: data.orderMode ?? DEFAULT_ORDER_MODE,
           updatedAt: data.updatedAt,
           updatedBy: data.updatedBy,
         })
       },
       error: (error) => {
         console.error("Position options subscription error:", error)
-        callback({ departments: [], levels: [] })
+        callback({
+          departments: [],
+          levels: [],
+          orderMode: DEFAULT_ORDER_MODE,
+        })
       },
     }
   )
@@ -137,6 +152,97 @@ export async function updatePositionOptions(
     console.error("Update position options error:", error)
     return { error: "Failed to update position options. Please try again." }
   }
+}
+
+export async function updatePositionOrderMode(
+  orderMode: PositionOrderMode,
+  adminEmail: string
+) {
+  try {
+    const docRef = doc(db, POSITION_OPTIONS_COLLECTION, POSITION_OPTIONS_DOC)
+    await setDoc(
+      docRef,
+      {
+        orderMode,
+        updatedAt: serverTimestamp(),
+        updatedBy: adminEmail || "unknown",
+      },
+      { merge: true }
+    )
+
+    return { error: null }
+  } catch (error) {
+    console.error("Update position order mode error:", error)
+    return { error: "Failed to update order mode. Please try again." }
+  }
+}
+
+export async function applyPositionOrder(
+  orderedIds: string[],
+  adminEmail: string
+) {
+  try {
+    const batchSize = 450
+    let updatedCount = 0
+
+    for (let index = 0; index < orderedIds.length; index += batchSize) {
+      const batch = writeBatch(db)
+      const slice = orderedIds.slice(index, index + batchSize)
+
+      slice.forEach((id, sliceIndex) => {
+        const orderValue = index + sliceIndex + 1
+        const docRef = doc(db, "positions", id)
+        batch.update(docRef, {
+          order: orderValue,
+          updatedAt: serverTimestamp(),
+          updatedBy: adminEmail || "unknown",
+        })
+      })
+
+      if (slice.length > 0) {
+        await batch.commit()
+        updatedCount += slice.length
+      }
+    }
+
+    return { error: null, updatedCount }
+  } catch (error) {
+    console.error("Apply position order error:", error)
+    return { error: "Failed to update position order. Please try again." }
+  }
+}
+
+export function sortPositionsByMode(
+  positions: PositionFirestore[],
+  orderMode: PositionOrderMode
+): PositionFirestore[] {
+  const sorted = [...positions]
+
+  if (orderMode === "custom") {
+    return sorted.sort((a, b) => a.order - b.order)
+  }
+
+  if (orderMode === "alpha-asc" || orderMode === "alpha-desc") {
+    sorted.sort((a, b) => a.name.localeCompare(b.name))
+    if (orderMode === "alpha-desc") {
+      sorted.reverse()
+    }
+    return sorted
+  }
+
+  if (orderMode === "created-asc" || orderMode === "created-desc") {
+    sorted.sort((a, b) => {
+      const aTime = a.createdAt?.toMillis?.() ?? 0
+      const bTime = b.createdAt?.toMillis?.() ?? 0
+      return aTime - bTime
+    })
+    if (orderMode === "created-desc") {
+      sorted.reverse()
+    }
+    return sorted
+  }
+
+  return sorted
 }
 
 async function countPositionsByField(
@@ -262,12 +368,15 @@ export async function renameLevel(
 
 export async function getAllPositions(): Promise<PositionFirestore[]> {
   try {
+    const options = await getPositionOptions()
+    const orderMode = options?.orderMode ?? DEFAULT_ORDER_MODE
     const q = query(collection(db, "positions"), orderBy("order", "asc"))
     const snapshot = await getDocs(q)
-    return snapshot.docs.map((doc) => ({
+    const positions = snapshot.docs.map((doc) => ({
       ...(doc.data() as PositionFirestore),
       id: doc.id,
     }))
+    return sortPositionsByMode(positions, orderMode)
   } catch (error) {
     console.error("Get all positions error:", error)
     return []

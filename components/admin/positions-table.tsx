@@ -25,6 +25,7 @@ import {
   AlertTriangle,
   Archive,
   ArchiveRestore,
+  Download,
   Edit,
   GripVertical,
   Plus,
@@ -97,6 +98,7 @@ import { AdvancedSeedDropdown } from "@/components/admin/advanced-seed-dropdown"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
 import { cn } from "@/lib/utils"
+import { exportToExcel } from "@/lib/utils/excel"
 import type {
   PositionFirestore,
   PositionOptions,
@@ -365,6 +367,22 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
     }
   }
 
+  function handleExport() {
+    if (sortedPositions.length === 0) return
+
+    const rows = sortedPositions.map((pos) => ({
+      Order: orderIndexMap.get(pos.id) ?? pos.order ?? "",
+      Name: pos.name ?? "",
+      Department: pos.department ?? "",
+      Level: pos.level ?? "",
+      Description: pos.description ?? "",
+      Status: pos.active ? "Active" : "Archived",
+    }))
+
+    const fileDate = new Date().toISOString().slice(0, 10)
+    exportToExcel(rows, `positions-${fileDate}`, "Positions")
+  }
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
@@ -524,6 +542,16 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
               onViewInfo={handleViewInfo}
               disabled={seedLoading}
             />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              disabled={sortedPositions.length === 0}
+              className="sm:w-auto"
+            >
+              <Download className="mr-2 h-4 w-4" />
+              Export Excel
+            </Button>
             <Button
               variant="outline"
               size="sm"

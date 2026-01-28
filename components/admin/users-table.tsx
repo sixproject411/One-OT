@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { Edit, Filter, Search, Trash2, X } from "lucide-react"
+import { Download, Edit, Filter, Search, Trash2, X } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -37,6 +37,7 @@ import { subscribeToUsers, deleteUser } from "@/lib/firebase/users"
 import { getActivePositions } from "@/lib/firebase/positions"
 import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
 import { cn } from "@/lib/utils"
+import { exportToExcel } from "@/lib/utils/excel"
 import type { UserProfile } from "@/lib/types/user"
 import type { PositionFirestore } from "@/lib/types/position"
 
@@ -143,6 +144,23 @@ export function UsersTable() {
     }
   }
 
+  function handleExport() {
+    if (users.length === 0) return
+
+    const rows = users.map((user) => ({
+      Name: user.fullName ?? "",
+      Email: user.email ?? "",
+      "ID Number": user.idNumber ?? "",
+      Position: user.position ?? "",
+      Role: user.role ?? "",
+      Phone: user.phoneNumber ?? "",
+      Joined: user.createdAt?.toDate().toLocaleDateString() ?? "",
+    }))
+
+    const fileDate = new Date().toISOString().slice(0, 10)
+    exportToExcel(rows, `users-${fileDate}`, "Users")
+  }
+
   if (loading) {
     return <div className="p-8 text-center text-muted-foreground">Loading users...</div>
   }
@@ -150,7 +168,7 @@ export function UsersTable() {
   return (
     <>
       <div className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="text-lg font-semibold">Users</h3>
             <p className="text-sm text-muted-foreground">
@@ -160,6 +178,16 @@ export function UsersTable() {
               {stats.admins > 0 && ` • ${stats.admins} admin(s)`}
             </p>
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExport}
+            disabled={users.length === 0}
+            className="w-full sm:w-auto"
+          >
+            <Download className="mr-2 h-4 w-4" />
+            Export Excel
+          </Button>
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

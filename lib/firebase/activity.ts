@@ -3,12 +3,15 @@ import {
   collection,
   collectionGroup,
   deleteDoc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   Timestamp,
   doc,
+  documentId,
+  writeBatch,
   updateDoc,
   where,
   limit,
@@ -129,4 +132,35 @@ export async function updateActivityLog(
 export async function deleteActivityLog(projectId: string, activityId: string) {
   const activityRef = doc(db, "projects", projectId, "activity", activityId)
   await deleteDoc(activityRef)
+}
+
+export async function deleteAllActivityLogs() {
+  const batchSize = 450
+  let deletedCount = 0
+
+  while (true) {
+    const activityQuery = query(
+      collectionGroup(db, "activity"),
+      orderBy(documentId()),
+      limit(batchSize)
+    )
+    const snapshot = await getDocs(activityQuery)
+
+    if (snapshot.empty) {
+      break
+    }
+
+    const batch = writeBatch(db)
+    snapshot.docs.forEach((docSnap) => {
+      batch.delete(docSnap.ref)
+    })
+    await batch.commit()
+    deletedCount += snapshot.docs.length
+
+    if (snapshot.docs.length < batchSize) {
+      break
+    }
+  }
+
+  return deletedCount
 }

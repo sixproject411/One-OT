@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { format } from "date-fns"
 import {
   Activity,
+  Download,
   MoreHorizontal,
   Power,
   Settings,
@@ -20,6 +21,16 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -59,6 +70,7 @@ import {
 } from "@/components/ui/table"
 import {
   deleteActivityLog,
+  deleteAllActivityLogs,
   subscribeActivityLog,
   updateActivityLog,
   type ActivityLog,
@@ -120,6 +132,10 @@ export default function ActivityPage() {
   const [editingSaving, setEditingSaving] = useState(false)
   const [deletingActivity, setDeletingActivity] = useState<ActivityLog | null>(null)
   const [deleteSaving, setDeleteSaving] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false)
+  const [deleteAllConfirmText, setDeleteAllConfirmText] = useState("")
+  const [deleteAllSaving, setDeleteAllSaving] = useState(false)
 
   useEffect(() => {
     if (authLoading) {
@@ -196,6 +212,10 @@ export default function ActivityPage() {
     return filteredActivity.slice(startIndex, startIndex + ITEMS_PER_PAGE)
   }, [filteredActivity, safePage])
 
+  const canExport = isAdmin && filteredCount > 0 && !isLoading
+  const canDeleteAll = isAdmin && totalCount > 0 && !isLoading
+  const isDeleteAllValid = deleteAllConfirmText === "DELETE"
+
   const handleEditOpen = (entry: ActivityLog) => {
     setEditingActivity(entry)
     setEditingMetadata(JSON.stringify(entry.metadata ?? {}, null, 2))
@@ -256,6 +276,55 @@ export default function ActivityPage() {
     }
   }
 
+  const handleExport = async () => {
+    if (!canExport || isExporting) {
+      return
+    }
+
+    try {
+      setIsExporting(true)
+      const { utils, writeFileXLSX } = await import("xlsx")
+      const rows = filteredActivity.map((entry) => ({
+        Time: formatActivityTime(entry),
+        Project: entry.projectName ?? entry.projectId,
+        Action: ACTION_CONFIG[entry.action].label,
+        Target: getTargetLabel(entry),
+        User: entry.userName ?? entry.userEmail ?? "Unknown",
+        Metadata: JSON.stringify(entry.metadata ?? {}),
+      }))
+      const worksheet = utils.json_to_sheet(rows)
+      const workbook = utils.book_new()
+      utils.book_append_sheet(workbook, worksheet, "Activity")
+      const fileName = `activity-log-${format(new Date(), "yyyy-MM-dd")}.xlsx`
+      writeFileXLSX(workbook, fileName)
+      toast.success("Activity export ready")
+    } catch (error) {
+      console.error("Failed to export activity", error)
+      toast.error("Failed to export activity")
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
+  const handleDeleteAll = async () => {
+    if (!canDeleteAll || !isDeleteAllValid || deleteAllSaving) {
+      return
+    }
+
+    try {
+      setDeleteAllSaving(true)
+      const deletedCount = await deleteAllActivityLogs()
+      toast.success(`Deleted ${deletedCount} activity entries`)
+      setDeleteAllOpen(false)
+      setDeleteAllConfirmText("")
+    } catch (error) {
+      console.error("Failed to delete all activity", error)
+      toast.error("Failed to delete all activity")
+    } finally {
+      setDeleteAllSaving(false)
+    }
+  }
+
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
       <div className="mb-6 space-y-2">
@@ -280,29 +349,52 @@ export default function ActivityPage() {
               {isAdmin ? "Showing all user activity" : "Showing your activity"}
             </CardDescription>
           </div>
-          <div className="relative w-full sm:w-[280px]">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search activity..."
-              value={searchQuery}
-              onChange={(event) => {
-                setSearchQuery(event.target.value)
-                setCurrentPage(1)
-              }}
-              className="pl-9 pr-9"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery("")
+          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+            <div className="relative w-full sm:w-[280px]">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Search activity..."
+                value={searchQuery}
+                onChange={(event) => {
+                  setSearchQuery(event.target.value)
                   setCurrentPage(1)
                 }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-              >
-                <X className="h-4 w-4" />
-                <span className="sr-only">Clear search</span>
-              </button>
+                className="pl-9 pr-9"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("")
+                    setCurrentPage(1)
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                >
+                  <X className="h-4 w-4" />
+                  <span className="sr-only">Clear search</span>
+                </button>
+              )}
+            </div>
+            {isAdmin && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={handleExport}
+                  disabled={!canExport || isExporting}
+                  className="w-full sm:w-auto"
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  {isExporting ? "Exporting..." : "Export XLSX"}
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={() => setDeleteAllOpen(true)}
+                  disabled={!canDeleteAll || deleteAllSaving}
+                  className="w-full sm:w-auto"
+                >
+                  {deleteAllSaving ? "Deleting..." : "Delete All"}
+                </Button>
+              </div>
             )}
           </div>
         </CardHeader>
@@ -567,6 +659,47 @@ export default function ActivityPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog
+        open={deleteAllOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setDeleteAllConfirmText("")
+          }
+          setDeleteAllOpen(open)
+        }}
+      >
+        <AlertDialogContent className="w-[calc(100%-2rem)] max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete all activity?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete all activity logs across every project. This action cannot be
+              undone.
+            </AlertDialogDescription>
+            <div className="space-y-2 pt-3">
+              <Label htmlFor="delete-all-confirm">Type DELETE to confirm:</Label>
+              <Input
+                id="delete-all-confirm"
+                value={deleteAllConfirmText}
+                onChange={(event) => setDeleteAllConfirmText(event.target.value)}
+                placeholder="DELETE"
+                className="font-mono"
+                disabled={deleteAllSaving}
+              />
+            </div>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2 sm:gap-0">
+            <AlertDialogCancel disabled={deleteAllSaving}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteAll}
+              disabled={!isDeleteAllValid || deleteAllSaving}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleteAllSaving ? "Deleting..." : "Delete All"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

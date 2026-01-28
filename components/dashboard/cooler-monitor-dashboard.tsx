@@ -328,10 +328,12 @@ function DeviceDetail({
   device,
   onBack,
   now,
+  isAdmin,
 }: {
   device: CoolerMonitorDeviceSnapshot
   onBack: () => void
   now: number
+  isAdmin: boolean
 }) {
   const ledState = device.status?.ledState || "off"
   const lastUpdate = formatTimestamp(device.status?.timestamp)
@@ -342,13 +344,17 @@ function DeviceDetail({
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null)
   const [cooldownNow, setCooldownNow] = useState(() => Date.now())
   const lastResetRequestAtRef = useRef<number | null>(null)
+  const [showOfflineConfirm, setShowOfflineConfirm] = useState(false)
   const controlTimeoutMs = useMemo(() => {
     const timeoutMs = controlCommand.timeoutMs
     return timeoutMs && timeoutMs > 0 ? timeoutMs : CONTROL_TIMEOUT_DEFAULT_MS
   }, [controlCommand.timeoutMs])
 
-  const handlePowerPulse = async () => {
-    if (!isOnline || powerLoading) {
+  const handlePowerPulse = async ({ forceOffline = false }: { forceOffline?: boolean } = {}) => {
+    if (powerLoading) {
+      return
+    }
+    if (!isOnline && !forceOffline) {
       return
     }
 
@@ -363,6 +369,14 @@ function DeviceDetail({
     } finally {
       setPowerLoading(false)
     }
+  }
+
+  const handlePowerButtonClick = () => {
+    if (!isOnline && isAdmin) {
+      setShowOfflineConfirm(true)
+      return
+    }
+    handlePowerPulse()
   }
 
   useEffect(() => {
@@ -580,8 +594,8 @@ function DeviceDetail({
             </div>
           </div>
             <Button
-              onClick={handlePowerPulse}
-              disabled={!isOnline || powerLoading || isCooldown}
+              onClick={handlePowerButtonClick}
+              disabled={powerLoading || isCooldown || (!isOnline && !isAdmin)}
               className="w-full sm:w-auto"
             >
               <Power className="mr-2 h-4 w-4" />
@@ -593,6 +607,28 @@ function DeviceDetail({
             </Button>
         </CardContent>
       </Card>
+
+      <AlertDialog open={showOfflineConfirm} onOpenChange={setShowOfflineConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Device Offline</AlertDialogTitle>
+            <AlertDialogDescription>
+              This device is offline. Sending a power pulse may fail. Continue anyway?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setShowOfflineConfirm(false)
+                handlePowerPulse({ forceOffline: true })
+              }}
+            >
+              Send Anyway
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
@@ -1459,6 +1495,7 @@ export function CoolerMonitorDashboard({
                       device={selectedDevice}
                       onBack={() => setSelectedDeviceId(null)}
                       now={now}
+                      isAdmin={isAdmin}
                     />
                   ) : (
                     <Card className="flex h-full min-h-[400px] flex-col items-center justify-center border-dashed bg-muted/30 text-center">

@@ -368,19 +368,28 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
   }
 
   function handleExport() {
-    if (sortedPositions.length === 0) return
+    if (sortedPositions.length === 0) {
+      toast.error("No positions to export")
+      return
+    }
 
-    const rows = sortedPositions.map((pos) => ({
-      Order: orderIndexMap.get(pos.id) ?? pos.order ?? "",
-      Name: pos.name ?? "",
-      Department: pos.department ?? "",
-      Level: pos.level ?? "",
-      Description: pos.description ?? "",
-      Status: pos.active ? "Active" : "Archived",
-    }))
+    try {
+      const rows = sortedPositions.map((pos) => ({
+        Order: orderIndexMap.get(pos.id) ?? pos.order ?? "",
+        Name: pos.name ?? "",
+        Department: pos.department ?? "",
+        Level: pos.level ?? "",
+        Description: pos.description ?? "",
+        Status: pos.active ? "Active" : "Archived",
+      }))
 
-    const fileDate = new Date().toISOString().slice(0, 10)
-    exportToExcel(rows, `positions-${fileDate}`, "Positions")
+      const fileDate = new Date().toISOString().slice(0, 10)
+      exportToExcel(rows, `positions-${fileDate}`, "Positions")
+      toast.success("Positions exported")
+    } catch (error) {
+      console.error("Failed to export positions:", error)
+      toast.error("Failed to export positions")
+    }
   }
 
   const sensors = useSensors(

@@ -145,20 +145,29 @@ export function UsersTable() {
   }
 
   function handleExport() {
-    if (users.length === 0) return
+    if (users.length === 0) {
+      toast.error("No users to export")
+      return
+    }
 
-    const rows = users.map((user) => ({
-      Name: user.fullName ?? "",
-      Email: user.email ?? "",
-      "ID Number": user.idNumber ?? "",
-      Position: user.position ?? "",
-      Role: user.role ?? "",
-      Phone: user.phoneNumber ?? "",
-      Joined: user.createdAt?.toDate().toLocaleDateString() ?? "",
-    }))
+    try {
+      const rows = users.map((user) => ({
+        Name: user.fullName ?? "",
+        Email: user.email ?? "",
+        "ID Number": user.idNumber ?? "",
+        Position: user.position ?? "",
+        Role: user.role ?? "",
+        Phone: user.phoneNumber ?? "",
+        Joined: user.createdAt?.toDate().toLocaleDateString() ?? "",
+      }))
 
-    const fileDate = new Date().toISOString().slice(0, 10)
-    exportToExcel(rows, `users-${fileDate}`, "Users")
+      const fileDate = new Date().toISOString().slice(0, 10)
+      exportToExcel(rows, `users-${fileDate}`, "Users")
+      toast.success("Users exported")
+    } catch (error) {
+      console.error("Failed to export users:", error)
+      toast.error("Failed to export users")
+    }
   }
 
   if (loading) {

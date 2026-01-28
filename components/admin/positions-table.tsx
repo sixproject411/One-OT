@@ -551,7 +551,7 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
       )}
 
       <PositionDialog
-        key={`${optionsKey}-${dialogOpen ? "open" : "closed"}`}
+        key={`position-dialog-${optionsKey}-${dialogOpen ? "open" : "closed"}`}
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         position={selectedPosition}
@@ -561,7 +561,7 @@ export function PositionsTable({ isEmpty, onSeedComplete }: PositionsTableProps)
       />
 
       <PositionOptionsDialog
-        key={`${optionsKey}-${optionsDialogOpen ? "open" : "closed"}`}
+        key={`position-options-${optionsKey}-${optionsDialogOpen ? "open" : "closed"}`}
         open={optionsDialogOpen}
         onOpenChange={setOptionsDialogOpen}
         options={positionOptions}

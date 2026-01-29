@@ -1,10 +1,12 @@
 import type { ReactNode } from "react"
 import { notFound } from "next/navigation"
 
-import { DashboardPlaceholder } from "@/components/dashboard/shared/dashboard-placeholder"
-import { MixerDashboard } from "@/components/dashboard/mixer/dashboard"
-import { TrayWatcherDashboard } from "@/components/dashboard/tray-watcher/dashboard"
-import { CoolerMonitorDashboard } from "@/components/dashboard/cooler-monitor/dashboard"
+import {
+  CoolerMonitorDashboard,
+  DashboardPlaceholder,
+  MixerDashboard,
+  TrayWatcherDashboard,
+} from "@/components/dashboard"
 import { ProjectAccessRoute } from "@/components/auth/project-access-route"
 import { getProjectById } from "@/lib/firebase/projects"
 

@@ -25,7 +25,7 @@ void handleSerialInput() {
         startRelayPulse();
       }
       if (command == "PORTAL") {
-        wifiManager.startConfigPortal();
+        portalRequested = true;
       }
       if (command == "HELP") {
         printHelp();

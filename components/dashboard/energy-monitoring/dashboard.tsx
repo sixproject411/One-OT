@@ -269,16 +269,20 @@ function EnergyDeviceDetail({
   onBack,
   now,
   showHeader = true,
+  layout = "page",
 }: {
   device: EnergyMonitoringDeviceSnapshot
   onBack: () => void
   now: number
   showHeader?: boolean
+  layout?: "page" | "sheet"
 }) {
   const status = device.status
   const info = device.info
   const isOnline = isDeviceOnline(status?.timestamp, now)
   const lastUpdate = formatTimestamp(status?.timestamp)
+  const detailGridClass =
+    layout === "sheet" ? "grid gap-4 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
 
   return (
     <div className="space-y-4">
@@ -302,7 +306,7 @@ function EnergyDeviceDetail({
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={detailGridClass}>
         <MetricTile label="Voltage" value={formatWithUnit(status?.voltage, 1, "V")} />
         <MetricTile label="Current" value={formatWithUnit(status?.current, 2, "A")} />
         <MetricTile label="Power" value={formatPower(status?.power)} />
@@ -315,7 +319,9 @@ function EnergyDeviceDetail({
             <CardTitle className="text-sm font-medium text-muted-foreground">
               Last Update
             </CardTitle>
-            <div className="text-sm font-semibold text-foreground tabular-nums">{lastUpdate}</div>
+            <div className="text-sm font-semibold text-foreground tabular-nums break-words">
+              {lastUpdate}
+            </div>
           </CardHeader>
         </Card>
       </div>
@@ -1082,12 +1088,17 @@ export function EnergyMonitoringDashboard({
                 }
               }}
             >
-              <SheetContent side="right" className="w-full sm:max-w-md lg:max-w-lg">
+              <SheetContent
+                side="right"
+                className="w-full sm:max-w-md lg:max-w-lg overflow-hidden"
+              >
                 <SheetHeader className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <SheetTitle className="text-lg">{detailName}</SheetTitle>
-                      <SheetDescription>{detailSubtitle}</SheetDescription>
+                      <SheetDescription className="break-words">
+                        {detailSubtitle}
+                      </SheetDescription>
                     </div>
                     <SheetClose asChild>
                       <Button variant="outline" size="sm">
@@ -1107,13 +1118,14 @@ export function EnergyMonitoringDashboard({
                     </div>
                   )}
                 </SheetHeader>
-                <div className="px-4 pb-6">
+                <div className="max-h-[calc(100vh-160px)] overflow-y-auto px-4 pb-6">
                   {selectedDevice ? (
                     <EnergyDeviceDetail
                       device={selectedDevice}
                       onBack={() => setSelectedDeviceId(null)}
                       now={now}
                       showHeader={false}
+                      layout="sheet"
                     />
                   ) : (
                     <p className="text-sm text-muted-foreground">Select a device to view details.</p>

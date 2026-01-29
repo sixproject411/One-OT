@@ -10,6 +10,7 @@ import {
   Download,
   Loader2,
   Search,
+  Shuffle,
   X,
 } from "lucide-react"
 import { type DateRange } from "react-day-picker"
@@ -195,6 +196,23 @@ function parseMetricInputs(inputs: MetricInputs) {
   }
 
   return { values: parsed }
+}
+
+function randomInRange(min: number, max: number, decimals: number) {
+  const value = Math.random() * (max - min) + min
+  return Number(value.toFixed(decimals))
+}
+
+function generateRandomMetrics(): MetricInputs {
+  return {
+    voltage: randomInRange(210, 240, 1).toString(),
+    current: randomInRange(0.1, 20, 2).toString(),
+    power: randomInRange(50, 4000, 0).toString(),
+    energy: randomInRange(0.1, 50, 2).toString(),
+    frequency: randomInRange(49.5, 50.5, 2).toString(),
+    powerFactor: randomInRange(0.6, 1, 2).toString(),
+    cost: randomInRange(1000, 250000, 0).toString(),
+  }
 }
 
 function MetricRow({ label, value }: { label: string; value: string }) {
@@ -720,6 +738,14 @@ export function EnergyMonitoringDashboard({
     } finally {
       setSendHistoryLoading(false)
     }
+  }
+
+  const handleRandomizeStatus = () => {
+    setDevStatusInputs(generateRandomMetrics())
+  }
+
+  const handleRandomizeHistory = () => {
+    setDevHistoryInputs(generateRandomMetrics())
   }
 
   return (
@@ -1349,43 +1375,53 @@ export function EnergyMonitoringDashboard({
                     </div>
 
                     <div className="space-y-4">
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                           <h3 className="text-sm font-semibold text-foreground">Send Realtime Data</h3>
                           <p className="text-xs text-muted-foreground">
                             Push a realtime reading to RTDB for the selected device.
                           </p>
                         </div>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button
-                              disabled={sendStatusLoading || !devSelectedDeviceId}
-                              className="w-full sm:w-auto"
-                            >
-                              {sendStatusLoading ? (
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                              ) : null}
-                              Send RTDB Reading
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Send realtime data?</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                This will overwrite the RTDB status payload for the selected device.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                          <Button
+                            variant="outline"
+                            onClick={handleRandomizeStatus}
+                            className="w-full sm:w-auto"
+                          >
+                            <Shuffle className="mr-2 h-4 w-4" />
+                            Randomize
+                          </Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                disabled={sendStatusLoading || !devSelectedDeviceId}
+                                className="w-full sm:w-auto"
+                              >
+                                {sendStatusLoading ? (
+                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : null}
+                                Send RTDB Reading
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Send realtime data?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This will overwrite the RTDB status payload for the selected device.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
                                 <AlertDialogAction
                                   onClick={handleSendStatus}
                                   disabled={sendStatusLoading || !devSelectedDeviceId}
                                 >
-                                Send Data
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
+                                  Send Data
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </div>
                       </div>
 
                       <MetricInputGrid
@@ -1403,43 +1439,53 @@ export function EnergyMonitoringDashboard({
                     <Separator />
 
                     <div className="space-y-4">
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                           <h3 className="text-sm font-semibold text-foreground">Add History Entry</h3>
                           <p className="text-xs text-muted-foreground">
                             Add a historical reading to Firestore for the selected device.
                           </p>
                         </div>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button
-                              disabled={sendHistoryLoading || !devSelectedDeviceId}
-                              className="w-full sm:w-auto"
-                            >
-                              {sendHistoryLoading ? (
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                              ) : null}
-                              Add History Entry
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Add history entry?</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                This will create a new history document with the current timestamp.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                          <Button
+                            variant="outline"
+                            onClick={handleRandomizeHistory}
+                            className="w-full sm:w-auto"
+                          >
+                            <Shuffle className="mr-2 h-4 w-4" />
+                            Randomize
+                          </Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                disabled={sendHistoryLoading || !devSelectedDeviceId}
+                                className="w-full sm:w-auto"
+                              >
+                                {sendHistoryLoading ? (
+                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                ) : null}
+                                Add History Entry
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Add history entry?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  This will create a new history document with the current timestamp.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
                                 <AlertDialogAction
                                   onClick={handleCreateHistory}
                                   disabled={sendHistoryLoading || !devSelectedDeviceId}
                                 >
-                                Add Entry
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
+                                  Add Entry
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        </div>
                       </div>
 
                       <MetricInputGrid

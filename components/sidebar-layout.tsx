@@ -10,6 +10,7 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
+import { ConnectionIndicator } from "@/components/connection-indicator"
 
 interface SidebarLayoutProps {
   children: ReactNode
@@ -34,10 +35,13 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
                     OT-UPA Insight
                   </span>
                 </div>
-                <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
-                  <span>Version 0.1</span>
-                  <span className="h-1 w-1 rounded-full bg-muted-foreground/60" />
-                  <span>Factory Ops</span>
+                <div className="flex items-center gap-3">
+                  <ConnectionIndicator />
+                  <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
+                    <span>Version 0.1</span>
+                    <span className="h-1 w-1 rounded-full bg-muted-foreground/60" />
+                    <span>Factory Ops</span>
+                  </div>
                 </div>
               </div>
             </header>

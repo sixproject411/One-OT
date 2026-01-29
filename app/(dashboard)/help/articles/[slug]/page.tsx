@@ -66,9 +66,9 @@ function ArticleContent({ article }: { article: typeof kbData[0] }) {
               <div className="flex items-start gap-4">
                 <AlertCircle className="h-6 w-6 text-destructive flex-shrink-0 mt-1" />
                 <div className="flex-1">
-                  <h1 className="text-2xl font-bold text-destructive mb-2">Access Denied</h1>
+                  <h1 className="text-2xl font-bold text-destructive mb-2">Content Unavailable</h1>
                   <p className="text-destructive/80 text-sm mb-4">
-                    This article is only available for administrators.
+                    This article is not available for your current role.
                   </p>
                 </div>
                 <Lock className="h-5 w-5 text-destructive flex-shrink-0 mt-1" />

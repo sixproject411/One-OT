@@ -61,7 +61,7 @@ export function KnowledgeBaseSection({ searchQuery }: KBSectionProps) {
                       <div className="absolute inset-0 flex items-center justify-center bg-black/5 rounded-lg z-10 backdrop-blur-sm">
                         <div className="text-center">
                           <Lock className="h-6 w-6 text-muted-foreground mx-auto mb-2" />
-                          <p className="text-xs font-semibold text-muted-foreground">Admin Only</p>
+                          <p className="text-xs font-semibold text-muted-foreground">Unavailable</p>
                         </div>
                       </div>
                     )}
@@ -72,9 +72,9 @@ export function KnowledgeBaseSection({ searchQuery }: KBSectionProps) {
                             {article.category}
                           </Badge>
                           {!authorized && (
-                            <Badge variant="secondary" className="text-xs bg-destructive/10 text-destructive">
+                            <Badge variant="secondary" className="text-xs bg-muted text-muted-foreground">
                               <Lock className="h-3 w-3 mr-1" />
-                              Locked
+                              Unavailable
                             </Badge>
                           )}
                         </div>

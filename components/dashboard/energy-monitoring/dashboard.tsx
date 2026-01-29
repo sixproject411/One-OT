@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { format, subDays } from "date-fns"
+import { CartesianGrid, Line, LineChart, XAxis } from "recharts"
 import {
   Activity,
   ArrowLeft,
@@ -33,8 +34,10 @@ import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -73,6 +76,12 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
 import {
   createEnergyMonitoringDevice,
@@ -118,6 +127,29 @@ const METRIC_FIELDS = [
   { key: "powerFactor", label: "Power Factor", placeholder: "0.98" },
   { key: "cost", label: "Cost (IDR)", placeholder: "5000" },
 ] as const
+
+const HISTORY_CHART_SERIES = [
+  { key: "power", label: "Power (W)", color: "var(--chart-1)" },
+  { key: "energy", label: "Energy (kWh)", color: "var(--chart-2)" },
+  { key: "cost", label: "Cost (IDR)", color: "var(--chart-3)" },
+] as const
+
+type HistoryChartSeriesKey = (typeof HISTORY_CHART_SERIES)[number]["key"]
+
+const historyChartConfig = {
+  power: {
+    label: "Power (W)",
+    color: "var(--chart-1)",
+  },
+  energy: {
+    label: "Energy (kWh)",
+    color: "var(--chart-2)",
+  },
+  cost: {
+    label: "Cost (IDR)",
+    color: "var(--chart-3)",
+  },
+} satisfies ChartConfig
 
 type MetricKey = (typeof METRIC_FIELDS)[number]["key"]
 type MetricInputs = Record<MetricKey, string>
@@ -179,6 +211,20 @@ function formatHistoryTimestamp(eventAt?: EnergyMonitoringHistoryEvent["eventAt"
     return "-"
   }
   return eventAt.toDate().toLocaleString()
+}
+
+function formatHistoryChartLabel(eventAt?: EnergyMonitoringHistoryEvent["eventAt"]) {
+  if (!eventAt) {
+    return "-"
+  }
+  return format(eventAt.toDate(), "MMM d, HH:mm")
+}
+
+function resolveChartValue(value?: number | null) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return null
+  }
+  return value
 }
 
 function isDeviceOnline(timestamp?: number, now = Date.now()) {
@@ -370,6 +416,9 @@ export function EnergyMonitoringDashboard({
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [historySearchQuery, setHistorySearchQuery] = useState("")
   const [historyPage, setHistoryPage] = useState(1)
+  const [activeHistorySeries, setActiveHistorySeries] = useState<HistoryChartSeriesKey[]>(
+    HISTORY_CHART_SERIES.map((series) => series.key)
+  )
   const [activeTab, setActiveTab] = useState("devices")
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
   const [deviceSearchQuery, setDeviceSearchQuery] = useState("")
@@ -607,6 +656,47 @@ export function EnergyMonitoringDashboard({
     return filteredHistoryEvents.slice(startIndex, startIndex + HISTORY_ITEMS_PER_PAGE)
   }, [filteredHistoryEvents, safeHistoryPage])
 
+  const historyChartTimeFormat = useMemo(() => {
+    const chartDates = paginatedHistoryEvents
+      .map((event) => event.eventAt?.toDate())
+      .filter((value): value is Date => Boolean(value))
+
+    if (chartDates.length === 0) {
+      return "MMM d"
+    }
+
+    const firstDay = format(chartDates[0], "yyyy-MM-dd")
+    const isSameDay = chartDates.every((date) => format(date, "yyyy-MM-dd") === firstDay)
+    return isSameDay ? "HH:mm" : "MMM d"
+  }, [paginatedHistoryEvents])
+
+  const historyChartData = useMemo(() => {
+    return [...paginatedHistoryEvents]
+      .sort((a, b) => (a.eventAt?.toMillis() ?? 0) - (b.eventAt?.toMillis() ?? 0))
+      .map((event) => {
+        const eventAt = event.eventAt
+        const timeLabel = formatHistoryChartLabel(eventAt)
+        const timeShort = eventAt ? format(eventAt.toDate(), historyChartTimeFormat) : "-"
+
+        return {
+          timeLabel,
+          timeShort,
+          power: resolveChartValue(event.power),
+          energy: resolveChartValue(event.energy),
+          cost: resolveChartValue(event.cost),
+        }
+      })
+  }, [paginatedHistoryEvents, historyChartTimeFormat])
+
+  const activeHistorySeriesSet = useMemo(
+    () => new Set(activeHistorySeries),
+    [activeHistorySeries]
+  )
+  const visibleHistorySeries = HISTORY_CHART_SERIES.filter((series) =>
+    activeHistorySeriesSet.has(series.key)
+  )
+  const hasActiveHistorySeries = visibleHistorySeries.length > 0
+
   const latestHistoryEvent = filteredHistoryEvents[0]
 
   const handleSelectDevice = (deviceId: string) => {
@@ -769,6 +859,18 @@ export function EnergyMonitoringDashboard({
 
   const handleRandomizeHistory = () => {
     setDevHistoryInputs(generateRandomMetrics())
+  }
+
+  const handleToggleHistorySeries = (key: HistoryChartSeriesKey, checked: boolean) => {
+    setActiveHistorySeries((prev) => {
+      const next = new Set(prev)
+      if (checked) {
+        next.add(key)
+      } else {
+        next.delete(key)
+      }
+      return Array.from(next)
+    })
   }
 
   return (
@@ -1275,6 +1377,97 @@ export function EnergyMonitoringDashboard({
                         </CardContent>
                       </Card>
                     </div>
+
+                    <Card className="border-border/60">
+                      <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <CardTitle className="text-base">History Trend</CardTitle>
+                          <CardDescription>
+                            Showing page {safeHistoryPage} of {totalHistoryPages}.
+                          </CardDescription>
+                        </div>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="outline" size="sm" className="w-full sm:w-auto">
+                              Series ({visibleHistorySeries.length})
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48">
+                            <DropdownMenuItem
+                              onClick={() =>
+                                setActiveHistorySeries(
+                                  HISTORY_CHART_SERIES.map((series) => series.key)
+                                )
+                              }
+                            >
+                              Select all
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => setActiveHistorySeries([])}>
+                              Clear all
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            {HISTORY_CHART_SERIES.map((series) => (
+                              <DropdownMenuCheckboxItem
+                                key={series.key}
+                                checked={activeHistorySeriesSet.has(series.key)}
+                                onCheckedChange={(checked) =>
+                                  handleToggleHistorySeries(series.key, Boolean(checked))
+                                }
+                              >
+                                {series.label}
+                              </DropdownMenuCheckboxItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </CardHeader>
+                      <CardContent className="pt-0">
+                        {paginatedHistoryEvents.length === 0 ? (
+                          <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                            No history data on this page yet.
+                          </div>
+                        ) : !hasActiveHistorySeries ? (
+                          <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                            Select at least one series to render the chart.
+                          </div>
+                        ) : (
+                          <ChartContainer
+                            config={historyChartConfig}
+                            className="aspect-auto h-[260px] w-full sm:h-[320px] lg:h-[360px]"
+                          >
+                            <LineChart data={historyChartData} margin={{ left: 8, right: 16, top: 16 }}>
+                              <CartesianGrid vertical={false} />
+                              <XAxis
+                                dataKey="timeShort"
+                                tickLine={false}
+                                axisLine={false}
+                                tickMargin={8}
+                              />
+                              <ChartTooltip
+                                cursor={false}
+                                content={
+                                  <ChartTooltipContent
+                                    indicator="dot"
+                                    labelFormatter={(_, payload) =>
+                                      payload?.[0]?.payload?.timeLabel ?? "Event time"
+                                    }
+                                  />
+                                }
+                              />
+                              {visibleHistorySeries.map((series) => (
+                                <Line
+                                  key={series.key}
+                                  dataKey={series.key}
+                                  type="monotone"
+                                  stroke={`var(--color-${series.key})`}
+                                  strokeWidth={2}
+                                  dot={false}
+                                />
+                              ))}
+                            </LineChart>
+                          </ChartContainer>
+                        )}
+                      </CardContent>
+                    </Card>
 
                     <div className="overflow-x-auto rounded-lg border border-border/60">
                       <Table>

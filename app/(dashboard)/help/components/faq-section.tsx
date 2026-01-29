@@ -55,21 +55,22 @@ export function FAQSection({ searchQuery }: FAQSectionProps) {
                 'border-b',
                 !authorized && 'opacity-60 bg-muted/30'
               )}>
-                <AccordionTrigger className={cn(
-                  'hover:no-underline py-4 text-left',
-                  !authorized && 'cursor-not-allowed opacity-75'
-                )} disabled={!authorized}>
-                  <div className="flex items-center gap-2 flex-1 text-left">
-                    {!authorized && (
-                      <Lock className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                    )}
-                    <div className="flex flex-col items-start gap-2 flex-1 text-left">
-                      <span className={cn(
-                        'font-medium leading-tight pr-4',
-                        authorized ? 'text-foreground' : 'text-muted-foreground'
-                      )}>
-                        {item.question}
-                      </span>
+              <AccordionTrigger className={cn(
+                'hover:no-underline py-4 text-left',
+                !authorized && 'cursor-not-allowed opacity-75'
+              )} disabled={!authorized}>
+                <div className="flex items-center gap-2 flex-1 text-left">
+                  {!authorized && (
+                    <Lock className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                  )}
+                  <div className="flex flex-col items-start gap-2 flex-1 text-left">
+                    <span className={cn(
+                      'font-medium leading-tight pr-4',
+                      authorized ? 'text-foreground' : 'text-muted-foreground'
+                    )}>
+                      {item.question}
+                    </span>
+                    {authorized ? (
                       <div className="flex flex-wrap gap-1">
                         {item.tags.slice(0, 2).map((tag) => (
                           <Badge key={tag} variant="secondary" className="text-xs">
@@ -82,9 +83,14 @@ export function FAQSection({ searchQuery }: FAQSectionProps) {
                           </Badge>
                         )}
                       </div>
-                    </div>
+                    ) : (
+                      <Badge variant="secondary" className="text-xs bg-muted text-muted-foreground">
+                        Unavailable
+                      </Badge>
+                    )}
                   </div>
-                </AccordionTrigger>
+                </div>
+              </AccordionTrigger>
                 {authorized && (
                   <AccordionContent className="text-muted-foreground pt-2 pb-4">
                     <p className="leading-relaxed">{item.answer}</p>

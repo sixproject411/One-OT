@@ -208,6 +208,10 @@ void WiFiConnectionManager::onConfigModeStartFailed(ConnectionCallback cb) {
   _cbConfigModeStartFailed = cb;
 }
 
+void WiFiConnectionManager::onConfigModeTimeout(ConnectionCallback cb) {
+  _cbConfigModeTimeout = cb;
+}
+
 void WiFiConnectionManager::_setupWiFiEvents() {
   WiFi.onEvent(std::bind(&WiFiConnectionManager::_handleWiFiEvent, this, std::placeholders::_1, std::placeholders::_2));
 }
@@ -279,6 +283,7 @@ void WiFiConnectionManager::_wmSaveConfigCallback() {
 
 void WiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
   _configPortalActive = false;
+  if (_cbConfigModeTimeout) _cbConfigModeTimeout();
   if (_config.infiniteRetry) {
     _scheduleRetry();
     return;

@@ -37,8 +37,8 @@ public:
     const char* internetCheckUrl = "http://connectivitycheck.gstatic.com/generate_204";
     unsigned long internetCheckIntervalMs = 5000;
     unsigned long configPortalTimeoutSec = 120;
-    unsigned long connectTimeoutSec = 20;
-    uint8_t connectRetries = 5;
+    unsigned long connectTimeoutSec = 0;
+    uint8_t connectRetries = 1;
     unsigned long maxOfflineMsBeforeReset = 900000;
     unsigned long maxDisconnectMsBeforePortal = 180000;
     bool enableConfigPortal = false;
@@ -77,6 +77,7 @@ public:
   void onConfigModeStart(ConfigModeCallback cb);
   void onConfigModeEnd(ConnectionCallback cb);
   void onConfigModeStartFailed(ConnectionCallback cb);
+  void onConfigModeTimeout(ConnectionCallback cb);
 
 private:
   Config _config;
@@ -104,6 +105,7 @@ private:
   ConfigModeCallback _cbConfigModeStart = nullptr;
   ConnectionCallback _cbConfigModeEnd = nullptr;
   ConnectionCallback _cbConfigModeStartFailed = nullptr;
+  ConnectionCallback _cbConfigModeTimeout = nullptr;
 
   void _setupWiFiEvents();
   void _checkInternet();

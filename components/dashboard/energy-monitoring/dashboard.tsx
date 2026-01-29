@@ -87,7 +87,7 @@ const ONLINE_THRESHOLD_MS = 120_000
 const ITEMS_PER_PAGE = 8
 const HISTORY_ITEMS_PER_PAGE = 10
 const PROJECT_ID = "energy-monitoring"
-const DEV_TOOLS_ENABLED = process.env.NEXT_PUBLIC_ENABLE_DEV_TOOLS === "1"
+const isDevelopment = process.env.NODE_ENV === "development"
 const costFormatter = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
@@ -596,7 +596,7 @@ export function EnergyMonitoringDashboard({
     }
   }
 
-  const devToolsEnabled = DEV_TOOLS_ENABLED
+  const devToolsEnabled = isDevelopment
 
   const getTargetDeviceId = () => {
     const trimmed = devDeviceId.trim()

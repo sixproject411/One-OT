@@ -1,0 +1,994 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { format, subDays } from "date-fns"
+import {
+  Activity,
+  ArrowLeft,
+  CalendarIcon,
+  Download,
+  Loader2,
+  Search,
+  X,
+} from "lucide-react"
+import { type DateRange } from "react-day-picker"
+import { toast } from "sonner"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Separator } from "@/components/ui/separator"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
+import {
+  subscribeEnergyMonitoringDevices,
+  type EnergyMonitoringDeviceSnapshot,
+} from "@/lib/firebase/energy-monitoring"
+import {
+  getAllEnergyMonitoringHistory,
+  subscribeEnergyMonitoringHistory,
+  type EnergyMonitoringHistoryEvent,
+} from "@/lib/firebase/energy-monitoring-history"
+import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
+import { exportToExcel } from "@/lib/utils/excel"
+import { getIconComponent } from "@/lib/utils/icon-mapper"
+import { cn } from "@/lib/utils"
+
+interface EnergyMonitoringDashboardProps {
+  projectName: string
+  projectDescription: string
+  iconName: string
+  accentColor: AccentColor
+}
+
+const ONLINE_THRESHOLD_MS = 120_000
+const ITEMS_PER_PAGE = 8
+const HISTORY_ITEMS_PER_PAGE = 10
+const PROJECT_ID = "energy-monitoring"
+const costFormatter = new Intl.NumberFormat("id-ID", {
+  style: "currency",
+  currency: "IDR",
+  maximumFractionDigits: 0,
+})
+
+function formatNumber(value: number | null | undefined, decimals: number) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return "-"
+  }
+  return value.toFixed(decimals)
+}
+
+function formatWithUnit(value: number | null | undefined, decimals: number, unit: string) {
+  const formatted = formatNumber(value, decimals)
+  return formatted === "-" ? "-" : `${formatted} ${unit}`
+}
+
+function formatPower(value: number | null | undefined) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return "-"
+  }
+  if (value >= 1000) {
+    return `${(value / 1000).toFixed(2)} kW`
+  }
+  return `${value.toFixed(0)} W`
+}
+
+function formatEnergy(value: number | null | undefined) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return "-"
+  }
+  return `${value.toFixed(2)} kWh`
+}
+
+function formatCost(value: number | null | undefined) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return "-"
+  }
+  return costFormatter.format(value)
+}
+
+function formatTimestamp(timestamp?: number) {
+  if (!timestamp) {
+    return "Waiting for sync"
+  }
+  const timeValue = Number(timestamp)
+  if (!Number.isFinite(timeValue)) {
+    return "Waiting for sync"
+  }
+  return new Date(timeValue).toLocaleString()
+}
+
+function formatHistoryTimestamp(eventAt?: EnergyMonitoringHistoryEvent["eventAt"]) {
+  if (!eventAt) {
+    return "-"
+  }
+  return eventAt.toDate().toLocaleString()
+}
+
+function isDeviceOnline(timestamp?: number, now = Date.now()) {
+  if (typeof timestamp !== "number" || !Number.isFinite(timestamp)) {
+    return false
+  }
+  return now - timestamp <= ONLINE_THRESHOLD_MS
+}
+
+function MetricRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="font-semibold text-foreground tabular-nums">{value}</span>
+    </div>
+  )
+}
+
+function MetricTile({ label, value }: { label: string; value: string }) {
+  return (
+    <Card className="border-border/60">
+      <CardHeader className="space-y-1">
+        <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
+        <div className="text-2xl font-semibold text-foreground tabular-nums">{value}</div>
+      </CardHeader>
+    </Card>
+  )
+}
+
+function DeviceCard({
+  device,
+  isSelected,
+  onSelect,
+  now,
+}: {
+  device: EnergyMonitoringDeviceSnapshot
+  isSelected: boolean
+  onSelect: (deviceId: string) => void
+  now: number
+}) {
+  const status = device.status
+  const isOnline = isDeviceOnline(status?.timestamp, now)
+  const name = device.info?.name || device.id
+  const lastUpdate = formatTimestamp(status?.timestamp)
+
+  return (
+    <Card className={cn("border-border/60 transition", isSelected && "border-primary/50 shadow-sm")}>
+      <CardHeader className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardTitle className="text-base font-semibold">{name}</CardTitle>
+          <Badge
+            variant={isOnline ? "secondary" : "outline"}
+            className={cn(!isOnline && "text-muted-foreground")}
+          >
+            {isOnline ? "ONLINE" : "OFFLINE"}
+          </Badge>
+        </div>
+        <CardDescription className="text-xs">ID: {device.id}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        <MetricRow label="Voltage" value={formatWithUnit(status?.voltage, 1, "V")} />
+        <MetricRow label="Current" value={formatWithUnit(status?.current, 2, "A")} />
+        <MetricRow label="Power" value={formatPower(status?.power)} />
+        <MetricRow label="Energy" value={formatEnergy(status?.energy)} />
+        <MetricRow label="Frequency" value={formatWithUnit(status?.frequency, 2, "Hz")} />
+        <MetricRow label="Power Factor" value={formatNumber(status?.powerFactor, 2)} />
+        <MetricRow label="Cost" value={formatCost(status?.cost)} />
+        <Separator />
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
+          <span>Last update</span>
+          <span className="tabular-nums">{lastUpdate}</span>
+        </div>
+        <Button className="w-full" onClick={() => onSelect(device.id)}>
+          Open Device
+        </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+function EnergyDeviceDetail({
+  device,
+  onBack,
+  now,
+}: {
+  device: EnergyMonitoringDeviceSnapshot
+  onBack: () => void
+  now: number
+}) {
+  const status = device.status
+  const info = device.info
+  const isOnline = isDeviceOnline(status?.timestamp, now)
+  const lastUpdate = formatTimestamp(status?.timestamp)
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
+            Device Detail
+          </p>
+          <h2 className="text-2xl font-semibold text-foreground">{info?.name || device.id}</h2>
+          <p className="text-sm text-muted-foreground">
+            {info?.location || "Unknown location"} • Firmware {info?.firmware || "-"}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={isOnline ? "secondary" : "outline"}>
+            {isOnline ? "ONLINE" : "OFFLINE"}
+          </Badge>
+          <Button onClick={onBack}>Back to Devices</Button>
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricTile label="Voltage" value={formatWithUnit(status?.voltage, 1, "V")} />
+        <MetricTile label="Current" value={formatWithUnit(status?.current, 2, "A")} />
+        <MetricTile label="Power" value={formatPower(status?.power)} />
+        <MetricTile label="Energy" value={formatEnergy(status?.energy)} />
+        <MetricTile label="Frequency" value={formatWithUnit(status?.frequency, 2, "Hz")} />
+        <MetricTile label="Power Factor" value={formatNumber(status?.powerFactor, 2)} />
+        <MetricTile label="Cost" value={formatCost(status?.cost)} />
+        <Card className="border-border/60">
+          <CardHeader className="space-y-1">
+            <CardTitle className="text-sm font-medium text-muted-foreground">
+              Last Update
+            </CardTitle>
+            <div className="text-sm font-semibold text-foreground tabular-nums">{lastUpdate}</div>
+          </CardHeader>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+function SettingsPlaceholder() {
+  return (
+    <Card className="border-border/60">
+      <CardHeader>
+        <CardTitle className="text-base">Device Settings</CardTitle>
+        <CardDescription>Configuration tools for energy alarms and tariff settings.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm text-muted-foreground">
+        <p>
+          Settings for alert thresholds, billing tariffs, and reporting preferences will be available
+          here.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {["Alert thresholds", "Tariff configuration", "Reporting schedule", "Device metadata"].map(
+            (item) => (
+              <div key={item} className="rounded-lg border p-3">
+                <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Planned</p>
+                <p className="mt-2 text-sm font-medium text-foreground">{item}</p>
+                <p className="text-xs text-muted-foreground">Awaiting configuration</p>
+              </div>
+            )
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+export function EnergyMonitoringDashboard({
+  projectName,
+  projectDescription,
+  iconName,
+  accentColor,
+}: EnergyMonitoringDashboardProps) {
+  const [devices, setDevices] = useState<EnergyMonitoringDeviceSnapshot[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [historyEvents, setHistoryEvents] = useState<EnergyMonitoringHistoryEvent[]>([])
+  const [historyLoading, setHistoryLoading] = useState(true)
+  const [historyError, setHistoryError] = useState<string | null>(null)
+  const [historySearchQuery, setHistorySearchQuery] = useState("")
+  const [historyPage, setHistoryPage] = useState(1)
+  const [activeTab, setActiveTab] = useState("devices")
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
+  const [deviceSearchQuery, setDeviceSearchQuery] = useState("")
+  const [devicePage, setDevicePage] = useState(1)
+  const [now, setNow] = useState(() => Date.now())
+  const [dateRange, setDateRange] = useState<DateRange | undefined>({
+    from: subDays(new Date(), 7),
+    to: new Date(),
+  })
+  const [exportLoading, setExportLoading] = useState(false)
+
+  const accent = getAccentClasses(accentColor)
+  const Icon = getIconComponent(iconName)
+
+  useEffect(() => {
+    const unsubscribe = subscribeEnergyMonitoringDevices(
+      (data) => {
+        setDevices(data)
+        setLoading(false)
+      },
+      (err) => {
+        setError(err.message)
+        setLoading(false)
+      }
+    )
+
+    return () => unsubscribe()
+  }, [])
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setNow(Date.now())
+    }, 30_000)
+
+    return () => window.clearInterval(interval)
+  }, [])
+
+  useEffect(() => {
+    if (!dateRange?.from || !dateRange?.to) {
+      return
+    }
+
+    setHistoryLoading(true)
+    setHistoryError(null)
+
+    const unsubscribe = subscribeEnergyMonitoringHistory(
+      PROJECT_ID,
+      (events) => {
+        setHistoryEvents(events)
+        setHistoryLoading(false)
+      },
+      (err) => {
+        setHistoryError(err.message)
+        setHistoryLoading(false)
+      },
+      { from: dateRange.from, to: dateRange.to }
+    )
+
+    return () => unsubscribe()
+  }, [dateRange])
+
+  const filteredDevices = useMemo(() => {
+    if (!deviceSearchQuery.trim()) {
+      return devices
+    }
+
+    const lowered = deviceSearchQuery.toLowerCase()
+    return devices.filter((device) => {
+      const statusLabel = isDeviceOnline(device.status?.timestamp, now) ? "online" : "offline"
+      const searchableText = [
+        device.id,
+        device.info?.name ?? "",
+        device.info?.location ?? "",
+        device.info?.firmware ?? "",
+        statusLabel,
+      ]
+        .join(" ")
+        .toLowerCase()
+
+      return searchableText.includes(lowered)
+    })
+  }, [devices, deviceSearchQuery, now])
+
+  const totalDevicePages = Math.max(1, Math.ceil(filteredDevices.length / ITEMS_PER_PAGE))
+  const safeDevicePage = Math.min(devicePage, totalDevicePages)
+  const paginatedDevices = useMemo(() => {
+    const startIndex = (safeDevicePage - 1) * ITEMS_PER_PAGE
+    return filteredDevices.slice(startIndex, startIndex + ITEMS_PER_PAGE)
+  }, [filteredDevices, safeDevicePage])
+
+  const selectedDevice = useMemo(() => {
+    if (!selectedDeviceId) {
+      return null
+    }
+    return devices.find((device) => device.id === selectedDeviceId) ?? null
+  }, [devices, selectedDeviceId])
+
+  useEffect(() => {
+    if (!selectedDeviceId || devices.length === 0) {
+      return
+    }
+    const stillExists = devices.some((device) => device.id === selectedDeviceId)
+    if (!stillExists) {
+      setSelectedDeviceId(null)
+    }
+  }, [devices, selectedDeviceId])
+
+  const filteredHistoryEvents = useMemo(() => {
+    if (!historySearchQuery.trim()) {
+      return historyEvents
+    }
+
+    const lowered = historySearchQuery.toLowerCase()
+    return historyEvents.filter((event) => {
+      const eventDate = event.eventAt?.toDate()
+      const formattedTimestamp = eventDate ? format(eventDate, "yyyy-MM-dd HH:mm:ss") : ""
+      const formattedDate = eventDate ? format(eventDate, "yyyy-MM-dd") : ""
+      const formattedSlashDate = eventDate ? format(eventDate, "MM/dd/yyyy") : ""
+      const formattedLocale = eventDate ? format(eventDate, "PPpp") : ""
+      const searchableText = [
+        event.deviceId,
+        event.location ?? "",
+        event.firmware ?? "",
+        formattedTimestamp,
+        formattedDate,
+        formattedSlashDate,
+        formattedLocale,
+        String(event.voltage ?? ""),
+        String(event.current ?? ""),
+        String(event.power ?? ""),
+        String(event.energy ?? ""),
+        String(event.frequency ?? ""),
+        String(event.powerFactor ?? ""),
+        String(event.cost ?? ""),
+      ]
+        .join(" ")
+        .toLowerCase()
+
+      return searchableText.includes(lowered)
+    })
+  }, [historyEvents, historySearchQuery])
+
+  const totalHistoryPages = Math.max(
+    1,
+    Math.ceil(filteredHistoryEvents.length / HISTORY_ITEMS_PER_PAGE)
+  )
+  const safeHistoryPage = Math.min(historyPage, totalHistoryPages)
+  const paginatedHistoryEvents = useMemo(() => {
+    const startIndex = (safeHistoryPage - 1) * HISTORY_ITEMS_PER_PAGE
+    return filteredHistoryEvents.slice(startIndex, startIndex + HISTORY_ITEMS_PER_PAGE)
+  }, [filteredHistoryEvents, safeHistoryPage])
+
+  const latestHistoryEvent = filteredHistoryEvents[0]
+
+  const handleExport = async (type: "current" | "all") => {
+    try {
+      setExportLoading(true)
+      let dataToExport: EnergyMonitoringHistoryEvent[] = []
+      let filename = `energy-monitoring-${format(new Date(), "yyyy-MM-dd")}`
+
+      if (type === "current") {
+        dataToExport = filteredHistoryEvents
+        filename += "-current-view"
+      } else {
+        dataToExport = await getAllEnergyMonitoringHistory(PROJECT_ID)
+        filename += "-all-history"
+      }
+
+      if (dataToExport.length === 0) {
+        toast.error("No data available to export")
+        return
+      }
+
+      const formattedData = dataToExport.map((event) => ({
+        "Event Time": event.eventAt
+          ? format(event.eventAt.toDate(), "yyyy-MM-dd HH:mm:ss")
+          : "-",
+        "Device ID": event.deviceId,
+        "Voltage (V)": event.voltage ?? 0,
+        "Current (A)": event.current ?? 0,
+        "Power (W)": event.power ?? 0,
+        "Energy (kWh)": event.energy ?? 0,
+        "Frequency (Hz)": event.frequency ?? 0,
+        "Power Factor": event.powerFactor ?? 0,
+        "Cost": event.cost ?? 0,
+        Location: event.location ?? "-",
+        Firmware: event.firmware ?? "-",
+      }))
+
+      exportToExcel(formattedData, filename)
+      toast.success(`Successfully exported ${dataToExport.length} records`)
+    } catch (error) {
+      console.error("Export failed:", error)
+      toast.error("Failed to export data")
+    } finally {
+      setExportLoading(false)
+    }
+  }
+
+  return (
+    <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
+      <Button variant="ghost" asChild className="mb-6">
+        <Link href="/projects">
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back to Projects
+        </Link>
+      </Button>
+
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className={cn("flex h-12 w-12 items-center justify-center rounded-2xl", accent.bg)}>
+              <Icon className={cn("h-6 w-6", accent.text)} />
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
+                Energy Monitoring
+              </p>
+              <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">{projectName}</h1>
+              <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
+                {projectDescription}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="h-8">
+              <Activity className="mr-2 h-3.5 w-3.5 text-emerald-500" />
+              Realtime RTDB
+            </Badge>
+            <Badge variant="outline" className="h-8">
+              Devices: {devices.length}
+            </Badge>
+          </div>
+        </div>
+
+        {error && (
+          <Card className="border-destructive/40 bg-destructive/5">
+            <CardContent className="flex items-center gap-3 p-4 text-sm text-destructive">
+              <span>Realtime sync failed: {error}</span>
+            </CardContent>
+          </Card>
+        )}
+
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+          <TabsList className="w-full justify-start sm:w-auto">
+            <TabsTrigger value="devices">Devices</TabsTrigger>
+            <TabsTrigger value="history">History</TabsTrigger>
+            <TabsTrigger value="settings">Settings</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="devices" className="space-y-6">
+            {loading ? (
+              <Card className="border-border/60">
+                <CardContent className="p-6 text-sm text-muted-foreground">
+                  Loading device list...
+                </CardContent>
+              </Card>
+            ) : devices.length === 0 ? (
+              <Card className="border-border/60">
+                <CardContent className="p-6 text-sm text-muted-foreground">
+                  No energy monitoring devices detected yet.
+                </CardContent>
+              </Card>
+            ) : selectedDevice ? (
+              <EnergyDeviceDetail
+                device={selectedDevice}
+                onBack={() => setSelectedDeviceId(null)}
+                now={now}
+              />
+            ) : (
+              <div className="space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="relative w-full max-w-md">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      placeholder="Search devices by name, ID, location..."
+                      value={deviceSearchQuery}
+                      onChange={(event) => {
+                        setDeviceSearchQuery(event.target.value)
+                        setDevicePage(1)
+                      }}
+                      className="pl-9 pr-9"
+                    />
+                    {deviceSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeviceSearchQuery("")
+                          setDevicePage(1)
+                        }}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                      >
+                        <X className="h-4 w-4" />
+                        <span className="sr-only">Clear search</span>
+                      </button>
+                    )}
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {deviceSearchQuery
+                      ? `Showing ${filteredDevices.length} of ${devices.length} devices`
+                      : `${devices.length} devices`}
+                  </p>
+                </div>
+
+                {filteredDevices.length === 0 ? (
+                  <Card className="border-border/60">
+                    <CardContent className="space-y-2 p-6 text-sm text-muted-foreground">
+                      <p>No devices match your search.</p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setDeviceSearchQuery("")
+                          setDevicePage(1)
+                        }}
+                      >
+                        Clear search
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {paginatedDevices.map((device) => (
+                      <DeviceCard
+                        key={device.id}
+                        device={device}
+                        isSelected={device.id === selectedDeviceId}
+                        onSelect={(deviceId) => {
+                          setSelectedDeviceId(deviceId)
+                          setActiveTab("devices")
+                        }}
+                        now={now}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {filteredDevices.length > 0 && totalDevicePages > 1 && (
+                  <div className="flex justify-center">
+                    <Pagination>
+                      <PaginationContent>
+                        <PaginationItem>
+                          <PaginationPrevious
+                            href="#"
+                            onClick={(event) => {
+                              event.preventDefault()
+                              if (safeDevicePage > 1) {
+                                setDevicePage(safeDevicePage - 1)
+                              }
+                            }}
+                            className={cn(safeDevicePage <= 1 && "pointer-events-none opacity-50")}
+                            aria-disabled={safeDevicePage <= 1}
+                          />
+                        </PaginationItem>
+
+                        <div className="hidden sm:contents">
+                          {generatePageNumbers(safeDevicePage, totalDevicePages).map((pageNum, idx) =>
+                            pageNum === "..." ? (
+                              <PaginationItem key={`ellipsis-${idx}`}>
+                                <PaginationEllipsis />
+                              </PaginationItem>
+                            ) : (
+                              <PaginationItem key={pageNum}>
+                                <PaginationLink
+                                  href="#"
+                                  onClick={(event) => {
+                                    event.preventDefault()
+                                    setDevicePage(pageNum as number)
+                                  }}
+                                  isActive={safeDevicePage === pageNum}
+                                >
+                                  {pageNum}
+                                </PaginationLink>
+                              </PaginationItem>
+                            )
+                          )}
+                        </div>
+
+                        <div className="flex items-center px-2 text-sm text-muted-foreground sm:hidden">
+                          Page {safeDevicePage} of {totalDevicePages}
+                        </div>
+
+                        <PaginationItem>
+                          <PaginationNext
+                            href="#"
+                            onClick={(event) => {
+                              event.preventDefault()
+                              if (safeDevicePage < totalDevicePages) {
+                                setDevicePage(safeDevicePage + 1)
+                              }
+                            }}
+                            className={cn(
+                              safeDevicePage >= totalDevicePages && "pointer-events-none opacity-50"
+                            )}
+                            aria-disabled={safeDevicePage >= totalDevicePages}
+                          />
+                        </PaginationItem>
+                      </PaginationContent>
+                    </Pagination>
+                  </div>
+                )}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="history" className="space-y-6">
+            <Card className="border-border/60">
+              <CardHeader className="flex flex-col gap-4 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+                <CardTitle className="text-base">History</CardTitle>
+                <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:flex-wrap">
+                  <div className="relative w-full min-w-[200px] sm:w-[240px]">
+                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      placeholder="Search history..."
+                      value={historySearchQuery}
+                      onChange={(event) => {
+                        setHistorySearchQuery(event.target.value)
+                        setHistoryPage(1)
+                      }}
+                      className="pl-9 pr-9"
+                    />
+                    {historySearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setHistorySearchQuery("")
+                          setHistoryPage(1)
+                        }}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 rounded-sm text-muted-foreground transition-colors hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                      >
+                        <X className="h-4 w-4" />
+                        <span className="sr-only">Clear search</span>
+                      </button>
+                    )}
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" disabled={exportLoading} className="w-full sm:w-auto">
+                        {exportLoading ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Download className="mr-2 h-4 w-4" />
+                        )}
+                        Export
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => handleExport("current")}>
+                        Export Current View
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => handleExport("all")}>
+                        Export All History
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        id="date"
+                        variant="outline"
+                        className={cn(
+                          "w-full min-w-0 justify-start text-left font-normal sm:w-full lg:w-[260px]",
+                          !dateRange && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
+                        {dateRange?.from ? (
+                          dateRange.to ? (
+                            <span className="block truncate">
+                              {format(dateRange.from, "LLL dd, y")} - {format(dateRange.to, "LLL dd, y")}
+                            </span>
+                          ) : (
+                            <span className="block truncate">{format(dateRange.from, "LLL dd, y")}</span>
+                          )
+                        ) : (
+                          <span>Pick a date</span>
+                        )}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="end">
+                      <Calendar
+                        initialFocus
+                        mode="range"
+                        defaultMonth={dateRange?.from}
+                        selected={dateRange}
+                        onSelect={(range) => {
+                          setDateRange(range)
+                          setHistoryPage(1)
+                        }}
+                        numberOfMonths={2}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-6 text-sm">
+                {historyError ? (
+                  <p className="text-sm text-destructive">Failed to load history: {historyError}</p>
+                ) : historyLoading ? (
+                  <p className="text-sm text-muted-foreground">Loading history...</p>
+                ) : historyEvents.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">No energy readings recorded yet.</p>
+                ) : filteredHistoryEvents.length === 0 ? (
+                  <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    <p>No history entries match your search.</p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="mt-4"
+                      onClick={() => {
+                        setHistorySearchQuery("")
+                        setHistoryPage(1)
+                      }}
+                    >
+                      Clear search
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                      <Card className="border-border/60">
+                        <CardContent className="space-y-1 p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                            Total Events
+                          </p>
+                          <p className="text-2xl font-semibold text-foreground">
+                            {filteredHistoryEvents.length}
+                          </p>
+                        </CardContent>
+                      </Card>
+                      <Card className="border-border/60">
+                        <CardContent className="space-y-1 p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                            Latest Event
+                          </p>
+                          <p className="text-sm font-semibold text-foreground">
+                            {formatHistoryTimestamp(latestHistoryEvent?.eventAt)}
+                          </p>
+                        </CardContent>
+                      </Card>
+                      <Card className="border-border/60">
+                        <CardContent className="space-y-1 p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                            Latest Device
+                          </p>
+                          <p className="text-sm font-semibold text-foreground">
+                            {latestHistoryEvent?.deviceId || "-"}
+                          </p>
+                        </CardContent>
+                      </Card>
+                    </div>
+
+                    <div className="overflow-x-auto rounded-lg border border-border/60">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead className="w-[180px]">Time</TableHead>
+                            <TableHead>Device</TableHead>
+                            <TableHead>Voltage (V)</TableHead>
+                            <TableHead>Current (A)</TableHead>
+                            <TableHead>Power (W)</TableHead>
+                            <TableHead>Energy (kWh)</TableHead>
+                            <TableHead>Frequency (Hz)</TableHead>
+                            <TableHead>Power Factor</TableHead>
+                            <TableHead>Cost</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {paginatedHistoryEvents.map((event) => (
+                            <TableRow key={event.id}>
+                              <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
+                                {formatHistoryTimestamp(event.eventAt)}
+                              </TableCell>
+                              <TableCell className="text-sm font-medium text-foreground">
+                                {event.deviceId}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {formatNumber(event.voltage, 1)}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {formatNumber(event.current, 2)}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {formatNumber(event.power, 1)}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {formatNumber(event.energy, 2)}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {formatNumber(event.frequency, 2)}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {formatNumber(event.powerFactor, 2)}
+                              </TableCell>
+                              <TableCell className="text-sm text-muted-foreground">
+                                {formatCost(event.cost)}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+
+                    {filteredHistoryEvents.length > 0 && totalHistoryPages > 1 && (
+                      <div className="flex justify-center">
+                        <Pagination>
+                          <PaginationContent>
+                            <PaginationItem>
+                              <PaginationPrevious
+                                href="#"
+                                onClick={(event) => {
+                                  event.preventDefault()
+                                  if (safeHistoryPage > 1) {
+                                    setHistoryPage(safeHistoryPage - 1)
+                                  }
+                                }}
+                                className={cn(
+                                  safeHistoryPage <= 1 && "pointer-events-none opacity-50"
+                                )}
+                                aria-disabled={safeHistoryPage <= 1}
+                              />
+                            </PaginationItem>
+
+                            <div className="hidden sm:contents">
+                              {generatePageNumbers(safeHistoryPage, totalHistoryPages).map(
+                                (pageNum, idx) =>
+                                  pageNum === "..." ? (
+                                    <PaginationItem key={`ellipsis-${idx}`}>
+                                      <PaginationEllipsis />
+                                    </PaginationItem>
+                                  ) : (
+                                    <PaginationItem key={pageNum}>
+                                      <PaginationLink
+                                        href="#"
+                                        onClick={(event) => {
+                                          event.preventDefault()
+                                          setHistoryPage(pageNum as number)
+                                        }}
+                                        isActive={safeHistoryPage === pageNum}
+                                      >
+                                        {pageNum}
+                                      </PaginationLink>
+                                    </PaginationItem>
+                                  )
+                              )}
+                            </div>
+
+                            <div className="flex items-center px-2 text-sm text-muted-foreground sm:hidden">
+                              Page {safeHistoryPage} of {totalHistoryPages}
+                            </div>
+
+                            <PaginationItem>
+                              <PaginationNext
+                                href="#"
+                                onClick={(event) => {
+                                  event.preventDefault()
+                                  if (safeHistoryPage < totalHistoryPages) {
+                                    setHistoryPage(safeHistoryPage + 1)
+                                  }
+                                }}
+                                className={cn(
+                                  safeHistoryPage >= totalHistoryPages &&
+                                    "pointer-events-none opacity-50"
+                                )}
+                                aria-disabled={safeHistoryPage >= totalHistoryPages}
+                              />
+                            </PaginationItem>
+                          </PaginationContent>
+                        </Pagination>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="settings" className="space-y-6">
+            <SettingsPlaceholder />
+          </TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  )
+}

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import {
   CoolerMonitorDashboard,
   DashboardPlaceholder,
+  EnergyMonitoringDashboard,
   MixerDashboard,
   TrayWatcherDashboard,
 } from "@/components/dashboard"
@@ -47,6 +48,15 @@ export default async function ProjectDetailPage({
   } else if (project.id === "cooler-monitor") {
     dashboard = (
       <CoolerMonitorDashboard
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
+  } else if (project.id === "energy-monitoring") {
+    dashboard = (
+      <EnergyMonitoringDashboard
         projectName={project.name}
         projectDescription={project.description}
         iconName={project.iconName}

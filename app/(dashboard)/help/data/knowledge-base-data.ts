@@ -6,7 +6,8 @@ export interface KBArticle {
   content: string
   readTime: number
   tags: string[]
-  category: string
+  category: 'Getting Started' | 'Device Management' | 'Monitoring' | 'Troubleshooting'
+  requiredRole: 'user' | 'admin'
 }
 
 export const kbData: KBArticle[] = [
@@ -45,6 +46,7 @@ export const kbData: KBArticle[] = [
     readTime: 5,
     tags: ["getting-started", "general", "introduction"],
     category: "Getting Started",
+    requiredRole: "user",
   },
   {
     id: "kb-002",
@@ -85,6 +87,7 @@ export const kbData: KBArticle[] = [
     readTime: 4,
     tags: ["projects", "getting-started", "setup"],
     category: "Getting Started",
+    requiredRole: "admin",
   },
   {
     id: "kb-003",
@@ -135,6 +138,7 @@ export const kbData: KBArticle[] = [
     readTime: 3,
     tags: ["users", "permissions", "roles"],
     category: "Getting Started",
+    requiredRole: "user",
   },
 
   // Device Management (3 articles)
@@ -209,6 +213,7 @@ export const kbData: KBArticle[] = [
     readTime: 6,
     tags: ["devices", "configuration", "setup"],
     category: "Device Management",
+    requiredRole: "admin",
   },
   {
     id: "kb-005",
@@ -277,6 +282,7 @@ export const kbData: KBArticle[] = [
     readTime: 5,
     tags: ["devices", "networking", "troubleshooting"],
     category: "Device Management",
+    requiredRole: "admin",
   },
   {
     id: "kb-006",
@@ -353,6 +359,7 @@ export const kbData: KBArticle[] = [
     readTime: 4,
     tags: ["devices", "hardware", "specifications"],
     category: "Device Management",
+    requiredRole: "admin",
   },
 
   // Monitoring (3 articles)
@@ -425,6 +432,7 @@ export const kbData: KBArticle[] = [
     readTime: 6,
     tags: ["monitoring", "alerts", "configuration"],
     category: "Monitoring",
+    requiredRole: "admin",
   },
   {
     id: "kb-008",
@@ -511,8 +519,9 @@ export const kbData: KBArticle[] = [
       </ul>
     `,
     readTime: 4,
-    tags: ["dashboard", "monitoring", "interface"],
+    tags: ["activity", "logs", "history"],
     category: "Monitoring",
+    requiredRole: "user",
   },
   {
     id: "kb-009",
@@ -601,6 +610,7 @@ export const kbData: KBArticle[] = [
     readTime: 3,
     tags: ["logs", "monitoring", "audit"],
     category: "Monitoring",
+    requiredRole: "user",
   },
 
   // Troubleshooting (3 articles)
@@ -733,9 +743,11 @@ export const kbData: KBArticle[] = [
       </ul>
     `,
     readTime: 5,
-    tags: ["troubleshooting", "devices", "connectivity"],
-    category: "Troubleshooting",
+    tags: ["monitoring", "notifications", "setup"],
+    category: "Monitoring",
+    requiredRole: "admin",
   },
+
   {
     id: "kb-011",
     slug: "data-export",
@@ -844,8 +856,9 @@ export const kbData: KBArticle[] = [
       </ul>
     `,
     readTime: 4,
-    tags: ["export", "data", "reporting"],
+    tags: ["export", "data", "integration"],
     category: "Troubleshooting",
+    requiredRole: "admin",
   },
   {
     id: "kb-012",
@@ -948,7 +961,8 @@ export const kbData: KBArticle[] = [
       </ul>
     `,
     readTime: 5,
-    tags: ["best-practices", "general", "optimization"],
+    tags: ["best-practices", "optimization", "maintenance"],
     category: "Troubleshooting",
+    requiredRole: "admin",
   },
 ]

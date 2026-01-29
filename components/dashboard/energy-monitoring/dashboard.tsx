@@ -39,6 +39,13 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
   Pagination,
   PaginationContent,
   PaginationEllipsis,
@@ -398,6 +405,7 @@ export function EnergyMonitoringDashboard({
   })
   const [exportLoading, setExportLoading] = useState(false)
   const [devDeviceId, setDevDeviceId] = useState("")
+  const [devSelectedDeviceId, setDevSelectedDeviceId] = useState("")
   const [devInfoName, setDevInfoName] = useState("")
   const [devInfoLocation, setDevInfoLocation] = useState("")
   const [devInfoFirmware, setDevInfoFirmware] = useState("")
@@ -457,6 +465,19 @@ export function EnergyMonitoringDashboard({
 
     return () => unsubscribe()
   }, [dateRange])
+
+  useEffect(() => {
+    if (devices.length === 0) {
+      if (devSelectedDeviceId) {
+        setDevSelectedDeviceId("")
+      }
+      return
+    }
+
+    if (!devSelectedDeviceId || !devices.some((device) => device.id === devSelectedDeviceId)) {
+      setDevSelectedDeviceId(devices[0].id)
+    }
+  }, [devices, devSelectedDeviceId])
 
   const filteredDevices = useMemo(() => {
     if (!deviceSearchQuery.trim()) {
@@ -598,10 +619,19 @@ export function EnergyMonitoringDashboard({
 
   const devToolsEnabled = isDevelopment
 
-  const getTargetDeviceId = () => {
+  const getCreateDeviceId = () => {
     const trimmed = devDeviceId.trim()
     if (!trimmed) {
       toast.error("Device ID is required")
+      return null
+    }
+    return trimmed
+  }
+
+  const getSelectedDeviceId = () => {
+    const trimmed = devSelectedDeviceId.trim()
+    if (!trimmed) {
+      toast.error("Select a target device")
       return null
     }
     return trimmed
@@ -617,7 +647,7 @@ export function EnergyMonitoringDashboard({
   }
 
   const handleCreateDevice = async () => {
-    const deviceId = getTargetDeviceId()
+    const deviceId = getCreateDeviceId()
     if (!deviceId) {
       return
     }
@@ -642,7 +672,7 @@ export function EnergyMonitoringDashboard({
   }
 
   const handleSendStatus = async () => {
-    const deviceId = getTargetDeviceId()
+    const deviceId = getSelectedDeviceId()
     if (!deviceId) {
       return
     }
@@ -665,7 +695,7 @@ export function EnergyMonitoringDashboard({
   }
 
   const handleCreateHistory = async () => {
-    const deviceId = getTargetDeviceId()
+    const deviceId = getSelectedDeviceId()
     if (!deviceId) {
       return
     }
@@ -1187,8 +1217,7 @@ export function EnergyMonitoringDashboard({
                   </CardHeader>
                   <CardContent className="space-y-6">
                     <div className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
-                      Enabled via NEXT_PUBLIC_ENABLE_DEV_TOOLS=1. These tools are hidden in
-                      production builds.
+                      Available only in development builds. These tools are hidden in production.
                     </div>
 
                     <div className="space-y-4">
@@ -1281,6 +1310,45 @@ export function EnergyMonitoringDashboard({
                     <Separator />
 
                     <div className="space-y-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-foreground">Target Device</h3>
+                        <p className="text-xs text-muted-foreground">
+                          Select an existing device to receive RTDB or history test data.
+                        </p>
+                      </div>
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                          <Label htmlFor="dev-target-device">Device</Label>
+                          <Select
+                            value={devSelectedDeviceId}
+                            onValueChange={(value) => setDevSelectedDeviceId(value)}
+                            disabled={devices.length === 0}
+                          >
+                            <SelectTrigger id="dev-target-device">
+                              <SelectValue
+                                placeholder={
+                                  devices.length === 0 ? "Create device first" : "Select device"
+                                }
+                              />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {devices.map((device) => (
+                                <SelectItem key={device.id} value={device.id}>
+                                  {device.info?.name ? `${device.info.name} • ${device.id}` : device.id}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+                          {devices.length === 0
+                            ? "No devices available. Create a device first."
+                            : "Selected device will be used for RTDB and history actions."}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-4">
                       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                         <div>
                           <h3 className="text-sm font-semibold text-foreground">Send Realtime Data</h3>
@@ -1290,7 +1358,10 @@ export function EnergyMonitoringDashboard({
                         </div>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-                            <Button disabled={sendStatusLoading} className="w-full sm:w-auto">
+                            <Button
+                              disabled={sendStatusLoading || !devSelectedDeviceId}
+                              className="w-full sm:w-auto"
+                            >
                               {sendStatusLoading ? (
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                               ) : null}
@@ -1306,10 +1377,10 @@ export function EnergyMonitoringDashboard({
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                               <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction
-                                onClick={handleSendStatus}
-                                disabled={sendStatusLoading}
-                              >
+                                <AlertDialogAction
+                                  onClick={handleSendStatus}
+                                  disabled={sendStatusLoading || !devSelectedDeviceId}
+                                >
                                 Send Data
                               </AlertDialogAction>
                             </AlertDialogFooter>
@@ -1341,7 +1412,10 @@ export function EnergyMonitoringDashboard({
                         </div>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-                            <Button disabled={sendHistoryLoading} className="w-full sm:w-auto">
+                            <Button
+                              disabled={sendHistoryLoading || !devSelectedDeviceId}
+                              className="w-full sm:w-auto"
+                            >
                               {sendHistoryLoading ? (
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                               ) : null}
@@ -1357,10 +1431,10 @@ export function EnergyMonitoringDashboard({
                             </AlertDialogHeader>
                             <AlertDialogFooter>
                               <AlertDialogCancel>Cancel</AlertDialogCancel>
-                              <AlertDialogAction
-                                onClick={handleCreateHistory}
-                                disabled={sendHistoryLoading}
-                              >
+                                <AlertDialogAction
+                                  onClick={handleCreateHistory}
+                                  disabled={sendHistoryLoading || !devSelectedDeviceId}
+                                >
                                 Add Entry
                               </AlertDialogAction>
                             </AlertDialogFooter>

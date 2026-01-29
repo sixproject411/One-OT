@@ -58,6 +58,14 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import {
   Table,
   TableBody,
   TableCell,
@@ -260,10 +268,12 @@ function EnergyDeviceDetail({
   device,
   onBack,
   now,
+  showHeader = true,
 }: {
   device: EnergyMonitoringDeviceSnapshot
   onBack: () => void
   now: number
+  showHeader?: boolean
 }) {
   const status = device.status
   const info = device.info
@@ -272,23 +282,25 @@ function EnergyDeviceDetail({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
-            Device Detail
-          </p>
-          <h2 className="text-2xl font-semibold text-foreground">{info?.name || device.id}</h2>
-          <p className="text-sm text-muted-foreground">
-            {info?.location || "Unknown location"} • Firmware {info?.firmware || "-"}
-          </p>
+      {showHeader && (
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
+              Device Detail
+            </p>
+            <h2 className="text-2xl font-semibold text-foreground">{info?.name || device.id}</h2>
+            <p className="text-sm text-muted-foreground">
+              {info?.location || "Unknown location"} • Firmware {info?.firmware || "-"}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={isOnline ? "secondary" : "outline"}>
+              {isOnline ? "ONLINE" : "OFFLINE"}
+            </Badge>
+            <Button onClick={onBack}>Back to Devices</Button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={isOnline ? "secondary" : "outline"}>
-            {isOnline ? "ONLINE" : "OFFLINE"}
-          </Badge>
-          <Button onClick={onBack}>Back to Devices</Button>
-        </div>
-      </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricTile label="Voltage" value={formatWithUnit(status?.voltage, 1, "V")} />
@@ -526,6 +538,15 @@ export function EnergyMonitoringDashboard({
     return devices.find((device) => device.id === selectedDeviceId) ?? null
   }, [devices, selectedDeviceId])
 
+  const isDetailOpen = Boolean(selectedDeviceId)
+  const detailStatus = selectedDevice?.status
+  const detailName = selectedDevice?.info?.name || selectedDevice?.id || "Device Detail"
+  const detailSubtitle = selectedDevice
+    ? `ID: ${selectedDevice.id} - ${selectedDevice.info?.location || "Unknown location"}`
+    : "Select a device to view details."
+  const detailIsOnline = selectedDevice ? isDeviceOnline(detailStatus?.timestamp, now) : false
+  const detailLastUpdate = selectedDevice ? formatTimestamp(detailStatus?.timestamp) : "-"
+
   useEffect(() => {
     if (!selectedDeviceId || devices.length === 0) {
       return
@@ -584,7 +605,7 @@ export function EnergyMonitoringDashboard({
   const latestHistoryEvent = filteredHistoryEvents[0]
 
   const handleSelectDevice = (deviceId: string) => {
-    setSelectedDeviceId((prev) => (prev === deviceId ? null : deviceId))
+    setSelectedDeviceId(deviceId)
   }
 
   const handleExport = async (type: "current" | "all") => {
@@ -915,7 +936,14 @@ export function EnergyMonitoringDashboard({
                             const isOnline = isDeviceOnline(status?.timestamp, now)
                             const name = device.info?.name || device.id
                             return (
-                              <TableRow key={device.id}>
+                              <TableRow
+                                key={device.id}
+                                onClick={() => handleSelectDevice(device.id)}
+                                className={cn(
+                                  "cursor-pointer transition-colors hover:bg-muted/40",
+                                  selectedDeviceId === device.id && "bg-muted/30"
+                                )}
+                              >
                                 <TableCell>
                                   <div className="flex flex-col">
                                     <span className="text-sm font-medium text-foreground">{name}</span>
@@ -958,9 +986,12 @@ export function EnergyMonitoringDashboard({
                                   <Button
                                     variant="outline"
                                     size="sm"
-                                    onClick={() => handleSelectDevice(device.id)}
+                                    onClick={(event) => {
+                                      event.stopPropagation()
+                                      handleSelectDevice(device.id)
+                                    }}
                                   >
-                                    {selectedDeviceId === device.id ? "Hide" : "View"}
+                                    View
                                   </Button>
                                 </TableCell>
                               </TableRow>
@@ -1039,19 +1070,57 @@ export function EnergyMonitoringDashboard({
                       </div>
                     )}
 
-                    {selectedDevice && (
-                      <div className="pt-2">
-                        <EnergyDeviceDetail
-                          device={selectedDevice}
-                          onBack={() => setSelectedDeviceId(null)}
-                          now={now}
-                        />
-                      </div>
-                    )}
                   </div>
                 )}
               </div>
             )}
+            <Sheet
+              open={isDetailOpen}
+              onOpenChange={(open) => {
+                if (!open) {
+                  setSelectedDeviceId(null)
+                }
+              }}
+            >
+              <SheetContent side="right" className="w-full sm:max-w-md lg:max-w-lg">
+                <SheetHeader className="space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <SheetTitle className="text-lg">{detailName}</SheetTitle>
+                      <SheetDescription>{detailSubtitle}</SheetDescription>
+                    </div>
+                    <SheetClose asChild>
+                      <Button variant="outline" size="sm">
+                        Close
+                      </Button>
+                    </SheetClose>
+                  </div>
+                  {selectedDevice && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      <Badge
+                        variant={detailIsOnline ? "secondary" : "outline"}
+                        className={cn(!detailIsOnline && "text-muted-foreground")}
+                      >
+                        {detailIsOnline ? "ONLINE" : "OFFLINE"}
+                      </Badge>
+                      <span className="tabular-nums">Last update: {detailLastUpdate}</span>
+                    </div>
+                  )}
+                </SheetHeader>
+                <div className="px-4 pb-6">
+                  {selectedDevice ? (
+                    <EnergyDeviceDetail
+                      device={selectedDevice}
+                      onBack={() => setSelectedDeviceId(null)}
+                      now={now}
+                      showHeader={false}
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Select a device to view details.</p>
+                  )}
+                </div>
+              </SheetContent>
+            </Sheet>
           </TabsContent>
 
           <TabsContent value="history" className="space-y-6">

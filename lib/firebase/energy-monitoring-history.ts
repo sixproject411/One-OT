@@ -1,4 +1,5 @@
 import {
+  addDoc,
   collection,
   getDocs,
   onSnapshot,
@@ -75,5 +76,16 @@ export function subscribeEnergyMonitoringHistory(
     error: (error) => {
       onError?.(error)
     },
+  })
+}
+
+export async function createEnergyMonitoringHistoryEvent(
+  projectId: string,
+  data: Omit<EnergyMonitoringHistoryEvent, "id" | "eventAt">
+) {
+  const historyRef = collection(db, "projects", projectId, "history")
+  await addDoc(historyRef, {
+    ...data,
+    eventAt: Timestamp.now(),
   })
 }

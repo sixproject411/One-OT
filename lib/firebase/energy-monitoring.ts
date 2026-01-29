@@ -1,4 +1,4 @@
-import { onValue, ref } from "firebase/database"
+import { onValue, ref, set } from "firebase/database"
 
 import { rtdb } from "@/lib/firebase/rtdb"
 
@@ -99,4 +99,37 @@ export function subscribeEnergyMonitoringDevices(
       onError?.(error)
     }
   )
+}
+
+export async function createEnergyMonitoringDevice(
+  deviceId: string,
+  info: EnergyMonitoringInfo | null
+) {
+  const deviceRef = ref(rtdb, `/projects/UPAEnergyMonitoring/devices/${deviceId}`)
+  const status: EnergyMonitoringStatus = {
+    voltage: 0,
+    current: 0,
+    power: 0,
+    energy: 0,
+    frequency: 0,
+    powerFactor: 0,
+    cost: 0,
+    timestamp: Date.now(),
+  }
+
+  await set(deviceRef, {
+    info,
+    status,
+  })
+}
+
+export async function sendEnergyMonitoringStatus(
+  deviceId: string,
+  status: Omit<EnergyMonitoringStatus, "timestamp">
+) {
+  const statusRef = ref(rtdb, getDeviceStatusPath(deviceId))
+  await set(statusRef, {
+    ...status,
+    timestamp: Date.now(),
+  })
 }

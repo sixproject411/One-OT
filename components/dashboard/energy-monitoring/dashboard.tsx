@@ -15,6 +15,17 @@ import {
 import { type DateRange } from "react-day-picker"
 import { toast } from "sonner"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -26,6 +37,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import {
   Pagination,
   PaginationContent,
@@ -48,10 +60,13 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
 import {
+  createEnergyMonitoringDevice,
+  sendEnergyMonitoringStatus,
   subscribeEnergyMonitoringDevices,
   type EnergyMonitoringDeviceSnapshot,
 } from "@/lib/firebase/energy-monitoring"
 import {
+  createEnergyMonitoringHistoryEvent,
   getAllEnergyMonitoringHistory,
   subscribeEnergyMonitoringHistory,
   type EnergyMonitoringHistoryEvent,
@@ -72,11 +87,30 @@ const ONLINE_THRESHOLD_MS = 120_000
 const ITEMS_PER_PAGE = 8
 const HISTORY_ITEMS_PER_PAGE = 10
 const PROJECT_ID = "energy-monitoring"
+const DEV_TOOLS_ENABLED = process.env.NEXT_PUBLIC_ENABLE_DEV_TOOLS === "1"
 const costFormatter = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
   maximumFractionDigits: 0,
 })
+
+const METRIC_FIELDS = [
+  { key: "voltage", label: "Voltage (V)", placeholder: "220" },
+  { key: "current", label: "Current (A)", placeholder: "1.25" },
+  { key: "power", label: "Power (W)", placeholder: "250" },
+  { key: "energy", label: "Energy (kWh)", placeholder: "3.75" },
+  { key: "frequency", label: "Frequency (Hz)", placeholder: "50" },
+  { key: "powerFactor", label: "Power Factor", placeholder: "0.98" },
+  { key: "cost", label: "Cost (IDR)", placeholder: "5000" },
+] as const
+
+type MetricKey = (typeof METRIC_FIELDS)[number]["key"]
+type MetricInputs = Record<MetricKey, string>
+
+const EMPTY_METRICS = METRIC_FIELDS.reduce((acc, field) => {
+  acc[field.key] = ""
+  return acc
+}, {} as MetricInputs)
 
 function formatNumber(value: number | null | undefined, decimals: number) {
   if (typeof value !== "number" || !Number.isFinite(value)) {
@@ -139,6 +173,23 @@ function isDeviceOnline(timestamp?: number, now = Date.now()) {
   return now - timestamp <= ONLINE_THRESHOLD_MS
 }
 
+function parseMetricInputs(inputs: MetricInputs) {
+  const parsed = {} as Record<MetricKey, number>
+
+  for (const field of METRIC_FIELDS) {
+    const raw = inputs[field.key].trim()
+    const value = raw === "" ? 0 : Number(raw)
+
+    if (!Number.isFinite(value)) {
+      return { error: `${field.label} must be a number` }
+    }
+
+    parsed[field.key] = value
+  }
+
+  return { values: parsed }
+}
+
 function MetricRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between">
@@ -156,6 +207,35 @@ function MetricTile({ label, value }: { label: string; value: string }) {
         <div className="text-2xl font-semibold text-foreground tabular-nums">{value}</div>
       </CardHeader>
     </Card>
+  )
+}
+
+function MetricInputGrid({
+  idPrefix,
+  values,
+  onChange,
+}: {
+  idPrefix: string
+  values: MetricInputs
+  onChange: (key: MetricKey, value: string) => void
+}) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {METRIC_FIELDS.map((field) => (
+        <div key={`${idPrefix}-${field.key}`} className="space-y-2">
+          <Label htmlFor={`${idPrefix}-${field.key}`}>{field.label}</Label>
+          <Input
+            id={`${idPrefix}-${field.key}`}
+            type="number"
+            inputMode="decimal"
+            step="0.01"
+            placeholder={field.placeholder}
+            value={values[field.key]}
+            onChange={(event) => onChange(field.key, event.target.value)}
+          />
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -317,6 +397,16 @@ export function EnergyMonitoringDashboard({
     to: new Date(),
   })
   const [exportLoading, setExportLoading] = useState(false)
+  const [devDeviceId, setDevDeviceId] = useState("")
+  const [devInfoName, setDevInfoName] = useState("")
+  const [devInfoLocation, setDevInfoLocation] = useState("")
+  const [devInfoFirmware, setDevInfoFirmware] = useState("")
+  const [devInfoModel, setDevInfoModel] = useState("")
+  const [devStatusInputs, setDevStatusInputs] = useState<MetricInputs>({ ...EMPTY_METRICS })
+  const [devHistoryInputs, setDevHistoryInputs] = useState<MetricInputs>({ ...EMPTY_METRICS })
+  const [createDeviceLoading, setCreateDeviceLoading] = useState(false)
+  const [sendStatusLoading, setSendStatusLoading] = useState(false)
+  const [sendHistoryLoading, setSendHistoryLoading] = useState(false)
 
   const accent = getAccentClasses(accentColor)
   const Icon = getIconComponent(iconName)
@@ -503,6 +593,102 @@ export function EnergyMonitoringDashboard({
       toast.error("Failed to export data")
     } finally {
       setExportLoading(false)
+    }
+  }
+
+  const devToolsEnabled = DEV_TOOLS_ENABLED
+
+  const getTargetDeviceId = () => {
+    const trimmed = devDeviceId.trim()
+    if (!trimmed) {
+      toast.error("Device ID is required")
+      return null
+    }
+    return trimmed
+  }
+
+  const resolveMetrics = (inputs: MetricInputs) => {
+    const parsed = parseMetricInputs(inputs)
+    if ("error" in parsed) {
+      toast.error(parsed.error)
+      return null
+    }
+    return parsed.values
+  }
+
+  const handleCreateDevice = async () => {
+    const deviceId = getTargetDeviceId()
+    if (!deviceId) {
+      return
+    }
+
+    const info = {
+      name: devInfoName.trim() || `Device ${deviceId}`,
+      location: devInfoLocation.trim() || "Unknown location",
+      ...(devInfoFirmware.trim() ? { firmware: devInfoFirmware.trim() } : {}),
+      ...(devInfoModel.trim() ? { model: devInfoModel.trim() } : {}),
+    }
+
+    try {
+      setCreateDeviceLoading(true)
+      await createEnergyMonitoringDevice(deviceId, info)
+      toast.success(`Device ${deviceId} created`)
+    } catch (error) {
+      console.error("Create device failed:", error)
+      toast.error("Failed to create device")
+    } finally {
+      setCreateDeviceLoading(false)
+    }
+  }
+
+  const handleSendStatus = async () => {
+    const deviceId = getTargetDeviceId()
+    if (!deviceId) {
+      return
+    }
+
+    const metrics = resolveMetrics(devStatusInputs)
+    if (!metrics) {
+      return
+    }
+
+    try {
+      setSendStatusLoading(true)
+      await sendEnergyMonitoringStatus(deviceId, metrics)
+      toast.success(`Realtime data sent to ${deviceId}`)
+    } catch (error) {
+      console.error("Send status failed:", error)
+      toast.error("Failed to send realtime data")
+    } finally {
+      setSendStatusLoading(false)
+    }
+  }
+
+  const handleCreateHistory = async () => {
+    const deviceId = getTargetDeviceId()
+    if (!deviceId) {
+      return
+    }
+
+    const metrics = resolveMetrics(devHistoryInputs)
+    if (!metrics) {
+      return
+    }
+
+    try {
+      setSendHistoryLoading(true)
+      await createEnergyMonitoringHistoryEvent(PROJECT_ID, {
+        deviceId,
+        ...metrics,
+        ...(devInfoLocation.trim() ? { location: devInfoLocation.trim() } : {}),
+        ...(devInfoFirmware.trim() ? { firmware: devInfoFirmware.trim() } : {}),
+      })
+      toast.success(`History entry added for ${deviceId}`)
+    } catch (error) {
+      console.error("Create history failed:", error)
+      toast.error("Failed to add history entry")
+    } finally {
+      setSendHistoryLoading(false)
     }
   }
 
@@ -985,7 +1171,222 @@ export function EnergyMonitoringDashboard({
           </TabsContent>
 
           <TabsContent value="settings" className="space-y-6">
-            <SettingsPlaceholder />
+            {devToolsEnabled ? (
+              <div className="space-y-6">
+                <Card className="border-border/60">
+                  <CardHeader className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CardTitle className="text-base">Dev Tools</CardTitle>
+                      <Badge variant="secondary" className="uppercase">
+                        Dev only
+                      </Badge>
+                    </div>
+                    <CardDescription>
+                      Generate test devices and readings for the energy monitoring dashboard.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-6">
+                    <div className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
+                      Enabled via NEXT_PUBLIC_ENABLE_DEV_TOOLS=1. These tools are hidden in
+                      production builds.
+                    </div>
+
+                    <div className="space-y-4">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <h3 className="text-sm font-semibold text-foreground">Device Setup</h3>
+                          <p className="text-xs text-muted-foreground">
+                            Create a device entry in RTDB with default status values.
+                          </p>
+                        </div>
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button disabled={createDeviceLoading} className="w-full sm:w-auto">
+                              {createDeviceLoading ? (
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                              ) : null}
+                              Create Device
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Create device in RTDB?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                This will create a device entry with default values for the selected
+                                device ID.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={handleCreateDevice}
+                                disabled={createDeviceLoading}
+                              >
+                                Create Device
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      </div>
+
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="space-y-2 sm:col-span-2">
+                          <Label htmlFor="dev-device-id">Device ID</Label>
+                          <Input
+                            id="dev-device-id"
+                            placeholder="energy-001"
+                            value={devDeviceId}
+                            onChange={(event) => setDevDeviceId(event.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="dev-device-name">Name</Label>
+                          <Input
+                            id="dev-device-name"
+                            placeholder="Main Panel"
+                            value={devInfoName}
+                            onChange={(event) => setDevInfoName(event.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="dev-device-location">Location</Label>
+                          <Input
+                            id="dev-device-location"
+                            placeholder="Utility Room"
+                            value={devInfoLocation}
+                            onChange={(event) => setDevInfoLocation(event.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="dev-device-firmware">Firmware</Label>
+                          <Input
+                            id="dev-device-firmware"
+                            placeholder="1.0.0"
+                            value={devInfoFirmware}
+                            onChange={(event) => setDevInfoFirmware(event.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="dev-device-model">Model</Label>
+                          <Input
+                            id="dev-device-model"
+                            placeholder="PZEM-004T"
+                            value={devInfoModel}
+                            onChange={(event) => setDevInfoModel(event.target.value)}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    <Separator />
+
+                    <div className="space-y-4">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <h3 className="text-sm font-semibold text-foreground">Send Realtime Data</h3>
+                          <p className="text-xs text-muted-foreground">
+                            Push a realtime reading to RTDB for the selected device.
+                          </p>
+                        </div>
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button disabled={sendStatusLoading} className="w-full sm:w-auto">
+                              {sendStatusLoading ? (
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                              ) : null}
+                              Send RTDB Reading
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Send realtime data?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                This will overwrite the RTDB status payload for the selected device.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={handleSendStatus}
+                                disabled={sendStatusLoading}
+                              >
+                                Send Data
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      </div>
+
+                      <MetricInputGrid
+                        idPrefix="dev-status"
+                        values={devStatusInputs}
+                        onChange={(key, value) =>
+                          setDevStatusInputs((prev) => ({
+                            ...prev,
+                            [key]: value,
+                          }))
+                        }
+                      />
+                    </div>
+
+                    <Separator />
+
+                    <div className="space-y-4">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <h3 className="text-sm font-semibold text-foreground">Add History Entry</h3>
+                          <p className="text-xs text-muted-foreground">
+                            Add a historical reading to Firestore for the selected device.
+                          </p>
+                        </div>
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button disabled={sendHistoryLoading} className="w-full sm:w-auto">
+                              {sendHistoryLoading ? (
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                              ) : null}
+                              Add History Entry
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Add history entry?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                This will create a new history document with the current timestamp.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                onClick={handleCreateHistory}
+                                disabled={sendHistoryLoading}
+                              >
+                                Add Entry
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      </div>
+
+                      <MetricInputGrid
+                        idPrefix="dev-history"
+                        values={devHistoryInputs}
+                        onChange={(key, value) =>
+                          setDevHistoryInputs((prev) => ({
+                            ...prev,
+                            [key]: value,
+                          }))
+                        }
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <SettingsPlaceholder />
+              </div>
+            ) : (
+              <SettingsPlaceholder />
+            )}
           </TabsContent>
         </Tabs>
       </div>

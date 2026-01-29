@@ -215,15 +215,6 @@ function generateRandomMetrics(): MetricInputs {
   }
 }
 
-function MetricRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="font-semibold text-foreground tabular-nums">{value}</span>
-    </div>
-  )
-}
-
 function MetricTile({ label, value }: { label: string; value: string }) {
   return (
     <Card className="border-border/60">
@@ -264,56 +255,6 @@ function MetricInputGrid({
   )
 }
 
-function DeviceCard({
-  device,
-  isSelected,
-  onSelect,
-  now,
-}: {
-  device: EnergyMonitoringDeviceSnapshot
-  isSelected: boolean
-  onSelect: (deviceId: string) => void
-  now: number
-}) {
-  const status = device.status
-  const isOnline = isDeviceOnline(status?.timestamp, now)
-  const name = device.info?.name || device.id
-  const lastUpdate = formatTimestamp(status?.timestamp)
-
-  return (
-    <Card className={cn("border-border/60 transition", isSelected && "border-primary/50 shadow-sm")}>
-      <CardHeader className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-base font-semibold">{name}</CardTitle>
-          <Badge
-            variant={isOnline ? "secondary" : "outline"}
-            className={cn(!isOnline && "text-muted-foreground")}
-          >
-            {isOnline ? "ONLINE" : "OFFLINE"}
-          </Badge>
-        </div>
-        <CardDescription className="text-xs">ID: {device.id}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-2 text-sm">
-        <MetricRow label="Voltage" value={formatWithUnit(status?.voltage, 1, "V")} />
-        <MetricRow label="Current" value={formatWithUnit(status?.current, 2, "A")} />
-        <MetricRow label="Power" value={formatPower(status?.power)} />
-        <MetricRow label="Energy" value={formatEnergy(status?.energy)} />
-        <MetricRow label="Frequency" value={formatWithUnit(status?.frequency, 2, "Hz")} />
-        <MetricRow label="Power Factor" value={formatNumber(status?.powerFactor, 2)} />
-        <MetricRow label="Cost" value={formatCost(status?.cost)} />
-        <Separator />
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Last update</span>
-          <span className="tabular-nums">{lastUpdate}</span>
-        </div>
-        <Button className="w-full" onClick={() => onSelect(device.id)}>
-          Open Device
-        </Button>
-      </CardContent>
-    </Card>
-  )
-}
 
 function EnergyDeviceDetail({
   device,
@@ -520,6 +461,57 @@ export function EnergyMonitoringDashboard({
     })
   }, [devices, deviceSearchQuery, now])
 
+  const deviceKpis = useMemo(() => {
+    let totalPower = 0
+    let totalEnergy = 0
+    let totalCost = 0
+    let voltageSum = 0
+    let powerCount = 0
+    let energyCount = 0
+    let costCount = 0
+    let voltageCount = 0
+    let onlineCount = 0
+
+    filteredDevices.forEach((device) => {
+      const status = device.status
+      if (status) {
+        if (typeof status.power === "number" && Number.isFinite(status.power)) {
+          totalPower += status.power
+          powerCount += 1
+        }
+        if (typeof status.energy === "number" && Number.isFinite(status.energy)) {
+          totalEnergy += status.energy
+          energyCount += 1
+        }
+        if (typeof status.cost === "number" && Number.isFinite(status.cost)) {
+          totalCost += status.cost
+          costCount += 1
+        }
+        if (typeof status.voltage === "number" && Number.isFinite(status.voltage)) {
+          voltageSum += status.voltage
+          voltageCount += 1
+        }
+      }
+
+      if (isDeviceOnline(status?.timestamp, now)) {
+        onlineCount += 1
+      }
+    })
+
+    return {
+      totalPower,
+      totalEnergy,
+      totalCost,
+      avgVoltage: voltageCount > 0 ? voltageSum / voltageCount : null,
+      powerCount,
+      energyCount,
+      costCount,
+      voltageCount,
+      onlineCount,
+      totalDevices: filteredDevices.length,
+    }
+  }, [filteredDevices, now])
+
   const totalDevicePages = Math.max(1, Math.ceil(filteredDevices.length / ITEMS_PER_PAGE))
   const safeDevicePage = Math.min(devicePage, totalDevicePages)
   const paginatedDevices = useMemo(() => {
@@ -590,6 +582,10 @@ export function EnergyMonitoringDashboard({
   }, [filteredHistoryEvents, safeHistoryPage])
 
   const latestHistoryEvent = filteredHistoryEvents[0]
+
+  const handleSelectDevice = (deviceId: string) => {
+    setSelectedDeviceId((prev) => (prev === deviceId ? null : deviceId))
+  }
 
   const handleExport = async (type: "current" | "all") => {
     try {
@@ -813,14 +809,8 @@ export function EnergyMonitoringDashboard({
                   No energy monitoring devices detected yet.
                 </CardContent>
               </Card>
-            ) : selectedDevice ? (
-              <EnergyDeviceDetail
-                device={selectedDevice}
-                onBack={() => setSelectedDeviceId(null)}
-                now={now}
-              />
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-6">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="relative w-full max-w-md">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -854,6 +844,36 @@ export function EnergyMonitoringDashboard({
                   </p>
                 </div>
 
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <MetricTile
+                    label="Total Power"
+                    value={deviceKpis.powerCount > 0 ? formatPower(deviceKpis.totalPower) : "-"}
+                  />
+                  <MetricTile
+                    label="Total Energy"
+                    value={deviceKpis.energyCount > 0 ? formatEnergy(deviceKpis.totalEnergy) : "-"}
+                  />
+                  <MetricTile
+                    label="Total Cost"
+                    value={deviceKpis.costCount > 0 ? formatCost(deviceKpis.totalCost) : "-"}
+                  />
+                  <MetricTile
+                    label="Avg Voltage"
+                    value={
+                      deviceKpis.voltageCount > 0
+                        ? formatWithUnit(deviceKpis.avgVoltage, 1, "V")
+                        : "-"
+                    }
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span>
+                    Online devices: {deviceKpis.onlineCount} / {deviceKpis.totalDevices}
+                  </span>
+                  <span>KPI reflects current filtered list</span>
+                </div>
+
                 {filteredDevices.length === 0 ? (
                   <Card className="border-border/60">
                     <CardContent className="space-y-2 p-6 text-sm text-muted-foreground">
@@ -871,84 +891,163 @@ export function EnergyMonitoringDashboard({
                     </CardContent>
                   </Card>
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {paginatedDevices.map((device) => (
-                      <DeviceCard
-                        key={device.id}
-                        device={device}
-                        isSelected={device.id === selectedDeviceId}
-                        onSelect={(deviceId) => {
-                          setSelectedDeviceId(deviceId)
-                          setActiveTab("devices")
-                        }}
-                        now={now}
-                      />
-                    ))}
-                  </div>
-                )}
-
-                {filteredDevices.length > 0 && totalDevicePages > 1 && (
-                  <div className="flex justify-center">
-                    <Pagination>
-                      <PaginationContent>
-                        <PaginationItem>
-                          <PaginationPrevious
-                            href="#"
-                            onClick={(event) => {
-                              event.preventDefault()
-                              if (safeDevicePage > 1) {
-                                setDevicePage(safeDevicePage - 1)
-                              }
-                            }}
-                            className={cn(safeDevicePage <= 1 && "pointer-events-none opacity-50")}
-                            aria-disabled={safeDevicePage <= 1}
-                          />
-                        </PaginationItem>
-
-                        <div className="hidden sm:contents">
-                          {generatePageNumbers(safeDevicePage, totalDevicePages).map((pageNum, idx) =>
-                            pageNum === "..." ? (
-                              <PaginationItem key={`ellipsis-${idx}`}>
-                                <PaginationEllipsis />
-                              </PaginationItem>
-                            ) : (
-                              <PaginationItem key={pageNum}>
-                                <PaginationLink
-                                  href="#"
-                                  onClick={(event) => {
-                                    event.preventDefault()
-                                    setDevicePage(pageNum as number)
-                                  }}
-                                  isActive={safeDevicePage === pageNum}
-                                >
-                                  {pageNum}
-                                </PaginationLink>
-                              </PaginationItem>
+                  <div className="space-y-6">
+                    <div className="overflow-x-auto rounded-lg border border-border/60">
+                      <Table>
+                        <TableHeader>
+                          <TableRow className="hover:bg-transparent">
+                            <TableHead className="min-w-[180px]">Device</TableHead>
+                            <TableHead>Status</TableHead>
+                            <TableHead>Voltage (V)</TableHead>
+                            <TableHead>Current (A)</TableHead>
+                            <TableHead>Power</TableHead>
+                            <TableHead>Energy</TableHead>
+                            <TableHead>Frequency (Hz)</TableHead>
+                            <TableHead>Power Factor</TableHead>
+                            <TableHead>Cost</TableHead>
+                            <TableHead className="min-w-[160px]">Last Update</TableHead>
+                            <TableHead className="text-right">Action</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {paginatedDevices.map((device) => {
+                            const status = device.status
+                            const isOnline = isDeviceOnline(status?.timestamp, now)
+                            const name = device.info?.name || device.id
+                            return (
+                              <TableRow key={device.id}>
+                                <TableCell>
+                                  <div className="flex flex-col">
+                                    <span className="text-sm font-medium text-foreground">{name}</span>
+                                    <span className="text-xs text-muted-foreground">{device.id}</span>
+                                  </div>
+                                </TableCell>
+                                <TableCell>
+                                  <Badge
+                                    variant={isOnline ? "secondary" : "outline"}
+                                    className={cn("uppercase", !isOnline && "text-muted-foreground")}
+                                  >
+                                    {isOnline ? "Online" : "Offline"}
+                                  </Badge>
+                                </TableCell>
+                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                  {formatNumber(status?.voltage, 1)}
+                                </TableCell>
+                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                  {formatNumber(status?.current, 2)}
+                                </TableCell>
+                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                  {formatPower(status?.power)}
+                                </TableCell>
+                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                  {formatEnergy(status?.energy)}
+                                </TableCell>
+                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                  {formatNumber(status?.frequency, 2)}
+                                </TableCell>
+                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                  {formatNumber(status?.powerFactor, 2)}
+                                </TableCell>
+                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                  {formatCost(status?.cost)}
+                                </TableCell>
+                                <TableCell className="text-xs text-muted-foreground tabular-nums">
+                                  {formatTimestamp(status?.timestamp)}
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleSelectDevice(device.id)}
+                                  >
+                                    {selectedDeviceId === device.id ? "Hide" : "View"}
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
                             )
-                          )}
-                        </div>
+                          })}
+                        </TableBody>
+                      </Table>
+                    </div>
 
-                        <div className="flex items-center px-2 text-sm text-muted-foreground sm:hidden">
-                          Page {safeDevicePage} of {totalDevicePages}
-                        </div>
+                    {filteredDevices.length > 0 && totalDevicePages > 1 && (
+                      <div className="flex justify-center">
+                        <Pagination>
+                          <PaginationContent>
+                            <PaginationItem>
+                              <PaginationPrevious
+                                href="#"
+                                onClick={(event) => {
+                                  event.preventDefault()
+                                  if (safeDevicePage > 1) {
+                                    setDevicePage(safeDevicePage - 1)
+                                  }
+                                }}
+                                className={cn(
+                                  safeDevicePage <= 1 && "pointer-events-none opacity-50"
+                                )}
+                                aria-disabled={safeDevicePage <= 1}
+                              />
+                            </PaginationItem>
 
-                        <PaginationItem>
-                          <PaginationNext
-                            href="#"
-                            onClick={(event) => {
-                              event.preventDefault()
-                              if (safeDevicePage < totalDevicePages) {
-                                setDevicePage(safeDevicePage + 1)
-                              }
-                            }}
-                            className={cn(
-                              safeDevicePage >= totalDevicePages && "pointer-events-none opacity-50"
-                            )}
-                            aria-disabled={safeDevicePage >= totalDevicePages}
-                          />
-                        </PaginationItem>
-                      </PaginationContent>
-                    </Pagination>
+                            <div className="hidden sm:contents">
+                              {generatePageNumbers(safeDevicePage, totalDevicePages).map(
+                                (pageNum, idx) =>
+                                  pageNum === "..." ? (
+                                    <PaginationItem key={`ellipsis-${idx}`}>
+                                      <PaginationEllipsis />
+                                    </PaginationItem>
+                                  ) : (
+                                    <PaginationItem key={pageNum}>
+                                      <PaginationLink
+                                        href="#"
+                                        onClick={(event) => {
+                                          event.preventDefault()
+                                          setDevicePage(pageNum as number)
+                                        }}
+                                        isActive={safeDevicePage === pageNum}
+                                      >
+                                        {pageNum}
+                                      </PaginationLink>
+                                    </PaginationItem>
+                                  )
+                              )}
+                            </div>
+
+                            <div className="flex items-center px-2 text-sm text-muted-foreground sm:hidden">
+                              Page {safeDevicePage} of {totalDevicePages}
+                            </div>
+
+                            <PaginationItem>
+                              <PaginationNext
+                                href="#"
+                                onClick={(event) => {
+                                  event.preventDefault()
+                                  if (safeDevicePage < totalDevicePages) {
+                                    setDevicePage(safeDevicePage + 1)
+                                  }
+                                }}
+                                className={cn(
+                                  safeDevicePage >= totalDevicePages &&
+                                    "pointer-events-none opacity-50"
+                                )}
+                                aria-disabled={safeDevicePage >= totalDevicePages}
+                              />
+                            </PaginationItem>
+                          </PaginationContent>
+                        </Pagination>
+                      </div>
+                    )}
+
+                    {selectedDevice && (
+                      <div className="pt-2">
+                        <EnergyDeviceDetail
+                          device={selectedDevice}
+                          onBack={() => setSelectedDeviceId(null)}
+                          now={now}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

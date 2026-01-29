@@ -80,6 +80,7 @@ import {
   type EnergyMonitoringHistoryEvent,
 } from "@/lib/firebase/energy-monitoring-history"
 import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
+import { useRole } from "@/lib/hooks/use-role"
 import { exportToExcel } from "@/lib/utils/excel"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { cn } from "@/lib/utils"
@@ -95,7 +96,6 @@ const ONLINE_THRESHOLD_MS = 120_000
 const ITEMS_PER_PAGE = 8
 const HISTORY_ITEMS_PER_PAGE = 10
 const PROJECT_ID = "energy-monitoring"
-const isDevelopment = process.env.NODE_ENV === "development"
 const costFormatter = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
@@ -436,6 +436,7 @@ export function EnergyMonitoringDashboard({
 
   const accent = getAccentClasses(accentColor)
   const Icon = getIconComponent(iconName)
+  const { isAdmin } = useRole()
 
   useEffect(() => {
     const unsubscribe = subscribeEnergyMonitoringDevices(
@@ -635,7 +636,7 @@ export function EnergyMonitoringDashboard({
     }
   }
 
-  const devToolsEnabled = isDevelopment
+  const devToolsEnabled = isAdmin
 
   const getCreateDeviceId = () => {
     const trimmed = devDeviceId.trim()
@@ -1243,7 +1244,7 @@ export function EnergyMonitoringDashboard({
                   </CardHeader>
                   <CardContent className="space-y-6">
                     <div className="rounded-lg border border-dashed p-4 text-xs text-muted-foreground">
-                      Available only in development builds. These tools are hidden in production.
+                      Available to admin users only. Non-admin users cannot access these tools.
                     </div>
 
                     <div className="space-y-4">

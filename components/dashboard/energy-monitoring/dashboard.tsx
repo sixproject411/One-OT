@@ -59,7 +59,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Separator } from "@/components/ui/separator"
 import {
   Sheet,
-  SheetClose,
   SheetContent,
   SheetDescription,
   SheetHeader,
@@ -1100,11 +1099,6 @@ export function EnergyMonitoringDashboard({
                         {detailSubtitle}
                       </SheetDescription>
                     </div>
-                    <SheetClose asChild>
-                      <Button variant="outline" size="sm">
-                        Close
-                      </Button>
-                    </SheetClose>
                   </div>
                   {selectedDevice && (
                     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">

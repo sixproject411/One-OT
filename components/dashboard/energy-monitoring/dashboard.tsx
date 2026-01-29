@@ -129,25 +129,45 @@ const METRIC_FIELDS = [
 ] as const
 
 const HISTORY_CHART_SERIES = [
-  { key: "power", label: "Power (W)", color: "var(--chart-1)" },
-  { key: "energy", label: "Energy (kWh)", color: "var(--chart-2)" },
-  { key: "cost", label: "Cost (IDR)", color: "var(--chart-3)" },
+  { key: "voltage", label: "Voltage (V)", color: "var(--chart-1)" },
+  { key: "current", label: "Current (A)", color: "var(--chart-2)" },
+  { key: "power", label: "Power (W)", color: "var(--chart-3)" },
+  { key: "energy", label: "Energy (kWh)", color: "var(--chart-4)" },
+  { key: "frequency", label: "Frequency (Hz)", color: "var(--chart-5)" },
+  { key: "powerFactor", label: "Power Factor", color: "var(--chart-6)" },
+  { key: "cost", label: "Cost (IDR)", color: "var(--chart-7)" },
 ] as const
 
 type HistoryChartSeriesKey = (typeof HISTORY_CHART_SERIES)[number]["key"]
 
 const historyChartConfig = {
+  voltage: {
+    label: "Voltage (V)",
+    color: "var(--chart-1)",
+  },
+  current: {
+    label: "Current (A)",
+    color: "var(--chart-2)",
+  },
   power: {
     label: "Power (W)",
-    color: "var(--chart-1)",
+    color: "var(--chart-3)",
   },
   energy: {
     label: "Energy (kWh)",
-    color: "var(--chart-2)",
+    color: "var(--chart-4)",
+  },
+  frequency: {
+    label: "Frequency (Hz)",
+    color: "var(--chart-5)",
+  },
+  powerFactor: {
+    label: "Power Factor",
+    color: "var(--chart-6)",
   },
   cost: {
     label: "Cost (IDR)",
-    color: "var(--chart-3)",
+    color: "var(--chart-7)",
   },
 } satisfies ChartConfig
 
@@ -416,9 +436,11 @@ export function EnergyMonitoringDashboard({
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [historySearchQuery, setHistorySearchQuery] = useState("")
   const [historyPage, setHistoryPage] = useState(1)
-  const [activeHistorySeries, setActiveHistorySeries] = useState<HistoryChartSeriesKey[]>(
-    HISTORY_CHART_SERIES.map((series) => series.key)
-  )
+  const [activeHistorySeries, setActiveHistorySeries] = useState<HistoryChartSeriesKey[]>([
+    "power",
+    "energy",
+    "cost",
+  ])
   const [activeTab, setActiveTab] = useState("devices")
   const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null)
   const [deviceSearchQuery, setDeviceSearchQuery] = useState("")
@@ -681,8 +703,12 @@ export function EnergyMonitoringDashboard({
         return {
           timeLabel,
           timeShort,
+          voltage: resolveChartValue(event.voltage),
+          current: resolveChartValue(event.current),
           power: resolveChartValue(event.power),
           energy: resolveChartValue(event.energy),
+          frequency: resolveChartValue(event.frequency),
+          powerFactor: resolveChartValue(event.powerFactor),
           cost: resolveChartValue(event.cost),
         }
       })

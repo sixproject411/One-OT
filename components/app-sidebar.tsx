@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation"
 import {
   Activity,
   ChevronUp,
+  HelpCircle,
   Info,
   LayoutGrid,
   LogOut,
@@ -66,6 +67,11 @@ const navItems = [
     label: "About",
     href: "/about",
     icon: Info,
+  },
+  {
+    label: "Help Center",
+    href: "/help",
+    icon: HelpCircle,
   },
 ]
 

@@ -112,6 +112,7 @@ const ONLINE_THRESHOLD_MS = 120_000
 const ITEMS_PER_PAGE = 8
 const HISTORY_ITEMS_PER_PAGE = 10
 const PROJECT_ID = "energy-monitoring"
+const HISTORY_DEVICE_ALL = "all"
 const costFormatter = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
@@ -436,6 +437,7 @@ export function EnergyMonitoringDashboard({
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [historySearchQuery, setHistorySearchQuery] = useState("")
   const [historyPage, setHistoryPage] = useState(1)
+  const [selectedHistoryDeviceId, setSelectedHistoryDeviceId] = useState("")
   const [activeHistorySeries, setActiveHistorySeries] = useState<HistoryChartSeriesKey[]>([
     "power",
     "energy",
@@ -527,6 +529,29 @@ export function EnergyMonitoringDashboard({
     }
   }, [devices, devSelectedDeviceId])
 
+  useEffect(() => {
+    if (devices.length === 0) {
+      if (selectedHistoryDeviceId !== HISTORY_DEVICE_ALL) {
+        setSelectedHistoryDeviceId(HISTORY_DEVICE_ALL)
+      }
+      return
+    }
+
+    const hasSelectedDevice = devices.some((device) => device.id === selectedHistoryDeviceId)
+    if (
+      !selectedHistoryDeviceId ||
+      (!hasSelectedDevice && selectedHistoryDeviceId !== HISTORY_DEVICE_ALL)
+    ) {
+      setSelectedHistoryDeviceId(devices[0].id)
+    }
+  }, [devices, selectedHistoryDeviceId])
+
+  useEffect(() => {
+    if (selectedHistoryDeviceId) {
+      setHistoryPage(1)
+    }
+  }, [selectedHistoryDeviceId])
+
   const filteredDevices = useMemo(() => {
     if (!deviceSearchQuery.trim()) {
       return devices
@@ -548,6 +573,13 @@ export function EnergyMonitoringDashboard({
       return searchableText.includes(lowered)
     })
   }, [devices, deviceSearchQuery, now])
+
+  const historyDeviceOptions = useMemo(() => {
+    return devices.map((device) => ({
+      id: device.id,
+      label: device.info?.name?.trim() || device.id,
+    }))
+  }, [devices])
 
   const deviceKpis = useMemo(() => {
     let totalPower = 0
@@ -634,12 +666,19 @@ export function EnergyMonitoringDashboard({
   }, [devices, selectedDeviceId])
 
   const filteredHistoryEvents = useMemo(() => {
-    if (!historySearchQuery.trim()) {
-      return historyEvents
-    }
+    const lowered = historySearchQuery.trim().toLowerCase()
+    const shouldFilterByDevice =
+      selectedHistoryDeviceId !== HISTORY_DEVICE_ALL && Boolean(selectedHistoryDeviceId)
 
-    const lowered = historySearchQuery.toLowerCase()
     return historyEvents.filter((event) => {
+      const matchesDevice = shouldFilterByDevice
+        ? event.deviceId === selectedHistoryDeviceId
+        : true
+
+      if (!lowered) {
+        return matchesDevice
+      }
+
       const eventDate = event.eventAt?.toDate()
       const formattedTimestamp = eventDate ? format(eventDate, "yyyy-MM-dd HH:mm:ss") : ""
       const formattedDate = eventDate ? format(eventDate, "yyyy-MM-dd") : ""
@@ -664,9 +703,9 @@ export function EnergyMonitoringDashboard({
         .join(" ")
         .toLowerCase()
 
-      return searchableText.includes(lowered)
+      return matchesDevice && searchableText.includes(lowered)
     })
-  }, [historyEvents, historySearchQuery])
+  }, [historyEvents, historySearchQuery, selectedHistoryDeviceId])
 
   const totalHistoryPages = Math.max(
     1,
@@ -722,6 +761,14 @@ export function EnergyMonitoringDashboard({
     activeHistorySeriesSet.has(series.key)
   )
   const hasActiveHistorySeries = visibleHistorySeries.length > 0
+  const hasHistorySearchQuery = Boolean(historySearchQuery.trim())
+  const isHistoryDeviceAll =
+    selectedHistoryDeviceId === HISTORY_DEVICE_ALL || !selectedHistoryDeviceId
+  const historyEmptyMessage = hasHistorySearchQuery
+    ? "No history entries match your search."
+    : isHistoryDeviceAll
+      ? "No history entries match your filters."
+      : "No history entries for this device yet."
 
   const latestHistoryEvent = filteredHistoryEvents[0]
 
@@ -734,12 +781,19 @@ export function EnergyMonitoringDashboard({
       setExportLoading(true)
       let dataToExport: EnergyMonitoringHistoryEvent[] = []
       let filename = `energy-monitoring-${format(new Date(), "yyyy-MM-dd")}`
+      const shouldFilterByDevice =
+        selectedHistoryDeviceId !== HISTORY_DEVICE_ALL && Boolean(selectedHistoryDeviceId)
 
       if (type === "current") {
         dataToExport = filteredHistoryEvents
         filename += "-current-view"
       } else {
         dataToExport = await getAllEnergyMonitoringHistory(PROJECT_ID)
+        if (shouldFilterByDevice) {
+          dataToExport = dataToExport.filter(
+            (event) => event.deviceId === selectedHistoryDeviceId
+          )
+        }
         filename += "-all-history"
       }
 
@@ -1287,6 +1341,25 @@ export function EnergyMonitoringDashboard({
                       </button>
                     )}
                   </div>
+                  <Select
+                    value={selectedHistoryDeviceId}
+                    onValueChange={(value) => {
+                      setSelectedHistoryDeviceId(value)
+                      setHistoryPage(1)
+                    }}
+                  >
+                    <SelectTrigger className="w-full min-w-[200px] sm:w-[220px]">
+                      <SelectValue placeholder="Select device" />
+                    </SelectTrigger>
+                    <SelectContent align="start">
+                      <SelectItem value={HISTORY_DEVICE_ALL}>All devices</SelectItem>
+                      {historyDeviceOptions.map((device) => (
+                        <SelectItem key={device.id} value={device.id}>
+                          {device.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="outline" disabled={exportLoading} className="w-full sm:w-auto">
@@ -1356,18 +1429,20 @@ export function EnergyMonitoringDashboard({
                   <p className="text-sm text-muted-foreground">No energy readings recorded yet.</p>
                 ) : filteredHistoryEvents.length === 0 ? (
                   <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-                    <p>No history entries match your search.</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="mt-4"
-                      onClick={() => {
-                        setHistorySearchQuery("")
-                        setHistoryPage(1)
-                      }}
-                    >
-                      Clear search
-                    </Button>
+                    <p>{historyEmptyMessage}</p>
+                    {hasHistorySearchQuery && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="mt-4"
+                        onClick={() => {
+                          setHistorySearchQuery("")
+                          setHistoryPage(1)
+                        }}
+                      >
+                        Clear search
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   <div className="space-y-6">

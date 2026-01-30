@@ -9,6 +9,7 @@ import {
   Link2,
   Lock,
   MoreVertical,
+  Pin,
   Search,
   Star,
   X,
@@ -327,6 +328,12 @@ function ProjectsContent() {
                         <Icon className={cn("h-5 w-5 sm:h-6 sm:w-6", accentClasses.text)} />
                       </div>
                       <div className="flex items-center gap-2">
+                        {localFavorites.has(project.id) && (
+                          <div className="flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-600">
+                            <Pin className="h-3.5 w-3.5 fill-amber-500" aria-hidden="true" />
+                            <span className="sr-only">Favorite project</span>
+                          </div>
+                        )}
                         <Badge variant={STATUS_VARIANTS[project.status]}>
                           {STATUS_LABELS[project.status]}
                         </Badge>

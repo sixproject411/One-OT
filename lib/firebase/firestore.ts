@@ -1,4 +1,4 @@
-import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore"
+import { doc, setDoc, getDoc, updateDoc, serverTimestamp, arrayUnion, arrayRemove } from "firebase/firestore"
 import { db } from "./config"
 import type { ProfileData, UserProfile } from "@/lib/types/user"
 
@@ -18,6 +18,7 @@ export async function createUserProfile(
       uid,
       ...profileData,
       role: "user", // Default role for all new registrations
+      favoriteProjectIds: [], // Initialize empty favorites array
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       lastSeenAt: serverTimestamp(),
@@ -52,6 +53,7 @@ export async function getUserProfile(uid: string) {
     const profile: UserProfile = {
       ...data,
       role: data.role || "user", // Fallback for old users without role
+      favoriteProjectIds: data.favoriteProjectIds || [], // Fallback for old users without favorites
       createdAt: data.createdAt,
       updatedAt: data.updatedAt,
       lastSeenAt: data.lastSeenAt,
@@ -61,5 +63,35 @@ export async function getUserProfile(uid: string) {
   } catch (error) {
     console.error("Error fetching profile:", error)
     return { data: null, error: "Failed to load user profile" }
+  }
+}
+
+/**
+ * Toggle favorite status for a project
+ * @param userId - Firebase Auth user ID
+ * @param projectId - Project ID to toggle
+ * @param isFavorite - true to add to favorites, false to remove
+ * @returns { success: true } on success, { success: false, error: string } on failure
+ */
+export async function toggleFavoriteProject(
+  userId: string,
+  projectId: string,
+  isFavorite: boolean
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const userRef = doc(db, "users", userId)
+
+    await updateDoc(userRef, {
+      favoriteProjectIds: isFavorite ? arrayUnion(projectId) : arrayRemove(projectId),
+      updatedAt: serverTimestamp(),
+    })
+
+    return { success: true }
+  } catch (error) {
+    console.error("Error toggling favorite:", error)
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Failed to update favorites",
+    }
   }
 }

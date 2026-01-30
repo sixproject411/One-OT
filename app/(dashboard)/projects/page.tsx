@@ -2,12 +2,30 @@
 
 import { Suspense, useEffect, useState } from "react"
 import Link from "next/link"
-import { AlertTriangle, Info, Lock, Search, X } from "lucide-react"
+import {
+  AlertTriangle,
+  ExternalLink,
+  Info,
+  Link2,
+  Lock,
+  MoreVertical,
+  Search,
+  Star,
+  X,
+} from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
 import {
   Pagination,
   PaginationContent,
@@ -20,7 +38,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { subscribeToProjects } from "@/lib/firebase/projects"
+import { toggleFavoriteProject } from "@/lib/firebase/firestore"
 import { useAuth } from "@/lib/firebase/auth-context"
+import { toast } from "sonner"
 import { useRole } from "@/lib/hooks/use-role"
 import {
   useProjectsFilter,
@@ -66,12 +86,93 @@ function ProjectsLoadingFallback() {
 function ProjectsContent() {
   const [projects, setProjects] = useState<ProjectFirestore[]>([])
   const [loading, setLoading] = useState(true)
-  const { userProfile } = useAuth()
+  const { userProfile, refreshProfile } = useAuth()
   const { isAdmin } = useRole()
+  const [localFavorites, setLocalFavorites] = useState<Set<string>>(new Set())
+  const [processingFavorites, setProcessingFavorites] = useState<Set<string>>(new Set())
+
+  // Sync local favorites with userProfile
+  useEffect(() => {
+    if (userProfile?.favoriteProjectIds) {
+      setLocalFavorites(new Set(userProfile.favoriteProjectIds))
+    }
+  }, [userProfile?.favoriteProjectIds])
+
+  // Handle favorite toggle with optimistic UI
+  const handleFavoriteToggle = async (projectId: string) => {
+    if (!userProfile || processingFavorites.has(projectId)) return
+
+    const isCurrentlyFavorite = localFavorites.has(projectId)
+    const newFavoriteState = !isCurrentlyFavorite
+
+    // Optimistic update
+    setProcessingFavorites(prev => new Set(prev).add(projectId))
+    setLocalFavorites(prev => {
+      const newSet = new Set(prev)
+      if (newFavoriteState) {
+        newSet.add(projectId)
+      } else {
+        newSet.delete(projectId)
+      }
+      return newSet
+    })
+
+    try {
+      const result = await toggleFavoriteProject(userProfile.uid, projectId, newFavoriteState)
+      if (result.success) {
+        await refreshProfile()
+        toast.success(newFavoriteState ? "Added to favorites" : "Removed from favorites")
+      } else {
+        // Rollback on failure
+        setLocalFavorites(prev => {
+          const newSet = new Set(prev)
+          if (isCurrentlyFavorite) {
+            newSet.add(projectId)
+          } else {
+            newSet.delete(projectId)
+          }
+          return newSet
+        })
+        toast.error(result.error || "Failed to update favorites")
+      }
+    } catch {
+      // Rollback on error
+      setLocalFavorites(prev => {
+        const newSet = new Set(prev)
+        if (isCurrentlyFavorite) {
+          newSet.add(projectId)
+        } else {
+          newSet.delete(projectId)
+        }
+        return newSet
+      })
+      toast.error("Failed to update favorites")
+    } finally {
+      setProcessingFavorites(prev => {
+        const newSet = new Set(prev)
+        newSet.delete(projectId)
+        return newSet
+      })
+    }
+  }
+
+  const handleCopyLink = async (projectId: string, projectName: string) => {
+    if (typeof window === "undefined") return
+
+    try {
+      const url = `${window.location.origin}/projects/${projectId}`
+      await navigator.clipboard.writeText(url)
+      toast.success(`Link to "${projectName}" copied to clipboard`)
+    } catch {
+      toast.error("Failed to copy link")
+    }
+  }
 
   const {
     searchQuery,
     setSearchQuery,
+    showFavoritesOnly,
+    setShowFavoritesOnly,
     currentPage,
     setCurrentPage,
     totalPages,
@@ -80,7 +181,10 @@ function ProjectsContent() {
     totalCount,
     hasActiveFilters,
     clearFilters,
-  } = useProjectsFilter(projects, { perPage: ITEMS_PER_PAGE })
+  } = useProjectsFilter(projects, {
+    perPage: ITEMS_PER_PAGE,
+    favoriteProjectIds: userProfile?.favoriteProjectIds || [],
+  })
 
   useEffect(() => {
     const unsubscribe = subscribeToProjects((firestoreProjects) => {
@@ -134,11 +238,26 @@ function ProjectsContent() {
           )}
         </div>
 
-        <p className="shrink-0 text-sm text-muted-foreground">
-          {hasActiveFilters
-            ? `Showing ${filteredCount} of ${totalCount} projects`
-            : `${totalCount} projects`}
-        </p>
+        <div className="flex shrink-0 items-center gap-4">
+          <label
+            htmlFor="favorites-toggle"
+            className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <Switch
+              id="favorites-toggle"
+              checked={showFavoritesOnly}
+              onCheckedChange={setShowFavoritesOnly}
+              aria-label="Show favorites only"
+            />
+            <span>Favorites only</span>
+          </label>
+
+          <p className="text-sm text-muted-foreground">
+            {hasActiveFilters
+              ? `Showing ${filteredCount} of ${totalCount} projects`
+              : `${totalCount} projects`}
+          </p>
+        </div>
       </div>
 
       {/* Empty State - No projects at all */}
@@ -211,6 +330,61 @@ function ProjectsContent() {
                         <Badge variant={STATUS_VARIANTS[project.status]}>
                           {STATUS_LABELS[project.status]}
                         </Badge>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              aria-label="Project actions"
+                            >
+                              <MoreVertical className="h-4 w-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" sideOffset={6}>
+                            {isProjectDisabled ? (
+                              <DropdownMenuItem disabled>
+                                <ExternalLink className="mr-2 h-4 w-4" />
+                                Open Dashboard
+                              </DropdownMenuItem>
+                            ) : (
+                              <DropdownMenuItem asChild>
+                                <Link href={`/projects/${project.id}`}>
+                                  <ExternalLink className="mr-2 h-4 w-4" />
+                                  Open Dashboard
+                                </Link>
+                              </DropdownMenuItem>
+                            )}
+                            <DropdownMenuItem
+                              disabled={!userProfile || processingFavorites.has(project.id)}
+                              onSelect={(event) => {
+                                event.preventDefault()
+                                handleFavoriteToggle(project.id)
+                              }}
+                            >
+                              <Star
+                                className={cn(
+                                  "mr-2 h-4 w-4",
+                                  localFavorites.has(project.id) &&
+                                    "fill-amber-500 text-amber-500"
+                                )}
+                              />
+                              {localFavorites.has(project.id)
+                                ? "Remove from favorites"
+                                : "Add to favorites"}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              onSelect={(event) => {
+                                event.preventDefault()
+                                handleCopyLink(project.id, project.name)
+                              }}
+                            >
+                              <Link2 className="mr-2 h-4 w-4" />
+                              Copy Link
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                         {!isProjectDisabled && project.statusReason && (
                           <Tooltip>
                             <TooltipTrigger asChild>

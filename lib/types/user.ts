@@ -25,6 +25,7 @@ export interface UserProfile {
   phoneNumber: string
   position: string
   role: Role
+  favoriteProjectIds: string[]
   createdAt: Timestamp
   updatedAt: Timestamp
   lastSeenAt?: Timestamp

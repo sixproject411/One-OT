@@ -1,18 +1,23 @@
 "use client"
 
-import { useCallback, useMemo } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
 
 import type { ProjectFirestore } from "@/lib/types/project"
 
 interface UseProjectsFilterOptions {
   perPage?: number
+  favoriteProjectIds?: string[]
 }
 
 interface UseProjectsFilterReturn {
   // Search
   searchQuery: string
   setSearchQuery: (query: string) => void
+
+  // Favorites
+  showFavoritesOnly: boolean
+  setShowFavoritesOnly: (show: boolean) => void
 
   // Pagination
   currentPage: number
@@ -42,6 +47,10 @@ export function useProjectsFilter(
   // Read from URL
   const searchQuery = searchParams.get("q") || ""
   const currentPage = Math.max(1, Number(searchParams.get("page")) || 1)
+  const [showFavoritesOnly, setShowFavoritesOnly] = useState(() => {
+    if (typeof window === "undefined") return false
+    return localStorage.getItem("upa-insight-show-favorites-only") === "true"
+  })
 
   // URL update helper
   const updateURL = useCallback(
@@ -74,6 +83,14 @@ export function useProjectsFilter(
     [router, pathname, searchParams]
   )
 
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    localStorage.setItem(
+      "upa-insight-show-favorites-only",
+      String(showFavoritesOnly)
+    )
+  }, [showFavoritesOnly])
+
   // Setters
   const setSearchQuery = useCallback(
     (query: string) => updateURL({ q: query }),
@@ -85,48 +102,84 @@ export function useProjectsFilter(
     [updateURL]
   )
 
+  useEffect(() => {
+    if (currentPage > 1) {
+      setCurrentPage(1)
+    }
+  }, [showFavoritesOnly, currentPage, setCurrentPage])
+
   // Filter logic - search across all fields
   const filteredProjects = useMemo(() => {
-    if (!searchQuery.trim()) return projects
+    let result = projects
 
-    const lowerQuery = searchQuery.toLowerCase()
-    return projects.filter((project) => {
-      const searchableText = [
-        project.name,
-        project.description,
-        project.category,
-        project.status,
-      ]
-        .join(" ")
-        .toLowerCase()
+    // Filter by favorites only
+    if (showFavoritesOnly && options.favoriteProjectIds) {
+      const favoriteSet = new Set(options.favoriteProjectIds)
+      result = result.filter((project) => favoriteSet.has(project.id))
+    }
 
-      return searchableText.includes(lowerQuery)
+    // Search filter
+    if (searchQuery.trim()) {
+      const lowerQuery = searchQuery.toLowerCase()
+      result = result.filter((project) => {
+        const searchableText = [
+          project.name,
+          project.description,
+          project.category,
+          project.status,
+        ]
+          .join(" ")
+          .toLowerCase()
+
+        return searchableText.includes(lowerQuery)
+      })
+    }
+
+    return result
+  }, [projects, searchQuery, showFavoritesOnly, options.favoriteProjectIds])
+
+  // Sort favorites first, then by order field
+  const sortedProjects = useMemo(() => {
+    const favoriteSet = new Set(options.favoriteProjectIds || [])
+    return [...filteredProjects].sort((a, b) => {
+      const aIsFavorite = favoriteSet.has(a.id)
+      const bIsFavorite = favoriteSet.has(b.id)
+
+      // Favorites come first
+      if (aIsFavorite && !bIsFavorite) return -1
+      if (!aIsFavorite && bIsFavorite) return 1
+
+      // Then sort by order field
+      return (a.order ?? 0) - (b.order ?? 0)
     })
-  }, [projects, searchQuery])
+  }, [filteredProjects, options.favoriteProjectIds])
 
   // Pagination calculations
-  const totalPages = Math.max(1, Math.ceil(filteredProjects.length / perPage))
+  const totalPages = Math.max(1, Math.ceil(sortedProjects.length / perPage))
   const safePage = Math.min(currentPage, totalPages)
 
   const paginatedProjects = useMemo(() => {
     const startIndex = (safePage - 1) * perPage
-    return filteredProjects.slice(startIndex, startIndex + perPage)
-  }, [filteredProjects, safePage, perPage])
+    return sortedProjects.slice(startIndex, startIndex + perPage)
+  }, [sortedProjects, safePage, perPage])
 
   // Utils
-  const hasActiveFilters = Boolean(searchQuery)
+  const hasActiveFilters = Boolean(searchQuery || showFavoritesOnly)
   const clearFilters = useCallback(() => {
+    setShowFavoritesOnly(false)
     router.push(pathname, { scroll: false })
   }, [router, pathname])
 
   return {
     searchQuery,
     setSearchQuery,
+    showFavoritesOnly,
+    setShowFavoritesOnly,
     currentPage: safePage,
     setCurrentPage,
     totalPages,
     paginatedProjects,
-    filteredCount: filteredProjects.length,
+    filteredCount: sortedProjects.length,
     totalCount: projects.length,
     hasActiveFilters,
     clearFilters,

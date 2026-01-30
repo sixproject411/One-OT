@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { format, subDays } from "date-fns"
-import { CartesianGrid, Line, LineChart, XAxis } from "recharts"
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 import {
   Activity,
   ArrowLeft,
@@ -1537,6 +1537,7 @@ export function EnergyMonitoringDashboard({
                           >
                             <LineChart data={historyChartData} margin={{ left: 8, right: 16, top: 16 }}>
                               <CartesianGrid vertical={false} />
+                              <YAxis tickLine={false} axisLine={false} tickMargin={8} width={48} />
                               <XAxis
                                 dataKey="timeShort"
                                 tickLine={false}

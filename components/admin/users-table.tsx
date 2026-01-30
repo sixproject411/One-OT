@@ -314,7 +314,7 @@ export function UsersTable() {
                   <TableHead>Role</TableHead>
                   <TableHead>Phone</TableHead>
                   <TableHead>Joined</TableHead>
-                  <TableHead className="hidden md:table-cell">Last Seen</TableHead>
+                  <TableHead>Last Seen</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -334,7 +334,7 @@ export function UsersTable() {
                     <TableCell className="text-xs text-muted-foreground">
                       {user.createdAt?.toDate().toLocaleDateString()}
                     </TableCell>
-                    <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
+                    <TableCell className="text-xs text-muted-foreground">
                       {user.lastSeenAt ? (
                         <TooltipProvider>
                           <Tooltip>

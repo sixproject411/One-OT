@@ -1495,6 +1495,7 @@ export function EnergyMonitoringDashboard({
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-48">
                             <DropdownMenuItem
+                              onSelect={(event) => event.preventDefault()}
                               onClick={() =>
                                 setActiveHistorySeries(
                                   HISTORY_CHART_SERIES.map((series) => series.key)
@@ -1503,7 +1504,10 @@ export function EnergyMonitoringDashboard({
                             >
                               Select all
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => setActiveHistorySeries([])}>
+                            <DropdownMenuItem
+                              onSelect={(event) => event.preventDefault()}
+                              onClick={() => setActiveHistorySeries([])}
+                            >
                               Clear all
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
@@ -1511,6 +1515,7 @@ export function EnergyMonitoringDashboard({
                               <DropdownMenuCheckboxItem
                                 key={series.key}
                                 checked={activeHistorySeriesSet.has(series.key)}
+                                onSelect={(event) => event.preventDefault()}
                                 onCheckedChange={(checked) =>
                                   handleToggleHistorySeries(series.key, Boolean(checked))
                                 }

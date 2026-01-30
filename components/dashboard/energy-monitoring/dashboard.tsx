@@ -87,6 +87,7 @@ import {
   createEnergyMonitoringDevice,
   sendEnergyMonitoringStatus,
   subscribeEnergyMonitoringDevices,
+  subscribeEnergyMonitoringStatus,
   type EnergyMonitoringDeviceSnapshot,
 } from "@/lib/firebase/energy-monitoring"
 import {
@@ -113,6 +114,7 @@ const ITEMS_PER_PAGE = 8
 const HISTORY_ITEMS_PER_PAGE = 10
 const PROJECT_ID = "energy-monitoring"
 const HISTORY_DEVICE_ALL = "all"
+const REALTIME_BUFFER_LIMIT = 10
 const costFormatter = new Intl.NumberFormat("id-ID", {
   style: "currency",
   currency: "IDR",
@@ -174,6 +176,17 @@ const historyChartConfig = {
 
 type MetricKey = (typeof METRIC_FIELDS)[number]["key"]
 type MetricInputs = Record<MetricKey, string>
+type RealtimeChartPoint = {
+  timeLabel: string
+  timeShort: string
+  voltage: number | null
+  current: number | null
+  power: number | null
+  energy: number | null
+  frequency: number | null
+  powerFactor: number | null
+  cost: number | null
+}
 
 const EMPTY_METRICS = METRIC_FIELDS.reduce((acc, field) => {
   acc[field.key] = ""
@@ -239,6 +252,20 @@ function formatHistoryChartLabel(eventAt?: EnergyMonitoringHistoryEvent["eventAt
     return "-"
   }
   return format(eventAt.toDate(), "MMM d, HH:mm")
+}
+
+function formatStatusChartLabel(timestamp?: number) {
+  if (!timestamp || !Number.isFinite(timestamp)) {
+    return "-"
+  }
+  return format(new Date(timestamp), "MMM d, HH:mm:ss")
+}
+
+function formatStatusChartTick(timestamp?: number) {
+  if (!timestamp || !Number.isFinite(timestamp)) {
+    return "-"
+  }
+  return format(new Date(timestamp), "HH:mm")
 }
 
 function resolveChartValue(value?: number | null) {
@@ -349,6 +376,59 @@ function EnergyDeviceDetail({
   const lastUpdate = formatTimestamp(status?.timestamp)
   const detailGridClass =
     layout === "sheet" ? "grid gap-4 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
+  const showRealtimeChart = layout === "sheet"
+  const [realtimeSeries, setRealtimeSeries] = useState<HistoryChartSeriesKey[]>(
+    HISTORY_CHART_SERIES.map((series) => series.key)
+  )
+  const [realtimeChartData, setRealtimeChartData] = useState<RealtimeChartPoint[]>([])
+  const [realtimeError, setRealtimeError] = useState<string | null>(null)
+  const realtimeSeriesSet = useMemo(() => new Set(realtimeSeries), [realtimeSeries])
+  const visibleRealtimeSeries = HISTORY_CHART_SERIES.filter((series) =>
+    realtimeSeriesSet.has(series.key)
+  )
+  const hasRealtimeSeries = visibleRealtimeSeries.length > 0
+
+  useEffect(() => {
+    if (!showRealtimeChart || !device.id) {
+      return
+    }
+
+    const unsubscribe = subscribeEnergyMonitoringStatus(
+      device.id,
+      (nextStatus) => {
+        if (!nextStatus) {
+          return
+        }
+
+        setRealtimeError(null)
+        const timestamp = nextStatus.timestamp
+        const nextPoint: RealtimeChartPoint = {
+          timeLabel: formatStatusChartLabel(timestamp),
+          timeShort: formatStatusChartTick(timestamp),
+          voltage: resolveChartValue(nextStatus.voltage),
+          current: resolveChartValue(nextStatus.current),
+          power: resolveChartValue(nextStatus.power),
+          energy: resolveChartValue(nextStatus.energy),
+          frequency: resolveChartValue(nextStatus.frequency),
+          powerFactor: resolveChartValue(nextStatus.powerFactor),
+          cost: resolveChartValue(nextStatus.cost),
+        }
+
+        setRealtimeChartData((prev) => {
+          const updated = [...prev, nextPoint]
+          if (updated.length > REALTIME_BUFFER_LIMIT) {
+            updated.shift()
+          }
+          return updated
+        })
+      },
+      (error) => {
+        setRealtimeError(error.message)
+      }
+    )
+
+    return unsubscribe
+  }, [device.id, showRealtimeChart])
 
   return (
     <div className="space-y-4">
@@ -370,6 +450,108 @@ function EnergyDeviceDetail({
             <Button onClick={onBack}>Back to Devices</Button>
           </div>
         </div>
+      )}
+
+      {showRealtimeChart && (
+        <Card className="border-border/60">
+          <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-base">Realtime Trend</CardTitle>
+              <CardDescription>Latest 30 readings from RTDB.</CardDescription>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="w-full sm:w-auto">
+                  Series ({visibleRealtimeSeries.length})
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuItem
+                  onSelect={(event) => event.preventDefault()}
+                  onClick={() =>
+                    setRealtimeSeries(HISTORY_CHART_SERIES.map((series) => series.key))
+                  }
+                >
+                  Select all
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={(event) => event.preventDefault()}
+                  onClick={() => setRealtimeSeries([])}
+                >
+                  Clear all
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {HISTORY_CHART_SERIES.map((series) => (
+                  <DropdownMenuCheckboxItem
+                    key={series.key}
+                    checked={realtimeSeriesSet.has(series.key)}
+                    onSelect={(event) => event.preventDefault()}
+                    onCheckedChange={(checked) => {
+                      setRealtimeSeries((prev) => {
+                        const next = new Set(prev)
+                        if (checked) {
+                          next.add(series.key)
+                        } else {
+                          next.delete(series.key)
+                        }
+                        return Array.from(next)
+                      })
+                    }}
+                  >
+                    {series.label}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </CardHeader>
+          <CardContent className="pt-0">
+            {realtimeError ? (
+              <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+                Failed to load realtime data: {realtimeError}
+              </div>
+            ) : realtimeChartData.length === 0 ? (
+              <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                Waiting for realtime data...
+              </div>
+            ) : !hasRealtimeSeries ? (
+              <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                Select at least one series to render the chart.
+              </div>
+            ) : (
+              <ChartContainer
+                config={historyChartConfig}
+                className="aspect-auto h-[220px] w-full sm:h-[280px] lg:h-[320px]"
+              >
+                <LineChart data={realtimeChartData} margin={{ left: 8, right: 16, top: 16 }}>
+                  <CartesianGrid vertical={false} />
+                  <YAxis tickLine={false} axisLine={false} tickMargin={8} width={48} />
+                  <XAxis dataKey="timeShort" tickLine={false} axisLine={false} tickMargin={8} />
+                  <ChartTooltip
+                    cursor={false}
+                    content={
+                      <ChartTooltipContent
+                        indicator="dot"
+                        labelFormatter={(_, payload) =>
+                          payload?.[0]?.payload?.timeLabel ?? "Realtime reading"
+                        }
+                      />
+                    }
+                  />
+                  {visibleRealtimeSeries.map((series) => (
+                    <Line
+                      key={series.key}
+                      dataKey={series.key}
+                      type="monotone"
+                      stroke={`var(--color-${series.key})`}
+                      strokeWidth={2}
+                      dot={false}
+                    />
+                  ))}
+                </LineChart>
+              </ChartContainer>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       <div className={detailGridClass}>
@@ -1297,6 +1479,7 @@ export function EnergyMonitoringDashboard({
                 <div className="max-h-[calc(100vh-160px)] overflow-y-auto px-4 pb-6">
                   {selectedDevice ? (
                     <EnergyDeviceDetail
+                      key={selectedDevice.id}
                       device={selectedDevice}
                       onBack={() => setSelectedDeviceId(null)}
                       now={now}

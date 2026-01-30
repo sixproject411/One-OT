@@ -9,7 +9,6 @@ import {
   Link2,
   Lock,
   MoreVertical,
-  Pin,
   Search,
   Star,
   X,
@@ -26,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import {
   Pagination,
@@ -187,6 +187,13 @@ function ProjectsContent() {
     favoriteProjectIds: userProfile?.favoriteProjectIds || [],
   })
 
+  const favoriteProjects = paginatedProjects.filter((project) =>
+    localFavorites.has(project.id)
+  )
+  const otherProjects = paginatedProjects.filter(
+    (project) => !localFavorites.has(project.id)
+  )
+
   useEffect(() => {
     const unsubscribe = subscribeToProjects((firestoreProjects) => {
       setProjects(firestoreProjects)
@@ -271,11 +278,24 @@ function ProjectsContent() {
         </div>
       )}
 
-      {/* Empty State - Search not found */}
-      {totalCount > 0 && paginatedProjects.length === 0 && (
-        <div className="flex min-h-[300px] flex-col items-center justify-center rounded-lg border border-dashed p-8">
-          <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
-            <Search className="h-8 w-8 text-muted-foreground" />
+       {/* Empty State - Favorites only */}
+       {totalCount > 0 && showFavoritesOnly && favoriteProjects.length === 0 && (
+         <div className="flex min-h-[300px] flex-col items-center justify-center rounded-lg border border-dashed p-8">
+           <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
+             <Star className="h-8 w-8 text-muted-foreground" />
+           </div>
+           <h3 className="mt-4 text-lg font-semibold">No favorites yet</h3>
+           <p className="mt-2 max-w-sm text-center text-sm text-muted-foreground">
+             Favorite a project to see it here.
+           </p>
+         </div>
+       )}
+
+       {/* Empty State - Search not found */}
+       {totalCount > 0 && !showFavoritesOnly && paginatedProjects.length === 0 && (
+         <div className="flex min-h-[300px] flex-col items-center justify-center rounded-lg border border-dashed p-8">
+           <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
+             <Search className="h-8 w-8 text-muted-foreground" />
           </div>
           <h3 className="mt-4 text-lg font-semibold">No projects found</h3>
           <p className="mt-2 max-w-sm text-center text-sm text-muted-foreground">
@@ -288,24 +308,223 @@ function ProjectsContent() {
         </div>
       )}
 
-      {/* Projects Grid */}
-      {paginatedProjects.length > 0 && (
-        <>
-          <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
-            {paginatedProjects.map((project) => {
-              const Icon = getIconComponent(project.iconName)
-              const accentClasses = getAccentClasses(project.accentColor)
-              const userId = userProfile?.uid ?? null
-              const hasRestrictedAccess = Boolean(project.allowedUserIds?.length)
-              const hasAccess =
-                isAdmin ||
-                !hasRestrictedAccess ||
-                (userId ? project.allowedUserIds?.includes(userId) : false)
-              const isAccessRestricted = !isAdmin && hasRestrictedAccess && !hasAccess
-              const isStatusRestricted =
-                !isAdmin &&
-                (project.status === "maintenance" || project.status === "inactive")
-              const isProjectDisabled = isAccessRestricted || isStatusRestricted
+       {/* Projects Grid */}
+       {paginatedProjects.length > 0 && (
+         <>
+           {favoriteProjects.length > 0 && (
+             <div className="space-y-3">
+               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                 Favorites
+               </h2>
+               <div className="grid gap-4 sm:gap-6 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
+                 {favoriteProjects.map((project) => {
+                   const Icon = getIconComponent(project.iconName)
+                   const accentClasses = getAccentClasses(project.accentColor)
+                   const userId = userProfile?.uid ?? null
+                   const hasRestrictedAccess = Boolean(project.allowedUserIds?.length)
+                   const hasAccess =
+                     isAdmin ||
+                     !hasRestrictedAccess ||
+                     (userId ? project.allowedUserIds?.includes(userId) : false)
+                   const isAccessRestricted = !isAdmin && hasRestrictedAccess && !hasAccess
+                   const isStatusRestricted =
+                     !isAdmin &&
+                     (project.status === "maintenance" || project.status === "inactive")
+                   const isProjectDisabled = isAccessRestricted || isStatusRestricted
+
+                   return (
+                     <Card
+                       key={project.id}
+                       className={cn(
+                         "group flex h-full flex-col border-border/60 bg-card/80 transition",
+                         !isProjectDisabled &&
+                           "hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg focus-within:ring-2 focus-within:ring-primary/40",
+                         isProjectDisabled && "cursor-not-allowed opacity-50 grayscale"
+                       )}
+                     >
+                       <CardContent className="flex flex-1 flex-col gap-4 p-4 sm:p-6">
+                         <div className="flex items-start justify-between">
+                           <div
+                             className={cn(
+                               "flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-xl sm:rounded-2xl",
+                               accentClasses.bg
+                             )}
+                           >
+                             <Icon
+                               className={cn(
+                                 "h-5 w-5 sm:h-6 sm:w-6",
+                                 accentClasses.text
+                               )}
+                             />
+                           </div>
+                           <div className="flex items-center gap-2">
+                             <Badge variant={STATUS_VARIANTS[project.status]}>
+                               {STATUS_LABELS[project.status]}
+                             </Badge>
+                             <DropdownMenu>
+                               <DropdownMenuTrigger asChild>
+                                 <Button
+                                   variant="ghost"
+                                   size="icon"
+                                   className="h-8 w-8"
+                                   aria-label="Project actions"
+                                 >
+                                   <MoreVertical className="h-4 w-4" />
+                                 </Button>
+                               </DropdownMenuTrigger>
+                               <DropdownMenuContent align="end" sideOffset={6}>
+                                 {isProjectDisabled ? (
+                                   <DropdownMenuItem disabled>
+                                     <ExternalLink className="mr-2 h-4 w-4" />
+                                     Open Dashboard
+                                   </DropdownMenuItem>
+                                 ) : (
+                                   <DropdownMenuItem asChild>
+                                     <Link href={`/projects/${project.id}`}>
+                                       <ExternalLink className="mr-2 h-4 w-4" />
+                                       Open Dashboard
+                                     </Link>
+                                   </DropdownMenuItem>
+                                 )}
+                                 <DropdownMenuItem
+                                   disabled={!userProfile || processingFavorites.has(project.id)}
+                                   onSelect={(event) => {
+                                     event.preventDefault()
+                                     handleFavoriteToggle(project.id)
+                                   }}
+                                 >
+                                   <Star
+                                     className={cn(
+                                       "mr-2 h-4 w-4",
+                                       localFavorites.has(project.id) &&
+                                         "fill-amber-500 text-amber-500"
+                                     )}
+                                   />
+                                   {localFavorites.has(project.id)
+                                     ? "Remove from favorites"
+                                     : "Add to favorites"}
+                                 </DropdownMenuItem>
+                                 <DropdownMenuSeparator />
+                                 <DropdownMenuItem
+                                   onSelect={(event) => {
+                                     event.preventDefault()
+                                     handleCopyLink(project.id, project.name)
+                                   }}
+                                 >
+                                   <Link2 className="mr-2 h-4 w-4" />
+                                   Copy Link
+                                 </DropdownMenuItem>
+                               </DropdownMenuContent>
+                             </DropdownMenu>
+                             {!isProjectDisabled && project.statusReason && (
+                               <Tooltip>
+                                 <TooltipTrigger asChild>
+                                   <button
+                                     type="button"
+                                     className="text-muted-foreground transition hover:text-foreground"
+                                   >
+                                     <Info className="h-4 w-4" />
+                                   </button>
+                                 </TooltipTrigger>
+                                 <TooltipContent className="max-w-xs">
+                                   <p>{project.statusReason}</p>
+                                 </TooltipContent>
+                               </Tooltip>
+                             )}
+                           </div>
+                         </div>
+                         <div className="space-y-2">
+                           <h3 className="text-base sm:text-lg font-semibold tracking-tight text-foreground line-clamp-1">
+                             {project.name}
+                           </h3>
+                           <p className="text-xs sm:text-sm text-muted-foreground line-clamp-2">
+                             {project.description}
+                           </p>
+                         </div>
+                         {isProjectDisabled && (
+                           <div className="rounded-lg border border-border/50 bg-muted/80 px-3 py-2 text-xs">
+                             <div className="flex items-center gap-2 text-foreground">
+                               {isAccessRestricted ? (
+                                 <Lock className="h-4 w-4 text-muted-foreground" />
+                               ) : project.status === "maintenance" ? (
+                                 <AlertTriangle className="h-4 w-4 text-amber-500" />
+                               ) : (
+                                 <Lock className="h-4 w-4 text-muted-foreground" />
+                               )}
+                               <p className="font-semibold">
+                                 {isAccessRestricted
+                                   ? "Access Restricted"
+                                   : project.status === "maintenance"
+                                     ? "Under Maintenance"
+                                     : "Temporarily Inactive"}
+                               </p>
+                             </div>
+                             <p className="mt-1 text-muted-foreground">
+                               {isAccessRestricted
+                                 ? "You do not have access to this project. Contact an admin."
+                                 : project.statusReason ||
+                                   "This project is temporarily unavailable."}
+                             </p>
+                           </div>
+                         )}
+                       </CardContent>
+                       <CardFooter className="p-4 sm:p-6 pt-0">
+                         {isProjectDisabled ? (
+                           <Button
+                             disabled
+                             className="w-full"
+                             title={
+                               isAccessRestricted
+                                 ? "Access restricted"
+                                 : `Project is currently ${project.status}`
+                             }
+                             aria-label={
+                               isAccessRestricted
+                                 ? "Access restricted"
+                                 : `Dashboard unavailable - project is ${project.status}`
+                             }
+                           >
+                             {isAccessRestricted
+                               ? "Access Restricted"
+                               : "Dashboard Unavailable"}
+                           </Button>
+                         ) : (
+                           <Button asChild className="w-full">
+                             <Link href={`/projects/${project.id}`}>Open Dashboard</Link>
+                           </Button>
+                         )}
+                       </CardFooter>
+                     </Card>
+                   )
+                 })}
+               </div>
+             </div>
+           )}
+
+           {favoriteProjects.length > 0 && !showFavoritesOnly && (
+             <Separator className="my-6" />
+           )}
+
+           {!showFavoritesOnly && otherProjects.length > 0 && (
+             <div className="space-y-3">
+               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                 All Projects
+               </h2>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3">
+                  {otherProjects.map((project) => {
+                    const Icon = getIconComponent(project.iconName)
+                    const accentClasses = getAccentClasses(project.accentColor)
+                    const userId = userProfile?.uid ?? null
+                    const hasRestrictedAccess = Boolean(project.allowedUserIds?.length)
+                    const hasAccess =
+                      isAdmin ||
+                      !hasRestrictedAccess ||
+                      (userId ? project.allowedUserIds?.includes(userId) : false)
+                    const isAccessRestricted = !isAdmin && hasRestrictedAccess && !hasAccess
+                    const isStatusRestricted =
+                      !isAdmin &&
+                      (project.status === "maintenance" || project.status === "inactive")
+                    const isProjectDisabled = isAccessRestricted || isStatusRestricted
 
               return (
                 <Card
@@ -327,16 +546,10 @@ function ProjectsContent() {
                       >
                         <Icon className={cn("h-5 w-5 sm:h-6 sm:w-6", accentClasses.text)} />
                       </div>
-                      <div className="flex items-center gap-2">
-                        {localFavorites.has(project.id) && (
-                          <div className="flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-600">
-                            <Pin className="h-3.5 w-3.5 fill-amber-500" aria-hidden="true" />
-                            <span className="sr-only">Favorite project</span>
-                          </div>
-                        )}
-                        <Badge variant={STATUS_VARIANTS[project.status]}>
-                          {STATUS_LABELS[project.status]}
-                        </Badge>
+                       <div className="flex items-center gap-2">
+                         <Badge variant={STATUS_VARIANTS[project.status]}>
+                           {STATUS_LABELS[project.status]}
+                         </Badge>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <Button
@@ -470,8 +683,10 @@ function ProjectsContent() {
                   </CardFooter>
                 </Card>
               )
-            })}
-          </div>
+                 })}
+               </div>
+             </div>
+           )}
 
           {/* Pagination */}
           {totalPages > 1 && (

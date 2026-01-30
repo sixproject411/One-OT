@@ -1,117 +1,81 @@
-# AGENTS.md - Development Guidelines for OT-UPA-Insight
+# PROJECT KNOWLEDGE BASE
 
-This is a Next.js 16 App Router project with TypeScript, React 19, Shadcn UI, Tailwind CSS v4, and Firebase.
+**Generated:** 2026-01-30
+**Commit:** N/A
+**Branch:** N/A
 
-## 1. Environment & Commands
+## OVERVIEW
+Next.js 16 App Router project with React 19, TypeScript, Shadcn UI, Tailwind CSS v4, and Firebase for OT-UPA-Insight management system.
 
-### Package Manager
-- **MUST use `pnpm`**. Do not use `npm` or `yarn`.
-- Install dependencies: `pnpm install`
-- Add packages: `pnpm add <package>` (or `pnpm add -D <package>` for dev)
-
-### Build & Verification
-Since there is no dedicated test runner (Jest/Vitest) currently configured, "testing" implies running linting and type checking.
-
-- **Development Server:** `pnpm dev` (Runs on port 3113)
-- **Production Build:** `pnpm build` (Checks for type errors and build issues)
-- **Start Production:** `pnpm start` (Runs on port 3114)
-- **Linting:** `pnpm lint` (Runs ESLint)
-- **Type Checking:** `npx tsc --noEmit` (Crucial for verifying TypeScript correctness)
-
-**Agent Note:** Before marking a task as complete, ALWAYS run `pnpm lint && npx tsc --noEmit` to ensure no regressions.
-
-### Testing
-- **Current Status:** No unit test framework is set up.
-- **Verification:** Manually verify changes via the UI or by writing temporary scripts in `scripts/`.
-- **If adding tests:** Recommend installing Vitest (`pnpm add -D vitest @vitejs/plugin-react jsdom @testing-library/react`).
-
-## 2. Code Style & Conventions
-
-### TypeScript
-- **Strict Mode:** Enabled. Do not use `any`; use `unknown` if necessary or refine types.
-- **Interfaces vs Types:**
-  - Use `interface` for public API definitions, component props, and object shapes.
-  - Use `type` for unions, intersections, and primitives.
-- **Props:** Suffix component props with `Props` (e.g., `UserCardProps`).
-- **Enums:** Avoid TypeScript enums. Use `as const` objects for better tree-shaking and safety.
-
-### React Components
-- **Declaration:** Use `function ComponentName() {}` syntax. Do not use arrow functions for top-level components.
-- **Client vs Server:**
-  - By default, components are Server Components.
-  - Add `'use client'` at the very top only when using hooks (`useState`, `useEffect`) or browser-only APIs.
-- **Exports:** Use named exports (`export { Component }`) or `export function Component`. Avoid default exports for utility files.
-- **Hooks:** Structure components as:
-  1. Hooks (`useForm`, `useState`)
-  2. Derived state / Memos
-  3. Handlers (`onSubmit`, `handleClick`)
-  4. Render (JSX)
-
-### Tailwind CSS & UI
-- **Version:** Tailwind CSS v4.
-- **Styling:** Use utility classes. Avoid arbitrary values (`w-[123px]`) where possible; use theme tokens.
-- **Conditional Classes:** ALWAYS use the `cn()` utility from `@/lib/utils` for merging classes.
-  ```tsx
-  <div className={cn("bg-red-500", isActive && "bg-blue-500", className)} />
-  ```
-- **Animations:** Use `tw-animate-css` or standard Tailwind animation utilities.
-
-### Imports
-Group imports in the following order:
-1. React / Next.js core (`react`, `next/*`)
-2. External libraries (`date-fns`, `zod`, etc.)
-3. UI Components (`@/components/ui/*`)
-4. Feature Components (`@/components/features/*`)
-5. Utils / Hooks / Lib (`@/lib/*`, `@/hooks/*`)
-6. Types (`@/types/*`)
-
-```typescript
-import { useState } from "react"
-import { usePathname } from "next/navigation"
-import { format } from "date-fns"
-
-import { Button } from "@/components/ui/button"
-import { ProjectCard } from "@/components/projects/project-card"
-import { cn } from "@/lib/utils"
+## STRUCTURE
+```
+otgroup-dev/
+├── app/                    # Next.js 16 App Router with (dashboard) group
+├── components/
+│   ├── ui/                # 33 shared Shadcn components
+│   ├── admin/             # 19 admin-specific components  
+│   ├── hardware/          # 11 hardware dashboard components
+│   └── features/         # 5 domain-specific feature components
+├── lib/
+│   └── firebase/          # 18 modular Firebase integration files
+├── types/                 # TypeScript definitions
+├── hooks/                 # 8 custom React hooks
+└── scripts/              # Database migration and utilities
 ```
 
-### File Structure
-- **App Router:** Follow Next.js 13+ conventions (`layout.tsx`, `page.tsx`, `loading.tsx`).
-- **Components:**
-  - `components/ui`: Generic, reusable UI primitives (Shadcn).
-  - `components/<feature>`: Domain-specific components.
-- **Lib:**
-  - `lib/firebase.ts`: Firebase initialization.
-  - `lib/utils.ts`: Helper functions.
+## WHERE TO LOOK
+| Task | Location | Notes |
+|------|----------|-------|
+| Routing structure | app/(dashboard) | Complex nested admin routes |
+| UI components | components/ui | Shadcn-based, use cn() utility |
+| Firebase config | lib/firebase | Modular client/server separation |
+| Hardware dashboards | components/hardware | Cooler/energy/tray monitoring |
+| Admin forms/tables | components/admin | Specialized admin UI patterns |
+| Shared hooks | hooks | Custom React patterns |
+| Type definitions | types | Strict TypeScript interfaces |
 
-## 3. Error Handling
-- **Defensive Programming:** Use specific error types where possible.
-- **UI Feedback:** Use `sonner` for toast notifications on error.
-- **Server Actions:** Return strict objects `{ success: boolean, error?: string, data?: T }` rather than throwing errors to the client boundary unless critical.
+## CODE MAP
+| Symbol | Type | Location | Role |
+|--------|------|----------|------|
+| cn | function | lib/utils.ts | Class name merging utility |
+| Layout | component | app/layout.tsx | Root layout with auth |
+| cooler-monitor | component | components/hardware/cooler-monitor.tsx | Main cooling dashboard |
+| energy-monitoring | component | components/hardware/energy-monitoring.tsx | Power management interface |
 
-## 4. Naming Conventions
-- **Files:** `kebab-case.tsx` (e.g., `user-profile.tsx`).
-- **Components:** `PascalCase` (e.g., `UserProfile`).
-- **Functions/Variables:** `camelCase` (e.g., `fetchUserData`).
-- **Constants:** `UPPER_SNAKE_CASE` (e.g., `MAX_RETRY_COUNT`).
-- **Booleans:** Prefix with `is`, `has`, `should` (e.g., `isLoading`, `hasError`).
+## CONVENTIONS
+- **Package manager:** ALWAYS use pnpm (NEVER npm/yarn)
+- **Components:** Function declarations, PascalCase, kebab-case files
+- **Props interface:** Suffix with `Props`
+- **Client components:** Add 'use client' at top only for hooks/browser APIs
+- **Styling:** Tailwind v4 utilities with cn() for conditional classes
+- **TypeScript:** Strict mode enabled, no `any` types, prefer `interface` over `type`
 
-## 5. Specific Rules & Patterns
+## ANTI-PATTERNS (THIS PROJECT)
+- **NEVER** use npm or yarn - pnpm required
+- **NEVER** use TypeScript enums - use `as const` objects
+- **NEVER** commit `.env` files or hardcode API keys
+- **NEVER** use default exports for utility files
+- **NEVER** suppress TypeScript errors with `@ts-ignore`
+- **NEVER** modify Arduino firmware without proper testing
 
-### Forms
-- Use `react-hook-form` + `zod` for all complex forms.
-- Define schemas separate from the component if they are large.
-- Use `Form`, `FormControl`, `FormField`, `FormItem`, `FormLabel`, `FormMessage` from `@/components/ui/form`.
+## UNIQUE STYLES
+- Firebase strict client/server separation in lib/firebase
+- Hardware component naming pattern: `{system}-{type}` (cooler-monitor)
+- Dashboard route organization in (dashboard) group
+- Complex components use hooks-first structure
+- Database migrations via tsx scripts in scripts/
 
-### Firebase
-- Initialize only once in `lib/firebase.ts`.
-- Ensure strict separation of client-side (Auth, Firestore Client) and server-side (Admin SDK, if used) logic.
-- **Security:** NEVER commit `.env` files or hardcode API keys.
+## COMMANDS
+```bash
+pnpm dev         # Development server (port 3113)
+pnpm build       # Production build with type checking
+pnpm lint        # ESLint verification
+npx tsc --noEmit # TypeScript type checking
+pnpm start       # Production server (port 3114)
+```
 
-### Critical Rules
-- **ALWAYS use pnpm** - never npm or yarn
-- Keep `use client` directives at the top of files
-- Validate input with Zod schemas
-- Never commit `.env` files or secrets
-- Use Shadcn UI components over custom implementations
-- Run `pnpm lint` before committing
+## NOTES
+- Main entry redirects to /projects
+- Complex dashboard components (1000+ lines) handle their own state
+- Firebase Admin SDK used only in server contexts
+- Hardware monitoring is core domain (cooler, energy, tray systems)

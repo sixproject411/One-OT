@@ -377,9 +377,11 @@ function EnergyDeviceDetail({
   const detailGridClass =
     layout === "sheet" ? "grid gap-4 sm:grid-cols-2" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-4"
   const showRealtimeChart = layout === "sheet"
-  const [realtimeSeries, setRealtimeSeries] = useState<HistoryChartSeriesKey[]>(
-    HISTORY_CHART_SERIES.map((series) => series.key)
-  )
+  const [realtimeSeries, setRealtimeSeries] = useState<HistoryChartSeriesKey[]>([
+    "power",
+    "energy",
+    "cost",
+  ])
   const [realtimeChartData, setRealtimeChartData] = useState<RealtimeChartPoint[]>([])
   const [realtimeError, setRealtimeError] = useState<string | null>(null)
   const realtimeSeriesSet = useMemo(() => new Set(realtimeSeries), [realtimeSeries])

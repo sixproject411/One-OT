@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { formatDistanceToNow } from "date-fns"
 import { toast } from "sonner"
 import { Download, Edit, Filter, Search, Trash2, X } from "lucide-react"
 
@@ -31,6 +32,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { UserEditDialog } from "@/components/admin/user-edit-dialog"
 import { DeleteConfirmDialog } from "@/components/admin/delete-confirm-dialog"
 import { subscribeToUsers, deleteUser } from "@/lib/firebase/users"
@@ -119,6 +126,14 @@ export function UsersTable() {
 
   const hasActiveFilters =
     searchQuery.trim().length > 0 || positionFilter !== "all" || roleFilter !== "all"
+
+  function formatLastSeen(lastSeenAt: UserProfile["lastSeenAt"]) {
+    if (!lastSeenAt) return "—"
+
+    return formatDistanceToNow(lastSeenAt.toDate(), {
+      addSuffix: true,
+    })
+  }
 
   function handleEdit(user: UserProfile) {
     setSelectedUser(user)
@@ -299,7 +314,7 @@ export function UsersTable() {
                   <TableHead>Role</TableHead>
                   <TableHead>Phone</TableHead>
                   <TableHead>Joined</TableHead>
-                  <TableHead className="hidden md:table-cell">Last Active</TableHead>
+                  <TableHead className="hidden md:table-cell">Last Seen</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
@@ -320,7 +335,22 @@ export function UsersTable() {
                       {user.createdAt?.toDate().toLocaleDateString()}
                     </TableCell>
                     <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
-                      {user.lastSeenAt?.toDate().toLocaleString() ?? "—"}
+                      {user.lastSeenAt ? (
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="cursor-help text-muted-foreground">
+                                {formatLastSeen(user.lastSeenAt)}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContent side="top" className="text-xs">
+                              {user.lastSeenAt.toDate().toLocaleString("en-US")}
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      ) : (
+                        "—"
+                      )}
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">

@@ -20,5 +20,5 @@ void setup() {
 
 void loop() {
   mesh.update();
-  handleSerial();
+  handleUsbSerial();
 }

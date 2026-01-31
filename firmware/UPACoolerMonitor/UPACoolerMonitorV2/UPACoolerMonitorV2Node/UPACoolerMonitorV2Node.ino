@@ -23,6 +23,7 @@ unsigned long lastFeedbackChangeMs = 0;
 unsigned long blinkWindowStartMs = 0;
 uint8_t blinkToggleCount = 0;
 unsigned long lastStatusLog = 0;
+bool debugEnabled = true;
 
 uint32_t gatewayNodeId = 0;
 
@@ -44,4 +45,5 @@ void loop() {
   updateFeedback();
   handleRelayPulse();
   logStatusIfNeeded();
+  handleUsbSerial();
 }

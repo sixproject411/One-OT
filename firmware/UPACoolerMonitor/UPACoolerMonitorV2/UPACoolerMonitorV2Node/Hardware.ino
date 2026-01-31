@@ -73,6 +73,9 @@ void updateFeedback() {
 }
 
 void logStatusIfNeeded() {
+  if (!debugEnabled) {
+    return;
+  }
   unsigned long now = millis();
   if (now - lastStatusLog < STATUS_LOG_INTERVAL_MS) {
     return;

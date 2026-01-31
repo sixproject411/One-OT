@@ -26,6 +26,8 @@ unsigned long lastStatusLog = 0;
 
 uint32_t gatewayNodeId = 0;
 
+void sendStatus();
+
 Task taskStatus(STATUS_INTERVAL_MS, TASK_FOREVER, &sendStatus);
 
 bool readFeedbackRawState() {

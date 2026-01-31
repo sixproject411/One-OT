@@ -6,6 +6,8 @@
 Scheduler userScheduler;
 painlessMesh mesh;
 
+void sendAnnounce();
+
 Task taskAnnounce(TASK_SECOND * 5, TASK_FOREVER, &sendAnnounce);
 
 void setup() {

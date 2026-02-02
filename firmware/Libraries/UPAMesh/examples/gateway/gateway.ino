@@ -42,11 +42,11 @@ void setup() {
     if (from != 0) {
       lastNodeId = from;
     }
-    if (UPAMesh::isType(doc, UPAMesh::MsgType::Status)) {
+    if (mesh.isType(doc, UPAMesh::MsgType::Status)) {
       Serial.print("status:");
       serializeJson(doc, Serial);
       Serial.println();
-    } else if (UPAMesh::isType(doc, UPAMesh::MsgType::Ack)) {
+    } else if (mesh.isType(doc, UPAMesh::MsgType::Ack)) {
       Serial.print("ack:");
       serializeJson(doc, Serial);
       Serial.println();

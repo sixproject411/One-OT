@@ -17,8 +17,8 @@ public:
   void loop();
 
   void onReceive(const std::function<void(const JsonDocument &)> &cb);
-  static bool isType(const JsonDocument &doc, MsgType expected);
-  static MsgType getType(const JsonDocument &doc);
+  bool isType(const JsonDocument &doc, MsgType expected) const;
+  MsgType getType(const JsonDocument &doc) const;
   bool setData(const JsonDocument &data, MsgType type);
   bool send(uint32_t to);
   bool broadcast();

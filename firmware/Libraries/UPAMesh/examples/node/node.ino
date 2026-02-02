@@ -30,7 +30,7 @@ void setup() {
   Serial.begin(115200);
   randomSeed(micros());
   mesh.onReceive([](const JsonDocument &doc) {
-    if (UPAMesh::isType(doc, UPAMesh::MsgType::Control)) {
+    if (mesh.isType(doc, UPAMesh::MsgType::Control)) {
       uint32_t from = doc["from"] | 0;
       int relay = doc["data"]["relay"] | 0;
       int target = doc["data"]["target"] | 0;

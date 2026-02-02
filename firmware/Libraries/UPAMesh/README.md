@@ -61,8 +61,8 @@ bool broadcast();
 bool send(uint32_t to);
 
 void onReceive(const std::function<void(const JsonDocument&)>& cb);
-static bool isType(const JsonDocument& doc, MsgType expected);
-static MsgType getType(const JsonDocument& doc);
+bool isType(const JsonDocument& doc, MsgType expected) const;
+MsgType getType(const JsonDocument& doc) const;
 
 uint32_t nodeId() const;
 const char* deviceId() const;

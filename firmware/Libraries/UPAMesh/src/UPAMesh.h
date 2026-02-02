@@ -8,11 +8,10 @@
 
 class UPAMesh {
 public:
-  enum class Role : uint8_t { Node, Gateway, Bridge };
+  enum class Role : uint8_t { Node, Gateway, Repeater };
 
   UPAMesh(Role role, const char *deviceId, const char *prefix, const char *password, uint16_t port, uint8_t channel, uint32_t intervalMs);
 
-  void setBridgeCredentials(const char *ssid, const char *password);
   void begin();
   void loop();
 
@@ -35,8 +34,6 @@ private:
   const char *_password;
   uint16_t _port;
   uint8_t _channel;
-  const char *_bridgeSsid;
-  const char *_bridgePass;
   uint32_t _intervalMs;
   uint32_t _lastSendMs;
   bool _hasData;

@@ -2,14 +2,8 @@
 
 UPAMesh::UPAMesh(Role role, const char *deviceId, const char *prefix, const char *password, uint16_t port, uint8_t channel,
                  uint32_t intervalMs)
-    : _role(role), _deviceId(deviceId), _prefix(prefix), _password(password), _port(port), _channel(channel), _bridgeSsid(nullptr),
-      _bridgePass(nullptr), _intervalMs(intervalMs), _lastSendMs(0), _hasData(false), _dataDoc(kDataCapacity),
-      _outDoc(kDataCapacity + kEnvelopeExtra) {}
-
-void UPAMesh::setBridgeCredentials(const char *ssid, const char *password) {
-  _bridgeSsid = ssid;
-  _bridgePass = password;
-}
+    : _role(role), _deviceId(deviceId), _prefix(prefix), _password(password), _port(port), _channel(channel), _intervalMs(intervalMs),
+      _lastSendMs(0), _hasData(false), _dataDoc(kDataCapacity), _outDoc(kDataCapacity + kEnvelopeExtra) {}
 
 void UPAMesh::begin() {
   initMesh();
@@ -85,15 +79,11 @@ void UPAMesh::initMesh() {
   _mesh.setDebugMsgTypes(ERROR | STARTUP);
   _mesh.init(_prefix, _password, &_scheduler, _port, WIFI_AP_STA, _channel);
 
-  if (_role == Role::Gateway || _role == Role::Bridge) {
+  if (_role == Role::Gateway) {
     _mesh.setRoot(true);
     _mesh.setContainsRoot(true);
   } else {
     _mesh.setContainsRoot(true);
-  }
-
-  if (_role == Role::Bridge && _bridgeSsid && _bridgeSsid[0] != '\0') {
-    _mesh.stationManual(_bridgeSsid, _bridgePass ? _bridgePass : "");
   }
 
   _mesh.onReceive([this](uint32_t from, String &msg) { handleReceive(from, msg); });
@@ -126,8 +116,8 @@ const char *UPAMesh::roleLabel() const {
       return "node";
     case Role::Gateway:
       return "gateway";
-    case Role::Bridge:
-      return "bridge";
+    case Role::Repeater:
+      return "repeater";
     default:
       return "node";
   }

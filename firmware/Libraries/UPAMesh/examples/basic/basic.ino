@@ -18,7 +18,7 @@ void setup() {
   });
   StaticJsonDocument<64> data;
   data["msg"] = "hello";
-  mesh.setData(data, "hello");
+  mesh.setData(data, UPAMesh::MsgType::Hello);
   mesh.begin();
 }
 

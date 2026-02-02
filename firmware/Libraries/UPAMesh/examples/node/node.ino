@@ -18,7 +18,7 @@ void updateStatusData() {
   data["temp"] = random(20, 31);
   data["rpm"] = random(900, 1201);
   data["voltage"] = random(220, 241);
-  mesh.setData(data, "status");
+  mesh.setData(data, UPAMesh::MsgType::Status);
 }
 
 void sendStatus() {
@@ -30,7 +30,7 @@ void setup() {
   Serial.begin(115200);
   randomSeed(micros());
   mesh.onReceive([](const JsonDocument &doc) {
-    if (UPAMesh::isType(doc, "control")) {
+    if (UPAMesh::isType(doc, UPAMesh::MsgType::Control)) {
       uint32_t from = doc["from"] | 0;
       int relay = doc["data"]["relay"] | 0;
       int target = doc["data"]["target"] | 0;
@@ -43,7 +43,7 @@ void setup() {
         ack["ok"] = true;
         ack["relay"] = relay;
         ack["target"] = target;
-        mesh.setData(ack, "ack");
+        mesh.setData(ack, UPAMesh::MsgType::Ack);
         mesh.send(from);
         updateStatusData();
       }

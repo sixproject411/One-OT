@@ -19,7 +19,7 @@ uint32_t lastControlMs = 0;
 void sendHello() {
   StaticJsonDocument<64> data;
   data["status"] = "online";
-  mesh.setData(data, "hello");
+  mesh.setData(data, UPAMesh::MsgType::Hello);
   mesh.broadcast();
 }
 
@@ -30,7 +30,7 @@ void sendControl() {
   StaticJsonDocument<128> data;
   data["relay"] = random(0, 2);
   data["target"] = random(10, 101);
-  mesh.setData(data, "control");
+  mesh.setData(data, UPAMesh::MsgType::Control);
   mesh.send(lastNodeId);
 }
 
@@ -42,11 +42,11 @@ void setup() {
     if (from != 0) {
       lastNodeId = from;
     }
-    if (UPAMesh::isType(doc, "status")) {
+    if (UPAMesh::isType(doc, UPAMesh::MsgType::Status)) {
       Serial.print("status:");
       serializeJson(doc, Serial);
       Serial.println();
-    } else if (UPAMesh::isType(doc, "ack")) {
+    } else if (UPAMesh::isType(doc, UPAMesh::MsgType::Ack)) {
       Serial.print("ack:");
       serializeJson(doc, Serial);
       Serial.println();

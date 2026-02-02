@@ -9,6 +9,7 @@
 class UPAMesh {
 public:
   enum class Role : uint8_t { Node, Gateway, Repeater };
+  enum class MsgType : uint8_t { Status, Control, Hello, Ack, Event, Unknown };
 
   UPAMesh(Role role, const char *deviceId, const char *prefix, const char *password, uint16_t port, uint8_t channel, uint32_t intervalMs);
 
@@ -16,8 +17,9 @@ public:
   void loop();
 
   void onReceive(const std::function<void(const JsonDocument &)> &cb);
-  static bool isType(const JsonDocument &doc, const char *expected);
-  bool setData(const JsonDocument &data, const char *type);
+  static bool isType(const JsonDocument &doc, MsgType expected);
+  static MsgType getType(const JsonDocument &doc);
+  bool setData(const JsonDocument &data, MsgType type);
   bool send(uint32_t to);
   bool broadcast();
 
@@ -38,7 +40,7 @@ private:
   uint32_t _intervalMs;
   uint32_t _lastSendMs;
   bool _hasData;
-  String _dataType;
+  MsgType _dataType;
 
   Scheduler _scheduler;
   painlessMesh _mesh;
@@ -49,6 +51,8 @@ private:
 
   void initMesh();
   void handleReceive(uint32_t from, String &msg);
-  void buildEnvelope(const char *type, const JsonDocument &data, JsonDocument &out);
+  void buildEnvelope(MsgType type, const JsonDocument &data, JsonDocument &out);
   const char *roleLabel() const;
+  static const char *typeLabel(MsgType type);
+  static MsgType parseType(const char *type);
 };

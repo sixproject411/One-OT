@@ -33,7 +33,7 @@ UPAMesh wraps your data into this envelope:
 ```
 
 Fields:
-- `type`: message category (required)
+- `type`: message category (required, set via enum in code)
 - `role`: node role (required)
 - `deviceId`: fixed identity (required)
 - `nodeId`: mesh node ID (auto)
@@ -51,14 +51,18 @@ UPAMesh(Role role,
         uint8_t channel,
         uint32_t intervalMs);
 
+enum class MsgType : uint8_t { Status, Control, Hello, Ack, Event, Unknown };
+
 void begin();
 void loop();
 
-bool setData(const JsonDocument& data, const char* type);
+bool setData(const JsonDocument& data, MsgType type);
 bool broadcast();
 bool send(uint32_t to);
 
 void onReceive(const std::function<void(const JsonDocument&)>& cb);
+static bool isType(const JsonDocument& doc, MsgType expected);
+static MsgType getType(const JsonDocument& doc);
 
 uint32_t nodeId() const;
 const char* deviceId() const;
@@ -109,7 +113,7 @@ void setup() {
   StaticJsonDocument<128> data;
   data["state"] = "ok";
   data["temp"] = 4.2;
-  mesh.setData(data, "status");
+  mesh.setData(data, UPAMesh::MsgType::Status);
 
   mesh.begin();
 }

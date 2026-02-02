@@ -24,6 +24,11 @@ void UPAMesh::onReceive(const std::function<void(const JsonDocument &)> &cb) {
   _receiveCb = cb;
 }
 
+bool UPAMesh::isType(const JsonDocument &doc, const char *expected) {
+  const char *type = doc["type"] | "";
+  return strcmp(type, expected) == 0;
+}
+
 bool UPAMesh::setData(const JsonDocument &data, const char *type) {
   if (!type || type[0] == '\0') {
     return false;

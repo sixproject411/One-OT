@@ -6,11 +6,6 @@
 #include <functional>
 #include <painlessMesh.h>
 
-inline bool UPAMeshIsType(const JsonDocument &doc, const char *expected) {
-  const char *type = doc["type"] | "";
-  return strcmp(type, expected) == 0;
-}
-
 class UPAMesh {
 public:
   enum class Role : uint8_t { Node, Gateway, Repeater };
@@ -21,6 +16,7 @@ public:
   void loop();
 
   void onReceive(const std::function<void(const JsonDocument &)> &cb);
+  static bool isType(const JsonDocument &doc, const char *expected);
   bool setData(const JsonDocument &data, const char *type);
   bool send(uint32_t to);
   bool broadcast();

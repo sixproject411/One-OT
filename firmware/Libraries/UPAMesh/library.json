@@ -1,0 +1,19 @@
+{
+  "name": "UPAMesh",
+  "version": "1.0.0",
+  "description": "Wrapper for painlessMesh with JSON payloads and scheduler",
+  "keywords": [
+    "mesh",
+    "painlessMesh",
+    "arduinojson",
+    "scheduler"
+  ],
+  "authors": [
+    {
+      "name": "OT Group"
+    }
+  ],
+  "license": "MIT",
+  "frameworks": "arduino",
+  "platforms": "espressif32"
+}

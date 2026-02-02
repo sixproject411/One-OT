@@ -11,17 +11,17 @@ public:
   enum class Role : uint8_t { Node, Gateway, Repeater };
   enum class MsgType : uint8_t { Status, Control, Hello, Ack, Event, Unknown };
 
-  UPAMesh(Role role, const char *deviceId, const char *prefix, const char *password, uint16_t port, uint8_t channel, uint32_t intervalMs);
+  UPAMesh(Role role, const char *deviceId, const char *prefix, const char *password, uint16_t port, uint8_t channel);
 
   void begin();
   void loop();
 
-  void onReceive(const std::function<void(const JsonDocument &)> &cb);
-  bool isType(const JsonDocument &doc, MsgType expected) const;
-  MsgType getType(const JsonDocument &doc) const;
-  bool setData(const JsonDocument &data, MsgType type);
-  bool send(uint32_t to);
-  bool broadcast();
+  void onReceive(const std::function<void(MsgType type, uint32_t from, const JsonDocument &doc)> &cb);
+  bool setPeriodic(MsgType type, uint32_t intervalMs);
+  bool setPeriodicData(MsgType type, const JsonDocument &data);
+  bool enablePeriodic(MsgType type, bool enabled);
+  bool sendNow(uint32_t to, MsgType type, const JsonDocument &data);
+  bool broadcastNow(MsgType type, const JsonDocument &data);
 
   uint32_t nodeId() const;
   const char *deviceId() const;
@@ -30,6 +30,7 @@ public:
 private:
   static constexpr size_t kDataCapacity = 1024;
   static constexpr size_t kEnvelopeExtra = 256;
+  static constexpr size_t kMsgTypeCount = 5;
 
   Role _role;
   const char *_deviceId;
@@ -37,17 +38,17 @@ private:
   const char *_password;
   uint16_t _port;
   uint8_t _channel;
-  uint32_t _intervalMs;
-  uint32_t _lastSendMs;
-  bool _hasData;
-  MsgType _dataType;
 
   Scheduler _scheduler;
   painlessMesh _mesh;
-  DynamicJsonDocument _dataDoc;
+  DynamicJsonDocument _periodicData[kMsgTypeCount];
+  uint32_t _periodicInterval[kMsgTypeCount];
+  uint32_t _periodicLastMs[kMsgTypeCount];
+  bool _periodicEnabled[kMsgTypeCount];
+  bool _periodicHasData[kMsgTypeCount];
   DynamicJsonDocument _outDoc;
 
-  std::function<void(const JsonDocument &)> _receiveCb;
+  std::function<void(MsgType type, uint32_t from, const JsonDocument &doc)> _receiveCb;
 
   void initMesh();
   void handleReceive(uint32_t from, String &msg);
@@ -55,4 +56,6 @@ private:
   const char *roleLabel() const;
   static const char *typeLabel(MsgType type);
   static MsgType parseType(const char *type);
+  static int8_t typeIndex(MsgType type);
+  static MsgType indexType(size_t index);
 };

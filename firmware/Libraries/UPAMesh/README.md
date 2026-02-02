@@ -1,13 +1,13 @@
 # UPAMesh
 
-UPAMesh is a thin wrapper around painlessMesh that standardizes JSON payloads and simplifies mesh usage for ESP32 firmware. It provides a minimal API: set data, send or broadcast, receive, and optional auto-broadcast on an interval.
+UPAMesh is a thin wrapper around painlessMesh that standardizes JSON payloads and simplifies mesh usage for ESP32 firmware. It provides a minimal API for periodic data, realtime events, and receive handling.
 
 ## Features
 
 - Role-based mesh setup: `node`, `gateway`, `repeater`
 - Standard payload envelope for consistent data flow
 - Simple API without TaskScheduler usage in sketches
-- Auto-broadcast at a fixed interval (optional)
+- Periodic data with per-type intervals
 
 ## Dependencies
 
@@ -48,21 +48,20 @@ UPAMesh(Role role,
         const char* prefix,
         const char* password,
         uint16_t port,
-        uint8_t channel,
-        uint32_t intervalMs);
+        uint8_t channel);
 
 enum class MsgType : uint8_t { Status, Control, Hello, Ack, Event, Unknown };
 
 void begin();
 void loop();
 
-bool setData(const JsonDocument& data, MsgType type);
-bool broadcast();
-bool send(uint32_t to);
+bool setPeriodic(MsgType type, uint32_t intervalMs);
+bool setPeriodicData(MsgType type, const JsonDocument& data);
+bool enablePeriodic(MsgType type, bool enabled);
+bool broadcastNow(MsgType type, const JsonDocument& data);
+bool sendNow(uint32_t to, MsgType type, const JsonDocument& data);
 
-void onReceive(const std::function<void(const JsonDocument&)>& cb);
-bool isType(const JsonDocument& doc, MsgType expected) const;
-MsgType getType(const JsonDocument& doc) const;
+void onReceive(const std::function<void(MsgType type, uint32_t from, const JsonDocument& doc)>& cb);
 
 uint32_t nodeId() const;
 const char* deviceId() const;
@@ -70,10 +69,10 @@ Role role() const;
 ```
 
 Behavior:
-- `setData()` copies the JSON into an internal buffer.
-- If `intervalMs > 0`, UPAMesh auto-broadcasts the latest data at that interval.
-- `broadcast()` and `send()` transmit immediately using the latest data.
-- `onReceive()` delivers parsed JSON messages to your callback.
+- `setPeriodic()` enables periodic broadcast for a message type.
+- `setPeriodicData()` updates the payload used for periodic broadcast.
+- `broadcastNow()` and `sendNow()` transmit immediately for realtime events.
+- `onReceive()` delivers message type, sender, and parsed payload.
 
 ## Roles
 
@@ -92,20 +91,19 @@ static const char* MESH_PASSWORD = "upa12345";
 static const uint16_t MESH_PORT = 5555;
 static const uint8_t MESH_CHANNEL = 6;
 static const char* DEVICE_ID = "node-1";
-static const uint32_t INTERVAL_MS = 2000;
+static const uint32_t STATUS_INTERVAL_MS = 2000;
 
 UPAMesh mesh(UPAMesh::Role::Node,
              DEVICE_ID,
              MESH_PREFIX,
              MESH_PASSWORD,
              MESH_PORT,
-             MESH_CHANNEL,
-             INTERVAL_MS);
+             MESH_CHANNEL);
 
 void setup() {
   Serial.begin(115200);
 
-  mesh.onReceive([](const JsonDocument& doc) {
+  mesh.onReceive([](UPAMesh::MsgType type, uint32_t from, const JsonDocument& doc) {
     serializeJson(doc, Serial);
     Serial.println();
   });
@@ -113,7 +111,8 @@ void setup() {
   StaticJsonDocument<128> data;
   data["state"] = "ok";
   data["temp"] = 4.2;
-  mesh.setData(data, UPAMesh::MsgType::Status);
+  mesh.setPeriodic(UPAMesh::MsgType::Status, STATUS_INTERVAL_MS);
+  mesh.setPeriodicData(UPAMesh::MsgType::Status, data);
 
   mesh.begin();
 }

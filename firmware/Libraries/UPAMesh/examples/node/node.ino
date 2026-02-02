@@ -6,32 +6,15 @@ static const char *MESH_PASSWORD = "upa12345";
 static const uint16_t MESH_PORT = 5555;
 static const uint8_t MESH_CHANNEL = 6;
 static const char *DEVICE_ID = "node-1";
-static const uint32_t INTERVAL_MS = 0;
 static const uint32_t STATUS_INTERVAL_MS = 2000;
 
-UPAMesh mesh(UPAMesh::Role::Node, DEVICE_ID, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL, INTERVAL_MS);
-
-uint32_t lastStatusMs = 0;
-
-void updateStatusData() {
-  StaticJsonDocument<128> data;
-  data["temp"] = random(20, 31);
-  data["rpm"] = random(900, 1201);
-  data["voltage"] = random(220, 241);
-  mesh.setData(data, UPAMesh::MsgType::Status);
-}
-
-void sendStatus() {
-  updateStatusData();
-  mesh.broadcast();
-}
+UPAMesh mesh(UPAMesh::Role::Node, DEVICE_ID, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
 
 void setup() {
   Serial.begin(115200);
   randomSeed(micros());
-  mesh.onReceive([](const JsonDocument &doc) {
-    if (mesh.isType(doc, UPAMesh::MsgType::Control)) {
-      uint32_t from = doc["from"] | 0;
+  mesh.onReceive([](UPAMesh::MsgType type, uint32_t from, const JsonDocument &doc) {
+    if (type == UPAMesh::MsgType::Control) {
       int relay = doc["data"]["relay"] | 0;
       int target = doc["data"]["target"] | 0;
       Serial.print("control:");
@@ -43,21 +26,25 @@ void setup() {
         ack["ok"] = true;
         ack["relay"] = relay;
         ack["target"] = target;
-        mesh.setData(ack, UPAMesh::MsgType::Ack);
-        mesh.send(from);
-        updateStatusData();
+        mesh.sendNow(from, UPAMesh::MsgType::Ack, ack);
+        StaticJsonDocument<128> status;
+        status["temp"] = random(20, 31);
+        status["rpm"] = random(900, 1201);
+        status["voltage"] = random(220, 241);
+        status["relay"] = relay;
+        mesh.setPeriodicData(UPAMesh::MsgType::Status, status);
       }
     }
   });
-  updateStatusData();
+  StaticJsonDocument<128> data;
+  data["temp"] = random(20, 31);
+  data["rpm"] = random(900, 1201);
+  data["voltage"] = random(220, 241);
+  mesh.setPeriodic(UPAMesh::MsgType::Status, STATUS_INTERVAL_MS);
+  mesh.setPeriodicData(UPAMesh::MsgType::Status, data);
   mesh.begin();
 }
 
 void loop() {
   mesh.loop();
-  uint32_t now = millis();
-  if (now - lastStatusMs >= STATUS_INTERVAL_MS) {
-    lastStatusMs = now;
-    sendStatus();
-  }
 }

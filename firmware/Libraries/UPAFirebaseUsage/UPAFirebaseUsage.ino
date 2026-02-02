@@ -417,50 +417,50 @@ void loop() {
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.set<String>(aClient, "/examples/FirebaseUsage/string", stringValue, rtdbResult);
+    Database.set<String>(aClient, "/examples/UPAFirebaseUsage/string", stringValue, rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.set<int>(aClient, "/examples/FirebaseUsage/int", intValue, rtdbResult);
+    Database.set<int>(aClient, "/examples/UPAFirebaseUsage/int", intValue, rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.set<bool>(aClient, "/examples/FirebaseUsage/bool", boolValue, rtdbResult);
+    Database.set<bool>(aClient, "/examples/UPAFirebaseUsage/bool", boolValue, rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.set<number_t>(aClient, "/examples/FirebaseUsage/float", number_t(floatValue, 2), rtdbResult);
+    Database.set<number_t>(aClient, "/examples/UPAFirebaseUsage/float", number_t(floatValue, 2), rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.set<number_t>(aClient, "/examples/FirebaseUsage/double", number_t(doubleValue, 3), rtdbResult);
+    Database.set<number_t>(aClient, "/examples/UPAFirebaseUsage/double", number_t(doubleValue, 3), rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.set<object_t>(aClient, "/examples/FirebaseUsage/json", json, rtdbResult);
+    Database.set<object_t>(aClient, "/examples/UPAFirebaseUsage/json", json, rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.get(aClient, "/examples/FirebaseUsage/string", rtdbResult);
+    Database.get(aClient, "/examples/UPAFirebaseUsage/string", rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.get(aClient, "/examples/FirebaseUsage/int", rtdbResult);
+    Database.get(aClient, "/examples/UPAFirebaseUsage/int", rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.get(aClient, "/examples/FirebaseUsage/bool", rtdbResult);
+    Database.get(aClient, "/examples/UPAFirebaseUsage/bool", rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.get(aClient, "/examples/FirebaseUsage/float", rtdbResult);
+    Database.get(aClient, "/examples/UPAFirebaseUsage/float", rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.get(aClient, "/examples/FirebaseUsage/double", rtdbResult);
+    Database.get(aClient, "/examples/UPAFirebaseUsage/double", rtdbResult);
     if (aClient.taskCount() >= FIREBASE_ASYNC_QUEUE_LIMIT)
       return;
 
-    Database.get(aClient, "/examples/FirebaseUsage/json", rtdbResult);
+    Database.get(aClient, "/examples/UPAFirebaseUsage/json", rtdbResult);
   }
 }

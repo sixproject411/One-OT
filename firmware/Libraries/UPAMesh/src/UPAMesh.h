@@ -6,6 +6,11 @@
 #include <functional>
 #include <painlessMesh.h>
 
+inline bool UPAMeshIsType(const JsonDocument &doc, const char *expected) {
+  const char *type = doc["type"] | "";
+  return strcmp(type, expected) == 0;
+}
+
 class UPAMesh {
 public:
   enum class Role : uint8_t { Node, Gateway, Repeater };

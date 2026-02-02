@@ -1,8 +1,10 @@
 #include "UPAMesh.h"
 
-UPAMesh::UPAMesh(Role role, const char *deviceId, const char *prefix, const char *password, uint16_t port, uint8_t channel)
+UPAMesh::UPAMesh(Role role, const char *deviceId, const char *prefix, const char *password, uint16_t port, uint8_t channel,
+                 uint32_t intervalMs)
     : _role(role), _deviceId(deviceId), _prefix(prefix), _password(password), _port(port), _channel(channel), _bridgeSsid(nullptr),
-      _bridgePass(nullptr) {}
+      _bridgePass(nullptr), _intervalMs(intervalMs), _lastSendMs(0), _hasData(false), _dataDoc(kDataCapacity),
+      _outDoc(kDataCapacity + kEnvelopeExtra) {}
 
 void UPAMesh::setBridgeCredentials(const char *ssid, const char *password) {
   _bridgeSsid = ssid;
@@ -15,44 +17,56 @@ void UPAMesh::begin() {
 
 void UPAMesh::loop() {
   _mesh.update();
+  if (_intervalMs == 0 || !_hasData) {
+    return;
+  }
+  uint32_t now = millis();
+  if (now - _lastSendMs >= _intervalMs) {
+    broadcast();
+  }
 }
 
 void UPAMesh::onReceive(const std::function<void(const JsonDocument &)> &cb) {
   _receiveCb = cb;
 }
 
-void UPAMesh::onNewConnection(const std::function<void(uint32_t)> &cb) {
-  _newConnectionCb = cb;
+bool UPAMesh::setData(const JsonDocument &data, const char *type) {
+  if (!type || type[0] == '\0') {
+    return false;
+  }
+  _dataDoc.clear();
+  if (!_dataDoc.set(data)) {
+    return false;
+  }
+  _dataType = type;
+  _hasData = true;
+  return true;
 }
 
-void UPAMesh::onChangedConnections(const std::function<void()> &cb) {
-  _changedConnectionCb = cb;
-}
-
-void UPAMesh::onDroppedConnection(const std::function<void(uint32_t)> &cb) {
-  _droppedConnectionCb = cb;
-}
-
-void UPAMesh::send(uint32_t to, const JsonDocument &data, const char *type) {
-  StaticJsonDocument<512> out;
-  buildEnvelope(type, data, out);
+bool UPAMesh::send(uint32_t to) {
+  if (!_hasData) {
+    return false;
+  }
+  _outDoc.clear();
+  buildEnvelope(_dataType.c_str(), _dataDoc, _outDoc);
   String payload;
-  serializeJson(out, payload);
+  serializeJson(_outDoc, payload);
   _mesh.sendSingle(to, payload);
+  _lastSendMs = millis();
+  return true;
 }
 
-void UPAMesh::broadcast(const JsonDocument &data, const char *type) {
-  StaticJsonDocument<512> out;
-  buildEnvelope(type, data, out);
+bool UPAMesh::broadcast() {
+  if (!_hasData) {
+    return false;
+  }
+  _outDoc.clear();
+  buildEnvelope(_dataType.c_str(), _dataDoc, _outDoc);
   String payload;
-  serializeJson(out, payload);
+  serializeJson(_outDoc, payload);
   _mesh.sendBroadcast(payload);
-}
-
-void UPAMesh::announce() {
-  StaticJsonDocument<64> data;
-  data["status"] = "online";
-  broadcast(data, "hello");
+  _lastSendMs = millis();
+  return true;
 }
 
 uint32_t UPAMesh::nodeId() const {
@@ -65,10 +79,6 @@ const char *UPAMesh::deviceId() const {
 
 UPAMesh::Role UPAMesh::role() const {
   return _role;
-}
-
-Scheduler &UPAMesh::scheduler() {
-  return _scheduler;
 }
 
 void UPAMesh::initMesh() {
@@ -87,25 +97,10 @@ void UPAMesh::initMesh() {
   }
 
   _mesh.onReceive([this](uint32_t from, String &msg) { handleReceive(from, msg); });
-  _mesh.onNewConnection([this](uint32_t nodeId) {
-    if (_newConnectionCb) {
-      _newConnectionCb(nodeId);
-    }
-  });
-  _mesh.onChangedConnections([this]() {
-    if (_changedConnectionCb) {
-      _changedConnectionCb();
-    }
-  });
-  _mesh.onDroppedConnection([this](uint32_t nodeId) {
-    if (_droppedConnectionCb) {
-      _droppedConnectionCb(nodeId);
-    }
-  });
 }
 
 void UPAMesh::handleReceive(uint32_t from, String &msg) {
-  StaticJsonDocument<512> doc;
+  DynamicJsonDocument doc(kDataCapacity);
   DeserializationError err = deserializeJson(doc, msg);
   if (err) {
     return;

@@ -6,7 +6,7 @@
 #include <FirebaseClient.h>
 #include <FirebaseJson.h>
 #include <Preferences.h>
-#include <WiFiConnectionManager.h>
+#include <UPAWiFiConnectionManager.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "ExampleFunctions.h"
@@ -37,8 +37,8 @@ volatile bool portalRequested = false;
 volatile unsigned long lastPortalIsrMs = 0;
 bool isPortalMode = false;
 String serialInputBuffer = "";
-WiFiConnectionManager wifiManager;
-WiFiConnectionManager::Config wifiConfig;
+UPAWiFiConnectionManager wifiManager;
+UPAWiFiConnectionManager::Config wifiConfig;
 
 SSL_CLIENT ssl_client;
 

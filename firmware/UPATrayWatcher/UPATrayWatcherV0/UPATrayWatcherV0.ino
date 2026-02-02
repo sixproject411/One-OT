@@ -3,7 +3,7 @@
 #define ENABLE_FIRESTORE
 
 #include <EasyButton.h>
-#include <WiFiConnectionManager.h>
+#include <UPAWiFiConnectionManager.h>
 #include <ESPmDNS.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -24,8 +24,8 @@ EasyButton sensor(SENSOR_PIN, SENSOR_DEBOUNCE_MS, true, true);
 
 TaskHandle_t wifiTaskHandle = NULL;
 
-WiFiConnectionManager wifiManager;
-WiFiConnectionManager::Config wifiConfig;
+UPAWiFiConnectionManager wifiManager;
+UPAWiFiConnectionManager::Config wifiConfig;
 
 volatile bool sensorPressedState = false;
 

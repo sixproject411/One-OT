@@ -1,11 +1,11 @@
-#include "WiFiConnectionManager.h"
+#include "UPAWiFiConnectionManager.h"
 
-WiFiConnectionManager wifiManager;
+UPAWiFiConnectionManager wifiManager;
 
 void setup() {
   Serial.begin(115200);
 
-  WiFiConnectionManager::Config config;
+  UPAWiFiConnectionManager::Config config;
   config.apName = "Device-Setup";
   config.apPassword = "";
   config.internetCheckIntervalMs = 5000;

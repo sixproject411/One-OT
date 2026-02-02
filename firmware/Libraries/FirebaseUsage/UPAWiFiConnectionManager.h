@@ -29,7 +29,7 @@ enum OfflineTimeoutAction {
   OFFLINE_RETRY_ONLY
 };
 
-class WiFiConnectionManager {
+class UPAWiFiConnectionManager {
 public:
   struct Config {
     const char* apName = "Device-Setup";
@@ -52,7 +52,7 @@ public:
     OfflineTimeoutAction offlineTimeoutAction = OFFLINE_RETRY_ONLY;
   };
 
-  WiFiConnectionManager();
+  UPAWiFiConnectionManager();
 
   void begin(Config config);
   void loop();

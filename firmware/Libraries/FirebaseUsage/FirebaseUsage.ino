@@ -5,7 +5,7 @@
 #define FIREBASE_ASYNC_QUEUE_LIMIT 50
 
 #include <FirebaseClient.h>
-#include <WiFiConnectionManager.h>
+#include <UPAWiFiConnectionManager.h>
 #include "ExampleFunctions.h"
 
 #define API_KEY "AIzaSyAW9KbhpZXz5A7Vha7PA8IcHo9m58jfMgc"
@@ -14,8 +14,8 @@
 #define DATABASE_URL "https://ot-upa-insight-testing-default-rtdb.firebaseio.com"
 #define FIREBASE_PROJECT_ID "ot-upa-insight-testing"
 
-WiFiConnectionManager wifiManager;
-WiFiConnectionManager::Config wifiConfig;
+UPAWiFiConnectionManager wifiManager;
+UPAWiFiConnectionManager::Config wifiConfig;
 
 SSL_CLIENT ssl_client;
 

@@ -5,7 +5,7 @@
 #include <EasyButton.h>
 #include <ESPmDNS.h>
 #include <FirebaseClient.h>
-#include <WiFiConnectionManager.h>
+#include <UPAWiFiConnectionManager.h>
 #include <ExampleFunctions.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -24,8 +24,8 @@ enum FeedbackState {
 
 TaskHandle_t wifiTaskHandle = NULL;
 
-WiFiConnectionManager wifiManager;
-WiFiConnectionManager::Config wifiConfig;
+UPAWiFiConnectionManager wifiManager;
+UPAWiFiConnectionManager::Config wifiConfig;
 
 bool isRelayOn = false;
 bool feedbackOn = false;

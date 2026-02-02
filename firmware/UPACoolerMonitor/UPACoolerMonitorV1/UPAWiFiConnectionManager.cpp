@@ -1,12 +1,12 @@
-#include "WiFiConnectionManager.h"
+#include "UPAWiFiConnectionManager.h"
 
 #if defined(ESP32)
 #include <esp_task_wdt.h>
 #endif
 
-WiFiConnectionManager::WiFiConnectionManager() {}
+UPAWiFiConnectionManager::UPAWiFiConnectionManager() {}
 
-void WiFiConnectionManager::begin(Config config) {
+void UPAWiFiConnectionManager::begin(Config config) {
   _config = config;
 
   _setupWiFiEvents();
@@ -27,9 +27,9 @@ void WiFiConnectionManager::begin(Config config) {
   _portalStartPending = false;
   _portalStartRequestMs = 0;
 
-  _wm.setAPCallback(std::bind(&WiFiConnectionManager::_wmConfigModeCallback, this, std::placeholders::_1));
-  _wm.setSaveConfigCallback(std::bind(&WiFiConnectionManager::_wmSaveConfigCallback, this));
-  _wm.setConfigPortalTimeoutCallback(std::bind(&WiFiConnectionManager::_wmConfigPortalTimeoutCallback, this));
+  _wm.setAPCallback(std::bind(&UPAWiFiConnectionManager::_wmConfigModeCallback, this, std::placeholders::_1));
+  _wm.setSaveConfigCallback(std::bind(&UPAWiFiConnectionManager::_wmSaveConfigCallback, this));
+  _wm.setConfigPortalTimeoutCallback(std::bind(&UPAWiFiConnectionManager::_wmConfigPortalTimeoutCallback, this));
 
   if (!_wm.autoConnect(_config.apName, _config.apPassword)) {
     if (!_wifiConnected) {
@@ -38,7 +38,7 @@ void WiFiConnectionManager::begin(Config config) {
   }
 }
 
-void WiFiConnectionManager::loop() {
+void UPAWiFiConnectionManager::loop() {
   _wm.process();
 
   if (_triggerPortalRestart) {
@@ -124,7 +124,7 @@ void WiFiConnectionManager::loop() {
   }
 }
 
-void WiFiConnectionManager::startConfigPortal() {
+void UPAWiFiConnectionManager::startConfigPortal() {
   if (!_configPortalActive && !_portalStartPending) {
     _manualConfigTriggered = true;
     _portalStartPending = true;
@@ -134,7 +134,7 @@ void WiFiConnectionManager::startConfigPortal() {
   }
 }
 
-void WiFiConnectionManager::stopConfigPortal() {
+void UPAWiFiConnectionManager::stopConfigPortal() {
   _wm.stopConfigPortal();
   _configPortalActive = false;
   _manualConfigTriggered = false;
@@ -143,80 +143,80 @@ void WiFiConnectionManager::stopConfigPortal() {
   _portalStartRequestMs = 0;
 }
 
-void WiFiConnectionManager::resetSettings() {
+void UPAWiFiConnectionManager::resetSettings() {
   _wm.resetSettings();
   ESP.restart();
 }
 
-void WiFiConnectionManager::retryConnection() {
+void UPAWiFiConnectionManager::retryConnection() {
   WiFi.reconnect();
 }
 
-bool WiFiConnectionManager::isWiFiConnected() const {
+bool UPAWiFiConnectionManager::isWiFiConnected() const {
   return _wifiConnected;
 }
 
-bool WiFiConnectionManager::isInternetConnected() const {
+bool UPAWiFiConnectionManager::isInternetConnected() const {
   return _internetConnected;
 }
 
-bool WiFiConnectionManager::isConfigPortalActive() const {
+bool UPAWiFiConnectionManager::isConfigPortalActive() const {
   return _configPortalActive;
 }
 
-String WiFiConnectionManager::getDeviceIP() const {
+String UPAWiFiConnectionManager::getDeviceIP() const {
   return WiFi.localIP().toString();
 }
 
-String WiFiConnectionManager::getSSID() const {
+String UPAWiFiConnectionManager::getSSID() const {
   return WiFi.SSID();
 }
 
-int WiFiConnectionManager::getRSSI() const {
+int UPAWiFiConnectionManager::getRSSI() const {
   return WiFi.RSSI();
 }
 
-String WiFiConnectionManager::getDisconnectReason() const {
+String UPAWiFiConnectionManager::getDisconnectReason() const {
   return _lastDisconnectReasonStr;
 }
 
-void WiFiConnectionManager::onWiFiConnect(ConnectionCallback cb) {
+void UPAWiFiConnectionManager::onWiFiConnect(ConnectionCallback cb) {
   _cbWiFiConnect = cb;
 }
 
-void WiFiConnectionManager::onWiFiDisconnect(ConnectionCallback cb) {
+void UPAWiFiConnectionManager::onWiFiDisconnect(ConnectionCallback cb) {
   _cbWiFiDisconnect = cb;
 }
 
-void WiFiConnectionManager::onInternetAvailable(ConnectionCallback cb) {
+void UPAWiFiConnectionManager::onInternetAvailable(ConnectionCallback cb) {
   _cbInternetAvailable = cb;
 }
 
-void WiFiConnectionManager::onInternetLost(ConnectionCallback cb) {
+void UPAWiFiConnectionManager::onInternetLost(ConnectionCallback cb) {
   _cbInternetLost = cb;
 }
 
-void WiFiConnectionManager::onConfigModeStart(ConfigModeCallback cb) {
+void UPAWiFiConnectionManager::onConfigModeStart(ConfigModeCallback cb) {
   _cbConfigModeStart = cb;
 }
 
-void WiFiConnectionManager::onConfigModeEnd(ConnectionCallback cb) {
+void UPAWiFiConnectionManager::onConfigModeEnd(ConnectionCallback cb) {
   _cbConfigModeEnd = cb;
 }
 
-void WiFiConnectionManager::onConfigModeStartFailed(ConnectionCallback cb) {
+void UPAWiFiConnectionManager::onConfigModeStartFailed(ConnectionCallback cb) {
   _cbConfigModeStartFailed = cb;
 }
 
-void WiFiConnectionManager::onConfigModeTimeout(ConnectionCallback cb) {
+void UPAWiFiConnectionManager::onConfigModeTimeout(ConnectionCallback cb) {
   _cbConfigModeTimeout = cb;
 }
 
-void WiFiConnectionManager::_setupWiFiEvents() {
-  WiFi.onEvent(std::bind(&WiFiConnectionManager::_handleWiFiEvent, this, std::placeholders::_1, std::placeholders::_2));
+void UPAWiFiConnectionManager::_setupWiFiEvents() {
+  WiFi.onEvent(std::bind(&UPAWiFiConnectionManager::_handleWiFiEvent, this, std::placeholders::_1, std::placeholders::_2));
 }
 
-void WiFiConnectionManager::_handleWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+void UPAWiFiConnectionManager::_handleWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
   switch (event) {
     case ARDUINO_EVENT_WIFI_STA_GOT_IP:
       _wifiConnected = true;
@@ -245,7 +245,7 @@ void WiFiConnectionManager::_handleWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t 
   }
 }
 
-void WiFiConnectionManager::_checkInternet() {
+void UPAWiFiConnectionManager::_checkInternet() {
   if (!_wifiConnected) return;
 
   HTTPClient http;
@@ -266,14 +266,14 @@ void WiFiConnectionManager::_checkInternet() {
   }
 }
 
-void WiFiConnectionManager::_wmConfigModeCallback(WiFiManager *myWiFiManager) {
+void UPAWiFiConnectionManager::_wmConfigModeCallback(WiFiManager *myWiFiManager) {
   _configPortalActive = true;
   _portalStartPending = false;
   _portalStartRequestMs = 0;
   if (_cbConfigModeStart) _cbConfigModeStart(WiFi.softAPIP().toString());
 }
 
-void WiFiConnectionManager::_wmSaveConfigCallback() {
+void UPAWiFiConnectionManager::_wmSaveConfigCallback() {
   _configPortalActive = false;
   _manualConfigTriggered = false;
   _portalStartPending = false;
@@ -281,7 +281,7 @@ void WiFiConnectionManager::_wmSaveConfigCallback() {
   if (_cbConfigModeEnd) _cbConfigModeEnd();
 }
 
-void WiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
+void UPAWiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
   _configPortalActive = false;
   if (_cbConfigModeTimeout) _cbConfigModeTimeout();
   if (_config.infiniteRetry) {
@@ -305,7 +305,7 @@ void WiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
   }
 }
 
-void WiFiConnectionManager::_scheduleRetry() {
+void UPAWiFiConnectionManager::_scheduleRetry() {
   unsigned long now = millis();
   if (_lastRetryAttemptMs > 0 && now - _lastRetryAttemptMs < _retryIntervalMs) {
     return;
@@ -326,7 +326,7 @@ void WiFiConnectionManager::_scheduleRetry() {
   }
 }
 
-void WiFiConnectionManager::_resetRetry() {
+void UPAWiFiConnectionManager::_resetRetry() {
   _retryIntervalMs = _config.retryIntervalMs;
   _lastRetryAttemptMs = 0;
 }

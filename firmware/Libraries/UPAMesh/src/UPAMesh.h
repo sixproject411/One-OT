@@ -1,10 +1,10 @@
 #pragma once
 
 #include <Arduino.h>
-#include <ArduinoJson.h>
-#include <TaskScheduler.h>
-#include <functional>
 #include <painlessMesh.h>
+#include <TaskScheduler.h>
+#include <ArduinoJson.h>
+#include <functional>
 
 class UPAMesh {
 public:

@@ -132,7 +132,7 @@ uint32_t UPAMesh::send(uint32_t to, MsgType type, const JsonDocument& data, Deli
 
     uint32_t msgId = generateMsgId();
     _outDoc.clear();
-    buildEnvelope(type, data, _outDoc, msgId, true);
+    buildEnvelope(type, data, _outDoc, msgId, true, to);
     appendToPath(_outDoc);
     String payload;
     serializeJson(_outDoc, payload);
@@ -270,7 +270,7 @@ bool UPAMesh::sendDirect(uint32_t to, MsgType type, const JsonDocument& data) {
         return false;
     }
     _outDoc.clear();
-    buildEnvelope(type, data, _outDoc);
+    buildEnvelope(type, data, _outDoc, 0, false, to);
     appendToPath(_outDoc);
     String payload;
     serializeJson(_outDoc, payload);
@@ -776,7 +776,7 @@ String UPAMesh::topologyJson(bool pretty) {
 }
 
 void UPAMesh::initMesh() {
-    _mesh.setDebugMsgTypes(ERROR | STARTUP);
+    _mesh.setDebugMsgTypes(_config.debugMsgTypes > 0 ? _config.debugMsgTypes : (ERROR | STARTUP));
     _mesh.init(_prefix, _password, &_scheduler, _port, WIFI_AP_STA, _channel);
 
     if (_role == Role::Gateway) {
@@ -1179,8 +1179,8 @@ void UPAMesh::handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPin
 }
 
 uint32_t UPAMesh::generateMsgId() {
-    uint32_t id = _nextMsgId++;
-    if (_nextMsgId == 0) {
+    uint32_t id = ((_mesh.getNodeId() & 0xFFFF) << 16) | (_nextMsgId++ & 0xFFFF);
+    if ((_nextMsgId & 0xFFFF) == 0) {
         _nextMsgId = 1;
     }
     return id;
@@ -1225,13 +1225,17 @@ uint32_t UPAMesh::calculateTimeoutForHops(uint8_t hopCount, uint8_t retryCount) 
     return timeout;
 }
 
-void UPAMesh::buildEnvelope(MsgType type, const JsonDocument& data, JsonDocument& out, uint32_t msgId, bool needsAck) {
+void UPAMesh::buildEnvelope(MsgType type, const JsonDocument& data, JsonDocument& out, uint32_t msgId, bool needsAck, uint32_t destNode) {
     out["type"] = typeLabel(type);
     out["role"] = roleLabel();
     out["deviceId"] = _deviceId;
     out["nodeId"] = _mesh.getNodeId();
     out["ts"] = millis();
     out["nts"] = getNetworkTime();
+
+    if (destNode > 0) {
+        out["dest"] = destNode;
+    }
 
     if (msgId > 0) {
         out["msgId"] = msgId;
@@ -1456,18 +1460,15 @@ void UPAMesh::ensureNodeStats(uint32_t nodeId) {
 }
 
 bool UPAMesh::isDuplicateMessage(uint32_t msgId) {
-    for (uint32_t id : _processedMsgIds) {
-        if (id == msgId) {
-            return true;
-        }
-    }
-    return false;
+    return _processedMsgIdSet.find(msgId) != _processedMsgIdSet.end();
 }
 
 void UPAMesh::addProcessedMsgId(uint32_t msgId) {
     _processedMsgIds.push_back(msgId);
+    _processedMsgIdSet.insert(msgId);
     while (_processedMsgIds.size() > UPA_MAX_PROCESSED_IDS) {
-        _processedMsgIds.erase(_processedMsgIds.begin());
+        _processedMsgIdSet.erase(_processedMsgIds.front());
+        _processedMsgIds.pop_front();
     }
 }
 

@@ -6,6 +6,8 @@
 #include <list>
 #include <map>
 #include <vector>
+#include <deque>
+#include <unordered_set>
 
 #ifdef ESP32
 static constexpr uint16_t UPA_MAX_PENDING = 32;
@@ -85,6 +87,7 @@ struct ReliabilityConfig {
     uint32_t baseTimeoutPerHopMs = 150;
     uint8_t defaultExpectedHops = 2;
     bool adaptiveTimeout = true;
+    uint16_t debugMsgTypes = 0;
 };
 
 struct PathInfo {
@@ -314,7 +317,8 @@ private:
     std::map<uint32_t, PendingMessage> _pendingMessages;
     std::vector<QueuedMessage> _messageQueue;
     std::map<uint32_t, NodeStats> _nodeStats;
-    std::vector<uint32_t> _processedMsgIds;
+    std::deque<uint32_t> _processedMsgIds;
+    std::unordered_set<uint32_t> _processedMsgIdSet;
     uint32_t _lastHeartbeatMs;
 
     PathInfo _lastPath;
@@ -355,7 +359,7 @@ private:
     uint32_t generateMsgId();
     uint32_t calculateTimeout(uint32_t targetNode, uint8_t retryCount);
     uint32_t calculateTimeoutForHops(uint8_t hopCount, uint8_t retryCount);
-    void buildEnvelope(MsgType type, const JsonDocument& data, JsonDocument& out, uint32_t msgId = 0, bool needsAck = false);
+    void buildEnvelope(MsgType type, const JsonDocument& data, JsonDocument& out, uint32_t msgId = 0, bool needsAck = false, uint32_t destNode = 0);
     void appendToPath(JsonDocument& doc);
     bool sendRaw(uint32_t to, const String& payload);
     bool broadcastRaw(const String& payload);

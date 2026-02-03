@@ -9,19 +9,19 @@
 
 UPAMesh mesh(Role::Repeater, DEVICE_ID, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
 
-uint32_t relayCount = 0;
+uint32_t receivedCount = 0;
 
 void onReceive(MsgType type, uint32_t from, const JsonDocument& doc) {
   uint8_t hops = doc["hopCount"] | 0;
-  relayCount++;
+  receivedCount++;
 
-  if (relayCount % 10 == 0) {
-    Serial.printf("[RELAY] count=%u lastHops=%u\n", relayCount, hops);
+  if (receivedCount % 10 == 0) {
+    Serial.printf("[RECV] count=%u lastHops=%u\n", receivedCount, hops);
   }
 }
 
 void onChangedConnections() {
-  Serial.printf("[MESH] nodes=%u\n", mesh.nodeCount());
+  Serial.printf("[MESH] ID=%u nodes=%u\n", mesh.nodeId(), mesh.nodeCount());
 }
 
 void setup() {
@@ -40,7 +40,6 @@ void setup() {
   mesh.onChangedConnections(onChangedConnections);
 
   mesh.begin();
-  Serial.printf("ID: %u\n", mesh.nodeId());
 }
 
 void loop() {

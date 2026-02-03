@@ -18,10 +18,6 @@ void onReceive(MsgType type, uint32_t from, const JsonDocument& doc) {
     bool relay = doc["data"]["relay"] | false;
     int value = doc["data"]["value"] | 0;
     Serial.printf("[CTRL] relay=%d value=%d\n", relay, value);
-
-    DynamicJsonDocument ack(64);
-    ack["ok"] = true;
-    mesh.send(from, MsgType::Ack, ack);
   }
 }
 
@@ -32,7 +28,7 @@ void onDelivery(uint32_t msgId, uint32_t targetNode, DeliveryStatus status) {
 }
 
 void onChangedConnections() {
-  Serial.printf("[MESH] nodes=%u\n", mesh.nodeCount());
+  Serial.printf("[MESH] ID=%u nodes=%u\n", mesh.nodeId(), mesh.nodeCount());
 }
 
 void setup() {
@@ -52,7 +48,6 @@ void setup() {
   mesh.onChangedConnections(onChangedConnections);
 
   mesh.begin();
-  Serial.printf("ID: %u\n", mesh.nodeId());
 }
 
 void loop() {

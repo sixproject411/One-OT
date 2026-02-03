@@ -31,7 +31,7 @@ void onDelivery(uint32_t msgId, uint32_t targetNode, DeliveryStatus status) {
 }
 
 void onChangedConnections() {
-  Serial.printf("[MESH] nodes=%u repeaters=%u\n", mesh.nodeCount(), mesh.getRepeaterCount());
+  Serial.printf("[MESH] ID=%u nodes=%u repeaters=%u\n", mesh.nodeId(), mesh.nodeCount(), mesh.getRepeaterCount());
 }
 
 void setup() {
@@ -52,7 +52,6 @@ void setup() {
   mesh.onChangedConnections(onChangedConnections);
 
   mesh.begin();
-  Serial.printf("ID: %u\n", mesh.nodeId());
 }
 
 void loop() {

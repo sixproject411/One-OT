@@ -96,7 +96,7 @@ bool UPAMesh::broadcastNow(MsgType type, const JsonDocument &data) {
   return true;
 }
 
-uint32_t UPAMesh::nodeId() const {
+uint32_t UPAMesh::nodeId() {
   return _mesh.getNodeId();
 }
 
@@ -140,7 +140,7 @@ void UPAMesh::buildEnvelope(MsgType type, const JsonDocument &data, JsonDocument
   out["deviceId"] = _deviceId;
   out["nodeId"] = _mesh.getNodeId();
   out["ts"] = millis();
-  out["data"] = data.as<JsonVariant>();
+  out["data"].set(data);
 }
 
 const char *UPAMesh::typeLabel(MsgType type) {

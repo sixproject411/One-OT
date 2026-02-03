@@ -23,7 +23,7 @@ public:
   bool sendNow(uint32_t to, MsgType type, const JsonDocument &data);
   bool broadcastNow(MsgType type, const JsonDocument &data);
 
-  uint32_t nodeId() const;
+  uint32_t nodeId();
   const char *deviceId() const;
   Role role() const;
 

@@ -111,10 +111,10 @@ private:
 
   uint32_t _nextMsgId;
   std::map<uint32_t, PendingMessage> _pendingMessages;
-  std::vector<QueuedMessage> _messageQueue;
+  std::list<QueuedMessage> _messageQueue;
   std::map<uint32_t, NodeStats> _nodeStats;
-  std::deque<uint32_t> _processedMsgIds;
-  std::unordered_set<uint32_t> _processedMsgIdSet;
+  std::deque<uint64_t> _processedMsgIds;
+  std::unordered_set<uint64_t> _processedMsgIdSet;
   uint32_t _lastHeartbeatMs;
 
   PathInfo _lastPath;
@@ -141,10 +141,10 @@ private:
   void processRetries();
   void processQueue();
   void processHeartbeat();
-  void sendAckFor(uint32_t to, uint32_t ackMsgId, const JsonArray& path);
-  void handleAck(uint32_t from, uint32_t ackMsgId, const JsonArray& path);
-  void handlePing(uint32_t from, uint32_t pingMsgId, const JsonArray& path);
-  void handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPingId, const JsonArray& path);
+  void sendAckFor(uint32_t to, uint32_t ackMsgId, uint32_t bcId);
+  void handleAck(uint32_t from, uint32_t ackMsgId);
+  void handlePing(uint32_t from, uint32_t pingMsgId);
+  void handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPingId);
 
   void processBroadcasts();
   void handleBroadcastAck(uint32_t broadcastId, uint32_t fromNode, uint32_t rttMs);
@@ -172,8 +172,8 @@ private:
   void recalculateNodeQuality(uint32_t nodeId);
   void markNodeSeen(uint32_t nodeId);
   void ensureNodeStats(uint32_t nodeId);
-  bool isDuplicateMessage(uint32_t msgId);
-  void addProcessedMsgId(uint32_t msgId);
+  bool isDuplicateMessage(uint32_t originNode, uint32_t msgId);
+  void addProcessedMsgId(uint32_t originNode, uint32_t msgId);
 
   void triggerDeliveryCallback(uint32_t msgId, uint32_t targetNode, DeliveryStatus status, DeliveryCallback specificCb);
 

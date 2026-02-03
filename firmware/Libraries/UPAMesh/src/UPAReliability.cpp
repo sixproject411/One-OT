@@ -36,13 +36,9 @@ void UPAMesh::processRetries() {
       continue;
     }
 
-    bool sent = sendRaw(pm.targetNode, pm.payload);
-    if (sent) {
-      pm.retryCount++;
-      pm.nextRetryAt = now + calculateTimeout(pm.targetNode, pm.retryCount);
-    } else {
-      pm.nextRetryAt = now + calculateTimeout(pm.targetNode, pm.retryCount);
-    }
+    pm.retryCount++;
+    sendRaw(pm.targetNode, pm.payload);
+    pm.nextRetryAt = now + calculateTimeout(pm.targetNode, pm.retryCount);
   }
 
   for (uint32_t id : toRemove) {
@@ -60,51 +56,51 @@ void UPAMesh::processQueue() {
   }
 
   uint32_t now = millis();
-  auto nodeList = _mesh.getNodeList();
-  std::vector<QueuedMessage> remaining;
+  uint8_t processed = 0;
+  const uint8_t maxPerLoop = 5;
 
-  for (auto& qm : _messageQueue) {
-    if (now >= qm.expiresAt) {
-      triggerDeliveryCallback(qm.msgId, qm.targetNode, DeliveryStatus::Failed, qm.callback);
-      updateNodeStats(qm.targetNode, false, false, false, true);
+  auto it = _messageQueue.begin();
+  while (it != _messageQueue.end() && processed < maxPerLoop) {
+    if (now >= it->expiresAt) {
+      triggerDeliveryCallback(it->msgId, it->targetNode, DeliveryStatus::Failed, it->callback);
+      updateNodeStats(it->targetNode, false, false, false, true);
+      it = _messageQueue.erase(it);
       continue;
     }
 
-    bool nodeOnline = false;
-    for (auto nid : nodeList) {
-      if (nid == qm.targetNode) {
-        nodeOnline = true;
-        break;
-      }
-    }
+    if (_mesh.isConnected(it->targetNode)) {
+        if (_pendingMessages.size() < _config.maxPendingMessages) {
+            PendingMessage pm;
+            pm.msgId = it->msgId;
+            pm.targetNode = it->targetNode;
+            pm.type = it->type;
+            pm.payload = it->payload;
+            pm.sentAt = millis();
+            pm.expectedHops = getHopCountTo(it->targetNode);
+            if (pm.expectedHops == 0) pm.expectedHops = _config.defaultExpectedHops;
+            
+            pm.nextRetryAt = pm.sentAt + calculateTimeout(it->targetNode, 0);
+            pm.retryCount = 0;
+            pm.acknowledged = false;
+            pm.callback = it->callback;
 
-    if (nodeOnline && _pendingMessages.size() < _config.maxPendingMessages) {
-      PendingMessage pm;
-      pm.msgId = qm.msgId;
-      pm.targetNode = qm.targetNode;
-      pm.type = qm.type;
-      pm.payload = qm.payload;
-      pm.sentAt = millis();
-      pm.expectedHops = _config.defaultExpectedHops;
-      pm.nextRetryAt = pm.sentAt + calculateTimeout(qm.targetNode, 0);
-      pm.retryCount = 0;
-      pm.acknowledged = false;
-      pm.callback = qm.callback;
-
-      bool sent = sendRaw(qm.targetNode, qm.payload);
-      if (sent) {
-        _pendingMessages[qm.msgId] = pm;
-        updateNodeStats(qm.targetNode, true, false, false, false);
-        triggerDeliveryCallback(qm.msgId, qm.targetNode, DeliveryStatus::Sent, qm.callback);
-      } else {
-        remaining.push_back(qm);
-      }
+            bool sent = sendRaw(it->targetNode, it->payload);
+            if (sent) {
+                _pendingMessages[it->msgId] = pm;
+                updateNodeStats(it->targetNode, true, false, false, false);
+                triggerDeliveryCallback(it->msgId, it->targetNode, DeliveryStatus::Sent, it->callback);
+                it = _messageQueue.erase(it);
+                processed++;
+            } else {
+                ++it;
+            }
+        } else {
+            break; 
+        }
     } else {
-      remaining.push_back(qm);
+        ++it;
     }
   }
-
-  _messageQueue = remaining;
 }
 
 void UPAMesh::processHeartbeat() {
@@ -142,7 +138,7 @@ void UPAMesh::processHeartbeat() {
   }
 }
 
-void UPAMesh::sendAckFor(uint32_t to, uint32_t ackMsgId, const JsonArray& path) {
+void UPAMesh::sendAckFor(uint32_t to, uint32_t ackMsgId, uint32_t bcId) {
   _outDoc.clear();
   _outDoc["type"] = "ack";
   _outDoc["role"] = roleLabel();
@@ -151,9 +147,9 @@ void UPAMesh::sendAckFor(uint32_t to, uint32_t ackMsgId, const JsonArray& path) 
   _outDoc["ts"] = millis();
   _outDoc["nts"] = getNetworkTime();
   _outDoc["ackMsgId"] = ackMsgId;
-
-  JsonArray newPath = _outDoc["path"].to<JsonArray>();
-  newPath.add(_mesh.getNodeId());
+  if (bcId > 0) {
+    _outDoc["bcId"] = bcId;
+  }
 
   JsonArray hopTrace = _outDoc["hopTrace"].to<JsonArray>();
   JsonObject hop = hopTrace.add<JsonObject>();
@@ -166,21 +162,7 @@ void UPAMesh::sendAckFor(uint32_t to, uint32_t ackMsgId, const JsonArray& path) 
   sendRaw(to, payload);
 }
 
-void UPAMesh::handleAck(uint32_t from, uint32_t ackMsgId, const JsonArray& path) {
-  uint32_t bcId = 0;
-  for (auto& kv : _broadcastTrackers) {
-    if (kv.second.nodeStatus.find(from) != kv.second.nodeStatus.end()) {
-      if (!kv.second.nodeStatus[from].delivered) {
-        bcId = kv.first;
-        break;
-      }
-    }
-  }
-
-  if (bcId > 0) {
-    handleBroadcastAck(bcId, from, 0);
-  }
-
+void UPAMesh::handleAck(uint32_t from, uint32_t ackMsgId) {
   if (_pendingMessages.find(ackMsgId) == _pendingMessages.end()) {
     return;
   }
@@ -192,17 +174,12 @@ void UPAMesh::handleAck(uint32_t from, uint32_t ackMsgId, const JsonArray& path)
   updateLatency(from, rtt);
   updateNodeStats(from, false, false, true, false);
 
-  if (path.size() > 0) {
-    uint8_t hopCount = path.size();
-    updateNodeHopCount(from, hopCount);
-  }
-
   triggerDeliveryCallback(pm.msgId, pm.targetNode, DeliveryStatus::Delivered, pm.callback);
 
   _pendingMessages.erase(ackMsgId);
 }
 
-void UPAMesh::handlePing(uint32_t from, uint32_t pingMsgId, const JsonArray& path) {
+void UPAMesh::handlePing(uint32_t from, uint32_t pingMsgId) {
   _outDoc.clear();
   _outDoc["type"] = "pong";
   _outDoc["role"] = roleLabel();
@@ -211,15 +188,12 @@ void UPAMesh::handlePing(uint32_t from, uint32_t pingMsgId, const JsonArray& pat
   _outDoc["ts"] = millis();
   _outDoc["pingMsgId"] = pingMsgId;
 
-  JsonArray newPath = _outDoc["path"].to<JsonArray>();
-  newPath.add(_mesh.getNodeId());
-
   String payload;
   serializeJson(_outDoc, payload);
   sendRaw(from, payload);
 }
 
-void UPAMesh::handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPingId, const JsonArray& path) {
+void UPAMesh::handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPingId) {
   (void)pongMsgId;
   (void)originalPingId;
 
@@ -231,10 +205,6 @@ void UPAMesh::handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPin
     updateLatency(from, rtt);
     ns.lastPongReceived = millis();
   }
-
-  if (path.size() > 0) {
-    updateNodeHopCount(from, path.size());
-  }
 }
 
 void UPAMesh::processBroadcasts() {
@@ -244,6 +214,8 @@ void UPAMesh::processBroadcasts() {
 
   uint32_t now = millis();
   std::vector<uint32_t> toFinalize;
+  uint8_t sendsThisLoop = 0;
+  const uint8_t maxSendsPerLoop = 3;
 
   for (auto& kv : _broadcastTrackers) {
     BroadcastTracker& tracker = kv.second;
@@ -275,14 +247,19 @@ void UPAMesh::processBroadcasts() {
       continue;
     }
 
-    tracker.retryRound++;
-    tracker.nextRetryAt = now + calculateTimeoutForHops(_config.defaultExpectedHops, tracker.retryRound);
-
     for (auto& ns : tracker.nodeStatus) {
-      if (!ns.second.delivered) {
-        ns.second.attempts++;
-        sendRaw(ns.first, tracker.payload);
+      if (!ns.second.delivered && sendsThisLoop < maxSendsPerLoop) {
+        if (ns.second.attempts == 0 || (tracker.retryRound > 0)) {
+           ns.second.attempts++;
+           sendRaw(ns.first, tracker.payload);
+           sendsThisLoop++;
+        }
       }
+    }
+    
+    if (sendsThisLoop > 0) {
+        tracker.retryRound++;
+        tracker.nextRetryAt = now + calculateTimeoutForHops(_config.defaultExpectedHops, tracker.retryRound);
     }
   }
 
@@ -445,24 +422,19 @@ bool UPAMesh::cancelBroadcast(uint32_t broadcastId) {
 }
 
 uint32_t UPAMesh::generateMsgId() {
-  uint32_t id = ((_mesh.getNodeId() & 0xFFFF) << 16) | (_nextMsgId++ & 0xFFFF);
-  if ((_nextMsgId & 0xFFFF) == 0) {
+  uint32_t id = _nextMsgId++;
+  if (_nextMsgId == 0) {
     _nextMsgId = 1;
   }
   return id;
 }
 
 uint32_t UPAMesh::calculateTimeout(uint32_t targetNode, uint8_t retryCount) {
-  if (!_config.adaptiveTimeout) {
-    return calculateTimeoutForHops(_config.defaultExpectedHops, retryCount);
+  uint8_t hops = getHopCountTo(targetNode);
+  if (hops == 0) {
+    hops = _config.defaultExpectedHops;
   }
-
-  uint8_t hopCount = _config.defaultExpectedHops;
-  if (_nodePathHistory.find(targetNode) != _nodePathHistory.end()) {
-    hopCount = _nodePathHistory[targetNode].hopCount;
-  }
-
-  return calculateTimeoutForHops(hopCount, retryCount);
+  return calculateTimeoutForHops(hops, retryCount);
 }
 
 uint32_t UPAMesh::calculateTimeoutForHops(uint8_t hopCount, uint8_t retryCount) {
@@ -471,6 +443,9 @@ uint32_t UPAMesh::calculateTimeoutForHops(uint8_t hopCount, uint8_t retryCount) 
   }
 
   uint32_t baseRtt = _config.baseTimeoutPerHopMs * hopCount * 2;
+  if (baseRtt < _config.baseTimeoutMs) {
+    baseRtt = _config.baseTimeoutMs;
+  }
 
   if (!_config.exponentialBackoff) {
     return baseRtt;
@@ -491,13 +466,15 @@ uint32_t UPAMesh::calculateTimeoutForHops(uint8_t hopCount, uint8_t retryCount) 
   return timeout;
 }
 
-bool UPAMesh::isDuplicateMessage(uint32_t msgId) {
-  return _processedMsgIdSet.find(msgId) != _processedMsgIdSet.end();
+bool UPAMesh::isDuplicateMessage(uint32_t originNode, uint32_t msgId) {
+  uint64_t key = (static_cast<uint64_t>(originNode) << 32) | msgId;
+  return _processedMsgIdSet.find(key) != _processedMsgIdSet.end();
 }
 
-void UPAMesh::addProcessedMsgId(uint32_t msgId) {
-  _processedMsgIds.push_back(msgId);
-  _processedMsgIdSet.insert(msgId);
+void UPAMesh::addProcessedMsgId(uint32_t originNode, uint32_t msgId) {
+  uint64_t key = (static_cast<uint64_t>(originNode) << 32) | msgId;
+  _processedMsgIds.push_back(key);
+  _processedMsgIdSet.insert(key);
   while (_processedMsgIds.size() > UPA_MAX_PROCESSED_IDS) {
     _processedMsgIdSet.erase(_processedMsgIds.front());
     _processedMsgIds.pop_front();

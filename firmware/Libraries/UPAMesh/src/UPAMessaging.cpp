@@ -12,9 +12,9 @@ uint32_t UPAMesh::send(uint32_t to, MsgType type, const JsonDocument& data, Deli
   String payload;
   serializeJson(_outDoc, payload);
 
-  uint8_t expectedHops = _config.defaultExpectedHops;
-  if (_nodePathHistory.find(to) != _nodePathHistory.end()) {
-    expectedHops = _nodePathHistory[to].hopCount;
+  uint8_t expectedHops = getHopCountTo(to);
+  if (expectedHops == 0) {
+    expectedHops = _config.defaultExpectedHops;
   }
 
   if (_pendingMessages.size() >= _config.maxPendingMessages) {
@@ -124,7 +124,7 @@ uint32_t UPAMesh::broadcastReliable(MsgType type, const JsonDocument& data, Broa
   tracker.type = type;
   tracker.payload = payload;
   tracker.startedAt = millis();
-  tracker.nextRetryAt = tracker.startedAt + calculateTimeoutForHops(_config.defaultExpectedHops, 0);
+  tracker.nextRetryAt = 0;
   tracker.retryRound = 0;
   tracker.callback = onResult;
 
@@ -132,10 +132,9 @@ uint32_t UPAMesh::broadcastReliable(MsgType type, const JsonDocument& data, Broa
     BroadcastNodeResult nr;
     nr.nodeId = nid;
     nr.delivered = false;
-    nr.attempts = 1;
+    nr.attempts = 0;
     nr.latencyMs = 0;
     tracker.nodeStatus[nid] = nr;
-    sendRaw(nid, payload);
   }
 
   _broadcastTrackers[broadcastId] = tracker;
@@ -180,48 +179,51 @@ size_t UPAMesh::getQueueSize(uint32_t nodeId) {
 }
 
 bool UPAMesh::flushQueue(uint32_t nodeId) {
-  std::vector<QueuedMessage> remaining;
   bool flushed = false;
   uint32_t now = millis();
 
-  for (auto& qm : _messageQueue) {
-    if (now >= qm.expiresAt) {
-      triggerDeliveryCallback(qm.msgId, qm.targetNode, DeliveryStatus::Failed, qm.callback);
+  auto it = _messageQueue.begin();
+  while (it != _messageQueue.end()) {
+    if (now >= it->expiresAt) {
+      triggerDeliveryCallback(it->msgId, it->targetNode, DeliveryStatus::Failed, it->callback);
+      it = _messageQueue.erase(it);
       continue;
     }
 
-    if (nodeId == 0 || qm.targetNode == nodeId) {
+    if (nodeId == 0 || it->targetNode == nodeId) {
       if (_pendingMessages.size() < _config.maxPendingMessages) {
         PendingMessage pm;
-        pm.msgId = qm.msgId;
-        pm.targetNode = qm.targetNode;
-        pm.type = qm.type;
-        pm.payload = qm.payload;
+        pm.msgId = it->msgId;
+        pm.targetNode = it->targetNode;
+        pm.type = it->type;
+        pm.payload = it->payload;
         pm.sentAt = millis();
-        pm.expectedHops = _config.defaultExpectedHops;
-        pm.nextRetryAt = pm.sentAt + calculateTimeout(qm.targetNode, 0);
+        pm.expectedHops = getHopCountTo(it->targetNode);
+        if (pm.expectedHops == 0) pm.expectedHops = _config.defaultExpectedHops;
+        
+        pm.nextRetryAt = pm.sentAt + calculateTimeout(it->targetNode, 0);
         pm.retryCount = 0;
         pm.acknowledged = false;
-        pm.callback = qm.callback;
+        pm.callback = it->callback;
 
-        bool sent = sendRaw(qm.targetNode, qm.payload);
+        bool sent = sendRaw(it->targetNode, it->payload);
         if (sent) {
-          _pendingMessages[qm.msgId] = pm;
-          updateNodeStats(qm.targetNode, true, false, false, false);
-          triggerDeliveryCallback(qm.msgId, qm.targetNode, DeliveryStatus::Sent, qm.callback);
+          _pendingMessages[it->msgId] = pm;
+          updateNodeStats(it->targetNode, true, false, false, false);
+          triggerDeliveryCallback(it->msgId, it->targetNode, DeliveryStatus::Sent, it->callback);
           flushed = true;
+          it = _messageQueue.erase(it);
         } else {
-          remaining.push_back(qm);
+          ++it;
         }
       } else {
-        remaining.push_back(qm);
+        ++it;
       }
     } else {
-      remaining.push_back(qm);
+      ++it;
     }
   }
 
-  _messageQueue = remaining;
   return flushed;
 }
 
@@ -234,15 +236,15 @@ bool UPAMesh::clearQueue(uint32_t nodeId) {
     return true;
   }
 
-  std::vector<QueuedMessage> remaining;
-  for (auto& qm : _messageQueue) {
-    if (qm.targetNode == nodeId) {
-      triggerDeliveryCallback(qm.msgId, qm.targetNode, DeliveryStatus::Failed, qm.callback);
+  auto it = _messageQueue.begin();
+  while (it != _messageQueue.end()) {
+    if (it->targetNode == nodeId) {
+      triggerDeliveryCallback(it->msgId, it->targetNode, DeliveryStatus::Failed, it->callback);
+      it = _messageQueue.erase(it);
     } else {
-      remaining.push_back(qm);
+      ++it;
     }
   }
-  _messageQueue = remaining;
   return true;
 }
 
@@ -254,7 +256,6 @@ void UPAMesh::handleReceive(uint32_t from, String& msg) {
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, msg);
   if (err) {
-    Serial.printf("[UPAMesh] JSON parse error: %s\n", err.c_str());
     return;
   }
 
@@ -262,28 +263,9 @@ void UPAMesh::handleReceive(uint32_t from, String& msg) {
   updateNodeStats(from, false, true, false, false);
 
   MsgType type = parseType(doc["type"] | "");
-  Role senderRole = parseRole(doc["role"] | "");
   uint32_t msgId = doc["msgId"] | 0;
   bool needsAck = doc["needsAck"] | false;
   uint32_t originNode = doc["nodeId"] | from;
-  uint32_t destNode = doc["dest"] | 0;
-
-  JsonArray pathArr = doc["path"];
-
-  PathInfo pathInfo;
-  extractPathInfo(doc, pathInfo);
-
-  if (pathInfo.hopCount > 0) {
-    _lastPath = pathInfo;
-    updatePathHistory(originNode, pathInfo);
-    updateNodeHopCount(originNode, pathInfo.hopCount);
-
-    if (_pathCb) {
-      _pathCb(originNode, pathInfo);
-    }
-  }
-
-  registerRepeaterFromPath(pathArr, doc);
 
   if (type == MsgType::Ack) {
     uint32_t ackMsgId = doc["ackMsgId"] | 0;
@@ -316,28 +298,28 @@ void UPAMesh::handleReceive(uint32_t from, String& msg) {
       handleBroadcastAck(bcId, originNode, 0);
     }
 
-    handleAck(from, ackMsgId, pathArr);
+    handleAck(from, ackMsgId);
     return;
   }
 
   if (type == MsgType::Ping) {
-    handlePing(from, msgId, pathArr);
+    handlePing(from, msgId);
     return;
   }
 
   if (type == MsgType::Pong) {
     uint32_t originalPingId = doc["pingMsgId"] | 0;
-    handlePong(from, msgId, originalPingId, pathArr);
+    handlePong(from, msgId, originalPingId);
     return;
   }
 
   if (msgId > 0 && needsAck) {
     uint32_t bcId = doc["bcId"] | 0;
-    if (isDuplicateMessage(msgId)) {
-      sendAckFor(originNode, msgId, pathArr);
+    if (isDuplicateMessage(originNode, msgId)) {
+      sendAckFor(originNode, msgId, bcId);
       return;
     }
-    addProcessedMsgId(msgId);
+    addProcessedMsgId(originNode, msgId);
 
     _outDoc.clear();
     _outDoc["type"] = "ack";
@@ -350,9 +332,6 @@ void UPAMesh::handleReceive(uint32_t from, String& msg) {
     if (bcId > 0) {
       _outDoc["bcId"] = bcId;
     }
-
-    JsonArray newPath = _outDoc["path"].to<JsonArray>();
-    newPath.add(_mesh.getNodeId());
 
     JsonArray hopTrace = _outDoc["hopTrace"].to<JsonArray>();
     JsonObject hop = hopTrace.add<JsonObject>();
@@ -394,16 +373,8 @@ void UPAMesh::buildEnvelope(MsgType type, const JsonDocument& data, JsonDocument
 }
 
 void UPAMesh::appendToPath(JsonDocument& doc) {
-  JsonArray path = doc["path"];
-  if (path.isNull()) {
-    path = doc["path"].to<JsonArray>();
-  }
-
-  if (path.size() < UPA_MAX_PATH_LENGTH) {
-    path.add(_mesh.getNodeId());
-  }
-
-  doc["hopCount"] = path.size();
+  doc.remove("path");
+  doc.remove("hopCount");
 }
 
 bool UPAMesh::sendRaw(uint32_t to, const String& payload) {

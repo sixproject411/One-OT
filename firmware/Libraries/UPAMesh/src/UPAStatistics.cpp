@@ -296,8 +296,8 @@ size_t UPAMesh::getMemoryUsage() const {
   total += getPendingMessagesMemory();
   total += getQueueMemory();
   total += getStatsMemory();
-  total += _processedMsgIds.size() * sizeof(uint32_t);
-  total += _processedMsgIdSet.size() * sizeof(uint32_t) * 2;
+  total += _processedMsgIds.size() * sizeof(uint64_t);
+  total += _processedMsgIdSet.size() * sizeof(uint64_t) * 2;
   total += _ackTraceHistory.size() * sizeof(AckTrace);
   for (const auto& trace : _ackTraceHistory) {
     total += trace.hops.size() * sizeof(HopInfo);

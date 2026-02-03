@@ -154,7 +154,8 @@ void UPAMesh::initMesh() {
 
   _mesh.onNodeTimeAdjusted([this](int32_t offset) {
     _lastTimeOffset = offset;
-    _timeSynced = true;
+    int32_t absOffset = offset < 0 ? -offset : offset;
+    _timeSynced = absOffset <= (int32_t)UPA_TIME_SYNC_THRESHOLD_US;
     if (_timeSyncCb) {
       _timeSyncCb(offset);
     }

@@ -1,4 +1,3 @@
-#include <ArduinoJson.h>
 #include <UPAMesh.h>
 
 static const char *MESH_PREFIX = "UPA-MESH";

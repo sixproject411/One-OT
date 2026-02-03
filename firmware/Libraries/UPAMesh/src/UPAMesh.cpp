@@ -5,7 +5,7 @@ UPAMesh::UPAMesh(Role role, const char* deviceId, const char* prefix, const char
       _periodicData{DynamicJsonDocument(kDataCapacity), DynamicJsonDocument(kDataCapacity), DynamicJsonDocument(kDataCapacity),
                     DynamicJsonDocument(kDataCapacity), DynamicJsonDocument(kDataCapacity), DynamicJsonDocument(kDataCapacity),
                     DynamicJsonDocument(kDataCapacity)},
-      _outDoc(kDataCapacity + kEnvelopeExtra), _nextMsgId(1), _lastHeartbeatMs(0) {
+      _outDoc(kDataCapacity + kEnvelopeExtra), _nextMsgId(1), _lastHeartbeatMs(0), _lastTimeOffset(0), _timeSynced(false) {
     for (size_t i = 0; i < kMsgTypeCount; ++i) {
         _periodicInterval[i] = 0;
         _periodicLastMs[i] = 0;
@@ -16,6 +16,11 @@ UPAMesh::UPAMesh(Role role, const char* deviceId, const char* prefix, const char
     _lastPath.originNode = 0;
     _lastPath.originMsgId = 0;
     _lastPath.receivedAt = 0;
+    _lastAckTrace.msgId = 0;
+    _lastAckTrace.originNode = 0;
+    _lastAckTrace.targetNode = 0;
+    _lastAckTrace.totalRttMs = 0;
+    _lastAckTrace.receivedAt = 0;
 }
 
 void UPAMesh::begin() {
@@ -45,6 +50,7 @@ void UPAMesh::loop() {
     processRetries();
     processQueue();
     processHeartbeat();
+    processBroadcasts();
 }
 
 void UPAMesh::setConfig(const ReliabilityConfig& config) {
@@ -77,6 +83,14 @@ void UPAMesh::onDelivery(const DeliveryCallback& cb) {
 
 void UPAMesh::onPathReceived(const PathCallback& cb) {
     _pathCb = cb;
+}
+
+void UPAMesh::onTimeSync(const TimeSyncCallback& cb) {
+    _timeSyncCb = cb;
+}
+
+void UPAMesh::onAckTrace(const AckTraceCallback& cb) {
+    _ackTraceCb = cb;
 }
 
 bool UPAMesh::setPeriodic(MsgType type, uint32_t intervalMs) {
@@ -205,6 +219,52 @@ uint32_t UPAMesh::broadcast(MsgType type, const JsonDocument& data, DeliveryCall
     return msgId;
 }
 
+uint32_t UPAMesh::broadcastReliable(MsgType type, const JsonDocument& data, BroadcastResultCallback onResult) {
+    if (type == MsgType::Unknown || type == MsgType::Ack || type == MsgType::Pong) {
+        return 0;
+    }
+
+    if (_broadcastTrackers.size() >= UPA_MAX_BROADCASTS) {
+        return 0;
+    }
+
+    uint32_t broadcastId = generateMsgId();
+    auto nodeList = _mesh.getNodeList();
+
+    if (nodeList.empty()) {
+        return 0;
+    }
+
+    _outDoc.clear();
+    buildEnvelope(type, data, _outDoc, broadcastId, true);
+    _outDoc["bcId"] = broadcastId;
+    appendToPath(_outDoc);
+    String payload;
+    serializeJson(_outDoc, payload);
+
+    BroadcastTracker tracker;
+    tracker.broadcastId = broadcastId;
+    tracker.type = type;
+    tracker.payload = payload;
+    tracker.startedAt = millis();
+    tracker.nextRetryAt = tracker.startedAt + calculateTimeoutForHops(_config.defaultExpectedHops, 0);
+    tracker.retryRound = 0;
+    tracker.callback = onResult;
+
+    for (uint32_t nid : nodeList) {
+        BroadcastNodeResult nr;
+        nr.nodeId = nid;
+        nr.delivered = false;
+        nr.attempts = 1;
+        nr.latencyMs = 0;
+        tracker.nodeStatus[nid] = nr;
+        sendRaw(nid, payload);
+    }
+
+    _broadcastTrackers[broadcastId] = tracker;
+    return broadcastId;
+}
+
 bool UPAMesh::sendDirect(uint32_t to, MsgType type, const JsonDocument& data) {
     if (type == MsgType::Unknown) {
         return false;
@@ -305,6 +365,100 @@ bool UPAMesh::clearQueue(uint32_t nodeId) {
 
 size_t UPAMesh::getPendingCount() {
     return _pendingMessages.size();
+}
+
+uint32_t UPAMesh::getNetworkTime() {
+    return (uint32_t)(_mesh.getNodeTime() / 1000);
+}
+
+int32_t UPAMesh::getTimeOffset() {
+    return _lastTimeOffset;
+}
+
+bool UPAMesh::isTimeSynced() {
+    return _timeSynced;
+}
+
+AckTrace UPAMesh::getLastAckTrace() {
+    return _lastAckTrace;
+}
+
+AckTrace UPAMesh::getAckTrace(uint32_t msgId) {
+    for (const auto& trace : _ackTraceHistory) {
+        if (trace.msgId == msgId) {
+            return trace;
+        }
+    }
+    AckTrace empty;
+    empty.msgId = 0;
+    empty.originNode = 0;
+    empty.targetNode = 0;
+    empty.totalRttMs = 0;
+    empty.receivedAt = 0;
+    return empty;
+}
+
+BroadcastResult UPAMesh::getBroadcastStatus(uint32_t broadcastId) {
+    BroadcastResult result;
+    result.broadcastId = broadcastId;
+    result.totalNodes = 0;
+    result.deliveredCount = 0;
+    result.failedCount = 0;
+    result.startedAt = 0;
+    result.completedAt = 0;
+    result.status = BroadcastStatus::Failed;
+
+    if (_broadcastTrackers.find(broadcastId) == _broadcastTrackers.end()) {
+        return result;
+    }
+
+    BroadcastTracker& tracker = _broadcastTrackers[broadcastId];
+    result.startedAt = tracker.startedAt;
+    result.totalNodes = tracker.nodeStatus.size();
+    result.status = BroadcastStatus::InProgress;
+
+    for (auto& kv : tracker.nodeStatus) {
+        result.nodeResults.push_back(kv.second);
+        if (kv.second.delivered) {
+            result.deliveredCount++;
+        }
+    }
+
+    result.failedCount = result.totalNodes - result.deliveredCount;
+    return result;
+}
+
+bool UPAMesh::cancelBroadcast(uint32_t broadcastId) {
+    if (_broadcastTrackers.find(broadcastId) == _broadcastTrackers.end()) {
+        return false;
+    }
+
+    BroadcastTracker& tracker = _broadcastTrackers[broadcastId];
+
+    BroadcastResult result;
+    result.broadcastId = broadcastId;
+    result.status = BroadcastStatus::Cancelled;
+    result.totalNodes = tracker.nodeStatus.size();
+    result.deliveredCount = 0;
+    result.failedCount = 0;
+    result.startedAt = tracker.startedAt;
+    result.completedAt = millis();
+
+    for (auto& kv : tracker.nodeStatus) {
+        result.nodeResults.push_back(kv.second);
+        if (kv.second.delivered) {
+            result.deliveredCount++;
+        } else {
+            result.failedCount++;
+        }
+    }
+
+    if (tracker.callback) {
+        tracker.callback(result);
+    }
+
+    _broadcastTrackers.erase(broadcastId);
+    return true;
 }
 
 NodeStats UPAMesh::getNodeStats(uint32_t nodeId) {
@@ -650,6 +804,14 @@ void UPAMesh::initMesh() {
     _mesh.onChangedConnections([this]() {
         if (_changedCb) _changedCb();
     });
+
+    _mesh.onNodeTimeAdjusted([this](int32_t offset) {
+        _lastTimeOffset = offset;
+        _timeSynced = true;
+        if (_timeSyncCb) {
+            _timeSyncCb(offset);
+        }
+    });
 }
 
 void UPAMesh::handleReceive(uint32_t from, String& msg) {
@@ -695,6 +857,35 @@ void UPAMesh::handleReceive(uint32_t from, String& msg) {
 
     if (type == MsgType::Ack) {
         uint32_t ackMsgId = doc["ackMsgId"] | 0;
+        uint32_t bcId = doc["bcId"] | 0;
+
+        JsonArray hopTrace = doc["hopTrace"];
+        if (!hopTrace.isNull() && hopTrace.size() > 0) {
+            AckTrace trace;
+            trace.msgId = ackMsgId;
+            trace.originNode = originNode;
+            trace.targetNode = _mesh.getNodeId();
+            trace.receivedAt = millis();
+
+            for (JsonVariant h : hopTrace) {
+                HopInfo hi;
+                hi.nodeId = h["n"] | 0;
+                hi.localTs = h["lt"] | 0;
+                hi.networkTs = h["nt"] | 0;
+                trace.hops.push_back(hi);
+            }
+
+            if (_pendingMessages.find(ackMsgId) != _pendingMessages.end()) {
+                trace.totalRttMs = millis() - _pendingMessages[ackMsgId].sentAt;
+            }
+
+            storeAckTrace(trace);
+        }
+
+        if (bcId > 0) {
+            handleBroadcastAck(bcId, originNode, 0);
+        }
+
         handleAck(from, ackMsgId, pathArr);
         return;
     }
@@ -711,12 +902,37 @@ void UPAMesh::handleReceive(uint32_t from, String& msg) {
     }
 
     if (msgId > 0 && needsAck) {
+        uint32_t bcId = doc["bcId"] | 0;
         if (isDuplicateMessage(msgId)) {
             sendAckFor(originNode, msgId, pathArr);
             return;
         }
         addProcessedMsgId(msgId);
-        sendAckFor(originNode, msgId, pathArr);
+        
+        _outDoc.clear();
+        _outDoc["type"] = "ack";
+        _outDoc["role"] = roleLabel();
+        _outDoc["deviceId"] = _deviceId;
+        _outDoc["nodeId"] = _mesh.getNodeId();
+        _outDoc["ts"] = millis();
+        _outDoc["nts"] = getNetworkTime();
+        _outDoc["ackMsgId"] = msgId;
+        if (bcId > 0) {
+            _outDoc["bcId"] = bcId;
+        }
+
+        JsonArray newPath = _outDoc.createNestedArray("path");
+        newPath.add(_mesh.getNodeId());
+
+        JsonArray hopTrace = _outDoc.createNestedArray("hopTrace");
+        JsonObject hop = hopTrace.createNestedObject();
+        hop["n"] = _mesh.getNodeId();
+        hop["lt"] = millis();
+        hop["nt"] = getNetworkTime();
+
+        String payload;
+        serializeJson(_outDoc, payload);
+        sendRaw(originNode, payload);
     }
 
     if (_receiveCb) {
@@ -874,10 +1090,17 @@ void UPAMesh::sendAckFor(uint32_t to, uint32_t ackMsgId, const JsonArray& path) 
     _outDoc["deviceId"] = _deviceId;
     _outDoc["nodeId"] = _mesh.getNodeId();
     _outDoc["ts"] = millis();
+    _outDoc["nts"] = getNetworkTime();
     _outDoc["ackMsgId"] = ackMsgId;
 
     JsonArray newPath = _outDoc.createNestedArray("path");
     newPath.add(_mesh.getNodeId());
+
+    JsonArray hopTrace = _outDoc.createNestedArray("hopTrace");
+    JsonObject hop = hopTrace.createNestedObject();
+    hop["n"] = _mesh.getNodeId();
+    hop["lt"] = millis();
+    hop["nt"] = getNetworkTime();
 
     String payload;
     serializeJson(_outDoc, payload);
@@ -885,6 +1108,20 @@ void UPAMesh::sendAckFor(uint32_t to, uint32_t ackMsgId, const JsonArray& path) 
 }
 
 void UPAMesh::handleAck(uint32_t from, uint32_t ackMsgId, const JsonArray& path) {
+    uint32_t bcId = 0;
+    for (auto& kv : _broadcastTrackers) {
+        if (kv.second.nodeStatus.find(from) != kv.second.nodeStatus.end()) {
+            if (!kv.second.nodeStatus[from].delivered) {
+                bcId = kv.first;
+                break;
+            }
+        }
+    }
+
+    if (bcId > 0) {
+        handleBroadcastAck(bcId, from, 0);
+    }
+
     if (_pendingMessages.find(ackMsgId) == _pendingMessages.end()) {
         return;
     }
@@ -994,6 +1231,7 @@ void UPAMesh::buildEnvelope(MsgType type, const JsonDocument& data, JsonDocument
     out["deviceId"] = _deviceId;
     out["nodeId"] = _mesh.getNodeId();
     out["ts"] = millis();
+    out["nts"] = getNetworkTime();
 
     if (msgId > 0) {
         out["msgId"] = msgId;
@@ -1310,5 +1548,125 @@ const char* UPAMesh::roleLabel() const {
         case Role::Gateway: return "gateway";
         case Role::Repeater: return "repeater";
         default: return "node";
+    }
+}
+
+void UPAMesh::processBroadcasts() {
+    if (_broadcastTrackers.empty()) {
+        return;
+    }
+
+    uint32_t now = millis();
+    std::vector<uint32_t> toFinalize;
+
+    for (auto& kv : _broadcastTrackers) {
+        BroadcastTracker& tracker = kv.second;
+
+        bool allDelivered = true;
+        for (auto& ns : tracker.nodeStatus) {
+            if (!ns.second.delivered) {
+                allDelivered = false;
+                break;
+            }
+        }
+
+        if (allDelivered) {
+            toFinalize.push_back(kv.first);
+            continue;
+        }
+
+        if (now < tracker.nextRetryAt) {
+            continue;
+        }
+
+        if (tracker.retryRound >= _config.maxRetries) {
+            toFinalize.push_back(kv.first);
+            continue;
+        }
+
+        tracker.retryRound++;
+        tracker.nextRetryAt = now + calculateTimeoutForHops(_config.defaultExpectedHops, tracker.retryRound);
+
+        for (auto& ns : tracker.nodeStatus) {
+            if (!ns.second.delivered) {
+                ns.second.attempts++;
+                sendRaw(ns.first, tracker.payload);
+            }
+        }
+    }
+
+    for (uint32_t id : toFinalize) {
+        finalizeBroadcast(id);
+    }
+}
+
+void UPAMesh::handleBroadcastAck(uint32_t broadcastId, uint32_t fromNode, uint32_t rttMs) {
+    if (_broadcastTrackers.find(broadcastId) == _broadcastTrackers.end()) {
+        return;
+    }
+
+    BroadcastTracker& tracker = _broadcastTrackers[broadcastId];
+
+    if (tracker.nodeStatus.find(fromNode) == tracker.nodeStatus.end()) {
+        return;
+    }
+
+    if (tracker.nodeStatus[fromNode].delivered) {
+        return;
+    }
+
+    tracker.nodeStatus[fromNode].delivered = true;
+    tracker.nodeStatus[fromNode].latencyMs = rttMs > 0 ? rttMs : (millis() - tracker.startedAt);
+}
+
+void UPAMesh::finalizeBroadcast(uint32_t broadcastId) {
+    if (_broadcastTrackers.find(broadcastId) == _broadcastTrackers.end()) {
+        return;
+    }
+
+    BroadcastTracker& tracker = _broadcastTrackers[broadcastId];
+
+    BroadcastResult result;
+    result.broadcastId = broadcastId;
+    result.totalNodes = tracker.nodeStatus.size();
+    result.deliveredCount = 0;
+    result.failedCount = 0;
+    result.startedAt = tracker.startedAt;
+    result.completedAt = millis();
+
+    for (auto& kv : tracker.nodeStatus) {
+        result.nodeResults.push_back(kv.second);
+        if (kv.second.delivered) {
+            result.deliveredCount++;
+        } else {
+            result.failedCount++;
+        }
+    }
+
+    if (result.deliveredCount == result.totalNodes) {
+        result.status = BroadcastStatus::Completed;
+    } else if (result.deliveredCount > 0) {
+        result.status = BroadcastStatus::PartialSuccess;
+    } else {
+        result.status = BroadcastStatus::Failed;
+    }
+
+    if (tracker.callback) {
+        tracker.callback(result);
+    }
+
+    _broadcastTrackers.erase(broadcastId);
+}
+
+void UPAMesh::storeAckTrace(const AckTrace& trace) {
+    _lastAckTrace = trace;
+    _ackTraceHistory.push_back(trace);
+
+    while (_ackTraceHistory.size() > UPA_MAX_ACK_TRACES) {
+        _ackTraceHistory.erase(_ackTraceHistory.begin());
+    }
+
+    if (_ackTraceCb) {
+        _ackTraceCb(trace);
     }
 }

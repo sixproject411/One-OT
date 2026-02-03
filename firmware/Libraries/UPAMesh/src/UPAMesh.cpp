@@ -36,8 +36,20 @@ void UPAMesh::loop() {
   }
 }
 
-void UPAMesh::onReceive(const std::function<void(MsgType type, uint32_t from, const JsonDocument &doc)> &cb) {
+void UPAMesh::onReceive(const ReceiveCallback &cb) {
   _receiveCb = cb;
+}
+
+void UPAMesh::onNodeConnected(const ConnectionCallback &cb) {
+  _connectedCb = cb;
+}
+
+void UPAMesh::onNodeDisconnected(const ConnectionCallback &cb) {
+  _disconnectedCb = cb;
+}
+
+void UPAMesh::onChangedConnections(const ChangedCallback &cb) {
+  _changedCb = cb;
 }
 
 bool UPAMesh::setPeriodic(MsgType type, uint32_t intervalMs) {
@@ -120,6 +132,18 @@ void UPAMesh::initMesh() {
   }
 
   _mesh.onReceive([this](uint32_t from, String &msg) { handleReceive(from, msg); });
+
+  _mesh.onNewConnection([this](uint32_t nodeId) {
+    if (_connectedCb) _connectedCb(nodeId);
+  });
+
+  _mesh.onDroppedConnection([this](uint32_t nodeId) {
+    if (_disconnectedCb) _disconnectedCb(nodeId);
+  });
+
+  _mesh.onChangedConnections([this]() {
+    if (_changedCb) _changedCb();
+  });
 }
 
 void UPAMesh::handleReceive(uint32_t from, String &msg) {
@@ -227,4 +251,20 @@ const char *UPAMesh::roleLabel() const {
     default:
       return "node";
   }
+}
+
+std::list<uint32_t> UPAMesh::getNodeList(bool includeSelf) {
+  return _mesh.getNodeList(includeSelf);
+}
+
+bool UPAMesh::isConnected(uint32_t nodeId) {
+  return _mesh.isConnected(nodeId);
+}
+
+size_t UPAMesh::nodeCount() {
+  return _mesh.getNodeList().size();
+}
+
+String UPAMesh::topologyJson(bool pretty) {
+  return _mesh.subConnectionJson(pretty);
 }

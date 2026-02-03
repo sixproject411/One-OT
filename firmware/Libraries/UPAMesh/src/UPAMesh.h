@@ -89,7 +89,7 @@ public:
   size_t getStatsMemory() const;
 
 private:
-  static constexpr size_t kDataCapacity = 1536;
+  static constexpr size_t kDataCapacity = 3072;
   static constexpr size_t kEnvelopeExtra = 512;
   static constexpr size_t kMsgTypeCount = 7;
 

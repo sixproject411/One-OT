@@ -66,6 +66,7 @@ struct ReliabilityConfig {
   bool adaptiveTimeout = true;
   uint16_t debugMsgTypes = 0;
   uint32_t queueMessageExpiryMs = 120000;
+  uint32_t broadcastTimeoutMs = 60000;
 };
 
 struct PathInfo {

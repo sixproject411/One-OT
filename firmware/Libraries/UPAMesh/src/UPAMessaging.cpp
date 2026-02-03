@@ -251,7 +251,11 @@ size_t UPAMesh::getPendingCount() {
 }
 
 void UPAMesh::handleReceive(uint32_t from, String& msg) {
-  DynamicJsonDocument doc(kDataCapacity);
+  size_t capacity = msg.length() + 512;
+  if (capacity < kDataCapacity) {
+    capacity = kDataCapacity;
+  }
+  DynamicJsonDocument doc(capacity);
   DeserializationError err = deserializeJson(doc, msg);
   if (err) {
     return;

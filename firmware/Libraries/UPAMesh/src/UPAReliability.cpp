@@ -248,6 +248,11 @@ void UPAMesh::processBroadcasts() {
   for (auto& kv : _broadcastTrackers) {
     BroadcastTracker& tracker = kv.second;
 
+    if (now - tracker.startedAt > _config.broadcastTimeoutMs) {
+      toFinalize.push_back(kv.first);
+      continue;
+    }
+
     bool allDelivered = true;
     for (auto& ns : tracker.nodeStatus) {
       if (!ns.second.delivered) {

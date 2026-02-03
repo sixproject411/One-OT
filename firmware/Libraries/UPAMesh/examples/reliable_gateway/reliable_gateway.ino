@@ -25,27 +25,34 @@ void onReceive(MsgType type, uint32_t from, const JsonDocument& doc) {
         default: break;
     }
 
-    Serial.printf("[RX] type=%s from=%u\n", typeStr, from);
+    uint8_t hopCount = doc["hopCount"] | 0;
+    Serial.printf("[RX] type=%s from=%u hops=%u\n", typeStr, from, hopCount);
 
     if (type == MsgType::Status) {
         float temp = doc["data"]["temp"] | 0.0f;
         float humidity = doc["data"]["humidity"] | 0.0f;
-        float voltage = doc["data"]["voltage"] | 0.0f;
-        uint32_t uptime = doc["data"]["uptime"] | 0;
-
-        Serial.printf("  temp=%.1f humidity=%.1f voltage=%.2f uptime=%u\n",
-            temp, humidity, voltage, uptime);
-
-        NodeStats ns = mesh.getNodeStats(from);
-        Serial.printf("  [node %u] sent=%u acked=%u failed=%u loss=%.1f%% latency=%.1fms\n",
-            from, ns.messagesSent, ns.messagesAcked, ns.messagesFailed,
-            ns.packetLossRate * 100.0f, ns.avgLatencyMs);
+        Serial.printf("  temp=%.1f humidity=%.1f\n", temp, humidity);
     }
 
-    if (type == MsgType::Ack) {
-        bool ok = doc["data"]["ok"] | false;
-        Serial.printf("  ack ok=%d\n", ok);
+    PathInfo path = mesh.getLastMessagePath();
+    if (path.hopCount > 0) {
+        Serial.printf("  path: %s\n", mesh.pathToString(path).c_str());
     }
+}
+
+void onPathReceived(uint32_t from, const PathInfo& path) {
+    Serial.printf("[PATH] from=%u hops=%u\n", from, path.hopCount);
+    Serial.printf("  route: ");
+    for (size_t i = 0; i < path.nodes.size(); i++) {
+        if (i > 0) Serial.print(" -> ");
+        
+        if (mesh.isRepeater(path.nodes[i])) {
+            Serial.printf("[R]%u", path.nodes[i]);
+        } else {
+            Serial.print(path.nodes[i]);
+        }
+    }
+    Serial.println(" -> Gateway");
 }
 
 void onDelivery(uint32_t msgId, uint32_t targetNode, DeliveryStatus status) {
@@ -57,12 +64,14 @@ void onDelivery(uint32_t msgId, uint32_t targetNode, DeliveryStatus status) {
         case DeliveryStatus::Failed: statusStr = "failed"; break;
         case DeliveryStatus::Queued: statusStr = "queued"; break;
     }
-    Serial.printf("[DELIVERY] msgId=%u target=%u status=%s\n", msgId, targetNode, statusStr);
+
+    uint8_t hops = mesh.getHopCountTo(targetNode);
+    Serial.printf("[DELIVERY] msgId=%u target=%u status=%s hops=%u\n", 
+        msgId, targetNode, statusStr, hops);
 }
 
 void onNodeConnected(uint32_t nodeId) {
     Serial.printf("[MESH] Node connected: %u\n", nodeId);
-    Serial.printf("  Flushing queue for node %u, queued=%u\n", nodeId, mesh.getQueueSize(nodeId));
 }
 
 void onNodeDisconnected(uint32_t nodeId) {
@@ -70,77 +79,119 @@ void onNodeDisconnected(uint32_t nodeId) {
 }
 
 void onChangedConnections() {
-    Serial.printf("[MESH] Topology changed\n");
-    auto nodes = mesh.getNodeList();
-    Serial.printf("  Connected nodes (%u): ", nodes.size());
-    for (auto nid : nodes) {
-        Serial.printf("%u ", nid);
-    }
-    Serial.println();
+    Serial.printf("[MESH] Topology changed, nodes=%u\n", mesh.nodeCount());
 }
 
 void printDetailedStats() {
-    Serial.println("\n========== NETWORK STATS ==========");
+    Serial.println("\n╔══════════════════════════════════════════════════════════╗");
+    Serial.println("║              NETWORK STATUS DASHBOARD                    ║");
+    Serial.println("╠══════════════════════════════════════════════════════════╣");
 
-    NetworkStats netStats = mesh.getNetworkStats();
-    Serial.printf("Network Overview:\n");
-    Serial.printf("  Total Nodes: %u (active=%u, dead=%u)\n",
-        netStats.totalNodes, netStats.activeNodes, netStats.deadNodes);
-    Serial.printf("  Messages: sent=%u delivered=%u failed=%u queued=%u\n",
-        netStats.totalMessagesSent, netStats.totalMessagesDelivered,
-        netStats.totalMessagesFailed, netStats.totalMessagesQueued);
-    Serial.printf("  Delivery Rate: %.1f%%\n", netStats.overallDeliveryRate * 100.0f);
-    Serial.printf("  Avg Latency: %.1f ms\n", netStats.avgNetworkLatency);
+    NetworkStats ns = mesh.getNetworkStats();
+    Serial.printf("║  Nodes: %u total (%u active, %u dead)                    \n",
+        ns.totalNodes, ns.activeNodes, ns.deadNodes);
+    Serial.printf("║  Repeaters: %u total (%u active)                         \n",
+        ns.totalRepeaters, ns.activeRepeaters);
+    Serial.printf("║  Delivery Rate: %.1f%%                                   \n",
+        ns.overallDeliveryRate * 100.0f);
+    Serial.printf("║  Avg Latency: %.1f ms                                    \n",
+        ns.avgNetworkLatency);
+    Serial.printf("║  Avg Hops: %.1f                                          \n",
+        ns.avgHopCount);
+    Serial.printf("║  Pending: %u  Queued: %u                                 \n",
+        mesh.getPendingCount(), mesh.getQueueSize());
+
+    Serial.println("╠══════════════════════════════════════════════════════════╣");
+    Serial.println("║  NODES                                                   ║");
+    Serial.println("╠══════════════════════════════════════════════════════════╣");
 
     auto aliveNodes = mesh.getAliveNodes();
-    if (!aliveNodes.empty()) {
-        Serial.println("\nPer-Node Stats:");
-        for (uint32_t nid : aliveNodes) {
-            NodeStats ns = mesh.getNodeStats(nid);
-            const char* qualityStr = "unknown";
-            switch (ns.quality) {
+    for (uint32_t nid : aliveNodes) {
+        NodeStats stats = mesh.getNodeStats(nid);
+        PathInfo path = mesh.getPathTo(nid);
+        
+        const char* qualityStr = "?";
+        switch (stats.quality) {
+            case ConnectionQuality::Excellent: qualityStr = "★★★"; break;
+            case ConnectionQuality::Good: qualityStr = "★★☆"; break;
+            case ConnectionQuality::Fair: qualityStr = "★☆☆"; break;
+            case ConnectionQuality::Poor: qualityStr = "☆☆☆"; break;
+            case ConnectionQuality::Dead: qualityStr = "DEAD"; break;
+        }
+
+        Serial.printf("║  [%u] %s hops=%u latency=%.0fms loss=%.0f%%\n",
+            nid, qualityStr, stats.avgHopCount, stats.avgLatencyMs, 
+            stats.packetLossRate * 100.0f);
+        
+        if (path.hopCount > 0) {
+            Serial.printf("║    path: %s\n", mesh.pathToString(path).c_str());
+        }
+    }
+
+    auto deadNodes = mesh.getDeadNodes();
+    if (!deadNodes.empty()) {
+        Serial.println("║  Dead nodes:");
+        for (uint32_t nid : deadNodes) {
+            Serial.printf("║    [%u] DEAD\n", nid);
+        }
+    }
+
+    Serial.println("╠══════════════════════════════════════════════════════════╣");
+    Serial.println("║  REPEATERS                                               ║");
+    Serial.println("╠══════════════════════════════════════════════════════════╣");
+
+    auto repeaters = mesh.getAllRepeaters();
+    if (repeaters.empty()) {
+        Serial.println("║  No repeaters detected yet                              ║");
+    } else {
+        for (const auto& rep : repeaters) {
+            const char* qualityStr = "?";
+            switch (rep.quality) {
                 case ConnectionQuality::Excellent: qualityStr = "EXCELLENT"; break;
                 case ConnectionQuality::Good: qualityStr = "GOOD"; break;
                 case ConnectionQuality::Fair: qualityStr = "FAIR"; break;
                 case ConnectionQuality::Poor: qualityStr = "POOR"; break;
                 case ConnectionQuality::Dead: qualityStr = "DEAD"; break;
             }
-            Serial.printf("  [%u] quality=%s sent=%u acked=%u failed=%u loss=%.1f%% latency=%.1fms\n",
-                nid, qualityStr, ns.messagesSent, ns.messagesAcked, ns.messagesFailed,
-                ns.packetLossRate * 100.0f, ns.avgLatencyMs);
+
+            Serial.printf("║  [R] %u - %s\n", rep.repeaterId, qualityStr);
+            Serial.printf("║      relayed=%u avgHop=%.1f alive=%s\n",
+                rep.messagesRelayed, rep.avgHopPosition, rep.isAlive ? "yes" : "no");
         }
     }
 
-    auto deadNodes = mesh.getDeadNodes();
-    if (!deadNodes.empty()) {
-        Serial.printf("\nDead Nodes (%u): ", deadNodes.size());
-        for (uint32_t nid : deadNodes) {
-            Serial.printf("%u ", nid);
+    auto deadRepeaters = mesh.getDeadRepeaters();
+    if (!deadRepeaters.empty()) {
+        Serial.println("║  Dead repeaters:");
+        for (uint32_t rid : deadRepeaters) {
+            Serial.printf("║    [R] %u DEAD\n", rid);
         }
-        Serial.println();
     }
 
-    Serial.printf("\nPending: %u, Queued: %u\n", mesh.getPendingCount(), mesh.getQueueSize());
-    Serial.println("====================================\n");
+    Serial.println("╚══════════════════════════════════════════════════════════╝\n");
 }
 
 void setup() {
     Serial.begin(115200);
     delay(1000);
     Serial.println("\n=== Reliable Gateway Example ===");
+    Serial.println("Path tracking and repeater monitoring enabled.\n");
 
     ReliabilityConfig config;
     config.maxRetries = 3;
     config.baseTimeoutMs = 500;
     config.exponentialBackoff = true;
-    config.backoffMultiplier = 2.0f;
-    config.maxBackoffMs = 5000;
+    config.adaptiveTimeout = true;
+    config.baseTimeoutPerHopMs = 150;
+    config.defaultExpectedHops = 2;
+    config.maxBackoffMs = 8000;
     config.enableHeartbeat = true;
     config.heartbeatIntervalMs = 30000;
     config.deadNodeThresholdMs = 90000;
     mesh.setConfig(config);
 
     mesh.onReceive(onReceive);
+    mesh.onPathReceived(onPathReceived);
     mesh.onDelivery(onDelivery);
     mesh.onNodeConnected(onNodeConnected);
     mesh.onNodeDisconnected(onNodeDisconnected);
@@ -149,6 +200,7 @@ void setup() {
     mesh.begin();
 
     Serial.printf("Gateway ID: %u\n", mesh.nodeId());
+    Serial.println("Waiting for mesh connections...\n");
 }
 
 void loop() {
@@ -162,6 +214,7 @@ void loop() {
         auto nodes = mesh.getNodeList();
         if (!nodes.empty()) {
             uint32_t targetNode = nodes.front();
+            uint8_t hops = mesh.getHopCountTo(targetNode);
 
             controlData.clear();
             controlData["relay"] = random(0, 2) == 1;
@@ -169,15 +222,16 @@ void loop() {
             controlData["timestamp"] = now;
 
             uint32_t msgId = mesh.send(targetNode, MsgType::Control, controlData,
-                [](uint32_t mid, uint32_t to, DeliveryStatus status) {
+                [hops](uint32_t mid, uint32_t to, DeliveryStatus status) {
                     if (status == DeliveryStatus::Delivered) {
-                        Serial.printf("[OK] Control command delivered to %u\n", to);
+                        Serial.printf("[OK] Control delivered to %u (%u hops)\n", to, hops);
                     } else if (status == DeliveryStatus::Failed) {
-                        Serial.printf("[FAIL] Control command failed to %u\n", to);
+                        Serial.printf("[FAIL] Control failed to %u (%u hops)\n", to, hops);
                     }
                 });
 
-            Serial.printf("[TX] Sending control to %u msgId=%u\n", targetNode, msgId);
+            Serial.printf("[TX] Control to %u msgId=%u expectedHops=%u\n", 
+                targetNode, msgId, hops);
         }
     }
 

@@ -12,6 +12,10 @@ UPAMesh::UPAMesh(Role role, const char* deviceId, const char* prefix, const char
         _periodicEnabled[i] = false;
         _periodicHasData[i] = false;
     }
+    _lastPath.hopCount = 0;
+    _lastPath.originNode = 0;
+    _lastPath.originMsgId = 0;
+    _lastPath.receivedAt = 0;
 }
 
 void UPAMesh::begin() {
@@ -31,6 +35,7 @@ void UPAMesh::loop() {
         }
         _outDoc.clear();
         buildEnvelope(indexType(i), _periodicData[i], _outDoc);
+        appendToPath(_outDoc);
         String payload;
         serializeJson(_outDoc, payload);
         _mesh.sendBroadcast(payload);
@@ -68,6 +73,10 @@ void UPAMesh::onChangedConnections(const ChangedCallback& cb) {
 
 void UPAMesh::onDelivery(const DeliveryCallback& cb) {
     _globalDeliveryCb = cb;
+}
+
+void UPAMesh::onPathReceived(const PathCallback& cb) {
+    _pathCb = cb;
 }
 
 bool UPAMesh::setPeriodic(MsgType type, uint32_t intervalMs) {
@@ -110,8 +119,14 @@ uint32_t UPAMesh::send(uint32_t to, MsgType type, const JsonDocument& data, Deli
     uint32_t msgId = generateMsgId();
     _outDoc.clear();
     buildEnvelope(type, data, _outDoc, msgId, true);
+    appendToPath(_outDoc);
     String payload;
     serializeJson(_outDoc, payload);
+
+    uint8_t expectedHops = _config.defaultExpectedHops;
+    if (_nodePathHistory.find(to) != _nodePathHistory.end()) {
+        expectedHops = _nodePathHistory[to].hopCount;
+    }
 
     if (_pendingMessages.size() >= _config.maxPendingMessages) {
         QueuedMessage qm;
@@ -139,7 +154,8 @@ uint32_t UPAMesh::send(uint32_t to, MsgType type, const JsonDocument& data, Deli
     pm.type = type;
     pm.payload = payload;
     pm.sentAt = millis();
-    pm.nextRetryAt = pm.sentAt + calculateTimeout(0);
+    pm.expectedHops = expectedHops;
+    pm.nextRetryAt = pm.sentAt + calculateTimeout(to, 0);
     pm.retryCount = 0;
     pm.acknowledged = false;
     pm.callback = onDelivery;
@@ -178,6 +194,7 @@ uint32_t UPAMesh::broadcast(MsgType type, const JsonDocument& data, DeliveryCall
     uint32_t msgId = generateMsgId();
     _outDoc.clear();
     buildEnvelope(type, data, _outDoc, msgId, false);
+    appendToPath(_outDoc);
     String payload;
     serializeJson(_outDoc, payload);
 
@@ -194,6 +211,7 @@ bool UPAMesh::sendDirect(uint32_t to, MsgType type, const JsonDocument& data) {
     }
     _outDoc.clear();
     buildEnvelope(type, data, _outDoc);
+    appendToPath(_outDoc);
     String payload;
     serializeJson(_outDoc, payload);
     return sendRaw(to, payload);
@@ -205,6 +223,7 @@ bool UPAMesh::broadcastDirect(MsgType type, const JsonDocument& data) {
     }
     _outDoc.clear();
     buildEnvelope(type, data, _outDoc);
+    appendToPath(_outDoc);
     String payload;
     serializeJson(_outDoc, payload);
     return broadcastRaw(payload);
@@ -236,7 +255,8 @@ bool UPAMesh::flushQueue(uint32_t nodeId) {
                 pm.type = qm.type;
                 pm.payload = qm.payload;
                 pm.sentAt = millis();
-                pm.nextRetryAt = pm.sentAt + calculateTimeout(0);
+                pm.expectedHops = _config.defaultExpectedHops;
+                pm.nextRetryAt = pm.sentAt + calculateTimeout(qm.targetNode, 0);
                 pm.retryCount = 0;
                 pm.acknowledged = false;
                 pm.callback = qm.callback;
@@ -297,16 +317,21 @@ NetworkStats UPAMesh::getNetworkStats() {
     ns.totalNodes = _nodeStats.size();
     ns.activeNodes = 0;
     ns.deadNodes = 0;
+    ns.totalRepeaters = _repeaterRegistry.size();
+    ns.activeRepeaters = 0;
     ns.totalMessagesSent = 0;
     ns.totalMessagesDelivered = 0;
     ns.totalMessagesFailed = 0;
     ns.totalMessagesQueued = _messageQueue.size();
     ns.overallDeliveryRate = 0.0f;
     ns.avgNetworkLatency = 0.0f;
+    ns.avgHopCount = 0.0f;
 
     uint32_t now = millis();
     float totalLatency = 0.0f;
     uint32_t latencyCount = 0;
+    float totalHops = 0.0f;
+    uint32_t hopCount = 0;
 
     for (auto& kv : _nodeStats) {
         ns.totalMessagesSent += kv.second.messagesSent;
@@ -323,6 +348,17 @@ NetworkStats UPAMesh::getNetworkStats() {
             totalLatency += kv.second.avgLatencyMs;
             latencyCount++;
         }
+
+        if (kv.second.avgHopCount > 0) {
+            totalHops += kv.second.avgHopCount;
+            hopCount++;
+        }
+    }
+
+    for (auto& kv : _repeaterRegistry) {
+        if (now - kv.second.lastSeenInPath < _config.deadNodeThresholdMs) {
+            ns.activeRepeaters++;
+        }
     }
 
     if (ns.totalMessagesSent > 0) {
@@ -333,22 +369,29 @@ NetworkStats UPAMesh::getNetworkStats() {
         ns.avgNetworkLatency = totalLatency / latencyCount;
     }
 
+    if (hopCount > 0) {
+        ns.avgHopCount = totalHops / hopCount;
+    }
+
     return ns;
 }
 
 String UPAMesh::statsToJson(bool pretty) {
-    DynamicJsonDocument doc(2048);
+    DynamicJsonDocument doc(3072);
 
     NetworkStats ns = getNetworkStats();
     doc["network"]["totalNodes"] = ns.totalNodes;
     doc["network"]["activeNodes"] = ns.activeNodes;
     doc["network"]["deadNodes"] = ns.deadNodes;
+    doc["network"]["totalRepeaters"] = ns.totalRepeaters;
+    doc["network"]["activeRepeaters"] = ns.activeRepeaters;
     doc["network"]["totalSent"] = ns.totalMessagesSent;
     doc["network"]["totalDelivered"] = ns.totalMessagesDelivered;
     doc["network"]["totalFailed"] = ns.totalMessagesFailed;
     doc["network"]["totalQueued"] = ns.totalMessagesQueued;
     doc["network"]["deliveryRate"] = ns.overallDeliveryRate;
     doc["network"]["avgLatencyMs"] = ns.avgNetworkLatency;
+    doc["network"]["avgHopCount"] = ns.avgHopCount;
 
     JsonArray nodes = doc.createNestedArray("nodes");
     for (auto& kv : _nodeStats) {
@@ -360,6 +403,7 @@ String UPAMesh::statsToJson(bool pretty) {
         node["failed"] = kv.second.messagesFailed;
         node["lastSeen"] = kv.second.lastSeen;
         node["avgLatencyMs"] = kv.second.avgLatencyMs;
+        node["avgHopCount"] = kv.second.avgHopCount;
         node["packetLoss"] = kv.second.packetLossRate;
 
         const char* qualityStr = "unknown";
@@ -371,6 +415,28 @@ String UPAMesh::statsToJson(bool pretty) {
             case ConnectionQuality::Dead: qualityStr = "dead"; break;
         }
         node["quality"] = qualityStr;
+    }
+
+    JsonArray repeaters = doc.createNestedArray("repeaters");
+    for (auto& kv : _repeaterRegistry) {
+        JsonObject rep = repeaters.createNestedObject();
+        rep["repeaterId"] = kv.second.repeaterId;
+        rep["deviceId"] = kv.second.deviceId;
+        rep["relayed"] = kv.second.messagesRelayed;
+        rep["lastSeen"] = kv.second.lastSeenInPath;
+        rep["avgHopPos"] = kv.second.avgHopPosition;
+        rep["timesInPath"] = kv.second.timesInPath;
+        rep["alive"] = kv.second.isAlive;
+
+        const char* qualityStr = "unknown";
+        switch (kv.second.quality) {
+            case ConnectionQuality::Excellent: qualityStr = "excellent"; break;
+            case ConnectionQuality::Good: qualityStr = "good"; break;
+            case ConnectionQuality::Fair: qualityStr = "fair"; break;
+            case ConnectionQuality::Poor: qualityStr = "poor"; break;
+            case ConnectionQuality::Dead: qualityStr = "dead"; break;
+        }
+        rep["quality"] = qualityStr;
     }
 
     doc["pending"] = _pendingMessages.size();
@@ -387,6 +453,8 @@ String UPAMesh::statsToJson(bool pretty) {
 
 void UPAMesh::resetStats() {
     _nodeStats.clear();
+    _repeaterRegistry.clear();
+    _nodePathHistory.clear();
 }
 
 ConnectionQuality UPAMesh::getNodeQuality(uint32_t nodeId) {
@@ -422,6 +490,107 @@ std::vector<uint32_t> UPAMesh::getAliveNodes() {
         }
     }
     return alive;
+}
+
+PathInfo UPAMesh::getLastMessagePath() {
+    return _lastPath;
+}
+
+PathInfo UPAMesh::getPathTo(uint32_t nodeId) {
+    if (_nodePathHistory.find(nodeId) != _nodePathHistory.end()) {
+        return _nodePathHistory[nodeId];
+    }
+    PathInfo empty;
+    empty.hopCount = 0;
+    empty.originNode = nodeId;
+    return empty;
+}
+
+uint8_t UPAMesh::getHopCountTo(uint32_t nodeId) {
+    if (_nodePathHistory.find(nodeId) != _nodePathHistory.end()) {
+        return _nodePathHistory[nodeId].hopCount;
+    }
+    return _config.defaultExpectedHops;
+}
+
+String UPAMesh::pathToString(const PathInfo& path) {
+    String result = "";
+    for (size_t i = 0; i < path.nodes.size(); i++) {
+        if (i > 0) {
+            result += " -> ";
+        }
+        result += String(path.nodes[i]);
+    }
+    if (path.hopCount > 0) {
+        result += " (" + String(path.hopCount) + " hops)";
+    }
+    return result;
+}
+
+std::vector<RepeaterInfo> UPAMesh::getAllRepeaters() {
+    std::vector<RepeaterInfo> result;
+    for (auto& kv : _repeaterRegistry) {
+        result.push_back(kv.second);
+    }
+    return result;
+}
+
+RepeaterInfo UPAMesh::getRepeaterInfo(uint32_t repeaterId) {
+    ensureRepeaterInfo(repeaterId);
+    return _repeaterRegistry[repeaterId];
+}
+
+std::vector<uint32_t> UPAMesh::getDeadRepeaters() {
+    std::vector<uint32_t> dead;
+    uint32_t now = millis();
+    for (auto& kv : _repeaterRegistry) {
+        if ((now - kv.second.lastSeenInPath) >= _config.deadNodeThresholdMs) {
+            dead.push_back(kv.first);
+        }
+    }
+    return dead;
+}
+
+std::vector<uint32_t> UPAMesh::getAliveRepeaters() {
+    std::vector<uint32_t> alive;
+    uint32_t now = millis();
+    for (auto& kv : _repeaterRegistry) {
+        if ((now - kv.second.lastSeenInPath) < _config.deadNodeThresholdMs) {
+            alive.push_back(kv.first);
+        }
+    }
+    return alive;
+}
+
+size_t UPAMesh::getRepeaterCount() {
+    return _repeaterRegistry.size();
+}
+
+bool UPAMesh::isRepeater(uint32_t nodeId) {
+    return _repeaterRegistry.find(nodeId) != _repeaterRegistry.end();
+}
+
+String UPAMesh::repeatersToJson(bool pretty) {
+    DynamicJsonDocument doc(2048);
+    JsonArray arr = doc.to<JsonArray>();
+
+    for (auto& kv : _repeaterRegistry) {
+        JsonObject rep = arr.createNestedObject();
+        rep["id"] = kv.second.repeaterId;
+        rep["deviceId"] = kv.second.deviceId;
+        rep["relayed"] = kv.second.messagesRelayed;
+        rep["lastSeen"] = kv.second.lastSeenInPath;
+        rep["avgHopPos"] = kv.second.avgHopPosition;
+        rep["alive"] = kv.second.isAlive;
+    }
+
+    String result;
+    if (pretty) {
+        serializeJsonPretty(doc, result);
+    } else {
+        serializeJson(doc, result);
+    }
+    return result;
 }
 
 uint32_t UPAMesh::nodeId() {
@@ -494,38 +663,74 @@ void UPAMesh::handleReceive(uint32_t from, String& msg) {
     updateNodeStats(from, false, true, false, false);
 
     MsgType type = parseType(doc["type"] | "");
+    Role senderRole = parseRole(doc["role"] | "");
     uint32_t msgId = doc["msgId"] | 0;
     bool needsAck = doc["needsAck"] | false;
+    uint32_t originNode = doc["nodeId"] | from;
+    uint32_t destNode = doc["dest"] | 0;
+
+    JsonArray pathArr = doc["path"];
+
+    PathInfo pathInfo;
+    extractPathInfo(doc, pathInfo);
+
+    if (pathInfo.hopCount > 0) {
+        _lastPath = pathInfo;
+        updatePathHistory(originNode, pathInfo);
+        updateNodeHopCount(originNode, pathInfo.hopCount);
+
+        if (_pathCb) {
+            _pathCb(originNode, pathInfo);
+        }
+    }
+
+    registerRepeaterFromPath(pathArr, doc);
+
+    if (_role == Role::Repeater) {
+        if (destNode != 0 && destNode != _mesh.getNodeId()) {
+            handleRepeaterForward(destNode, doc);
+            return;
+        }
+    }
 
     if (type == MsgType::Ack) {
         uint32_t ackMsgId = doc["ackMsgId"] | 0;
-        handleAck(from, ackMsgId);
+        handleAck(from, ackMsgId, pathArr);
         return;
     }
 
     if (type == MsgType::Ping) {
-        handlePing(from, msgId);
+        handlePing(from, msgId, pathArr);
         return;
     }
 
     if (type == MsgType::Pong) {
         uint32_t originalPingId = doc["pingMsgId"] | 0;
-        handlePong(from, msgId, originalPingId);
+        handlePong(from, msgId, originalPingId, pathArr);
         return;
     }
 
     if (msgId > 0 && needsAck) {
         if (isDuplicateMessage(msgId)) {
-            sendAckFor(from, msgId);
+            sendAckFor(originNode, msgId, pathArr);
             return;
         }
         addProcessedMsgId(msgId);
-        sendAckFor(from, msgId);
+        sendAckFor(originNode, msgId, pathArr);
     }
 
     if (_receiveCb) {
-        _receiveCb(type, from, doc);
+        _receiveCb(type, originNode, doc);
     }
+}
+
+void UPAMesh::handleRepeaterForward(uint32_t destNode, JsonDocument& doc) {
+    appendToPath(doc);
+    
+    String payload;
+    serializeJson(doc, payload);
+    
+    sendRaw(destNode, payload);
 }
 
 void UPAMesh::processRetries() {
@@ -566,9 +771,9 @@ void UPAMesh::processRetries() {
         bool sent = sendRaw(pm.targetNode, pm.payload);
         if (sent) {
             pm.retryCount++;
-            pm.nextRetryAt = now + calculateTimeout(pm.retryCount);
+            pm.nextRetryAt = now + calculateTimeout(pm.targetNode, pm.retryCount);
         } else {
-            pm.nextRetryAt = now + calculateTimeout(pm.retryCount);
+            pm.nextRetryAt = now + calculateTimeout(pm.targetNode, pm.retryCount);
         }
     }
 
@@ -605,7 +810,8 @@ void UPAMesh::processQueue() {
             pm.type = qm.type;
             pm.payload = qm.payload;
             pm.sentAt = millis();
-            pm.nextRetryAt = pm.sentAt + calculateTimeout(0);
+            pm.expectedHops = _config.defaultExpectedHops;
+            pm.nextRetryAt = pm.sentAt + calculateTimeout(qm.targetNode, 0);
             pm.retryCount = 0;
             pm.acknowledged = false;
             pm.callback = qm.callback;
@@ -650,6 +856,7 @@ void UPAMesh::processHeartbeat() {
 
             _outDoc.clear();
             buildEnvelope(MsgType::Ping, pingData, _outDoc, pingId, false);
+            appendToPath(_outDoc);
             String payload;
             serializeJson(_outDoc, payload);
 
@@ -660,10 +867,7 @@ void UPAMesh::processHeartbeat() {
     }
 }
 
-void UPAMesh::sendAckFor(uint32_t to, uint32_t ackMsgId) {
-    DynamicJsonDocument ackData(64);
-    ackData["ackMsgId"] = ackMsgId;
-
+void UPAMesh::sendAckFor(uint32_t to, uint32_t ackMsgId, const JsonArray& path) {
     _outDoc.clear();
     _outDoc["type"] = "ack";
     _outDoc["role"] = roleLabel();
@@ -672,12 +876,15 @@ void UPAMesh::sendAckFor(uint32_t to, uint32_t ackMsgId) {
     _outDoc["ts"] = millis();
     _outDoc["ackMsgId"] = ackMsgId;
 
+    JsonArray newPath = _outDoc.createNestedArray("path");
+    newPath.add(_mesh.getNodeId());
+
     String payload;
     serializeJson(_outDoc, payload);
     sendRaw(to, payload);
 }
 
-void UPAMesh::handleAck(uint32_t from, uint32_t ackMsgId) {
+void UPAMesh::handleAck(uint32_t from, uint32_t ackMsgId, const JsonArray& path) {
     if (_pendingMessages.find(ackMsgId) == _pendingMessages.end()) {
         return;
     }
@@ -689,15 +896,17 @@ void UPAMesh::handleAck(uint32_t from, uint32_t ackMsgId) {
     updateLatency(from, rtt);
     updateNodeStats(from, false, false, true, false);
 
+    if (path.size() > 0) {
+        uint8_t hopCount = path.size();
+        updateNodeHopCount(from, hopCount);
+    }
+
     triggerDeliveryCallback(pm.msgId, pm.targetNode, DeliveryStatus::Delivered, pm.callback);
 
     _pendingMessages.erase(ackMsgId);
 }
 
-void UPAMesh::handlePing(uint32_t from, uint32_t pingMsgId) {
-    DynamicJsonDocument pongData(64);
-    pongData["pingMsgId"] = pingMsgId;
-
+void UPAMesh::handlePing(uint32_t from, uint32_t pingMsgId, const JsonArray& path) {
     _outDoc.clear();
     _outDoc["type"] = "pong";
     _outDoc["role"] = roleLabel();
@@ -706,13 +915,17 @@ void UPAMesh::handlePing(uint32_t from, uint32_t pingMsgId) {
     _outDoc["ts"] = millis();
     _outDoc["pingMsgId"] = pingMsgId;
 
+    JsonArray newPath = _outDoc.createNestedArray("path");
+    newPath.add(_mesh.getNodeId());
+
     String payload;
     serializeJson(_outDoc, payload);
     sendRaw(from, payload);
 }
 
-void UPAMesh::handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPingId) {
+void UPAMesh::handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPingId, const JsonArray& path) {
     (void)pongMsgId;
+    (void)originalPingId;
 
     ensureNodeStats(from);
     NodeStats& ns = _nodeStats[from];
@@ -721,6 +934,10 @@ void UPAMesh::handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPin
         uint32_t rtt = millis() - ns.lastPingSent;
         updateLatency(from, rtt);
         ns.lastPongReceived = millis();
+    }
+
+    if (path.size() > 0) {
+        updateNodeHopCount(from, path.size());
     }
 }
 
@@ -732,9 +949,28 @@ uint32_t UPAMesh::generateMsgId() {
     return id;
 }
 
-uint32_t UPAMesh::calculateTimeout(uint8_t retryCount) {
+uint32_t UPAMesh::calculateTimeout(uint32_t targetNode, uint8_t retryCount) {
+    if (!_config.adaptiveTimeout) {
+        return calculateTimeoutForHops(_config.defaultExpectedHops, retryCount);
+    }
+
+    uint8_t hopCount = _config.defaultExpectedHops;
+    if (_nodePathHistory.find(targetNode) != _nodePathHistory.end()) {
+        hopCount = _nodePathHistory[targetNode].hopCount;
+    }
+
+    return calculateTimeoutForHops(hopCount, retryCount);
+}
+
+uint32_t UPAMesh::calculateTimeoutForHops(uint8_t hopCount, uint8_t retryCount) {
+    if (hopCount == 0) {
+        hopCount = 1;
+    }
+
+    uint32_t baseRtt = _config.baseTimeoutPerHopMs * hopCount * 2;
+
     if (!_config.exponentialBackoff) {
-        return _config.baseTimeoutMs;
+        return baseRtt;
     }
 
     float multiplier = 1.0f;
@@ -742,8 +978,8 @@ uint32_t UPAMesh::calculateTimeout(uint8_t retryCount) {
         multiplier *= _config.backoffMultiplier;
     }
 
-    uint32_t jitter = random(0, _config.baseTimeoutMs / 4);
-    uint32_t timeout = (uint32_t)(_config.baseTimeoutMs * multiplier) + jitter;
+    uint32_t jitter = random(0, baseRtt / 4);
+    uint32_t timeout = (uint32_t)(baseRtt * multiplier) + jitter;
 
     if (timeout > _config.maxBackoffMs) {
         timeout = _config.maxBackoffMs;
@@ -770,12 +1006,128 @@ void UPAMesh::buildEnvelope(MsgType type, const JsonDocument& data, JsonDocument
     out["data"].set(data);
 }
 
+void UPAMesh::appendToPath(JsonDocument& doc) {
+    JsonArray path = doc["path"];
+    if (path.isNull()) {
+        path = doc.createNestedArray("path");
+    }
+
+    if (path.size() < UPA_MAX_PATH_LENGTH) {
+        path.add(_mesh.getNodeId());
+    }
+
+    doc["hopCount"] = path.size();
+}
+
 bool UPAMesh::sendRaw(uint32_t to, const String& payload) {
     return _mesh.sendSingle(to, payload);
 }
 
 bool UPAMesh::broadcastRaw(const String& payload) {
     return _mesh.sendBroadcast(payload);
+}
+
+void UPAMesh::extractPathInfo(const JsonDocument& doc, PathInfo& pathOut) {
+    pathOut.nodes.clear();
+    pathOut.hopCount = 0;
+    pathOut.originNode = doc["nodeId"] | 0;
+    pathOut.originMsgId = doc["msgId"] | 0;
+    pathOut.receivedAt = millis();
+
+    JsonArrayConst path = doc["path"];
+    if (!path.isNull()) {
+        for (JsonVariantConst v : path) {
+            pathOut.nodes.push_back(v.as<uint32_t>());
+        }
+        pathOut.hopCount = pathOut.nodes.size();
+    }
+}
+
+void UPAMesh::updatePathHistory(uint32_t originNode, const PathInfo& path) {
+    _nodePathHistory[originNode] = path;
+}
+
+void UPAMesh::registerRepeaterFromPath(const JsonArray& path, const JsonDocument& doc) {
+    if (path.isNull() || path.size() < 2) {
+        return;
+    }
+
+    String senderRole = doc["role"] | "";
+    uint32_t originNode = doc["nodeId"] | 0;
+
+    for (size_t i = 0; i < path.size(); i++) {
+        uint32_t nodeInPath = path[i].as<uint32_t>();
+
+        if (nodeInPath == originNode) {
+            continue;
+        }
+
+        if (nodeInPath == _mesh.getNodeId()) {
+            continue;
+        }
+
+        ensureRepeaterInfo(nodeInPath);
+        updateRepeaterStats(nodeInPath, i + 1);
+    }
+}
+
+void UPAMesh::updateRepeaterStats(uint32_t repeaterId, uint8_t hopPosition) {
+    ensureRepeaterInfo(repeaterId);
+    RepeaterInfo& ri = _repeaterRegistry[repeaterId];
+
+    ri.messagesRelayed++;
+    ri.lastSeenInPath = millis();
+    ri.timesInPath++;
+
+    float oldAvg = ri.avgHopPosition;
+    float count = (float)ri.timesInPath;
+    ri.avgHopPosition = oldAvg + ((float)hopPosition - oldAvg) / count;
+
+    recalculateRepeaterQuality(repeaterId);
+}
+
+void UPAMesh::ensureRepeaterInfo(uint32_t repeaterId) {
+    if (_repeaterRegistry.find(repeaterId) == _repeaterRegistry.end()) {
+        RepeaterInfo ri;
+        ri.repeaterId = repeaterId;
+        ri.deviceId = "";
+        ri.messagesRelayed = 0;
+        ri.lastSeenInPath = millis();
+        ri.firstSeen = millis();
+        ri.avgHopPosition = 0.0f;
+        ri.timesInPath = 0;
+        ri.quality = ConnectionQuality::Good;
+        ri.isAlive = true;
+        _repeaterRegistry[repeaterId] = ri;
+    }
+}
+
+void UPAMesh::recalculateRepeaterQuality(uint32_t repeaterId) {
+    if (_repeaterRegistry.find(repeaterId) == _repeaterRegistry.end()) {
+        return;
+    }
+
+    RepeaterInfo& ri = _repeaterRegistry[repeaterId];
+    uint32_t now = millis();
+
+    if (now - ri.lastSeenInPath > _config.deadNodeThresholdMs) {
+        ri.quality = ConnectionQuality::Dead;
+        ri.isAlive = false;
+        return;
+    }
+
+    ri.isAlive = true;
+
+    uint32_t timeSinceLastSeen = now - ri.lastSeenInPath;
+    if (timeSinceLastSeen < 10000 && ri.messagesRelayed > 10) {
+        ri.quality = ConnectionQuality::Excellent;
+    } else if (timeSinceLastSeen < 30000 && ri.messagesRelayed > 5) {
+        ri.quality = ConnectionQuality::Good;
+    } else if (timeSinceLastSeen < 60000) {
+        ri.quality = ConnectionQuality::Fair;
+    } else {
+        ri.quality = ConnectionQuality::Poor;
+    }
 }
 
 void UPAMesh::updateNodeStats(uint32_t nodeId, bool sent, bool received, bool acked, bool failed) {
@@ -788,6 +1140,17 @@ void UPAMesh::updateNodeStats(uint32_t nodeId, bool sent, bool received, bool ac
     if (failed) ns.messagesFailed++;
 
     recalculateNodeQuality(nodeId);
+}
+
+void UPAMesh::updateNodeHopCount(uint32_t nodeId, uint8_t hopCount) {
+    ensureNodeStats(nodeId);
+    NodeStats& ns = _nodeStats[nodeId];
+
+    if (ns.avgHopCount == 0) {
+        ns.avgHopCount = hopCount;
+    } else {
+        ns.avgHopCount = (uint8_t)(0.8f * ns.avgHopCount + 0.2f * hopCount);
+    }
 }
 
 void UPAMesh::updateLatency(uint32_t nodeId, uint32_t rttMs) {
@@ -848,6 +1211,7 @@ void UPAMesh::ensureNodeStats(uint32_t nodeId) {
         ns.lastPongReceived = 0;
         ns.avgLatencyMs = 0.0f;
         ns.packetLossRate = 0.0f;
+        ns.avgHopCount = 0;
         ns.quality = ConnectionQuality::Good;
         _nodeStats[nodeId] = ns;
     }
@@ -903,6 +1267,15 @@ MsgType UPAMesh::parseType(const char* type) {
     if (strcmp(type, "ping") == 0) return MsgType::Ping;
     if (strcmp(type, "pong") == 0) return MsgType::Pong;
     return MsgType::Unknown;
+}
+
+Role UPAMesh::parseRole(const char* role) {
+    if (!role || role[0] == '\0') {
+        return Role::Node;
+    }
+    if (strcmp(role, "gateway") == 0) return Role::Gateway;
+    if (strcmp(role, "repeater") == 0) return Role::Repeater;
+    return Role::Node;
 }
 
 int8_t UPAMesh::typeIndex(MsgType type) {

@@ -12,11 +12,15 @@ static constexpr uint16_t UPA_MAX_PENDING = 32;
 static constexpr uint16_t UPA_MAX_QUEUE = 50;
 static constexpr uint16_t UPA_MAX_NODES = 20;
 static constexpr uint16_t UPA_MAX_PROCESSED_IDS = 100;
+static constexpr uint8_t UPA_MAX_PATH_LENGTH = 10;
+static constexpr uint16_t UPA_MAX_REPEATERS = 15;
 #else
 static constexpr uint16_t UPA_MAX_PENDING = 16;
 static constexpr uint16_t UPA_MAX_QUEUE = 25;
 static constexpr uint16_t UPA_MAX_NODES = 10;
 static constexpr uint16_t UPA_MAX_PROCESSED_IDS = 50;
+static constexpr uint8_t UPA_MAX_PATH_LENGTH = 6;
+static constexpr uint16_t UPA_MAX_REPEATERS = 8;
 #endif
 
 enum class Role : uint8_t { 
@@ -57,13 +61,36 @@ struct ReliabilityConfig {
     uint32_t baseTimeoutMs = 500;
     bool exponentialBackoff = true;
     float backoffMultiplier = 2.0f;
-    uint32_t maxBackoffMs = 5000;
+    uint32_t maxBackoffMs = 8000;
     uint16_t maxQueueSize = UPA_MAX_QUEUE;
     uint16_t maxPendingMessages = UPA_MAX_PENDING;
     uint32_t statsWindowMs = 60000;
     bool enableHeartbeat = true;
     uint32_t heartbeatIntervalMs = 30000;
     uint32_t deadNodeThresholdMs = 90000;
+    uint32_t baseTimeoutPerHopMs = 150;
+    uint8_t defaultExpectedHops = 2;
+    bool adaptiveTimeout = true;
+};
+
+struct PathInfo {
+    std::vector<uint32_t> nodes;
+    uint8_t hopCount;
+    uint32_t originNode;
+    uint32_t originMsgId;
+    uint32_t receivedAt;
+};
+
+struct RepeaterInfo {
+    uint32_t repeaterId;
+    String deviceId;
+    uint32_t messagesRelayed;
+    uint32_t lastSeenInPath;
+    uint32_t firstSeen;
+    float avgHopPosition;
+    uint32_t timesInPath;
+    ConnectionQuality quality;
+    bool isAlive;
 };
 
 struct PendingMessage {
@@ -74,6 +101,7 @@ struct PendingMessage {
     uint32_t sentAt;
     uint32_t nextRetryAt;
     uint8_t retryCount;
+    uint8_t expectedHops;
     bool acknowledged;
     std::function<void(uint32_t, uint32_t, DeliveryStatus)> callback;
 };
@@ -98,6 +126,7 @@ struct NodeStats {
     uint32_t lastPongReceived;
     float avgLatencyMs;
     float packetLossRate;
+    uint8_t avgHopCount;
     ConnectionQuality quality;
 };
 
@@ -105,18 +134,22 @@ struct NetworkStats {
     uint32_t totalNodes;
     uint32_t activeNodes;
     uint32_t deadNodes;
+    uint32_t totalRepeaters;
+    uint32_t activeRepeaters;
     uint32_t totalMessagesSent;
     uint32_t totalMessagesDelivered;
     uint32_t totalMessagesFailed;
     uint32_t totalMessagesQueued;
     float overallDeliveryRate;
     float avgNetworkLatency;
+    float avgHopCount;
 };
 
 using DeliveryCallback = std::function<void(uint32_t msgId, uint32_t targetNode, DeliveryStatus status)>;
 using ReceiveCallback = std::function<void(MsgType type, uint32_t from, const JsonDocument& doc)>;
 using ConnectionCallback = std::function<void(uint32_t nodeId)>;
 using ChangedCallback = std::function<void()>;
+using PathCallback = std::function<void(uint32_t from, const PathInfo& path)>;
 
 class UPAMesh {
 public:
@@ -133,6 +166,7 @@ public:
     void onNodeDisconnected(const ConnectionCallback& cb);
     void onChangedConnections(const ChangedCallback& cb);
     void onDelivery(const DeliveryCallback& cb);
+    void onPathReceived(const PathCallback& cb);
 
     bool setPeriodic(MsgType type, uint32_t intervalMs);
     bool setPeriodicData(MsgType type, const JsonDocument& data);
@@ -158,6 +192,19 @@ public:
     std::vector<uint32_t> getDeadNodes();
     std::vector<uint32_t> getAliveNodes();
 
+    PathInfo getLastMessagePath();
+    PathInfo getPathTo(uint32_t nodeId);
+    uint8_t getHopCountTo(uint32_t nodeId);
+    String pathToString(const PathInfo& path);
+
+    std::vector<RepeaterInfo> getAllRepeaters();
+    RepeaterInfo getRepeaterInfo(uint32_t repeaterId);
+    std::vector<uint32_t> getDeadRepeaters();
+    std::vector<uint32_t> getAliveRepeaters();
+    size_t getRepeaterCount();
+    bool isRepeater(uint32_t nodeId);
+    String repeatersToJson(bool pretty = false);
+
     uint32_t nodeId();
     const char* deviceId() const;
     Role role() const;
@@ -167,8 +214,8 @@ public:
     String topologyJson(bool pretty = false);
 
 private:
-    static constexpr size_t kDataCapacity = 1024;
-    static constexpr size_t kEnvelopeExtra = 256;
+    static constexpr size_t kDataCapacity = 1536;
+    static constexpr size_t kEnvelopeExtra = 512;
     static constexpr size_t kMsgTypeCount = 7;
 
     Role _role;
@@ -196,29 +243,45 @@ private:
     std::vector<uint32_t> _processedMsgIds;
     uint32_t _lastHeartbeatMs;
 
+    PathInfo _lastPath;
+    std::map<uint32_t, PathInfo> _nodePathHistory;
+    std::map<uint32_t, RepeaterInfo> _repeaterRegistry;
+
     ReceiveCallback _receiveCb;
     ConnectionCallback _connectedCb;
     ConnectionCallback _disconnectedCb;
     ChangedCallback _changedCb;
     DeliveryCallback _globalDeliveryCb;
+    PathCallback _pathCb;
 
     void initMesh();
     void handleReceive(uint32_t from, String& msg);
+    void handleRepeaterForward(uint32_t destNode, JsonDocument& doc);
     void processRetries();
     void processQueue();
     void processHeartbeat();
-    void sendAckFor(uint32_t to, uint32_t ackMsgId);
-    void handleAck(uint32_t from, uint32_t ackMsgId);
-    void handlePing(uint32_t from, uint32_t pingMsgId);
-    void handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPingId);
+    void sendAckFor(uint32_t to, uint32_t ackMsgId, const JsonArray& path);
+    void handleAck(uint32_t from, uint32_t ackMsgId, const JsonArray& path);
+    void handlePing(uint32_t from, uint32_t pingMsgId, const JsonArray& path);
+    void handlePong(uint32_t from, uint32_t pongMsgId, uint32_t originalPingId, const JsonArray& path);
 
     uint32_t generateMsgId();
-    uint32_t calculateTimeout(uint8_t retryCount);
+    uint32_t calculateTimeout(uint32_t targetNode, uint8_t retryCount);
+    uint32_t calculateTimeoutForHops(uint8_t hopCount, uint8_t retryCount);
     void buildEnvelope(MsgType type, const JsonDocument& data, JsonDocument& out, uint32_t msgId = 0, bool needsAck = false);
+    void appendToPath(JsonDocument& doc);
     bool sendRaw(uint32_t to, const String& payload);
     bool broadcastRaw(const String& payload);
 
+    void extractPathInfo(const JsonDocument& doc, PathInfo& pathOut);
+    void updatePathHistory(uint32_t originNode, const PathInfo& path);
+    void registerRepeaterFromPath(const JsonArray& path, const JsonDocument& doc);
+    void updateRepeaterStats(uint32_t repeaterId, uint8_t hopPosition);
+    void ensureRepeaterInfo(uint32_t repeaterId);
+    void recalculateRepeaterQuality(uint32_t repeaterId);
+
     void updateNodeStats(uint32_t nodeId, bool sent, bool received, bool acked, bool failed);
+    void updateNodeHopCount(uint32_t nodeId, uint8_t hopCount);
     void updateLatency(uint32_t nodeId, uint32_t rttMs);
     void recalculateNodeQuality(uint32_t nodeId);
     void markNodeSeen(uint32_t nodeId);
@@ -231,6 +294,7 @@ private:
     const char* roleLabel() const;
     static const char* typeLabel(MsgType type);
     static MsgType parseType(const char* type);
+    static Role parseRole(const char* role);
     static int8_t typeIndex(MsgType type);
     static MsgType indexType(size_t index);
 };

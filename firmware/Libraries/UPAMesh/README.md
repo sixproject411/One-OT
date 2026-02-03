@@ -1,18 +1,37 @@
 # UPAMesh
 
-UPAMesh is a robust wrapper around painlessMesh that provides guaranteed message delivery, automatic retry mechanisms, health monitoring, and standardized JSON payloads for ESP32/ESP8266 mesh networks.
+UPAMesh is a robust wrapper around painlessMesh that provides guaranteed message delivery, automatic retry mechanisms, path tracking, repeater monitoring, and standardized JSON payloads for ESP32/ESP8266 mesh networks.
 
 ## Features
 
 - Role-based mesh setup: `Gateway`, `Node`, `Repeater`
 - Guaranteed message delivery with ACK system
 - Automatic retry with exponential backoff
+- Adaptive timeout based on hop count
+- Path tracking for message route visibility
+- Repeater registry and health monitoring
 - Message queue for offline nodes
 - Per-node and network-wide statistics
 - Connection quality monitoring
 - Heartbeat-based health detection
 - Duplicate message prevention
 - Platform-aware memory management (ESP32/ESP8266)
+- Flexible topology support: direct, parallel, serial, mixed
+
+## Supported Topologies
+
+```
+Direct:     Gateway ──────────────────────► Node
+
+Parallel:   Gateway ──┬── Repeater1 ──┬──► Node
+                      ├── Repeater2 ──┤
+                      └── Repeater3 ──┘
+
+Serial:     Gateway ──► R1 ──► R2 ──► R3 ──► Node
+
+Mixed:      Gateway ──┬── R1 ──► R2 ──┬──► Node
+                      └───── R3 ──────┘
+```
 
 ## Dependencies
 
@@ -31,20 +50,10 @@ UPAMesh is a robust wrapper around painlessMesh that provides guaranteed message
   "ts": 123456,
   "msgId": 42,
   "needsAck": true,
+  "hopCount": 3,
+  "path": [111111111, 222222222, 333333333],
   "data": { "any": "payload" }
 }
-```
-
-## Enums
-
-```cpp
-enum class Role : uint8_t { Node, Gateway, Repeater };
-
-enum class MsgType : uint8_t { Status, Control, Hello, Ack, Event, Ping, Pong, Unknown };
-
-enum class DeliveryStatus : uint8_t { Pending, Sent, Delivered, Failed, Queued };
-
-enum class ConnectionQuality : uint8_t { Excellent, Good, Fair, Poor, Dead };
 ```
 
 ## Configuration
@@ -55,19 +64,17 @@ struct ReliabilityConfig {
     uint32_t baseTimeoutMs = 500;
     bool exponentialBackoff = true;
     float backoffMultiplier = 2.0f;
-    uint32_t maxBackoffMs = 5000;
+    uint32_t maxBackoffMs = 8000;
     uint16_t maxQueueSize = 50;
     uint16_t maxPendingMessages = 32;
     uint32_t statsWindowMs = 60000;
     bool enableHeartbeat = true;
     uint32_t heartbeatIntervalMs = 30000;
     uint32_t deadNodeThresholdMs = 90000;
+    uint32_t baseTimeoutPerHopMs = 150;
+    uint8_t defaultExpectedHops = 2;
+    bool adaptiveTimeout = true;
 };
-
-ReliabilityConfig config;
-config.maxRetries = 3;
-config.baseTimeoutMs = 500;
-mesh.setConfig(config);
 ```
 
 ## API Reference
@@ -84,6 +91,7 @@ UPAMesh(Role role, const char* deviceId, const char* prefix,
 ```cpp
 void begin();
 void loop();
+void setConfig(const ReliabilityConfig& config);
 ```
 
 ### Reliable Messaging
@@ -103,12 +111,25 @@ bool sendDirect(uint32_t to, MsgType type, const JsonDocument& data);
 bool broadcastDirect(MsgType type, const JsonDocument& data);
 ```
 
-### Periodic Broadcasting
+### Path Tracking
 
 ```cpp
-bool setPeriodic(MsgType type, uint32_t intervalMs);
-bool setPeriodicData(MsgType type, const JsonDocument& data);
-bool enablePeriodic(MsgType type, bool enabled);
+PathInfo getLastMessagePath();
+PathInfo getPathTo(uint32_t nodeId);
+uint8_t getHopCountTo(uint32_t nodeId);
+String pathToString(const PathInfo& path);
+```
+
+### Repeater Monitoring
+
+```cpp
+std::vector<RepeaterInfo> getAllRepeaters();
+RepeaterInfo getRepeaterInfo(uint32_t repeaterId);
+std::vector<uint32_t> getDeadRepeaters();
+std::vector<uint32_t> getAliveRepeaters();
+size_t getRepeaterCount();
+bool isRepeater(uint32_t nodeId);
+String repeatersToJson(bool pretty = false);
 ```
 
 ### Queue Management
@@ -146,6 +167,7 @@ void onNodeConnected(const ConnectionCallback& cb);
 void onNodeDisconnected(const ConnectionCallback& cb);
 void onChangedConnections(const ChangedCallback& cb);
 void onDelivery(const DeliveryCallback& cb);
+void onPathReceived(const PathCallback& cb);
 ```
 
 ## Callback Types
@@ -155,9 +177,39 @@ using DeliveryCallback = std::function<void(uint32_t msgId, uint32_t targetNode,
 using ReceiveCallback = std::function<void(MsgType type, uint32_t from, const JsonDocument& doc)>;
 using ConnectionCallback = std::function<void(uint32_t nodeId)>;
 using ChangedCallback = std::function<void()>;
+using PathCallback = std::function<void(uint32_t from, const PathInfo& path)>;
 ```
 
-## Statistics Structures
+## Data Structures
+
+### PathInfo
+
+```cpp
+struct PathInfo {
+    std::vector<uint32_t> nodes;
+    uint8_t hopCount;
+    uint32_t originNode;
+    uint32_t originMsgId;
+    uint32_t receivedAt;
+};
+```
+
+### RepeaterInfo
+
+```cpp
+struct RepeaterInfo {
+    uint32_t repeaterId;
+    String deviceId;
+    uint32_t messagesRelayed;
+    uint32_t lastSeenInPath;
+    float avgHopPosition;
+    uint32_t timesInPath;
+    ConnectionQuality quality;
+    bool isAlive;
+};
+```
+
+### NodeStats
 
 ```cpp
 struct NodeStats {
@@ -169,71 +221,53 @@ struct NodeStats {
     uint32_t lastSeen;
     float avgLatencyMs;
     float packetLossRate;
+    uint8_t avgHopCount;
     ConnectionQuality quality;
 };
+```
 
+### NetworkStats
+
+```cpp
 struct NetworkStats {
     uint32_t totalNodes;
     uint32_t activeNodes;
     uint32_t deadNodes;
+    uint32_t totalRepeaters;
+    uint32_t activeRepeaters;
     uint32_t totalMessagesSent;
     uint32_t totalMessagesDelivered;
     uint32_t totalMessagesFailed;
     uint32_t totalMessagesQueued;
     float overallDeliveryRate;
     float avgNetworkLatency;
+    float avgHopCount;
 };
 ```
 
-## Reliable Node Example
+## Adaptive Timeout
 
-```cpp
-#include <UPAMesh.h>
+Timeout is calculated based on hop count:
 
-UPAMesh mesh(Role::Node, "node-1", "UPA-MESH", "upa12345", 5555, 6);
-DynamicJsonDocument data(256);
-
-void onDelivery(uint32_t msgId, uint32_t target, DeliveryStatus status) {
-    if (status == DeliveryStatus::Delivered) {
-        Serial.printf("Message %u delivered to %u\n", msgId, target);
-    } else if (status == DeliveryStatus::Failed) {
-        Serial.printf("Message %u failed to %u\n", msgId, target);
-    }
-}
-
-void setup() {
-    Serial.begin(115200);
-    
-    ReliabilityConfig config;
-    config.maxRetries = 3;
-    config.baseTimeoutMs = 500;
-    mesh.setConfig(config);
-    
-    mesh.onDelivery(onDelivery);
-    mesh.begin();
-}
-
-void loop() {
-    mesh.loop();
-    
-    static uint32_t lastSend = 0;
-    if (millis() - lastSend > 5000) {
-        lastSend = millis();
-        data.clear();
-        data["temp"] = random(20, 35);
-        mesh.broadcast(MsgType::Status, data);
-    }
-}
 ```
+timeout = baseTimeoutPerHopMs × hopCount × 2 × backoffMultiplier^retryCount
+```
+
+| Hops | Base RTT | Retry 0 | Retry 1 | Retry 2 |
+|------|----------|---------|---------|---------|
+| 1 | 300ms | 300ms | 600ms | 1200ms |
+| 2 | 600ms | 600ms | 1200ms | 2400ms |
+| 4 | 1200ms | 1200ms | 2400ms | 4800ms |
 
 ## Examples
 
 - `examples/basic/basic.ino` - Simple mesh node
-- `examples/gateway/gateway.ino` - Gateway with control commands
-- `examples/node/node.ino` - Node with status reporting
-- `examples/repeater/repeater.ino` - Relay node
+- `examples/gateway/gateway.ino` - Basic gateway
+- `examples/node/node.ino` - Basic node
+- `examples/repeater/repeater.ino` - Basic repeater
 - `examples/reliable_node/reliable_node.ino` - Node with full reliability
-- `examples/reliable_gateway/reliable_gateway.ino` - Gateway with monitoring
+- `examples/reliable_gateway/reliable_gateway.ino` - Gateway with path & repeater monitoring
+- `examples/reliable_repeater/reliable_repeater.ino` - Repeater with path forwarding
 - `examples/stress_test/stress_test.ino` - Reliability stress test
 
 ## Connection Quality Thresholds
@@ -248,10 +282,10 @@ void loop() {
 
 ## Memory Limits (Platform-Aware)
 
-| Platform | Max Pending | Max Queue | Max Nodes | Processed IDs |
-|----------|-------------|-----------|-----------|---------------|
-| ESP32 | 32 | 50 | 20 | 100 |
-| ESP8266 | 16 | 25 | 10 | 50 |
+| Platform | Max Pending | Max Queue | Max Nodes | Max Path | Max Repeaters |
+|----------|-------------|-----------|-----------|----------|---------------|
+| ESP32 | 32 | 50 | 20 | 10 | 15 |
+| ESP8266 | 16 | 25 | 10 | 6 | 8 |
 
 ## License
 

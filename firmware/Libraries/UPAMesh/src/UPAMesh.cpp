@@ -149,6 +149,7 @@ uint32_t UPAMesh::send(uint32_t to, MsgType type, const JsonDocument& data, Deli
         qm.type = type;
         qm.payload = payload;
         qm.queuedAt = millis();
+        qm.expiresAt = millis() + _config.queueMessageExpiryMs;
         qm.callback = onDelivery;
 
         if (_messageQueue.size() < _config.maxQueueSize) {
@@ -186,6 +187,7 @@ uint32_t UPAMesh::send(uint32_t to, MsgType type, const JsonDocument& data, Deli
         qm.type = type;
         qm.payload = payload;
         qm.queuedAt = millis();
+        qm.expiresAt = millis() + _config.queueMessageExpiryMs;
         qm.callback = onDelivery;
 
         if (_messageQueue.size() < _config.maxQueueSize) {
@@ -305,8 +307,14 @@ size_t UPAMesh::getQueueSize(uint32_t nodeId) {
 bool UPAMesh::flushQueue(uint32_t nodeId) {
     std::vector<QueuedMessage> remaining;
     bool flushed = false;
+    uint32_t now = millis();
 
     for (auto& qm : _messageQueue) {
+        if (now >= qm.expiresAt) {
+            triggerDeliveryCallback(qm.msgId, qm.targetNode, DeliveryStatus::Failed, qm.callback);
+            continue;
+        }
+
         if (nodeId == 0 || qm.targetNode == nodeId) {
             if (_pendingMessages.size() < _config.maxPendingMessages) {
                 PendingMessage pm;
@@ -775,6 +783,72 @@ String UPAMesh::topologyJson(bool pretty) {
     return _mesh.subConnectionJson(pretty);
 }
 
+MemoryInfo UPAMesh::getMemoryInfo() const {
+    MemoryInfo info;
+    info.libraryUsage = getMemoryUsage();
+#ifdef ESP32
+    info.freeHeap = heap_caps_get_free_size(MALLOC_CAP_8BIT);
+    info.largestFreeBlock = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
+#else
+    info.freeHeap = ESP.getFreeHeap();
+    info.largestFreeBlock = ESP.getMaxFreeBlockSize();
+#endif
+    if (info.largestFreeBlock > 0) {
+        info.fragmentationRatio = (float)info.freeHeap / (float)info.largestFreeBlock;
+    } else {
+        info.fragmentationRatio = 0.0f;
+    }
+    return info;
+}
+
+size_t UPAMesh::getMemoryUsage() const {
+    size_t total = 0;
+    total += sizeof(UPAMesh);
+    total += getPendingMessagesMemory();
+    total += getQueueMemory();
+    total += getStatsMemory();
+    total += _processedMsgIds.size() * sizeof(uint32_t);
+    total += _processedMsgIdSet.size() * sizeof(uint32_t) * 2;
+    total += _ackTraceHistory.size() * sizeof(AckTrace);
+    for (const auto& trace : _ackTraceHistory) {
+        total += trace.hops.size() * sizeof(HopInfo);
+    }
+    total += _broadcastTrackers.size() * sizeof(BroadcastTracker);
+    return total;
+}
+
+size_t UPAMesh::getPendingMessagesMemory() const {
+    size_t total = 0;
+    for (const auto& kv : _pendingMessages) {
+        total += sizeof(PendingMessage);
+        total += kv.second.payload.length();
+    }
+    return total;
+}
+
+size_t UPAMesh::getQueueMemory() const {
+    size_t total = 0;
+    for (const auto& qm : _messageQueue) {
+        total += sizeof(QueuedMessage);
+        total += qm.payload.length();
+    }
+    return total;
+}
+
+size_t UPAMesh::getStatsMemory() const {
+    size_t total = 0;
+    total += _nodeStats.size() * sizeof(NodeStats);
+    total += _repeaterRegistry.size() * sizeof(RepeaterInfo);
+    for (const auto& kv : _repeaterRegistry) {
+        total += kv.second.deviceId.length();
+    }
+    total += _nodePathHistory.size() * sizeof(PathInfo);
+    for (const auto& kv : _nodePathHistory) {
+        total += kv.second.nodes.size() * sizeof(uint32_t);
+    }
+    return total;
+}
+
 void UPAMesh::initMesh() {
     _mesh.setDebugMsgTypes(_config.debugMsgTypes > 0 ? _config.debugMsgTypes : (ERROR | STARTUP));
     _mesh.init(_prefix, _password, &_scheduler, _port, WIFI_AP_STA, _channel);
@@ -1007,10 +1081,17 @@ void UPAMesh::processQueue() {
         return;
     }
 
+    uint32_t now = millis();
     auto nodeList = _mesh.getNodeList();
     std::vector<QueuedMessage> remaining;
 
     for (auto& qm : _messageQueue) {
+        if (now >= qm.expiresAt) {
+            triggerDeliveryCallback(qm.msgId, qm.targetNode, DeliveryStatus::Failed, qm.callback);
+            updateNodeStats(qm.targetNode, false, false, false, true);
+            continue;
+        }
+
         bool nodeOnline = false;
         for (auto nid : nodeList) {
             if (nid == qm.targetNode) {
@@ -1664,7 +1745,7 @@ void UPAMesh::storeAckTrace(const AckTrace& trace) {
     _ackTraceHistory.push_back(trace);
 
     while (_ackTraceHistory.size() > UPA_MAX_ACK_TRACES) {
-        _ackTraceHistory.erase(_ackTraceHistory.begin());
+        _ackTraceHistory.pop_front();
     }
 
     if (_ackTraceCb) {

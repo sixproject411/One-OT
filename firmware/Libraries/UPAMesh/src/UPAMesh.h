@@ -88,6 +88,7 @@ struct ReliabilityConfig {
     uint8_t defaultExpectedHops = 2;
     bool adaptiveTimeout = true;
     uint16_t debugMsgTypes = 0;
+    uint32_t queueMessageExpiryMs = 120000;
 };
 
 struct PathInfo {
@@ -129,6 +130,7 @@ struct QueuedMessage {
     MsgType type;
     String payload;
     uint32_t queuedAt;
+    uint32_t expiresAt;
     std::function<void(uint32_t, uint32_t, DeliveryStatus)> callback;
 };
 
@@ -215,6 +217,13 @@ using TimeSyncCallback = std::function<void(int32_t offsetUs)>;
 using AckTraceCallback = std::function<void(const AckTrace& trace)>;
 using BroadcastResultCallback = std::function<void(const BroadcastResult& result)>;
 
+struct MemoryInfo {
+    size_t libraryUsage;
+    size_t freeHeap;
+    size_t largestFreeBlock;
+    float fragmentationRatio;
+};
+
 class UPAMesh {
 public:
     UPAMesh(Role role, const char* deviceId, const char* prefix, const char* password, uint16_t port, uint8_t channel);
@@ -290,6 +299,12 @@ public:
     size_t nodeCount();
     String topologyJson(bool pretty = false);
 
+    MemoryInfo getMemoryInfo() const;
+    size_t getMemoryUsage() const;
+    size_t getPendingMessagesMemory() const;
+    size_t getQueueMemory() const;
+    size_t getStatsMemory() const;
+
 private:
     static constexpr size_t kDataCapacity = 1536;
     static constexpr size_t kEnvelopeExtra = 512;
@@ -330,7 +345,7 @@ private:
     int32_t _lastTimeOffset;
     bool _timeSynced;
     AckTrace _lastAckTrace;
-    std::vector<AckTrace> _ackTraceHistory;
+    std::deque<AckTrace> _ackTraceHistory;
     std::map<uint32_t, BroadcastTracker> _broadcastTrackers;
 
     ReceiveCallback _receiveCb;

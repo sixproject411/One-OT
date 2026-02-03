@@ -35,7 +35,7 @@ public:
   Role role() const;
 
   std::list<uint32_t> getNodeList(bool includeSelf = false);
-  bool isConnected(uint32_t nodeId);
+  bool isConnected(uint32_t targetId);
   size_t nodeCount();
   String topologyJson(bool pretty = false);
 

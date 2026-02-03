@@ -92,8 +92,7 @@ bool UPAMesh::sendNow(uint32_t to, MsgType type, const JsonDocument &data) {
   buildEnvelope(type, data, _outDoc);
   String payload;
   serializeJson(_outDoc, payload);
-  _mesh.sendSingle(to, payload);
-  return true;
+  return _mesh.sendSingle(to, payload);
 }
 
 bool UPAMesh::broadcastNow(MsgType type, const JsonDocument &data) {
@@ -104,8 +103,7 @@ bool UPAMesh::broadcastNow(MsgType type, const JsonDocument &data) {
   buildEnvelope(type, data, _outDoc);
   String payload;
   serializeJson(_outDoc, payload);
-  _mesh.sendBroadcast(payload);
-  return true;
+  return _mesh.sendBroadcast(payload);
 }
 
 uint32_t UPAMesh::nodeId() {
@@ -257,8 +255,8 @@ std::list<uint32_t> UPAMesh::getNodeList(bool includeSelf) {
   return _mesh.getNodeList(includeSelf);
 }
 
-bool UPAMesh::isConnected(uint32_t nodeId) {
-  return _mesh.isConnected(nodeId);
+bool UPAMesh::isConnected(uint32_t targetId) {
+  return _mesh.isConnected(targetId);
 }
 
 size_t UPAMesh::nodeCount() {

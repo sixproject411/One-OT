@@ -52,6 +52,7 @@ void setup() {
   mesh.onChangedConnections(onChangedConnections);
 
   mesh.begin();
+  Serial.printf("[MESH] Started, ID=%u\n", mesh.nodeId());
 }
 
 void loop() {

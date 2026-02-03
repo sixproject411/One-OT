@@ -41,6 +41,7 @@ void setup() {
   config.adaptiveTimeout = true;
   config.baseTimeoutPerHopMs = 150;
   config.enableHeartbeat = true;
+  config.heartbeatIntervalMs = 60000;
   mesh.setConfig(config);
 
   mesh.onReceive(onReceive);
@@ -48,6 +49,7 @@ void setup() {
   mesh.onChangedConnections(onChangedConnections);
 
   mesh.begin();
+  Serial.printf("[MESH] Started, ID=%u\n", mesh.nodeId());
 }
 
 void loop() {

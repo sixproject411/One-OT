@@ -138,7 +138,6 @@ private:
 
   void initMesh();
   void handleReceive(uint32_t from, String& msg);
-  void handleRepeaterForward(uint32_t destNode, JsonDocument& doc);
   void processRetries();
   void processQueue();
   void processHeartbeat();

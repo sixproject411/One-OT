@@ -285,13 +285,6 @@ void UPAMesh::handleReceive(uint32_t from, String& msg) {
 
   registerRepeaterFromPath(pathArr, doc);
 
-  if (_role == Role::Repeater) {
-    if (destNode != 0 && destNode != _mesh.getNodeId()) {
-      handleRepeaterForward(destNode, doc);
-      return;
-    }
-  }
-
   if (type == MsgType::Ack) {
     uint32_t ackMsgId = doc["ackMsgId"] | 0;
     uint32_t bcId = doc["bcId"] | 0;
@@ -375,15 +368,6 @@ void UPAMesh::handleReceive(uint32_t from, String& msg) {
   if (_receiveCb) {
     _receiveCb(type, originNode, doc);
   }
-}
-
-void UPAMesh::handleRepeaterForward(uint32_t destNode, JsonDocument& doc) {
-  appendToPath(doc);
-
-  String payload;
-  serializeJson(doc, payload);
-
-  sendRaw(destNode, payload);
 }
 
 void UPAMesh::buildEnvelope(MsgType type, const JsonDocument& data, JsonDocument& out, uint32_t msgId, bool needsAck, uint32_t destNode) {

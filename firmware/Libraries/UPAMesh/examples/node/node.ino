@@ -1,49 +1,72 @@
 #include <UPAMesh.h>
 
-static const char *MESH_PREFIX = "UPA-MESH";
-static const char *MESH_PASSWORD = "upa12345";
-static const uint16_t MESH_PORT = 5555;
-static const uint8_t MESH_CHANNEL = 6;
-static const char *DEVICE_ID = "node-1";
-static const uint32_t STATUS_INTERVAL_MS = 2000;
+#define MESH_PREFIX "UPA-MESH"
+#define MESH_PASSWORD "upa12345"
+#define MESH_PORT 5555
+#define MESH_CHANNEL 6
 
-UPAMesh mesh(UPAMesh::Role::Node, DEVICE_ID, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
+#define DEVICE_ID "node-1"
+#define STATUS_INTERVAL_MS 5000
+
+UPAMesh mesh(Role::Node, DEVICE_ID, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
+
+uint32_t lastStatusMs = 0;
+DynamicJsonDocument statusData(256);
+
+void onReceive(MsgType type, uint32_t from, const JsonDocument& doc) {
+    if (type == MsgType::Control) {
+        bool relay = doc["data"]["relay"] | false;
+        int value = doc["data"]["value"] | 0;
+        Serial.printf("[CTRL] relay=%d value=%d\n", relay, value);
+
+        DynamicJsonDocument ack(64);
+        ack["ok"] = true;
+        mesh.send(from, MsgType::Ack, ack);
+    }
+}
+
+void onDelivery(uint32_t msgId, uint32_t targetNode, DeliveryStatus status) {
+    if (status == DeliveryStatus::Failed) {
+        Serial.printf("[FAIL] msg %u\n", msgId);
+    }
+}
+
+void onChangedConnections() {
+    Serial.printf("[MESH] nodes=%u\n", mesh.nodeCount());
+}
 
 void setup() {
-  Serial.begin(115200);
-  randomSeed(micros());
-  mesh.onReceive([](UPAMesh::MsgType type, uint32_t from, const JsonDocument &doc) {
-    if (type == UPAMesh::MsgType::Control) {
-      int relay = doc["data"]["relay"] | 0;
-      int target = doc["data"]["target"] | 0;
-      Serial.print("control:");
-      Serial.print(relay);
-      Serial.print(":");
-      Serial.println(target);
-      if (from != 0) {
-        StaticJsonDocument<96> ack;
-        ack["ok"] = true;
-        ack["relay"] = relay;
-        ack["target"] = target;
-        mesh.sendNow(from, UPAMesh::MsgType::Ack, ack);
-        StaticJsonDocument<128> status;
-        status["temp"] = random(20, 31);
-        status["rpm"] = random(900, 1201);
-        status["voltage"] = random(220, 241);
-        status["relay"] = relay;
-        mesh.setPeriodicData(UPAMesh::MsgType::Status, status);
-      }
-    }
-  });
-  StaticJsonDocument<128> data;
-  data["temp"] = random(20, 31);
-  data["rpm"] = random(900, 1201);
-  data["voltage"] = random(220, 241);
-  mesh.setPeriodic(UPAMesh::MsgType::Status, STATUS_INTERVAL_MS);
-  mesh.setPeriodicData(UPAMesh::MsgType::Status, data);
-  mesh.begin();
+    Serial.begin(115200);
+    delay(1000);
+    Serial.println("\n=== Node ===");
+
+    ReliabilityConfig config;
+    config.maxRetries = 3;
+    config.adaptiveTimeout = true;
+    config.baseTimeoutPerHopMs = 150;
+    config.enableHeartbeat = true;
+    mesh.setConfig(config);
+
+    mesh.onReceive(onReceive);
+    mesh.onDelivery(onDelivery);
+    mesh.onChangedConnections(onChangedConnections);
+
+    mesh.begin();
+    Serial.printf("ID: %u\n", mesh.nodeId());
 }
 
 void loop() {
-  mesh.loop();
+    mesh.loop();
+
+    uint32_t now = millis();
+    if (now - lastStatusMs >= STATUS_INTERVAL_MS) {
+        lastStatusMs = now;
+
+        statusData.clear();
+        statusData["temp"] = random(20, 35);
+        statusData["humidity"] = random(40, 80);
+        statusData["uptime"] = now / 1000;
+
+        mesh.broadcast(MsgType::Status, statusData);
+    }
 }

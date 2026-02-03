@@ -12,37 +12,37 @@ UPAMesh mesh(Role::Repeater, DEVICE_ID, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, M
 uint32_t relayCount = 0;
 
 void onReceive(MsgType type, uint32_t from, const JsonDocument& doc) {
-    uint8_t hops = doc["hopCount"] | 0;
-    relayCount++;
-    
-    if (relayCount % 10 == 0) {
-        Serial.printf("[RELAY] count=%u lastHops=%u\n", relayCount, hops);
-    }
+  uint8_t hops = doc["hopCount"] | 0;
+  relayCount++;
+
+  if (relayCount % 10 == 0) {
+    Serial.printf("[RELAY] count=%u lastHops=%u\n", relayCount, hops);
+  }
 }
 
 void onChangedConnections() {
-    Serial.printf("[MESH] nodes=%u\n", mesh.nodeCount());
+  Serial.printf("[MESH] nodes=%u\n", mesh.nodeCount());
 }
 
 void setup() {
-    Serial.begin(115200);
-    delay(1000);
-    Serial.println("\n=== Repeater ===");
+  Serial.begin(115200);
+  delay(1000);
+  Serial.println("\n=== Repeater ===");
 
-    ReliabilityConfig config;
-    config.maxRetries = 3;
-    config.adaptiveTimeout = true;
-    config.baseTimeoutPerHopMs = 150;
-    config.enableHeartbeat = false;
-    mesh.setConfig(config);
+  ReliabilityConfig config;
+  config.maxRetries = 3;
+  config.adaptiveTimeout = true;
+  config.baseTimeoutPerHopMs = 150;
+  config.enableHeartbeat = false;
+  mesh.setConfig(config);
 
-    mesh.onReceive(onReceive);
-    mesh.onChangedConnections(onChangedConnections);
+  mesh.onReceive(onReceive);
+  mesh.onChangedConnections(onChangedConnections);
 
-    mesh.begin();
-    Serial.printf("ID: %u\n", mesh.nodeId());
+  mesh.begin();
+  Serial.printf("ID: %u\n", mesh.nodeId());
 }
 
 void loop() {
-    mesh.loop();
+  mesh.loop();
 }

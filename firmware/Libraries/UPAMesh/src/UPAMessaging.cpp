@@ -251,13 +251,10 @@ size_t UPAMesh::getPendingCount() {
 }
 
 void UPAMesh::handleReceive(uint32_t from, String& msg) {
-  size_t capacity = msg.length() + 512;
-  if (capacity < kDataCapacity) {
-    capacity = kDataCapacity;
-  }
-  DynamicJsonDocument doc(capacity);
+  JsonDocument doc;
   DeserializationError err = deserializeJson(doc, msg);
   if (err) {
+    Serial.printf("[UPAMesh] JSON parse error: %s\n", err.c_str());
     return;
   }
 
@@ -361,11 +358,11 @@ void UPAMesh::handleReceive(uint32_t from, String& msg) {
       _outDoc["bcId"] = bcId;
     }
 
-    JsonArray newPath = _outDoc.createNestedArray("path");
+    JsonArray newPath = _outDoc["path"].to<JsonArray>();
     newPath.add(_mesh.getNodeId());
 
-    JsonArray hopTrace = _outDoc.createNestedArray("hopTrace");
-    JsonObject hop = hopTrace.createNestedObject();
+    JsonArray hopTrace = _outDoc["hopTrace"].to<JsonArray>();
+    JsonObject hop = hopTrace.add<JsonObject>();
     hop["n"] = _mesh.getNodeId();
     hop["lt"] = millis();
     hop["nt"] = getNetworkTime();
@@ -415,7 +412,7 @@ void UPAMesh::buildEnvelope(MsgType type, const JsonDocument& data, JsonDocument
 void UPAMesh::appendToPath(JsonDocument& doc) {
   JsonArray path = doc["path"];
   if (path.isNull()) {
-    path = doc.createNestedArray("path");
+    path = doc["path"].to<JsonArray>();
   }
 
   if (path.size() < UPA_MAX_PATH_LENGTH) {

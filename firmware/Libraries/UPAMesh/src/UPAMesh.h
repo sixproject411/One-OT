@@ -89,8 +89,6 @@ public:
   size_t getStatsMemory() const;
 
 private:
-  static constexpr size_t kDataCapacity = 3072;
-  static constexpr size_t kEnvelopeExtra = 512;
   static constexpr size_t kMsgTypeCount = 7;
 
   Role _role;
@@ -104,12 +102,12 @@ private:
   Scheduler _scheduler;
   painlessMesh _mesh;
 
-  DynamicJsonDocument _periodicData[kMsgTypeCount];
+  JsonDocument _periodicData[kMsgTypeCount];
   uint32_t _periodicInterval[kMsgTypeCount];
   uint32_t _periodicLastMs[kMsgTypeCount];
   bool _periodicEnabled[kMsgTypeCount];
   bool _periodicHasData[kMsgTypeCount];
-  DynamicJsonDocument _outDoc;
+  JsonDocument _outDoc;
 
   uint32_t _nextMsgId;
   std::map<uint32_t, PendingMessage> _pendingMessages;

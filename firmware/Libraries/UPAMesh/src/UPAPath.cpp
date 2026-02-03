@@ -79,11 +79,11 @@ bool UPAMesh::isRepeater(uint32_t nodeId) {
 }
 
 String UPAMesh::repeatersToJson(bool pretty) {
-  DynamicJsonDocument doc(2048);
+  JsonDocument doc;
   JsonArray arr = doc.to<JsonArray>();
 
   for (auto& kv : _repeaterRegistry) {
-    JsonObject rep = arr.createNestedObject();
+    JsonObject rep = arr.add<JsonObject>();
     rep["id"] = kv.second.repeaterId;
     rep["deviceId"] = kv.second.deviceId;
     rep["relayed"] = kv.second.messagesRelayed;

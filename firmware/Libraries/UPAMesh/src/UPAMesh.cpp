@@ -2,10 +2,7 @@
 
 UPAMesh::UPAMesh(Role role, const char* deviceId, const char* prefix, const char* password, uint16_t port, uint8_t channel)
   : _role(role), _deviceId(deviceId), _prefix(prefix), _password(password), _port(port), _channel(channel),
-    _periodicData{ DynamicJsonDocument(kDataCapacity), DynamicJsonDocument(kDataCapacity), DynamicJsonDocument(kDataCapacity),
-                   DynamicJsonDocument(kDataCapacity), DynamicJsonDocument(kDataCapacity), DynamicJsonDocument(kDataCapacity),
-                   DynamicJsonDocument(kDataCapacity) },
-    _outDoc(kDataCapacity + kEnvelopeExtra), _nextMsgId(1), _lastHeartbeatMs(0), _lastTimeOffset(0), _timeSynced(false) {
+    _periodicData{}, _outDoc(), _nextMsgId(1), _lastHeartbeatMs(0), _lastTimeOffset(0), _timeSynced(false) {
   for (size_t i = 0; i < kMsgTypeCount; ++i) {
     _periodicInterval[i] = 0;
     _periodicLastMs[i] = 0;

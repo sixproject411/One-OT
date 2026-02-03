@@ -70,7 +70,7 @@ NetworkStats UPAMesh::getNetworkStats() {
 }
 
 String UPAMesh::statsToJson(bool pretty) {
-  DynamicJsonDocument doc(3072);
+  JsonDocument doc;
 
   NetworkStats ns = getNetworkStats();
   doc["network"]["totalNodes"] = ns.totalNodes;
@@ -86,9 +86,9 @@ String UPAMesh::statsToJson(bool pretty) {
   doc["network"]["avgLatencyMs"] = ns.avgNetworkLatency;
   doc["network"]["avgHopCount"] = ns.avgHopCount;
 
-  JsonArray nodes = doc.createNestedArray("nodes");
+  JsonArray nodes = doc["nodes"].to<JsonArray>();
   for (auto& kv : _nodeStats) {
-    JsonObject node = nodes.createNestedObject();
+    JsonObject node = nodes.add<JsonObject>();
     node["nodeId"] = kv.second.nodeId;
     node["sent"] = kv.second.messagesSent;
     node["received"] = kv.second.messagesReceived;
@@ -110,9 +110,9 @@ String UPAMesh::statsToJson(bool pretty) {
     node["quality"] = qualityStr;
   }
 
-  JsonArray repeaters = doc.createNestedArray("repeaters");
+  JsonArray repeaters = doc["repeaters"].to<JsonArray>();
   for (auto& kv : _repeaterRegistry) {
-    JsonObject rep = repeaters.createNestedObject();
+    JsonObject rep = repeaters.add<JsonObject>();
     rep["repeaterId"] = kv.second.repeaterId;
     rep["deviceId"] = kv.second.deviceId;
     rep["relayed"] = kv.second.messagesRelayed;

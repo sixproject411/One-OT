@@ -11,7 +11,7 @@
 UPAMesh mesh(Role::Gateway, DEVICE_ID, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
 
 uint32_t lastControlMs = 0;
-DynamicJsonDocument controlData(256);
+JsonDocument controlData;
 
 void onReceive(MsgType type, uint32_t from, const JsonDocument& doc) {
   if (type == MsgType::Status) {

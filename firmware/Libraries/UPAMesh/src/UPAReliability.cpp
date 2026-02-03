@@ -126,7 +126,7 @@ void UPAMesh::processHeartbeat() {
 
     if (now - ns.lastSeen > _config.heartbeatIntervalMs) {
       uint32_t pingId = generateMsgId();
-      DynamicJsonDocument pingData(64);
+      JsonDocument pingData;
       pingData["pingId"] = pingId;
 
       _outDoc.clear();
@@ -152,11 +152,11 @@ void UPAMesh::sendAckFor(uint32_t to, uint32_t ackMsgId, const JsonArray& path) 
   _outDoc["nts"] = getNetworkTime();
   _outDoc["ackMsgId"] = ackMsgId;
 
-  JsonArray newPath = _outDoc.createNestedArray("path");
+  JsonArray newPath = _outDoc["path"].to<JsonArray>();
   newPath.add(_mesh.getNodeId());
 
-  JsonArray hopTrace = _outDoc.createNestedArray("hopTrace");
-  JsonObject hop = hopTrace.createNestedObject();
+  JsonArray hopTrace = _outDoc["hopTrace"].to<JsonArray>();
+  JsonObject hop = hopTrace.add<JsonObject>();
   hop["n"] = _mesh.getNodeId();
   hop["lt"] = millis();
   hop["nt"] = getNetworkTime();
@@ -211,7 +211,7 @@ void UPAMesh::handlePing(uint32_t from, uint32_t pingMsgId, const JsonArray& pat
   _outDoc["ts"] = millis();
   _outDoc["pingMsgId"] = pingMsgId;
 
-  JsonArray newPath = _outDoc.createNestedArray("path");
+  JsonArray newPath = _outDoc["path"].to<JsonArray>();
   newPath.add(_mesh.getNodeId());
 
   String payload;

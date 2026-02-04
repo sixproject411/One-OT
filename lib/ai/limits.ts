@@ -23,10 +23,11 @@ export const MODEL_LIMIT_OVERRIDES: Record<string, number> = {
   "gpt-4o-mini": 128_000,
   "gpt-4-turbo": 128_000,
 
-  // Google Gemini - varies by version
-  "gemini-2.0-flash": 1_000_000,
-  "gemini-1.5-pro": 2_000_000, // Largest context window
+  // Google Gemini - free tier models (all 1M tokens)
   "gemini-1.5-flash": 1_000_000,
+  "gemini-2.5-flash-lite": 1_000_000,
+  "gemini-2.5-flash": 1_000_000,
+  "gemini-2.5-pro": 2_000_000, // Pro has 2M context
 
   // Anthropic Claude - all models 200K standard (1M in beta)
   "claude-sonnet-4-5-20250929": 200_000,

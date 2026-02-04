@@ -1,12 +1,14 @@
-import { streamText } from "ai"
+import { streamText, convertToModelMessages, type UIMessage } from "ai"
 
 import { getAIModel, DEFAULT_AI_PREFERENCE } from "@/lib/ai/providers"
 import { SYSTEM_PROMPT } from "@/lib/ai/system-prompt"
 import type { AIProvider } from "@/lib/ai/types"
 
+export const maxDuration = 60
+
 export async function POST(req: Request) {
   try {
-    const { messages, provider, model } = await req.json()
+    const { messages, provider, model }: { messages: UIMessage[]; provider: string; model: string } = await req.json()
 
     const validProvider = ["openai", "google", "anthropic", "openrouter"].includes(
       provider
@@ -21,10 +23,10 @@ export async function POST(req: Request) {
     const result = streamText({
       model: aiModel,
       system: SYSTEM_PROMPT,
-      messages,
+      messages: await convertToModelMessages(messages),
     })
 
-    return result.toTextStreamResponse()
+    return result.toUIMessageStreamResponse()
   } catch (error) {
     console.error("Chat API error:", error)
     return new Response(

@@ -21,7 +21,7 @@ void onReceive(MsgType type, uint32_t from, const JsonDocument& doc) {
     return;
   }
 
-  JsonVariant data = doc["data"];
+  JsonVariantConst data = doc["data"];
   if (data.isNull()) {
     return;
   }

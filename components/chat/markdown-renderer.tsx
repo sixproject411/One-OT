@@ -1,5 +1,7 @@
 "use client"
 
+import { useEffect, useState } from "react"
+import { Check, Copy } from "lucide-react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import rehypeSanitize from "rehype-sanitize"
@@ -12,6 +14,8 @@ import { useTheme } from "next-themes"
 import type { ComponentPropsWithoutRef } from "react"
 
 import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 interface MarkdownRendererProps {
   content: string
@@ -29,9 +33,84 @@ type OrderedListProps = ComponentPropsWithoutRef<"ol"> & { node?: unknown }
 type BlockquoteProps = ComponentPropsWithoutRef<"blockquote"> & { node?: unknown }
 type HrProps = ComponentPropsWithoutRef<"hr"> & { node?: unknown }
 
+interface CodeBlockProps {
+  code: string
+  language: string
+  theme: typeof oneDark
+}
+
 function isExternalLink(href?: string) {
   if (!href) return false
   return /^https?:\/\//i.test(href)
+}
+
+function CodeBlock({ code, language, theme }: CodeBlockProps) {
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 1500)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  async function handleCopy() {
+    if (!code) return
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
+
+  return (
+    <div className="relative max-w-full">
+      <div className="absolute right-2 top-2 z-10">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={handleCopy}
+              className="h-7 w-7 text-muted-foreground hover:text-foreground"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+              <span className="sr-only">Copy code</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="left" sideOffset={6}>
+            {copied ? "Copied" : "Copy code"}
+          </TooltipContent>
+        </Tooltip>
+      </div>
+      <SyntaxHighlighter
+        PreTag="div"
+        language={language}
+        style={theme}
+        wrapLongLines
+        customStyle={{
+          margin: 0,
+          background: "transparent",
+          whiteSpace: "pre-wrap",
+          wordBreak: "break-word",
+          overflowWrap: "anywhere",
+        }}
+        codeTagProps={{
+          style: {
+            fontFamily: "var(--font-mono, ui-monospace)",
+          },
+        }}
+        className="max-w-full rounded-lg border border-border/60 bg-muted/40 p-3 text-[0.85em]"
+      >
+        {code}
+      </SyntaxHighlighter>
+    </div>
+  )
 }
 
 export function MarkdownRenderer({ content, className }: MarkdownRendererProps) {
@@ -65,25 +144,9 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
         )
       }
 
+      const codeValue = String(children).replace(/\n$/, "")
       return (
-        <SyntaxHighlighter
-          PreTag="div"
-          language={match[1]}
-          style={codeTheme}
-          customStyle={{
-            margin: 0,
-            background: "transparent",
-          }}
-          codeTagProps={{
-            style: {
-              fontFamily: "var(--font-mono, ui-monospace)",
-            },
-          }}
-          className="rounded-lg border border-border/60 bg-muted/40 p-3 text-[0.85em]"
-          {...props}
-        >
-          {String(children).replace(/\n$/, "")}
-        </SyntaxHighlighter>
+        <CodeBlock code={codeValue} language={match[1]} theme={codeTheme} />
       )
     },
     pre: ({ children, ...props }: PreProps) => (

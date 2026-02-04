@@ -16,7 +16,7 @@
 #define MESH_PREFIX "UPA-MESH"
 #define MESH_PASSWORD "upa12345"
 #define MESH_PORT 5555
-#define MESH_CHANNEL 6
+#define MESH_CHANNEL 1
 
 #define DEVICE_ID "gateway-1"
 #define TARGET_DEVICE_ID "device-1"

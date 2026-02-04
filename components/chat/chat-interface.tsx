@@ -44,15 +44,28 @@ export function ChatInterface({
     transport: new DefaultChatTransport({
       api: "/api/chat",
     }),
-    // Track token usage from stream metadata
-    onFinish: (message) => {
-      const usage = (message as any).usage || (message as any).experimental_providerMetadata?.usage
+    // Track token usage from message metadata
+    onFinish: ({ message }) => {
+      console.log("Client metadata:", message.metadata)
+
+      const usage = (message.metadata as any)?.totalUsage
       if (usage) {
+        // Normalize different provider field names:
+        // - OpenAI/Anthropic: promptTokens, completionTokens, totalTokens
+        // - Google Gemini: inputTokens, outputTokens, totalTokens
+        const inputTokens = usage.inputTokens ?? usage.promptTokens ?? 0
+        const outputTokens = usage.outputTokens ?? usage.completionTokens ?? 0
+        const totalTokens = usage.totalTokens ?? 0
+
+        console.log("Parsed usage:", { inputTokens, outputTokens, totalTokens })
+
         setTokenUsage((prev) => ({
-          input: (prev?.input ?? 0) + (usage.promptTokens ?? 0),
-          output: (prev?.output ?? 0) + (usage.completionTokens ?? 0),
-          total: (prev?.total ?? 0) + (usage.totalTokens ?? 0),
+          input: (prev?.input ?? 0) + inputTokens,
+          output: (prev?.output ?? 0) + outputTokens,
+          total: (prev?.total ?? 0) + totalTokens,
         }))
+      } else {
+        console.warn("No usage data in metadata")
       }
     },
   })

@@ -25,12 +25,23 @@ export async function POST(req: Request) {
       system: SYSTEM_PROMPT,
       messages: await convertToModelMessages(messages),
       onFinish: ({ usage }) => {
-        // Token usage available server-side
-        console.log("Token usage:", usage)
+        // Token usage available server-side (for debugging)
+        console.log("Server token usage:", usage)
       },
     })
 
-    return result.toUIMessageStreamResponse()
+    // Send token usage to client via messageMetadata
+    return result.toUIMessageStreamResponse({
+      originalMessages: messages,
+      messageMetadata: ({ part }) => {
+        // Send usage data when streaming finishes
+        if (part.type === "finish") {
+          return {
+            totalUsage: part.totalUsage,
+          }
+        }
+      },
+    })
   } catch (error) {
     console.error("Chat API error:", error)
     return new Response(

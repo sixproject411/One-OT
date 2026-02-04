@@ -68,7 +68,16 @@ export function ChatInterface({
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (input.trim() && status === "ready") {
-      sendMessage({ text: input })
+      // Pass dynamic provider/model values at request time (AI SDK 5.0 pattern)
+      sendMessage(
+        { text: input },
+        {
+          body: {
+            provider,
+            model,
+          },
+        }
+      )
       setInput("")
     }
   }

@@ -151,6 +151,32 @@ void printStatus() {
   Serial.println(lastControlPollMs);
 }
 
+void bootDiagnostic() {
+  Serial.println("\n========== BOOT DIAGNOSTIC ==========");
+  
+  printStatus();
+  
+  Serial.println("\nWaiting 5 seconds for serial commands...");
+  Serial.println("Type CLEAR_PROV to clear provisioning flag");
+  
+  unsigned long startMs = millis();
+  while (millis() - startMs < 5000) {
+    if (Serial.available()) {
+      String cmd = Serial.readStringUntil('\n');
+      cmd.trim();
+      if (cmd == "CLEAR_PROV") {
+        wifiManager.clearProvisioningFlag();
+        Serial.println("Provisioning flag cleared. Restarting...");
+        delay(100);
+        ESP.restart();
+      }
+    }
+    delay(100);
+  }
+  
+  Serial.println("=====================================\n");
+}
+
 void printHelp() {
   Serial.println(F("HELP:"));
   Serial.println(F("  STATUS     : show gateway status"));

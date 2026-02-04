@@ -144,7 +144,7 @@ export function ChatInterface({
           disabled={status !== "ready" && !isLoading}
         />
         <p className="mt-2 text-center text-[10px] text-muted-foreground sm:text-xs">
-          AI can make mistakes. Please verify important information.
+          UPA-Bot bisa saja salah. Verifikasi info penting dengan supervisor ya! 🧇
         </p>
       </div>
     </div>

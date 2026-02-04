@@ -33,8 +33,8 @@ export function ChatHeader({
           <MessageCircle className="h-3.5 w-3.5 text-primary sm:h-4 sm:w-4" />
         </div>
         <div className="hidden md:block">
-          <h2 className="text-sm font-semibold">AI Assistant</h2>
-          <p className="text-xs text-muted-foreground">OT-UPA Insight</p>
+          <h2 className="text-sm font-semibold">UPA-Bot</h2>
+          <p className="text-xs text-muted-foreground">Asisten Manis OT-UPA Insight 🧇</p>
         </div>
       </div>
 
@@ -53,7 +53,7 @@ export function ChatHeader({
           onClick={onClear}
           disabled={!hasMessages || disabled}
           className="h-7 w-7 sm:h-8 sm:w-8"
-          title="Clear chat"
+          title="Hapus percakapan"
         >
           <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           <span className="sr-only">Clear chat</span>

@@ -34,7 +34,7 @@ export function ChatMessage({ role, content, isStreaming }: ChatMessageProps) {
       </Avatar>
       <div className="flex-1 space-y-2 overflow-hidden">
         <p className="text-xs font-medium text-muted-foreground">
-          {isUser ? "You" : "AI Assistant"}
+          {isUser ? "Kamu" : "UPA-Bot"}
         </p>
         <div
           className={cn(

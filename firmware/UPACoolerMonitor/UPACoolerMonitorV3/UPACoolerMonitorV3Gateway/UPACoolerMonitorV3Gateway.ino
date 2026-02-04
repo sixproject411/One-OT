@@ -86,7 +86,11 @@ volatile bool memReportLoopPrinted = false;
 void setup() {
   Serial.begin(SERIAL_BAUD);
   initHardware();
+  
   wifiManager.enableStorage("upa");
+  
+  bootDiagnostic();
+  
   wifiManager.setRestartOnSave(true);
 
   isProvisioningMode = wifiManager.isProvisioningRequested() || !wifiManager.hasStoredCredentials();

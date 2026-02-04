@@ -4,18 +4,12 @@
     "context7": {
       "type": "remote",
       "url": "https://mcp.context7.com/mcp",
-      "enabled": true,
-      "headers": {
-        "CONTEXT7_API_KEY": "ctx7sk-95578781-f9c1-4c5a-8382-ea7968853ed8"
-      }
+      "enabled": true
     },
     "exa": {
       "type": "remote",
       "url": "https://mcp.exa.ai/mcp",
-      "enabled": true,
-      "headers": {
-        "EXA_API_KEY": "50b2aca5-4537-4305-b9ec-d56e8c5f9cce"
-      }
+      "enabled": true
     },
     "chrome-devtools": {
       "type": "local",

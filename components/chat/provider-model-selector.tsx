@@ -16,6 +16,7 @@ import {
   getDefaultModelForProvider,
 } from "@/lib/ai/providers"
 import type { AIProvider } from "@/lib/ai/types"
+import { OpenRouterModelSelector } from "./openrouter-model-selector"
 
 interface ProviderModelSelectorProps {
   provider: AIProvider
@@ -79,38 +80,44 @@ export function ProviderModelSelector({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Model Dropdown */}
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={disabled}
-            className="h-7 max-w-[140px] gap-1.5 px-2 text-xs sm:h-8 sm:max-w-[180px] sm:gap-2 sm:px-3 sm:text-sm"
-          >
-            <span className="truncate">
-              {currentModel?.name || model}
-            </span>
-            <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-56">
-          <DropdownMenuLabel className="text-xs">Model</DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {providerConfig.models.map((m) => (
-            <DropdownMenuItem
-              key={m.id}
-              onClick={() => onModelChange(m.id)}
-              className="flex flex-col items-start gap-0.5"
+      {/* Model Selector - Conditional based on allowCustomModel */}
+      {providerConfig.allowCustomModel ? (
+        <OpenRouterModelSelector
+          value={model}
+          onChange={onModelChange}
+          disabled={disabled}
+        />
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={disabled}
+              className="h-7 max-w-[140px] gap-1.5 px-2 text-xs sm:h-8 sm:max-w-[180px] sm:gap-2 sm:px-3 sm:text-sm"
             >
-              <span className="text-sm font-medium">{m.name}</span>
-              <span className="text-xs text-muted-foreground">
-                {m.description}
-              </span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+              <span className="truncate">{currentModel?.name || model}</span>
+              <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuLabel className="text-xs">Model</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {providerConfig.models.map((m) => (
+              <DropdownMenuItem
+                key={m.id}
+                onClick={() => onModelChange(m.id)}
+                className="flex flex-col items-start gap-0.5"
+              >
+                <span className="text-sm font-medium">{m.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  {m.description}
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   )
 }

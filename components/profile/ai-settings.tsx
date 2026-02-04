@@ -1,9 +1,10 @@
 "use client"
 
-import { useState, useEffect } from "react"
-import { Bot, Check, Loader2 } from "lucide-react"
+import { useState } from "react"
+import { Bot, Check, Loader2, Sparkles } from "lucide-react"
 import { toast } from "sonner"
 
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -19,6 +20,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+} from "@/components/ui/command"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { updateUserAIPreference } from "@/lib/firebase/users"
 import {
@@ -38,12 +53,16 @@ export function AISettings() {
     userProfile?.aiPreference?.model ?? DEFAULT_AI_PREFERENCE.model
   )
   const [isSaving, setIsSaving] = useState(false)
+  const [openRouterOpen, setOpenRouterOpen] = useState(false)
+  const [openRouterInput, setOpenRouterInput] = useState("")
 
   const providerConfig = AI_PROVIDER_CONFIGS[selectedProvider]
 
   const hasChanges =
-    selectedProvider !== (userProfile?.aiPreference?.provider ?? DEFAULT_AI_PREFERENCE.provider) ||
-    selectedModel !== (userProfile?.aiPreference?.model ?? DEFAULT_AI_PREFERENCE.model)
+    selectedProvider !==
+      (userProfile?.aiPreference?.provider ?? DEFAULT_AI_PREFERENCE.provider) ||
+    selectedModel !==
+      (userProfile?.aiPreference?.model ?? DEFAULT_AI_PREFERENCE.model)
 
   function handleProviderChange(newProvider: AIProvider) {
     setSelectedProvider(newProvider)
@@ -73,6 +92,20 @@ export function AISettings() {
       setIsSaving(false)
     }
   }
+
+  const currentOpenRouterModel = providerConfig.models.find(
+    (m) => m.id === selectedModel
+  )
+  const openRouterDisplayValue =
+    currentOpenRouterModel?.name || selectedModel || "Select model..."
+
+  const showOpenRouterCustomOption =
+    openRouterInput.trim() !== "" &&
+    !providerConfig.models.some(
+      (m) =>
+        m.id.toLowerCase() === openRouterInput.toLowerCase() ||
+        m.name.toLowerCase() === openRouterInput.toLowerCase()
+    )
 
   return (
     <Card>
@@ -120,26 +153,146 @@ export function AISettings() {
           </Select>
         </div>
 
-        {/* Model Selection */}
+        {/* Model Selection - Conditional for OpenRouter */}
         <div className="space-y-2">
           <label className="text-sm font-medium">Model</label>
-          <Select value={selectedModel} onValueChange={setSelectedModel}>
-            <SelectTrigger className="w-full">
-              <SelectValue placeholder="Select model" />
-            </SelectTrigger>
-            <SelectContent>
-              {providerConfig.models.map((model) => (
-                <SelectItem key={model.id} value={model.id}>
-                  <div className="flex flex-col">
-                    <span>{model.name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {model.description}
-                    </span>
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {providerConfig.allowCustomModel ? (
+            <Popover open={openRouterOpen} onOpenChange={setOpenRouterOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={openRouterOpen}
+                  className="w-full justify-between font-normal"
+                >
+                  <span className="truncate">{openRouterDisplayValue}</span>
+                  <Check
+                    className={cn(
+                      "ml-2 h-4 w-4 shrink-0",
+                      selectedModel ? "opacity-100" : "opacity-0"
+                    )}
+                  />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-full p-0" align="start">
+                <Command shouldFilter={false}>
+                  <CommandInput
+                    placeholder="Search or enter model ID..."
+                    value={openRouterInput}
+                    onValueChange={setOpenRouterInput}
+                  />
+                  <CommandList className="max-h-[200px]">
+                    <CommandEmpty>
+                      {openRouterInput.trim() ? (
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-accent rounded-sm"
+                          onClick={() => {
+                            setSelectedModel(openRouterInput.trim())
+                            setOpenRouterOpen(false)
+                            setOpenRouterInput("")
+                          }}
+                        >
+                          <Sparkles className="h-4 w-4 text-primary" />
+                          <span>Use "{openRouterInput}"</span>
+                        </button>
+                      ) : (
+                        <span className="text-muted-foreground">
+                          No model found
+                        </span>
+                      )}
+                    </CommandEmpty>
+                    <CommandGroup heading="Popular Models">
+                      {providerConfig.models
+                        .filter(
+                          (model) =>
+                            openRouterInput === "" ||
+                            model.name
+                              .toLowerCase()
+                              .includes(openRouterInput.toLowerCase()) ||
+                            model.id
+                              .toLowerCase()
+                              .includes(openRouterInput.toLowerCase())
+                        )
+                        .map((model) => (
+                          <CommandItem
+                            key={model.id}
+                            value={model.id}
+                            onSelect={() => {
+                              setSelectedModel(model.id)
+                              setOpenRouterOpen(false)
+                              setOpenRouterInput("")
+                            }}
+                            className="flex items-start gap-2 py-2"
+                          >
+                            <Check
+                              className={cn(
+                                "mt-0.5 h-4 w-4 shrink-0",
+                                selectedModel === model.id
+                                  ? "opacity-100"
+                                  : "opacity-0"
+                              )}
+                            />
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-sm font-medium">
+                                {model.name}
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                {model.description}
+                              </span>
+                            </div>
+                          </CommandItem>
+                        ))}
+                    </CommandGroup>
+                    {showOpenRouterCustomOption && (
+                      <>
+                        <CommandSeparator />
+                        <CommandGroup heading="Custom Model">
+                          <CommandItem
+                            value={`custom-${openRouterInput}`}
+                            onSelect={() => {
+                              setSelectedModel(openRouterInput.trim())
+                              setOpenRouterOpen(false)
+                              setOpenRouterInput("")
+                            }}
+                            className="flex items-center gap-2 py-2"
+                          >
+                            <Sparkles className="h-4 w-4 text-primary" />
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-sm font-medium">
+                                Use "{openRouterInput}"
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                Enter any OpenRouter model ID
+                              </span>
+                            </div>
+                          </CommandItem>
+                        </CommandGroup>
+                      </>
+                    )}
+                  </CommandList>
+                </Command>
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <Select value={selectedModel} onValueChange={setSelectedModel}>
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Select model" />
+              </SelectTrigger>
+              <SelectContent>
+                {providerConfig.models.map((model) => (
+                  <SelectItem key={model.id} value={model.id}>
+                    <div className="flex flex-col">
+                      <span>{model.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {model.description}
+                      </span>
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
         </div>
 
         <Button

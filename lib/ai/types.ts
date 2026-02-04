@@ -1,4 +1,4 @@
-export const AI_PROVIDERS = ["openai", "google", "anthropic"] as const
+export const AI_PROVIDERS = ["openai", "google", "anthropic", "openrouter"] as const
 export type AIProvider = (typeof AI_PROVIDERS)[number]
 
 export interface AIModel {
@@ -13,6 +13,7 @@ export interface AIProviderConfig {
   icon: string
   models: AIModel[]
   defaultModel: string
+  allowCustomModel?: boolean
 }
 
 export interface AIPreference {

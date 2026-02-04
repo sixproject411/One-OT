@@ -1,6 +1,7 @@
 import { openai } from "@ai-sdk/openai"
 import { google } from "@ai-sdk/google"
 import { anthropic } from "@ai-sdk/anthropic"
+import { createOpenRouter } from "@openrouter/ai-sdk-provider"
 
 import type { AIProvider, AIProviderConfig, AIPreference } from "./types"
 
@@ -89,6 +90,45 @@ export const AI_PROVIDER_CONFIGS: Record<AIProvider, AIProviderConfig> = {
       },
     ],
   },
+  openrouter: {
+    id: "openrouter",
+    name: "OpenRouter",
+    icon: "R",
+    defaultModel: "meta-llama/llama-3.2-3b-instruct:free",
+    allowCustomModel: true,
+    models: [
+      {
+        id: "meta-llama/llama-3.2-3b-instruct:free",
+        name: "Llama 3.2 3B (Free)",
+        description: "Fast, free tier",
+      },
+      {
+        id: "meta-llama/llama-3.3-70b-instruct",
+        name: "Llama 3.3 70B",
+        description: "Meta's powerful model",
+      },
+      {
+        id: "mistralai/mistral-large-2411",
+        name: "Mistral Large",
+        description: "Mistral's flagship",
+      },
+      {
+        id: "qwen/qwen-2.5-72b-instruct",
+        name: "Qwen 2.5 72B",
+        description: "Alibaba's best model",
+      },
+      {
+        id: "deepseek/deepseek-chat-v3-0324",
+        name: "DeepSeek V3",
+        description: "Strong reasoning",
+      },
+      {
+        id: "google/gemini-2.5-pro-preview",
+        name: "Gemini 2.5 Pro",
+        description: "Via OpenRouter",
+      },
+    ],
+  },
 } as const
 
 export function getAIModel(provider: AIProvider, modelId: string) {
@@ -99,6 +139,11 @@ export function getAIModel(provider: AIProvider, modelId: string) {
       return google(modelId)
     case "anthropic":
       return anthropic(modelId)
+    case "openrouter":
+      const openrouter = createOpenRouter({
+        apiKey: process.env.OPENROUTER_API_KEY,
+      })
+      return openrouter(modelId)
     default:
       return openai("gpt-4o")
   }

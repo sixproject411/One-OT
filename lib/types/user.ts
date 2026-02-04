@@ -3,6 +3,9 @@ import type { Timestamp } from "firebase/firestore"
 export const ROLES = ["user", "admin"] as const
 export type Role = (typeof ROLES)[number]
 
+export const AI_PROVIDERS = ["openai", "gemini", "claude"] as const
+export type AIProvider = (typeof AI_PROVIDERS)[number]
+
 /**
  * @deprecated POSITIONS constant has been removed.
  * Positions are now managed dynamically via Firestore collection 'positions'.
@@ -26,6 +29,7 @@ export interface UserProfile {
   position: string
   role: Role
   favoriteProjectIds: string[]
+  aiProvider?: AIProvider
   createdAt: Timestamp
   updatedAt: Timestamp
   lastSeenAt?: Timestamp

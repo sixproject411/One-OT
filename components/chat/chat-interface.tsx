@@ -1,0 +1,129 @@
+"use client"
+
+import { useRef, useEffect, useState } from "react"
+import { useChat } from "@ai-sdk/react"
+import { DefaultChatTransport } from "ai"
+
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { ChatHeader } from "./chat-header"
+import { ChatMessage } from "./chat-message"
+import { ChatInput } from "./chat-input"
+import { ChatEmptyState } from "./chat-empty-state"
+import { TypingIndicator } from "./typing-indicator"
+import { DEFAULT_AI_PROVIDER } from "@/lib/ai/providers"
+import type { AIProvider } from "@/lib/ai/types"
+
+interface ChatInterfaceProps {
+  initialProvider?: AIProvider
+  onProviderChange?: (provider: AIProvider) => void
+}
+
+export function ChatInterface({
+  initialProvider = DEFAULT_AI_PROVIDER,
+  onProviderChange,
+}: ChatInterfaceProps) {
+  const [provider, setProvider] = useState<AIProvider>(initialProvider)
+  const [input, setInput] = useState("")
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const bottomRef = useRef<HTMLDivElement>(null)
+
+  const { messages, sendMessage, status, stop, setMessages, error } = useChat({
+    transport: new DefaultChatTransport({
+      api: "/api/chat",
+      body: { provider },
+    }),
+  })
+
+  const isLoading = status === "submitted" || status === "streaming"
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" })
+  }, [messages, isLoading])
+
+  function handleProviderChange(newProvider: AIProvider) {
+    setProvider(newProvider)
+    onProviderChange?.(newProvider)
+  }
+
+  function handleClear() {
+    setMessages([])
+  }
+
+  function handleSuggestionClick(suggestion: string) {
+    setInput(suggestion)
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (input.trim() && status === "ready") {
+      sendMessage({ text: input })
+      setInput("")
+    }
+  }
+
+  function getMessageContent(message: (typeof messages)[number]): string {
+    return message.parts
+      .map((part) => (part.type === "text" ? part.text : ""))
+      .join("")
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-background shadow-sm">
+      <ChatHeader
+        provider={provider}
+        onProviderChange={handleProviderChange}
+        onClear={handleClear}
+        hasMessages={messages.length > 0}
+        disabled={isLoading}
+      />
+
+      <ScrollArea className="flex-1" ref={scrollRef}>
+        <div className="min-h-full">
+          {messages.length === 0 ? (
+            <ChatEmptyState onSuggestionClick={handleSuggestionClick} />
+          ) : (
+            <div className="divide-y">
+              {messages.map((message) => (
+                <ChatMessage
+                  key={message.id}
+                  role={message.role as "user" | "assistant"}
+                  content={getMessageContent(message)}
+                  isStreaming={
+                    status === "streaming" &&
+                    message.id === messages[messages.length - 1]?.id &&
+                    message.role === "assistant"
+                  }
+                />
+              ))}
+              {status === "submitted" &&
+                messages[messages.length - 1]?.role === "user" && (
+                  <TypingIndicator />
+                )}
+            </div>
+          )}
+          <div ref={bottomRef} />
+        </div>
+      </ScrollArea>
+
+      {error && (
+        <div className="border-t bg-destructive/10 px-4 py-2 text-sm text-destructive">
+          Error: {error.message || "Terjadi kesalahan. Silakan coba lagi."}
+        </div>
+      )}
+
+      <div className="border-t bg-background p-3 sm:p-4">
+        <ChatInput
+          value={input}
+          onChange={setInput}
+          onSubmit={handleSubmit}
+          onStop={stop}
+          isLoading={isLoading}
+          disabled={status !== "ready" && !isLoading}
+        />
+        <p className="mt-2 text-center text-[10px] text-muted-foreground sm:text-xs">
+          AI dapat membuat kesalahan. Periksa informasi penting.
+        </p>
+      </div>
+    </div>
+  )
+}

@@ -15,6 +15,7 @@ import {
 } from "firebase/firestore"
 import { db } from "./config"
 import type { UserProfile } from "@/lib/types/user"
+import type { AIProvider } from "@/lib/types/user"
 
 export async function getAllUsers(): Promise<UserProfile[]> {
   try {
@@ -176,6 +177,29 @@ export async function getUserStats() {
       total: 0,
       byPosition: {},
       byRole: {},
+    }
+  }
+}
+
+export async function updateUserAIProvider(uid: string, provider: AIProvider) {
+  try {
+    const docRef = doc(db, "users", uid)
+    const docSnap = await getDoc(docRef)
+
+    if (!docSnap.exists()) {
+      return { error: "User not found" }
+    }
+
+    await updateDoc(docRef, {
+      aiProvider: provider,
+      updatedAt: serverTimestamp(),
+    })
+
+    return { error: null }
+  } catch (error) {
+    console.error("Update user AI provider error:", error)
+    return {
+      error: "Failed to update AI provider. Please try again.",
     }
   }
 }

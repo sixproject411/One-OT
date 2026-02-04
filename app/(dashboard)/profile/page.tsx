@@ -1,3 +1,4 @@
+import { AISettings } from "@/components/profile/ai-settings"
 import { ChangePasswordForm } from "@/components/profile/change-password-form"
 import { ProfileEditForm } from "@/components/profile/profile-edit-form"
 import { ProfileView } from "@/components/profile/profile-view"
@@ -23,6 +24,7 @@ export default function ProfilePage() {
         </div>
         <div className="space-y-6">
           <ProfileEditForm />
+          <AISettings />
           <ChangePasswordForm />
         </div>
       </div>

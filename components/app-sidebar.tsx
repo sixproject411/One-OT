@@ -10,6 +10,7 @@ import {
   Info,
   LayoutGrid,
   LogOut,
+  MessageCircle,
   Moon,
   Shield,
   Sun,
@@ -52,6 +53,11 @@ const navItems = [
     label: "Projects",
     href: "/projects",
     icon: LayoutGrid,
+  },
+  {
+    label: "Chat",
+    href: "/chat",
+    icon: MessageCircle,
   },
   {
     label: "Profile",

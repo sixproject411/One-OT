@@ -1,9 +1,13 @@
 "use client"
 
-import { Bot, User } from "lucide-react"
+import { useEffect, useState } from "react"
+import { Bot, Check, Copy, User } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { MarkdownRenderer } from "@/components/chat/markdown-renderer"
 
 interface ChatMessageProps {
   role: "user" | "assistant"
@@ -13,6 +17,24 @@ interface ChatMessageProps {
 
 export function ChatMessage({ role, content, isStreaming }: ChatMessageProps) {
   const isUser = role === "user"
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!copied) return
+    const timer = window.setTimeout(() => setCopied(false), 1500)
+    return () => window.clearTimeout(timer)
+  }, [copied])
+
+  async function handleCopy() {
+    if (!content) return
+
+    try {
+      await navigator.clipboard.writeText(content)
+      setCopied(true)
+    } catch {
+      setCopied(false)
+    }
+  }
 
   return (
     <div
@@ -33,19 +55,51 @@ export function ChatMessage({ role, content, isStreaming }: ChatMessageProps) {
         </AvatarFallback>
       </Avatar>
       <div className="flex-1 space-y-2 overflow-hidden">
-        <p className="text-xs font-medium text-muted-foreground">
-          {isUser ? "Kamu" : "UPA-Bot"}
-        </p>
-        <div
-          className={cn(
-            "prose prose-sm dark:prose-invert max-w-none break-words text-sm leading-relaxed",
-            isStreaming && "animate-pulse"
-          )}
-        >
-          {content || (
-            <span className="text-muted-foreground italic">Thinking...</span>
-          )}
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-xs font-medium text-muted-foreground">
+            {isUser ? "Kamu" : "UPA-Bot"}
+          </p>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                onClick={handleCopy}
+                disabled={!content}
+                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                <span className="sr-only">Copy message</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="left" sideOffset={6}>
+              {copied ? "Copied" : "Copy"}
+            </TooltipContent>
+          </Tooltip>
         </div>
+        {content ? (
+          <MarkdownRenderer
+            content={content}
+            className={cn(
+              "prose prose-sm dark:prose-invert break-words text-sm leading-relaxed",
+              isStreaming && "animate-pulse"
+            )}
+          />
+        ) : (
+          <span
+            className={cn(
+              "text-muted-foreground italic",
+              isStreaming && "animate-pulse"
+            )}
+          >
+            Thinking...
+          </span>
+        )}
       </div>
     </div>
   )

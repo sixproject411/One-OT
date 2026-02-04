@@ -5,10 +5,10 @@ import { Bot, MessageCircle, Sparkles } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const suggestions = [
-  "Bagaimana cara menggunakan Cooler Monitor?",
-  "Jelaskan fitur Energy Monitoring",
-  "Apa itu Tray Watcher?",
-  "Bagaimana cara melihat data real-time?",
+  "How do I use the Cooler Monitor?",
+  "Explain the Energy Monitoring feature",
+  "What is Tray Watcher?",
+  "How can I view real-time data?",
 ]
 
 interface ChatEmptyStateProps {
@@ -17,27 +17,27 @@ interface ChatEmptyStateProps {
 
 export function ChatEmptyState({ onSuggestionClick }: ChatEmptyStateProps) {
   return (
-    <div className="flex h-full flex-col items-center justify-center px-4 py-8">
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 mb-4">
-        <Bot className="h-8 w-8 text-primary" />
+    <div className="flex flex-col items-center px-4 py-6 text-center sm:py-8">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 mb-4 sm:h-16 sm:w-16">
+        <Bot className="h-7 w-7 text-primary sm:h-8 sm:w-8" />
       </div>
-      <h3 className="text-lg font-semibold mb-1">AI Assistant</h3>
-      <p className="text-sm text-muted-foreground text-center mb-6 max-w-sm">
-        Tanyakan apapun tentang OT-UPA Insight, monitoring, atau cara
-        menggunakan fitur-fitur dashboard.
+      <h3 className="text-base font-semibold mb-1 sm:text-lg">AI Assistant</h3>
+      <p className="text-xs text-muted-foreground text-center mb-4 max-w-xs sm:text-sm sm:mb-6 sm:max-w-sm">
+        Ask anything about OT-UPA Insight, monitoring, or how to use the
+        dashboard features.
       </p>
-      <div className="flex flex-wrap justify-center gap-2 max-w-md">
+      <div className="flex flex-wrap justify-center gap-1.5 max-w-sm sm:gap-2 sm:max-w-md">
         {suggestions.map((suggestion, index) => (
           <button
             key={index}
             onClick={() => onSuggestionClick(suggestion)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5",
-              "text-xs text-muted-foreground transition-colors",
+              "inline-flex items-center gap-1 rounded-full border bg-background px-2.5 py-1 sm:gap-1.5 sm:px-3 sm:py-1.5",
+              "text-[10px] text-muted-foreground transition-colors sm:text-xs",
               "hover:border-primary/50 hover:bg-primary/5 hover:text-foreground"
             )}
           >
-            <Sparkles className="h-3 w-3" />
+            <Sparkles className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
             <span className="line-clamp-1">{suggestion}</span>
           </button>
         ))}

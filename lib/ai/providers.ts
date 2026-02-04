@@ -9,19 +9,19 @@ export const AI_PROVIDER_CONFIGS: Record<AIProvider, AIProviderConfig> = {
     id: "openai",
     name: "OpenAI GPT-4o",
     model: "gpt-4o",
-    description: "Model terbaru OpenAI dengan kemampuan multimodal",
+    description: "Latest OpenAI model with multimodal capabilities",
   },
   gemini: {
     id: "gemini",
     name: "Google Gemini",
     model: "gemini-2.0-flash",
-    description: "Model AI dari Google dengan respons cepat",
+    description: "Google's AI model with fast responses",
   },
   claude: {
     id: "claude",
     name: "Claude Sonnet",
     model: "claude-sonnet-4-20250514",
-    description: "Model AI dari Anthropic dengan analisis mendalam",
+    description: "Anthropic's AI model with deep analysis",
   },
 } as const
 

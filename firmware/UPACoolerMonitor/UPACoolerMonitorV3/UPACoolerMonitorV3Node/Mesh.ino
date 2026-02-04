@@ -18,13 +18,27 @@ void sendStatusIfDue() {
 
 void onReceive(MsgType type, uint32_t from, const JsonDocument& doc) {
   if (type != MsgType::Control) {
+    Serial.printf("[RX] type=%u from=%u\n", static_cast<unsigned>(type), from);
     return;
   }
 
   JsonVariantConst data = doc["data"];
   if (data.isNull()) {
+    Serial.printf("[RX] type=Control from=%u data=null\n", from);
     return;
   }
+
+  int statePreview = data["state"] | 0;
+  int pulsePreview = data["pulseMs"] | -1;
+  int modePreview = data["feedbackMode"] | -1;
+  int thresholdPreview = data["feedbackThreshold"] | -1;
+  Serial.printf(
+      "[RX] type=Control from=%u state=%d pulseMs=%d feedbackMode=%d feedbackThreshold=%d\n",
+      from,
+      statePreview,
+      pulsePreview,
+      modePreview,
+      thresholdPreview);
 
   int state = data["state"] | 0;
   if (state == 1) {

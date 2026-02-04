@@ -24,6 +24,15 @@ void handleStatusMessage(const JsonDocument& doc) {
 
 void onReceive(MsgType type, uint32_t from, const JsonDocument& doc) {
   if (type == MsgType::Status) {
+    String deviceId = doc["deviceId"] | "";
+    uint32_t nodeId = doc["nodeId"] | 0;
+    JsonVariantConst data = doc["data"];
+    String ledState = data["ledState"] | "";
+    Serial.printf("[RX] type=Status from=%u deviceId=%s nodeId=%u ledState=%s\n", from, deviceId.c_str(), nodeId, ledState.c_str());
+  } else {
+    Serial.printf("[RX] type=%u from=%u\n", static_cast<unsigned>(type), from);
+  }
+  if (type == MsgType::Status) {
     handleStatusMessage(doc);
   }
 }

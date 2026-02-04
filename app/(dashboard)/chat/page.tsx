@@ -14,7 +14,7 @@ export default function ChatPage() {
       <div className="mb-4 hidden sm:block">
         <h1 className="text-xl font-bold sm:text-2xl">AI Chat</h1>
         <p className="text-sm text-muted-foreground">
-          Tanyakan apapun tentang OT-UPA Insight
+          Ask anything about OT-UPA Insight
         </p>
       </div>
       <div className="flex-1 min-h-0">

@@ -49,7 +49,7 @@ export function ChatInput({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Ketik pesan..."
+          placeholder="Type a message..."
           disabled={disabled || isLoading}
           className="min-h-[44px] max-h-[200px] resize-none pr-12 py-3 text-sm"
           rows={1}
@@ -74,7 +74,7 @@ export function ChatInput({
           className="h-11 w-11 shrink-0"
         >
           <SendHorizonal className="h-4 w-4" />
-          <span className="sr-only">Kirim</span>
+          <span className="sr-only">Send</span>
         </Button>
       )}
     </form>

@@ -77,37 +77,37 @@ export function ChatInterface({
         disabled={isLoading}
       />
 
-      <ScrollArea className="flex-1" ref={scrollRef}>
-        <div className="min-h-full">
-          {messages.length === 0 ? (
+      <ScrollArea className="flex-1 [&>div]:h-full" ref={scrollRef}>
+        {messages.length === 0 ? (
+          <div className="grid h-full place-items-center p-4">
             <ChatEmptyState onSuggestionClick={handleSuggestionClick} />
-          ) : (
-            <div className="divide-y">
-              {messages.map((message) => (
-                <ChatMessage
-                  key={message.id}
-                  role={message.role as "user" | "assistant"}
-                  content={getMessageContent(message)}
-                  isStreaming={
-                    status === "streaming" &&
-                    message.id === messages[messages.length - 1]?.id &&
-                    message.role === "assistant"
-                  }
-                />
-              ))}
-              {status === "submitted" &&
-                messages[messages.length - 1]?.role === "user" && (
-                  <TypingIndicator />
-                )}
-            </div>
-          )}
-          <div ref={bottomRef} />
-        </div>
+          </div>
+        ) : (
+          <div className="divide-y">
+            {messages.map((message) => (
+              <ChatMessage
+                key={message.id}
+                role={message.role as "user" | "assistant"}
+                content={getMessageContent(message)}
+                isStreaming={
+                  status === "streaming" &&
+                  message.id === messages[messages.length - 1]?.id &&
+                  message.role === "assistant"
+                }
+              />
+            ))}
+            {status === "submitted" &&
+              messages[messages.length - 1]?.role === "user" && (
+                <TypingIndicator />
+              )}
+            <div ref={bottomRef} />
+          </div>
+        )}
       </ScrollArea>
 
       {error && (
         <div className="border-t bg-destructive/10 px-4 py-2 text-sm text-destructive">
-          Error: {error.message || "Terjadi kesalahan. Silakan coba lagi."}
+          Error: {error.message || "Something went wrong. Please try again."}
         </div>
       )}
 
@@ -121,7 +121,7 @@ export function ChatInterface({
           disabled={status !== "ready" && !isLoading}
         />
         <p className="mt-2 text-center text-[10px] text-muted-foreground sm:text-xs">
-          AI dapat membuat kesalahan. Periksa informasi penting.
+          AI can make mistakes. Please verify important information.
         </p>
       </div>
     </div>

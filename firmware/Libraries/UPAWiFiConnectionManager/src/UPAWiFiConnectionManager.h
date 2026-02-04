@@ -9,6 +9,7 @@
 
 typedef std::function<void()> ConnectionCallback;
 typedef std::function<void(String)> ConfigModeCallback;
+typedef std::function<void(const String&, const String&)> CredentialsCallback;
 
 enum PortalTimeoutBehavior {
   PORTAL_CLOSE_AND_RETRY,
@@ -47,6 +48,13 @@ public:
     unsigned long maxRetryIntervalMs = 30000;
     unsigned long portalStartTimeoutMs = 5000;
     bool enableWatchdog = false;
+    bool forceWiFiStaMode = true;
+    bool enableAutoRetry = true;
+    bool enableAutoConnect = true;
+    bool startPortalOnDisconnect = true;
+    bool startPortalOnOffline = true;
+    bool startPortalOnDemandOnly = false;
+    bool autoStartPortalOnBegin = false;
     PortalTimeoutBehavior portalTimeoutAction = PORTAL_RETRY_ONLY;
     DisconnectTimeoutAction disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
     OfflineTimeoutAction offlineTimeoutAction = OFFLINE_RETRY_ONLY;
@@ -56,6 +64,10 @@ public:
 
   void begin(Config config);
   void loop();
+
+  void setProvisioningMode(bool enabled);
+  bool isProvisioningMode() const;
+  void requestConfigPortalStart();
 
   void startConfigPortal();
   void stopConfigPortal();
@@ -67,6 +79,8 @@ public:
   bool isConfigPortalActive() const;
   String getDeviceIP() const;
   String getSSID() const;
+  String getConfiguredSSID() const;
+  String getConfiguredPassword() const;
   int getRSSI() const;
   String getDisconnectReason() const;
 
@@ -78,6 +92,7 @@ public:
   void onConfigModeEnd(ConnectionCallback cb);
   void onConfigModeStartFailed(ConnectionCallback cb);
   void onConfigModeTimeout(ConnectionCallback cb);
+  void onCredentialsSaved(CredentialsCallback cb);
 
 private:
   Config _config;
@@ -89,6 +104,8 @@ private:
   bool _manualConfigTriggered = false;
   bool _triggerPortalRestart = false;
   bool _portalStartPending = false;
+  bool _provisioningMode = false;
+  bool _portalStartRequested = false;
 
   unsigned long _lastInternetCheck = 0;
   unsigned long _disconnectStartTime = 0;
@@ -97,6 +114,8 @@ private:
   unsigned long _retryIntervalMs = 5000;
   unsigned long _portalStartRequestMs = 0;
   String _lastDisconnectReasonStr = "None";
+  String _savedSsid;
+  String _savedPass;
 
   ConnectionCallback _cbWiFiConnect = nullptr;
   ConnectionCallback _cbWiFiDisconnect = nullptr;
@@ -106,6 +125,7 @@ private:
   ConnectionCallback _cbConfigModeEnd = nullptr;
   ConnectionCallback _cbConfigModeStartFailed = nullptr;
   ConnectionCallback _cbConfigModeTimeout = nullptr;
+  CredentialsCallback _cbCredentialsSaved = nullptr;
 
   void _setupWiFiEvents();
   void _checkInternet();

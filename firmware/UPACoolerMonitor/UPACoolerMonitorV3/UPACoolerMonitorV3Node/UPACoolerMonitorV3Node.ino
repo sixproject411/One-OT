@@ -1,5 +1,6 @@
 #include <UPAMesh.h>
 #include <Preferences.h>
+#include <WiFi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "esp_heap_caps.h"
@@ -47,6 +48,29 @@ enum FeedbackState {
 
 UPAMesh mesh(Role::Node, DEVICE_ID, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
 
+uint8_t findMeshChannel() {
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect(true);
+  delay(50);
+
+  int16_t n = WiFi.scanNetworks(false, true);
+  int bestRssi = -1000;
+  uint8_t bestChannel = 0;
+  for (int16_t i = 0; i < n; ++i) {
+    if (WiFi.SSID(i) != String(MESH_PREFIX)) {
+      continue;
+    }
+    int rssi = WiFi.RSSI(i);
+    if (rssi > bestRssi) {
+      bestRssi = rssi;
+      bestChannel = WiFi.channel(i);
+    }
+  }
+  WiFi.scanDelete();
+
+  return bestChannel == 0 ? MESH_CHANNEL : bestChannel;
+}
+
 bool isRelayOn = false;
 bool feedbackOn = false;
 bool rawFeedbackState = false;
@@ -92,6 +116,7 @@ void setup() {
   mesh.onDelivery(onDelivery);
   mesh.onChangedConnections(onChangedConnections);
 
+  mesh.setChannel(findMeshChannel());
   mesh.begin();
   Serial.printf("[MESH] Started, ID=%u\n", mesh.nodeId());
 }

@@ -14,6 +14,10 @@ public:
   void begin();
   void loop();
 
+  bool setChannel(uint8_t channel);
+  uint8_t getChannel() const;
+  void stationManual(const char* ssid, const char* password, uint16_t port = 0);
+
   void setConfig(const ReliabilityConfig& config);
   ReliabilityConfig getConfig() const;
 
@@ -97,6 +101,7 @@ private:
   const char* _password;
   uint16_t _port;
   uint8_t _channel;
+  bool _started;
 
   ReliabilityConfig _config;
   Scheduler _scheduler;

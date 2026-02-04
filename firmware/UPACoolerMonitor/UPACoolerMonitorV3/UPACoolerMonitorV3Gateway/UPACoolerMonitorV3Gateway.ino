@@ -7,6 +7,8 @@
 #include <FirebaseJson.h>
 #include <UPAWiFiConnectionManager.h>
 #include <UPAMesh.h>
+#include <Preferences.h>
+#include <WiFi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include "ExampleFunctions.h"
@@ -77,16 +79,81 @@ uint32_t targetNodeId = 0;
 
 volatile bool portalRequested = false;
 volatile unsigned long lastPortalIsrMs = 0;
-bool isPortalMode = false;
+bool isProvisioningMode = false;
 
 String serialInputBuffer = "";
 volatile bool shouldReportMem = false;
 volatile bool memReportLoopPrinted = false;
 
+Preferences preferences;
+
+String getStoredSsid() {
+  return preferences.getString("ssid", "");
+}
+
+String getStoredPass() {
+  return preferences.getString("pass", "");
+}
+
+void setProvisioningFlag(bool enabled) {
+  preferences.putBool("prov", enabled);
+}
+
+uint8_t findRouterChannel(const String& ssid) {
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect(true);
+  delay(50);
+
+  int16_t n = WiFi.scanNetworks(false, true);
+  int bestRssi = -1000;
+  uint8_t bestChannel = 0;
+  for (int16_t i = 0; i < n; ++i) {
+    if (WiFi.SSID(i) != ssid) {
+      continue;
+    }
+    int rssi = WiFi.RSSI(i);
+    if (rssi > bestRssi) {
+      bestRssi = rssi;
+      bestChannel = WiFi.channel(i);
+    }
+  }
+  WiFi.scanDelete();
+
+  return bestChannel == 0 ? MESH_CHANNEL : bestChannel;
+}
+
+void triggerProvisioningRestart() {
+  setProvisioningFlag(true);
+  ESP.restart();
+}
+
 void setup() {
   Serial.begin(SERIAL_BAUD);
+  preferences.begin("gw", false);
+  isProvisioningMode = preferences.getBool("prov", false);
   initHardware();
-  setupWiFiManager();
+  setupWiFiManager(isProvisioningMode);
+
+  wifiManager.onCredentialsSaved([](const String& ssid, const String& pass) {
+    if (ssid.length() == 0) {
+      return;
+    }
+    preferences.putString("ssid", ssid);
+    preferences.putString("pass", pass);
+    setProvisioningFlag(false);
+    ESP.restart();
+  });
+
+  if (isProvisioningMode) {
+    return;
+  }
+
+  String ssid = getStoredSsid();
+  String pass = getStoredPass();
+  if (ssid.length() == 0) {
+    triggerProvisioningRestart();
+    return;
+  }
 
   ReliabilityConfig config;
   config.maxRetries = 3;
@@ -100,18 +167,19 @@ void setup() {
   mesh.onDelivery(onDelivery);
   mesh.onChangedConnections(onChangedConnections);
 
+  mesh.setChannel(findRouterChannel(ssid));
   mesh.begin();
+  mesh.stationManual(ssid.c_str(), pass.c_str(), 0);
   Serial.printf("[MESH] Started, ID=%u\n", mesh.nodeId());
 }
 
 void loop() {
   if (portalRequested) {
     portalRequested = false;
-    isPortalMode = true;
-    wifiManager.startConfigPortal();
+    triggerProvisioningRestart();
   }
 
-  if (isPortalMode) {
+  if (isProvisioningMode) {
     runWiFiManager();
     return;
   }

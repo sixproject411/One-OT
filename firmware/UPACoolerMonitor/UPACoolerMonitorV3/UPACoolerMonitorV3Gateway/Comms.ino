@@ -69,6 +69,6 @@ void printHelp() {
   Serial.println(F("HELP:"));
   Serial.println(F("  STATUS   : show gateway status"));
   Serial.println(F("  MEMSIZE  : show stack/heap status for Loop task"));
-  Serial.println(F("  PORTAL   : start wifi portal"));
+  Serial.println(F("  PORTAL   : restart provisioning portal"));
   Serial.println(F("  HELP     : show this list"));
 }

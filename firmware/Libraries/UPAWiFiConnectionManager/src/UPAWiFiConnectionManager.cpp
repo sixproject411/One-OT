@@ -11,7 +11,9 @@ void UPAWiFiConnectionManager::begin(Config config) {
 
   _setupWiFiEvents();
 
-  WiFi.mode(WIFI_STA);
+  if (_config.forceWiFiStaMode) {
+    WiFi.mode(WIFI_STA);
+  }
 
   _wm.setConfigPortalBlocking(false);
   _wm.setConfigPortalTimeout(_config.configPortalTimeoutSec);
@@ -31,15 +33,28 @@ void UPAWiFiConnectionManager::begin(Config config) {
   _wm.setSaveConfigCallback(std::bind(&UPAWiFiConnectionManager::_wmSaveConfigCallback, this));
   _wm.setConfigPortalTimeoutCallback(std::bind(&UPAWiFiConnectionManager::_wmConfigPortalTimeoutCallback, this));
 
-  if (!_wm.autoConnect(_config.apName, _config.apPassword)) {
-    if (!_wifiConnected) {
-      _disconnectStartTime = millis();
+  if (_config.autoStartPortalOnBegin) {
+    _portalStartRequested = true;
+  }
+
+  if (!_config.startPortalOnDemandOnly && _config.enableAutoConnect) {
+    if (!_wm.autoConnect(_config.apName, _config.apPassword)) {
+      if (!_wifiConnected) {
+        _disconnectStartTime = millis();
+      }
     }
   }
 }
 
 void UPAWiFiConnectionManager::loop() {
-  _wm.process();
+  if (!_config.startPortalOnDemandOnly || _portalStartPending || _configPortalActive || _wm.getConfigPortalActive()) {
+    _wm.process();
+  }
+
+  if (_portalStartRequested) {
+    _portalStartRequested = false;
+    startConfigPortal();
+  }
 
   if (_triggerPortalRestart) {
     _triggerPortalRestart = false;
@@ -51,6 +66,8 @@ void UPAWiFiConnectionManager::loop() {
     esp_task_wdt_reset();
 #endif
   }
+
+  bool demandOnly = _config.startPortalOnDemandOnly;
 
   if (_wifiConnected) {
     if (millis() - _lastInternetCheck >= _config.internetCheckIntervalMs) {
@@ -64,19 +81,19 @@ void UPAWiFiConnectionManager::loop() {
       if (_cbInternetLost) _cbInternetLost();
     }
 
-    if (!_configPortalActive && !_portalStartPending) {
+    if (!demandOnly && _config.enableAutoRetry && !_configPortalActive && !_portalStartPending) {
       _scheduleRetry();
     }
 
-    if (!_config.infiniteRetry && !_configPortalActive && _disconnectStartTime > 0) {
+    if (!demandOnly && !_config.infiniteRetry && !_configPortalActive && _disconnectStartTime > 0) {
       unsigned long disconnectedDuration = millis() - _disconnectStartTime;
       if (disconnectedDuration > _config.maxDisconnectMsBeforePortal) {
         switch (_config.disconnectTimeoutAction) {
           case DISCONNECT_OPEN_PORTAL:
-            startConfigPortal();
+            if (_config.startPortalOnDisconnect) startConfigPortal();
             break;
           case DISCONNECT_RETRY_ONLY:
-            _scheduleRetry();
+            if (_config.enableAutoRetry) _scheduleRetry();
             break;
           case DISCONNECT_RESET:
             ESP.restart();
@@ -89,7 +106,7 @@ void UPAWiFiConnectionManager::loop() {
     }
   }
 
-  if (_wifiConnected && !_internetConnected && !_configPortalActive) {
+  if (!demandOnly && _wifiConnected && !_internetConnected && !_configPortalActive) {
     if (_offlineStartTime == 0) {
       _offlineStartTime = millis();
     } else if (!_config.infiniteRetry && millis() - _offlineStartTime > _config.maxOfflineMsBeforeReset) {
@@ -98,10 +115,10 @@ void UPAWiFiConnectionManager::loop() {
           ESP.restart();
           break;
         case OFFLINE_OPEN_PORTAL:
-          startConfigPortal();
+          if (_config.startPortalOnOffline) startConfigPortal();
           break;
         case OFFLINE_RETRY_ONLY:
-          _scheduleRetry();
+          if (_config.enableAutoRetry) _scheduleRetry();
           break;
         default:
           break;
@@ -122,6 +139,18 @@ void UPAWiFiConnectionManager::loop() {
       if (_cbConfigModeStartFailed) _cbConfigModeStartFailed();
     }
   }
+}
+
+void UPAWiFiConnectionManager::setProvisioningMode(bool enabled) {
+  _provisioningMode = enabled;
+}
+
+bool UPAWiFiConnectionManager::isProvisioningMode() const {
+  return _provisioningMode;
+}
+
+void UPAWiFiConnectionManager::requestConfigPortalStart() {
+  _portalStartRequested = true;
 }
 
 void UPAWiFiConnectionManager::startConfigPortal() {
@@ -172,6 +201,14 @@ String UPAWiFiConnectionManager::getSSID() const {
   return WiFi.SSID();
 }
 
+String UPAWiFiConnectionManager::getConfiguredSSID() const {
+  return _savedSsid;
+}
+
+String UPAWiFiConnectionManager::getConfiguredPassword() const {
+  return _savedPass;
+}
+
 int UPAWiFiConnectionManager::getRSSI() const {
   return WiFi.RSSI();
 }
@@ -210,6 +247,10 @@ void UPAWiFiConnectionManager::onConfigModeStartFailed(ConnectionCallback cb) {
 
 void UPAWiFiConnectionManager::onConfigModeTimeout(ConnectionCallback cb) {
   _cbConfigModeTimeout = cb;
+}
+
+void UPAWiFiConnectionManager::onCredentialsSaved(CredentialsCallback cb) {
+  _cbCredentialsSaved = cb;
 }
 
 void UPAWiFiConnectionManager::_setupWiFiEvents() {
@@ -278,14 +319,22 @@ void UPAWiFiConnectionManager::_wmSaveConfigCallback() {
   _manualConfigTriggered = false;
   _portalStartPending = false;
   _portalStartRequestMs = 0;
+  _savedSsid = _wm.getWiFiSSID(true);
+  _savedPass = _wm.getWiFiPass(true);
+  if (_cbCredentialsSaved) _cbCredentialsSaved(_savedSsid, _savedPass);
   if (_cbConfigModeEnd) _cbConfigModeEnd();
 }
 
 void UPAWiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
   _configPortalActive = false;
   if (_cbConfigModeTimeout) _cbConfigModeTimeout();
+
+  if (_config.startPortalOnDemandOnly) {
+    return;
+  }
+
   if (_config.infiniteRetry) {
-    _scheduleRetry();
+    if (_config.enableAutoRetry) _scheduleRetry();
     return;
   }
 
@@ -298,7 +347,7 @@ void UPAWiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
       break;
     case PORTAL_RETRY_ONLY:
     case PORTAL_CLOSE_AND_RETRY:
-      _scheduleRetry();
+      if (_config.enableAutoRetry) _scheduleRetry();
       break;
     default:
       break;
@@ -306,6 +355,7 @@ void UPAWiFiConnectionManager::_wmConfigPortalTimeoutCallback() {
 }
 
 void UPAWiFiConnectionManager::_scheduleRetry() {
+  if (!_config.enableAutoRetry) return;
   unsigned long now = millis();
   if (_lastRetryAttemptMs > 0 && now - _lastRetryAttemptMs < _retryIntervalMs) {
     return;

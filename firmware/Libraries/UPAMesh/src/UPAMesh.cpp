@@ -1,7 +1,7 @@
 #include "UPAMesh.h"
 
 UPAMesh::UPAMesh(Role role, const char* deviceId, const char* prefix, const char* password, uint16_t port, uint8_t channel)
-  : _role(role), _deviceId(deviceId), _prefix(prefix), _password(password), _port(port), _channel(channel),
+  : _role(role), _deviceId(deviceId), _prefix(prefix), _password(password), _port(port), _channel(channel), _started(false),
     _periodicData{}, _outDoc(), _nextMsgId(1), _lastHeartbeatMs(0), _lastTimeOffset(0), _timeSynced(false) {
   for (size_t i = 0; i < kMsgTypeCount; ++i) {
     _periodicInterval[i] = 0;
@@ -21,10 +21,13 @@ UPAMesh::UPAMesh(Role role, const char* deviceId, const char* prefix, const char
 }
 
 void UPAMesh::begin() {
+  if (_started) return;
   initMesh();
+  _started = true;
 }
 
 void UPAMesh::loop() {
+  if (!_started) return;
   _mesh.update();
   uint32_t now = millis();
 
@@ -48,6 +51,24 @@ void UPAMesh::loop() {
   processQueue();
   processHeartbeat();
   processBroadcasts();
+}
+
+bool UPAMesh::setChannel(uint8_t channel) {
+  if (_started) return false;
+  _channel = channel;
+  return true;
+}
+
+uint8_t UPAMesh::getChannel() const {
+  return _channel;
+}
+
+void UPAMesh::stationManual(const char* ssid, const char* password, uint16_t port) {
+  if (!_started) {
+    initMesh();
+    _started = true;
+  }
+  _mesh.stationManual(ssid, password, port);
 }
 
 void UPAMesh::setConfig(const ReliabilityConfig& config) {

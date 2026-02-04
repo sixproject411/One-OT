@@ -424,6 +424,7 @@ void UPAWiFiConnectionManager::_wmSaveConfigCallback() {
 
 #if defined(ESP32)
   if (shouldRestart) {
+    delay(100);
     ESP.restart();
   }
 #endif

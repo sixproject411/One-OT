@@ -18,6 +18,12 @@ void handleSerialInput() {
       if (command == "PORTAL") {
         portalRequested = true;
       }
+      if (command == "CLEAR_PROV") {
+        wifiManager.clearProvisioningFlag();
+        Serial.println("Provisioning flag cleared. Restarting...");
+        delay(100);
+        ESP.restart();
+      }
       if (command == "HELP") {
         printHelp();
       }
@@ -147,8 +153,9 @@ void printStatus() {
 
 void printHelp() {
   Serial.println(F("HELP:"));
-  Serial.println(F("  STATUS   : show gateway status"));
-  Serial.println(F("  MEMSIZE  : show stack/heap status for Loop task"));
-  Serial.println(F("  PORTAL   : restart provisioning portal"));
-  Serial.println(F("  HELP     : show this list"));
+  Serial.println(F("  STATUS     : show gateway status"));
+  Serial.println(F("  MEMSIZE    : show stack/heap status for Loop task"));
+  Serial.println(F("  PORTAL     : restart provisioning portal"));
+  Serial.println(F("  CLEAR_PROV : clear provisioning flag and restart"));
+  Serial.println(F("  HELP       : show this list"));
 }

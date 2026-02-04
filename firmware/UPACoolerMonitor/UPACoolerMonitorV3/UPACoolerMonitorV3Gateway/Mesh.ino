@@ -1,0 +1,41 @@
+void handleStatusMessage(const JsonDocument& doc) {
+  String deviceId = doc["deviceId"] | "";
+  if (deviceId != TARGET_DEVICE_ID) {
+    return;
+  }
+
+  uint32_t nodeId = doc["nodeId"] | 0;
+  if (nodeId != 0) {
+    targetNodeId = nodeId;
+  }
+
+  JsonVariant data = doc["data"];
+  String ledState = data["ledState"] | "";
+  if (ledState.length() == 0) {
+    return;
+  }
+
+  publishDeviceStatus(deviceId, ledState);
+  logBlinkHistoryIfNeeded(deviceId, ledState);
+  if (!infoSent) {
+    publishDeviceInfoOnce();
+  }
+}
+
+void onReceive(MsgType type, uint32_t from, const JsonDocument& doc) {
+  if (type == MsgType::Status) {
+    handleStatusMessage(doc);
+  }
+}
+
+void onDelivery(uint32_t msgId, uint32_t targetNode, DeliveryStatus status) {
+  if (status == DeliveryStatus::Delivered) {
+    Serial.printf("[OK] msg %u -> %u\n", msgId, targetNode);
+  } else if (status == DeliveryStatus::Failed) {
+    Serial.printf("[FAIL] msg %u -> %u\n", msgId, targetNode);
+  }
+}
+
+void onChangedConnections() {
+  Serial.printf("[MESH] ID=%u nodes=%u repeaters=%u\n", mesh.nodeId(), mesh.nodeCount(), mesh.getRepeaterCount());
+}

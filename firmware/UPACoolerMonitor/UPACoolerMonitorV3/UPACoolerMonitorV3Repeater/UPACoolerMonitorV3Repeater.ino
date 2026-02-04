@@ -9,10 +9,6 @@
 
 UPAMesh mesh(Role::Repeater, DEVICE_ID, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
 
-void onChangedConnections() {
-  Serial.printf("[MESH] ID=%u nodes=%u\n", mesh.nodeId(), mesh.nodeCount());
-}
-
 void setup() {
   Serial.begin(115200);
 

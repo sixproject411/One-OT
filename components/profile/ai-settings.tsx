@@ -1,10 +1,9 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { Bot, Check, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
-import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -21,41 +20,55 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { useAuth } from "@/lib/firebase/auth-context"
-import { updateUserAIProvider } from "@/lib/firebase/users"
-import { AI_PROVIDER_CONFIGS, DEFAULT_AI_PROVIDER } from "@/lib/ai/providers"
+import { updateUserAIPreference } from "@/lib/firebase/users"
+import {
+  AI_PROVIDER_CONFIGS,
+  DEFAULT_AI_PREFERENCE,
+  getDefaultModelForProvider,
+} from "@/lib/ai/providers"
 import type { AIProvider } from "@/lib/ai/types"
-
-const providerIcons: Record<AIProvider, string> = {
-  openai: "O",
-  gemini: "G",
-  claude: "C",
-}
 
 export function AISettings() {
   const { user, userProfile, refreshProfile } = useAuth()
+
   const [selectedProvider, setSelectedProvider] = useState<AIProvider>(
-    (userProfile?.aiProvider as AIProvider) || DEFAULT_AI_PROVIDER
+    userProfile?.aiPreference?.provider ?? DEFAULT_AI_PREFERENCE.provider
+  )
+  const [selectedModel, setSelectedModel] = useState<string>(
+    userProfile?.aiPreference?.model ?? DEFAULT_AI_PREFERENCE.model
   )
   const [isSaving, setIsSaving] = useState(false)
 
-  const hasChanges = selectedProvider !== (userProfile?.aiProvider || DEFAULT_AI_PROVIDER)
+  const providerConfig = AI_PROVIDER_CONFIGS[selectedProvider]
+
+  const hasChanges =
+    selectedProvider !== (userProfile?.aiPreference?.provider ?? DEFAULT_AI_PREFERENCE.provider) ||
+    selectedModel !== (userProfile?.aiPreference?.model ?? DEFAULT_AI_PREFERENCE.model)
+
+  function handleProviderChange(newProvider: AIProvider) {
+    setSelectedProvider(newProvider)
+    setSelectedModel(getDefaultModelForProvider(newProvider))
+  }
 
   async function handleSave() {
     if (!user) return
 
     setIsSaving(true)
     try {
-      const { error } = await updateUserAIProvider(user.uid, selectedProvider)
+      const { error } = await updateUserAIPreference(user.uid, {
+        provider: selectedProvider,
+        model: selectedModel,
+      })
 
       if (error) {
         toast.error(error)
         return
       }
 
-      toast.success("AI provider updated successfully")
+      toast.success("AI settings updated successfully")
       refreshProfile?.()
     } catch {
-      toast.error("Failed to update AI provider")
+      toast.error("Failed to update AI settings")
     } finally {
       setIsSaving(false)
     }
@@ -71,17 +84,18 @@ export function AISettings() {
           <div>
             <CardTitle className="text-base">AI Assistant</CardTitle>
             <CardDescription className="text-xs">
-              Choose your preferred AI provider
+              Choose your preferred AI provider and model
             </CardDescription>
           </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        {/* Provider Selection */}
         <div className="space-y-2">
-          <label className="text-sm font-medium">Default Provider</label>
+          <label className="text-sm font-medium">Provider</label>
           <Select
             value={selectedProvider}
-            onValueChange={(value) => setSelectedProvider(value as AIProvider)}
+            onValueChange={(value) => handleProviderChange(value as AIProvider)}
           >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Select provider" />
@@ -94,7 +108,7 @@ export function AISettings() {
                     <SelectItem key={provider} value={provider}>
                       <div className="flex items-center gap-2">
                         <span className="flex h-5 w-5 items-center justify-center rounded bg-primary/10 text-xs font-semibold text-primary">
-                          {providerIcons[provider]}
+                          {config.icon}
                         </span>
                         <span>{config.name}</span>
                       </div>
@@ -104,9 +118,28 @@ export function AISettings() {
               )}
             </SelectContent>
           </Select>
-          <p className="text-xs text-muted-foreground">
-            {AI_PROVIDER_CONFIGS[selectedProvider].description}
-          </p>
+        </div>
+
+        {/* Model Selection */}
+        <div className="space-y-2">
+          <label className="text-sm font-medium">Model</label>
+          <Select value={selectedModel} onValueChange={setSelectedModel}>
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder="Select model" />
+            </SelectTrigger>
+            <SelectContent>
+              {providerConfig.models.map((model) => (
+                <SelectItem key={model.id} value={model.id}>
+                  <div className="flex flex-col">
+                    <span>{model.name}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {model.description}
+                    </span>
+                  </div>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         <Button

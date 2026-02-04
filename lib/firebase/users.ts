@@ -15,7 +15,7 @@ import {
 } from "firebase/firestore"
 import { db } from "./config"
 import type { UserProfile } from "@/lib/types/user"
-import type { AIProvider } from "@/lib/types/user"
+import type { AIPreference } from "@/lib/ai/types"
 
 export async function getAllUsers(): Promise<UserProfile[]> {
   try {
@@ -181,7 +181,7 @@ export async function getUserStats() {
   }
 }
 
-export async function updateUserAIProvider(uid: string, provider: AIProvider) {
+export async function updateUserAIPreference(uid: string, preference: AIPreference) {
   try {
     const docRef = doc(db, "users", uid)
     const docSnap = await getDoc(docRef)
@@ -191,15 +191,15 @@ export async function updateUserAIProvider(uid: string, provider: AIProvider) {
     }
 
     await updateDoc(docRef, {
-      aiProvider: provider,
+      aiPreference: preference,
       updatedAt: serverTimestamp(),
     })
 
     return { error: null }
   } catch (error) {
-    console.error("Update user AI provider error:", error)
+    console.error("Update user AI preference error:", error)
     return {
-      error: "Failed to update AI provider. Please try again.",
+      error: "Failed to update AI settings. Please try again.",
     }
   }
 }

@@ -1,21 +1,23 @@
 import { streamText } from "ai"
 
-import { getAIModel, DEFAULT_AI_PROVIDER } from "@/lib/ai/providers"
+import { getAIModel, DEFAULT_AI_PREFERENCE } from "@/lib/ai/providers"
 import { SYSTEM_PROMPT } from "@/lib/ai/system-prompt"
 import type { AIProvider } from "@/lib/ai/types"
 
 export async function POST(req: Request) {
   try {
-    const { messages, provider = DEFAULT_AI_PROVIDER } = await req.json()
+    const { messages, provider, model } = await req.json()
 
-    const validProvider = ["openai", "gemini", "claude"].includes(provider)
+    const validProvider = ["openai", "google", "anthropic"].includes(provider)
       ? (provider as AIProvider)
-      : DEFAULT_AI_PROVIDER
+      : DEFAULT_AI_PREFERENCE.provider
 
-    const model = getAIModel(validProvider)
+    const validModel = model || DEFAULT_AI_PREFERENCE.model
+
+    const aiModel = getAIModel(validProvider, validModel)
 
     const result = streamText({
-      model,
+      model: aiModel,
       system: SYSTEM_PROMPT,
       messages,
     })

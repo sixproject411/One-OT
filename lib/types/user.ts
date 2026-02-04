@@ -3,8 +3,8 @@ import type { Timestamp } from "firebase/firestore"
 export const ROLES = ["user", "admin"] as const
 export type Role = (typeof ROLES)[number]
 
-export const AI_PROVIDERS = ["openai", "gemini", "claude"] as const
-export type AIProvider = (typeof AI_PROVIDERS)[number]
+// Re-export from lib/ai/types.ts for convenience
+export type { AIProvider, AIPreference } from "@/lib/ai/types"
 
 /**
  * @deprecated POSITIONS constant has been removed.
@@ -19,6 +19,12 @@ export type AIProvider = (typeof AI_PROVIDERS)[number]
  */
 export type Position = string
 
+// AI Preference interface for user settings
+export interface AIPreferenceData {
+  provider: "openai" | "google" | "anthropic"
+  model: string
+}
+
 // User profile interface (Firestore document structure)
 export interface UserProfile {
   uid: string
@@ -29,7 +35,7 @@ export interface UserProfile {
   position: string
   role: Role
   favoriteProjectIds: string[]
-  aiProvider?: AIProvider
+  aiPreference?: AIPreferenceData
   createdAt: Timestamp
   updatedAt: Timestamp
   lastSeenAt?: Timestamp

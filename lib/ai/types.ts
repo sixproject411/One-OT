@@ -1,11 +1,23 @@
-export const AI_PROVIDERS = ["openai", "gemini", "claude"] as const
+export const AI_PROVIDERS = ["openai", "google", "anthropic"] as const
 export type AIProvider = (typeof AI_PROVIDERS)[number]
+
+export interface AIModel {
+  id: string
+  name: string
+  description: string
+}
 
 export interface AIProviderConfig {
   id: AIProvider
   name: string
+  icon: string
+  models: AIModel[]
+  defaultModel: string
+}
+
+export interface AIPreference {
+  provider: AIProvider
   model: string
-  description: string
 }
 
 export interface ChatMessage {

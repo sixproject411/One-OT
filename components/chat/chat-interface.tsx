@@ -10,19 +10,24 @@ import { ChatMessage } from "./chat-message"
 import { ChatInput } from "./chat-input"
 import { ChatEmptyState } from "./chat-empty-state"
 import { TypingIndicator } from "./typing-indicator"
-import { DEFAULT_AI_PROVIDER } from "@/lib/ai/providers"
-import type { AIProvider } from "@/lib/ai/types"
+import { DEFAULT_AI_PREFERENCE } from "@/lib/ai/providers"
+import type { AIProvider, AIPreference } from "@/lib/ai/types"
 
 interface ChatInterfaceProps {
-  initialProvider?: AIProvider
-  onProviderChange?: (provider: AIProvider) => void
+  initialPreference?: AIPreference
+  onPreferenceChange?: (preference: AIPreference) => void
 }
 
 export function ChatInterface({
-  initialProvider = DEFAULT_AI_PROVIDER,
-  onProviderChange,
+  initialPreference,
+  onPreferenceChange,
 }: ChatInterfaceProps) {
-  const [provider, setProvider] = useState<AIProvider>(initialProvider)
+  const [provider, setProvider] = useState<AIProvider>(
+    initialPreference?.provider ?? DEFAULT_AI_PREFERENCE.provider
+  )
+  const [model, setModel] = useState<string>(
+    initialPreference?.model ?? DEFAULT_AI_PREFERENCE.model
+  )
   const [input, setInput] = useState("")
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
@@ -30,7 +35,7 @@ export function ChatInterface({
   const { messages, sendMessage, status, stop, setMessages, error } = useChat({
     transport: new DefaultChatTransport({
       api: "/api/chat",
-      body: { provider },
+      body: { provider, model },
     }),
   })
 
@@ -42,7 +47,12 @@ export function ChatInterface({
 
   function handleProviderChange(newProvider: AIProvider) {
     setProvider(newProvider)
-    onProviderChange?.(newProvider)
+    onPreferenceChange?.({ provider: newProvider, model })
+  }
+
+  function handleModelChange(newModel: string) {
+    setModel(newModel)
+    onPreferenceChange?.({ provider, model: newModel })
   }
 
   function handleClear() {
@@ -71,7 +81,9 @@ export function ChatInterface({
     <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-background shadow-sm">
       <ChatHeader
         provider={provider}
+        model={model}
         onProviderChange={handleProviderChange}
+        onModelChange={handleModelChange}
         onClear={handleClear}
         hasMessages={messages.length > 0}
         disabled={isLoading}

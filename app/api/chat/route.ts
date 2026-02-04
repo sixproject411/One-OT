@@ -8,7 +8,9 @@ export async function POST(req: Request) {
   try {
     const { messages, provider, model } = await req.json()
 
-    const validProvider = ["openai", "google", "anthropic"].includes(provider)
+    const validProvider = ["openai", "google", "anthropic", "openrouter"].includes(
+      provider
+    )
       ? (provider as AIProvider)
       : DEFAULT_AI_PREFERENCE.provider
 

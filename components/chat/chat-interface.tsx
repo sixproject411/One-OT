@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useEffect, useState } from "react"
+import { useRef, useEffect, useMemo, useState } from "react"
 import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport } from "ai"
 
@@ -57,6 +57,7 @@ export function ChatInterface({
     transport: new DefaultChatTransport({
       api: "/api/chat",
     }),
+    experimental_throttle: 50,
     // Track token usage from message metadata
     onFinish: ({ message }) => {
       console.log("Client metadata:", message.metadata)
@@ -173,6 +174,33 @@ export function ChatInterface({
       .join("")
   }
 
+  const messageList = useMemo(() => {
+    if (messages.length === 0) return null
+
+    const lastMessage = messages[messages.length - 1]
+
+    return (
+      <div className="divide-y">
+        {messages.map((message) => (
+          <ChatMessage
+            key={message.id}
+            role={message.role as "user" | "assistant"}
+            content={getMessageContent(message)}
+            isStreaming={
+              status === "streaming" &&
+              message.id === lastMessage?.id &&
+              message.role === "assistant"
+            }
+          />
+        ))}
+        {status === "submitted" && lastMessage?.role === "user" && (
+          <TypingIndicator />
+        )}
+        <div ref={bottomRef} />
+      </div>
+    )
+  }, [messages, status])
+
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-background shadow-sm">
       <ChatHeader
@@ -193,25 +221,7 @@ export function ChatInterface({
             <ChatEmptyState onSuggestionClick={handleSuggestionClick} />
           </div>
         ) : (
-          <div className="divide-y">
-            {messages.map((message) => (
-              <ChatMessage
-                key={message.id}
-                role={message.role as "user" | "assistant"}
-                content={getMessageContent(message)}
-                isStreaming={
-                  status === "streaming" &&
-                  message.id === messages[messages.length - 1]?.id &&
-                  message.role === "assistant"
-                }
-              />
-            ))}
-            {status === "submitted" &&
-              messages[messages.length - 1]?.role === "user" && (
-                <TypingIndicator />
-              )}
-            <div ref={bottomRef} />
-          </div>
+          messageList
         )}
       </ScrollArea>
 

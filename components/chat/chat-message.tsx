@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { memo, useEffect, useState } from "react"
 import { Bot, Check, Copy, User } from "lucide-react"
 
 import { cn } from "@/lib/utils"
@@ -15,7 +15,7 @@ interface ChatMessageProps {
   isStreaming?: boolean
 }
 
-export function ChatMessage({ role, content, isStreaming }: ChatMessageProps) {
+function ChatMessageBase({ role, content, isStreaming }: ChatMessageProps) {
   const isUser = role === "user"
   const [copied, setCopied] = useState(false)
 
@@ -104,3 +104,15 @@ export function ChatMessage({ role, content, isStreaming }: ChatMessageProps) {
     </div>
   )
 }
+
+const ChatMessage = memo(
+  ChatMessageBase,
+  (prev, next) =>
+    prev.role === next.role &&
+    prev.content === next.content &&
+    prev.isStreaming === next.isStreaming
+)
+
+ChatMessage.displayName = "ChatMessage"
+
+export { ChatMessage }

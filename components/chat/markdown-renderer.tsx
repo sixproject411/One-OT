@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { memo, useEffect, useState } from "react"
 import { Check, Copy } from "lucide-react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -113,7 +113,10 @@ function CodeBlock({ code, language, theme }: CodeBlockProps) {
   )
 }
 
-export function MarkdownRenderer({ content, className }: MarkdownRendererProps) {
+function MarkdownRendererBase({
+  content,
+  className,
+}: MarkdownRendererProps) {
   const { resolvedTheme } = useTheme()
   const codeTheme = resolvedTheme === "dark" ? oneDark : oneLight
   const markdownComponents: Components = {
@@ -187,3 +190,12 @@ export function MarkdownRenderer({ content, className }: MarkdownRendererProps) 
     </ReactMarkdown>
   )
 }
+
+const MarkdownRenderer = memo(
+  MarkdownRendererBase,
+  (prev, next) => prev.content === next.content && prev.className === next.className
+)
+
+MarkdownRenderer.displayName = "MarkdownRenderer"
+
+export { MarkdownRenderer }

@@ -23,11 +23,20 @@ export const MODEL_LIMIT_OVERRIDES: Record<string, number> = {
   "gpt-4o-mini": 128_000,
   "gpt-4-turbo": 128_000,
 
-  // Google Gemini - free tier models (all 1M tokens)
-  "gemini-1.5-flash": 1_000_000,
-  "gemini-2.5-flash-lite": 1_000_000,
-  "gemini-2.5-flash": 1_000_000,
+  // Google Gemini 3 Series (Preview)
+  "gemini-3-pro-preview": 1_000_000,
+  "gemini-3-pro-image-preview": 1_000_000,
+  "gemini-3-flash-preview": 1_000_000,
+
+  // Google Gemini 2.5 Series
   "gemini-2.5-pro": 2_000_000, // Pro has 2M context
+  "gemini-2.5-flash": 1_000_000,
+  "gemini-2.5-flash-preview-09-2025": 1_000_000,
+  "gemini-2.5-flash-lite": 1_000_000,
+  "gemini-2.5-flash-lite-preview-09-2025": 1_000_000,
+  "gemini-2.5-flash-image": 1_000_000,
+  "gemini-2.5-flash-native-audio-preview-12-2025": 1_000_000,
+  "gemini-2.5-flash-preview-tts": 1_000_000,
 
   // Anthropic Claude - all models 200K standard (1M in beta)
   "claude-sonnet-4-5-20250929": 200_000,

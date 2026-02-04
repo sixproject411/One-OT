@@ -43,22 +43,64 @@ export const AI_PROVIDER_CONFIGS: Record<AIProvider, AIProviderConfig> = {
     id: "google",
     name: "Google",
     icon: "G",
-    defaultModel: "gemini-1.5-flash",
+    defaultModel: "gemini-2.5-flash",
     models: [
+      // Gemini 3 Series (Preview - Newest)
       {
-        id: "gemini-1.5-flash",
-        name: "Gemini 1.5 Flash",
-        description: "Best free quota (1500 req/day)",
+        id: "gemini-3-pro-preview",
+        name: "Gemini 3 Pro Preview",
+        description: "Most intelligent, powerful agentic model (Preview)",
       },
       {
-        id: "gemini-2.5-flash-lite",
-        name: "Gemini 2.5 Flash Lite",
-        description: "Fast, lite (1000 req/day)",
+        id: "gemini-3-pro-image-preview",
+        name: "Gemini 3 Pro Image Preview",
+        description: "Image generation support (Preview)",
+      },
+      {
+        id: "gemini-3-flash-preview",
+        name: "Gemini 3 Flash Preview",
+        description: "Balanced speed and scale (Preview)",
+      },
+      // Gemini 2.5 Series (Stable + Preview)
+      {
+        id: "gemini-2.5-pro",
+        name: "Gemini 2.5 Pro",
+        description: "Most powerful stable model",
       },
       {
         id: "gemini-2.5-flash",
         name: "Gemini 2.5 Flash",
-        description: "Newest stable (250 req/day)",
+        description: "Best price-performance, low latency (Stable)",
+      },
+      {
+        id: "gemini-2.5-flash-preview-09-2025",
+        name: "Gemini 2.5 Flash Preview",
+        description: "Preview version (Sept 2025)",
+      },
+      {
+        id: "gemini-2.5-flash-lite",
+        name: "Gemini 2.5 Flash Lite",
+        description: "Fastest, cost-efficient (Stable)",
+      },
+      {
+        id: "gemini-2.5-flash-lite-preview-09-2025",
+        name: "Gemini 2.5 Flash Lite Preview",
+        description: "Lite preview version (Sept 2025)",
+      },
+      {
+        id: "gemini-2.5-flash-image",
+        name: "Gemini 2.5 Flash Image",
+        description: "Image generation support",
+      },
+      {
+        id: "gemini-2.5-flash-native-audio-preview-12-2025",
+        name: "Gemini 2.5 Flash Live Audio",
+        description: "Audio/video input, audio generation (Preview)",
+      },
+      {
+        id: "gemini-2.5-flash-preview-tts",
+        name: "Gemini 2.5 Flash TTS",
+        description: "Text-to-speech output (Preview)",
       },
     ],
   },

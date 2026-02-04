@@ -109,6 +109,7 @@ void setup() {
   config.baseTimeoutPerHopMs = 150;
   config.enableHeartbeat = true;
   config.heartbeatIntervalMs = 30000;
+  config.debugMsgTypes = ERROR | STARTUP | CONNECTION;
   mesh.setConfig(config);
 
   mesh.onReceive(onReceive);

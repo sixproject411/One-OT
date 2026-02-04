@@ -32,10 +32,10 @@ export function ChatInterface({
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
+  // Use static transport config - dynamic values passed via sendMessage
   const { messages, sendMessage, status, stop, setMessages, error } = useChat({
     transport: new DefaultChatTransport({
       api: "/api/chat",
-      body: { provider, model },
     }),
   })
 
@@ -47,11 +47,13 @@ export function ChatInterface({
 
   function handleProviderChange(newProvider: AIProvider) {
     setProvider(newProvider)
+    setMessages([]) // Reset conversation on provider change
     onPreferenceChange?.({ provider: newProvider, model })
   }
 
   function handleModelChange(newModel: string) {
     setModel(newModel)
+    setMessages([]) // Reset conversation on model change
     onPreferenceChange?.({ provider, model: newModel })
   }
 

@@ -153,12 +153,12 @@ void printStatus() {
 
 void bootDiagnostic() {
   Serial.println("\n========== BOOT DIAGNOSTIC ==========");
-  
+
   printStatus();
-  
+
   Serial.println("\nWaiting 5 seconds for serial commands...");
   Serial.println("Type CLEAR_PROV to clear provisioning flag");
-  
+
   unsigned long startMs = millis();
   while (millis() - startMs < 5000) {
     if (Serial.available()) {
@@ -173,7 +173,7 @@ void bootDiagnostic() {
     }
     delay(100);
   }
-  
+
   Serial.println("=====================================\n");
 }
 

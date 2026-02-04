@@ -35,10 +35,18 @@ void setupWiFiManager(bool provisioning) {
   wifiConfig.autoStartPortalOnBegin = provisioning;
   wifiConfig.enableConfigPortal = true;
 
-  wifiManager.onWiFiConnect([]() { Serial.println("WiFi connected"); });
-  wifiManager.onWiFiDisconnect([]() { Serial.println("WiFi disconnected"); });
-  wifiManager.onInternetAvailable([]() { Serial.println("Internet available"); });
-  wifiManager.onInternetLost([]() { Serial.println("Internet lost"); });
+  wifiManager.onWiFiConnect([]() {
+    Serial.println("WiFi connected");
+  });
+  wifiManager.onWiFiDisconnect([]() {
+    Serial.println("WiFi disconnected");
+  });
+  wifiManager.onInternetAvailable([]() {
+    Serial.println("Internet available");
+  });
+  wifiManager.onInternetLost([]() {
+    Serial.println("Internet lost");
+  });
   wifiManager.onConfigModeStart([](String ssid) {
     Serial.println(String("Config portal: ") + ssid);
   });
@@ -59,7 +67,7 @@ void runWiFiManager() {
   wifiManager.loop();
 }
 
-void processFirebaseResult(AsyncResult &aResult) {
+void processFirebaseResult(AsyncResult& aResult) {
   if (!aResult.isResult()) {
     return;
   }
@@ -208,7 +216,7 @@ void publishDeviceStatus(const String& deviceId, const String& ledState) {
   Database.set<object_t>(aClient, getDeviceStatusPath(deviceId), payload, firebaseResult);
 }
 
-void processControlResult(AsyncResult &aResult) {
+void processControlResult(AsyncResult& aResult) {
   if (!aResult.available()) {
     return;
   }

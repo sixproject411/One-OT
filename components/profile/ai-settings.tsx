@@ -1,10 +1,9 @@
 "use client"
 
-import { useState } from "react"
-import { Bot, Check, Loader2, Sparkles } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
+import { Bot, Check, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
-import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -20,20 +19,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-  CommandSeparator,
-} from "@/components/ui/command"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { updateUserAIPreference } from "@/lib/firebase/users"
 import {
@@ -41,7 +26,18 @@ import {
   DEFAULT_AI_PREFERENCE,
   getDefaultModelForProvider,
 } from "@/lib/ai/providers"
+import {
+  getEnabledModels,
+  getEnabledProviders,
+  getFirstEnabledModel,
+  getFirstEnabledProvider,
+} from "@/lib/ai/availability"
+import {
+  isModelEnabled,
+  isProviderEnabled,
+} from "@/lib/firebase/ai-settings"
 import type { AIProvider } from "@/lib/ai/types"
+import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
 
 export function AISettings() {
   const { user, userProfile, refreshProfile } = useAuth()
@@ -53,10 +49,21 @@ export function AISettings() {
     userProfile?.aiPreference?.model ?? DEFAULT_AI_PREFERENCE.model
   )
   const [isSaving, setIsSaving] = useState(false)
-  const [openRouterOpen, setOpenRouterOpen] = useState(false)
-  const [openRouterInput, setOpenRouterInput] = useState("")
+  const { settings, loading: settingsLoading } = useAIProviderSettings()
 
   const providerConfig = AI_PROVIDER_CONFIGS[selectedProvider]
+  const enabledProviders = useMemo(
+    () => getEnabledProviders(settings),
+    [settings]
+  )
+  const providerOptions = enabledProviders.length
+    ? enabledProviders
+    : (Object.keys(AI_PROVIDER_CONFIGS) as AIProvider[])
+  const enabledModels = useMemo(
+    () => getEnabledModels(selectedProvider, settings),
+    [selectedProvider, settings]
+  )
+  const modelOptions = enabledModels.length ? enabledModels : providerConfig.models
 
   const hasChanges =
     selectedProvider !==
@@ -66,7 +73,10 @@ export function AISettings() {
 
   function handleProviderChange(newProvider: AIProvider) {
     setSelectedProvider(newProvider)
-    setSelectedModel(getDefaultModelForProvider(newProvider))
+    const fallbackModel =
+      getFirstEnabledModel(newProvider, settings) ??
+      getDefaultModelForProvider(newProvider)
+    setSelectedModel(fallbackModel)
   }
 
   async function handleSave() {
@@ -93,19 +103,31 @@ export function AISettings() {
     }
   }
 
-  const currentOpenRouterModel = providerConfig.models.find(
-    (m) => m.id === selectedModel
-  )
-  const openRouterDisplayValue =
-    currentOpenRouterModel?.name || selectedModel || "Select model..."
+  useEffect(() => {
+    if (!settings) return
 
-  const showOpenRouterCustomOption =
-    openRouterInput.trim() !== "" &&
-    !providerConfig.models.some(
-      (m) =>
-        m.id.toLowerCase() === openRouterInput.toLowerCase() ||
-        m.name.toLowerCase() === openRouterInput.toLowerCase()
-    )
+    let nextProvider = selectedProvider
+    let nextModel = selectedModel
+
+    if (!isProviderEnabled(settings, selectedProvider)) {
+      nextProvider =
+        getFirstEnabledProvider(settings) ?? DEFAULT_AI_PREFERENCE.provider
+      nextModel =
+        getFirstEnabledModel(nextProvider, settings) ??
+        getDefaultModelForProvider(nextProvider)
+    } else if (!isModelEnabled(settings, selectedProvider, selectedModel)) {
+      nextModel =
+        getFirstEnabledModel(selectedProvider, settings) ??
+        getDefaultModelForProvider(selectedProvider)
+    }
+
+    if (nextProvider !== selectedProvider) {
+      setSelectedProvider(nextProvider)
+    }
+    if (nextModel !== selectedModel) {
+      setSelectedModel(nextModel)
+    }
+  }, [settings, selectedProvider, selectedModel])
 
   return (
     <Card>
@@ -129,158 +151,47 @@ export function AISettings() {
           <Select
             value={selectedProvider}
             onValueChange={(value) => handleProviderChange(value as AIProvider)}
+            disabled={isSaving || settingsLoading}
           >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Select provider" />
             </SelectTrigger>
             <SelectContent>
-              {(Object.keys(AI_PROVIDER_CONFIGS) as AIProvider[]).map(
-                (provider) => {
-                  const config = AI_PROVIDER_CONFIGS[provider]
-                  return (
-                    <SelectItem key={provider} value={provider}>
-                      <div className="flex items-center gap-2">
-                        <span className="flex h-5 w-5 items-center justify-center rounded bg-primary/10 text-xs font-semibold text-primary">
-                          {config.icon}
-                        </span>
-                        <span>{config.name}</span>
-                      </div>
-                    </SelectItem>
-                  )
-                }
-              )}
+              {providerOptions.map((provider) => {
+                const config = AI_PROVIDER_CONFIGS[provider]
+                return (
+                  <SelectItem key={provider} value={provider}>
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-5 w-5 items-center justify-center rounded bg-primary/10 text-xs font-semibold text-primary">
+                        {config.icon}
+                      </span>
+                      <span>{config.name}</span>
+                    </div>
+                  </SelectItem>
+                )
+              })}
             </SelectContent>
           </Select>
         </div>
 
-        {/* Model Selection - Conditional for OpenRouter */}
+        {/* Model Selection */}
         <div className="space-y-2">
           <label className="text-sm font-medium">Model</label>
-          {providerConfig.allowCustomModel ? (
-            <Popover open={openRouterOpen} onOpenChange={setOpenRouterOpen}>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  role="combobox"
-                  aria-expanded={openRouterOpen}
-                  className="w-full justify-between font-normal"
-                >
-                  <span className="truncate">{openRouterDisplayValue}</span>
-                  <Check
-                    className={cn(
-                      "ml-2 h-4 w-4 shrink-0",
-                      selectedModel ? "opacity-100" : "opacity-0"
-                    )}
-                  />
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-full p-0" align="start">
-                <Command shouldFilter={false}>
-                  <CommandInput
-                    placeholder="Search or enter model ID..."
-                    value={openRouterInput}
-                    onValueChange={setOpenRouterInput}
-                  />
-                  <CommandList className="max-h-[200px]">
-                    <CommandEmpty>
-                      {openRouterInput.trim() ? (
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-2 px-3 py-2 text-sm hover:bg-accent rounded-sm"
-                          onClick={() => {
-                            setSelectedModel(openRouterInput.trim())
-                            setOpenRouterOpen(false)
-                            setOpenRouterInput("")
-                          }}
-                        >
-                          <Sparkles className="h-4 w-4 text-primary" />
-                          <span>Use "{openRouterInput}"</span>
-                        </button>
-                      ) : (
-                        <span className="text-muted-foreground">
-                          No model found
-                        </span>
-                      )}
-                    </CommandEmpty>
-                    <CommandGroup heading="Popular Models">
-                      {providerConfig.models
-                        .filter(
-                          (model) =>
-                            openRouterInput === "" ||
-                            model.name
-                              .toLowerCase()
-                              .includes(openRouterInput.toLowerCase()) ||
-                            model.id
-                              .toLowerCase()
-                              .includes(openRouterInput.toLowerCase())
-                        )
-                        .map((model) => (
-                          <CommandItem
-                            key={model.id}
-                            value={model.id}
-                            onSelect={() => {
-                              setSelectedModel(model.id)
-                              setOpenRouterOpen(false)
-                              setOpenRouterInput("")
-                            }}
-                            className="flex items-start gap-2 py-2"
-                          >
-                            <Check
-                              className={cn(
-                                "mt-0.5 h-4 w-4 shrink-0",
-                                selectedModel === model.id
-                                  ? "opacity-100"
-                                  : "opacity-0"
-                              )}
-                            />
-                            <div className="flex flex-col gap-0.5">
-                              <span className="text-sm font-medium">
-                                {model.name}
-                              </span>
-                              <span className="text-xs text-muted-foreground">
-                                {model.description}
-                              </span>
-                            </div>
-                          </CommandItem>
-                        ))}
-                    </CommandGroup>
-                    {showOpenRouterCustomOption && (
-                      <>
-                        <CommandSeparator />
-                        <CommandGroup heading="Custom Model">
-                          <CommandItem
-                            value={`custom-${openRouterInput}`}
-                            onSelect={() => {
-                              setSelectedModel(openRouterInput.trim())
-                              setOpenRouterOpen(false)
-                              setOpenRouterInput("")
-                            }}
-                            className="flex items-center gap-2 py-2"
-                          >
-                            <Sparkles className="h-4 w-4 text-primary" />
-                            <div className="flex flex-col gap-0.5">
-                              <span className="text-sm font-medium">
-                                Use "{openRouterInput}"
-                              </span>
-                              <span className="text-xs text-muted-foreground">
-                                Enter any OpenRouter model ID
-                              </span>
-                            </div>
-                          </CommandItem>
-                        </CommandGroup>
-                      </>
-                    )}
-                  </CommandList>
-                </Command>
-              </PopoverContent>
-            </Popover>
-          ) : (
-            <Select value={selectedModel} onValueChange={setSelectedModel}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select model" />
-              </SelectTrigger>
-              <SelectContent>
-                {providerConfig.models.map((model) => (
+          <Select
+            value={selectedModel}
+            onValueChange={setSelectedModel}
+            disabled={isSaving || settingsLoading}
+          >
+            <SelectTrigger className="w-full">
+              <SelectValue placeholder="Select model" />
+            </SelectTrigger>
+            <SelectContent>
+              {modelOptions.length === 0 ? (
+                <SelectItem value="none" disabled>
+                  No models enabled
+                </SelectItem>
+              ) : (
+                modelOptions.map((model) => (
                   <SelectItem key={model.id} value={model.id}>
                     <div className="flex flex-col">
                       <span>{model.name}</span>
@@ -289,15 +200,15 @@ export function AISettings() {
                       </span>
                     </div>
                   </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
+                ))
+              )}
+            </SelectContent>
+          </Select>
         </div>
 
         <Button
           onClick={handleSave}
-          disabled={!hasChanges || isSaving}
+          disabled={!hasChanges || isSaving || settingsLoading}
           className="w-full sm:w-auto"
         >
           {isSaving ? (

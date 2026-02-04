@@ -137,7 +137,7 @@ export const AI_PROVIDER_CONFIGS: Record<AIProvider, AIProviderConfig> = {
     name: "OpenRouter",
     icon: "R",
     defaultModel: "meta-llama/llama-3.2-3b-instruct:free",
-    allowCustomModel: true,
+    allowCustomModel: false,
     models: [
       {
         id: "meta-llama/llama-3.2-3b-instruct:free",

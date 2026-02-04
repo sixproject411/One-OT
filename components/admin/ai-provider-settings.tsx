@@ -1,0 +1,290 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import { Bot } from "lucide-react"
+import { toast } from "sonner"
+
+import { Badge } from "@/components/ui/badge"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Separator } from "@/components/ui/separator"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
+import { useAuth } from "@/lib/firebase/auth-context"
+import { AI_PROVIDER_CONFIGS } from "@/lib/ai/providers"
+import type { AIProvider } from "@/lib/ai/types"
+import {
+  updateAIProviderSettings,
+  type AIProviderSettings,
+} from "@/lib/firebase/ai-settings"
+import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
+
+const providerOrder = Object.keys(AI_PROVIDER_CONFIGS) as AIProvider[]
+
+export function AIProviderSettings() {
+  const { user, userProfile } = useAuth()
+  const { settings, loading, error } = useAIProviderSettings()
+  const [localSettings, setLocalSettings] = useState<AIProviderSettings>(settings)
+  const [search, setSearch] = useState("")
+  const [isSaving, setIsSaving] = useState(false)
+
+  useEffect(() => {
+    setLocalSettings(settings)
+  }, [settings])
+
+  const updatedBy =
+    userProfile?.fullName || user?.email || user?.uid || "unknown"
+
+  const searchValue = search.trim().toLowerCase()
+
+  const providerCards = useMemo(() => {
+    return providerOrder.map((provider) => {
+      const config = AI_PROVIDER_CONFIGS[provider]
+      const providerSetting = localSettings.providers[provider]
+      const providerEnabled = providerSetting?.enabled ?? true
+      const filteredModels = config.models.filter((model) => {
+        if (!searchValue) return true
+        return (
+          model.name.toLowerCase().includes(searchValue) ||
+          model.id.toLowerCase().includes(searchValue)
+        )
+      })
+      const enabledCount = Object.values(providerSetting?.models ?? {}).filter(
+        (model) => model.enabled
+      ).length
+
+      return {
+        provider,
+        config,
+        providerSetting,
+        providerEnabled,
+        filteredModels,
+        enabledCount,
+      }
+    })
+  }, [localSettings, searchValue])
+
+  async function persistSettings(nextSettings: AIProviderSettings) {
+    const previous = localSettings
+    setLocalSettings(nextSettings)
+    setIsSaving(true)
+    const { error: updateError } = await updateAIProviderSettings(
+      nextSettings,
+      updatedBy
+    )
+    setIsSaving(false)
+
+    if (updateError) {
+      setLocalSettings(previous)
+      toast.error(updateError)
+    }
+  }
+
+  function handleProviderToggle(provider: AIProvider, enabled: boolean) {
+    const providerSetting = localSettings.providers[provider]
+    if (!providerSetting) return
+
+    const nextSettings: AIProviderSettings = {
+      ...localSettings,
+      providers: {
+        ...localSettings.providers,
+        [provider]: {
+          ...providerSetting,
+          enabled,
+        },
+      },
+    }
+
+    persistSettings(nextSettings)
+  }
+
+  function handleModelToggle(
+    provider: AIProvider,
+    modelId: string,
+    enabled: boolean
+  ) {
+    const providerSetting = localSettings.providers[provider]
+    if (!providerSetting) return
+
+    const nextSettings: AIProviderSettings = {
+      ...localSettings,
+      providers: {
+        ...localSettings.providers,
+        [provider]: {
+          ...providerSetting,
+          models: {
+            ...providerSetting.models,
+            [modelId]: { enabled },
+          },
+        },
+      },
+    }
+
+    persistSettings(nextSettings)
+  }
+
+  if (loading) {
+    return (
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <Card key={`ai-settings-skeleton-${index}`}>
+            <CardHeader className="space-y-3">
+              <div className="flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="h-9 w-9" />
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-3 w-36" />
+                  </div>
+                </div>
+                <Skeleton className="h-6 w-10" />
+              </div>
+              <div className="flex gap-2">
+                <Skeleton className="h-5 w-20" />
+                <Skeleton className="h-5 w-28" />
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div className="space-y-2">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Bot className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-semibold tracking-tight">
+                AI Settings
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Enable providers and models for all users globally
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Badge variant="outline">Global</Badge>
+            <span>Changes apply instantly to chat experiences.</span>
+          </div>
+          {error && <p className="text-xs text-destructive">{error}</p>}
+        </div>
+        <div className="w-full md:w-72">
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search model or ID"
+          />
+        </div>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {providerCards.map(
+          ({
+            provider,
+            config,
+            providerSetting,
+            providerEnabled,
+            filteredModels,
+            enabledCount,
+          }) => (
+            <Card key={provider}>
+              <CardHeader className="space-y-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-sm font-semibold text-primary">
+                      {config.icon}
+                    </div>
+                    <div className="space-y-1">
+                      <CardTitle className="text-base">
+                        {config.name}
+                      </CardTitle>
+                      <CardDescription className="text-xs">
+                        Default: {config.defaultModel}
+                      </CardDescription>
+                    </div>
+                  </div>
+                  <Switch
+                    checked={providerEnabled}
+                    onCheckedChange={(checked) =>
+                      handleProviderToggle(provider, checked)
+                    }
+                    disabled={isSaving}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <Badge
+                    variant={providerEnabled ? "secondary" : "destructive"}
+                  >
+                    {providerEnabled ? "Enabled" : "Disabled"}
+                  </Badge>
+                  <Badge variant="outline">
+                    {enabledCount}/{config.models.length} models enabled
+                  </Badge>
+                  {provider === "openrouter" && (
+                    <Badge variant="outline">Custom models disabled</Badge>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Separator />
+                {filteredModels.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">
+                    No models match the current search.
+                  </p>
+                ) : (
+                  <div className="grid gap-3">
+                    {filteredModels.map((model) => {
+                      const isEnabled =
+                        providerSetting?.models?.[model.id]?.enabled ?? true
+                      return (
+                        <div
+                          key={model.id}
+                          className="flex items-start justify-between gap-3 rounded-lg border border-border/60 p-3"
+                        >
+                          <div className="flex flex-1 flex-col gap-1">
+                            <div className="text-sm font-medium">
+                              {model.name}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {model.description}
+                            </div>
+                            <div className="text-[11px] text-muted-foreground">
+                              {model.id}
+                            </div>
+                          </div>
+                          <Switch
+                            checked={isEnabled}
+                            onCheckedChange={(checked) =>
+                              handleModelToggle(provider, model.id, checked)
+                            }
+                            disabled={!providerEnabled || isSaving}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )
+        )}
+      </div>
+    </div>
+  )
+}

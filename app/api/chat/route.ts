@@ -1,8 +1,17 @@
 import { streamText, convertToModelMessages, type UIMessage } from "ai"
 
-import { getAIModel, DEFAULT_AI_PREFERENCE } from "@/lib/ai/providers"
+import {
+  AI_PROVIDER_CONFIGS,
+  DEFAULT_AI_PREFERENCE,
+  getAIModel,
+} from "@/lib/ai/providers"
 import { SYSTEM_PROMPT } from "@/lib/ai/system-prompt"
 import type { AIProvider } from "@/lib/ai/types"
+import {
+  getAIProviderSettings,
+  isModelEnabled,
+  isProviderEnabled,
+} from "@/lib/firebase/ai-settings"
 
 export const maxDuration = 60
 
@@ -16,7 +25,41 @@ export async function POST(req: Request) {
       ? (provider as AIProvider)
       : DEFAULT_AI_PREFERENCE.provider
 
-    const validModel = model || DEFAULT_AI_PREFERENCE.model
+    const providerConfig = AI_PROVIDER_CONFIGS[validProvider]
+    const validModel = model || providerConfig.defaultModel
+
+    const { data: settings } = await getAIProviderSettings()
+
+    if (!isProviderEnabled(settings, validProvider)) {
+      return new Response(
+        JSON.stringify({
+          error: "Provider disabled",
+          details: "This AI provider is currently disabled by admin.",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      )
+    }
+
+    const modelExists = providerConfig.models.some((m) => m.id === validModel)
+    if (!modelExists) {
+      return new Response(
+        JSON.stringify({
+          error: "Invalid model",
+          details: "Selected AI model is not available.",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      )
+    }
+
+    if (!isModelEnabled(settings, validProvider, validModel)) {
+      return new Response(
+        JSON.stringify({
+          error: "Model disabled",
+          details: "This AI model is currently disabled by admin.",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      )
+    }
 
     const aiModel = getAIModel(validProvider, validModel)
 

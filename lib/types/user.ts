@@ -21,7 +21,7 @@ export type Position = string
 
 // AI Preference interface for user settings
 export interface AIPreferenceData {
-  provider: "openai" | "google" | "anthropic"
+  provider: "openai" | "google" | "anthropic" | "openrouter"
   model: string
 }
 

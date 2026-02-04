@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { ProviderModelSelector } from "./provider-model-selector"
 import type { AIProvider } from "@/lib/ai/types"
+import type { AIProviderSettings } from "@/lib/firebase/ai-settings"
 import {
   getContextLimit,
   formatTokenCount,
@@ -29,6 +30,7 @@ interface ChatHeaderProps {
   onClear: () => void
   hasMessages: boolean
   disabled?: boolean
+  settings?: AIProviderSettings
 }
 
 export function ChatHeader({
@@ -40,6 +42,7 @@ export function ChatHeader({
   onClear,
   hasMessages,
   disabled,
+  settings,
 }: ChatHeaderProps) {
   const contextLimit = getContextLimit(provider, model)
   const usagePercent = tokenUsage ? getUsagePercent(tokenUsage.total, contextLimit) : 0
@@ -87,6 +90,7 @@ export function ChatHeader({
             onProviderChange={onProviderChange}
             onModelChange={onModelChange}
             disabled={disabled}
+            settings={settings}
           />
           <Separator orientation="vertical" className="h-5 sm:h-6" />
           <Button

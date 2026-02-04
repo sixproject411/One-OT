@@ -10,8 +10,20 @@ import { ChatMessage } from "./chat-message"
 import { ChatInput } from "./chat-input"
 import { ChatEmptyState } from "./chat-empty-state"
 import { TypingIndicator } from "./typing-indicator"
-import { DEFAULT_AI_PREFERENCE } from "@/lib/ai/providers"
+import {
+  DEFAULT_AI_PREFERENCE,
+  getDefaultModelForProvider,
+} from "@/lib/ai/providers"
 import type { AIProvider, AIPreference } from "@/lib/ai/types"
+import {
+  getFirstEnabledModel,
+  getFirstEnabledProvider,
+} from "@/lib/ai/availability"
+import {
+  isModelEnabled,
+  isProviderEnabled,
+} from "@/lib/firebase/ai-settings"
+import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
 
 interface ChatInterfaceProps {
   initialPreference?: AIPreference
@@ -38,6 +50,7 @@ export function ChatInterface({
   const [tokenUsage, setTokenUsage] = useState<TokenUsage | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const { settings, loading: settingsLoading } = useAIProviderSettings()
 
   // Use static transport config - dynamic values passed via sendMessage
   const { messages, sendMessage, status, stop, setMessages, error } = useChat({
@@ -71,16 +84,22 @@ export function ChatInterface({
   })
 
   const isLoading = status === "submitted" || status === "streaming"
+  const isSelectorDisabled = isLoading || settingsLoading
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages, isLoading])
 
   function handleProviderChange(newProvider: AIProvider) {
+    const fallbackModel =
+      getFirstEnabledModel(newProvider, settings) ??
+      getDefaultModelForProvider(newProvider)
+
     setProvider(newProvider)
+    setModel(fallbackModel)
     setMessages([]) // Reset conversation on provider change
     setTokenUsage(null) // Reset token counter
-    onPreferenceChange?.({ provider: newProvider, model })
+    onPreferenceChange?.({ provider: newProvider, model: fallbackModel })
   }
 
   function handleModelChange(newModel: string) {
@@ -98,6 +117,38 @@ export function ChatInterface({
   function handleSuggestionClick(suggestion: string) {
     setInput(suggestion)
   }
+
+  useEffect(() => {
+    if (!settings) return
+
+    let nextProvider = provider
+    let nextModel = model
+
+    if (!isProviderEnabled(settings, provider)) {
+      nextProvider =
+        getFirstEnabledProvider(settings) ?? DEFAULT_AI_PREFERENCE.provider
+      nextModel =
+        getFirstEnabledModel(nextProvider, settings) ??
+        getDefaultModelForProvider(nextProvider)
+    } else if (!isModelEnabled(settings, provider, model)) {
+      nextModel =
+        getFirstEnabledModel(provider, settings) ??
+        getDefaultModelForProvider(provider)
+    }
+
+    if (nextProvider !== provider) {
+      setProvider(nextProvider)
+    }
+    if (nextModel !== model) {
+      setModel(nextModel)
+    }
+
+    if (nextProvider !== provider || nextModel !== model) {
+      setMessages([])
+      setTokenUsage(null)
+      onPreferenceChange?.({ provider: nextProvider, model: nextModel })
+    }
+  }, [settings, provider, model, onPreferenceChange, setMessages])
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -132,7 +183,8 @@ export function ChatInterface({
         onModelChange={handleModelChange}
         onClear={handleClear}
         hasMessages={messages.length > 0}
-        disabled={isLoading}
+        disabled={isSelectorDisabled}
+        settings={settings}
       />
 
       <ScrollArea className="flex-1 [&>div]:h-full" ref={scrollRef}>

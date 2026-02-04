@@ -16,7 +16,12 @@ import {
   getDefaultModelForProvider,
 } from "@/lib/ai/providers"
 import type { AIProvider } from "@/lib/ai/types"
-import { OpenRouterModelSelector } from "./openrouter-model-selector"
+import {
+  getEnabledModels,
+  getEnabledProviders,
+  getFirstEnabledModel,
+} from "@/lib/ai/availability"
+import type { AIProviderSettings } from "@/lib/firebase/ai-settings"
 
 interface ProviderModelSelectorProps {
   provider: AIProvider
@@ -24,6 +29,7 @@ interface ProviderModelSelectorProps {
   onProviderChange: (provider: AIProvider) => void
   onModelChange: (model: string) => void
   disabled?: boolean
+  settings?: AIProviderSettings
 }
 
 export function ProviderModelSelector({
@@ -32,13 +38,23 @@ export function ProviderModelSelector({
   onProviderChange,
   onModelChange,
   disabled,
+  settings,
 }: ProviderModelSelectorProps) {
   const providerConfig = AI_PROVIDER_CONFIGS[provider]
   const currentModel = providerConfig.models.find((m) => m.id === model)
+  const enabledProviders = getEnabledProviders(settings)
+  const providerOptions = enabledProviders.length
+    ? enabledProviders
+    : (Object.keys(AI_PROVIDER_CONFIGS) as AIProvider[])
+  const enabledModels = getEnabledModels(provider, settings)
+  const modelOptions = enabledModels.length ? enabledModels : providerConfig.models
 
   function handleProviderChange(newProvider: AIProvider) {
+    const fallbackModel =
+      getFirstEnabledModel(newProvider, settings) ??
+      getDefaultModelForProvider(newProvider)
     onProviderChange(newProvider)
-    onModelChange(getDefaultModelForProvider(newProvider))
+    onModelChange(fallbackModel)
   }
 
   return (
@@ -62,7 +78,7 @@ export function ProviderModelSelector({
         <DropdownMenuContent align="start" className="w-40">
           <DropdownMenuLabel className="text-xs">Provider</DropdownMenuLabel>
           <DropdownMenuSeparator />
-          {(Object.keys(AI_PROVIDER_CONFIGS) as AIProvider[]).map((p) => {
+          {providerOptions.map((p) => {
             const config = AI_PROVIDER_CONFIGS[p]
             return (
               <DropdownMenuItem
@@ -80,30 +96,27 @@ export function ProviderModelSelector({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {/* Model Selector - Conditional based on allowCustomModel */}
-      {providerConfig.allowCustomModel ? (
-        <OpenRouterModelSelector
-          value={model}
-          onChange={onModelChange}
-          disabled={disabled}
-        />
-      ) : (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={disabled}
-              className="h-7 max-w-[140px] gap-1.5 px-2 text-xs sm:h-8 sm:max-w-[180px] sm:gap-2 sm:px-3 sm:text-sm"
-            >
-              <span className="truncate">{currentModel?.name || model}</span>
-              <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-56">
-            <DropdownMenuLabel className="text-xs">Model</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {providerConfig.models.map((m) => (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            className="h-7 max-w-[140px] gap-1.5 px-2 text-xs sm:h-8 sm:max-w-[180px] sm:gap-2 sm:px-3 sm:text-sm"
+          >
+            <span className="truncate">{currentModel?.name || model}</span>
+            <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-56">
+          <DropdownMenuLabel className="text-xs">Model</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {modelOptions.length === 0 ? (
+            <DropdownMenuItem disabled className="text-xs text-muted-foreground">
+              No models enabled
+            </DropdownMenuItem>
+          ) : (
+            modelOptions.map((m) => (
               <DropdownMenuItem
                 key={m.id}
                 onClick={() => onModelChange(m.id)}
@@ -114,10 +127,10 @@ export function ProviderModelSelector({
                   {m.description}
                 </span>
               </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
+            ))
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 
 import {
   Activity,
+  Bot,
   ChevronUp,
   HelpCircle,
   Info,
@@ -183,6 +184,24 @@ export function AppSidebar() {
                       <Link href="/admin/users">
                         <Users className="h-4 w-4" />
                         <span>User Management</span>
+                        <Badge
+                          variant="destructive"
+                          className="ml-auto text-[10px]"
+                        >
+                          Admin
+                        </Badge>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={pathname.startsWith("/admin/ai-settings")}
+                      tooltip="AI Settings"
+                    >
+                      <Link href="/admin/ai-settings">
+                        <Bot className="h-4 w-4" />
+                        <span>AI Settings</span>
                         <Badge
                           variant="destructive"
                           className="ml-auto text-[10px]"

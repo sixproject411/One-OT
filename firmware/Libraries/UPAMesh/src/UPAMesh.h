@@ -14,6 +14,9 @@ public:
   void begin();
   void loop();
 
+  static uint8_t findBestChannelForSSID(const char* ssid, uint8_t fallbackChannel);
+  bool autoSetChannelForSSID(const char* ssid, uint8_t fallbackChannel);
+
   bool setChannel(uint8_t channel);
   uint8_t getChannel() const;
   void stationManual(const char* ssid, const char* password, uint16_t port = 0);

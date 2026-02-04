@@ -6,6 +6,93 @@
 
 UPAWiFiConnectionManager::UPAWiFiConnectionManager() {}
 
+void UPAWiFiConnectionManager::enableStorage(const char* nvsNamespace) {
+#if defined(ESP32)
+  if (_storageEnabled) {
+    return;
+  }
+  if (nvsNamespace && nvsNamespace[0] != '\0') {
+    _storageNamespace = nvsNamespace;
+  }
+  _prefs.begin(_storageNamespace.c_str(), false);
+  _storageEnabled = true;
+#else
+  (void)nvsNamespace;
+#endif
+}
+
+bool UPAWiFiConnectionManager::hasStoredCredentials() {
+#if defined(ESP32)
+  if (!_storageEnabled) {
+    return false;
+  }
+  String ssid = _prefs.getString("ssid", "");
+  String pass = _prefs.getString("pass", "");
+  return ssid.length() > 0 && pass.length() > 0;
+#else
+  return false;
+#endif
+}
+
+String UPAWiFiConnectionManager::loadStoredSSID() {
+#if defined(ESP32)
+  if (!_storageEnabled) {
+    return "";
+  }
+  return _prefs.getString("ssid", "");
+#else
+  return "";
+#endif
+}
+
+String UPAWiFiConnectionManager::loadStoredPassword() {
+#if defined(ESP32)
+  if (!_storageEnabled) {
+    return "";
+  }
+  return _prefs.getString("pass", "");
+#else
+  return "";
+#endif
+}
+
+bool UPAWiFiConnectionManager::isProvisioningRequested() {
+#if defined(ESP32)
+  if (!_storageEnabled) {
+    return false;
+  }
+  return _prefs.getBool("prov", false);
+#else
+  return false;
+#endif
+}
+
+void UPAWiFiConnectionManager::requestProvisioningRestart() {
+#if defined(ESP32)
+  if (_storageEnabled) {
+    _prefs.putBool("prov", true);
+  }
+  ESP.restart();
+#endif
+}
+
+void UPAWiFiConnectionManager::clearProvisioningFlag() {
+#if defined(ESP32)
+  if (!_storageEnabled) {
+    return;
+  }
+  _prefs.putBool("prov", false);
+#endif
+}
+
+void UPAWiFiConnectionManager::setRestartOnSave(bool enabled) {
+#if defined(ESP32)
+  _restartOnSave = enabled;
+#else
+  (void)enabled;
+#endif
+}
+
 void UPAWiFiConnectionManager::begin(Config config) {
   _config = config;
 
@@ -321,8 +408,25 @@ void UPAWiFiConnectionManager::_wmSaveConfigCallback() {
   _portalStartRequestMs = 0;
   _savedSsid = _wm.getWiFiSSID(true);
   _savedPass = _wm.getWiFiPass(true);
+
+#if defined(ESP32)
+  bool shouldRestart = false;
+  if (_storageEnabled && _savedSsid.length() > 0) {
+    _prefs.putString("ssid", _savedSsid);
+    _prefs.putString("pass", _savedPass);
+    _prefs.putBool("prov", false);
+    shouldRestart = _restartOnSave;
+  }
+#endif
+
   if (_cbCredentialsSaved) _cbCredentialsSaved(_savedSsid, _savedPass);
   if (_cbConfigModeEnd) _cbConfigModeEnd();
+
+#if defined(ESP32)
+  if (shouldRestart) {
+    ESP.restart();
+  }
+#endif
 }
 
 void UPAWiFiConnectionManager::_wmConfigPortalTimeoutCallback() {

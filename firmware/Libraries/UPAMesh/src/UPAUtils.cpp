@@ -1,5 +1,9 @@
 #include "UPAMesh.h"
 
+#if defined(ESP32)
+#include <WiFi.h>
+#endif
+
 const char* UPAMesh::typeLabel(MsgType type) {
   switch (type) {
     case MsgType::Status: return "status";
@@ -69,4 +73,38 @@ const char* UPAMesh::roleLabel() const {
     case Role::Repeater: return "repeater";
     default: return "node";
   }
+}
+
+uint8_t UPAMesh::findBestChannelForSSID(const char* ssid, uint8_t fallbackChannel) {
+#if defined(ESP32)
+  if (!ssid || ssid[0] == '\0') {
+    return fallbackChannel;
+  }
+
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect(true);
+  delay(50);
+
+  int16_t n = WiFi.scanNetworks(false, true);
+  int bestRssi = -1000;
+  uint8_t bestChannel = 0;
+  String target(ssid);
+
+  for (int16_t i = 0; i < n; ++i) {
+    if (WiFi.SSID(i) != target) {
+      continue;
+    }
+    int rssi = WiFi.RSSI(i);
+    if (rssi > bestRssi) {
+      bestRssi = rssi;
+      bestChannel = WiFi.channel(i);
+    }
+  }
+  WiFi.scanDelete();
+
+  return bestChannel == 0 ? fallbackChannel : bestChannel;
+#else
+  (void)ssid;
+  return fallbackChannel;
+#endif
 }

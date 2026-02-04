@@ -71,6 +71,10 @@ void UPAMesh::stationManual(const char* ssid, const char* password, uint16_t por
   _mesh.stationManual(ssid, password, port);
 }
 
+bool UPAMesh::autoSetChannelForSSID(const char* ssid, uint8_t fallbackChannel) {
+  return setChannel(findBestChannelForSSID(ssid, fallbackChannel));
+}
+
 void UPAMesh::setConfig(const ReliabilityConfig& config) {
   _config = config;
 }

@@ -7,6 +7,10 @@
 #include <HTTPClient.h>
 #include <functional>
 
+#if defined(ESP32)
+#include <Preferences.h>
+#endif
+
 typedef std::function<void()> ConnectionCallback;
 typedef std::function<void(String)> ConfigModeCallback;
 typedef std::function<void(const String&, const String&)> CredentialsCallback;
@@ -74,6 +78,15 @@ public:
   void resetSettings();
   void retryConnection();
 
+  void enableStorage(const char* nvsNamespace = "upa");
+  bool hasStoredCredentials();
+  String loadStoredSSID();
+  String loadStoredPassword();
+  bool isProvisioningRequested();
+  void requestProvisioningRestart();
+  void clearProvisioningFlag();
+  void setRestartOnSave(bool enabled);
+
   bool isWiFiConnected() const;
   bool isInternetConnected() const;
   bool isConfigPortalActive() const;
@@ -116,6 +129,13 @@ private:
   String _lastDisconnectReasonStr = "None";
   String _savedSsid;
   String _savedPass;
+
+#if defined(ESP32)
+  Preferences _prefs;
+  bool _storageEnabled = false;
+  bool _restartOnSave = true;
+  String _storageNamespace = "upa";
+#endif
 
   ConnectionCallback _cbWiFiConnect = nullptr;
   ConnectionCallback _cbWiFiDisconnect = nullptr;

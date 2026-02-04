@@ -24,6 +24,10 @@ export async function POST(req: Request) {
       model: aiModel,
       system: SYSTEM_PROMPT,
       messages: await convertToModelMessages(messages),
+      onFinish: ({ usage }) => {
+        // Token usage available server-side
+        console.log("Token usage:", usage)
+      },
     })
 
     return result.toUIMessageStreamResponse()

@@ -18,6 +18,12 @@ interface ChatInterfaceProps {
   onPreferenceChange?: (preference: AIPreference) => void
 }
 
+interface TokenUsage {
+  input: number
+  output: number
+  total: number
+}
+
 export function ChatInterface({
   initialPreference,
   onPreferenceChange,
@@ -29,6 +35,7 @@ export function ChatInterface({
     initialPreference?.model ?? DEFAULT_AI_PREFERENCE.model
   )
   const [input, setInput] = useState("")
+  const [tokenUsage, setTokenUsage] = useState<TokenUsage | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
 
@@ -37,6 +44,17 @@ export function ChatInterface({
     transport: new DefaultChatTransport({
       api: "/api/chat",
     }),
+    // Track token usage from stream metadata
+    onFinish: (message) => {
+      const usage = (message as any).usage || (message as any).experimental_providerMetadata?.usage
+      if (usage) {
+        setTokenUsage((prev) => ({
+          input: (prev?.input ?? 0) + (usage.promptTokens ?? 0),
+          output: (prev?.output ?? 0) + (usage.completionTokens ?? 0),
+          total: (prev?.total ?? 0) + (usage.totalTokens ?? 0),
+        }))
+      }
+    },
   })
 
   const isLoading = status === "submitted" || status === "streaming"
@@ -48,17 +66,20 @@ export function ChatInterface({
   function handleProviderChange(newProvider: AIProvider) {
     setProvider(newProvider)
     setMessages([]) // Reset conversation on provider change
+    setTokenUsage(null) // Reset token counter
     onPreferenceChange?.({ provider: newProvider, model })
   }
 
   function handleModelChange(newModel: string) {
     setModel(newModel)
     setMessages([]) // Reset conversation on model change
+    setTokenUsage(null) // Reset token counter
     onPreferenceChange?.({ provider, model: newModel })
   }
 
   function handleClear() {
     setMessages([])
+    setTokenUsage(null) // Reset token counter
   }
 
   function handleSuggestionClick(suggestion: string) {
@@ -93,6 +114,7 @@ export function ChatInterface({
       <ChatHeader
         provider={provider}
         model={model}
+        tokenUsage={tokenUsage}
         onProviderChange={handleProviderChange}
         onModelChange={handleModelChange}
         onClear={handleClear}

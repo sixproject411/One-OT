@@ -43,22 +43,22 @@ export const AI_PROVIDER_CONFIGS: Record<AIProvider, AIProviderConfig> = {
     id: "google",
     name: "Google",
     icon: "G",
-    defaultModel: "gemini-2.0-flash",
+    defaultModel: "gemini-1.5-flash",
     models: [
-      {
-        id: "gemini-2.0-flash",
-        name: "Gemini 2.0 Flash",
-        description: "Fast responses",
-      },
-      {
-        id: "gemini-1.5-pro",
-        name: "Gemini 1.5 Pro",
-        description: "Advanced reasoning",
-      },
       {
         id: "gemini-1.5-flash",
         name: "Gemini 1.5 Flash",
-        description: "Balanced speed & quality",
+        description: "Best free quota (1500 req/day)",
+      },
+      {
+        id: "gemini-2.5-flash-lite",
+        name: "Gemini 2.5 Flash Lite",
+        description: "Fast, lite (1000 req/day)",
+      },
+      {
+        id: "gemini-2.5-flash",
+        name: "Gemini 2.5 Flash",
+        description: "Newest stable (250 req/day)",
       },
     ],
   },

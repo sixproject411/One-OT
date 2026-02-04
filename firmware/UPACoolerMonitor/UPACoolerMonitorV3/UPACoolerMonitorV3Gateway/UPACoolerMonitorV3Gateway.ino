@@ -56,8 +56,7 @@ UPAWiFiConnectionManager wifiManager;
 UPAWiFiConnectionManager::Config wifiConfig;
 
 SSL_CLIENT ssl_client;
-using AsyncClient = AsyncClientClass;
-AsyncClient aClient(ssl_client);
+AsyncClientClass aClient(ssl_client);
 
 UserAuth user_auth(API_KEY, USER_EMAIL, USER_PASSWORD, 3000);
 FirebaseApp app;

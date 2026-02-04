@@ -18,8 +18,8 @@ public:
   ReliabilityConfig getConfig() const;
 
   void onReceive(const ReceiveCallback& cb);
-  void onNodeConnected(const ConnectionCallback& cb);
-  void onNodeDisconnected(const ConnectionCallback& cb);
+  void onNodeConnected(const MeshConnectionCallback& cb);
+  void onNodeDisconnected(const MeshConnectionCallback& cb);
   void onChangedConnections(const ChangedCallback& cb);
   void onDelivery(const DeliveryCallback& cb);
   void onPathReceived(const PathCallback& cb);
@@ -130,8 +130,8 @@ private:
   std::map<uint32_t, BroadcastTracker> _broadcastTrackers;
 
   ReceiveCallback _receiveCb;
-  ConnectionCallback _connectedCb;
-  ConnectionCallback _disconnectedCb;
+  MeshConnectionCallback _connectedCb;
+  MeshConnectionCallback _disconnectedCb;
   ChangedCallback _changedCb;
   DeliveryCallback _globalDeliveryCb;
   PathCallback _pathCb;

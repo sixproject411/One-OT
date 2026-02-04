@@ -195,7 +195,7 @@ struct MemoryInfo {
 
 using DeliveryCallback = std::function<void(uint32_t msgId, uint32_t targetNode, DeliveryStatus status)>;
 using ReceiveCallback = std::function<void(MsgType type, uint32_t from, const JsonDocument& doc)>;
-using ConnectionCallback = std::function<void(uint32_t nodeId)>;
+using MeshConnectionCallback = std::function<void(uint32_t nodeId)>;
 using ChangedCallback = std::function<void()>;
 using PathCallback = std::function<void(uint32_t from, const PathInfo& path)>;
 using TimeSyncCallback = std::function<void(int32_t offsetUs)>;

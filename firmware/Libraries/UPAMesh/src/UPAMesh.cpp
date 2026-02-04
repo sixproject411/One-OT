@@ -62,11 +62,11 @@ void UPAMesh::onReceive(const ReceiveCallback& cb) {
   _receiveCb = cb;
 }
 
-void UPAMesh::onNodeConnected(const ConnectionCallback& cb) {
+void UPAMesh::onNodeConnected(const MeshConnectionCallback& cb) {
   _connectedCb = cb;
 }
 
-void UPAMesh::onNodeDisconnected(const ConnectionCallback& cb) {
+void UPAMesh::onNodeDisconnected(const MeshConnectionCallback& cb) {
   _disconnectedCb = cb;
 }
 

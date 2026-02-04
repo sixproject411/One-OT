@@ -9,7 +9,7 @@ void handleStatusMessage(const JsonDocument& doc) {
     targetNodeId = nodeId;
   }
 
-  JsonVariant data = doc["data"];
+  JsonVariantConst data = doc["data"];
   String ledState = data["ledState"] | "";
   if (ledState.length() == 0) {
     return;

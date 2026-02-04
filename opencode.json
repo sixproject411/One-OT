@@ -7,9 +7,16 @@
       "enabled": true
     },
     "exa": {
-      "type": "remote",
-      "url": "https://mcp.exa.ai/mcp",
-      "enabled": true
+      "type": "local",
+      "enabled": true,
+      "command": [
+        "npx",
+        "-y",
+        "exa-mcp-server"
+      ],
+      "environment": {
+        "EXA_API_KEY": "50b2aca5-4537-4305-b9ec-d56e8c5f9cce"
+      }
     },
     "chrome-devtools": {
       "type": "local",

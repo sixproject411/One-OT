@@ -24,8 +24,7 @@ import {
   isProviderEnabled,
 } from "@/lib/firebase/ai-settings"
 import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
-import { useGroqModels } from "@/lib/hooks/use-groq-models"
-import type { ProviderModelsMap } from "@/lib/ai/provider-models"
+import { useProviderModels } from "@/lib/hooks/use-provider-models"
 
 interface ChatInterfaceProps {
   initialPreference?: AIPreference
@@ -53,11 +52,7 @@ export function ChatInterface({
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const { settings, loading: settingsLoading } = useAIProviderSettings()
-  const { models: groqModels } = useGroqModels()
-  const modelsByProvider = useMemo<ProviderModelsMap>(
-    () => ({ groq: groqModels }),
-    [groqModels]
-  )
+  const { modelsByProvider, loading: modelsLoading } = useProviderModels()
 
   // Use static transport config - dynamic values passed via sendMessage
   const { messages, sendMessage, status, stop, setMessages, error } = useChat({
@@ -92,7 +87,7 @@ export function ChatInterface({
   })
 
   const isLoading = status === "submitted" || status === "streaming"
-  const isSelectorDisabled = isLoading || settingsLoading
+  const isSelectorDisabled = isLoading || settingsLoading || modelsLoading
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })

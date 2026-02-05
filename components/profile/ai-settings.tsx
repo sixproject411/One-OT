@@ -38,11 +38,8 @@ import {
 } from "@/lib/firebase/ai-settings"
 import type { AIProvider } from "@/lib/ai/types"
 import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
-import { useGroqModels } from "@/lib/hooks/use-groq-models"
-import {
-  getProviderModels,
-  type ProviderModelsMap,
-} from "@/lib/ai/provider-models"
+import { useProviderModels } from "@/lib/hooks/use-provider-models"
+import { getProviderModels } from "@/lib/ai/provider-models"
 
 export function AISettings() {
   const { user, userProfile, refreshProfile } = useAuth()
@@ -55,11 +52,7 @@ export function AISettings() {
   )
   const [isSaving, setIsSaving] = useState(false)
   const { settings, loading: settingsLoading } = useAIProviderSettings()
-  const { models: groqModels } = useGroqModels()
-  const modelsByProvider = useMemo<ProviderModelsMap>(
-    () => ({ groq: groqModels }),
-    [groqModels]
-  )
+  const { modelsByProvider, loading: modelsLoading } = useProviderModels()
 
   const providerConfig = AI_PROVIDER_CONFIGS[selectedProvider]
   const enabledProviders = useMemo(
@@ -75,6 +68,7 @@ export function AISettings() {
   )
   const fallbackModels = getProviderModels(selectedProvider, modelsByProvider)
   const modelOptions = enabledModels.length ? enabledModels : fallbackModels
+  const isSelectionDisabled = isSaving || settingsLoading || modelsLoading
 
   const hasChanges =
     selectedProvider !==
@@ -163,7 +157,7 @@ export function AISettings() {
           <Select
             value={selectedProvider}
             onValueChange={(value) => handleProviderChange(value as AIProvider)}
-            disabled={isSaving || settingsLoading}
+            disabled={isSelectionDisabled}
           >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Select provider" />
@@ -192,7 +186,7 @@ export function AISettings() {
           <Select
             value={selectedModel}
             onValueChange={setSelectedModel}
-            disabled={isSaving || settingsLoading}
+            disabled={isSelectionDisabled}
           >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Select model" />

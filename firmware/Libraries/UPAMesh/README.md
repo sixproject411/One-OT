@@ -1,22 +1,27 @@
 # UPAMesh
 
-UPAMesh is a robust wrapper around painlessMesh that provides guaranteed message delivery, automatic retry mechanisms, path tracking, repeater monitoring, and standardized JSON payloads for ESP32/ESP8266 mesh networks.
+UPAMesh is a wrapper around painlessMesh that adds role-based setup, a standardized JSON message envelope, and optional reliability features (ACK/retry/backoff/queue) for ESP32/ESP8266 mesh networks.
 
 ## Features
 
 - Role-based mesh setup: `Gateway`, `Node`, `Repeater`
-- Guaranteed message delivery with ACK system
+- Reliable unicast delivery with ACK system
 - Automatic retry with exponential backoff
 - Adaptive timeout based on hop count
-- Path tracking for message route visibility
-- Repeater registry and health monitoring
-- Message queue for offline nodes
+- Optional queueing for offline/unreachable nodes
+- Ack trace support (hop timestamps in ACK)
+- Path/repeater monitoring (requires `path` data in received payloads)
 - Per-node and network-wide statistics
 - Connection quality monitoring
 - Heartbeat-based health detection
 - Duplicate message prevention
 - Platform-aware memory management (ESP32/ESP8266)
 - Flexible topology support: direct, parallel, serial, mixed
+
+Notes:
+
+- The README shows `path` / `hopCount` as optional fields. The current implementation does not append these fields to outgoing messages (see `appendToPath()` in `src/UPAMessaging.cpp`).
+- Repeater registry updates depend on receiving a `path` array from other nodes; it is not populated automatically unless such data is present.
 
 ## Supported Topologies
 
@@ -41,20 +46,54 @@ Mixed:      Gateway ──┬── R1 ──► R2 ──┬──► Node
 
 ## Payload Format
 
+UPAMesh sends/receives a JSON envelope. The exact fields depend on message type.
+
 ```json
 {
-  "type": "status|control|hello|ack|event|ping|pong",
+  "type": "status|control|hello|event|ping|pong|ack",
   "role": "node|gateway|repeater",
   "deviceId": "device-1",
   "nodeId": 123456789,
   "ts": 123456,
+  "nts": 123456,
+  "dest": 987654321,
   "msgId": 42,
   "needsAck": true,
-  "hopCount": 3,
-  "path": [111111111, 222222222, 333333333],
+  "bcId": 1001,
   "data": { "any": "payload" }
 }
 ```
+
+Fields:
+
+- `ts`: local `millis()` timestamp on the sender.
+- `nts`: mesh network time (derived from `painlessMesh::getNodeTime()`).
+- `dest`: present for unicast (`send()` / `sendDirect()`), absent for broadcast.
+- `needsAck`: present only for reliable sends (`send()` and `broadcastReliable()` payloads).
+- `bcId`: present only for reliable broadcast tracking (`broadcastReliable()`).
+
+ACK payload format (sent back when `needsAck=true`):
+
+```json
+{
+  "type": "ack",
+  "role": "node|gateway|repeater",
+  "deviceId": "device-1",
+  "nodeId": 123456789,
+  "ts": 123456,
+  "nts": 123456,
+  "ackMsgId": 42,
+  "bcId": 1001,
+  "hopTrace": [
+    { "n": 123456789, "lt": 123456, "nt": 123456 }
+  ]
+}
+```
+
+Optional/experimental fields (parsed if present in incoming messages):
+
+- `path`: array of node IDs representing a route.
+- `hopCount`: number of hops (typically `path.length`).
 
 ## Configuration
 
@@ -65,8 +104,8 @@ struct ReliabilityConfig {
     bool exponentialBackoff = true;
     float backoffMultiplier = 2.0f;
     uint32_t maxBackoffMs = 8000;
-    uint16_t maxQueueSize = 50;
-    uint16_t maxPendingMessages = 32;
+    uint16_t maxQueueSize = 50;        // defaults may be platform-limited
+    uint16_t maxPendingMessages = 32;  // defaults may be platform-limited
     uint32_t statsWindowMs = 60000;
     bool enableHeartbeat = true;
     uint32_t heartbeatIntervalMs = 30000;
@@ -74,6 +113,9 @@ struct ReliabilityConfig {
     uint32_t baseTimeoutPerHopMs = 150;
     uint8_t defaultExpectedHops = 2;
     bool adaptiveTimeout = true;
+    uint16_t debugMsgTypes = 0;
+    uint32_t queueMessageExpiryMs = 120000;
+    uint32_t broadcastTimeoutMs = 60000;
 };
 ```
 
@@ -102,7 +144,16 @@ uint32_t send(uint32_t to, MsgType type, const JsonDocument& data,
 
 uint32_t broadcast(MsgType type, const JsonDocument& data,
                    DeliveryCallback onDelivery = nullptr);
+
+uint32_t broadcastReliable(MsgType type, const JsonDocument& data,
+                           BroadcastResultCallback onResult = nullptr);
 ```
+
+Notes:
+
+- `send()` is reliable (ACK + retry). It may return a non-zero `msgId` even if the message is queued.
+- `broadcast()` is best-effort (no ACK) and does not enqueue.
+- `broadcastReliable()` tracks delivery per node by sending the same payload as individual unicasts with `needsAck=true` and a `bcId`.
 
 ### Direct Messaging (No ACK)
 
@@ -163,11 +214,13 @@ std::vector<uint32_t> getAliveNodes();
 
 ```cpp
 void onReceive(const ReceiveCallback& cb);
-void onNodeConnected(const ConnectionCallback& cb);
-void onNodeDisconnected(const ConnectionCallback& cb);
+void onNodeConnected(const MeshConnectionCallback& cb);
+void onNodeDisconnected(const MeshConnectionCallback& cb);
 void onChangedConnections(const ChangedCallback& cb);
 void onDelivery(const DeliveryCallback& cb);
 void onPathReceived(const PathCallback& cb);
+void onTimeSync(const TimeSyncCallback& cb);
+void onAckTrace(const AckTraceCallback& cb);
 ```
 
 ## Callback Types
@@ -175,9 +228,12 @@ void onPathReceived(const PathCallback& cb);
 ```cpp
 using DeliveryCallback = std::function<void(uint32_t msgId, uint32_t targetNode, DeliveryStatus status)>;
 using ReceiveCallback = std::function<void(MsgType type, uint32_t from, const JsonDocument& doc)>;
-using ConnectionCallback = std::function<void(uint32_t nodeId)>;
+using MeshConnectionCallback = std::function<void(uint32_t nodeId)>;
 using ChangedCallback = std::function<void()>;
 using PathCallback = std::function<void(uint32_t from, const PathInfo& path)>;
+using TimeSyncCallback = std::function<void(int32_t offsetUs)>;
+using AckTraceCallback = std::function<void(const AckTrace& trace)>;
+using BroadcastResultCallback = std::function<void(const BroadcastResult& result)>;
 ```
 
 ## Data Structures
@@ -202,6 +258,7 @@ struct RepeaterInfo {
     String deviceId;
     uint32_t messagesRelayed;
     uint32_t lastSeenInPath;
+    uint32_t firstSeen;
     float avgHopPosition;
     uint32_t timesInPath;
     ConnectionQuality quality;
@@ -219,6 +276,8 @@ struct NodeStats {
     uint32_t messagesAcked;
     uint32_t messagesFailed;
     uint32_t lastSeen;
+    uint32_t lastPingSent;
+    uint32_t lastPongReceived;
     float avgLatencyMs;
     float packetLossRate;
     uint8_t avgHopCount;
@@ -253,6 +312,8 @@ Timeout is calculated based on hop count:
 timeout = baseTimeoutPerHopMs × hopCount × 2 × backoffMultiplier^retryCount
 ```
 
+In code, a small random jitter is also added (up to ~25% of the base RTT), and the final timeout is clamped to `maxBackoffMs`.
+
 | Hops | Base RTT | Retry 0 | Retry 1 | Retry 2 |
 |------|----------|---------|---------|---------|
 | 1 | 300ms | 300ms | 600ms | 1200ms |
@@ -261,14 +322,9 @@ timeout = baseTimeoutPerHopMs × hopCount × 2 × backoffMultiplier^retryCount
 
 ## Examples
 
-- `examples/basic/basic.ino` - Simple mesh node
 - `examples/gateway/gateway.ino` - Basic gateway
 - `examples/node/node.ino` - Basic node
 - `examples/repeater/repeater.ino` - Basic repeater
-- `examples/reliable_node/reliable_node.ino` - Node with full reliability
-- `examples/reliable_gateway/reliable_gateway.ino` - Gateway with path & repeater monitoring
-- `examples/reliable_repeater/reliable_repeater.ino` - Repeater with path forwarding
-- `examples/stress_test/stress_test.ino` - Reliability stress test
 
 ## Connection Quality Thresholds
 

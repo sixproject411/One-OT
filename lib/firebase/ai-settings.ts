@@ -180,10 +180,7 @@ export function isModelEnabled(
     if (providerSetting?.allowCustomModel) {
       return true
     }
-    if (provider === "groq") {
-      return true
-    }
-    return false
+    return true
   }
   return modelSetting.enabled
 }

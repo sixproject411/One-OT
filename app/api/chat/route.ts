@@ -7,7 +7,7 @@ import {
 } from "@/lib/ai/providers"
 import { getProjectContextLibrary } from "@/lib/ai/context-loader"
 import { buildSystemPrompt } from "@/lib/ai/system-prompt"
-import { getGroqModels } from "@/lib/ai/groq-models"
+import { getProviderModelsFromApi } from "@/lib/ai/provider-model-fetcher"
 import { AI_PROVIDERS, type AIProvider } from "@/lib/ai/types"
 import {
   getAIProviderSettings,
@@ -40,17 +40,15 @@ export async function POST(req: Request) {
       )
     }
 
+    const providerModelsFromApi = await getProviderModelsFromApi(validProvider)
     const providerModels =
-      validProvider === "groq" ? await getGroqModels() : providerConfig.models
+      providerModelsFromApi.length > 0 ? providerModelsFromApi : providerConfig.models
     const modelExists = providerModels.some((m) => m.id === validModel)
     if (!modelExists) {
       return new Response(
         JSON.stringify({
           error: "Invalid model",
-          details:
-            validProvider === "groq"
-              ? "Groq models unavailable or selected model not found."
-              : "Selected AI model is not available.",
+          details: "Selected AI model is not available.",
         }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       )

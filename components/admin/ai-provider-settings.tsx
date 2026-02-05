@@ -25,8 +25,8 @@ import {
   isModelEnabled,
 } from "@/lib/firebase/ai-settings"
 import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
-import { useGroqModels } from "@/lib/hooks/use-groq-models"
-import { getProviderModels, type ProviderModelsMap } from "@/lib/ai/provider-models"
+import { useProviderModels } from "@/lib/hooks/use-provider-models"
+import { getProviderModels } from "@/lib/ai/provider-models"
 
 const providerOrder = Object.keys(AI_PROVIDER_CONFIGS) as AIProvider[]
 
@@ -36,11 +36,11 @@ export function AIProviderSettings() {
   const [localSettings, setLocalSettings] = useState<AIProviderSettings>(settings)
   const [search, setSearch] = useState("")
   const [isSaving, setIsSaving] = useState(false)
-  const { models: groqModels } = useGroqModels()
-  const modelsByProvider = useMemo<ProviderModelsMap>(
-    () => ({ groq: groqModels }),
-    [groqModels]
-  )
+  const {
+    modelsByProvider,
+    loading: modelsLoading,
+    error: modelsError,
+  } = useProviderModels()
 
   useEffect(() => {
     setLocalSettings(settings)
@@ -139,7 +139,7 @@ export function AIProviderSettings() {
     persistSettings(nextSettings)
   }
 
-  if (loading) {
+  if (loading || modelsLoading) {
     return (
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 3 }).map((_, index) => (
@@ -192,7 +192,11 @@ export function AIProviderSettings() {
             <Badge variant="outline">Global</Badge>
             <span>Changes apply instantly to chat experiences.</span>
           </div>
-          {error && <p className="text-xs text-destructive">{error}</p>}
+          {(error || modelsError) && (
+            <p className="text-xs text-destructive">
+              {error ?? modelsError}
+            </p>
+          )}
         </div>
         <div className="w-full md:w-72">
           <Input

@@ -35,7 +35,7 @@ Notes:
 
 ### PlatformIO
 
-This library is commonly used as a **local library** in monorepos.
+Option A (recommended for this repo): use as a **local library**.
 
 ```ini
 lib_extra_dirs =
@@ -43,6 +43,14 @@ lib_extra_dirs =
 
 lib_deps =
     tzapu/WiFiManager
+```
+
+Option B: use as a **Git dependency**.
+
+```ini
+lib_deps =
+    tzapu/WiFiManager
+    https://github.com/otgroup/UPAWiFiConnectionManager
 ```
 
 ## Quick Start

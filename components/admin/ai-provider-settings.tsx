@@ -13,6 +13,13 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -30,6 +37,7 @@ import { useProviderModels } from "@/lib/hooks/use-provider-models"
 import { getProviderModels } from "@/lib/ai/provider-models"
 
 const providerOrder = Object.keys(AI_PROVIDER_CONFIGS) as AIProvider[]
+const PAGE_SIZE = 10
 
 export function AIProviderSettings() {
   const { user, userProfile } = useAuth()
@@ -43,14 +51,28 @@ export function AIProviderSettings() {
     error: modelsError,
   } = useProviderModels()
 
+  const searchValue = search.trim().toLowerCase()
+
+  const buildPageMap = () =>
+    providerOrder.reduce<Record<AIProvider, number>>((acc, provider) => {
+      acc[provider] = 1
+      return acc
+    }, {} as Record<AIProvider, number>)
+
+  const [pageByProvider, setPageByProvider] = useState<Record<AIProvider, number>>(
+    () => buildPageMap()
+  )
+
   useEffect(() => {
     setLocalSettings(settings)
   }, [settings])
 
+  useEffect(() => {
+    setPageByProvider(buildPageMap())
+  }, [searchValue])
+
   const updatedBy =
     userProfile?.fullName || user?.email || user?.uid || "unknown"
-
-  const searchValue = search.trim().toLowerCase()
 
   const providerCards = useMemo(() => {
     return providerOrder.map((provider) => {
@@ -65,6 +87,11 @@ export function AIProviderSettings() {
           model.id.toLowerCase().includes(searchValue)
         )
       })
+      const currentPage = pageByProvider[provider] ?? 1
+      const totalPages = Math.max(1, Math.ceil(filteredModels.length / PAGE_SIZE))
+      const page = Math.min(currentPage, totalPages)
+      const startIndex = (page - 1) * PAGE_SIZE
+      const pagedModels = filteredModels.slice(startIndex, startIndex + PAGE_SIZE)
       const enabledCount = providerModels.filter((model) =>
         isModelEnabled(localSettings, provider, model.id)
       ).length
@@ -75,11 +102,14 @@ export function AIProviderSettings() {
         providerSetting,
         providerEnabled,
         filteredModels,
+        pagedModels,
+        page,
+        totalPages,
         enabledCount,
         totalModels: providerModels.length,
       }
     })
-  }, [localSettings, searchValue, modelsByProvider])
+  }, [localSettings, searchValue, modelsByProvider, pageByProvider])
 
   async function persistSettings(nextSettings: AIProviderSettings) {
     const previous = localSettings
@@ -216,6 +246,9 @@ export function AIProviderSettings() {
             providerSetting,
             providerEnabled,
             filteredModels,
+            pagedModels,
+            page,
+            totalPages,
             enabledCount,
             totalModels,
           }) => (
@@ -265,7 +298,7 @@ export function AIProviderSettings() {
                   </p>
                 ) : (
                   <div className="grid gap-3">
-                    {filteredModels.map((model) => {
+                    {pagedModels.map((model) => {
                       const isEnabled =
                         providerSetting?.models?.[model.id]?.enabled ?? true
                       return (
@@ -352,6 +385,53 @@ export function AIProviderSettings() {
                         </div>
                       )
                     })}
+                    {totalPages > 1 && (
+                      <div className="flex flex-col gap-2 pt-1 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+                        <span>
+                          Page {page} of {totalPages}
+                        </span>
+                        <Pagination className="mx-0 justify-start sm:justify-end">
+                          <PaginationContent>
+                            <PaginationItem>
+                              <PaginationPrevious
+                                href="#"
+                                onClick={(event) => {
+                                  event.preventDefault()
+                                  if (page <= 1) return
+                                  setPageByProvider((prev) => ({
+                                    ...prev,
+                                    [provider]: page - 1,
+                                  }))
+                                }}
+                                className={
+                                  page <= 1
+                                    ? "pointer-events-none opacity-50"
+                                    : ""
+                                }
+                              />
+                            </PaginationItem>
+                            <PaginationItem>
+                              <PaginationNext
+                                href="#"
+                                onClick={(event) => {
+                                  event.preventDefault()
+                                  if (page >= totalPages) return
+                                  setPageByProvider((prev) => ({
+                                    ...prev,
+                                    [provider]: page + 1,
+                                  }))
+                                }}
+                                className={
+                                  page >= totalPages
+                                    ? "pointer-events-none opacity-50"
+                                    : ""
+                                }
+                              />
+                            </PaginationItem>
+                          </PaginationContent>
+                        </Pagination>
+                      </div>
+                    )}
                   </div>
                 )}
               </CardContent>

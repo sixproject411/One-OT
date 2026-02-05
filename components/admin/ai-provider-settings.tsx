@@ -4,6 +4,16 @@ import { useEffect, useMemo, useState } from "react"
 import { Bot } from "lucide-react"
 import { toast } from "sonner"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -51,6 +61,12 @@ export function AIProviderSettings() {
     loading: modelsLoading,
     error: modelsError,
   } = useProviderModels()
+  const [bulkActionDialog, setBulkActionDialog] = useState<{
+    open: boolean
+    provider: AIProvider
+    models: { id: string; name: string }[]
+    action: "enable" | "disable"
+  } | null>(null)
 
   const searchValue = search.trim().toLowerCase()
 
@@ -100,6 +116,15 @@ export function AIProviderSettings() {
       const allEnabled = totalModels > 0 && enabledCount === totalModels
       const allDisabled = totalModels > 0 && enabledCount === 0
 
+      // Filtered models calculations for bulk actions
+      const filteredEnabledCount = filteredModels.filter((model) =>
+        isModelEnabled(localSettings, provider, model.id)
+      ).length
+      const filteredAllEnabled =
+        filteredModels.length > 0 && filteredEnabledCount === filteredModels.length
+      const filteredAllDisabled =
+        filteredModels.length > 0 && filteredEnabledCount === 0
+
       return {
         provider,
         config,
@@ -114,6 +139,9 @@ export function AIProviderSettings() {
         allEnabled,
         allDisabled,
         totalModels,
+        filteredEnabledCount,
+        filteredAllEnabled,
+        filteredAllDisabled,
       }
     })
   }, [localSettings, searchValue, modelsByProvider, pageByProvider])
@@ -179,14 +207,14 @@ export function AIProviderSettings() {
 
   function handleToggleAll(
     provider: AIProvider,
-    providerModels: { id: string }[],
+    targetModels: { id: string }[],
     enabled: boolean
   ) {
     const providerSetting = localSettings.providers[provider]
     if (!providerSetting) return
 
     const nextModels = { ...providerSetting.models }
-    providerModels.forEach((model) => {
+    targetModels.forEach((model) => {
       nextModels[model.id] = { enabled }
     })
 
@@ -202,6 +230,37 @@ export function AIProviderSettings() {
     }
 
     persistSettings(nextSettings)
+  }
+
+  function handleBulkActionRequest(
+    provider: AIProvider,
+    models: { id: string; name: string }[],
+    action: "enable" | "disable"
+  ) {
+    // Show confirmation for operations affecting 5+ models
+    if (models.length >= 5) {
+      setBulkActionDialog({
+        open: true,
+        provider,
+        models,
+        action,
+      })
+    } else {
+      // Small batches don't need confirmation
+      handleToggleAll(provider, models, action === "enable")
+    }
+  }
+
+  function confirmBulkAction() {
+    if (!bulkActionDialog) return
+
+    handleToggleAll(
+      bulkActionDialog.provider,
+      bulkActionDialog.models,
+      bulkActionDialog.action === "enable"
+    )
+
+    setBulkActionDialog(null)
   }
 
   if (loading || modelsLoading) {
@@ -288,9 +347,12 @@ export function AIProviderSettings() {
             allEnabled,
             allDisabled,
             totalModels,
+            filteredEnabledCount,
+            filteredAllEnabled,
+            filteredAllDisabled,
           }) => (
             <Card key={provider}>
-              <CardHeader className="space-y-4">
+              <CardHeader className="flex flex-col gap-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-start gap-3">
                     <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary/10 text-sm font-semibold text-primary">
@@ -326,31 +388,51 @@ export function AIProviderSettings() {
                     <Badge variant="outline">Custom models disabled</Badge>
                   )}
                 </div>
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="w-full sm:w-auto"
-                    disabled={isSaving || totalModels === 0 || allEnabled}
-                    onClick={() =>
-                      handleToggleAll(provider, providerModels, true)
-                    }
-                  >
-                    Enable all
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="w-full sm:w-auto"
-                    disabled={isSaving || totalModels === 0 || allDisabled}
-                    onClick={() =>
-                      handleToggleAll(provider, providerModels, false)
-                    }
-                  >
-                    Disable all
-                  </Button>
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:flex-wrap">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      className="w-full sm:w-auto"
+                      disabled={
+                        isSaving ||
+                        filteredModels.length === 0 ||
+                        filteredAllEnabled
+                      }
+                      onClick={() =>
+                        handleBulkActionRequest(provider, filteredModels, "enable")
+                      }
+                    >
+                      {searchValue ? "Enable filtered" : "Enable all"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full sm:w-auto"
+                      disabled={
+                        isSaving ||
+                        filteredModels.length === 0 ||
+                        filteredAllDisabled
+                      }
+                      onClick={() =>
+                        handleBulkActionRequest(
+                          provider,
+                          filteredModels,
+                          "disable"
+                        )
+                      }
+                    >
+                      {searchValue ? "Disable filtered" : "Disable all"}
+                    </Button>
+                  </div>
+                  {searchValue && filteredModels.length > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      Applies to {filteredModels.length} filtered model
+                      {filteredModels.length !== 1 ? "s" : ""} across all pages
+                    </p>
+                  )}
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">
@@ -502,6 +584,42 @@ export function AIProviderSettings() {
           )
         )}
       </div>
+
+      {bulkActionDialog?.open && (
+        <AlertDialog
+          open={bulkActionDialog.open}
+          onOpenChange={(open) => !open && setBulkActionDialog(null)}
+        >
+          <AlertDialogContent className="max-w-[calc(100%-2rem)] sm:max-w-lg">
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {bulkActionDialog.action === "enable" ? "Enable" : "Disable"}{" "}
+                {bulkActionDialog.models.length} Model
+                {bulkActionDialog.models.length !== 1 ? "s" : ""}?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                This will {bulkActionDialog.action}{" "}
+                {bulkActionDialog.models.length} model
+                {bulkActionDialog.models.length !== 1 ? "s" : ""} in{" "}
+                {AI_PROVIDER_CONFIGS[bulkActionDialog.provider].name}
+                {searchValue && (
+                  <>
+                    {" "}
+                    matching &quot;{searchValue}&quot;
+                  </>
+                )}
+                . This action will affect all filtered models across all pages.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={confirmBulkAction}>
+                Continue
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </div>
   )
 }

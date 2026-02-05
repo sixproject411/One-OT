@@ -6,6 +6,6 @@
 #define MESH_PREFIX "UPAMesh"
 #define MESH_PASSWORD "12345678"
 #define MESH_PORT 5555
-#define MESH_CHANNEL 1
+#define MESH_CHANNEL 8
 
 #endif

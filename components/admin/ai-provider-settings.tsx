@@ -13,6 +13,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
@@ -272,17 +273,75 @@ export function AIProviderSettings() {
                           key={model.id}
                           className="flex items-start justify-between gap-3 overflow-hidden rounded-lg border border-border/60 p-3"
                         >
-                          <div className="flex min-w-0 flex-1 flex-col gap-1">
-                            <div className="text-sm font-medium line-clamp-1">
-                              {model.name}
-                            </div>
-                            <div className="text-xs text-muted-foreground line-clamp-2">
-                              {model.description}
-                            </div>
-                            <div className="text-[11px] text-muted-foreground truncate">
-                              {model.id}
-                            </div>
-                          </div>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                className="flex min-w-0 flex-1 flex-col gap-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                              >
+                                <div className="text-sm font-medium line-clamp-1">
+                                  {model.name}
+                                </div>
+                                <div className="text-xs text-muted-foreground line-clamp-2">
+                                  {model.description}
+                                </div>
+                                <div className="text-[11px] text-muted-foreground truncate">
+                                  {model.id}
+                                </div>
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent
+                              align="start"
+                              sideOffset={8}
+                              collisionPadding={12}
+                              className="w-80 max-w-[90vw] space-y-3 p-4"
+                            >
+                              <div className="space-y-1">
+                                <div className="text-sm font-semibold">
+                                  {model.name}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  {model.description}
+                                </div>
+                              </div>
+                              <div className="space-y-2 text-xs">
+                                <div className="space-y-1">
+                                  <div className="text-muted-foreground">Model ID</div>
+                                  <div className="break-all font-medium">
+                                    {model.id}
+                                  </div>
+                                </div>
+                                {model.owner && (
+                                  <div className="space-y-1">
+                                    <div className="text-muted-foreground">Owner</div>
+                                    <div className="font-medium">
+                                      {model.owner}
+                                    </div>
+                                  </div>
+                                )}
+                                {model.contextWindow && (
+                                  <div className="space-y-1">
+                                    <div className="text-muted-foreground">
+                                      Context window
+                                    </div>
+                                    <div className="font-medium">
+                                      {model.contextWindow.toLocaleString()}
+                                    </div>
+                                  </div>
+                                )}
+                                {model.maxCompletionTokens && (
+                                  <div className="space-y-1">
+                                    <div className="text-muted-foreground">
+                                      Max completion tokens
+                                    </div>
+                                    <div className="font-medium">
+                                      {model.maxCompletionTokens.toLocaleString()}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            </PopoverContent>
+                          </Popover>
                           <Switch
                             checked={isEnabled}
                             onCheckedChange={(checked) =>

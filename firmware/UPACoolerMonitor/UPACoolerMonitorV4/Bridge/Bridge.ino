@@ -30,8 +30,8 @@ struct DeviceEntry {
 painlessMesh mesh;
 
 SSL_CLIENT ssl_client;
-using AsyncClient = AsyncClientClass;
-AsyncClient aClient(ssl_client);
+using FirebaseAsyncClient = AsyncClientClass;
+FirebaseAsyncClient aClient(ssl_client);
 UserAuth user_auth(API_KEY, USER_EMAIL, USER_PASSWORD, 3000);
 FirebaseApp app;
 RealtimeDatabase Database;

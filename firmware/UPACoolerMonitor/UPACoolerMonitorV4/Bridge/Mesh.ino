@@ -24,6 +24,22 @@ void receivedCallback(uint32_t from, String &msg) {
     return;
   }
 
+  if (type == "ack") {
+    String msgId;
+    if (!getJsonString(json, "msgId", msgId)) {
+      return;
+    }
+    if (!device->pendingActive) {
+      return;
+    }
+    if (device->pendingMsgId != msgId) {
+      return;
+    }
+    Database.set<int>(aClient, getDeviceControlStatePath(device->deviceId), 0, firebaseResult);
+    clearPendingControl(device);
+    return;
+  }
+
   if (type == "info") {
     String name;
     String location;

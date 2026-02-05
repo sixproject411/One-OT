@@ -22,6 +22,13 @@ void handleControlMessage(FirebaseJson &json) {
     return;
   }
 
+  String msgId;
+  bool hasMsgId = getJsonString(json, "msgId", msgId);
+  if (hasMsgId && msgId == lastControlMsgId) {
+    sendControlAck(msgId, "duplicate");
+    return;
+  }
+
   int state = 0;
   if (getJsonInt(json, "payload/state", state)) {
     unsigned long now = millis();
@@ -71,5 +78,10 @@ void handleControlMessage(FirebaseJson &json) {
         preferences.putUShort("fbTh", feedbackThreshold);
       }
     }
+  }
+
+  if (hasMsgId) {
+    lastControlMsgId = msgId;
+    sendControlAck(msgId, "ok");
   }
 }

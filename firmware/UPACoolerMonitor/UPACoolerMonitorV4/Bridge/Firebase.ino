@@ -115,6 +115,60 @@ void createBlinkHistoryEntry(DeviceEntry *device) {
   Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, firebaseResult);
 }
 
+bool sendPendingControl(DeviceEntry *device) {
+  if (!device || !device->pendingActive) {
+    return false;
+  }
+
+  if (device->nodeId == 0 || !mesh.isConnected(device->nodeId)) {
+    return false;
+  }
+
+  if (device->pendingPayload.length() == 0) {
+    return false;
+  }
+
+  mesh.sendSingle(device->nodeId, device->pendingPayload);
+  device->pendingSentMs = millis();
+  return true;
+}
+
+void clearPendingControl(DeviceEntry *device) {
+  if (!device) {
+    return;
+  }
+  device->pendingActive = false;
+  device->pendingMsgId = "";
+  device->pendingPayload = "";
+  device->pendingSentMs = 0;
+  device->pendingRetryCount = 0;
+}
+
+void handlePendingControlRetries() {
+  unsigned long now = millis();
+  for (size_t i = 0; i < deviceCount; ++i) {
+    DeviceEntry &device = devices[i];
+    if (!device.active || !device.pendingActive) {
+      continue;
+    }
+    if (device.pendingSentMs == 0) {
+      sendPendingControl(&device);
+      continue;
+    }
+    if (now - device.pendingSentMs < ACK_TIMEOUT_MS) {
+      continue;
+    }
+    if (device.pendingRetryCount < ACK_MAX_RETRY) {
+      device.pendingRetryCount++;
+      sendPendingControl(&device);
+    } else {
+      Serial.printf("ACK timeout for %s\n", device.deviceId.c_str());
+      Database.set<int>(aClient, getDeviceControlStatePath(device.deviceId), 0, firebaseResult);
+      clearPendingControl(&device);
+    }
+  }
+}
+
 void processControlResult(AsyncResult &aResult) {
   if (!aResult.available()) {
     return;
@@ -166,33 +220,19 @@ void processControlResult(AsyncResult &aResult) {
     hasAny = true;
   }
 
-  if (hasState) {
-    unsigned long now = millis();
-    if (state == 1) {
-      if (device->lastControlState != 1) {
-        device->lastControlTriggerMs = now;
-        Database.set<int>(aClient, getDeviceControlStatePath(device->deviceId), 0, firebaseResult);
-      } else if (device->lastControlTriggerMs > 0 && now - device->lastControlTriggerMs >= FIREBASE_CONTROL_RESET_MS) {
-        Database.set<int>(aClient, getDeviceControlStatePath(device->deviceId), 0, firebaseResult);
-        device->lastControlTriggerMs = 0;
-      }
-    } else {
-      device->lastControlTriggerMs = 0;
-    }
-    device->lastControlState = state;
-  }
-
   if (!hasAny) {
     return;
   }
 
-  if (device->nodeId == 0 || !mesh.isConnected(device->nodeId)) {
+  if (device->pendingActive) {
     return;
   }
 
   FirebaseJson out;
   out.set("type", "control");
   out.set("deviceId", device->deviceId);
+  String msgId = createRequestId();
+  out.set("msgId", msgId);
   if (hasState) {
     out.set("payload/state", state);
   }
@@ -208,7 +248,12 @@ void processControlResult(AsyncResult &aResult) {
 
   String msg;
   out.toString(msg, false);
-  mesh.sendSingle(device->nodeId, msg);
+  device->pendingMsgId = msgId;
+  device->pendingPayload = msg;
+  device->pendingSentMs = 0;
+  device->pendingRetryCount = 0;
+  device->pendingActive = true;
+  sendPendingControl(device);
 }
 
 void pollControlIfDue() {
@@ -220,6 +265,9 @@ void pollControlIfDue() {
   for (size_t i = 0; i < deviceCount; ++i) {
     DeviceEntry &device = devices[i];
     if (!device.active || device.nodeId == 0) {
+      continue;
+    }
+    if (device.pendingActive) {
       continue;
     }
     if (now - device.lastControlPollMs < FIREBASE_CONTROL_POLL_MS) {
@@ -257,5 +305,6 @@ void handleFirebaseTasks() {
     }
   }
 
+  handlePendingControlRetries();
   pollControlIfDue();
 }

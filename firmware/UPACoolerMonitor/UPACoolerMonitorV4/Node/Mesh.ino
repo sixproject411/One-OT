@@ -6,6 +6,20 @@ void sendMessage(const String &msg) {
   }
 }
 
+void sendControlAck(const String &msgId, const String &status) {
+  if (msgId.length() == 0) {
+    return;
+  }
+  FirebaseJson json;
+  json.set("type", "ack");
+  json.set("deviceId", DEVICE_ID);
+  json.set("msgId", msgId);
+  json.set("status", status);
+  String out;
+  json.toString(out, false);
+  sendMessage(out);
+}
+
 void sendInfoIfDue() {
   unsigned long now = millis();
   if (now - lastInfoSendMs < INFO_SEND_INTERVAL_MS) {

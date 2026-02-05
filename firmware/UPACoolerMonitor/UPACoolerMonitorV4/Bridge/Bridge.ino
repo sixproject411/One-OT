@@ -25,6 +25,11 @@ struct DeviceEntry {
   int lastControlState;
   unsigned long lastControlTriggerMs;
   String lastLedState;
+  String pendingMsgId;
+  String pendingPayload;
+  unsigned long pendingSentMs;
+  uint8_t pendingRetryCount;
+  bool pendingActive;
 };
 
 painlessMesh mesh;

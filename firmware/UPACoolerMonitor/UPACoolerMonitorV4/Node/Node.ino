@@ -43,6 +43,7 @@ unsigned long lastInfoSendMs = 0;
 String lastLedState = "";
 int lastControlState = 0;
 unsigned long lastControlTriggerMs = 0;
+String lastControlMsgId = "";
 
 void setup() {
   Serial.begin(SERIAL_BAUD);

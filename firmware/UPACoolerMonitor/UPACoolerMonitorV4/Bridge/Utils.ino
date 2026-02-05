@@ -44,6 +44,11 @@ DeviceEntry *createDevice(const String &deviceId, uint32_t nodeId) {
   entry.lastControlState = 0;
   entry.lastControlTriggerMs = 0;
   entry.lastLedState = "";
+  entry.pendingMsgId = "";
+  entry.pendingPayload = "";
+  entry.pendingSentMs = 0;
+  entry.pendingRetryCount = 0;
+  entry.pendingActive = false;
   return &entry;
 }
 

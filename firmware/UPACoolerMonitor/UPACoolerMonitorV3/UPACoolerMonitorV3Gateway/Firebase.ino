@@ -23,6 +23,7 @@ void setupWiFiManager(bool provisioning) {
   wifiConfig.apPassword = WIFI_AP_PASSWORD;
   wifiConfig.internetCheckIntervalMs = 5000;
   wifiConfig.maxDisconnectMsBeforePortal = 60000;
+  wifiConfig.configPortalTimeoutSec = 0;
   wifiConfig.portalTimeoutAction = PORTAL_RETRY_ONLY;
   wifiConfig.disconnectTimeoutAction = DISCONNECT_RETRY_ONLY;
   wifiConfig.offlineTimeoutAction = OFFLINE_RETRY_ONLY;

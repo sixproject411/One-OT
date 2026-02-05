@@ -10,10 +10,7 @@ import { ChatMessage } from "./chat-message"
 import { ChatInput } from "./chat-input"
 import { ChatEmptyState } from "./chat-empty-state"
 import { TypingIndicator } from "./typing-indicator"
-import {
-  DEFAULT_AI_PREFERENCE,
-  getDefaultModelForProvider,
-} from "@/lib/ai/providers"
+import { DEFAULT_AI_PREFERENCE } from "@/lib/ai/providers"
 import type { AIProvider, AIPreference } from "@/lib/ai/types"
 import {
   getFirstEnabledModel,
@@ -25,6 +22,7 @@ import {
 } from "@/lib/firebase/ai-settings"
 import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
 import { useProviderModels } from "@/lib/hooks/use-provider-models"
+import { getFirstModelId } from "@/lib/ai/provider-models"
 
 interface ChatInterfaceProps {
   initialPreference?: AIPreference
@@ -88,15 +86,24 @@ export function ChatInterface({
 
   const isLoading = status === "submitted" || status === "streaming"
   const isSelectorDisabled = isLoading || settingsLoading || modelsLoading
+  const hasModelSelected = Boolean(model)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages, isLoading])
 
+  useEffect(() => {
+    if (model) return
+    const firstModel = getFirstModelId(provider, modelsByProvider)
+    if (!firstModel) return
+    setModel(firstModel)
+    onPreferenceChange?.({ provider, model: firstModel })
+  }, [model, provider, modelsByProvider, onPreferenceChange])
+
   function handleProviderChange(newProvider: AIProvider) {
     const fallbackModel =
       getFirstEnabledModel(newProvider, settings, modelsByProvider) ??
-      getDefaultModelForProvider(newProvider)
+      getFirstModelId(newProvider, modelsByProvider) ?? ""
 
     setProvider(newProvider)
     setModel(fallbackModel)
@@ -133,11 +140,11 @@ export function ChatInterface({
         DEFAULT_AI_PREFERENCE.provider
       nextModel =
         getFirstEnabledModel(nextProvider, settings, modelsByProvider) ??
-        getDefaultModelForProvider(nextProvider)
+        getFirstModelId(nextProvider, modelsByProvider) ?? ""
     } else if (!isModelEnabled(settings, provider, model)) {
       nextModel =
         getFirstEnabledModel(provider, settings, modelsByProvider) ??
-        getDefaultModelForProvider(provider)
+        getFirstModelId(provider, modelsByProvider) ?? ""
     }
 
     if (nextProvider !== provider) {
@@ -156,7 +163,7 @@ export function ChatInterface({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (input.trim() && status === "ready") {
+    if (input.trim() && status === "ready" && hasModelSelected) {
       // Pass dynamic provider/model values at request time (AI SDK 5.0 pattern)
       sendMessage(
         { text: input },
@@ -242,7 +249,7 @@ export function ChatInterface({
           onSubmit={handleSubmit}
           onStop={stop}
           isLoading={isLoading}
-          disabled={status !== "ready" && !isLoading}
+          disabled={!hasModelSelected || (status !== "ready" && !isLoading)}
         />
         <p className="mt-2 text-center text-[10px] text-muted-foreground sm:text-xs">
           UPA-Bot bisa saja salah. Verifikasi info penting dengan supervisor ya! 🧇

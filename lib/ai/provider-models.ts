@@ -22,3 +22,10 @@ export function getProviderModel(
     getProviderModels(provider, overrides).find((model) => model.id === modelId) ?? null
   )
 }
+
+export function getFirstModelId(
+  provider: AIProvider,
+  overrides?: ProviderModelsMap
+): string | null {
+  return getProviderModels(provider, overrides)[0]?.id ?? null
+}

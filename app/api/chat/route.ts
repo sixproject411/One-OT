@@ -25,9 +25,6 @@ export async function POST(req: Request) {
       ? (provider as AIProvider)
       : DEFAULT_AI_PREFERENCE.provider
 
-    const providerConfig = AI_PROVIDER_CONFIGS[validProvider]
-    const validModel = model || providerConfig.defaultModel
-
     const { data: settings } = await getAIProviderSettings()
 
     if (!isProviderEnabled(settings, validProvider)) {
@@ -40,9 +37,19 @@ export async function POST(req: Request) {
       )
     }
 
-    const providerModelsFromApi = await getProviderModelsFromApi(validProvider)
-    const providerModels =
-      providerModelsFromApi.length > 0 ? providerModelsFromApi : providerConfig.models
+    const providerModels = await getProviderModelsFromApi(validProvider)
+    const validModel = model || providerModels[0]?.id || ""
+
+    if (!validModel) {
+      return new Response(
+        JSON.stringify({
+          error: "No models available",
+          details: "No models are available for this provider. Sync models first.",
+        }),
+        { status: 400, headers: { "Content-Type": "application/json" } }
+      )
+    }
+
     const modelExists = providerModels.some((m) => m.id === validModel)
     if (!modelExists) {
       return new Response(

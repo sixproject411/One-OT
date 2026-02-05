@@ -11,12 +11,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu"
-import {
-  AI_PROVIDER_CONFIGS,
-  getDefaultModelForProvider,
-} from "@/lib/ai/providers"
+import { AI_PROVIDER_CONFIGS } from "@/lib/ai/providers"
 import type { AIProvider } from "@/lib/ai/types"
 import {
+  getFirstModelId,
   getProviderModel,
   getProviderModels,
   type ProviderModelsMap,
@@ -60,7 +58,7 @@ export function ProviderModelSelector({
   function handleProviderChange(newProvider: AIProvider) {
     const fallbackModel =
       getFirstEnabledModel(newProvider, settings, modelsByProvider) ??
-      getDefaultModelForProvider(newProvider)
+      getFirstModelId(newProvider, modelsByProvider) ?? ""
     onProviderChange(newProvider)
     onModelChange(fallbackModel)
   }
@@ -109,10 +107,12 @@ export function ProviderModelSelector({
           <Button
             variant="outline"
             size="sm"
-            disabled={disabled}
+            disabled={disabled || modelOptions.length === 0}
             className="h-7 max-w-[140px] gap-1.5 px-2 text-xs sm:h-8 sm:max-w-[180px] sm:gap-2 sm:px-3 sm:text-sm"
           >
-            <span className="truncate">{currentModel?.name || model}</span>
+            <span className="truncate">
+              {currentModel?.name || model || "Select model"}
+            </span>
             <ChevronDown className="h-3 w-3 shrink-0 opacity-50" />
           </Button>
         </DropdownMenuTrigger>

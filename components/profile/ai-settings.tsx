@@ -24,7 +24,6 @@ import { updateUserAIPreference } from "@/lib/firebase/users"
 import {
   AI_PROVIDER_CONFIGS,
   DEFAULT_AI_PREFERENCE,
-  getDefaultModelForProvider,
 } from "@/lib/ai/providers"
 import {
   getEnabledModels,
@@ -39,7 +38,7 @@ import {
 import type { AIProvider } from "@/lib/ai/types"
 import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
 import { useProviderModels } from "@/lib/hooks/use-provider-models"
-import { getProviderModels } from "@/lib/ai/provider-models"
+import { getFirstModelId, getProviderModels } from "@/lib/ai/provider-models"
 
 export function AISettings() {
   const { user, userProfile, refreshProfile } = useAuth()
@@ -69,6 +68,7 @@ export function AISettings() {
   const fallbackModels = getProviderModels(selectedProvider, modelsByProvider)
   const modelOptions = enabledModels.length ? enabledModels : fallbackModels
   const isSelectionDisabled = isSaving || settingsLoading || modelsLoading
+  const hasModelOptions = modelOptions.length > 0
 
   const hasChanges =
     selectedProvider !==
@@ -80,7 +80,7 @@ export function AISettings() {
     setSelectedProvider(newProvider)
     const fallbackModel =
       getFirstEnabledModel(newProvider, settings, modelsByProvider) ??
-      getDefaultModelForProvider(newProvider)
+      getFirstModelId(newProvider, modelsByProvider) ?? ""
     setSelectedModel(fallbackModel)
   }
 
@@ -120,11 +120,11 @@ export function AISettings() {
         DEFAULT_AI_PREFERENCE.provider
       nextModel =
         getFirstEnabledModel(nextProvider, settings, modelsByProvider) ??
-        getDefaultModelForProvider(nextProvider)
+        getFirstModelId(nextProvider, modelsByProvider) ?? ""
     } else if (!isModelEnabled(settings, selectedProvider, selectedModel)) {
       nextModel =
         getFirstEnabledModel(selectedProvider, settings, modelsByProvider) ??
-        getDefaultModelForProvider(selectedProvider)
+        getFirstModelId(selectedProvider, modelsByProvider) ?? ""
     }
 
     if (nextProvider !== selectedProvider) {
@@ -134,6 +134,13 @@ export function AISettings() {
       setSelectedModel(nextModel)
     }
   }, [settings, selectedProvider, selectedModel, modelsByProvider])
+
+  useEffect(() => {
+    if (selectedModel) return
+    const firstModel = getFirstModelId(selectedProvider, modelsByProvider)
+    if (!firstModel) return
+    setSelectedModel(firstModel)
+  }, [selectedModel, selectedProvider, modelsByProvider])
 
   return (
     <Card>
@@ -186,7 +193,7 @@ export function AISettings() {
           <Select
             value={selectedModel}
             onValueChange={setSelectedModel}
-            disabled={isSelectionDisabled}
+            disabled={isSelectionDisabled || !hasModelOptions}
           >
             <SelectTrigger className="w-full">
               <SelectValue placeholder="Select model" />

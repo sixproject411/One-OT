@@ -339,13 +339,11 @@ function DeviceDetail({
   device,
   onBack,
   now,
-  isAdmin,
   onLogActivity,
 }: {
   device: CoolerMonitorDeviceSnapshot
   onBack: () => void
   now: number
-  isAdmin: boolean
   onLogActivity: (payload: ActivityLogEntry) => void
 }) {
   const ledState = device.status?.ledState || "off"
@@ -357,17 +355,16 @@ function DeviceDetail({
   const [cooldownUntil, setCooldownUntil] = useState<number | null>(null)
   const [cooldownNow, setCooldownNow] = useState(() => Date.now())
   const lastResetRequestAtRef = useRef<number | null>(null)
-  const [showOfflineConfirm, setShowOfflineConfirm] = useState(false)
   const controlTimeoutMs = useMemo(() => {
     const timeoutMs = controlCommand.timeoutMs
     return timeoutMs && timeoutMs > 0 ? timeoutMs : CONTROL_TIMEOUT_DEFAULT_MS
   }, [controlCommand.timeoutMs])
 
-  const handlePowerPulse = async ({ forceOffline = false }: { forceOffline?: boolean } = {}) => {
+  const handlePowerPulse = async () => {
     if (powerLoading) {
       return
     }
-    if (!isOnline && !forceOffline) {
+    if (!isOnline) {
       return
     }
 
@@ -381,7 +378,6 @@ function DeviceDetail({
         entityType: "device",
         entityId: device.id,
         metadata: {
-          forceOffline,
           isOnline,
         },
       })
@@ -391,14 +387,6 @@ function DeviceDetail({
     } finally {
       setPowerLoading(false)
     }
-  }
-
-  const handlePowerButtonClick = () => {
-    if (!isOnline && isAdmin) {
-      setShowOfflineConfirm(true)
-      return
-    }
-    handlePowerPulse()
   }
 
   useEffect(() => {
@@ -477,6 +465,8 @@ function DeviceDetail({
   const remainingCooldown = isCooldown
     ? Math.max(1, Math.ceil((cooldownUntil - cooldownNow) / 1000))
     : 0
+  const showStatus = isOnline
+  const showAlarm = showStatus && isAlarm
 
   return (
     <div className="space-y-6">
@@ -498,7 +488,7 @@ function DeviceDetail({
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-          {isAlarm && (
+          {showAlarm && (
             <Badge variant="destructive" className="h-8 animate-pulse px-3">
               <AlertTriangle className="mr-2 h-4 w-4" />
               Check Controller
@@ -511,72 +501,92 @@ function DeviceDetail({
         </div>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Main Status Card */}
-        <Card className={cn("flex flex-col items-center justify-center py-10 transition-colors", isAlarm && "border-red-500/30 bg-red-500/5")}>
-          <LedIndicator state={ledState} />
-          
-          <div className="mt-8 text-center text-sm text-muted-foreground">
-            <p className="mb-1 font-medium text-foreground">Status Interpretation</p>
-            <p>Solid Green = Normal Operation</p>
-            <p>Blinking Red = Controller Alarm / Fault</p>
-            <p>Off = Unit Powered Down</p>
-          </div>
-        </Card>
+      {showStatus ? (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card
+            className={cn(
+              "flex flex-col items-center justify-center py-10 transition-colors",
+              showAlarm && "border-red-500/30 bg-red-500/5"
+            )}
+          >
+            <LedIndicator state={ledState} />
 
-        {/* Details & Actions */}
-        <div className="flex flex-col gap-6">
-          <Card>
-             <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                   <Activity className="h-4 w-4" /> Signal Telemetry
-                </CardTitle>
-             </CardHeader>
-             <CardContent className="space-y-4">
-                <div className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0">
-                   <span className="text-sm text-muted-foreground">Signal State</span>
-                   <code className="rounded bg-muted px-2 py-0.5 text-sm font-semibold uppercase">
-                      {ledState}
-                   </code>
-                </div>
-                <div className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0">
-                   <span className="text-sm text-muted-foreground">Last Received</span>
-                   <span className="text-sm font-medium">{lastUpdate}</span>
-                </div>
-                <div className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0">
-                   <span className="text-sm text-muted-foreground">Firmware Version</span>
-                   <span className="text-sm font-medium">{device.info?.firmware || "Unknown"}</span>
-                </div>
-                <div className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0">
-                   <span className="text-sm text-muted-foreground">Controller Type</span>
-                   <span className="text-sm font-medium">LED Optocoupler Interface</span>
-                </div>
-             </CardContent>
+            <div className="mt-8 text-center text-sm text-muted-foreground">
+              <p className="mb-1 font-medium text-foreground">Status Interpretation</p>
+              <p>Solid Green = Normal Operation</p>
+              <p>Blinking Red = Controller Alarm / Fault</p>
+              <p>Off = Unit Powered Down</p>
+            </div>
           </Card>
 
-          {isAlarm && (
-             <Card className="border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10">
+          <div className="flex flex-col gap-6">
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Activity className="h-4 w-4" /> Signal Telemetry
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0">
+                  <span className="text-sm text-muted-foreground">Signal State</span>
+                  <code className="rounded bg-muted px-2 py-0.5 text-sm font-semibold uppercase">
+                    {ledState}
+                  </code>
+                </div>
+                <div className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0">
+                  <span className="text-sm text-muted-foreground">Last Received</span>
+                  <span className="text-sm font-medium">{lastUpdate}</span>
+                </div>
+                <div className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0">
+                  <span className="text-sm text-muted-foreground">Firmware Version</span>
+                  <span className="text-sm font-medium">
+                    {device.info?.firmware || "Unknown"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0">
+                  <span className="text-sm text-muted-foreground">Controller Type</span>
+                  <span className="text-sm font-medium">LED Optocoupler Interface</span>
+                </div>
+              </CardContent>
+            </Card>
+
+            {showAlarm && (
+              <Card className="border-red-200 bg-red-50 dark:border-red-900/30 dark:bg-red-900/10">
                 <CardHeader>
-                   <CardTitle className="flex items-center gap-2 text-red-600 dark:text-red-400">
-                      <AlertTriangle className="h-5 w-5" />
-                      Active Alarm Detected
-                   </CardTitle>
-                   <CardDescription className="text-red-600/80 dark:text-red-400/80">
-                      The controller LED is blinking, indicating a fault condition on the AC unit.
-                   </CardDescription>
+                  <CardTitle className="flex items-center gap-2 text-red-600 dark:text-red-400">
+                    <AlertTriangle className="h-5 w-5" />
+                    Active Alarm Detected
+                  </CardTitle>
+                  <CardDescription className="text-red-600/80 dark:text-red-400/80">
+                    The controller LED is blinking, indicating a fault condition on the AC unit.
+                  </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2">
-                   <p className="text-sm font-medium">Recommended Actions:</p>
-                   <ul className="list-inside list-disc text-sm text-muted-foreground">
-                      <li>Check AC unit power supply</li>
-                      <li>Inspect physical controller display for error codes</li>
-                      <li>Verify cooler room temperature manually</li>
-                   </ul>
+                  <p className="text-sm font-medium">Recommended Actions:</p>
+                  <ul className="list-inside list-disc text-sm text-muted-foreground">
+                    <li>Check AC unit power supply</li>
+                    <li>Inspect physical controller display for error codes</li>
+                    <li>Verify cooler room temperature manually</li>
+                  </ul>
                 </CardContent>
-             </Card>
-          )}
+              </Card>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <Card className="border-dashed bg-muted/30">
+          <CardContent className="flex flex-col items-center justify-center gap-2 py-10 text-center sm:py-12">
+            <div className="rounded-full bg-muted p-3">
+              <Wifi className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <p className="text-sm font-semibold text-foreground">Device offline</p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              Status information is hidden while the device is offline to prevent confusion.
+            </p>
+            <p className="text-xs text-muted-foreground">Last received: {lastUpdate}</p>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="border-border/60">
         <CardHeader className="space-y-1">
@@ -612,45 +622,25 @@ function DeviceDetail({
               )}
               {controlStatus === "timeout" && "Timed out"}
               {controlStatus === "idle" &&
-                (isOnline ? "Device ready for remote control." : "Device offline. Command disabled.")}
+                (isOnline
+                  ? "Device ready for remote control."
+                  : "Device offline. Remote control disabled.")}
             </div>
           </div>
-            <Button
-              onClick={handlePowerButtonClick}
-              disabled={powerLoading || isCooldown || (!isOnline && !isAdmin)}
-              className="w-full sm:w-auto"
-            >
-              <Power className="mr-2 h-4 w-4" />
-              {powerLoading
-                ? "Sending..."
-                : isCooldown
-                  ? `Waiting ${remainingCooldown}s`
-                  : "Power Button"}
-            </Button>
+          <Button
+            onClick={handlePowerPulse}
+            disabled={powerLoading || isCooldown || !isOnline}
+            className="w-full sm:w-auto"
+          >
+            <Power className="mr-2 h-4 w-4" />
+            {powerLoading
+              ? "Sending..."
+              : isCooldown
+                ? `Waiting ${remainingCooldown}s`
+                : "Power Button"}
+          </Button>
         </CardContent>
       </Card>
-
-      <AlertDialog open={showOfflineConfirm} onOpenChange={setShowOfflineConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Device Offline</AlertDialogTitle>
-            <AlertDialogDescription>
-              This device is offline. Sending a power pulse may fail. Continue anyway?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setShowOfflineConfirm(false)
-                handlePowerPulse({ forceOffline: true })
-              }}
-            >
-              Send Anyway
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }
@@ -1618,7 +1608,6 @@ export function CoolerMonitorDashboard({
                       device={selectedDevice}
                       onBack={() => setSelectedDeviceId(null)}
                       now={now}
-                      isAdmin={isAdmin}
                       onLogActivity={logActivity}
                     />
                   ) : (

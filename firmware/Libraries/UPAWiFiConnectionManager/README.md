@@ -1,6 +1,6 @@
 # UPAWiFiConnectionManager
 
-Robust WiFiManager wrapper for ESP32 with internet checking, NVS storage, and non-blocking operation.
+Robust WiFiManager wrapper for ESP32 with internet checking, optional NVS storage, and non-blocking operation.
 
 ## Features
 
@@ -14,6 +14,18 @@ Robust WiFiManager wrapper for ESP32 with internet checking, NVS storage, and no
 - Provisioning mode support
 - ESP32 watchdog support
 
+## How It Works
+
+- **WiFi connected** is tracked via ESP32 WiFi events.
+- **Internet connected** is validated separately by periodically doing an HTTP GET to `internetCheckUrl`.
+- **Non-blocking**: WiFiManager runs in non-blocking mode and is progressed by calling `loop()`.
+
+Notes:
+
+- `loop()` should be called frequently (every main loop iteration).
+- Internet check considers HTTP status `204` or `200` as "online".
+- `enableWatchdog` only calls `esp_task_wdt_reset()` inside `loop()`; you still need to configure the ESP32 task watchdog in your firmware if required.
+
 ## Installation
 
 ### Arduino IDE
@@ -22,9 +34,15 @@ Robust WiFiManager wrapper for ESP32 with internet checking, NVS storage, and no
 3. Select the downloaded ZIP file
 
 ### PlatformIO
+
+This library is commonly used as a **local library** in monorepos.
+
 ```ini
+lib_extra_dirs =
+    firmware/Libraries
+
 lib_deps =
-    https://github.com/otgroup/UPAWiFiConnectionManager
+    tzapu/WiFiManager
 ```
 
 ## Quick Start
@@ -40,6 +58,10 @@ void setup() {
   UPAWiFiConnectionManager::Config config;
   config.apName = "Device-Setup";
   config.infiniteRetry = true;
+
+  // Optional: auto-open portal when booting (useful for provisioning builds)
+  // config.enableConfigPortal = true;
+  // config.autoStartPortalOnBegin = true;
 
   wifiManager.onWiFiConnect([]() {
     Serial.println("WiFi Connected!");
@@ -59,7 +81,7 @@ void loop() {
 |-----------|---------|-------------|
 | `apName` | "Device-Setup" | Access point name for config portal |
 | `apPassword` | "" | Access point password |
-| `internetCheckUrl` | Google 204 | URL for internet check |
+| `internetCheckUrl` | `http://connectivitycheck.gstatic.com/generate_204` | URL for internet check (HTTP 204/200 treated as online) |
 | `internetCheckIntervalMs` | 5000 | Interval between internet checks |
 | `configPortalTimeoutSec` | 120 | Config portal timeout |
 | `connectTimeoutSec` | 0 | WiFi connection timeout |
@@ -77,11 +99,17 @@ void loop() {
 | `enableAutoConnect` | true | Enable auto connect on begin |
 | `startPortalOnDisconnect` | true | Start portal on disconnect timeout |
 | `startPortalOnOffline` | true | Start portal on offline timeout |
-| `startPortalOnDemandOnly` | false | Only start portal via request |
+| `startPortalOnDemandOnly` | false | Only start portal via request (library will not call WiFiManager `autoConnect()`) |
 | `autoStartPortalOnBegin` | false | Auto-start portal at boot |
 | `portalTimeoutAction` | PORTAL_RETRY_ONLY | Behavior on portal timeout |
 | `disconnectTimeoutAction` | DISCONNECT_RETRY_ONLY | Behavior on disconnect timeout |
 | `offlineTimeoutAction` | OFFLINE_RETRY_ONLY | Behavior on offline timeout |
+
+Behavior notes:
+
+- If `startPortalOnDemandOnly = true`, the library only runs WiFiManager while the portal is pending/active.
+- If `infiniteRetry = true`, disconnect/offline timeout actions are not triggered (it keeps retrying with backoff instead).
+- `startPortalOnDisconnect` and `startPortalOnOffline` only apply when the corresponding `*_TimeoutAction` is set to `*_OPEN_PORTAL`.
 
 ## Behaviors
 
@@ -90,6 +118,8 @@ void loop() {
 - `PORTAL_REOPEN_LOOP` - Reopen portal continuously
 - `PORTAL_RESET` - Reset ESP32
 - `PORTAL_RETRY_ONLY` - Just retry connection
+
+Note: in the current implementation, `PORTAL_CLOSE_AND_RETRY` behaves the same as `PORTAL_RETRY_ONLY` (retry is scheduled if enabled).
 
 ### DisconnectTimeoutAction
 - `DISCONNECT_OPEN_PORTAL` - Open config portal
@@ -151,7 +181,7 @@ wifiManager.onCredentialsSaved([](String ssid, String pass) { });
 | `getConfiguredSSID()` | String | SSID from last config |
 | `getConfiguredPassword()` | String | Password from last config |
 | `getRSSI()` | int | Signal strength (dBm) |
-| `getDisconnectReason()` | String | Last disconnect reason |
+| `getDisconnectReason()` | String | Last disconnect reason (`NO_AP_FOUND`, `AUTH_FAIL`, or a numeric reason code) |
 
 ## Storage
 
@@ -172,6 +202,12 @@ void loop() {
   wifiManager.loop();
 }
 ```
+
+Storage details:
+
+- Namespace default: `"upa"`
+- Keys used: `"ssid"`, `"pass"`, `"prov"`
+- `hasStoredCredentials()` currently returns true only if both SSID and password are non-empty.
 
 ## Examples
 

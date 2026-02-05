@@ -8,7 +8,7 @@ export const AI_PROVIDER_LIMITS: Record<AIProvider, number> = {
   openai: 128_000, // GPT-4o, GPT-4o Mini default
   google: 1_000_000, // Gemini 2.0 Flash default
   anthropic: 200_000, // Claude standard tier
-  openrouter: 128_000, // Conservative default (varies by model)
+  openrouter: 256_000, // Conservative default (varies by model)
 } as const
 
 /**
@@ -45,12 +45,15 @@ export const MODEL_LIMIT_OVERRIDES: Record<string, number> = {
   "claude-sonnet-4-20250514": 200_000,
 
   // OpenRouter models
-  "meta-llama/llama-3.2-3b-instruct:free": 128_000,
-  "meta-llama/llama-3.3-70b-instruct": 128_000,
-  "mistralai/mistral-large-2411": 128_000,
-  "qwen/qwen-2.5-72b-instruct": 128_000,
-  "deepseek/deepseek-chat-v3-0324": 64_000,
-  "google/gemini-2.5-pro-preview": 1_000_000,
+  "arcee-ai/trinity-large-preview:free": 131_000,
+  "tngtech/deepseek-r1t2-chimera:free": 163_840,
+  "z-ai/glm-4.5-air:free": 131_072,
+  "tngtech/deepseek-r1t-chimera:free": 163_840,
+  "stepfun/step-3.5-flash:free": 256_000,
+  "nvidia/nemotron-3-nano-30b-a3b:free": 256_000,
+  "deepseek/deepseek-r1-0528:free": 163_840,
+  "tngtech/tng-r1t-chimera:free": 163_840,
+  "openai/gpt-oss-120b:free": 131_072,
 } as const
 
 /**

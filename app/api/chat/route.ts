@@ -5,7 +5,8 @@ import {
   DEFAULT_AI_PREFERENCE,
   getAIModel,
 } from "@/lib/ai/providers"
-import { SYSTEM_PROMPT } from "@/lib/ai/system-prompt"
+import { getProjectContextLibrary } from "@/lib/ai/context-loader"
+import { buildSystemPrompt } from "@/lib/ai/system-prompt"
 import type { AIProvider } from "@/lib/ai/types"
 import {
   getAIProviderSettings,
@@ -63,9 +64,12 @@ export async function POST(req: Request) {
 
     const aiModel = getAIModel(validProvider, validModel)
 
+    const projectContextLibrary = await getProjectContextLibrary()
+    const systemPrompt = buildSystemPrompt(projectContextLibrary)
+
     const result = streamText({
       model: aiModel,
-      system: SYSTEM_PROMPT,
+      system: systemPrompt,
       messages: await convertToModelMessages(messages),
       onFinish: ({ usage }) => {
         // Token usage available server-side (for debugging)

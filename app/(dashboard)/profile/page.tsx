@@ -5,7 +5,7 @@ import { ProfileView } from "@/components/profile/profile-view"
 
 export default function ProfilePage() {
   return (
-    <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
+    <div className="mx-auto w-full max-w-7xl px-4 pb-10 pt-6 sm:px-6 lg:px-10">
       <div className="mb-6 space-y-2">
         <p className="text-xs font-semibold uppercase tracking-[0.4em] text-muted-foreground">
           Account
@@ -18,11 +18,11 @@ export default function ProfilePage() {
           password.
         </p>
       </div>
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
-        <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+        <div className="w-full space-y-6">
           <ProfileView />
         </div>
-        <div className="space-y-6">
+        <div className="w-full space-y-6">
           <ProfileEditForm />
           <AISettings />
           <ChangePasswordForm />

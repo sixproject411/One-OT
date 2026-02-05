@@ -131,6 +131,14 @@ wifiManager.onConfigModeTimeout([]() { });
 - **BasicUsage** - Simple setup with serial commands
 - **ConfigPortalOnly** - First-time device provisioning
 - **CustomCallbacks** - Advanced usage with all callbacks and LED indicators
+- **ProvisioningWithStorage** - Provisioning with NVS storage and credential callbacks
+- **AutoStartPortalOnBegin** - Auto-start portal at boot
+- **OnDemandPortal** - Start portal on serial command
+- **InternetCheckCustom** - Custom internet check URL and interval
+- **RetryBackoffDemo** - Retry with exponential backoff
+- **PortalTimeoutActions** - Portal timeout action modes
+- **WatchdogEnabled** - Enable watchdog in loop
+- **ExtendedSerialCommands** - Expanded serial control commands
 
 ## Dependencies
 

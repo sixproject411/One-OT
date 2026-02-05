@@ -22,8 +22,11 @@ import type { AIProvider } from "@/lib/ai/types"
 import {
   updateAIProviderSettings,
   type AIProviderSettings,
+  isModelEnabled,
 } from "@/lib/firebase/ai-settings"
 import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
+import { useGroqModels } from "@/lib/hooks/use-groq-models"
+import { getProviderModels, type ProviderModelsMap } from "@/lib/ai/provider-models"
 
 const providerOrder = Object.keys(AI_PROVIDER_CONFIGS) as AIProvider[]
 
@@ -33,6 +36,11 @@ export function AIProviderSettings() {
   const [localSettings, setLocalSettings] = useState<AIProviderSettings>(settings)
   const [search, setSearch] = useState("")
   const [isSaving, setIsSaving] = useState(false)
+  const { models: groqModels } = useGroqModels()
+  const modelsByProvider = useMemo<ProviderModelsMap>(
+    () => ({ groq: groqModels }),
+    [groqModels]
+  )
 
   useEffect(() => {
     setLocalSettings(settings)
@@ -47,16 +55,17 @@ export function AIProviderSettings() {
     return providerOrder.map((provider) => {
       const config = AI_PROVIDER_CONFIGS[provider]
       const providerSetting = localSettings.providers[provider]
+      const providerModels = getProviderModels(provider, modelsByProvider)
       const providerEnabled = providerSetting?.enabled ?? true
-      const filteredModels = config.models.filter((model) => {
+      const filteredModels = providerModels.filter((model) => {
         if (!searchValue) return true
         return (
           model.name.toLowerCase().includes(searchValue) ||
           model.id.toLowerCase().includes(searchValue)
         )
       })
-      const enabledCount = Object.values(providerSetting?.models ?? {}).filter(
-        (model) => model.enabled
+      const enabledCount = providerModels.filter((model) =>
+        isModelEnabled(localSettings, provider, model.id)
       ).length
 
       return {
@@ -66,9 +75,10 @@ export function AIProviderSettings() {
         providerEnabled,
         filteredModels,
         enabledCount,
+        totalModels: providerModels.length,
       }
     })
-  }, [localSettings, searchValue])
+  }, [localSettings, searchValue, modelsByProvider])
 
   async function persistSettings(nextSettings: AIProviderSettings) {
     const previous = localSettings
@@ -202,6 +212,7 @@ export function AIProviderSettings() {
             providerEnabled,
             filteredModels,
             enabledCount,
+            totalModels,
           }) => (
             <Card key={provider}>
               <CardHeader className="space-y-4">
@@ -234,7 +245,7 @@ export function AIProviderSettings() {
                     {providerEnabled ? "Enabled" : "Disabled"}
                   </Badge>
                   <Badge variant="outline">
-                    {enabledCount}/{config.models.length} models enabled
+                    {enabledCount}/{totalModels} models enabled
                   </Badge>
                   {provider === "openrouter" && (
                     <Badge variant="outline">Custom models disabled</Badge>

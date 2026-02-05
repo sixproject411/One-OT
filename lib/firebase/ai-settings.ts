@@ -59,15 +59,19 @@ function normalizeProviderSetting(
 ): AIProviderSetting {
   const config = AI_PROVIDER_CONFIGS[provider]
   const defaultModels = buildProviderModels(config)
-  const mergedModels = Object.keys(defaultModels).reduce<Record<string, AIProviderModelSetting>>(
-    (acc, modelId) => {
-      acc[modelId] = {
-        enabled: current?.models?.[modelId]?.enabled ?? defaultModels[modelId].enabled,
+  const mergedModels = { ...defaultModels }
+  if (current?.models) {
+    Object.keys(current.models).forEach((modelId) => {
+      mergedModels[modelId] = {
+        enabled: current.models?.[modelId]?.enabled ?? true,
       }
-      return acc
-    },
-    {}
-  )
+    })
+  }
+  Object.keys(defaultModels).forEach((modelId) => {
+    mergedModels[modelId] = {
+      enabled: current?.models?.[modelId]?.enabled ?? defaultModels[modelId].enabled,
+    }
+  })
 
   return {
     enabled: current?.enabled ?? true,
@@ -170,8 +174,15 @@ export function isModelEnabled(
   provider: AIProvider,
   modelId: string
 ) {
-  const modelSetting = settings.providers[provider]?.models?.[modelId]
+  const providerSetting = settings.providers[provider]
+  const modelSetting = providerSetting?.models?.[modelId]
   if (!modelSetting) {
+    if (providerSetting?.allowCustomModel) {
+      return true
+    }
+    if (provider === "groq") {
+      return true
+    }
     return false
   }
   return modelSetting.enabled

@@ -24,6 +24,8 @@ import {
   isProviderEnabled,
 } from "@/lib/firebase/ai-settings"
 import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
+import { useGroqModels } from "@/lib/hooks/use-groq-models"
+import type { ProviderModelsMap } from "@/lib/ai/provider-models"
 
 interface ChatInterfaceProps {
   initialPreference?: AIPreference
@@ -51,6 +53,11 @@ export function ChatInterface({
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const { settings, loading: settingsLoading } = useAIProviderSettings()
+  const { models: groqModels } = useGroqModels()
+  const modelsByProvider = useMemo<ProviderModelsMap>(
+    () => ({ groq: groqModels }),
+    [groqModels]
+  )
 
   // Use static transport config - dynamic values passed via sendMessage
   const { messages, sendMessage, status, stop, setMessages, error } = useChat({
@@ -93,7 +100,7 @@ export function ChatInterface({
 
   function handleProviderChange(newProvider: AIProvider) {
     const fallbackModel =
-      getFirstEnabledModel(newProvider, settings) ??
+      getFirstEnabledModel(newProvider, settings, modelsByProvider) ??
       getDefaultModelForProvider(newProvider)
 
     setProvider(newProvider)
@@ -127,13 +134,14 @@ export function ChatInterface({
 
     if (!isProviderEnabled(settings, provider)) {
       nextProvider =
-        getFirstEnabledProvider(settings) ?? DEFAULT_AI_PREFERENCE.provider
+        getFirstEnabledProvider(settings, modelsByProvider) ??
+        DEFAULT_AI_PREFERENCE.provider
       nextModel =
-        getFirstEnabledModel(nextProvider, settings) ??
+        getFirstEnabledModel(nextProvider, settings, modelsByProvider) ??
         getDefaultModelForProvider(nextProvider)
     } else if (!isModelEnabled(settings, provider, model)) {
       nextModel =
-        getFirstEnabledModel(provider, settings) ??
+        getFirstEnabledModel(provider, settings, modelsByProvider) ??
         getDefaultModelForProvider(provider)
     }
 
@@ -149,7 +157,7 @@ export function ChatInterface({
       setTokenUsage(null)
       onPreferenceChange?.({ provider: nextProvider, model: nextModel })
     }
-  }, [settings, provider, model, onPreferenceChange, setMessages])
+  }, [settings, provider, model, onPreferenceChange, setMessages, modelsByProvider])
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -203,17 +211,18 @@ export function ChatInterface({
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-background shadow-sm">
-      <ChatHeader
-        provider={provider}
-        model={model}
-        tokenUsage={tokenUsage}
-        onProviderChange={handleProviderChange}
-        onModelChange={handleModelChange}
-        onClear={handleClear}
-        hasMessages={messages.length > 0}
-        disabled={isSelectorDisabled}
-        settings={settings}
-      />
+        <ChatHeader
+          provider={provider}
+          model={model}
+          tokenUsage={tokenUsage}
+          onProviderChange={handleProviderChange}
+          onModelChange={handleModelChange}
+          onClear={handleClear}
+          hasMessages={messages.length > 0}
+          disabled={isSelectorDisabled}
+          settings={settings}
+          modelsByProvider={modelsByProvider}
+        />
 
       <ScrollArea className="flex-1 [&>div]:h-full" ref={scrollRef}>
         {messages.length === 0 ? (

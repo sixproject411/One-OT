@@ -17,6 +17,11 @@ import {
 } from "@/lib/ai/providers"
 import type { AIProvider } from "@/lib/ai/types"
 import {
+  getProviderModel,
+  getProviderModels,
+  type ProviderModelsMap,
+} from "@/lib/ai/provider-models"
+import {
   getEnabledModels,
   getEnabledProviders,
   getFirstEnabledModel,
@@ -30,6 +35,7 @@ interface ProviderModelSelectorProps {
   onModelChange: (model: string) => void
   disabled?: boolean
   settings?: AIProviderSettings
+  modelsByProvider?: ProviderModelsMap
 }
 
 export function ProviderModelSelector({
@@ -39,19 +45,21 @@ export function ProviderModelSelector({
   onModelChange,
   disabled,
   settings,
+  modelsByProvider,
 }: ProviderModelSelectorProps) {
   const providerConfig = AI_PROVIDER_CONFIGS[provider]
-  const currentModel = providerConfig.models.find((m) => m.id === model)
-  const enabledProviders = getEnabledProviders(settings)
+  const currentModel = getProviderModel(provider, model, modelsByProvider)
+  const enabledProviders = getEnabledProviders(settings, modelsByProvider)
   const providerOptions = enabledProviders.length
     ? enabledProviders
     : (Object.keys(AI_PROVIDER_CONFIGS) as AIProvider[])
-  const enabledModels = getEnabledModels(provider, settings)
-  const modelOptions = enabledModels.length ? enabledModels : providerConfig.models
+  const enabledModels = getEnabledModels(provider, settings, modelsByProvider)
+  const fallbackModels = getProviderModels(provider, modelsByProvider)
+  const modelOptions = enabledModels.length ? enabledModels : fallbackModels
 
   function handleProviderChange(newProvider: AIProvider) {
     const fallbackModel =
-      getFirstEnabledModel(newProvider, settings) ??
+      getFirstEnabledModel(newProvider, settings, modelsByProvider) ??
       getDefaultModelForProvider(newProvider)
     onProviderChange(newProvider)
     onModelChange(fallbackModel)

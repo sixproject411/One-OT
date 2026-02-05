@@ -2,6 +2,7 @@ import { openai } from "@ai-sdk/openai"
 import { google } from "@ai-sdk/google"
 import { anthropic } from "@ai-sdk/anthropic"
 import { createOpenRouter } from "@openrouter/ai-sdk-provider"
+import { groq } from "@ai-sdk/groq"
 
 import type { AIProvider, AIProviderConfig, AIPreference } from "./types"
 
@@ -186,6 +187,14 @@ export const AI_PROVIDER_CONFIGS: Record<AIProvider, AIProviderConfig> = {
       },
     ],
   },
+  groq: {
+    id: "groq",
+    name: "Groq",
+    icon: "Q",
+    defaultModel: "llama-3.3-70b-versatile",
+    allowCustomModel: false,
+    models: [],
+  },
 } as const
 
 export function getAIModel(provider: AIProvider, modelId: string) {
@@ -201,6 +210,10 @@ export function getAIModel(provider: AIProvider, modelId: string) {
         apiKey: process.env.OPENROUTER_API_KEY,
       })
       return openrouter(modelId)
+    case "groq":
+      return groq(modelId, {
+        apiKey: process.env.GROQ_API_KEY,
+      })
     default:
       return openai("gpt-4o")
   }

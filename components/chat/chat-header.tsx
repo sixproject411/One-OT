@@ -14,6 +14,7 @@ import {
   getUsageColor,
 } from "@/lib/ai/limits"
 import { cn } from "@/lib/utils"
+import { getProviderModel, type ProviderModelsMap } from "@/lib/ai/provider-models"
 
 interface TokenUsage {
   input: number
@@ -31,6 +32,7 @@ interface ChatHeaderProps {
   hasMessages: boolean
   disabled?: boolean
   settings?: AIProviderSettings
+  modelsByProvider?: ProviderModelsMap
 }
 
 export function ChatHeader({
@@ -43,8 +45,14 @@ export function ChatHeader({
   hasMessages,
   disabled,
   settings,
+  modelsByProvider,
 }: ChatHeaderProps) {
-  const contextLimit = getContextLimit(provider, model)
+  const selectedModel = getProviderModel(provider, model, modelsByProvider)
+  const contextLimit = getContextLimit(
+    provider,
+    model,
+    selectedModel?.contextWindow
+  )
   const usagePercent = tokenUsage ? getUsagePercent(tokenUsage.total, contextLimit) : 0
 
   return (
@@ -91,6 +99,7 @@ export function ChatHeader({
             onModelChange={onModelChange}
             disabled={disabled}
             settings={settings}
+            modelsByProvider={modelsByProvider}
           />
           <Separator orientation="vertical" className="h-5 sm:h-6" />
           <Button

@@ -1,10 +1,19 @@
-export const AI_PROVIDERS = ["openai", "google", "anthropic", "openrouter"] as const
+export const AI_PROVIDERS = [
+  "openai",
+  "google",
+  "anthropic",
+  "openrouter",
+  "groq",
+] as const
 export type AIProvider = (typeof AI_PROVIDERS)[number]
 
 export interface AIModel {
   id: string
   name: string
   description: string
+  contextWindow?: number
+  maxCompletionTokens?: number
+  owner?: string
 }
 
 export interface AIProviderConfig {

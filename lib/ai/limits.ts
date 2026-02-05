@@ -9,6 +9,7 @@ export const AI_PROVIDER_LIMITS: Record<AIProvider, number> = {
   google: 1_000_000, // Gemini 2.0 Flash default
   anthropic: 200_000, // Claude standard tier
   openrouter: 256_000, // Conservative default (varies by model)
+  groq: 131_072, // Groq default (varies by model)
 } as const
 
 /**
@@ -62,7 +63,14 @@ export const MODEL_LIMIT_OVERRIDES: Record<string, number> = {
  * @param model - Model ID (optional)
  * @returns Context limit in tokens
  */
-export function getContextLimit(provider: AIProvider, model?: string): number {
+export function getContextLimit(
+  provider: AIProvider,
+  model?: string,
+  modelContextWindow?: number
+): number {
+  if (typeof modelContextWindow === "number" && modelContextWindow > 0) {
+    return modelContextWindow
+  }
   // 1. Check model-specific override first (most accurate)
   if (model && MODEL_LIMIT_OVERRIDES[model]) {
     return MODEL_LIMIT_OVERRIDES[model]

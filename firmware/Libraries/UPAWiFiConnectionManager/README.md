@@ -1,6 +1,6 @@
 # UPAWiFiConnectionManager
 
-Robust WiFiManager wrapper for ESP32 with internet checking and non-blocking operation.
+Robust WiFiManager wrapper for ESP32 with internet checking, NVS storage, and non-blocking operation.
 
 ## Features
 
@@ -10,6 +10,9 @@ Robust WiFiManager wrapper for ESP32 with internet checking and non-blocking ope
 - Multiple timeout behaviors (portal, disconnect, offline)
 - Comprehensive callback system
 - Config portal for initial setup
+- NVS storage for persistent credentials
+- Provisioning mode support
+- ESP32 watchdog support
 
 ## Installation
 
@@ -69,6 +72,16 @@ void loop() {
 | `maxRetryIntervalMs` | 30000 | Maximum retry interval |
 | `portalStartTimeoutMs` | 5000 | Portal start timeout |
 | `enableWatchdog` | false | Enable ESP32 watchdog |
+| `forceWiFiStaMode` | true | Force WiFi STA mode on begin |
+| `enableAutoRetry` | true | Enable automatic retry on disconnect |
+| `enableAutoConnect` | true | Enable auto connect on begin |
+| `startPortalOnDisconnect` | true | Start portal on disconnect timeout |
+| `startPortalOnOffline` | true | Start portal on offline timeout |
+| `startPortalOnDemandOnly` | false | Only start portal via request |
+| `autoStartPortalOnBegin` | false | Auto-start portal at boot |
+| `portalTimeoutAction` | PORTAL_RETRY_ONLY | Behavior on portal timeout |
+| `disconnectTimeoutAction` | DISCONNECT_RETRY_ONLY | Behavior on disconnect timeout |
+| `offlineTimeoutAction` | OFFLINE_RETRY_ONLY | Behavior on offline timeout |
 
 ## Behaviors
 
@@ -99,6 +112,7 @@ wifiManager.onConfigModeStart([](String ip) { });
 wifiManager.onConfigModeEnd([]() { });
 wifiManager.onConfigModeStartFailed([]() { });
 wifiManager.onConfigModeTimeout([]() { });
+wifiManager.onCredentialsSaved([](String ssid, String pass) { });
 ```
 
 ## API Reference
@@ -113,6 +127,16 @@ wifiManager.onConfigModeTimeout([]() { });
 | `stopConfigPortal()` | Stop config portal |
 | `resetSettings()` | Reset saved credentials and restart |
 | `retryConnection()` | Manually retry connection |
+| `requestConfigPortalStart()` | Request portal start on next loop |
+| `setProvisioningMode(bool)` | Enable/disable provisioning mode |
+| `enableStorage(const char*)` | Enable NVS storage for credentials |
+| `hasStoredCredentials()` | Check if credentials exist in NVS |
+| `loadStoredSSID()` | Get stored SSID from NVS |
+| `loadStoredPassword()` | Get stored password from NVS |
+| `isProvisioningRequested()` | Check if provisioning is requested |
+| `requestProvisioningRestart()` | Request restart with provisioning flag |
+| `clearProvisioningFlag()` | Clear provisioning flag in NVS |
+| `setRestartOnSave(bool)` | Enable/disable auto-restart on save |
 
 ### Status Getters
 
@@ -121,10 +145,33 @@ wifiManager.onConfigModeTimeout([]() { });
 | `isWiFiConnected()` | bool | WiFi connection status |
 | `isInternetConnected()` | bool | Internet availability |
 | `isConfigPortalActive()` | bool | Config portal status |
+| `isProvisioningMode()` | bool | Current provisioning mode |
 | `getDeviceIP()` | String | Device IP address |
 | `getSSID()` | String | Connected SSID |
+| `getConfiguredSSID()` | String | SSID from last config |
+| `getConfiguredPassword()` | String | Password from last config |
 | `getRSSI()` | int | Signal strength (dBm) |
 | `getDisconnectReason()` | String | Last disconnect reason |
+
+## Storage
+
+The library supports persistent credential storage using ESP32 NVS:
+
+```cpp
+void setup() {
+  UPAWiFiConnectionManager::Config config;
+  config.apName = "Device-Setup";
+
+  wifiManager.enableStorage("myapp");
+  wifiManager.setRestartOnSave(true);
+
+  wifiManager.begin(config);
+}
+
+void loop() {
+  wifiManager.loop();
+}
+```
 
 ## Examples
 

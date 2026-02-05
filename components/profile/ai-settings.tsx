@@ -38,6 +38,11 @@ import {
 } from "@/lib/firebase/ai-settings"
 import type { AIProvider } from "@/lib/ai/types"
 import { useAIProviderSettings } from "@/lib/hooks/use-ai-provider-settings"
+import { useGroqModels } from "@/lib/hooks/use-groq-models"
+import {
+  getProviderModels,
+  type ProviderModelsMap,
+} from "@/lib/ai/provider-models"
 
 export function AISettings() {
   const { user, userProfile, refreshProfile } = useAuth()
@@ -50,20 +55,26 @@ export function AISettings() {
   )
   const [isSaving, setIsSaving] = useState(false)
   const { settings, loading: settingsLoading } = useAIProviderSettings()
+  const { models: groqModels } = useGroqModels()
+  const modelsByProvider = useMemo<ProviderModelsMap>(
+    () => ({ groq: groqModels }),
+    [groqModels]
+  )
 
   const providerConfig = AI_PROVIDER_CONFIGS[selectedProvider]
   const enabledProviders = useMemo(
-    () => getEnabledProviders(settings),
-    [settings]
+    () => getEnabledProviders(settings, modelsByProvider),
+    [settings, modelsByProvider]
   )
   const providerOptions = enabledProviders.length
     ? enabledProviders
     : (Object.keys(AI_PROVIDER_CONFIGS) as AIProvider[])
   const enabledModels = useMemo(
-    () => getEnabledModels(selectedProvider, settings),
-    [selectedProvider, settings]
+    () => getEnabledModels(selectedProvider, settings, modelsByProvider),
+    [selectedProvider, settings, modelsByProvider]
   )
-  const modelOptions = enabledModels.length ? enabledModels : providerConfig.models
+  const fallbackModels = getProviderModels(selectedProvider, modelsByProvider)
+  const modelOptions = enabledModels.length ? enabledModels : fallbackModels
 
   const hasChanges =
     selectedProvider !==
@@ -74,7 +85,7 @@ export function AISettings() {
   function handleProviderChange(newProvider: AIProvider) {
     setSelectedProvider(newProvider)
     const fallbackModel =
-      getFirstEnabledModel(newProvider, settings) ??
+      getFirstEnabledModel(newProvider, settings, modelsByProvider) ??
       getDefaultModelForProvider(newProvider)
     setSelectedModel(fallbackModel)
   }
@@ -111,13 +122,14 @@ export function AISettings() {
 
     if (!isProviderEnabled(settings, selectedProvider)) {
       nextProvider =
-        getFirstEnabledProvider(settings) ?? DEFAULT_AI_PREFERENCE.provider
+        getFirstEnabledProvider(settings, modelsByProvider) ??
+        DEFAULT_AI_PREFERENCE.provider
       nextModel =
-        getFirstEnabledModel(nextProvider, settings) ??
+        getFirstEnabledModel(nextProvider, settings, modelsByProvider) ??
         getDefaultModelForProvider(nextProvider)
     } else if (!isModelEnabled(settings, selectedProvider, selectedModel)) {
       nextModel =
-        getFirstEnabledModel(selectedProvider, settings) ??
+        getFirstEnabledModel(selectedProvider, settings, modelsByProvider) ??
         getDefaultModelForProvider(selectedProvider)
     }
 
@@ -127,7 +139,7 @@ export function AISettings() {
     if (nextModel !== selectedModel) {
       setSelectedModel(nextModel)
     }
-  }, [settings, selectedProvider, selectedModel])
+  }, [settings, selectedProvider, selectedModel, modelsByProvider])
 
   return (
     <Card>

@@ -5,6 +5,7 @@ import { Bot } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -92,21 +93,27 @@ export function AIProviderSettings() {
       const page = Math.min(currentPage, totalPages)
       const startIndex = (page - 1) * PAGE_SIZE
       const pagedModels = filteredModels.slice(startIndex, startIndex + PAGE_SIZE)
+      const totalModels = providerModels.length
       const enabledCount = providerModels.filter((model) =>
         isModelEnabled(localSettings, provider, model.id)
       ).length
+      const allEnabled = totalModels > 0 && enabledCount === totalModels
+      const allDisabled = totalModels > 0 && enabledCount === 0
 
       return {
         provider,
         config,
         providerSetting,
         providerEnabled,
+        providerModels,
         filteredModels,
         pagedModels,
         page,
         totalPages,
         enabledCount,
-        totalModels: providerModels.length,
+        allEnabled,
+        allDisabled,
+        totalModels,
       }
     })
   }, [localSettings, searchValue, modelsByProvider, pageByProvider])
@@ -163,6 +170,33 @@ export function AIProviderSettings() {
             ...providerSetting.models,
             [modelId]: { enabled },
           },
+        },
+      },
+    }
+
+    persistSettings(nextSettings)
+  }
+
+  function handleToggleAll(
+    provider: AIProvider,
+    providerModels: { id: string }[],
+    enabled: boolean
+  ) {
+    const providerSetting = localSettings.providers[provider]
+    if (!providerSetting) return
+
+    const nextModels = { ...providerSetting.models }
+    providerModels.forEach((model) => {
+      nextModels[model.id] = { enabled }
+    })
+
+    const nextSettings: AIProviderSettings = {
+      ...localSettings,
+      providers: {
+        ...localSettings.providers,
+        [provider]: {
+          ...providerSetting,
+          models: nextModels,
         },
       },
     }
@@ -245,11 +279,14 @@ export function AIProviderSettings() {
             config,
             providerSetting,
             providerEnabled,
+            providerModels,
             filteredModels,
             pagedModels,
             page,
             totalPages,
             enabledCount,
+            allEnabled,
+            allDisabled,
             totalModels,
           }) => (
             <Card key={provider}>
@@ -288,6 +325,32 @@ export function AIProviderSettings() {
                   {provider === "openrouter" && (
                     <Badge variant="outline">Custom models disabled</Badge>
                   )}
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    disabled={isSaving || totalModels === 0 || allEnabled}
+                    onClick={() =>
+                      handleToggleAll(provider, providerModels, true)
+                    }
+                  >
+                    Enable all
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    disabled={isSaving || totalModels === 0 || allDisabled}
+                    onClick={() =>
+                      handleToggleAll(provider, providerModels, false)
+                    }
+                  >
+                    Disable all
+                  </Button>
                 </div>
               </CardHeader>
               <CardContent className="space-y-3">

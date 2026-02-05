@@ -270,16 +270,16 @@ export function AIProviderSettings() {
                       return (
                         <div
                           key={model.id}
-                          className="flex items-start justify-between gap-3 rounded-lg border border-border/60 p-3"
+                          className="flex items-start justify-between gap-3 overflow-hidden rounded-lg border border-border/60 p-3"
                         >
-                          <div className="flex flex-1 flex-col gap-1">
-                            <div className="text-sm font-medium">
+                          <div className="flex min-w-0 flex-1 flex-col gap-1">
+                            <div className="text-sm font-medium line-clamp-1">
                               {model.name}
                             </div>
-                            <div className="text-xs text-muted-foreground">
+                            <div className="text-xs text-muted-foreground line-clamp-2">
                               {model.description}
                             </div>
-                            <div className="text-[11px] text-muted-foreground">
+                            <div className="text-[11px] text-muted-foreground truncate">
                               {model.id}
                             </div>
                           </div>

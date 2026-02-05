@@ -4,6 +4,12 @@ void updateWifiIndicator() {
 }
 
 void receivedCallback(uint32_t from, String &msg) {
+  if (debugMeshRx) {
+    Serial.print(F("MESH_RX "));
+    Serial.print(from);
+    Serial.print(F(" "));
+    Serial.println(msg);
+  }
   FirebaseJson json(msg);
   String type;
   if (!getJsonString(json, "type", type)) {
@@ -84,6 +90,10 @@ void announceBridgeIfDue() {
   json.set("type", "bridge_announce");
   String msg;
   json.toString(msg, false);
+  if (debugMeshTx) {
+    Serial.print(F("MESH_TX BCAST "));
+    Serial.println(msg);
+  }
   mesh.sendBroadcast(msg);
 }
 

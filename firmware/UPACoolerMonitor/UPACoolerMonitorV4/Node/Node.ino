@@ -30,7 +30,9 @@ uint8_t blinkToggleCount = 0;
 volatile bool shouldReportMem = false;
 volatile bool memReportLoopPrinted = false;
 String serialInputBuffer = "";
-bool isStatusDebugEnabled = false;
+bool debugSerial = false;
+bool debugMeshTx = false;
+bool debugMeshRx = false;
 uint16_t relayPulseMs = RELAY_PULSE_DEFAULT_MS;
 uint8_t feedbackMode = FEEDBACK_MODE_DIGITAL;
 uint16_t feedbackThreshold = FEEDBACK_THRESHOLD_DEFAULT;
@@ -66,7 +68,7 @@ void loop() {
   updateWifiIndicator();
   updateFeedback();
   handleRelayPulse();
-  if (isStatusDebugEnabled) {
+  if (debugSerial) {
     logStatusIfNeeded();
   }
   sendInfoIfDue();

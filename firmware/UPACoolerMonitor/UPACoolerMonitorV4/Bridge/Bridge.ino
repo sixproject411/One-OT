@@ -50,6 +50,11 @@ bool firebaseInitialized = false;
 bool timeReady = false;
 String pendingControlDeviceId = "";
 unsigned long lastAnnounceMs = 0;
+String serialInputBuffer = "";
+bool debugSerial = false;
+bool debugFirebase = false;
+bool debugMeshTx = false;
+bool debugMeshRx = false;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
@@ -60,6 +65,7 @@ void setup() {
 
 void loop() {
   mesh.update();
+  handleSerialInput();
   updateWifiIndicator();
   announceBridgeIfDue();
   handleFirebaseTasks();

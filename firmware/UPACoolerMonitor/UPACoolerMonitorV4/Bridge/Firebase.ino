@@ -1,4 +1,7 @@
 void processFirebaseResult(AsyncResult &aResult) {
+  if (!debugFirebase) {
+    return;
+  }
   if (!aResult.isResult()) {
     return;
   }
@@ -128,6 +131,12 @@ bool sendPendingControl(DeviceEntry *device) {
     return false;
   }
 
+  if (debugMeshTx) {
+    Serial.print(F("MESH_TX "));
+    Serial.print(device->nodeId);
+    Serial.print(F(" "));
+    Serial.println(device->pendingPayload);
+  }
   mesh.sendSingle(device->nodeId, device->pendingPayload);
   device->pendingSentMs = millis();
   return true;
@@ -162,7 +171,9 @@ void handlePendingControlRetries() {
       device.pendingRetryCount++;
       sendPendingControl(&device);
     } else {
-      Serial.printf("ACK timeout for %s\n", device.deviceId.c_str());
+      if (debugSerial || debugFirebase || debugMeshTx) {
+        Serial.printf("ACK timeout for %s\n", device.deviceId.c_str());
+      }
       Database.set<int>(aClient, getDeviceControlStatePath(device.deviceId), 0, firebaseResult);
       clearPendingControl(&device);
     }

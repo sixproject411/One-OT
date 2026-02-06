@@ -174,7 +174,7 @@ void handlePendingControlRetries() {
       if (debugSerial || debugFirebase || debugMeshTx) {
         Serial.printf("ACK timeout for %s\n", device.deviceId.c_str());
       }
-      Database.set<int>(aClient, getDeviceControlStatePath(device.deviceId), 0, firebaseResult);
+      Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device.deviceId), number_t(device.lastRequestedAt), firebaseResult);
       clearPendingControl(&device);
     }
   }
@@ -243,6 +243,9 @@ void processControlResult(AsyncResult &aResult) {
   bool hasRequestedAt = getJsonInt64(json, "lastRequestedAt", requestedAt);
   if (hasRequestedAt) {
     if (requestedAt <= 0) {
+      return;
+    }
+    if (!hasState || state == 0) {
       return;
     }
     if (device->lastRequestedAt == static_cast<uint64_t>(requestedAt)) {

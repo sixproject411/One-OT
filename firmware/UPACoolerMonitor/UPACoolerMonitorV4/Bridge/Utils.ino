@@ -18,6 +18,10 @@ String getDeviceControlStatePath(const String &deviceId) {
   return getDeviceControlPath(deviceId) + "/state";
 }
 
+String getDeviceControlAckedAtPath(const String &deviceId) {
+  return getDeviceControlPath(deviceId) + "/lastAckedAt";
+}
+
 DeviceEntry *getDeviceById(const String &deviceId) {
   for (size_t i = 0; i < deviceCount; ++i) {
     if (devices[i].active && devices[i].deviceId == deviceId) {

@@ -22,6 +22,7 @@ export interface CoolerMonitorDeviceSnapshot {
 export interface CoolerMonitorControlState {
   state: number
   lastRequestedAt?: number
+  lastAckedAt?: number
   pulseMs?: number | null
   timeoutMs?: number | null
   feedbackMode?: number | null

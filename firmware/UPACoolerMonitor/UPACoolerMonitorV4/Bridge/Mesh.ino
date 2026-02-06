@@ -41,7 +41,7 @@ void receivedCallback(uint32_t from, String &msg) {
     if (device->pendingMsgId != msgId) {
       return;
     }
-    Database.set<int>(aClient, getDeviceControlStatePath(device->deviceId), 0, firebaseResult);
+    Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastRequestedAt), firebaseResult);
     clearPendingControl(device);
     return;
   }

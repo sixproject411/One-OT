@@ -420,15 +420,13 @@ function DeviceDetail({
     return () => window.clearInterval(interval)
   }, [cooldownUntil])
 
-  useEffect(() => {
-    if (controlCommand.state === 0 && cooldownUntil) {
-      setCooldownUntil(null)
-    }
-  }, [controlCommand.state, cooldownUntil])
-
   const controlStatus = useMemo(() => {
     const requestedAt = controlCommand.lastRequestedAt
     if (controlCommand.state === 1) {
+      const ackedAt = controlCommand.lastAckedAt
+      if (ackedAt && requestedAt && ackedAt >= requestedAt) {
+        return "completed"
+      }
       if (requestedAt && now - requestedAt > controlTimeoutMs) {
         return "timeout"
       }
@@ -437,6 +435,12 @@ function DeviceDetail({
 
     return "idle"
   }, [controlCommand, controlTimeoutMs, now])
+
+  useEffect(() => {
+    if ((controlStatus === "completed" || controlStatus === "idle") && cooldownUntil) {
+      setCooldownUntil(null)
+    }
+  }, [controlStatus, cooldownUntil])
 
   useEffect(() => {
     if (controlStatus !== "timeout") {
@@ -460,6 +464,23 @@ function DeviceDetail({
       toast.error("Failed to reset control timeout")
     })
   }, [controlCommand.lastRequestedAt, controlCommand.state, controlStatus, device.id])
+
+  useEffect(() => {
+    if (controlStatus !== "completed") {
+      return
+    }
+    const requestedAt = controlCommand.lastRequestedAt
+    if (!requestedAt) {
+      return
+    }
+    if (lastResetRequestAtRef.current === requestedAt) {
+      return
+    }
+    lastResetRequestAtRef.current = requestedAt
+    resetCoolerMonitorControlState(device.id, requestedAt).catch((error) => {
+      console.error("Failed to cleanup control state", error)
+    })
+  }, [controlCommand.lastRequestedAt, controlStatus, device.id])
 
   const isCooldown = cooldownUntil !== null && cooldownNow < cooldownUntil
   const remainingCooldown = isCooldown
@@ -607,6 +628,9 @@ function DeviceDetail({
               {isCooldown && (
                 <Badge variant="secondary">Cooldown {remainingCooldown}s</Badge>
               )}
+              {controlStatus === "completed" && (
+                <Badge variant="secondary" className="bg-emerald-500/10 text-emerald-600">Completed</Badge>
+              )}
               {controlStatus === "timeout" && (
                 <Badge variant="destructive">Timed out</Badge>
               )}
@@ -620,6 +644,7 @@ function DeviceDetail({
               {controlStatus === "pending" && (
                 <>Requested at {formatControlTimestamp(controlCommand.lastRequestedAt)}</>
               )}
+              {controlStatus === "completed" && "Command acknowledged by device."}
               {controlStatus === "timeout" && "Timed out"}
               {controlStatus === "idle" &&
                 (isOnline

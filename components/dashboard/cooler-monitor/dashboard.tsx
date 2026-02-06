@@ -781,11 +781,6 @@ export function CoolerMonitorDashboard({
         setDevices(data)
         setLoading(false)
         
-        // Auto-select first device if none selected and devices exist
-        if (!selectedDeviceId && data.length > 0 && window.innerWidth >= 1024) {
-           setSelectedDeviceId(data[0].id)
-        }
-
         if (!settingsDeviceId && data.length > 0) {
           setSettingsDeviceId(selectedDeviceId ?? data[0].id)
         }
@@ -1602,7 +1597,7 @@ export function CoolerMonitorDashboard({
                   )}
                 </div>
 
-                <div className={cn("lg:block", !selectedDeviceId ? "hidden lg:block" : "block")}>
+                <div className="lg:block">
                       {selectedDevice ? (
                     <DeviceDetail
                       device={selectedDevice}

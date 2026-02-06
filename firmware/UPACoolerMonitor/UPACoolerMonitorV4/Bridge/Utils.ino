@@ -44,6 +44,7 @@ DeviceEntry *createDevice(const String &deviceId, uint32_t nodeId) {
   entry.lastControlState = 0;
   entry.lastControlTriggerMs = 0;
   entry.lastLedState = "";
+  entry.lastRequestedAt = 0;
   entry.pendingMsgId = "";
   entry.pendingPayload = "";
   entry.pendingSentMs = 0;
@@ -74,6 +75,15 @@ bool getJsonInt(FirebaseJson &json, const String &path, int &out) {
   FirebaseJsonData data;
   if (json.get(data, path) && data.success) {
     out = data.to<int>();
+    return true;
+  }
+  return false;
+}
+
+bool getJsonInt64(FirebaseJson &json, const String &path, int64_t &out) {
+  FirebaseJsonData data;
+  if (json.get(data, path) && data.success) {
+    out = data.to<int64_t>();
     return true;
   }
   return false;

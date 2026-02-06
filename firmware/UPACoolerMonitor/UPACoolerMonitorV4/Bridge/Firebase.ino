@@ -239,6 +239,21 @@ void processControlResult(AsyncResult &aResult) {
     return;
   }
 
+  int64_t requestedAt = 0;
+  bool hasRequestedAt = getJsonInt64(json, "lastRequestedAt", requestedAt);
+  if (hasRequestedAt) {
+    if (requestedAt <= 0) {
+      return;
+    }
+    if (device->lastRequestedAt == static_cast<uint64_t>(requestedAt)) {
+      return;
+    }
+  } else {
+    if (!hasState || state == 0) {
+      return;
+    }
+  }
+
   FirebaseJson out;
   out.set("type", "control");
   out.set("deviceId", device->deviceId);
@@ -259,6 +274,9 @@ void processControlResult(AsyncResult &aResult) {
 
   String msg;
   out.toString(msg, false);
+  if (hasRequestedAt) {
+    device->lastRequestedAt = static_cast<uint64_t>(requestedAt);
+  }
   device->pendingMsgId = msgId;
   device->pendingPayload = msg;
   device->pendingSentMs = 0;

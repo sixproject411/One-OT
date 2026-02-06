@@ -22,8 +22,6 @@ struct DeviceEntry {
   bool infoSent;
   unsigned long lastStatusUploadMs;
   unsigned long lastControlPollMs;
-  int lastControlState;
-  unsigned long lastControlTriggerMs;
   String lastLedState;
   uint64_t lastRequestedAt;
   String pendingMsgId;

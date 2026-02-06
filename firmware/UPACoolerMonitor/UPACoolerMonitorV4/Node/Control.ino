@@ -31,16 +31,9 @@ void handleControlMessage(FirebaseJson &json) {
 
   int state = 0;
   if (getJsonInt(json, "payload/state", state)) {
-    unsigned long now = millis();
     if (state == 1) {
-      if (lastControlState != 1 || now - lastControlTriggerMs >= CONTROL_RESET_MS) {
-        startRelayPulse();
-        lastControlTriggerMs = now;
-      }
-    } else {
-      lastControlTriggerMs = 0;
+      startRelayPulse();
     }
-    lastControlState = state;
   }
 
   int pulseValue = 0;

@@ -23,8 +23,8 @@
 #define SERIAL_BAUD 115200
 #define STATUS_LOG_INTERVAL_MS 500
 
-#define DEVICE_ID "device-1"
-#define DEVICE_NAME "Cooler Monitor A1"
+#define DEVICE_ID "device-4"
+#define DEVICE_NAME "Cooler Monitor A4"
 #define DEVICE_LOCATION "Cooler Room"
 #define DEVICE_FIRMWARE "4.0.0"
 
@@ -35,7 +35,7 @@
 #define MESH_PREFIX "UPAMesh"
 #define MESH_PASSWORD "12345678"
 #define MESH_PORT 5555
-#define MESH_CHANNEL 8
+#define MESH_CHANNEL 1
 
 #define STATUS_SEND_INTERVAL_MS 2000
 #define INFO_SEND_INTERVAL_MS 10000

@@ -231,6 +231,12 @@ void processControlResult(AsyncResult &aResult) {
     hasAny = true;
   }
 
+  int feedbackActiveLevel = -1;
+  if (json.get(data, "feedbackActiveLevel") && data.success) {
+    feedbackActiveLevel = data.to<int>();
+    hasAny = true;
+  }
+
   if (!hasAny) {
     return;
   }
@@ -270,6 +276,9 @@ void processControlResult(AsyncResult &aResult) {
   }
   if (feedbackThreshold > 0) {
     out.set("payload/feedbackThreshold", feedbackThreshold);
+  }
+  if (feedbackActiveLevel == 0 || feedbackActiveLevel == 1) {
+    out.set("payload/feedbackActiveLevel", feedbackActiveLevel);
   }
 
   String msg;

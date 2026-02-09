@@ -73,6 +73,17 @@ void handleControlMessage(FirebaseJson &json) {
     }
   }
 
+  int levelValue = 0;
+  if (getJsonInt(json, "payload/feedbackActiveLevel", levelValue)) {
+    if (levelValue == LOW || levelValue == HIGH) {
+      uint8_t nextLevel = static_cast<uint8_t>(levelValue);
+      if (nextLevel != feedbackActiveLevel) {
+        feedbackActiveLevel = nextLevel;
+        preferences.putUChar("fbLevel", feedbackActiveLevel);
+      }
+    }
+  }
+
   if (hasMsgId) {
     lastControlMsgId = msgId;
     sendControlAck(msgId, "ok");

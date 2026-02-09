@@ -36,6 +36,7 @@ bool debugMeshRx = false;
 uint16_t relayPulseMs = RELAY_PULSE_DEFAULT_MS;
 uint8_t feedbackMode = FEEDBACK_MODE_DIGITAL;
 uint16_t feedbackThreshold = FEEDBACK_THRESHOLD_DEFAULT;
+uint8_t feedbackActiveLevel = FEEDBACK_ACTIVE_LEVEL_DEFAULT;
 uint16_t lastFeedbackAdc = 0;
 
 uint32_t bridgeNodeId = 0;
@@ -51,6 +52,7 @@ void setup() {
   relayPulseMs = preferences.getUShort("pulseMs", RELAY_PULSE_DEFAULT_MS);
   feedbackMode = preferences.getUChar("fbMode", FEEDBACK_MODE_DIGITAL);
   feedbackThreshold = preferences.getUShort("fbTh", FEEDBACK_THRESHOLD_DEFAULT);
+  feedbackActiveLevel = preferences.getUChar("fbLevel", FEEDBACK_ACTIVE_LEVEL_DEFAULT);
   initHardware();
   setRelayState(false);
   setupMesh();

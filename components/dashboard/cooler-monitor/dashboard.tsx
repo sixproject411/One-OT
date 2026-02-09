@@ -135,6 +135,8 @@ const FEEDBACK_THRESHOLD_DEFAULT = 2000
 const FEEDBACK_THRESHOLD_MAX = 4095
 const FEEDBACK_MODE_DIGITAL = 0
 const FEEDBACK_MODE_ANALOG = 1
+const FEEDBACK_ACTIVE_HIGH = 1
+const FEEDBACK_ACTIVE_LOW = 0
 const COOLER_MONITOR_PROJECT_ID = "cooler-monitor"
 
 type ActivityLogEntry = Omit<
@@ -698,6 +700,7 @@ export function CoolerMonitorDashboard({
     timeoutMs: null,
     feedbackMode: null,
     feedbackThreshold: null,
+    feedbackActiveLevel: null,
   })
   const [pulseInput, setPulseInput] = useState("")
   const [pulseDirty, setPulseDirty] = useState(false)
@@ -707,6 +710,7 @@ export function CoolerMonitorDashboard({
   const [timeoutSaving, setTimeoutSaving] = useState(false)
   const [feedbackModeInput, setFeedbackModeInput] = useState<"digital" | "analog">("digital")
   const [feedbackThresholdInput, setFeedbackThresholdInput] = useState("")
+  const [feedbackActiveLevelInput, setFeedbackActiveLevelInput] = useState<"high" | "low">("high")
   const [feedbackDirty, setFeedbackDirty] = useState(false)
   const [feedbackSaving, setFeedbackSaving] = useState(false)
   const [dateRange, setDateRange] = useState<DateRange | undefined>({
@@ -923,12 +927,14 @@ export function CoolerMonitorDashboard({
     setFeedbackDirty(false)
     setFeedbackModeInput("digital")
     setFeedbackThresholdInput("")
+    setFeedbackActiveLevelInput("high")
     setSettingsControl({
       state: 0,
       pulseMs: null,
       timeoutMs: null,
       feedbackMode: null,
       feedbackThreshold: null,
+      feedbackActiveLevel: null,
     })
   }, [settingsDeviceId])
 
@@ -963,12 +969,22 @@ export function CoolerMonitorDashboard({
       settingsControl.feedbackMode === FEEDBACK_MODE_ANALOG ? "analog" : "digital"
     setFeedbackModeInput(modeValue)
 
+    const levelValue =
+      settingsControl.feedbackActiveLevel === FEEDBACK_ACTIVE_LOW ? "low" : "high"
+    setFeedbackActiveLevelInput(levelValue)
+
     if (settingsControl.feedbackThreshold) {
       setFeedbackThresholdInput(String(settingsControl.feedbackThreshold))
     } else {
       setFeedbackThresholdInput("")
     }
-  }, [settingsControl.feedbackMode, settingsControl.feedbackThreshold, settingsDeviceId, feedbackDirty])
+  }, [
+    settingsControl.feedbackMode,
+    settingsControl.feedbackThreshold,
+    settingsControl.feedbackActiveLevel,
+    settingsDeviceId,
+    feedbackDirty,
+  ])
 
   const filteredHistoryEvents = useMemo(() => {
     if (!historySearchQuery.trim()) {
@@ -1106,6 +1122,8 @@ export function CoolerMonitorDashboard({
     settingsControl.feedbackThreshold && settingsControl.feedbackThreshold > 0
       ? settingsControl.feedbackThreshold
       : FEEDBACK_THRESHOLD_DEFAULT
+  const activeFeedbackLevel =
+    settingsControl.feedbackActiveLevel === FEEDBACK_ACTIVE_LOW ? "Active Low" : "Active High"
 
   useEffect(() => {
     if (!selectedDeviceId || devices.length === 0) {
@@ -1361,6 +1379,8 @@ export function CoolerMonitorDashboard({
     }
 
     const nextMode = feedbackModeInput === "analog" ? FEEDBACK_MODE_ANALOG : FEEDBACK_MODE_DIGITAL
+    const nextActiveLevel =
+      feedbackActiveLevelInput === "low" ? FEEDBACK_ACTIVE_LOW : FEEDBACK_ACTIVE_HIGH
     const rawThreshold = feedbackThresholdInput.trim()
     let nextThreshold = FEEDBACK_THRESHOLD_DEFAULT
 
@@ -1384,11 +1404,17 @@ export function CoolerMonitorDashboard({
     const previousFeedback = {
       mode: activeFeedbackMode,
       threshold: activeFeedbackThreshold,
+      activeLevel: activeFeedbackLevel,
     }
 
     try {
       setFeedbackSaving(true)
-      await setCoolerMonitorFeedbackSettings(settingsDeviceId, nextMode, nextThreshold)
+      await setCoolerMonitorFeedbackSettings(
+        settingsDeviceId,
+        nextMode,
+        nextThreshold,
+        nextActiveLevel
+      )
       setFeedbackDirty(false)
       void logActivity({
         action: "settings_update",
@@ -1400,6 +1426,7 @@ export function CoolerMonitorDashboard({
           after: {
             mode: feedbackModeInput,
             threshold: nextThreshold,
+            activeLevel: feedbackActiveLevelInput,
           },
         },
       })
@@ -2207,6 +2234,27 @@ export function CoolerMonitorDashboard({
                         </Select>
                       </div>
 
+                      <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center">
+                        <Label htmlFor="feedback-active-level" className="text-sm">
+                          Feedback Active Level
+                        </Label>
+                        <Select
+                          value={feedbackActiveLevelInput}
+                          onValueChange={(value) => {
+                            setFeedbackActiveLevelInput(value as "high" | "low")
+                            setFeedbackDirty(true)
+                          }}
+                        >
+                          <SelectTrigger id="feedback-active-level">
+                            <SelectValue placeholder="Select level" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="high">Active High</SelectItem>
+                            <SelectItem value="low">Active Low</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
                       <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-start">
                         <Label htmlFor="feedback-threshold" className="text-sm">
                           Analog Threshold
@@ -2229,7 +2277,7 @@ export function CoolerMonitorDashboard({
                           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             <span>Range 1-{FEEDBACK_THRESHOLD_MAX}.</span>
                             <Badge variant="secondary" className="uppercase">
-                              Active {activeFeedbackMode} • {activeFeedbackThreshold}
+                              Active {activeFeedbackMode} • {activeFeedbackLevel} • {activeFeedbackThreshold}
                             </Badge>
                             {activeFeedbackMode === "digital" && (
                               <Badge variant="outline" className="uppercase text-muted-foreground">
@@ -2247,6 +2295,7 @@ export function CoolerMonitorDashboard({
                           onClick={() => {
                             setFeedbackModeInput("digital")
                             setFeedbackThresholdInput("")
+                            setFeedbackActiveLevelInput("high")
                             setFeedbackDirty(true)
                           }}
                           disabled={feedbackSaving}

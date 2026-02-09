@@ -27,6 +27,7 @@ export interface CoolerMonitorControlState {
   timeoutMs?: number | null
   feedbackMode?: number | null
   feedbackThreshold?: number | null
+  feedbackActiveLevel?: number | null
 }
 
 function getDeviceStatusPath(deviceId: string) {
@@ -125,6 +126,7 @@ export function subscribeCoolerMonitorControl(
           timeoutMs: null,
           feedbackMode: null,
           feedbackThreshold: null,
+          feedbackActiveLevel: null,
         }
       )
     },
@@ -183,12 +185,14 @@ export async function setCoolerMonitorTimeoutMs(deviceId: string, timeoutMs: num
 export async function setCoolerMonitorFeedbackSettings(
   deviceId: string,
   feedbackMode: number,
-  feedbackThreshold: number
+  feedbackThreshold: number,
+  feedbackActiveLevel: number
 ) {
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
   await update(controlRef, {
     feedbackMode,
     feedbackThreshold,
+    feedbackActiveLevel,
     lastRequestedAt: Date.now(),
   })
 }

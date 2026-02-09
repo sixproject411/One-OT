@@ -1,7 +1,11 @@
 bool readFeedbackRawState() {
   if (feedbackMode == FEEDBACK_MODE_ANALOG) {
     lastFeedbackAdc = analogRead(FEEDBACK_ANALOG_PIN);
-    return lastFeedbackAdc > feedbackThreshold;
+    bool aboveThreshold = lastFeedbackAdc > feedbackThreshold;
+    if (feedbackActiveLevel == LOW) {
+      return !aboveThreshold;
+    }
+    return aboveThreshold;
   }
 
   lastFeedbackAdc = 0;

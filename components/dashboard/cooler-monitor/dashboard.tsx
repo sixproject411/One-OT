@@ -2279,7 +2279,14 @@ export function CoolerMonitorDashboard({
                             const adc = typeof settingsDevice?.status?.adc === "number" ? settingsDevice.status.adc : null
                             const safeAdc = adc === null ? null : Math.max(0, Math.min(FEEDBACK_ADC_MAX, Math.floor(adc)))
                             const pct = safeAdc === null ? null : formatFeedbackPercent(safeAdc)
-                            const high = safeAdc === null ? null : safeAdc >= activeFeedbackThreshold
+                            const isAboveThreshold = safeAdc === null ? null : safeAdc > activeFeedbackThreshold
+                            const isActiveHigh = settingsControl.feedbackActiveLevel !== FEEDBACK_ACTIVE_LOW
+                            const isHigh =
+                              isAboveThreshold === null
+                                ? null
+                                : isActiveHigh
+                                  ? isAboveThreshold
+                                  : !isAboveThreshold
 
                             return (
                               <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -2307,19 +2314,19 @@ export function CoolerMonitorDashboard({
                                       </div>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2 md:justify-end">
-                                      {high === null ? (
+                                      {isHigh === null ? (
                                         <Badge variant="outline" className="uppercase text-muted-foreground">
                                           Waiting
                                         </Badge>
                                       ) : (
                                         <Badge
-                                          variant={high ? "secondary" : "outline"}
+                                          variant={isHigh ? "secondary" : "outline"}
                                           className={cn(
                                             "uppercase",
-                                            high && "bg-emerald-500/10 text-emerald-700"
+                                            isHigh && "bg-emerald-500/10 text-emerald-700"
                                           )}
                                         >
-                                          {high ? "HIGH" : "LOW"}
+                                          {isHigh ? "HIGH" : "LOW"}
                                         </Badge>
                                       )}
                                     </div>

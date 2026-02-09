@@ -169,6 +169,7 @@ export async function setCoolerMonitorPulseMs(deviceId: string, pulseMs: number 
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
   await update(controlRef, {
     pulseMs,
+    lastRequestedAt: Date.now(),
   })
 }
 
@@ -188,5 +189,6 @@ export async function setCoolerMonitorFeedbackSettings(
   await update(controlRef, {
     feedbackMode,
     feedbackThreshold,
+    lastRequestedAt: Date.now(),
   })
 }

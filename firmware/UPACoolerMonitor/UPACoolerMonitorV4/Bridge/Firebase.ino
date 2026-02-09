@@ -245,9 +245,6 @@ void processControlResult(AsyncResult &aResult) {
     if (requestedAt <= 0) {
       return;
     }
-    if (!hasState || state == 0) {
-      return;
-    }
     if (device->lastRequestedAt == static_cast<uint64_t>(requestedAt)) {
       return;
     }

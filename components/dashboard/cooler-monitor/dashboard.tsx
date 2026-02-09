@@ -2310,7 +2310,7 @@ export function CoolerMonitorDashboard({
                                       <Progress value={pct ?? 0} />
                                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                                         <span>{pct === null ? "Waiting" : `${pct}%`}</span>
-                                        <span>0 / {FEEDBACK_ADC_MAX}</span>
+                                        <span>{safeAdc ?? 0} / {FEEDBACK_ADC_MAX}</span>
                                       </div>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2 md:justify-end">

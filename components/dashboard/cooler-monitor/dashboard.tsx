@@ -2424,9 +2424,18 @@ export function CoolerMonitorDashboard({
                           />
                           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             <span>Range 1-{FEEDBACK_THRESHOLD_MAX}.</span>
-                            <Badge variant="secondary" className="uppercase">
-                              Active {activeFeedbackMode} • {activeFeedbackLevel} • {activeFeedbackThreshold}
-                            </Badge>
+                            <span className="text-xs text-muted-foreground">Active:</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Badge variant="secondary" className="uppercase">
+                                {activeFeedbackMode}
+                              </Badge>
+                              <Badge variant="secondary" className="uppercase">
+                                {activeFeedbackLevel}
+                              </Badge>
+                              <Badge variant="secondary" className="uppercase">
+                                Threshold {activeFeedbackThreshold}
+                              </Badge>
+                            </div>
                             {activeFeedbackMode === "digital" && (
                               <Badge variant="outline" className="uppercase text-muted-foreground">
                                 Threshold ignored

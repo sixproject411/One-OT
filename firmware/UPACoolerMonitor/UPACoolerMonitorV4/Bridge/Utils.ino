@@ -46,6 +46,8 @@ DeviceEntry *createDevice(const String &deviceId, uint32_t nodeId) {
   entry.lastStatusUploadMs = 0;
   entry.lastControlPollMs = 0;
   entry.lastLedState = "";
+  entry.lastFeedbackRaw = -1;
+  entry.lastFeedbackAdc = -1;
   entry.lastRequestedAt = 0;
   entry.pendingMsgId = "";
   entry.pendingPayload = "";

@@ -23,6 +23,8 @@ struct DeviceEntry {
   unsigned long lastStatusUploadMs;
   unsigned long lastControlPollMs;
   String lastLedState;
+  int lastFeedbackRaw;
+  int lastFeedbackAdc;
   uint64_t lastRequestedAt;
   String pendingMsgId;
   String pendingPayload;

@@ -74,6 +74,7 @@ import {
   PaginationPrevious,
 } from "@/components/ui/pagination"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Progress } from "@/components/ui/progress"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   Table,
@@ -133,6 +134,8 @@ const RELAY_PULSE_DEFAULT_MS = 200
 const RELAY_PULSE_MAX_MS = 5000
 const FEEDBACK_THRESHOLD_DEFAULT = 2000
 const FEEDBACK_THRESHOLD_MAX = 4095
+const FEEDBACK_ADC_MAX = 4096
+const FEEDBACK_VOLTAGE_MAX = 3.3
 const FEEDBACK_MODE_DIGITAL = 0
 const FEEDBACK_MODE_ANALOG = 1
 const FEEDBACK_ACTIVE_HIGH = 1
@@ -176,6 +179,17 @@ function formatControlTimestamp(timestamp?: number) {
     return "-"
   }
   return new Date(timeValue).toLocaleString()
+}
+
+function formatFeedbackVoltage(adc: number) {
+  const safeAdc = Math.max(0, Math.min(FEEDBACK_ADC_MAX, Math.floor(adc)))
+  const voltage = (safeAdc / FEEDBACK_ADC_MAX) * FEEDBACK_VOLTAGE_MAX
+  return `${voltage.toFixed(2)} V`
+}
+
+function formatFeedbackPercent(adc: number) {
+  const safeAdc = Math.max(0, Math.min(FEEDBACK_ADC_MAX, Math.floor(adc)))
+  return Math.round((safeAdc / FEEDBACK_ADC_MAX) * 100)
 }
 
 function formatUptime(uptime?: number) {
@@ -2211,6 +2225,140 @@ export function CoolerMonitorDashboard({
                     <div className="space-y-4">
                       <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
                         Editing: {settingsDevice?.info?.name || settingsDeviceId}
+                      </div>
+
+                      <div className="rounded-lg border bg-muted/30 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-sm font-medium text-foreground">Live Feedback</div>
+                          <div className="text-xs text-muted-foreground">
+                            Last update: {formatTimestamp(settingsDevice?.status?.timestamp)}
+                          </div>
+                        </div>
+
+                        {feedbackModeInput === "digital" ? (
+                          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                            <div className="rounded-md border bg-background p-3">
+                              <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                                Pin State
+                              </div>
+                              <div className="mt-2 flex items-center gap-2">
+                                {typeof settingsDevice?.status?.raw === "number" ? (
+                                  <Badge
+                                    variant={settingsDevice.status.raw === 1 ? "secondary" : "outline"}
+                                    className={cn(
+                                      "uppercase",
+                                      settingsDevice.status.raw === 1 && "bg-emerald-500/10 text-emerald-700"
+                                    )}
+                                  >
+                                    {settingsDevice.status.raw === 1 ? "HIGH" : "LOW"}
+                                  </Badge>
+                                ) : (
+                                  <Badge variant="outline" className="uppercase text-muted-foreground">
+                                    Waiting
+                                  </Badge>
+                                )}
+                                <span className="text-xs text-muted-foreground">GPIO</span>
+                              </div>
+                            </div>
+                            <div className="rounded-md border bg-background p-3">
+                              <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                                Mode
+                              </div>
+                              <div className="mt-2 flex flex-wrap items-center gap-2">
+                                <Badge variant="secondary" className="uppercase">
+                                  Digital
+                                </Badge>
+                                <Badge variant="outline" className="uppercase text-muted-foreground">
+                                  {activeFeedbackLevel}
+                                </Badge>
+                              </div>
+                            </div>
+                          </div>
+                        ) : (
+                          (() => {
+                            const adc = typeof settingsDevice?.status?.adc === "number" ? settingsDevice.status.adc : null
+                            const safeAdc = adc === null ? null : Math.max(0, Math.min(FEEDBACK_ADC_MAX, Math.floor(adc)))
+                            const pct = safeAdc === null ? null : formatFeedbackPercent(safeAdc)
+                            const high = safeAdc === null ? null : safeAdc >= activeFeedbackThreshold
+
+                            return (
+                              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                <div className="rounded-md border bg-background p-3 sm:col-span-2">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                                      Signal Level
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <Badge variant="secondary" className="uppercase">
+                                        Analog
+                                      </Badge>
+                                      <Badge variant="outline" className="uppercase text-muted-foreground">
+                                        Threshold {activeFeedbackThreshold}
+                                      </Badge>
+                                    </div>
+                                  </div>
+
+                                  <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_220px] md:items-center">
+                                    <div className="space-y-2">
+                                      <Progress value={pct ?? 0} />
+                                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                                        <span>{pct === null ? "Waiting" : `${pct}%`}</span>
+                                        <span>0 / {FEEDBACK_ADC_MAX}</span>
+                                      </div>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2 md:justify-end">
+                                      {high === null ? (
+                                        <Badge variant="outline" className="uppercase text-muted-foreground">
+                                          Waiting
+                                        </Badge>
+                                      ) : (
+                                        <Badge
+                                          variant={high ? "secondary" : "outline"}
+                                          className={cn(
+                                            "uppercase",
+                                            high && "bg-emerald-500/10 text-emerald-700"
+                                          )}
+                                        >
+                                          {high ? "HIGH" : "LOW"}
+                                        </Badge>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <div className="rounded-md border bg-background p-3">
+                                  <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                                    ADC
+                                  </div>
+                                  <div className="mt-2 text-sm font-medium">
+                                    {safeAdc === null ? "-" : safeAdc}
+                                  </div>
+                                </div>
+                                <div className="rounded-md border bg-background p-3">
+                                  <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                                    Voltage
+                                  </div>
+                                  <div className="mt-2 text-sm font-medium">
+                                    {safeAdc === null ? "-" : formatFeedbackVoltage(safeAdc)}
+                                  </div>
+                                </div>
+
+                                <div className="rounded-md border bg-background p-3 sm:col-span-2">
+                                  <div className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
+                                    Details
+                                  </div>
+                                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                    <Badge variant="outline" className="uppercase text-muted-foreground">
+                                      {activeFeedbackLevel}
+                                    </Badge>
+                                    <span>ADC max {FEEDBACK_ADC_MAX}</span>
+                                    <span>V max {FEEDBACK_VOLTAGE_MAX}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            )
+                          })()
+                        )}
                       </div>
 
                       <div className="grid gap-3 sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center">

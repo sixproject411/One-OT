@@ -69,7 +69,15 @@ void receivedCallback(uint32_t from, String &msg) {
     if (!getJsonString(json, "payload/ledState", ledState)) {
       return;
     }
+
+    int raw = -1;
+    getJsonInt(json, "payload/raw", raw);
+    int adc = -1;
+    getJsonInt(json, "payload/adc", adc);
+
     device->lastLedState = ledState;
+    device->lastFeedbackRaw = raw;
+    device->lastFeedbackAdc = adc;
     publishDeviceStatusIfDue(device, ledState);
     return;
   }

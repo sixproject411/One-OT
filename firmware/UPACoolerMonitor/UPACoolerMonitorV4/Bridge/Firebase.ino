@@ -83,10 +83,31 @@ void publishDeviceStatusIfDue(DeviceEntry *device, const String &ledState) {
   uint64_t timestamp = getEpochMillis();
 
   JsonWriter writer;
-  object_t obj1, obj2, payload;
+  object_t obj1, obj2, obj3, obj4, payload;
   writer.create(obj1, "ledState", ledState);
   writer.create(obj2, "timestamp", number_t(timestamp));
-  writer.join(payload, 2, obj1, obj2);
+
+  int joinCount = 2;
+  if (device->lastFeedbackRaw == 0 || device->lastFeedbackRaw == 1) {
+    writer.create(obj3, "raw", number_t(device->lastFeedbackRaw));
+    joinCount++;
+  }
+  if (device->lastFeedbackAdc >= 0) {
+    writer.create(obj4, "adc", number_t(device->lastFeedbackAdc));
+    joinCount++;
+  }
+
+  if (joinCount == 4) {
+    writer.join(payload, 4, obj1, obj2, obj3, obj4);
+  } else if (joinCount == 3) {
+    if (device->lastFeedbackRaw == 0 || device->lastFeedbackRaw == 1) {
+      writer.join(payload, 3, obj1, obj2, obj3);
+    } else {
+      writer.join(payload, 3, obj1, obj2, obj4);
+    }
+  } else {
+    writer.join(payload, 2, obj1, obj2);
+  }
   Database.set<object_t>(aClient, getDeviceStatusPath(device->deviceId), payload, firebaseResult);
 }
 

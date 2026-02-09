@@ -5,6 +5,8 @@ import { rtdb } from "@/lib/firebase/rtdb"
 export interface CoolerMonitorStatus {
   ledState: "on" | "off" | "blink"
   timestamp: number
+  raw?: number
+  adc?: number
 }
 
 export interface CoolerMonitorInfo {

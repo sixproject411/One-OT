@@ -1,9 +1,10 @@
 "use client"
 
 import { Suspense, useEffect, useState } from "react"
-import Link from "next/link"
+import { useRouter } from "next/navigation"
 import {
   AlertTriangle,
+  Ban,
   ExternalLink,
   Info,
   Link2,
@@ -17,6 +18,15 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardFooter } from "@/components/ui/card"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -89,8 +99,15 @@ function ProjectsContent() {
   const [loading, setLoading] = useState(true)
   const { userProfile, refreshProfile } = useAuth()
   const { isAdmin } = useRole()
+  const router = useRouter()
   const [localFavorites, setLocalFavorites] = useState<Set<string>>(new Set())
   const [processingFavorites, setProcessingFavorites] = useState<Set<string>>(new Set())
+  const [accessDialogOpen, setAccessDialogOpen] = useState(false)
+  const [dialogConfig, setDialogConfig] = useState<{
+    type: "maintenance" | "inactive" | "access"
+    projectName: string
+    reason?: string
+  } | null>(null)
 
   // Sync local favorites with userProfile
   useEffect(() => {
@@ -167,6 +184,44 @@ function ProjectsContent() {
     } catch {
       toast.error("Failed to copy link")
     }
+  }
+
+  const handleOpenDashboard = (project: ProjectFirestore) => {
+    const userId = userProfile?.uid ?? null
+    const hasRestrictedAccess = Boolean(project.allowedUserIds?.length)
+    const hasAccess =
+      isAdmin ||
+      !hasRestrictedAccess ||
+      (userId ? project.allowedUserIds?.includes(userId) : false)
+    const isAccessRestricted = !isAdmin && hasRestrictedAccess && !hasAccess
+
+    if (isAccessRestricted) {
+      setDialogConfig({ type: "access", projectName: project.name })
+      setAccessDialogOpen(true)
+      return
+    }
+
+    if (!isAdmin && project.status === "maintenance") {
+      setDialogConfig({
+        type: "maintenance",
+        projectName: project.name,
+        reason: project.statusReason || undefined,
+      })
+      setAccessDialogOpen(true)
+      return
+    }
+
+    if (!isAdmin && project.status === "inactive") {
+      setDialogConfig({
+        type: "inactive",
+        projectName: project.name,
+        reason: project.statusReason || undefined,
+      })
+      setAccessDialogOpen(true)
+      return
+    }
+
+    router.push(`/projects/${project.id}`)
   }
 
   const {
@@ -309,8 +364,8 @@ function ProjectsContent() {
       )}
 
        {/* Projects Grid */}
-       {paginatedProjects.length > 0 && (
-         <>
+      {paginatedProjects.length > 0 && (
+        <>
            {favoriteProjects.length > 0 && (
              <div className="space-y-3">
                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -320,28 +375,13 @@ function ProjectsContent() {
                  {favoriteProjects.map((project) => {
                    const Icon = getIconComponent(project.iconName)
                    const accentClasses = getAccentClasses(project.accentColor)
-                   const userId = userProfile?.uid ?? null
-                   const hasRestrictedAccess = Boolean(project.allowedUserIds?.length)
-                   const hasAccess =
-                     isAdmin ||
-                     !hasRestrictedAccess ||
-                     (userId ? project.allowedUserIds?.includes(userId) : false)
-                   const isAccessRestricted = !isAdmin && hasRestrictedAccess && !hasAccess
-                   const isStatusRestricted =
-                     !isAdmin &&
-                     (project.status === "maintenance" || project.status === "inactive")
-                   const isProjectDisabled = isAccessRestricted || isStatusRestricted
-
-                   return (
-                     <Card
-                       key={project.id}
-                       className={cn(
-                         "group flex h-full flex-col border-border/60 bg-card/80 transition",
-                         !isProjectDisabled &&
-                           "hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg focus-within:ring-2 focus-within:ring-primary/40",
-                         isProjectDisabled && "cursor-not-allowed opacity-50 grayscale"
-                       )}
-                     >
+                    return (
+                      <Card
+                        key={project.id}
+                        className={cn(
+                          "group flex h-full flex-col border-border/60 bg-card/80 transition hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg focus-within:ring-2 focus-within:ring-primary/40"
+                        )}
+                      >
                        <CardContent className="flex flex-1 flex-col gap-4 p-4 sm:p-6">
                          <div className="flex items-start justify-between">
                            <div
@@ -373,19 +413,10 @@ function ProjectsContent() {
                                  </Button>
                                </DropdownMenuTrigger>
                                <DropdownMenuContent align="end" sideOffset={6}>
-                                 {isProjectDisabled ? (
-                                   <DropdownMenuItem disabled>
-                                     <ExternalLink className="mr-2 h-4 w-4" />
-                                     Open Dashboard
-                                   </DropdownMenuItem>
-                                 ) : (
-                                   <DropdownMenuItem asChild>
-                                     <Link href={`/projects/${project.id}`}>
-                                       <ExternalLink className="mr-2 h-4 w-4" />
-                                       Open Dashboard
-                                     </Link>
-                                   </DropdownMenuItem>
-                                 )}
+                                  <DropdownMenuItem onSelect={() => handleOpenDashboard(project)}>
+                                    <ExternalLink className="mr-2 h-4 w-4" />
+                                    Open Dashboard
+                                  </DropdownMenuItem>
                                  <DropdownMenuItem
                                    disabled={!userProfile || processingFavorites.has(project.id)}
                                    onSelect={(event) => {
@@ -416,10 +447,10 @@ function ProjectsContent() {
                                  </DropdownMenuItem>
                                </DropdownMenuContent>
                              </DropdownMenu>
-                             {!isProjectDisabled && project.statusReason && (
-                               <Tooltip>
-                                 <TooltipTrigger asChild>
-                                   <button
+                              {project.statusReason && (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <button
                                      type="button"
                                      className="text-muted-foreground transition hover:text-foreground"
                                    >
@@ -441,60 +472,13 @@ function ProjectsContent() {
                              {project.description}
                            </p>
                          </div>
-                         {isProjectDisabled && (
-                           <div className="rounded-lg border border-border/50 bg-muted/80 px-3 py-2 text-xs">
-                             <div className="flex items-center gap-2 text-foreground">
-                               {isAccessRestricted ? (
-                                 <Lock className="h-4 w-4 text-muted-foreground" />
-                               ) : project.status === "maintenance" ? (
-                                 <AlertTriangle className="h-4 w-4 text-amber-500" />
-                               ) : (
-                                 <Lock className="h-4 w-4 text-muted-foreground" />
-                               )}
-                               <p className="font-semibold">
-                                 {isAccessRestricted
-                                   ? "Access Restricted"
-                                   : project.status === "maintenance"
-                                     ? "Under Maintenance"
-                                     : "Temporarily Inactive"}
-                               </p>
-                             </div>
-                             <p className="mt-1 text-muted-foreground">
-                               {isAccessRestricted
-                                 ? "You do not have access to this project. Contact an admin."
-                                 : project.statusReason ||
-                                   "This project is temporarily unavailable."}
-                             </p>
-                           </div>
-                         )}
-                       </CardContent>
-                       <CardFooter className="p-4 sm:p-6 pt-0">
-                         {isProjectDisabled ? (
-                           <Button
-                             disabled
-                             className="w-full"
-                             title={
-                               isAccessRestricted
-                                 ? "Access restricted"
-                                 : `Project is currently ${project.status}`
-                             }
-                             aria-label={
-                               isAccessRestricted
-                                 ? "Access restricted"
-                                 : `Dashboard unavailable - project is ${project.status}`
-                             }
-                           >
-                             {isAccessRestricted
-                               ? "Access Restricted"
-                               : "Dashboard Unavailable"}
-                           </Button>
-                         ) : (
-                           <Button asChild className="w-full">
-                             <Link href={`/projects/${project.id}`}>Open Dashboard</Link>
-                           </Button>
-                         )}
-                       </CardFooter>
-                     </Card>
+                        </CardContent>
+                        <CardFooter className="p-4 sm:p-6 pt-0">
+                          <Button className="w-full" onClick={() => handleOpenDashboard(project)}>
+                            Open Dashboard
+                          </Button>
+                        </CardFooter>
+                      </Card>
                    )
                  })}
                </div>
@@ -514,26 +498,11 @@ function ProjectsContent() {
                   {otherProjects.map((project) => {
                     const Icon = getIconComponent(project.iconName)
                     const accentClasses = getAccentClasses(project.accentColor)
-                    const userId = userProfile?.uid ?? null
-                    const hasRestrictedAccess = Boolean(project.allowedUserIds?.length)
-                    const hasAccess =
-                      isAdmin ||
-                      !hasRestrictedAccess ||
-                      (userId ? project.allowedUserIds?.includes(userId) : false)
-                    const isAccessRestricted = !isAdmin && hasRestrictedAccess && !hasAccess
-                    const isStatusRestricted =
-                      !isAdmin &&
-                      (project.status === "maintenance" || project.status === "inactive")
-                    const isProjectDisabled = isAccessRestricted || isStatusRestricted
-
               return (
                 <Card
                   key={project.id}
                   className={cn(
-                    "group flex h-full flex-col border-border/60 bg-card/80 transition",
-                    !isProjectDisabled &&
-                      "hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg focus-within:ring-2 focus-within:ring-primary/40",
-                    isProjectDisabled && "cursor-not-allowed opacity-50 grayscale"
+                    "group flex h-full flex-col border-border/60 bg-card/80 transition hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg focus-within:ring-2 focus-within:ring-primary/40"
                   )}
                 >
                   <CardContent className="flex flex-1 flex-col gap-4 p-4 sm:p-6">
@@ -562,19 +531,10 @@ function ProjectsContent() {
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" sideOffset={6}>
-                            {isProjectDisabled ? (
-                              <DropdownMenuItem disabled>
-                                <ExternalLink className="mr-2 h-4 w-4" />
-                                Open Dashboard
-                              </DropdownMenuItem>
-                            ) : (
-                              <DropdownMenuItem asChild>
-                                <Link href={`/projects/${project.id}`}>
-                                  <ExternalLink className="mr-2 h-4 w-4" />
-                                  Open Dashboard
-                                </Link>
-                              </DropdownMenuItem>
-                            )}
+                             <DropdownMenuItem onSelect={() => handleOpenDashboard(project)}>
+                               <ExternalLink className="mr-2 h-4 w-4" />
+                               Open Dashboard
+                             </DropdownMenuItem>
                             <DropdownMenuItem
                               disabled={!userProfile || processingFavorites.has(project.id)}
                               onSelect={(event) => {
@@ -605,10 +565,10 @@ function ProjectsContent() {
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
-                        {!isProjectDisabled && project.statusReason && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button
+                         {project.statusReason && (
+                           <Tooltip>
+                             <TooltipTrigger asChild>
+                               <button
                                 type="button"
                                 className="text-muted-foreground transition hover:text-foreground"
                               >
@@ -630,56 +590,11 @@ function ProjectsContent() {
                         {project.description}
                       </p>
                     </div>
-                    {isProjectDisabled && (
-                      <div className="rounded-lg border border-border/50 bg-muted/80 px-3 py-2 text-xs">
-                        <div className="flex items-center gap-2 text-foreground">
-                          {isAccessRestricted ? (
-                            <Lock className="h-4 w-4 text-muted-foreground" />
-                          ) : project.status === "maintenance" ? (
-                            <AlertTriangle className="h-4 w-4 text-amber-500" />
-                          ) : (
-                            <Lock className="h-4 w-4 text-muted-foreground" />
-                          )}
-                          <p className="font-semibold">
-                            {isAccessRestricted
-                              ? "Access Restricted"
-                              : project.status === "maintenance"
-                                ? "Under Maintenance"
-                                : "Temporarily Inactive"}
-                          </p>
-                        </div>
-                        <p className="mt-1 text-muted-foreground">
-                          {isAccessRestricted
-                            ? "You do not have access to this project. Contact an admin."
-                            : project.statusReason ||
-                              "This project is temporarily unavailable."}
-                        </p>
-                      </div>
-                    )}
                   </CardContent>
                   <CardFooter className="p-4 sm:p-6 pt-0">
-                    {isProjectDisabled ? (
-                      <Button
-                        disabled
-                        className="w-full"
-                        title={
-                          isAccessRestricted
-                            ? "Access restricted"
-                            : `Project is currently ${project.status}`
-                        }
-                        aria-label={
-                          isAccessRestricted
-                            ? "Access restricted"
-                            : `Dashboard unavailable - project is ${project.status}`
-                        }
-                      >
-                        {isAccessRestricted ? "Access Restricted" : "Dashboard Unavailable"}
-                      </Button>
-                    ) : (
-                      <Button asChild className="w-full">
-                        <Link href={`/projects/${project.id}`}>Open Dashboard</Link>
-                      </Button>
-                    )}
+                    <Button className="w-full" onClick={() => handleOpenDashboard(project)}>
+                      Open Dashboard
+                    </Button>
                   </CardFooter>
                 </Card>
               )
@@ -755,6 +670,60 @@ function ProjectsContent() {
               </Pagination>
             </div>
           )}
+          <AlertDialog
+            open={accessDialogOpen}
+            onOpenChange={(open) => {
+              setAccessDialogOpen(open)
+              if (!open) {
+                setDialogConfig(null)
+              }
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="flex items-center gap-2">
+                  {dialogConfig?.type === "maintenance" && (
+                    <>
+                      <AlertTriangle className="h-5 w-5 text-amber-500" />
+                      Under Maintenance
+                    </>
+                  )}
+                  {dialogConfig?.type === "inactive" && (
+                    <>
+                      <Ban className="h-5 w-5 text-muted-foreground" />
+                      Project Inactive
+                    </>
+                  )}
+                  {dialogConfig?.type === "access" && (
+                    <>
+                      <Lock className="h-5 w-5 text-muted-foreground" />
+                      Access Restricted
+                    </>
+                  )}
+                </AlertDialogTitle>
+                <AlertDialogDescription className="space-y-2">
+                  <p>
+                    {dialogConfig?.type === "maintenance" &&
+                      `"${dialogConfig.projectName}" is currently under maintenance.`}
+                    {dialogConfig?.type === "inactive" &&
+                      `"${dialogConfig.projectName}" is temporarily unavailable.`}
+                    {dialogConfig?.type === "access" &&
+                      `You do not have access to "${dialogConfig.projectName}". Contact an administrator.`}
+                  </p>
+                  {dialogConfig?.reason && (
+                    <p className="text-sm text-muted-foreground">
+                      Reason: {dialogConfig.reason}
+                    </p>
+                  )}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogAction onClick={() => setAccessDialogOpen(false)}>
+                  Close
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </>
       )}
     </div>

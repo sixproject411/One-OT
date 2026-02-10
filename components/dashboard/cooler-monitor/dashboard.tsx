@@ -735,6 +735,7 @@ export function CoolerMonitorDashboard({
   const [editingEvent, setEditingEvent] = useState<CoolerMonitorHistoryEvent | null>(null)
   const [editingEventSnapshot, setEditingEventSnapshot] = useState<CoolerMonitorHistoryEvent | null>(null)
   const [deletingEvent, setDeletingEvent] = useState<CoolerMonitorHistoryEvent | null>(null)
+  const [showAccessDenied, setShowAccessDenied] = useState(false)
 
   // Refs for realtime notification logic
   const lastHistoryEventIdRef = useRef<string | null>(null)
@@ -1497,7 +1498,17 @@ export function CoolerMonitorDashboard({
           </div>
         </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => {
+            if (value === "settings" && !isAdmin) {
+              setShowAccessDenied(true)
+              return
+            }
+            setActiveTab(value)
+          }}
+          className="space-y-4"
+        >
           <TabsList className="w-full justify-start sm:w-auto">
             <TabsTrigger value="devices">Devices</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
@@ -2686,6 +2697,20 @@ export function CoolerMonitorDashboard({
             >
               Delete
             </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={showAccessDenied} onOpenChange={setShowAccessDenied}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Access denied</AlertDialogTitle>
+            <AlertDialogDescription>
+              You are not an admin. Please contact your administrator to access the Settings tab and make changes.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogAction onClick={() => setShowAccessDenied(false)}>OK</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

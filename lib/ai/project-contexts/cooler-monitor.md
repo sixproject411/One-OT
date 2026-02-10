@@ -4,7 +4,7 @@
 - projectId: cooler-monitor
 
 ## Ringkasan
-Cooler Monitor adalah sistem monitoring AC/cooling room berbasis IoT untuk memantau status unit, mendeteksi alarm, dan menyediakan kontrol daya jarak jauh melalui relay pulse. Dashboard menampilkan status realtime, histori fault, dan pengaturan kontrol.
+Cooler Monitor adalah sistem monitoring AC/cooling room berbasis IoT dengan arsitektur **Mesh Network** (Bridge + Nodes). Sistem ini memantau status unit, mendeteksi alarm, dan menyediakan kontrol daya jarak jauh. Dashboard menampilkan status realtime, histori fault, dan pengaturan kontrol untuk setiap Node dalam jaringan mesh.
 
 ## Alias/Penyebutan Umum
 - cooler monitor
@@ -14,113 +14,113 @@ Cooler Monitor adalah sistem monitoring AC/cooling room berbasis IoT untuk meman
 - temperature
 - cooling system
 - AC controller
+- UPA Mesh
 
 ## Fitur Utama
-- Realtime status unit (LED state: on/off/blink) + online/offline.
-- Detail per device: nama, lokasi, firmware, indikator alarm.
-- Alarm/fault detection saat LED blink, plus rekomendasi tindakan di UI.
-- Remote control: virtual power button (relay pulse) dengan cooldown dan timeout.
-- History & Fault Events: log kejadian blink, dikelompokkan per shift produksi.
-- Export history ke Excel (current view / all history).
-- Admin tools: edit/delete event history dan konfigurasi kontrol device.
+- **Arsitektur Mesh**: Menggunakan topologi Mesh (painlessMesh) untuk jangkauan luas tanpa perlu setiap node connect ke WiFi utama.
+  - **Bridge**: Gateway yang terhubung ke internet/Firebase.
+  - **Node**: Device sensor/kontrol yang terpasang di AC.
+  - **Repeater**: Extender jangkauan sinyal mesh.
+- **Realtime Monitoring**: Status LED (on/off/blink), nilai ADC, dan status koneksi mesh.
+- **Fault Detection**: Mendeteksi pola kedipan (blink) pada LED indikator AC sebagai tanda error.
+- **Remote Control**: Virtual power button (relay pulse) via mesh network.
+- **History & Analytics**: Log kejadian alarm per shift produksi.
+- **Export Data**: Unduh laporan history ke format Excel.
+- **Konfigurasi Remote**: Atur durasi pulse, mode feedback (Digital/Analog), dan threshold via dashboard.
 
-## Data & Sensor
-- Sumber status utama: feedback LED controller (digital GPIO atau analog ADC).
-- Mode feedback:
-  - Digital (GPIO), default.
-  - Analog (ADC) dengan threshold.
-- LED state mapping:
-  - `on` = AC running
-  - `off` = unit powered down
-  - `blink` = alarm/fault
-- Status update ke backend setiap ~2 detik.
-- Online/offline di dashboard dihitung dari `timestamp` terakhir (offline jika > 120 detik).
+## Data & Sensor (Node V4)
+- **Sumber Data**: 
+  - Feedback Pin (Digital GPIO 13)
+  - Analog Pin (ADC 32)
+- **Mode Feedback**:
+  - **Digital**: Membaca logic High/Low.
+  - **Analog**: Membaca voltase ADC dengan threshold yang dapat dikonfigurasi (0-4095).
+- **Status Mapping**:
+  - `on` = Normal Operation
+  - `off` = Unit Powered Down
+  - `blink` = Alarm/Fault (terdeteksi via pola toggle signal)
 
-## Field Data (Backend)
-**Realtime Database**
-- `/projects/UPACoolerMonitor/devices/{deviceId}/info`
-  - `name`, `location`, `firmware`
-- `/projects/UPACoolerMonitor/devices/{deviceId}/status`
-  - `ledState` (`on` | `off` | `blink`)
-  - `timestamp` (epoch ms)
-- `/projects/UPACoolerMonitor/devices/{deviceId}/control`
-  - `state` (1 = trigger pulse, otomatis reset ke 0)
-  - `pulseMs` (durasi relay)
-  - `feedbackMode` (0 digital / 1 analog)
-  - `feedbackThreshold` (ADC threshold)
+## Field Data (Firebase Realtime Database)
+Path Project: `/projects/UPACoolerMonitor/devices/{deviceId}`
 
-**Firestore (History)**
-- `projects/cooler-monitor/history/{eventId}`
-  - `deviceId`, `location`, `firmware`
-  - `ledState` (blink)
-  - `eventAt` (timestamp)
-  - `wifiRSSI`, `uptimeSeconds`
+1. **Info** (`/info`)
+   - `name`: Nama device (e.g., "Cooler Monitor A1")
+   - `location`: Lokasi (e.g., "Cooler Room")
+   - `firmware`: Versi firmware (e.g., "4.0.0")
 
-Catatan: History event dibuat saat state berubah ke `blink`.
+2. **Status** (`/status`)
+   - `ledState`: Status visual (`on`, `off`, `blink`)
+   - `timestamp`: Waktu update terakhir (epoch ms)
+   - `raw`: Nilai digital raw (0/1)
+   - `adc`: Nilai analog raw (0-4095)
 
-## Alur Penggunaan di Dashboard
-1. Buka tab **Devices** untuk melihat list unit dan status realtime.
-2. Pilih device untuk detail status, alarm, dan kontrol.
-3. Jika perlu, gunakan **Power Button** (relay pulse) untuk trigger AC.
-4. Buka tab **History** untuk melihat kejadian alarm per shift dan export data.
-5. Admin: gunakan tab **Settings** untuk atur pulse, feedback mode, dan timeout.
+3. **Control** (`/control`)
+   - `state`: Trigger relay (1 = pulse)
+   - `pulseMs`: Durasi pulse relay (ms)
+   - `feedbackMode`: 0 (Digital) / 1 (Analog)
+   - `feedbackThreshold`: Batas trigger untuk mode Analog
+   - `feedbackActiveLevel`: Logic level aktif (0=Low, 1=High)
+   - `lastRequestedAt`: Timestamp request terakhir
+   - `lastAckedAt`: Timestamp acknowledge dari device
 
-## Alert & Tindakan
-- **LED blink (alarm/fault)**
-  - Cek suplai daya AC.
-  - Periksa display/controller fisik untuk error code.
-  - Verifikasi suhu ruangan secara manual.
-- **Device offline**
-  - Cek koneksi listrik dan WiFi device.
-  - Pastikan timestamp terakhir tidak lebih dari 120 detik.
-- **Control timeout**
-  - Pastikan device online dan jaringan stabil.
-  - Ulangi command setelah cooldown selesai.
+## Field Data (Firestore History)
+Collection: `projects/cooler-monitor/history`
+- `deviceId`: ID unik device
+- `eventAt`: Timestamp kejadian
+- `ledState`: Tipe event (`blink`)
+- `location`: Lokasi saat kejadian
+- `firmware`: Versi firmware saat kejadian
+- `wifiRSSI`: Kekuatan sinyal (diukur dari Bridge)
+- `uptimeSeconds`: Waktu nyala device
 
-## Troubleshooting
-- **Unit tidak muncul** -> Pastikan device online, LED WiFi menyala, dan sudah publish info.
-- **Status tidak update** -> Cek koneksi internet device dan RTDB.
-- **Alarm muncul terus** -> Cek kondisi AC, pastikan feedback LED tidak stuck blink.
-- **Power button gagal** -> Cek offline status atau cooldown/timeout di UI.
+## Alur Kerja Mesh & Kontrol
+1. **User** menekan tombol Power di Dashboard.
+2. **Dashboard** menulis ke path `/control` di Firebase RTDB.
+3. **Bridge** (ESP32 Gateway) mendeteksi perubahan di Firebase.
+4. **Bridge** mengirim pesan JSON `control` ke **Node** target via jaringan Mesh.
+5. **Node** menerima pesan, mengaktifkan Relay (Pulse), dan mengirim balikan `ack`.
+6. **Bridge** mengupdate `lastAckedAt` di Firebase setelah menerima konfirmasi.
 
-## Spesifikasi Teknis (Firmware V1)
-- MCU: ESP32 (WiFi)
-- Pin utama:
-  - Feedback digital: GPIO 13
-  - Feedback analog: ADC 32
-  - Relay: GPIO 27
-  - LED WiFi: GPIO 2
-  - Tombol portal: GPIO 16
-- Default:
-  - Relay pulse: 200 ms (max 5000 ms)
-  - Feedback threshold: 2000 (max 4095)
-  - Control poll: 1000 ms
-  - Status upload: 2000 ms
-  - Control reset: 10.000 ms
-- Deteksi blink:
-  - Debounce 80 ms, stable 3000 ms
-  - Window 3000 ms dengan 4 toggle untuk dianggap error
+## Spesifikasi Teknis (Firmware V4)
+- **Platform**: ESP32 (painlessMesh)
+- **Role**:
+  - **Bridge**: Koneksi WiFi ke Internet + Mesh Root.
+  - **Node**: Koneksi Mesh only + Kontrol Hardware.
+- **Pin Mapping (Node V4)**:
+  - Feedback Digital: GPIO 13
+  - Feedback Analog: GPIO 32
+  - Relay Control: GPIO 27
+  - WiFi/Status LED: GPIO 2
+- **Mesh Config**:
+  - Prefix: `UPAMesh`
+  - Port: `5555`
+- **Default Settings**:
+  - Relay Pulse: 200 ms (Max 5000 ms)
+  - Feedback Threshold: 2000
+  - Blink Detection: Window 3000ms, 4 toggles
+
+## Referensi File
+**Frontend**:
+- `@components/dashboard/cooler-monitor/dashboard.tsx`: UI Utama
+
+**Firmware (V4)**:
+- `@firmware/UPACoolerMonitor/UPACoolerMonitorV4/Bridge/`: Gateway logic
+- `@firmware/UPACoolerMonitor/UPACoolerMonitorV4/Node/`: Device logic
+  - `Hardware.ino`: Sensor & Relay handling
+  - `Control.ino`: Remote command processing
+  - `Mesh.ino`: Komunikasi mesh
+- `@firmware/UPACoolerMonitor/UPACoolerMonitorV4/Repeater/`: Range extender
 
 ## FAQ
-Q: Kenapa status `blink` dianggap alarm?
-A: Firmware mendeteksi pola blink pada feedback LED controller dan mengirim `ledState=blink`, lalu UI menandai kondisi fault.
+**Q: Bagaimana jika Node offline tapi Bridge online?**
+A: Dashboard akan menampilkan Node sebagai offline karena status timestamp tidak diperbarui, meskipun Bridge masih terhubung ke internet.
 
-Q: Kenapa device dianggap offline?
-A: Dashboard menilai offline jika `timestamp` terakhir lebih dari 120 detik.
+**Q: Apakah semua Node perlu password WiFi?**
+A: Tidak. Hanya **Bridge** yang menyimpan SSID & Password WiFi (dikompres dalam `Config.h`). Node berkomunikasi via protokol mesh independen.
 
-Q: Apa bedanya digital vs analog feedback?
-A: Digital membaca level GPIO, sedangkan analog memakai ADC dengan threshold yang bisa diatur.
-
-## Referensi UI
-- components/dashboard/cooler-monitor/dashboard.tsx
-
-## Referensi Firmware
-- firmware/UPACoolerMonitor/UPACoolerMonitorV1/UPACoolerMonitorV1.ino
-- firmware/UPACoolerMonitor/UPACoolerMonitorV1/Config.h
-- firmware/UPACoolerMonitor/UPACoolerMonitorV1/Hardware.ino
-- firmware/UPACoolerMonitor/UPACoolerMonitorV1/Comms.ino
-- firmware/UPACoolerMonitor/UPACoolerMonitorV1/Firebase.ino
+**Q: Apa fungsi mode Analog?**
+A: Untuk mendeteksi sinyal feedback yang voltasenya tidak standar (bukan murni 3.3V/0V), misalnya sinyal 1.8V yang mungkin tidak terbaca sebagai HIGH oleh input digital biasa.
 
 ## Catatan Pemeliharaan
-- Terakhir diperbarui: 2026-02-05
-- Pemilik konten: Engineering R&D
+- **Versi Dokumen**: 2.0 (Updated for V4 Firmware)
+- **Terakhir diperbarui**: 2026-02-10

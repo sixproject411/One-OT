@@ -16,11 +16,13 @@
 EasyButton button(BUTTON_PIN);
 
 // Callback function to be called when the button is pressed.
-void onPressed() {
+void onPressed()
+{
   Serial.println("Button pressed");
 }
 
-void setup() {
+void setup()
+{
   // Initialize Serial for debuging purposes.
   Serial.begin(BAUDRATE);
 
@@ -33,7 +35,8 @@ void setup() {
   button.onPressed(onPressed);
 }
 
-void loop() {
+void loop()
+{
   // Continuously read the status of the button.
   button.read();
 }

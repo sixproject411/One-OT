@@ -1,6 +1,6 @@
 "use client"
 
-import { Bot, MessageCircle, Sparkles } from "lucide-react"
+import { Bot, Sparkles } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 

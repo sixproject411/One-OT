@@ -20,7 +20,7 @@ export const AI_PROVIDER_LIMITS: Record<AIProvider, number> = {
  */
 export function getContextLimit(
   provider: AIProvider,
-  model?: string,
+  _model?: string,
   modelContextWindow?: number
 ): number {
   if (typeof modelContextWindow === "number" && modelContextWindow > 0) {

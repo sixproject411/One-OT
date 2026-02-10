@@ -89,7 +89,9 @@ export function OpenRouterModelSelector({
                 >
                   <Sparkles className="h-4 w-4 text-primary" />
                   <span>
-                    Use "<span className="font-medium">{inputValue}</span>"
+                    Use &quot;
+                    <span className="font-medium">{inputValue}</span>
+                    &quot;
                   </span>
                 </button>
               ) : (
@@ -148,7 +150,7 @@ export function OpenRouterModelSelector({
                     <Sparkles className="h-4 w-4 text-primary" />
                     <div className="flex flex-col gap-0.5 min-w-0">
                       <span className="text-sm font-medium truncate">
-                        Use "{inputValue}"
+                        Use &quot;{inputValue}&quot;
                       </span>
                       <span className="text-xs text-muted-foreground">
                         Enter any OpenRouter model ID

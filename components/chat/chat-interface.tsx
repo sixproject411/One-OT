@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useChat } from "@ai-sdk/react"
 import { DefaultChatTransport } from "ai"
 
@@ -35,6 +35,14 @@ interface TokenUsage {
   total: number
 }
 
+interface TokenUsageMetadata {
+  inputTokens?: number
+  promptTokens?: number
+  outputTokens?: number
+  completionTokens?: number
+  totalTokens?: number
+}
+
 export function ChatInterface({
   initialPreference,
   onPreferenceChange,
@@ -49,6 +57,7 @@ export function ChatInterface({
   const [tokenUsage, setTokenUsage] = useState<TokenUsage | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
+  const lastPreferenceRef = useRef<AIPreference | null>(null)
   const { settings, loading: settingsLoading } = useAIProviderSettings()
   const { modelsByProvider, loading: modelsLoading } = useProviderModels()
 
@@ -62,7 +71,8 @@ export function ChatInterface({
     onFinish: ({ message }) => {
       console.log("Client metadata:", message.metadata)
 
-      const usage = (message.metadata as any)?.totalUsage
+      const usage = (message.metadata as { totalUsage?: TokenUsageMetadata })
+        ?.totalUsage
       if (usage) {
         // Normalize different provider field names:
         // - OpenAI/Anthropic: promptTokens, completionTokens, totalTokens
@@ -84,21 +94,67 @@ export function ChatInterface({
     },
   })
 
+  const resolvedProvider = useMemo(() => {
+    if (!settings) return provider
+    if (isProviderEnabled(settings, provider)) return provider
+    return (
+      getFirstEnabledProvider(settings, modelsByProvider) ??
+      DEFAULT_AI_PREFERENCE.provider
+    )
+  }, [settings, provider, modelsByProvider])
+
+  const resolvedModel = useMemo(() => {
+    let nextModel = model
+    const providerForModel = resolvedProvider
+
+    if (!nextModel) {
+      nextModel = getFirstModelId(providerForModel, modelsByProvider) ?? ""
+    }
+
+    if (!settings) return nextModel
+
+    if (!isProviderEnabled(settings, provider)) {
+      return (
+        getFirstEnabledModel(providerForModel, settings, modelsByProvider) ??
+        getFirstModelId(providerForModel, modelsByProvider) ??
+        ""
+      )
+    }
+
+    if (nextModel && !isModelEnabled(settings, provider, nextModel)) {
+      return (
+        getFirstEnabledModel(provider, settings, modelsByProvider) ??
+        getFirstModelId(provider, modelsByProvider) ??
+        ""
+      )
+    }
+
+    return nextModel
+  }, [model, settings, provider, resolvedProvider, modelsByProvider])
+
   const isLoading = status === "submitted" || status === "streaming"
   const isSelectorDisabled = isLoading || settingsLoading || modelsLoading
-  const hasModelSelected = Boolean(model)
+  const hasModelSelected = Boolean(resolvedModel)
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })
   }, [messages, isLoading])
 
   useEffect(() => {
-    if (model) return
-    const firstModel = getFirstModelId(provider, modelsByProvider)
-    if (!firstModel) return
-    setModel(firstModel)
-    onPreferenceChange?.({ provider, model: firstModel })
-  }, [model, provider, modelsByProvider, onPreferenceChange])
+    if (!onPreferenceChange) return
+    const nextPreference = { provider: resolvedProvider, model: resolvedModel }
+    const lastPreference = lastPreferenceRef.current
+    if (
+      !lastPreference ||
+      lastPreference.provider !== nextPreference.provider ||
+      lastPreference.model !== nextPreference.model
+    ) {
+      lastPreferenceRef.current = nextPreference
+      if (nextPreference.model) {
+        onPreferenceChange(nextPreference)
+      }
+    }
+  }, [resolvedProvider, resolvedModel, onPreferenceChange])
 
   function handleProviderChange(newProvider: AIProvider) {
     const fallbackModel =
@@ -109,14 +165,15 @@ export function ChatInterface({
     setModel(fallbackModel)
     setMessages([]) // Reset conversation on provider change
     setTokenUsage(null) // Reset token counter
-    onPreferenceChange?.({ provider: newProvider, model: fallbackModel })
   }
 
   function handleModelChange(newModel: string) {
+    if (provider !== resolvedProvider) {
+      setProvider(resolvedProvider)
+    }
     setModel(newModel)
     setMessages([]) // Reset conversation on model change
     setTokenUsage(null) // Reset token counter
-    onPreferenceChange?.({ provider, model: newModel })
   }
 
   function handleClear() {
@@ -128,39 +185,6 @@ export function ChatInterface({
     setInput(suggestion)
   }
 
-  useEffect(() => {
-    if (!settings) return
-
-    let nextProvider = provider
-    let nextModel = model
-
-    if (!isProviderEnabled(settings, provider)) {
-      nextProvider =
-        getFirstEnabledProvider(settings, modelsByProvider) ??
-        DEFAULT_AI_PREFERENCE.provider
-      nextModel =
-        getFirstEnabledModel(nextProvider, settings, modelsByProvider) ??
-        getFirstModelId(nextProvider, modelsByProvider) ?? ""
-    } else if (!isModelEnabled(settings, provider, model)) {
-      nextModel =
-        getFirstEnabledModel(provider, settings, modelsByProvider) ??
-        getFirstModelId(provider, modelsByProvider) ?? ""
-    }
-
-    if (nextProvider !== provider) {
-      setProvider(nextProvider)
-    }
-    if (nextModel !== model) {
-      setModel(nextModel)
-    }
-
-    if (nextProvider !== provider || nextModel !== model) {
-      setMessages([])
-      setTokenUsage(null)
-      onPreferenceChange?.({ provider: nextProvider, model: nextModel })
-    }
-  }, [settings, provider, model, onPreferenceChange, setMessages, modelsByProvider])
-
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (input.trim() && status === "ready" && hasModelSelected) {
@@ -169,8 +193,8 @@ export function ChatInterface({
         { text: input },
         {
           body: {
-            provider,
-            model,
+            provider: resolvedProvider,
+            model: resolvedModel,
           },
         }
       )
@@ -178,16 +202,15 @@ export function ChatInterface({
     }
   }
 
-  function getMessageContent(message: (typeof messages)[number]): string {
-    return message.parts
-      .map((part) => (part.type === "text" ? part.text : ""))
-      .join("")
-  }
-
   const messageList = useMemo(() => {
     if (messages.length === 0) return null
 
     const lastMessage = messages[messages.length - 1]
+    const getMessageContent = (message: (typeof messages)[number]): string => {
+      return message.parts
+        .map((part) => (part.type === "text" ? part.text : ""))
+        .join("")
+    }
 
     return (
       <div className="divide-y">
@@ -213,18 +236,18 @@ export function ChatInterface({
 
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-lg border bg-background shadow-sm">
-        <ChatHeader
-          provider={provider}
-          model={model}
-          tokenUsage={tokenUsage}
-          onProviderChange={handleProviderChange}
-          onModelChange={handleModelChange}
-          onClear={handleClear}
-          hasMessages={messages.length > 0}
-          disabled={isSelectorDisabled}
-          settings={settings}
-          modelsByProvider={modelsByProvider}
-        />
+      <ChatHeader
+        provider={resolvedProvider}
+        model={resolvedModel}
+        tokenUsage={tokenUsage}
+        onProviderChange={handleProviderChange}
+        onModelChange={handleModelChange}
+        onClear={handleClear}
+        hasMessages={messages.length > 0}
+        disabled={isSelectorDisabled}
+        settings={settings}
+        modelsByProvider={modelsByProvider}
+      />
 
       <ScrollArea className="flex-1 [&>div]:h-full" ref={scrollRef}>
         {messages.length === 0 ? (

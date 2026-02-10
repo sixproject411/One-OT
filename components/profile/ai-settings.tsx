@@ -53,7 +53,6 @@ export function AISettings() {
   const { settings, loading: settingsLoading } = useAIProviderSettings()
   const { modelsByProvider, loading: modelsLoading } = useProviderModels()
 
-  const providerConfig = AI_PROVIDER_CONFIGS[selectedProvider]
   const enabledProviders = useMemo(
     () => getEnabledProviders(settings, modelsByProvider),
     [settings, modelsByProvider]

@@ -1,10 +1,6 @@
 import { streamText, convertToModelMessages, type UIMessage } from "ai"
 
-import {
-  AI_PROVIDER_CONFIGS,
-  DEFAULT_AI_PREFERENCE,
-  getAIModel,
-} from "@/lib/ai/providers"
+import { DEFAULT_AI_PREFERENCE, getAIModel } from "@/lib/ai/providers"
 import { getProjectContextLibrary } from "@/lib/ai/context-loader"
 import { buildSystemPrompt } from "@/lib/ai/system-prompt"
 import { getProviderModelsFromApi } from "@/lib/ai/provider-model-fetcher"

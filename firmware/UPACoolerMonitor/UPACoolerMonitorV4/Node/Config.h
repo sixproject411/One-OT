@@ -23,8 +23,8 @@
 #define SERIAL_BAUD 115200
 #define STATUS_LOG_INTERVAL_MS 500
 
-#define DEVICE_ID "device-4"
-#define DEVICE_NAME "Cooler Monitor A4"
+#define DEVICE_ID "device-1"
+#define DEVICE_NAME "Cooler Monitor A1"
 #define DEVICE_LOCATION "Cooler Room"
 #define DEVICE_FIRMWARE "4.0.0"
 

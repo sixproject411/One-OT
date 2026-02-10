@@ -702,18 +702,18 @@ function ProjectsContent() {
                   )}
                 </AlertDialogTitle>
                 <AlertDialogDescription className="space-y-2">
-                  <p>
+                  <span className="block">
                     {dialogConfig?.type === "maintenance" &&
                       `"${dialogConfig.projectName}" is currently under maintenance.`}
                     {dialogConfig?.type === "inactive" &&
                       `"${dialogConfig.projectName}" is temporarily unavailable.`}
                     {dialogConfig?.type === "access" &&
                       `You do not have access to "${dialogConfig.projectName}". Contact an administrator.`}
-                  </p>
+                  </span>
                   {dialogConfig?.reason && (
-                    <p className="text-sm text-muted-foreground">
+                    <span className="block text-xs text-muted-foreground">
                       Reason: {dialogConfig.reason}
-                    </p>
+                    </span>
                   )}
                 </AlertDialogDescription>
               </AlertDialogHeader>

@@ -1199,11 +1199,8 @@ function getCellValueForOutput(
     return weeklyData[lineName]?.[weekKey]?.[metric] ?? ""
   }
 
-  const weeklyLineWeek = weeklyData[lineName]?.[weekKey]
-  if (!weeklyLineWeek) {
-    return ""
-  }
-
+  // YTD: search backward within the same P range from periodic daily data.
+  // We do this even if weekly data is missing for this week.
   for (const dateKey of weekCandidateDates[weekKey] ?? []) {
     const value = periodicByDate[dateKey]?.[lineName]?.[metric] ?? ""
     if (value) {
@@ -1276,11 +1273,8 @@ export async function consolidateDailyWeeklyFiles(
   const sheetWeekly = options.sheetWeekly ?? "PERIODICALLY"
   const lineFormat = options.lineFormat ?? "number"
 
-  if (dailyFiles.length === 0) {
-    throw new Error("Tidak ada file harian .xlsx dipilih.")
-  }
-  if (weeklyFiles.length === 0) {
-    throw new Error("Tidak ada file weekly .xlsx dipilih.")
+  if (dailyFiles.length === 0 && weeklyFiles.length === 0) {
+    throw new Error("Pilih setidaknya satu file harian atau mingguan (.xlsx).")
   }
 
   const [dailyBooks, weeklyBooks] = await Promise.all([

@@ -214,7 +214,7 @@ export function YieldManagementSystemDashboard({
   const [fileWarnings, setFileWarnings] = useState<string[]>([])
 
   const totalInputFiles = dailyFiles.length + weeklyFiles.length
-  const canProcess = dailyFiles.length > 0 && weeklyFiles.length > 0 && !isProcessing
+  const canProcess = totalInputFiles > 0 && !isProcessing
 
   const previewRows = useMemo(() => {
     if (!result) {
@@ -531,8 +531,8 @@ export function YieldManagementSystemDashboard({
                                     <td
                                       key={`cell-${rowIndex}-${cellIndex}`}
                                       className={cn(
-                                        "sticky left-0 z-20 min-w-[180px] border border-slate-300 px-2 py-1.5 text-left",
-                                        headerRow ? "text-[12px] font-semibold" : "font-medium"
+                                        "sticky left-0 z-40 min-w-[180px] border border-slate-300 px-2 py-1.5 text-left",
+                                        headerRow ? "sticky top-0 z-50 text-[12px] font-semibold" : "z-20 font-medium"
                                       )}
                                       style={{ backgroundColor: headerRow ? EXCEL_COLOR_LINE : "#FFFFFF" }}
                                     >
@@ -545,7 +545,7 @@ export function YieldManagementSystemDashboard({
                                   return (
                                     <td
                                       key={`cell-${rowIndex}-${cellIndex}`}
-                                      className="min-w-[84px] border border-slate-300 px-1.5 py-1.5 text-center font-semibold"
+                                      className="sticky top-0 z-30 min-w-[84px] border border-slate-300 px-1.5 py-1.5 text-center font-semibold"
                                       style={{ backgroundColor: getHeaderFillByColumn(column) }}
                                     >
                                       {cell || `col-${cellIndex + 1}`}

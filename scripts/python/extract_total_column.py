@@ -408,11 +408,21 @@ def extract_from_file(
 ) -> Tuple[List[Tuple[str, List[Tuple[str, str]]]], List[str]]:
     wb = load_workbook(file_path, data_only=True, read_only=False)
     try:
+        resolved_sheet_name = sheet_name
         if sheet_name not in wb.sheetnames:
+            wanted = "".join(sheet_name.upper().split())
+            for existing in wb.sheetnames:
+                candidate = "".join(existing.upper().split())
+                if candidate == wanted:
+                    resolved_sheet_name = existing
+                    break
+
+        if resolved_sheet_name not in wb.sheetnames:
             raise ValueError(
                 f"Sheet '{sheet_name}' tidak ditemukan. Sheet tersedia: {', '.join(wb.sheetnames)}"
             )
-        ws = wb[sheet_name]
+
+        ws = wb[resolved_sheet_name]
         return extract_from_sheet(ws, include_empty_lines=include_empty_lines)
     finally:
         wb.close()

@@ -7,6 +7,7 @@ import {
   EnergyMonitoringDashboard,
   MixerDashboard,
   TrayWatcherDashboard,
+  YieldManagementSystemDashboard,
 } from "@/components/dashboard"
 import { ProjectAccessRoute } from "@/components/auth/project-access-route"
 import { getProjectById } from "@/lib/firebase/projects"
@@ -57,6 +58,15 @@ export default async function ProjectDetailPage({
   } else if (project.id === "energy-monitoring") {
     dashboard = (
       <EnergyMonitoringDashboard
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
+  } else if (project.id === "yield-management-system") {
+    dashboard = (
+      <YieldManagementSystemDashboard
         projectName={project.name}
         projectDescription={project.description}
         iconName={project.iconName}

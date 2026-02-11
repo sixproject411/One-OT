@@ -74,8 +74,8 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--source",
-        default="EEPE PDN",
-        help="Folder sumber .xlsx (default: EEPE PDN)",
+        default="input/daily",
+        help="Folder sumber .xlsx (default: input/daily)",
     )
     parser.add_argument(
         "--sheet",

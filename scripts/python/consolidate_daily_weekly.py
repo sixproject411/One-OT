@@ -93,13 +93,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--source-daily",
-        default="EEPE PDN",
-        help="Folder sumber file harian (.xlsx), default: EEPE PDN",
+        default="input/daily",
+        help="Folder sumber file harian (.xlsx), default: input/daily",
     )
     parser.add_argument(
         "--source-weekly",
-        default="WEEKLY",
-        help="Folder sumber file mingguan (.xlsx), default: WEEKLY",
+        default="input/weekly",
+        help="Folder sumber file mingguan (.xlsx), default: input/weekly",
     )
     parser.add_argument(
         "--sheet-daily",

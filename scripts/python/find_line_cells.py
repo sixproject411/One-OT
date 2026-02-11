@@ -128,7 +128,7 @@ def find_line_cells(file_path):
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        file_path = "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/EEPE PDN/EEPE PDN 30 JANUARI 2026-1.xlsx"
+        file_path = "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/input/daily/EEPE PDN 30 JANUARI 2026-1.xlsx"
         print(f"Menggunakan file default: {file_path}\n")
     else:
         file_path = sys.argv[1]

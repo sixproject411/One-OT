@@ -553,7 +553,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "excel_file",
         nargs="?",
-        default="/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/EEPE PDN/EEPE PDN 30 JANUARI 2026-1.xlsx",
+        default="/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/input/daily/EEPE PDN 30 JANUARI 2026-1.xlsx",
         help="Path file Excel.",
     )
     parser.add_argument(

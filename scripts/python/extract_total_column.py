@@ -99,7 +99,7 @@ def main():
         data = extract_line_data(ws, line_name, header_col, data_col)
 
         for label, value in data:
-            print(f"{value}")
+            print(f"{label:<24} : {value:>8}")
 
         print()  # Baris kosong antar LINE
 

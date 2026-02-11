@@ -311,6 +311,7 @@ def select_best_header_row(
 
 def extract_from_sheet(
     ws: Worksheet,
+    include_empty_lines: bool = False,
 ) -> Tuple[List[Tuple[str, List[Tuple[str, str]]]], List[str]]:
     warnings_list: List[str] = []
     grouped = find_line_headers(ws)
@@ -370,6 +371,17 @@ def extract_from_sheet(
 
     final_lines = sorted(best_per_line.values(), key=lambda x: x.col)
 
+    if not include_empty_lines:
+        filtered_lines: List[ExtractedLine] = []
+        for item in final_lines:
+            if item.non_missing == 0:
+                warnings_list.append(
+                    f"WARNING: {item.name} dilewati karena tidak ada data persen (kosong)."
+                )
+                continue
+            filtered_lines.append(item)
+        final_lines = filtered_lines
+
     # If duplicates existed, report once.
     name_counts: Dict[str, int] = defaultdict(int)
     for item in extracted_candidates:
@@ -389,7 +401,9 @@ def extract_from_sheet(
 
 
 def extract_from_file(
-    file_path: str, sheet_name: str = "PERSHIFT"
+    file_path: str,
+    sheet_name: str = "PERSHIFT",
+    include_empty_lines: bool = False,
 ) -> Tuple[List[Tuple[str, List[Tuple[str, str]]]], List[str]]:
     wb = load_workbook(file_path, data_only=True, read_only=False)
     try:
@@ -398,7 +412,7 @@ def extract_from_file(
                 f"Sheet '{sheet_name}' tidak ditemukan. Sheet tersedia: {', '.join(wb.sheetnames)}"
             )
         ws = wb[sheet_name]
-        return extract_from_sheet(ws)
+        return extract_from_sheet(ws, include_empty_lines=include_empty_lines)
     finally:
         wb.close()
 
@@ -476,6 +490,11 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Path file CSV output (default: nama file Excel + .csv di folder script).",
     )
+    parser.add_argument(
+        "--include-empty-lines",
+        action="store_true",
+        help="Tetap tampilkan LINE kosong (default: LINE kosong dilewati).",
+    )
     return parser.parse_args()
 
 
@@ -490,7 +509,11 @@ def main() -> None:
         else os.path.join(script_dir, output_name)
     )
 
-    all_data, warnings_list = extract_from_file(args.excel_file, sheet_name=args.sheet)
+    all_data, warnings_list = extract_from_file(
+        args.excel_file,
+        sheet_name=args.sheet,
+        include_empty_lines=args.include_empty_lines,
+    )
 
     if not args.csv_only:
         print_terminal_output(all_data)

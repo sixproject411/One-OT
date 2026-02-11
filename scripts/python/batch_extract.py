@@ -26,13 +26,20 @@ def build_csv_path(output_folder: str, excel_file_path: str) -> str:
 
 
 def process_file(
-    excel_file: str, output_folder: str, sheet_name: str
+    excel_file: str,
+    output_folder: str,
+    sheet_name: str,
+    include_empty_lines: bool,
 ) -> Tuple[bool, List[str], str]:
     csv_path = build_csv_path(output_folder, excel_file)
     warnings_list: List[str] = []
 
     try:
-        all_data, warnings_list = extract_from_file(excel_file, sheet_name=sheet_name)
+        all_data, warnings_list = extract_from_file(
+            excel_file,
+            sheet_name=sheet_name,
+            include_empty_lines=include_empty_lines,
+        )
         export_to_csv(all_data, csv_path)
         return True, warnings_list, csv_path
     except Exception as exc:
@@ -61,6 +68,11 @@ def parse_args() -> argparse.Namespace:
         default="PERSHIFT",
         help="Nama sheet (default: PERSHIFT)",
     )
+    parser.add_argument(
+        "--include-empty-lines",
+        action="store_true",
+        help="Tetap simpan LINE kosong di CSV (default: LINE kosong dilewati).",
+    )
     return parser.parse_args()
 
 
@@ -86,6 +98,7 @@ def main() -> None:
     print(f"Source folder : {source_folder}")
     print(f"Output folder : {output_folder}")
     print(f"Sheet         : {args.sheet}")
+    print(f"Keep empty    : {args.include_empty_lines}")
     print(f"Started       : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
     excel_files = find_excel_files(source_folder)
@@ -104,7 +117,10 @@ def main() -> None:
         print(f"\n[{idx}/{len(excel_files)}] {filename}")
 
         ok, warnings_list, csv_path = process_file(
-            excel_file, output_folder, args.sheet
+            excel_file,
+            output_folder,
+            args.sheet,
+            args.include_empty_lines,
         )
 
         if ok:

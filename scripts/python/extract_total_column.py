@@ -21,8 +21,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from openpyxl import Workbook, load_workbook
-from openpyxl.styles import Font, PatternFill
-from openpyxl.utils import get_column_letter
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.worksheet import Worksheet
 
 
@@ -471,32 +470,56 @@ def export_to_excel(
     else:
         ws.title = sheet_title
 
-    headers = ["LINE", *DATA_LABELS]
-    ws.append(headers)
-
-    for line_name, data in all_data:
-        row = [line_name]
-        for _label, value in data:
-            row.append("" if value in {"-", "KOSONG"} else value)
-        ws.append(row)
-
     header_fill = PatternFill(fill_type="solid", fgColor="D9E1F2")
-    header_font = Font(bold=True)
-    for col_idx in range(1, len(headers) + 1):
-        cell = ws.cell(row=1, column=col_idx)
-        cell.font = header_font
-        cell.fill = header_fill
+    section_fill = PatternFill(fill_type="solid", fgColor="EDF2F7")
+    header_font = Font(bold=True, size=12)
+    label_font = Font(bold=False, size=10)
+    value_font = Font(bold=False, size=10)
+    center = Alignment(horizontal="center", vertical="center")
+    left = Alignment(horizontal="left", vertical="center")
+    right = Alignment(horizontal="right", vertical="center")
+    thin = Side(style="thin", color="D0D7DE")
+    section_border = Border(top=thin, bottom=thin)
 
-    ws.freeze_panes = "A2"
+    current_row = 1
+    for index, (line_name, data) in enumerate(all_data):
+        # LINE header (merged A:B)
+        ws.merge_cells(
+            start_row=current_row, start_column=1, end_row=current_row, end_column=2
+        )
+        header_cell = ws[f"A{current_row}"]
+        header_cell.value = line_name
+        header_cell.font = header_font
+        header_cell.fill = header_fill
+        header_cell.alignment = center
+        header_cell.border = section_border
 
-    for col_idx in range(1, len(headers) + 1):
-        max_len = 0
-        for row_idx in range(1, ws.max_row + 1):
-            value = ws.cell(row=row_idx, column=col_idx).value
-            text = "" if value is None else str(value)
-            if len(text) > max_len:
-                max_len = len(text)
-        ws.column_dimensions[get_column_letter(col_idx)].width = min(max_len + 2, 40)
+        current_row += 1
+
+        # Vertical key-value rows
+        for label, value in data:
+            label_cell = ws[f"A{current_row}"]
+            value_cell = ws[f"B{current_row}"]
+
+            label_cell.value = f"{label}:"
+            label_cell.font = label_font
+            label_cell.alignment = left
+
+            value_cell.value = "" if value in {"-", "KOSONG"} else value
+            value_cell.font = value_font
+            value_cell.alignment = right
+
+            current_row += 1
+
+        # Separator row between LINE blocks
+        if index < len(all_data) - 1:
+            for col in (1, 2):
+                sep_cell = ws.cell(row=current_row, column=col)
+                sep_cell.fill = section_fill
+            current_row += 1
+
+    ws.column_dimensions["A"].width = 34
+    ws.column_dimensions["B"].width = 14
 
     wb.save(output_path)
     wb.close()

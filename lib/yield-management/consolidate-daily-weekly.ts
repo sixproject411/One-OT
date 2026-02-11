@@ -1264,6 +1264,17 @@ function rowsToCsv(rows: string[][]): string {
     .join("\n")
 }
 
+const FIXED_LINES = [
+  "LINE IX",
+  "LINE XVIII",
+  "LINE XIX",
+  "LINE XX",
+  "LINE XXI",
+  "LINE XXII",
+  "LINE XXIII",
+  "LINE XXIV",
+]
+
 export async function consolidateDailyWeeklyFiles(
   dailyFiles: File[],
   weeklyFiles: File[],
@@ -1291,9 +1302,11 @@ export async function consolidateDailyWeeklyFiles(
   const columns = buildColumns(monthKeys)
   const weekCandidateDates = buildWeekCandidateDates(monthKeys)
 
-  const allLines = [...new Set([...Object.keys(dailyCollected.dailyData), ...Object.keys(weeklyCollected.weeklyData)])].sort(
-    lineSortCompare
-  )
+  const foundLines = [
+    ...Object.keys(dailyCollected.dailyData),
+    ...Object.keys(weeklyCollected.weeklyData),
+  ]
+  const allLines = [...new Set([...FIXED_LINES, ...foundLines])].sort(lineSortCompare)
 
   const rows = buildRows(
     allLines,

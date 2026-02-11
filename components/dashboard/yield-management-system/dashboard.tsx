@@ -23,10 +23,10 @@ import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
 import {
+  type ColumnSpec,
   consolidateDailyWeeklyFiles,
   downloadConsolidatedCsv,
   downloadConsolidatedExcel,
@@ -58,6 +58,11 @@ interface DropZoneCardProps {
 
 const PREVIEW_ROWS_LIMIT = 200
 
+const EXCEL_COLOR_DAY = "#D9E1F2"
+const EXCEL_COLOR_LINE = "#EDF2F7"
+const EXCEL_COLOR_P = "#FFF2CC"
+const EXCEL_COLOR_YTD = "#F4CCCC"
+
 function getFileKey(file: File): string {
   return `${file.name}::${file.size}::${file.lastModified}`
 }
@@ -75,6 +80,27 @@ function mergeUniqueFiles(existing: File[], incoming: File[]): File[] {
     map.set(getFileKey(file), file)
   }
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
+
+function isLineHeaderRow(row: string[]): boolean {
+  return row.length > 0 && /^LINE\s+/i.test(row[0] ?? "")
+}
+
+function isSeparatorRow(row: string[]): boolean {
+  return row.length === 0 || row.every((cell) => !cell)
+}
+
+function getHeaderFillByColumn(column: ColumnSpec | undefined): string {
+  if (!column) {
+    return EXCEL_COLOR_DAY
+  }
+  if (column.kind === "p") {
+    return EXCEL_COLOR_P
+  }
+  if (column.kind === "ytd") {
+    return EXCEL_COLOR_YTD
+  }
+  return EXCEL_COLOR_DAY
 }
 
 function DropZoneCard({
@@ -337,7 +363,7 @@ export function YieldManagementSystemDashboard({
       <Tabs defaultValue="processor" className="mt-5">
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-auto">
           <TabsTrigger value="processor">Data Processor</TabsTrigger>
-          <TabsTrigger value="preview">CSV Preview</TabsTrigger>
+          <TabsTrigger value="preview">Excel Preview</TabsTrigger>
           <TabsTrigger value="warnings">Warnings</TabsTrigger>
         </TabsList>
 
@@ -447,9 +473,9 @@ export function YieldManagementSystemDashboard({
             <CardHeader className="pb-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <CardTitle className="text-base">Consolidated Output Preview</CardTitle>
+                  <CardTitle className="text-base">Consolidated Excel-like Preview</CardTitle>
                   <CardDescription>
-                    Showing first {PREVIEW_ROWS_LIMIT} rows for browser performance.
+                    Styled to mirror the generated Excel output. Showing first {PREVIEW_ROWS_LIMIT} rows.
                   </CardDescription>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -478,29 +504,69 @@ export function YieldManagementSystemDashboard({
                 </div>
               ) : (
                 <ScrollArea className="h-[420px] rounded-lg border">
-                  <div className="min-w-[760px]">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          {previewRows[0]?.map((headerCell, index) => (
-                            <TableHead key={`${headerCell}-${index}`} className="text-[11px]">
-                              {headerCell || `col-${index + 1}`}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {previewRows.slice(1).map((row, rowIndex) => (
-                          <TableRow key={`row-${rowIndex}`}>
-                            {row.map((cell, cellIndex) => (
-                              <TableCell key={`cell-${rowIndex}-${cellIndex}`} className="text-xs">
-                                {cell || "-"}
-                              </TableCell>
-                            ))}
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                  <div className="min-w-[980px] bg-white">
+                    <table className="w-full border-collapse text-[11px] text-slate-900">
+                      <tbody>
+                        {previewRows.map((row, rowIndex) => {
+                          if (isSeparatorRow(row)) {
+                            return (
+                              <tr key={`separator-${rowIndex}`}>
+                                <td
+                                  colSpan={result.columns.length + 1}
+                                  className="h-2 border border-slate-300"
+                                  style={{ backgroundColor: EXCEL_COLOR_LINE }}
+                                />
+                              </tr>
+                            )
+                          }
+
+                          const headerRow = isLineHeaderRow(row)
+                          return (
+                            <tr key={`row-${rowIndex}`}>
+                              {row.map((cell, cellIndex) => {
+                                const column = cellIndex > 0 ? result.columns[cellIndex - 1] : undefined
+
+                                if (cellIndex === 0) {
+                                  return (
+                                    <td
+                                      key={`cell-${rowIndex}-${cellIndex}`}
+                                      className={cn(
+                                        "sticky left-0 z-20 min-w-[180px] border border-slate-300 px-2 py-1.5 text-left",
+                                        headerRow ? "text-[12px] font-semibold" : "font-medium"
+                                      )}
+                                      style={{ backgroundColor: headerRow ? EXCEL_COLOR_LINE : "#FFFFFF" }}
+                                    >
+                                      {cell || "-"}
+                                    </td>
+                                  )
+                                }
+
+                                if (headerRow) {
+                                  return (
+                                    <td
+                                      key={`cell-${rowIndex}-${cellIndex}`}
+                                      className="min-w-[84px] border border-slate-300 px-1.5 py-1.5 text-center font-semibold"
+                                      style={{ backgroundColor: getHeaderFillByColumn(column) }}
+                                    >
+                                      {cell || `col-${cellIndex + 1}`}
+                                    </td>
+                                  )
+                                }
+
+                                return (
+                                  <td
+                                    key={`cell-${rowIndex}-${cellIndex}`}
+                                    className="min-w-[84px] border border-slate-300 px-1.5 py-1 text-right tabular-nums"
+                                  >
+                                    {cell || ""}
+                                  </td>
+                                )
+                              })}
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 </ScrollArea>
               )}

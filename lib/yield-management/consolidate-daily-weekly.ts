@@ -134,7 +134,7 @@ const DAY_ABBR: Record<number, string> = {
   6: "Min",
 }
 
-const LINE_PATTERN = /\bLINE\s+([IVXLCDM]+)\b/i
+const LINE_PATTERN = /\bLINE\b\s*([IVXLCDM]+)\b/i
 const DAILY_DATE_PATTERN = /(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/
 const DAILY_DATE_VERSION_PATTERN = /(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:-(\d+))?/i
 const WEEKLY_PATTERN = /\bP(\d+)\b\s*\(\s*(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]+)\s*\)\s*(\d{4})/i
@@ -243,7 +243,14 @@ function decodeSheetRange(ws: XLSX.WorkSheet): { maxRow: number; maxCol: number 
 function getCellValue(ws: XLSX.WorkSheet, row: number, col: number): unknown {
   const cellAddress = XLSX.utils.encode_cell({ r: row - 1, c: col - 1 })
   const cell = ws[cellAddress]
-  return cell?.v ?? null
+  if (!cell) {
+    return null
+  }
+  // SheetJS: cell.t === 'e' means error type. Return formatted text (e.g. "#REF!") or fallback string.
+  if (cell.t === "e") {
+    return cell.w || "#ERROR"
+  }
+  return cell.v ?? null
 }
 
 function isErrorMarker(value: unknown): boolean {

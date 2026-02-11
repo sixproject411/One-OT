@@ -54,6 +54,16 @@ MONTH_ABBR = {
     12: "Des",
 }
 
+DAY_ABBR = {
+    0: "Sen",
+    1: "Sel",
+    2: "Rab",
+    3: "Kam",
+    4: "Jum",
+    5: "Sab",
+    6: "Min",
+}
+
 LINE_PATTERN = re.compile(r"\bLINE\s+([IVXLCDM]+)\b", re.IGNORECASE)
 DATE_PATTERN = re.compile(r"(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})")
 
@@ -114,7 +124,8 @@ def extract_date_info(file_path: str) -> Tuple[date, str]:
         return date.max, stem
 
     dt = date(year, month, day)
-    label = f"{day:02d} {MONTH_ABBR[month]}"
+    day_name = DAY_ABBR[dt.weekday()]
+    label = f"{day_name} {day:02d} {MONTH_ABBR[month]}"
     return dt, label
 
 

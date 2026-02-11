@@ -19,6 +19,7 @@ from typing import Dict, List, Sequence, Tuple
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 
 from extract_total_column import DATA_LABELS, extract_from_file
 
@@ -86,6 +87,12 @@ def parse_args() -> argparse.Namespace:
         default="all_lines_all_dates.csv",
         help="Nama file CSV konsolidasi.",
     )
+    parser.add_argument(
+        "--line-format",
+        choices=["number", "roman"],
+        default="number",
+        help="Format nama LINE di output: number (default) atau roman.",
+    )
     return parser.parse_args()
 
 
@@ -117,6 +124,19 @@ def line_sort_key(line_name: str) -> Tuple[int, str]:
         return 10**9, line_name
     roman = match.group(1).upper()
     return roman_to_int(roman), line_name
+
+
+def display_line_name(line_name: str, line_format: str) -> str:
+    if line_format == "roman":
+        return line_name
+
+    match = LINE_PATTERN.search(line_name)
+    if not match:
+        return line_name
+
+    roman = match.group(1).upper()
+    number = roman_to_int(roman)
+    return f"LINE {number}"
 
 
 def roman_to_int(roman: str) -> int:
@@ -195,12 +215,13 @@ def write_consolidated_csv(
     lines: Sequence[str],
     dates: Sequence[str],
     data: Dict[str, Dict[str, Dict[str, str]]],
+    line_format: str,
 ) -> str:
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
     with open(output_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         for idx, line_name in enumerate(lines):
-            writer.writerow([line_name, *dates])
+            writer.writerow([display_line_name(line_name, line_format), *dates])
             for metric in DATA_LABELS:
                 row = [f"{metric}:"]
                 for dt in dates:
@@ -216,6 +237,7 @@ def write_consolidated_excel(
     lines: Sequence[str],
     dates: Sequence[str],
     data: Dict[str, Dict[str, Dict[str, str]]],
+    line_format: str,
 ) -> str:
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
 
@@ -239,7 +261,11 @@ def write_consolidated_excel(
 
     for idx, line_name in enumerate(lines):
         # Section header row: A=LINE, B..=dates
-        ws.cell(row=current_row, column=1, value=line_name)
+        ws.cell(
+            row=current_row,
+            column=1,
+            value=display_line_name(line_name, line_format),
+        )
         c = ws.cell(row=current_row, column=1)
         c.font = line_font
         c.fill = line_fill
@@ -273,7 +299,7 @@ def write_consolidated_excel(
 
     ws.column_dimensions["A"].width = 30
     for col_idx in range(2, total_cols + 1):
-        col_letter = ws.cell(row=1, column=col_idx).column_letter
+        col_letter = get_column_letter(col_idx)
         ws.column_dimensions[col_letter].width = 12
 
     wb.save(output_path)
@@ -306,8 +332,20 @@ def main() -> None:
     csv_path = os.path.join(output_dir, args.csv_name)
     excel_path = os.path.join(output_dir, args.excel_name)
 
-    write_consolidated_csv(csv_path, lines, dates, data)
-    write_consolidated_excel(excel_path, lines, dates, data)
+    write_consolidated_csv(
+        csv_path,
+        lines,
+        dates,
+        data,
+        line_format=args.line_format,
+    )
+    write_consolidated_excel(
+        excel_path,
+        lines,
+        dates,
+        data,
+        line_format=args.line_format,
+    )
 
     print("=" * 80)
     print("CONSOLIDATED REPORT GENERATED")
@@ -315,6 +353,7 @@ def main() -> None:
     print(f"Source files : {len(files)}")
     print(f"Total LINE   : {len(lines)}")
     print(f"Total dates  : {len(dates)}")
+    print(f"Line format  : {args.line_format}")
     print(f"CSV output   : {csv_path}")
     print(f"Excel output : {excel_path}")
 

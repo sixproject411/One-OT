@@ -1,0 +1,554 @@
+#!/usr/bin/env python3
+"""
+Consolidate daily (PERSHIFT) and weekly P data (PERIODICALLY) into one file.
+
+Output columns follow calendar-week format per month:
+day columns (Mon..Sun) + Pn + YTD Pn (YTD left blank for now).
+"""
+
+from __future__ import annotations
+
+import argparse
+import calendar
+import csv
+import glob
+import os
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Dict, List, Optional, Sequence, Tuple
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+from extract_total_column import DATA_LABELS, extract_from_file
+
+
+MONTH_MAP = {
+    "JANUARI": 1,
+    "FEBRUARI": 2,
+    "MARET": 3,
+    "APRIL": 4,
+    "MEI": 5,
+    "JUNI": 6,
+    "JULI": 7,
+    "AGUSTUS": 8,
+    "SEPTEMBER": 9,
+    "OKTOBER": 10,
+    "NOVEMBER": 11,
+    "DESEMBER": 12,
+}
+
+MONTH_ABBR = {
+    1: "Jan",
+    2: "Feb",
+    3: "Mar",
+    4: "Apr",
+    5: "Mei",
+    6: "Jun",
+    7: "Jul",
+    8: "Agu",
+    9: "Sep",
+    10: "Okt",
+    11: "Nov",
+    12: "Des",
+}
+
+DAY_ABBR = {
+    0: "Sen",
+    1: "Sel",
+    2: "Rab",
+    3: "Kam",
+    4: "Jum",
+    5: "Sab",
+    6: "Min",
+}
+
+LINE_PATTERN = re.compile(r"\bLINE\s+([IVXLCDM]+)\b", re.IGNORECASE)
+DAILY_DATE_PATTERN = re.compile(r"(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})")
+WEEKLY_PATTERN = re.compile(
+    r"\bP(?P<p>\d+)\b\s*\(\s*(?P<start>\d{1,2})\s*-\s*(?P<end>\d{1,2})\s+(?P<month>[A-Za-z]+)\s*\)\s*(?P<year>\d{4})",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class ColumnSpec:
+    kind: str  # day | p | ytd
+    label: str
+    year: int
+    month: int
+    week_no: int
+    day: Optional[int] = None
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Consolidate daily + weekly P columns into one report file."
+    )
+    parser.add_argument(
+        "--source-daily",
+        default="EEPE PDN",
+        help="Folder sumber file harian (.xlsx), default: EEPE PDN",
+    )
+    parser.add_argument(
+        "--source-weekly",
+        default="WEEKLY",
+        help="Folder sumber file mingguan (.xlsx), default: WEEKLY",
+    )
+    parser.add_argument(
+        "--sheet-daily",
+        default="PERSHIFT",
+        help="Sheet data harian, default: PERSHIFT",
+    )
+    parser.add_argument(
+        "--sheet-weekly",
+        default="PERIODICALLY",
+        help="Sheet data weekly, default: PERIODICALLY",
+    )
+    parser.add_argument(
+        "--output-dir",
+        default="output/consolidated",
+        help="Folder output.",
+    )
+    parser.add_argument(
+        "--csv-name",
+        default="daily_weekly_consolidated.csv",
+        help="Nama file CSV output.",
+    )
+    parser.add_argument(
+        "--excel-name",
+        default="daily_weekly_consolidated.xlsx",
+        help="Nama file Excel output.",
+    )
+    parser.add_argument(
+        "--line-format",
+        choices=["number", "roman"],
+        default="number",
+        help="Format nama LINE di output (default: number).",
+    )
+    return parser.parse_args()
+
+
+def normalize_metric_rows(
+    extracted: Sequence[Tuple[str, Sequence[Tuple[str, str]]]],
+) -> Dict[str, Dict[str, str]]:
+    normalized: Dict[str, Dict[str, str]] = {}
+    for line_name, rows in extracted:
+        metric_map: Dict[str, str] = {}
+        for label, value in rows:
+            metric_map[label] = "" if value in {"-", "KOSONG"} else value
+        normalized[line_name] = metric_map
+    return normalized
+
+
+def extract_date_from_daily_filename(file_path: str) -> Optional[date]:
+    stem = os.path.splitext(os.path.basename(file_path))[0]
+    match = DAILY_DATE_PATTERN.search(stem)
+    if not match:
+        return None
+
+    day = int(match.group(1))
+    month_name = match.group(2).upper()
+    year = int(match.group(3))
+    month = MONTH_MAP.get(month_name)
+    if month is None:
+        return None
+
+    return date(year, month, day)
+
+
+def extract_week_info_from_weekly_filename(
+    file_path: str,
+) -> Optional[Tuple[int, int, int]]:
+    stem = os.path.splitext(os.path.basename(file_path))[0]
+    match = WEEKLY_PATTERN.search(stem)
+    if not match:
+        return None
+
+    week_no = int(match.group("p"))
+    month_name = match.group("month").upper()
+    year = int(match.group("year"))
+    month = MONTH_MAP.get(month_name)
+    if month is None:
+        return None
+
+    return year, month, week_no
+
+
+def find_excel_files(folder_path: str) -> List[str]:
+    return sorted(glob.glob(os.path.join(folder_path, "*.xlsx")))
+
+
+def roman_to_int(roman: str) -> int:
+    values = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
+    total = 0
+    prev = 0
+    for ch in reversed(roman):
+        val = values.get(ch, 0)
+        if val < prev:
+            total -= val
+        else:
+            total += val
+            prev = val
+    return total
+
+
+def line_sort_key(line_name: str) -> Tuple[int, str]:
+    match = LINE_PATTERN.search(line_name)
+    if not match:
+        return 10**9, line_name
+    return roman_to_int(match.group(1).upper()), line_name
+
+
+def display_line_name(line_name: str, line_format: str) -> str:
+    if line_format == "roman":
+        return line_name
+    match = LINE_PATTERN.search(line_name)
+    if not match:
+        return line_name
+    number = roman_to_int(match.group(1).upper())
+    return f"LINE {number}"
+
+
+def day_label(dt: date) -> str:
+    return f"{DAY_ABBR[dt.weekday()]} {dt.day:02d} {MONTH_ABBR[dt.month]}"
+
+
+def build_month_columns(year: int, month: int) -> List[ColumnSpec]:
+    cols: List[ColumnSpec] = []
+    cal = calendar.monthcalendar(year, month)  # Monday-first
+
+    for week_idx, week in enumerate(cal, start=1):
+        days = [d for d in week if d != 0]
+        if not days:
+            continue
+
+        for d in days:
+            dt = date(year, month, d)
+            cols.append(
+                ColumnSpec(
+                    kind="day",
+                    label=day_label(dt),
+                    year=year,
+                    month=month,
+                    week_no=week_idx,
+                    day=d,
+                )
+            )
+
+        cols.append(
+            ColumnSpec(
+                kind="p",
+                label=f"P{week_idx}",
+                year=year,
+                month=month,
+                week_no=week_idx,
+            )
+        )
+        cols.append(
+            ColumnSpec(
+                kind="ytd",
+                label=f"YTD P{week_idx}",
+                year=year,
+                month=month,
+                week_no=week_idx,
+            )
+        )
+
+    return cols
+
+
+def build_columns(month_keys: Sequence[Tuple[int, int]]) -> List[ColumnSpec]:
+    cols: List[ColumnSpec] = []
+    for year, month in sorted(set(month_keys)):
+        cols.extend(build_month_columns(year, month))
+    return cols
+
+
+def collect_daily_data(
+    files: Sequence[str],
+    sheet_name: str,
+) -> Tuple[
+    Dict[str, Dict[date, Dict[str, str]]],
+    List[Tuple[int, int]],
+    List[str],
+]:
+    # daily_data[line][date][metric] = value
+    daily_data: Dict[str, Dict[date, Dict[str, str]]] = {}
+    month_keys: List[Tuple[int, int]] = []
+    warnings: List[str] = []
+
+    for file_path in files:
+        dt = extract_date_from_daily_filename(file_path)
+        if dt is None:
+            warnings.append(
+                f"WARNING: tanggal tidak terbaca dari file harian: {os.path.basename(file_path)}"
+            )
+            continue
+
+        extracted, warn = extract_from_file(
+            file_path, sheet_name=sheet_name, include_empty_lines=False
+        )
+        warnings.extend([f"{os.path.basename(file_path)}: {w}" for w in warn])
+        normalized = normalize_metric_rows(extracted)
+
+        month_keys.append((dt.year, dt.month))
+        for line_name, metric_map in normalized.items():
+            daily_data.setdefault(line_name, {})
+            daily_data[line_name][dt] = metric_map
+
+    return daily_data, month_keys, warnings
+
+
+def collect_weekly_data(
+    files: Sequence[str],
+    sheet_name: str,
+) -> Tuple[
+    Dict[str, Dict[Tuple[int, int, int], Dict[str, str]]],
+    List[Tuple[int, int]],
+    List[str],
+]:
+    # weekly_data[line][(year,month,p)][metric] = value
+    weekly_data: Dict[str, Dict[Tuple[int, int, int], Dict[str, str]]] = {}
+    month_keys: List[Tuple[int, int]] = []
+    warnings: List[str] = []
+
+    for file_path in files:
+        info = extract_week_info_from_weekly_filename(file_path)
+        if info is None:
+            warnings.append(
+                f"WARNING: info P tidak terbaca dari file weekly: {os.path.basename(file_path)}"
+            )
+            continue
+
+        year, month, p_no = info
+        extracted, warn = extract_from_file(
+            file_path, sheet_name=sheet_name, include_empty_lines=False
+        )
+        warnings.extend([f"{os.path.basename(file_path)}: {w}" for w in warn])
+        normalized = normalize_metric_rows(extracted)
+
+        month_keys.append((year, month))
+        key = (year, month, p_no)
+        for line_name, metric_map in normalized.items():
+            weekly_data.setdefault(line_name, {})
+            weekly_data[line_name][key] = metric_map
+
+    return weekly_data, month_keys, warnings
+
+
+def get_cell_value(
+    line_name: str,
+    metric: str,
+    col: ColumnSpec,
+    daily_data: Dict[str, Dict[date, Dict[str, str]]],
+    weekly_data: Dict[str, Dict[Tuple[int, int, int], Dict[str, str]]],
+) -> str:
+    if col.kind == "day":
+        if col.day is None:
+            return ""
+        dt = date(col.year, col.month, col.day)
+        return daily_data.get(line_name, {}).get(dt, {}).get(metric, "")
+
+    if col.kind == "p":
+        key = (col.year, col.month, col.week_no)
+        return weekly_data.get(line_name, {}).get(key, {}).get(metric, "")
+
+    # YTD intentionally blank for now.
+    return ""
+
+
+def write_csv(
+    output_path: str,
+    lines: Sequence[str],
+    columns: Sequence[ColumnSpec],
+    daily_data: Dict[str, Dict[date, Dict[str, str]]],
+    weekly_data: Dict[str, Dict[Tuple[int, int, int], Dict[str, str]]],
+    line_format: str,
+) -> str:
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    with open(output_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+
+        header_cols = [c.label for c in columns]
+        for idx, line_name in enumerate(lines):
+            writer.writerow([display_line_name(line_name, line_format), *header_cols])
+            for metric in DATA_LABELS:
+                row = [f"{metric}:"]
+                for col in columns:
+                    row.append(
+                        get_cell_value(line_name, metric, col, daily_data, weekly_data)
+                    )
+                writer.writerow(row)
+            if idx < len(lines) - 1:
+                writer.writerow([])
+
+    return output_path
+
+
+def write_excel(
+    output_path: str,
+    lines: Sequence[str],
+    columns: Sequence[ColumnSpec],
+    daily_data: Dict[str, Dict[date, Dict[str, str]]],
+    weekly_data: Dict[str, Dict[Tuple[int, int, int], Dict[str, str]]],
+    line_format: str,
+) -> str:
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+
+    wb = Workbook()
+    ws = wb.active
+    if ws is None:
+        ws = wb.create_sheet("Consolidated")
+    else:
+        ws.title = "Consolidated"
+
+    header_fill = PatternFill(fill_type="solid", fgColor="D9E1F2")
+    line_fill = PatternFill(fill_type="solid", fgColor="EDF2F7")
+    p_fill = PatternFill(fill_type="solid", fgColor="FFF2CC")
+    ytd_fill = PatternFill(fill_type="solid", fgColor="F4CCCC")
+
+    line_font = Font(bold=True, size=12)
+    header_font = Font(bold=True, size=10)
+    left = Alignment(horizontal="left", vertical="center")
+    center = Alignment(horizontal="center", vertical="center")
+    right = Alignment(horizontal="right", vertical="center")
+
+    current_row = 1
+    total_cols = max(2, 1 + len(columns))
+
+    for idx, line_name in enumerate(lines):
+        ws.cell(
+            row=current_row, column=1, value=display_line_name(line_name, line_format)
+        )
+        lc = ws.cell(row=current_row, column=1)
+        lc.font = line_font
+        lc.fill = line_fill
+        lc.alignment = left
+
+        for col_idx, spec in enumerate(columns, start=2):
+            hc = ws.cell(row=current_row, column=col_idx, value=spec.label)
+            hc.font = header_font
+            hc.alignment = center
+            if spec.kind == "p":
+                hc.fill = p_fill
+            elif spec.kind == "ytd":
+                hc.fill = ytd_fill
+            else:
+                hc.fill = header_fill
+
+        current_row += 1
+
+        for metric in DATA_LABELS:
+            mc = ws.cell(row=current_row, column=1, value=f"{metric}:")
+            mc.alignment = left
+
+            for col_idx, spec in enumerate(columns, start=2):
+                value = get_cell_value(line_name, metric, spec, daily_data, weekly_data)
+                vc = ws.cell(row=current_row, column=col_idx, value=value)
+                vc.alignment = right
+
+            current_row += 1
+
+        if idx < len(lines) - 1:
+            for col_idx in range(1, total_cols + 1):
+                ws.cell(row=current_row, column=col_idx).fill = line_fill
+            current_row += 1
+
+    ws.column_dimensions["A"].width = 30
+    for col_idx in range(2, total_cols + 1):
+        col_letter = get_column_letter(col_idx)
+        ws.column_dimensions[col_letter].width = 12
+
+    wb.save(output_path)
+    wb.close()
+    return output_path
+
+
+def main() -> None:
+    args = parse_args()
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+
+    source_daily = (
+        args.source_daily
+        if os.path.isabs(args.source_daily)
+        else os.path.join(script_dir, args.source_daily)
+    )
+    source_weekly = (
+        args.source_weekly
+        if os.path.isabs(args.source_weekly)
+        else os.path.join(script_dir, args.source_weekly)
+    )
+    output_dir = (
+        args.output_dir
+        if os.path.isabs(args.output_dir)
+        else os.path.join(script_dir, args.output_dir)
+    )
+    os.makedirs(output_dir, exist_ok=True)
+
+    daily_files = find_excel_files(source_daily)
+    weekly_files = find_excel_files(source_weekly)
+
+    if not daily_files:
+        raise SystemExit(f"Tidak ada file harian .xlsx di: {source_daily}")
+    if not weekly_files:
+        raise SystemExit(f"Tidak ada file weekly .xlsx di: {source_weekly}")
+
+    daily_data, daily_months, daily_warnings = collect_daily_data(
+        daily_files, args.sheet_daily
+    )
+    weekly_data, weekly_months, weekly_warnings = collect_weekly_data(
+        weekly_files, args.sheet_weekly
+    )
+
+    month_keys = sorted(set(daily_months + weekly_months))
+    columns = build_columns(month_keys)
+
+    all_lines = sorted(
+        set(daily_data.keys()) | set(weekly_data.keys()), key=line_sort_key
+    )
+
+    csv_path = os.path.join(output_dir, args.csv_name)
+    excel_path = os.path.join(output_dir, args.excel_name)
+
+    write_csv(
+        csv_path,
+        all_lines,
+        columns,
+        daily_data,
+        weekly_data,
+        line_format=args.line_format,
+    )
+    write_excel(
+        excel_path,
+        all_lines,
+        columns,
+        daily_data,
+        weekly_data,
+        line_format=args.line_format,
+    )
+
+    print("=" * 80)
+    print("DAILY + WEEKLY CONSOLIDATED REPORT GENERATED")
+    print("=" * 80)
+    print(f"Daily files   : {len(daily_files)}")
+    print(f"Weekly files  : {len(weekly_files)}")
+    print(f"Total LINE    : {len(all_lines)}")
+    print(f"Total columns : {len(columns)}")
+    print(f"Line format   : {args.line_format}")
+    print(f"CSV output    : {csv_path}")
+    print(f"Excel output  : {excel_path}")
+
+    combined_warnings = daily_warnings + weekly_warnings
+    if combined_warnings:
+        print("\nWarnings:")
+        for w in combined_warnings[:20]:
+            print(f"- {w}")
+        if len(combined_warnings) > 20:
+            print(f"- ... {len(combined_warnings) - 20} warning lain disembunyikan")
+
+
+if __name__ == "__main__":
+    main()

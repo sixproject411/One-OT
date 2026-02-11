@@ -27,6 +27,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
 import {
   type ColumnSpec,
+  DATA_LABELS,
   consolidateDailyWeeklyFiles,
   downloadConsolidatedCsv,
   downloadConsolidatedExcel,
@@ -35,6 +36,16 @@ import {
 } from "@/lib/yield-management/consolidate-daily-weekly"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
+import { useLocalStorage } from "@/hooks/use-local-storage"
+import { Checkbox } from "@/components/ui/checkbox"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Label } from "@/components/ui/label"
+import { Filter } from "lucide-react"
 
 interface YieldManagementSystemDashboardProps {
   projectName: string
@@ -62,6 +73,81 @@ const EXCEL_COLOR_DAY = "#D9E1F2"
 const EXCEL_COLOR_LINE = "#EDF2F7"
 const EXCEL_COLOR_P = "#FFF2CC"
 const EXCEL_COLOR_YTD = "#F4CCCC"
+
+function MetricSelector({
+  activeMetrics,
+  onChange,
+}: {
+  activeMetrics: string[]
+  onChange: (metrics: string[]) => void
+}) {
+  const allSelected = activeMetrics.length === DATA_LABELS.length
+  const isIndeterminate = activeMetrics.length > 0 && !allSelected
+
+  const toggleAll = () => {
+    if (allSelected) {
+      onChange([])
+    } else {
+      onChange([...DATA_LABELS])
+    }
+  }
+
+  const toggleMetric = (metric: string) => {
+    if (activeMetrics.includes(metric)) {
+      onChange(activeMetrics.filter((m) => m !== metric))
+    } else {
+      onChange([...activeMetrics, metric])
+    }
+  }
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" className="w-full justify-between sm:w-auto">
+          <span>Filter Metrics</span>
+          <Badge variant="secondary" className="ml-2">
+            {activeMetrics.length}/{DATA_LABELS.length}
+          </Badge>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-56" align="start">
+        <div className="flex items-center space-x-2 p-2">
+          <Checkbox
+            id="select-all"
+            checked={allSelected ? true : isIndeterminate ? "indeterminate" : false}
+            onCheckedChange={toggleAll}
+          />
+          <label
+            htmlFor="select-all"
+            className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+          >
+            Select All
+          </label>
+        </div>
+        <DropdownMenuSeparator />
+        <ScrollArea className="h-[300px]">
+          <div className="p-1">
+            {DATA_LABELS.map((metric) => (
+              <div key={metric} className="flex items-center space-x-2 rounded-sm px-2 py-1.5 hover:bg-accent">
+                <Checkbox
+                  id={`metric-${metric}`}
+                  checked={activeMetrics.includes(metric)}
+                  onCheckedChange={() => toggleMetric(metric)}
+                />
+                <label
+                  htmlFor={`metric-${metric}`}
+                  className="w-full cursor-pointer text-sm leading-none"
+                >
+                  {metric}
+                </label>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 function getFileKey(file: File): string {
   return `${file.name}::${file.size}::${file.lastModified}`
@@ -208,6 +294,10 @@ export function YieldManagementSystemDashboard({
   const [dailyDragging, setDailyDragging] = useState(false)
   const [weeklyDragging, setWeeklyDragging] = useState(false)
   const [lineFormat, setLineFormat] = useState<LineFormat>("number")
+  const [activeMetrics, setActiveMetrics] = useLocalStorage<string[]>(
+    "yield-system-active-metrics",
+    [...DATA_LABELS]
+  )
   const [processingProgress, setProcessingProgress] = useState(0)
   const [isProcessing, setIsProcessing] = useState(false)
   const [result, setResult] = useState<ConsolidationResult | null>(null)
@@ -278,9 +368,11 @@ export function YieldManagementSystemDashboard({
 
       const nextResult = await consolidateDailyWeeklyFiles(dailyFiles, weeklyFiles, {
         lineFormat,
+        activeMetrics,
       })
 
       setProcessingProgress(100)
+
       setResult(nextResult)
       toast.success("Consolidation completed", {
         description: `${nextResult.stats.totalLines} lines and ${nextResult.stats.totalColumns} columns generated.`,
@@ -438,23 +530,93 @@ export function YieldManagementSystemDashboard({
                 </div>
 
                 <div className="space-y-2">
+                  <p className="text-sm font-medium">Metrics</p>
+                  <MetricSelector activeMetrics={activeMetrics} onChange={setActiveMetrics} />
+                </div>
+
+                <div className="space-y-2">
                   <p className="text-sm font-medium">Progress</p>
                   <Progress value={processingProgress} />
                 </div>
 
-                <Button className="w-full sm:w-auto" disabled={!canProcess} onClick={runConsolidation}>
-                  {isProcessing ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Processing
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="mr-2 h-4 w-4" />
-                      Process Files
-                    </>
-                  )}
-                </Button>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" className="w-full sm:w-auto">
+                        <Filter className="mr-2 h-4 w-4" />
+                        Metrics ({activeMetrics.length})
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-64">
+                      <div className="p-2">
+                        <p className="text-xs font-medium text-muted-foreground mb-2">
+                          Select visible metrics
+                        </p>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => setActiveMetrics([...DATA_LABELS])}
+                          >
+                            All
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => setActiveMetrics([])}
+                          >
+                            None
+                          </Button>
+                        </div>
+                      </div>
+                      <DropdownMenuSeparator />
+                      <ScrollArea className="h-64">
+                        <div className="p-2 space-y-1">
+                          {DATA_LABELS.map((metric) => (
+                            <div
+                              key={metric}
+                              className="flex items-center space-x-2 rounded-sm p-1 hover:bg-muted"
+                            >
+                              <Checkbox
+                                id={`metric-${metric}`}
+                                checked={activeMetrics.includes(metric)}
+                                onCheckedChange={(checked) => {
+                                  if (checked) {
+                                    setActiveMetrics([...activeMetrics, metric])
+                                  } else {
+                                    setActiveMetrics(activeMetrics.filter((m) => m !== metric))
+                                  }
+                                }}
+                              />
+                              <Label
+                                htmlFor={`metric-${metric}`}
+                                className="flex-1 cursor-pointer text-xs font-normal"
+                              >
+                                {metric}
+                              </Label>
+                            </div>
+                          ))}
+                        </div>
+                      </ScrollArea>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+
+                  <Button className="w-full sm:w-auto" disabled={!canProcess} onClick={runConsolidation}>
+                    {isProcessing ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Processing
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="mr-2 h-4 w-4" />
+                        Process Files
+                      </>
+                    )}
+                  </Button>
+                </div>
               </div>
 
               <Separator />

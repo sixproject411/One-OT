@@ -6,6 +6,7 @@ export interface ConsolidateOptions {
   sheetDaily?: string
   sheetWeekly?: string
   lineFormat?: LineFormat
+  activeMetrics?: string[]
 }
 
 export interface ColumnSpec {
@@ -76,7 +77,7 @@ interface WeekInfo {
   weekNo: number
 }
 
-const DATA_LABELS = [
+export const DATA_LABELS = [
   "EFFISIENSI",
   "BS Adonan",
   "BS Cream",
@@ -461,26 +462,38 @@ function findBestTotalColumn(
 function extractValues(
   ws: XLSX.WorkSheet,
   totalCol: number | null,
-  firstRow: number | null
+  firstRow: number | null,
+  activeMetrics?: string[]
 ): string[] {
   if (totalCol === null || firstRow === null) {
-    return Array.from({ length: DATA_LABELS.length }, () => "-")
+    return Array.from({ length: (activeMetrics ?? DATA_LABELS).length }, () => "-")
   }
 
   const { maxRow } = decodeSheetRange(ws)
   const values: string[] = []
+  
+  // Create mapping of label -> value
+  const metricMap = new Map<string, string>()
   for (let idx = 0; idx < DATA_LABELS.length; idx += 1) {
+    const label = DATA_LABELS[idx]
     const row = firstRow + idx
     if (row > maxRow) {
-      values.push("-")
+      metricMap.set(label, "-")
       continue
     }
-    values.push(formatPercentage(parsePercentage(getCellValue(ws, row, totalCol))))
+    const val = formatPercentage(parsePercentage(getCellValue(ws, row, totalCol)))
+    metricMap.set(label, val)
+  }
+
+  // Return values only for active metrics
+  const targetMetrics = activeMetrics ?? DATA_LABELS
+  for (const metric of targetMetrics) {
+    values.push(metricMap.get(metric) ?? "-")
   }
 
   const nonMissing = values.filter((value) => value !== "-").length
   if (nonMissing <= 1 && values.every((value) => value === "-" || value === "0.00%")) {
-    return Array.from({ length: DATA_LABELS.length }, () => "-")
+    return Array.from({ length: targetMetrics.length }, () => "-")
   }
 
   return values
@@ -1218,14 +1231,16 @@ function buildRows(
   weeklyData: WeeklyData,
   periodicByDate: PeriodicByDate,
   weekCandidateDates: Record<string, string[]>,
-  lineFormat: LineFormat
+  lineFormat: LineFormat,
+  activeMetrics?: string[]
 ): string[][] {
   const rows: string[][] = []
   const headerCols = columns.map((column) => column.label)
+  const targetMetrics = activeMetrics ?? DATA_LABELS
 
   lines.forEach((lineName, lineIndex) => {
     rows.push([displayLineName(lineName, lineFormat), ...headerCols])
-    DATA_LABELS.forEach((metric) => {
+    targetMetrics.forEach((metric) => {
       const row = [`${metric}:`]
       columns.forEach((column) => {
         row.push(
@@ -1315,8 +1330,10 @@ export async function consolidateDailyWeeklyFiles(
     weeklyCollected.weeklyData,
     periodicCollected.periodicByDate,
     weekCandidateDates,
-    lineFormat
+    lineFormat,
+    options.activeMetrics
   )
+
   const csv = rowsToCsv(rows)
 
   return {

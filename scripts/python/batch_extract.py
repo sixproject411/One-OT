@@ -1,142 +1,131 @@
 #!/usr/bin/env python3
 """
-Batch Extract Script for EEPE PDN Excel Files
-Proses semua file Excel di folder EEPE PDN/ dan export ke CSV
-Selalu export ke CSV untuk setiap file yang diproses
+Batch process all Excel files in a source folder and always write CSV output.
 """
 
-import os
-import sys
+from __future__ import annotations
+
+import argparse
 import glob
+import os
 import time
 from datetime import datetime
-from pathlib import Path
+from typing import List, Tuple
 
-# Import dari extract_total_column
-from extract_total_column import (
-    extract_line_data,
-    export_to_csv,
-    DATA_LABELS,
-    LINE_COLUMNS,
-)
+from extract_total_column import extract_from_file, export_to_csv
 
 
-def find_excel_files(folder_path):
-    """Cari semua file .xlsx di folder"""
+def find_excel_files(folder_path: str) -> List[str]:
     pattern = os.path.join(folder_path, "*.xlsx")
-    files = glob.glob(pattern)
-    return sorted(files)
+    return sorted(glob.glob(pattern))
 
 
-def process_single_file(file_path, output_folder):
-    """Proses satu file Excel"""
-    from openpyxl import load_workbook
+def build_csv_path(output_folder: str, excel_file_path: str) -> str:
+    stem = os.path.splitext(os.path.basename(excel_file_path))[0]
+    return os.path.join(output_folder, f"{stem}.csv")
 
-    filename = os.path.basename(file_path)
-    file_stem = Path(filename).stem
 
-    print(f"\n[{filename}]")
-    print("  Loading workbook...")
+def process_file(
+    excel_file: str, output_folder: str, sheet_name: str
+) -> Tuple[bool, List[str], str]:
+    csv_path = build_csv_path(output_folder, excel_file)
+    warnings_list: List[str] = []
 
     try:
-        wb = load_workbook(file_path, read_only=True, data_only=True)
-        ws = wb["PERSHIFT"]
-
-        print("  Extracting data...")
-        all_data = []
-
-        # Proses setiap LINE yang didefinisikan
-        for line_name, positions in LINE_COLUMNS.items():
-            line_data = extract_line_data(
-                ws, line_name, positions["header_col"], positions["data_col"]
-            )
-            all_data.append((line_name, line_data))
-
-            # Status
-            kosong_count = sum(1 for _, val in line_data if val == "KOSONG")
-            if kosong_count == 15:
-                print(f"    ⚠ {line_name}: All data empty")
-            elif kosong_count > 0:
-                print(f"    ✓ {line_name}: {15 - kosong_count}/15 data extracted")
-            else:
-                print(f"    ✓ {line_name}: 15/15 data extracted")
-
-        wb.close()
-
-        # Export ke CSV
-        csv_filename = f"{file_stem}.csv"
-        csv_path = os.path.join(output_folder, csv_filename)
+        all_data, warnings_list = extract_from_file(excel_file, sheet_name=sheet_name)
         export_to_csv(all_data, csv_path)
-        print(f"    ✓ CSV saved: {csv_path}")
-
-        return True, None
-
-    except Exception as e:
-        error_msg = str(e)
-        print(f"    ✗ Error: {error_msg}")
-        return False, error_msg
+        return True, warnings_list, csv_path
+    except Exception as exc:
+        # Always produce CSV even on failure (header-only CSV).
+        export_to_csv([], csv_path)
+        warnings_list.append(f"ERROR: {exc}")
+        return False, warnings_list, csv_path
 
 
-def main():
-    # Konfigurasi
-    SOURCE_FOLDER = "EEPE PDN"
-    OUTPUT_FOLDER = "output"
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Batch extract TOTAL data per LINE from Excel files (always CSV output)."
+    )
+    parser.add_argument(
+        "--source",
+        default="EEPE PDN",
+        help="Folder sumber file .xlsx (default: EEPE PDN)",
+    )
+    parser.add_argument(
+        "--output-folder",
+        default="output",
+        help="Folder output CSV (default: output)",
+    )
+    parser.add_argument(
+        "--sheet",
+        default="PERSHIFT",
+        help="Nama sheet (default: PERSHIFT)",
+    )
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    source_folder = (
+        args.source
+        if os.path.isabs(args.source)
+        else os.path.join(script_dir, args.source)
+    )
+    output_folder = (
+        args.output_folder
+        if os.path.isabs(args.output_folder)
+        else os.path.join(script_dir, args.output_folder)
+    )
+    os.makedirs(output_folder, exist_ok=True)
 
     print("=" * 80)
-    print("BATCH EXTRACT - EEPE PDN Files")
+    print("BATCH EXTRACT - DYNAMIC (NO HARDCODE)")
     print("=" * 80)
+    print(f"Source folder : {source_folder}")
+    print(f"Output folder : {output_folder}")
+    print(f"Sheet         : {args.sheet}")
+    print(f"Started       : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
-    # Buat output folder
-    os.makedirs(OUTPUT_FOLDER, exist_ok=True)
-
-    # Cari semua file Excel
-    print(f"\n📁 Scanning folder: {SOURCE_FOLDER}/")
-    excel_files = find_excel_files(SOURCE_FOLDER)
-
+    excel_files = find_excel_files(source_folder)
     if not excel_files:
-        print(f"❌ Tidak ditemukan file .xlsx di folder {SOURCE_FOLDER}/")
-        sys.exit(1)
+        print("\nTidak ada file .xlsx ditemukan.")
+        return
 
-    print(f"✅ Ditemukan {len(excel_files)} file Excel")
-    print(f"📂 Output folder: {OUTPUT_FOLDER}/")
-    print(f"⏰ Mulai: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    print(f"\nDitemukan {len(excel_files)} file .xlsx")
 
-    # Proses setiap file
-    start_time = time.time()
-    success_count = 0
-    failed_count = 0
-    failed_files = []
+    started_at = time.time()
+    ok_count = 0
+    fail_count = 0
 
-    for i, file_path in enumerate(excel_files, 1):
-        print(f"\n[{i}/{len(excel_files)}] Processing: {os.path.basename(file_path)}")
+    for idx, excel_file in enumerate(excel_files, start=1):
+        filename = os.path.basename(excel_file)
+        print(f"\n[{idx}/{len(excel_files)}] {filename}")
 
-        success, error = process_single_file(file_path, OUTPUT_FOLDER)
+        ok, warnings_list, csv_path = process_file(
+            excel_file, output_folder, args.sheet
+        )
 
-        if success:
-            success_count += 1
+        if ok:
+            ok_count += 1
+            print(f"  OK  -> {csv_path}")
         else:
-            failed_count += 1
-            failed_files.append((os.path.basename(file_path), error))
+            fail_count += 1
+            print(f"  FAIL -> {csv_path}")
 
-    # Summary
-    elapsed_time = time.time() - start_time
+        for warning in warnings_list:
+            print(f"  {warning}")
 
+    elapsed = time.time() - started_at
     print("\n" + "=" * 80)
     print("SUMMARY")
     print("=" * 80)
-    print(f"Total files: {len(excel_files)}")
-    print(f"✅ Success: {success_count}")
-    print(f"❌ Failed: {failed_count}")
-    print(f"⏱️  Total time: {elapsed_time:.2f} seconds")
-    print(f"📁 Output folder: {OUTPUT_FOLDER}/")
-    print(f"⏰ Selesai: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
-
-    if failed_files:
-        print("\n⚠️  Failed files:")
-        for fname, error in failed_files:
-            print(f"  - {fname}: {error}")
-
-    print("=" * 80)
+    print(f"Total files : {len(excel_files)}")
+    print(f"Success     : {ok_count}")
+    print(f"Failed      : {fail_count}")
+    print(f"Elapsed     : {elapsed:.2f}s")
+    print(f"Finished    : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
 
 if __name__ == "__main__":

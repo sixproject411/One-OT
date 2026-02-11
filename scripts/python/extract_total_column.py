@@ -1,33 +1,31 @@
 #!/usr/bin/env python3
 """
-Script untuk mengekstrak kolom TOTAL dari setiap LINE di sheet PERSHIFT.
-Menggunakan posisi kolom yang sudah diketahui dari investigasi manual.
+Dynamic extractor for TOTAL values per LINE in PERSHIFT sheet.
+
+Key properties:
+- No hardcoded LINE positions.
+- Auto-detect LINE headers per file.
+- Auto-detect TOTAL column per LINE.
+- Auto-detect data start row based on percentage-like values.
 """
+
+from __future__ import annotations
 
 import argparse
 import csv
+import math
 import os
-from datetime import datetime
+import re
+from collections import defaultdict
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Sequence, Tuple
+
 from openpyxl import load_workbook
-from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.worksheet import Worksheet
 
-# Definisi posisi kolom TOTAL untuk setiap LINE (dari investigasi manual)
-# Format: 'NAMA_LINE': {'header_col': kolom_header, 'data_col': kolom_total_data}
-LINE_COLUMNS = {
-    "LINE IX": {"header_col": 22, "data_col": None},  # Kosong
-    "LINE XVIII": {"header_col": 38, "data_col": 53},
-    "LINE XIX": {"header_col": 54, "data_col": 69},
-    "LINE XX": {"header_col": 70, "data_col": 87},
-    "LINE XXI": {"header_col": 88, "data_col": 106},
-    "LINE XXII": {"header_col": 108, "data_col": 126},
-    "LINE XXIII": {
-        "header_col": 143,
-        "data_col": 168,
-    },  # Mengambil yang pertama (ada duplikat di kolom 127)
-    "LINE XXIV": {"header_col": 169, "data_col": 186},
-}
 
-# Label untuk 15 baris data
+LINE_PATTERN = re.compile(r"\bLINE\b\s*([IVXLCDM]+)\b", re.IGNORECASE)
+
 DATA_LABELS = [
     "EFFISIENSI",
     "BS Adonan",
@@ -47,173 +45,466 @@ DATA_LABELS = [
 ]
 
 
-def format_percentage(value):
-    """Format nilai menjadi persentase dengan 2 desimal."""
-    if value is None:
+@dataclass
+class LineHeader:
+    name: str
+    row: int
+    col: int
+
+
+@dataclass
+class ExtractedLine:
+    name: str
+    col: int
+    total_col: Optional[int]
+    values: List[str]
+    non_missing: int
+    eff_percent: float
+    total_bs_percent: float
+
+
+def normalize_line_name(value: object) -> Optional[str]:
+    if not isinstance(value, str):
         return None
+    match = LINE_PATTERN.search(value)
+    if not match:
+        return None
+    roman = match.group(1).upper()
+    return f"LINE {roman}"
+
+
+def parse_percentage(value: object) -> Optional[float]:
+    """Return percentage in 0..100 scale, or None if invalid."""
+    if value is None or isinstance(value, bool):
+        return None
+
     if isinstance(value, (int, float)):
-        return f"{value * 100:.2f}%"
-    return str(value)
+        number = float(value)
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        has_percent = text.endswith("%")
+        if has_percent:
+            text = text[:-1].strip()
+        text = text.replace(",", ".")
+        try:
+            number = float(text)
+        except ValueError:
+            return None
+        if has_percent:
+            if math.isfinite(number):
+                return max(0.0, min(number, 100.0))
+            return None
+    else:
+        return None
+
+    if not math.isfinite(number):
+        return None
+    if number < 0:
+        return None
+    if number <= 1:
+        return number * 100
+    if number <= 100:
+        return number
+    return None
 
 
-def extract_line_data(ws, line_name, header_col, data_col):
-    """Ekstrak data TOTAL untuk satu LINE."""
-    results = []
-
-    # Jika tidak ada kolom data, kembalikan kosong
-    if data_col is None:
-        return [(label, "KOSONG") for label in DATA_LABELS]
-
-    # Baca 15 baris data dimulai dari baris 32
-    for i, label in enumerate(DATA_LABELS):
-        row = 32 + i
-        value = ws.cell(row=row, column=data_col).value
-        formatted = format_percentage(value)
-        results.append((label, formatted))
-
-    return results
+def format_percentage(percent_value: Optional[float]) -> str:
+    if percent_value is None:
+        return "-"
+    return f"{percent_value:.2f}%"
 
 
-def print_terminal_output(all_data):
-    """Print output ke terminal dengan format rapi."""
+def find_line_headers(
+    ws: Worksheet, max_scan_rows: int = 120
+) -> Dict[int, List[LineHeader]]:
+    grouped: Dict[int, List[LineHeader]] = defaultdict(list)
+    scan_rows = min(max_scan_rows, ws.max_row)
+
+    for row in range(1, scan_rows + 1):
+        for col in range(1, ws.max_column + 1):
+            line_name = normalize_line_name(ws.cell(row=row, column=col).value)
+            if line_name:
+                grouped[row].append(LineHeader(name=line_name, row=row, col=col))
+
+    for row in grouped:
+        grouped[row].sort(key=lambda x: x.col)
+
+    return grouped
+
+
+def _collect_total_header_columns(
+    ws: Worksheet,
+    header_row: int,
+    start_col: int,
+    end_col: int,
+) -> Dict[int, int]:
+    """
+    Return candidate total columns with priority score.
+    Priority:
+      3 => exact 'TOTAL'
+      2 => startswith 'TOTAL '
+      1 => contains 'TOTAL'
+    """
+    candidates: Dict[int, int] = {}
+    row_stop = min(ws.max_row, header_row + 3)
+    col_start = max(1, start_col)
+    col_stop = min(ws.max_column, end_col)
+
+    for row in range(header_row + 1, row_stop + 1):
+        for col in range(col_start, col_stop + 1):
+            value = ws.cell(row=row, column=col).value
+            if not isinstance(value, str):
+                continue
+            normalized = " ".join(value.upper().split())
+            if "TOTAL" not in normalized:
+                continue
+
+            if normalized == "TOTAL":
+                priority = 3
+            elif normalized.startswith("TOTAL "):
+                priority = 2
+            else:
+                priority = 1
+
+            candidates[col] = max(priority, candidates.get(col, 0))
+
+    return candidates
+
+
+def _find_first_data_row(
+    ws: Worksheet, total_col: int, header_row: int
+) -> Optional[int]:
+    start = header_row + 2
+    stop = min(ws.max_row, header_row + 40)
+
+    for row in range(start, stop + 1):
+        percent = parse_percentage(ws.cell(row=row, column=total_col).value)
+        if percent is not None:
+            return row
+    return None
+
+
+def _count_percentage_hits(ws: Worksheet, total_col: int, header_row: int) -> int:
+    start = header_row + 2
+    stop = min(ws.max_row, header_row + 40)
+    hits = 0
+    for row in range(start, stop + 1):
+        if parse_percentage(ws.cell(row=row, column=total_col).value) is not None:
+            hits += 1
+    return hits
+
+
+def find_best_total_column(
+    ws: Worksheet,
+    line: LineHeader,
+    segment_end_col: int,
+) -> Tuple[Optional[int], Optional[int], int]:
+    """
+    Determine best TOTAL column and first data row.
+    Returns: (total_col, first_data_row, hit_count)
+    """
+    candidate_map = _collect_total_header_columns(
+        ws=ws,
+        header_row=line.row,
+        start_col=line.col,
+        end_col=segment_end_col,
+    )
+
+    ranked: List[Tuple[int, int, int, int]] = []
+    # tuple: (hit_count, priority, col, first_row)
+
+    for col, priority in candidate_map.items():
+        first_row = _find_first_data_row(ws, col, line.row)
+        hit_count = _count_percentage_hits(ws, col, line.row)
+        ranked.append((hit_count, priority, col, first_row or 10**9))
+
+    if ranked:
+        # Prefer most data hits, then higher header priority, then rightmost col,
+        # then earliest first row.
+        ranked.sort(key=lambda x: (x[0], x[1], x[2], -x[3]), reverse=True)
+        hit_count, _priority, col, first_row = ranked[0]
+        return col, (None if first_row == 10**9 else first_row), hit_count
+
+    # Fallback: no TOTAL header found, scan data-like columns inside segment.
+    best_col: Optional[int] = None
+    best_first: Optional[int] = None
+    best_hits = 0
+    for col in range(line.col, min(segment_end_col, ws.max_column) + 1):
+        first_row = _find_first_data_row(ws, col, line.row)
+        if first_row is None:
+            continue
+        hit_count = _count_percentage_hits(ws, col, line.row)
+        if (hit_count, col) > (best_hits, best_col or -1):
+            best_col = col
+            best_first = first_row
+            best_hits = hit_count
+
+    return best_col, best_first, best_hits
+
+
+def extract_values(
+    ws: Worksheet, total_col: Optional[int], first_row: Optional[int]
+) -> List[str]:
+    if total_col is None or first_row is None:
+        return ["-"] * len(DATA_LABELS)
+
+    values: List[str] = []
+    numeric_values: List[float] = []
+
+    for idx in range(len(DATA_LABELS)):
+        row = first_row + idx
+        if row > ws.max_row:
+            values.append("-")
+            continue
+        parsed = parse_percentage(ws.cell(row=row, column=total_col).value)
+        if parsed is None:
+            values.append("-")
+        else:
+            values.append(format_percentage(parsed))
+            numeric_values.append(parsed)
+
+    # If almost empty and only zero-like artifacts exist, treat as empty line.
+    non_missing = sum(1 for v in values if v != "-")
+    if non_missing <= 1 and all(v in {"-", "0.00%"} for v in values):
+        return ["-"] * len(DATA_LABELS)
+
+    return values
+
+
+def quality_metrics(values: Sequence[str]) -> Tuple[int, float, float]:
+    non_missing = sum(1 for v in values if v != "-")
+    eff = 0.0
+    total_bs = 0.0
+
+    if values and values[0] != "-":
+        eff = float(values[0].rstrip("%"))
+    if len(values) >= len(DATA_LABELS) and values[-1] != "-":
+        total_bs = float(values[-1].rstrip("%"))
+
+    return non_missing, eff, total_bs
+
+
+def evaluate_header_row(ws: Worksheet, lines: Sequence[LineHeader]) -> int:
+    score = 0
+    ordered = sorted(lines, key=lambda x: x.col)
+    for idx, line in enumerate(ordered):
+        next_col = ordered[idx + 1].col - 1 if idx + 1 < len(ordered) else ws.max_column
+        _col, _first_row, hits = find_best_total_column(ws, line, next_col)
+        score += hits
+    return score
+
+
+def select_best_header_row(
+    ws: Worksheet, grouped: Dict[int, List[LineHeader]]
+) -> Tuple[int, List[LineHeader]]:
+    candidates = [(row, lines) for row, lines in grouped.items() if len(lines) >= 2]
+    if not candidates:
+        raise ValueError("Tidak menemukan header LINE yang valid di sheet PERSHIFT.")
+
+    # For these reports, the desired summary table is the last LINE block
+    # (typically lower in the sheet, e.g. around row 30).
+    row, lines = max(candidates, key=lambda x: x[0])
+    return row, sorted(lines, key=lambda x: x.col)
+
+
+def extract_from_sheet(
+    ws: Worksheet,
+) -> Tuple[List[Tuple[str, List[Tuple[str, str]]]], List[str]]:
+    warnings_list: List[str] = []
+    grouped = find_line_headers(ws)
+    header_row, lines = select_best_header_row(ws, grouped)
+
+    extracted_candidates: List[ExtractedLine] = []
+    for idx, line in enumerate(lines):
+        next_col = lines[idx + 1].col - 1 if idx + 1 < len(lines) else ws.max_column
+        total_col, first_row, hits = find_best_total_column(ws, line, next_col)
+
+        if total_col is None:
+            warnings_list.append(
+                f"WARNING: {line.name} (row {line.row}, col {line.col}) tidak punya kolom TOTAL."
+            )
+        elif hits == 0:
+            warnings_list.append(
+                f"WARNING: {line.name} (TOTAL col {total_col}) tidak punya data persen."
+            )
+
+        values = extract_values(ws, total_col, first_row)
+        non_missing, eff, total_bs = quality_metrics(values)
+
+        extracted_candidates.append(
+            ExtractedLine(
+                name=line.name,
+                col=line.col,
+                total_col=total_col,
+                values=values,
+                non_missing=non_missing,
+                eff_percent=eff,
+                total_bs_percent=total_bs,
+            )
+        )
+
+    # Deduplicate same LINE name by best quality.
+    best_per_line: Dict[str, ExtractedLine] = {}
+    for item in extracted_candidates:
+        if item.name not in best_per_line:
+            best_per_line[item.name] = item
+            continue
+
+        current = best_per_line[item.name]
+        current_rank = (
+            current.non_missing,
+            current.eff_percent,
+            current.total_bs_percent,
+            -current.col,
+        )
+        new_rank = (
+            item.non_missing,
+            item.eff_percent,
+            item.total_bs_percent,
+            -item.col,
+        )
+        if new_rank > current_rank:
+            best_per_line[item.name] = item
+
+    final_lines = sorted(best_per_line.values(), key=lambda x: x.col)
+
+    # If duplicates existed, report once.
+    name_counts: Dict[str, int] = defaultdict(int)
+    for item in extracted_candidates:
+        name_counts[item.name] += 1
+    for name, count in name_counts.items():
+        if count > 1:
+            warnings_list.append(
+                f"WARNING: {name} muncul {count} kali di row header {header_row}; dipakai kandidat terbaik."
+            )
+
+    all_data: List[Tuple[str, List[Tuple[str, str]]]] = []
+    for item in final_lines:
+        row_data = list(zip(DATA_LABELS, item.values))
+        all_data.append((item.name, row_data))
+
+    return all_data, warnings_list
+
+
+def extract_from_file(
+    file_path: str, sheet_name: str = "PERSHIFT"
+) -> Tuple[List[Tuple[str, List[Tuple[str, str]]]], List[str]]:
+    wb = load_workbook(file_path, data_only=True, read_only=False)
+    try:
+        if sheet_name not in wb.sheetnames:
+            raise ValueError(
+                f"Sheet '{sheet_name}' tidak ditemukan. Sheet tersedia: {', '.join(wb.sheetnames)}"
+            )
+        ws = wb[sheet_name]
+        return extract_from_sheet(ws)
+    finally:
+        wb.close()
+
+
+def print_terminal_output(
+    all_data: Sequence[Tuple[str, Sequence[Tuple[str, str]]]],
+) -> None:
     print("=" * 80)
     print("EKSTRAKSI DATA TOTAL PER LINE")
     print("=" * 80)
     print()
 
     for line_name, data in all_data:
-        print(f"{line_name}")
-        print(f"{'=' * 40}")
-
+        print(line_name)
+        print("=" * 40)
         for label, value in data:
             print(f"{label:<24} : {value:>8}")
-
-        print()  # Baris kosong antar LINE
+        print()
 
     print("=" * 80)
     print("SELESAI")
     print("=" * 80)
 
 
-def export_to_csv(all_data, output_path):
-    """Export data ke CSV file dengan best practices (RFC 4180)."""
-    # Best practice: gunakan newline='' untuk cross-platform (Windows/Mac/Linux)
-    # dan utf-8 encoding untuk international standard
+def export_to_csv(
+    all_data: Sequence[Tuple[str, Sequence[Tuple[str, str]]]], output_path: str
+) -> str:
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+
     with open(output_path, "w", newline="", encoding="utf-8") as csvfile:
         writer = csv.writer(csvfile)
+        writer.writerow(["LINE", *DATA_LABELS])
 
-        # Header row
-        header = ["LINE"] + DATA_LABELS
-        writer.writerow(header)
-
-        # Data rows
         for line_name, data in all_data:
             row = [line_name]
-            for label, value in data:
-                # Untuk LINE IX (kosong), biarkan blank sesuai best practice CSV
-                if value == "KOSONG":
-                    row.append("")
-                else:
-                    row.append(value)
+            for _label, value in data:
+                row.append("" if value in {"-", "KOSONG"} else value)
             writer.writerow(row)
 
     return output_path
 
 
-def main():
-    # Setup argument parser
+def default_output_name(excel_file: str) -> str:
+    base = os.path.splitext(os.path.basename(excel_file))[0]
+    return f"{base}.csv"
+
+
+def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Ekstrak data TOTAL per LINE dari Excel PERSHIFT ke CSV (Support Multiple Files)",
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Contoh penggunaan:
-  python extract_total_column.py                                              # Default file
-  python extract_total_column.py "EEPE PDN/EEPE PDN 05 JANUARI 2026-1.xlsx"   # File lain
-  python extract_total_column.py --csv                                        # Terminal + CSV
-  python extract_total_column.py --csv-only                                   # Hanya CSV
-  python extract_total_column.py --csv --output custom.csv                    # Custom filename
-  
-Batch Processing:
-  for file in EEPE\\ PDN/*.xlsx; do python extract_total_column.py "$file" --csv-only; done
-        """,
+        description="Ekstrak data TOTAL per LINE dari sheet PERSHIFT (dinamis, tanpa hardcode posisi)."
     )
-
-    parser.add_argument(
-        "--csv",
-        action="store_true",
-        help="Simpan juga ke CSV file (default: eepe_pdn_data.csv)",
-    )
-
-    parser.add_argument(
-        "--csv-only",
-        action="store_true",
-        help="Hanya simpan ke CSV, tanpa output terminal",
-    )
-
-    parser.add_argument(
-        "--output",
-        type=str,
-        default=None,
-        help="Nama file CSV output (default: auto-generated dari nama Excel)",
-    )
-
     parser.add_argument(
         "excel_file",
         nargs="?",
         default="/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/EEPE PDN/EEPE PDN 30 JANUARI 2026-1.xlsx",
-        help="Path ke file Excel (default: EEPE PDN 30 JANUARI 2026-1.xlsx)",
+        help="Path file Excel.",
     )
+    parser.add_argument(
+        "--sheet",
+        default="PERSHIFT",
+        help="Nama sheet (default: PERSHIFT).",
+    )
+    parser.add_argument(
+        "--csv",
+        action="store_true",
+        help="Tampilkan terminal dan simpan CSV.",
+    )
+    parser.add_argument(
+        "--csv-only",
+        action="store_true",
+        help="Hanya simpan CSV (tanpa output terminal).",
+    )
+    parser.add_argument(
+        "--output",
+        default=None,
+        help="Path file CSV output (default: nama file Excel + .csv di folder script).",
+    )
+    return parser.parse_args()
 
-    args = parser.parse_args()
 
-    # Setup paths
-    file_path = args.excel_file
+def main() -> None:
+    args = parse_args()
     script_dir = os.path.dirname(os.path.abspath(__file__))
 
-    # Auto-generate output filename jika tidak di-specify
-    if args.output is None:
-        # Ambil nama file Excel tanpa extension, tambahkan .csv
-        excel_name = os.path.basename(file_path)
-        csv_name = os.path.splitext(excel_name)[0] + ".csv"
-        args.output = csv_name
-    csv_path = os.path.join(script_dir, args.output)
+    output_name = args.output or default_output_name(args.excel_file)
+    output_path = (
+        output_name
+        if os.path.isabs(output_name)
+        else os.path.join(script_dir, output_name)
+    )
 
-    # Load workbook
-    wb = load_workbook(file_path, data_only=True)
-    ws = wb["PERSHIFT"]
+    all_data, warnings_list = extract_from_file(args.excel_file, sheet_name=args.sheet)
 
-    # Ekstrak semua data
-    all_data = []
-    for line_name, cols in LINE_COLUMNS.items():
-        header_col = cols["header_col"]
-        data_col = cols["data_col"]
-
-        # Verifikasi header
-        header_value = ws.cell(row=30, column=header_col).value
-        if header_value:
-            header_str = str(header_value).strip()
-        else:
-            header_str = line_name
-
-        # Ekstrak data
-        data = extract_line_data(ws, line_name, header_col, data_col)
-        all_data.append((header_str, data))
-
-    # Output ke terminal jika tidak --csv-only
     if not args.csv_only:
         print_terminal_output(all_data)
+        if warnings_list:
+            print("\nWarnings:")
+            for warning in warnings_list:
+                print(f"- {warning}")
 
-    # Export ke CSV jika --csv atau --csv-only
     if args.csv or args.csv_only:
-        export_to_csv(all_data, csv_path)
-
-        # Print info tentang CSV file
-        if not args.csv_only:
-            print(f"\n{'=' * 80}")
-            print(f"CSV file tersimpan: {csv_path}")
-            print(f"{'=' * 80}")
-        else:
-            print(f"CSV file tersimpan: {csv_path}")
+        export_to_csv(all_data, output_path)
+        print(f"CSV file tersimpan: {output_path}")
+        if warnings_list and args.csv_only:
+            for warning in warnings_list:
+                print(warning)
 
 
 if __name__ == "__main__":

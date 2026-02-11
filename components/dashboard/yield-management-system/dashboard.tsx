@@ -74,80 +74,6 @@ const EXCEL_COLOR_LINE = "#EDF2F7"
 const EXCEL_COLOR_P = "#FFF2CC"
 const EXCEL_COLOR_YTD = "#F4CCCC"
 
-function MetricSelector({
-  activeMetrics,
-  onChange,
-}: {
-  activeMetrics: string[]
-  onChange: (metrics: string[]) => void
-}) {
-  const allSelected = activeMetrics.length === DATA_LABELS.length
-  const isIndeterminate = activeMetrics.length > 0 && !allSelected
-
-  const toggleAll = () => {
-    if (allSelected) {
-      onChange([])
-    } else {
-      onChange([...DATA_LABELS])
-    }
-  }
-
-  const toggleMetric = (metric: string) => {
-    if (activeMetrics.includes(metric)) {
-      onChange(activeMetrics.filter((m) => m !== metric))
-    } else {
-      onChange([...activeMetrics, metric])
-    }
-  }
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="outline" className="w-full justify-between sm:w-auto">
-          <span>Filter Metrics</span>
-          <Badge variant="secondary" className="ml-2">
-            {activeMetrics.length}/{DATA_LABELS.length}
-          </Badge>
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-56" align="start">
-        <div className="flex items-center space-x-2 p-2">
-          <Checkbox
-            id="select-all"
-            checked={allSelected ? true : isIndeterminate ? "indeterminate" : false}
-            onCheckedChange={toggleAll}
-          />
-          <label
-            htmlFor="select-all"
-            className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-          >
-            Select All
-          </label>
-        </div>
-        <DropdownMenuSeparator />
-        <ScrollArea className="h-[300px]">
-          <div className="p-1">
-            {DATA_LABELS.map((metric) => (
-              <div key={metric} className="flex items-center space-x-2 rounded-sm px-2 py-1.5 hover:bg-accent">
-                <Checkbox
-                  id={`metric-${metric}`}
-                  checked={activeMetrics.includes(metric)}
-                  onCheckedChange={() => toggleMetric(metric)}
-                />
-                <label
-                  htmlFor={`metric-${metric}`}
-                  className="w-full cursor-pointer text-sm leading-none"
-                >
-                  {metric}
-                </label>
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
 
 function getFileKey(file: File): string {
   return `${file.name}::${file.size}::${file.lastModified}`
@@ -515,95 +441,90 @@ export function YieldManagementSystemDashboard({
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[220px_1fr_auto] lg:items-end">
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">Line format</p>
-                  <Select value={lineFormat} onValueChange={(value) => setLineFormat(value as LineFormat)}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select format" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="number">Number (LINE 9)</SelectItem>
-                      <SelectItem value="roman">Roman (LINE IX)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+              <div className="flex flex-col gap-6">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+                    <div className="space-y-2 w-full sm:w-[220px]">
+                      <p className="text-sm font-medium">Line format</p>
+                      <Select value={lineFormat} onValueChange={(value) => setLineFormat(value as LineFormat)}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select format" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="number">Number (LINE 9)</SelectItem>
+                          <SelectItem value="roman">Roman (LINE IX)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
 
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">Metrics</p>
-                  <MetricSelector activeMetrics={activeMetrics} onChange={setActiveMetrics} />
-                </div>
-
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">Progress</p>
-                  <Progress value={processingProgress} />
-                </div>
-
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" className="w-full sm:w-auto">
-                        <Filter className="mr-2 h-4 w-4" />
-                        Metrics ({activeMetrics.length})
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-64">
-                      <div className="p-2">
-                        <p className="text-xs font-medium text-muted-foreground mb-2">
-                          Select visible metrics
-                        </p>
-                        <div className="flex gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-xs"
-                            onClick={() => setActiveMetrics([...DATA_LABELS])}
-                          >
-                            All
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium">Metrics</p>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button variant="outline" className="w-full sm:w-auto min-w-[140px] justify-between">
+                            <span>{activeMetrics.length} selected</span>
+                            <Filter className="ml-2 h-4 w-4 opacity-50" />
                           </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 text-xs"
-                            onClick={() => setActiveMetrics([])}
-                          >
-                            None
-                          </Button>
-                        </div>
-                      </div>
-                      <DropdownMenuSeparator />
-                      <ScrollArea className="h-64">
-                        <div className="p-2 space-y-1">
-                          {DATA_LABELS.map((metric) => (
-                            <div
-                              key={metric}
-                              className="flex items-center space-x-2 rounded-sm p-1 hover:bg-muted"
-                            >
-                              <Checkbox
-                                id={`metric-${metric}`}
-                                checked={activeMetrics.includes(metric)}
-                                onCheckedChange={(checked) => {
-                                  if (checked) {
-                                    setActiveMetrics([...activeMetrics, metric])
-                                  } else {
-                                    setActiveMetrics(activeMetrics.filter((m) => m !== metric))
-                                  }
-                                }}
-                              />
-                              <Label
-                                htmlFor={`metric-${metric}`}
-                                className="flex-1 cursor-pointer text-xs font-normal"
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" className="w-64">
+                          <div className="p-2">
+                            <p className="text-xs font-medium text-muted-foreground mb-2">
+                              Select visible metrics
+                            </p>
+                            <div className="flex gap-2">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => setActiveMetrics([...DATA_LABELS])}
                               >
-                                {metric}
-                              </Label>
+                                All
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => setActiveMetrics([])}
+                              >
+                                None
+                              </Button>
                             </div>
-                          ))}
-                        </div>
-                      </ScrollArea>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                          </div>
+                          <DropdownMenuSeparator />
+                          <ScrollArea className="h-64">
+                            <div className="p-2 space-y-1">
+                              {DATA_LABELS.map((metric) => (
+                                <div
+                                  key={metric}
+                                  className="flex items-center space-x-2 rounded-sm p-1 hover:bg-muted"
+                                >
+                                  <Checkbox
+                                    id={`metric-${metric}`}
+                                    checked={activeMetrics.includes(metric)}
+                                    onCheckedChange={(checked) => {
+                                      if (checked) {
+                                        setActiveMetrics([...activeMetrics, metric])
+                                      } else {
+                                        setActiveMetrics(activeMetrics.filter((m) => m !== metric))
+                                      }
+                                    }}
+                                  />
+                                  <Label
+                                    htmlFor={`metric-${metric}`}
+                                    className="flex-1 cursor-pointer text-xs font-normal"
+                                  >
+                                    {metric}
+                                  </Label>
+                                </div>
+                              ))}
+                            </div>
+                          </ScrollArea>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
 
-                  <Button className="w-full sm:w-auto" disabled={!canProcess} onClick={runConsolidation}>
+                  <Button className="w-full sm:w-auto min-w-[140px]" disabled={!canProcess} onClick={runConsolidation}>
                     {isProcessing ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -616,6 +537,14 @@ export function YieldManagementSystemDashboard({
                       </>
                     )}
                   </Button>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-medium">Progress</p>
+                    <span className="text-xs text-muted-foreground">{processingProgress}%</span>
+                  </div>
+                  <Progress value={processingProgress} className="h-2" />
                 </div>
               </div>
 

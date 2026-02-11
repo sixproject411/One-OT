@@ -12,7 +12,7 @@ import time
 from datetime import datetime
 from typing import List, Tuple
 
-from extract_total_column import extract_from_file, export_to_csv
+from extract_total_column import extract_from_file, export_to_csv, export_to_excel
 
 
 def find_excel_files(folder_path: str) -> List[str]:
@@ -25,13 +25,20 @@ def build_csv_path(output_folder: str, excel_file_path: str) -> str:
     return os.path.join(output_folder, f"{stem}.csv")
 
 
+def build_excel_path(output_folder: str, excel_file_path: str) -> str:
+    stem = os.path.splitext(os.path.basename(excel_file_path))[0]
+    return os.path.join(output_folder, f"{stem}.xlsx")
+
+
 def process_file(
     excel_file: str,
-    output_folder: str,
+    csv_folder: str,
+    excel_folder: str,
     sheet_name: str,
     include_empty_lines: bool,
-) -> Tuple[bool, List[str], str]:
-    csv_path = build_csv_path(output_folder, excel_file)
+) -> Tuple[bool, List[str], str, str]:
+    csv_path = build_csv_path(csv_folder, excel_file)
+    excel_path = build_excel_path(excel_folder, excel_file)
     warnings_list: List[str] = []
 
     try:
@@ -41,12 +48,14 @@ def process_file(
             include_empty_lines=include_empty_lines,
         )
         export_to_csv(all_data, csv_path)
-        return True, warnings_list, csv_path
+        export_to_excel(all_data, excel_path)
+        return True, warnings_list, csv_path, excel_path
     except Exception as exc:
-        # Always produce CSV even on failure (header-only CSV).
+        # Always produce output files even on failure.
         export_to_csv([], csv_path)
+        export_to_excel([], excel_path)
         warnings_list.append(f"ERROR: {exc}")
-        return False, warnings_list, csv_path
+        return False, warnings_list, csv_path, excel_path
 
 
 def parse_args() -> argparse.Namespace:
@@ -61,7 +70,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output-folder",
         default="output",
-        help="Folder output CSV (default: output)",
+        help="Folder root output (akan dibuat subfolder csv/ dan excel/).",
     )
     parser.add_argument(
         "--sheet",
@@ -85,18 +94,23 @@ def main() -> None:
         if os.path.isabs(args.source)
         else os.path.join(script_dir, args.source)
     )
-    output_folder = (
+    output_root = (
         args.output_folder
         if os.path.isabs(args.output_folder)
         else os.path.join(script_dir, args.output_folder)
     )
-    os.makedirs(output_folder, exist_ok=True)
+    csv_folder = os.path.join(output_root, "csv")
+    excel_folder = os.path.join(output_root, "excel")
+    os.makedirs(csv_folder, exist_ok=True)
+    os.makedirs(excel_folder, exist_ok=True)
 
     print("=" * 80)
     print("BATCH EXTRACT - DYNAMIC (NO HARDCODE)")
     print("=" * 80)
     print(f"Source folder : {source_folder}")
-    print(f"Output folder : {output_folder}")
+    print(f"Output root   : {output_root}")
+    print(f"CSV folder    : {csv_folder}")
+    print(f"Excel folder  : {excel_folder}")
     print(f"Sheet         : {args.sheet}")
     print(f"Keep empty    : {args.include_empty_lines}")
     print(f"Started       : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
@@ -116,9 +130,10 @@ def main() -> None:
         filename = os.path.basename(excel_file)
         print(f"\n[{idx}/{len(excel_files)}] {filename}")
 
-        ok, warnings_list, csv_path = process_file(
+        ok, warnings_list, csv_path, excel_path = process_file(
             excel_file,
-            output_folder,
+            csv_folder,
+            excel_folder,
             args.sheet,
             args.include_empty_lines,
         )
@@ -126,9 +141,11 @@ def main() -> None:
         if ok:
             ok_count += 1
             print(f"  OK  -> {csv_path}")
+            print(f"        {excel_path}")
         else:
             fail_count += 1
             print(f"  FAIL -> {csv_path}")
+            print(f"         {excel_path}")
 
         for warning in warnings_list:
             print(f"  {warning}")

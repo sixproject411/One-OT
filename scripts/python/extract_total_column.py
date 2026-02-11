@@ -20,7 +20,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
 
@@ -455,9 +457,60 @@ def export_to_csv(
     return output_path
 
 
+def export_to_excel(
+    all_data: Sequence[Tuple[str, Sequence[Tuple[str, str]]]],
+    output_path: str,
+    sheet_title: str = "TOTAL Data",
+) -> str:
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+
+    wb = Workbook()
+    ws = wb.active
+    if ws is None:
+        ws = wb.create_sheet(title=sheet_title)
+    else:
+        ws.title = sheet_title
+
+    headers = ["LINE", *DATA_LABELS]
+    ws.append(headers)
+
+    for line_name, data in all_data:
+        row = [line_name]
+        for _label, value in data:
+            row.append("" if value in {"-", "KOSONG"} else value)
+        ws.append(row)
+
+    header_fill = PatternFill(fill_type="solid", fgColor="D9E1F2")
+    header_font = Font(bold=True)
+    for col_idx in range(1, len(headers) + 1):
+        cell = ws.cell(row=1, column=col_idx)
+        cell.font = header_font
+        cell.fill = header_fill
+
+    ws.freeze_panes = "A2"
+
+    for col_idx in range(1, len(headers) + 1):
+        max_len = 0
+        for row_idx in range(1, ws.max_row + 1):
+            value = ws.cell(row=row_idx, column=col_idx).value
+            text = "" if value is None else str(value)
+            if len(text) > max_len:
+                max_len = len(text)
+        ws.column_dimensions[get_column_letter(col_idx)].width = min(max_len + 2, 40)
+
+    wb.save(output_path)
+    wb.close()
+    return output_path
+
+
 def default_output_name(excel_file: str) -> str:
     base = os.path.splitext(os.path.basename(excel_file))[0]
     return f"{base}.csv"
+
+
+def default_excel_output_name(excel_file: str) -> str:
+    base = os.path.splitext(os.path.basename(excel_file))[0]
+    return f"{base}.xlsx"
 
 
 def parse_args() -> argparse.Namespace:
@@ -495,6 +548,21 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Tetap tampilkan LINE kosong (default: LINE kosong dilewati).",
     )
+    parser.add_argument(
+        "--excel",
+        action="store_true",
+        help="Tampilkan terminal dan simpan Excel hasil ekstraksi.",
+    )
+    parser.add_argument(
+        "--excel-only",
+        action="store_true",
+        help="Hanya simpan Excel (tanpa output terminal).",
+    )
+    parser.add_argument(
+        "--output-excel",
+        default=None,
+        help="Path file Excel output (default: nama file Excel + .xlsx di folder script).",
+    )
     return parser.parse_args()
 
 
@@ -503,10 +571,16 @@ def main() -> None:
     script_dir = os.path.dirname(os.path.abspath(__file__))
 
     output_name = args.output or default_output_name(args.excel_file)
-    output_path = (
+    csv_output_path = (
         output_name
         if os.path.isabs(output_name)
         else os.path.join(script_dir, output_name)
+    )
+    excel_output_name = args.output_excel or default_excel_output_name(args.excel_file)
+    excel_output_path = (
+        excel_output_name
+        if os.path.isabs(excel_output_name)
+        else os.path.join(script_dir, excel_output_name)
     )
 
     all_data, warnings_list = extract_from_file(
@@ -515,7 +589,7 @@ def main() -> None:
         include_empty_lines=args.include_empty_lines,
     )
 
-    if not args.csv_only:
+    if not args.csv_only and not args.excel_only:
         print_terminal_output(all_data)
         if warnings_list:
             print("\nWarnings:")
@@ -523,9 +597,16 @@ def main() -> None:
                 print(f"- {warning}")
 
     if args.csv or args.csv_only:
-        export_to_csv(all_data, output_path)
-        print(f"CSV file tersimpan: {output_path}")
+        export_to_csv(all_data, csv_output_path)
+        print(f"CSV file tersimpan: {csv_output_path}")
         if warnings_list and args.csv_only:
+            for warning in warnings_list:
+                print(warning)
+
+    if args.excel or args.excel_only:
+        export_to_excel(all_data, excel_output_path)
+        print(f"Excel file tersimpan: {excel_output_path}")
+        if warnings_list and args.excel_only:
             for warning in warnings_list:
                 print(warning)
 

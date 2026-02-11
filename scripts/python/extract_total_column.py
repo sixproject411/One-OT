@@ -299,7 +299,7 @@ def evaluate_header_row(ws: Worksheet, lines: Sequence[LineHeader]) -> int:
 def select_best_header_row(
     ws: Worksheet, grouped: Dict[int, List[LineHeader]]
 ) -> Tuple[int, List[LineHeader]]:
-    candidates = [(row, lines) for row, lines in grouped.items() if len(lines) >= 2]
+    candidates = [(row, lines) for row, lines in grouped.items() if len(lines) >= 1]
     if not candidates:
         raise ValueError("Tidak menemukan header LINE yang valid di sheet PERSHIFT.")
 

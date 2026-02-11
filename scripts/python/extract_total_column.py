@@ -197,6 +197,27 @@ def _count_percentage_hits(ws: Worksheet, total_col: int, header_row: int) -> in
     return hits
 
 
+def _is_error_marker(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    text = value.strip().upper()
+    return text.startswith("#")
+
+
+def _count_error_markers(
+    ws: Worksheet,
+    col: int,
+    start_row: int,
+    window: int = len(DATA_LABELS),
+) -> int:
+    count = 0
+    stop = min(ws.max_row, start_row + window - 1)
+    for row in range(start_row, stop + 1):
+        if _is_error_marker(ws.cell(row=row, column=col).value):
+            count += 1
+    return count
+
+
 def find_best_total_column(
     ws: Worksheet,
     line: LineHeader,
@@ -218,6 +239,11 @@ def find_best_total_column(
 
     for col, priority in candidate_map.items():
         first_row = _find_first_data_row(ws, col, line.row)
+        probe_start = first_row if first_row is not None else line.row + 2
+        # If this candidate contains spreadsheet error markers in the
+        # expected metric window, skip it.
+        if _count_error_markers(ws, col, probe_start) > 0:
+            continue
         hit_count = _count_percentage_hits(ws, col, line.row)
         ranked.append((hit_count, priority, col, first_row or 10**9))
 
@@ -235,6 +261,8 @@ def find_best_total_column(
     for col in range(line.col, min(segment_end_col, ws.max_column) + 1):
         first_row = _find_first_data_row(ws, col, line.row)
         if first_row is None:
+            continue
+        if _count_error_markers(ws, col, first_row) > 0:
             continue
         hit_count = _count_percentage_hits(ws, col, line.row)
         if (hit_count, col) > (best_hits, best_col or -1):

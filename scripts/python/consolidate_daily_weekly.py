@@ -22,6 +22,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+import extract_total_column as ext
 from extract_total_column import DATA_LABELS, extract_from_file
 
 
@@ -406,11 +407,11 @@ def collect_weekly_data(
             continue
 
         year, month, p_no = info
-        extracted, warn = extract_from_file(
-            file_path, sheet_name=sheet_name, include_empty_lines=False
+        normalized, warn = extract_weekly_strict_total(
+            file_path=file_path,
+            sheet_name=sheet_name,
         )
         warnings.extend([f"{os.path.basename(file_path)}: {w}" for w in warn])
-        normalized = normalize_metric_rows(extracted)
 
         month_keys.append((year, month))
         key = (year, month, p_no)
@@ -419,6 +420,196 @@ def collect_weekly_data(
             weekly_data[line_name][key] = metric_map
 
     return weekly_data, month_keys, warnings
+
+
+def _resolve_sheet_name(wb: object, sheet_name: str) -> Optional[str]:
+    # Case/space-insensitive resolver, compatible with naming variants.
+    names = getattr(wb, "sheetnames", [])
+    if sheet_name in names:
+        return sheet_name
+    wanted = "".join(sheet_name.upper().split())
+    for existing in names:
+        candidate = "".join(existing.upper().split())
+        if candidate == wanted:
+            return existing
+    return None
+
+
+def _is_error_marker(value: object) -> bool:
+    return isinstance(value, str) and value.strip().upper().startswith("#")
+
+
+def _find_first_percentage_row(ws: object, col: int, header_row: int) -> Optional[int]:
+    start = header_row + 2
+    stop = min(ws.max_row, header_row + 40)
+    for row in range(start, stop + 1):
+        if ext.parse_percentage(ws.cell(row=row, column=col).value) is not None:
+            return row
+    return None
+
+
+def _count_percentage_hits(ws: object, col: int, header_row: int) -> int:
+    start = header_row + 2
+    stop = min(ws.max_row, header_row + 40)
+    hits = 0
+    for row in range(start, stop + 1):
+        if ext.parse_percentage(ws.cell(row=row, column=col).value) is not None:
+            hits += 1
+    return hits
+
+
+def _has_error_in_metric_window(ws: object, col: int, first_row: int) -> bool:
+    stop = min(ws.max_row, first_row + len(DATA_LABELS) - 1)
+    for row in range(first_row, stop + 1):
+        if _is_error_marker(ws.cell(row=row, column=col).value):
+            return True
+    return False
+
+
+def _extract_values_from_column(ws: object, col: int, first_row: int) -> List[str]:
+    values: List[str] = []
+    for i in range(len(DATA_LABELS)):
+        row = first_row + i
+        if row > ws.max_row:
+            values.append("-")
+            continue
+        parsed = ext.parse_percentage(ws.cell(row=row, column=col).value)
+        values.append("-" if parsed is None else f"{parsed:.2f}%")
+
+    # Keep compatibility with existing skip behavior
+    non_missing = sum(1 for v in values if v != "-")
+    if non_missing <= 1 and all(v in {"-", "0.00%"} for v in values):
+        return ["-"] * len(DATA_LABELS)
+    return values
+
+
+def _find_strict_total_column(
+    ws: object, line: object, segment_end_col: int
+) -> Tuple[Optional[int], Optional[int], int]:
+    """
+    Weekly strict mode: only accept columns whose subheader is exact 'TOTAL'.
+    If TOTAL column contains '#REF!' in metric window, reject it.
+    """
+    candidates: List[Tuple[int, int, int]] = []  # (hits, col, first_row)
+
+    row_stop = min(ws.max_row, line.row + 3)
+    for row in range(line.row + 1, row_stop + 1):
+        for col in range(line.col, min(segment_end_col, ws.max_column) + 1):
+            value = ws.cell(row=row, column=col).value
+            if not isinstance(value, str):
+                continue
+            normalized = " ".join(value.upper().split())
+            if normalized != "TOTAL":
+                continue
+
+            first_row = _find_first_percentage_row(ws, col, line.row)
+            if first_row is None:
+                continue
+            if _has_error_in_metric_window(ws, col, first_row):
+                continue
+
+            hits = _count_percentage_hits(ws, col, line.row)
+            if hits > 0:
+                candidates.append((hits, col, first_row))
+
+    if not candidates:
+        return None, None, 0
+
+    # Prefer most hits, then rightmost column.
+    candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    hits, col, first_row = candidates[0]
+    return col, first_row, hits
+
+
+def extract_weekly_strict_total(
+    file_path: str,
+    sheet_name: str,
+) -> Tuple[Dict[str, Dict[str, str]], List[str]]:
+    """
+    Extract weekly metrics using strict TOTAL-only rule.
+    Returns normalized map: line -> metric -> value.
+    """
+    from openpyxl import load_workbook
+
+    warnings: List[str] = []
+    wb = load_workbook(file_path, data_only=True, read_only=False)
+    try:
+        resolved = _resolve_sheet_name(wb, sheet_name)
+        if resolved is None:
+            raise ValueError(
+                f"Sheet '{sheet_name}' tidak ditemukan. Sheet tersedia: {', '.join(wb.sheetnames)}"
+            )
+
+        ws = wb[resolved]
+        grouped = ext.find_line_headers(ws)
+        header_row, lines = ext.select_best_header_row(ws, grouped)
+
+        candidates_by_line: Dict[str, Tuple[int, float, float, int, List[str]]] = {}
+        # tuple: (non_missing, eff, total_bs, col, values)
+
+        name_counts: Dict[str, int] = {}
+        for idx, line in enumerate(lines):
+            name_counts[line.name] = name_counts.get(line.name, 0) + 1
+
+            seg_end = lines[idx + 1].col - 1 if idx + 1 < len(lines) else ws.max_column
+            total_col, first_row, hits = _find_strict_total_column(ws, line, seg_end)
+
+            if total_col is None or first_row is None:
+                warnings.append(
+                    f"WARNING: {line.name} (row {line.row}, col {line.col}) tidak punya kolom TOTAL valid."
+                )
+                values = ["-"] * len(DATA_LABELS)
+            else:
+                values = _extract_values_from_column(ws, total_col, first_row)
+                if hits == 0:
+                    warnings.append(
+                        f"WARNING: {line.name} (TOTAL col {total_col}) tidak punya data persen."
+                    )
+
+            non_missing = sum(1 for v in values if v != "-")
+            eff = float(values[0].rstrip("%")) if values and values[0] != "-" else 0.0
+            total_bs = (
+                float(values[-1].rstrip("%")) if values and values[-1] != "-" else 0.0
+            )
+
+            prev = candidates_by_line.get(line.name)
+            rank = (non_missing, eff, total_bs, -line.col)
+            if prev is None or rank > (prev[0], prev[1], prev[2], -prev[3]):
+                candidates_by_line[line.name] = (
+                    non_missing,
+                    eff,
+                    total_bs,
+                    line.col,
+                    values,
+                )
+
+        for name, count in name_counts.items():
+            if count > 1:
+                warnings.append(
+                    f"WARNING: {name} muncul {count} kali di row header {header_row}; dipakai kandidat terbaik."
+                )
+
+        normalized: Dict[str, Dict[str, str]] = {}
+        for line_name, (
+            non_missing,
+            _eff,
+            _tbs,
+            _col,
+            values,
+        ) in candidates_by_line.items():
+            if non_missing == 0:
+                warnings.append(
+                    f"WARNING: {line_name} dilewati karena tidak ada data persen (kosong)."
+                )
+                continue
+            normalized[line_name] = {
+                label: ("" if val in {"-", "KOSONG"} else val)
+                for label, val in zip(DATA_LABELS, values)
+            }
+
+        return normalized, warnings
+    finally:
+        wb.close()
 
 
 def collect_periodically_by_date(

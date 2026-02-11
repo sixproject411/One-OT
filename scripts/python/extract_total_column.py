@@ -4,6 +4,10 @@ Script untuk mengekstrak kolom TOTAL dari setiap LINE di sheet PERSHIFT.
 Menggunakan posisi kolom yang sudah diketahui dari investigasi manual.
 """
 
+import argparse
+import csv
+import os
+from datetime import datetime
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
@@ -70,17 +74,116 @@ def extract_line_data(ws, line_name, header_col, data_col):
     return results
 
 
-def main():
-    file_path = "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/EEPE PDN/EEPE PDN 30 JANUARI 2026-1.xlsx"
-
+def print_terminal_output(all_data):
+    """Print output ke terminal dengan format rapi."""
     print("=" * 80)
     print("EKSTRAKSI DATA TOTAL PER LINE")
     print("=" * 80)
     print()
 
+    for line_name, data in all_data:
+        print(f"{line_name}")
+        print(f"{'=' * 40}")
+
+        for label, value in data:
+            print(f"{label:<24} : {value:>8}")
+
+        print()  # Baris kosong antar LINE
+
+    print("=" * 80)
+    print("SELESAI")
+    print("=" * 80)
+
+
+def export_to_csv(all_data, output_path):
+    """Export data ke CSV file dengan best practices (RFC 4180)."""
+    # Best practice: gunakan newline='' untuk cross-platform (Windows/Mac/Linux)
+    # dan utf-8 encoding untuk international standard
+    with open(output_path, "w", newline="", encoding="utf-8") as csvfile:
+        writer = csv.writer(csvfile)
+
+        # Header row
+        header = ["LINE"] + DATA_LABELS
+        writer.writerow(header)
+
+        # Data rows
+        for line_name, data in all_data:
+            row = [line_name]
+            for label, value in data:
+                # Untuk LINE IX (kosong), biarkan blank sesuai best practice CSV
+                if value == "KOSONG":
+                    row.append("")
+                else:
+                    row.append(value)
+            writer.writerow(row)
+
+    return output_path
+
+
+def main():
+    # Setup argument parser
+    parser = argparse.ArgumentParser(
+        description="Ekstrak data TOTAL per LINE dari Excel PERSHIFT ke CSV (Support Multiple Files)",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Contoh penggunaan:
+  python extract_total_column.py                                              # Default file
+  python extract_total_column.py "EEPE PDN/EEPE PDN 05 JANUARI 2026-1.xlsx"   # File lain
+  python extract_total_column.py --csv                                        # Terminal + CSV
+  python extract_total_column.py --csv-only                                   # Hanya CSV
+  python extract_total_column.py --csv --output custom.csv                    # Custom filename
+  
+Batch Processing:
+  for file in EEPE\\ PDN/*.xlsx; do python extract_total_column.py "$file" --csv-only; done
+        """,
+    )
+
+    parser.add_argument(
+        "--csv",
+        action="store_true",
+        help="Simpan juga ke CSV file (default: eepe_pdn_data.csv)",
+    )
+
+    parser.add_argument(
+        "--csv-only",
+        action="store_true",
+        help="Hanya simpan ke CSV, tanpa output terminal",
+    )
+
+    parser.add_argument(
+        "--output",
+        type=str,
+        default=None,
+        help="Nama file CSV output (default: auto-generated dari nama Excel)",
+    )
+
+    parser.add_argument(
+        "excel_file",
+        nargs="?",
+        default="/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/EEPE PDN/EEPE PDN 30 JANUARI 2026-1.xlsx",
+        help="Path ke file Excel (default: EEPE PDN 30 JANUARI 2026-1.xlsx)",
+    )
+
+    args = parser.parse_args()
+
+    # Setup paths
+    file_path = args.excel_file
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+
+    # Auto-generate output filename jika tidak di-specify
+    if args.output is None:
+        # Ambil nama file Excel tanpa extension, tambahkan .csv
+        excel_name = os.path.basename(file_path)
+        csv_name = os.path.splitext(excel_name)[0] + ".csv"
+        args.output = csv_name
+    csv_path = os.path.join(script_dir, args.output)
+
+    # Load workbook
     wb = load_workbook(file_path, data_only=True)
     ws = wb["PERSHIFT"]
 
+    # Ekstrak semua data
+    all_data = []
     for line_name, cols in LINE_COLUMNS.items():
         header_col = cols["header_col"]
         data_col = cols["data_col"]
@@ -92,20 +195,25 @@ def main():
         else:
             header_str = line_name
 
-        print(f"{header_str}")
-        print(f"{'=' * 40}")
-
         # Ekstrak data
         data = extract_line_data(ws, line_name, header_col, data_col)
+        all_data.append((header_str, data))
 
-        for label, value in data:
-            print(f"{label:<24} : {value:>8}")
+    # Output ke terminal jika tidak --csv-only
+    if not args.csv_only:
+        print_terminal_output(all_data)
 
-        print()  # Baris kosong antar LINE
+    # Export ke CSV jika --csv atau --csv-only
+    if args.csv or args.csv_only:
+        export_to_csv(all_data, csv_path)
 
-    print("=" * 80)
-    print("SELESAI")
-    print("=" * 80)
+        # Print info tentang CSV file
+        if not args.csv_only:
+            print(f"\n{'=' * 80}")
+            print(f"CSV file tersimpan: {csv_path}")
+            print(f"{'=' * 80}")
+        else:
+            print(f"CSV file tersimpan: {csv_path}")
 
 
 if __name__ == "__main__":

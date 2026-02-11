@@ -67,6 +67,10 @@ DAY_ABBR = {
 
 LINE_PATTERN = re.compile(r"\bLINE\s+([IVXLCDM]+)\b", re.IGNORECASE)
 DAILY_DATE_PATTERN = re.compile(r"(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})")
+DAILY_DATE_VERSION_PATTERN = re.compile(
+    r"(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})(?:-(\d+))?",
+    re.IGNORECASE,
+)
 WEEKLY_PATTERN = re.compile(
     r"\bP(?P<p>\d+)\b\s*\(\s*(?P<start>\d{1,2})\s*-\s*(?P<end>\d{1,2})\s+(?P<month>[A-Za-z]+)\s*\)\s*(?P<year>\d{4})",
     re.IGNORECASE,
@@ -159,6 +163,25 @@ def extract_date_from_daily_filename(file_path: str) -> Optional[date]:
     return date(year, month, day)
 
 
+def extract_date_and_version_from_daily_filename(
+    file_path: str,
+) -> Optional[Tuple[date, int]]:
+    stem = os.path.splitext(os.path.basename(file_path))[0]
+    match = DAILY_DATE_VERSION_PATTERN.search(stem)
+    if not match:
+        return None
+
+    day = int(match.group(1))
+    month_name = match.group(2).upper()
+    year = int(match.group(3))
+    month = MONTH_MAP.get(month_name)
+    if month is None:
+        return None
+
+    version = int(match.group(4)) if match.group(4) else 0
+    return date(year, month, day), version
+
+
 def extract_week_info_from_weekly_filename(
     file_path: str,
 ) -> Optional[Tuple[int, int, int]]:
@@ -179,6 +202,35 @@ def extract_week_info_from_weekly_filename(
 
 def find_excel_files(folder_path: str) -> List[str]:
     return sorted(glob.glob(os.path.join(folder_path, "*.xlsx")))
+
+
+def build_daily_file_index(files: Sequence[str]) -> Dict[date, str]:
+    """
+    Index daily files by date.
+    If multiple files share same date, highest suffix version wins (e.g. -2 over -1).
+    """
+    chosen: Dict[date, Tuple[int, str]] = {}
+
+    for file_path in files:
+        parsed = extract_date_and_version_from_daily_filename(file_path)
+        if parsed is None:
+            continue
+        dt, version = parsed
+
+        prev = chosen.get(dt)
+        if prev is None:
+            chosen[dt] = (version, file_path)
+            continue
+
+        prev_version, prev_path = prev
+        if version > prev_version:
+            chosen[dt] = (version, file_path)
+        elif version == prev_version and os.path.basename(file_path) > os.path.basename(
+            prev_path
+        ):
+            chosen[dt] = (version, file_path)
+
+    return {dt: path for dt, (_ver, path) in chosen.items()}
 
 
 def roman_to_int(roman: str) -> int:
@@ -267,6 +319,36 @@ def build_columns(month_keys: Sequence[Tuple[int, int]]) -> List[ColumnSpec]:
     return cols
 
 
+def build_week_day_ranges(year: int, month: int) -> Dict[int, Tuple[int, int]]:
+    ranges: Dict[int, Tuple[int, int]] = {}
+    cal = calendar.monthcalendar(year, month)
+    for week_idx, week in enumerate(cal, start=1):
+        days = [d for d in week if d != 0]
+        if not days:
+            continue
+        ranges[week_idx] = (days[0], days[-1])
+    return ranges
+
+
+def build_week_candidate_dates(
+    month_keys: Sequence[Tuple[int, int]],
+) -> Dict[Tuple[int, int, int], List[date]]:
+    """
+    Candidate dates for YTD lookup, descending and restricted within the same P range.
+    Example P2 (5-11): [11,10,9,8,7,6,5]
+    """
+    out: Dict[Tuple[int, int, int], List[date]] = {}
+
+    for year, month in sorted(set(month_keys)):
+        week_ranges = build_week_day_ranges(year, month)
+        for week_no, (start_day, end_day) in week_ranges.items():
+            out[(year, month, week_no)] = [
+                date(year, month, day) for day in range(end_day, start_day - 1, -1)
+            ]
+
+    return out
+
+
 def collect_daily_data(
     files: Sequence[str],
     sheet_name: str,
@@ -339,12 +421,38 @@ def collect_weekly_data(
     return weekly_data, month_keys, warnings
 
 
+def collect_periodically_by_date(
+    daily_file_index: Dict[date, str],
+    sheet_name: str,
+) -> Tuple[Dict[date, Dict[str, Dict[str, str]]], List[str]]:
+    """
+    Load PERIODICALLY data from daily files by date.
+    periodic_by_date[date][line][metric] = value
+    """
+    periodic_by_date: Dict[date, Dict[str, Dict[str, str]]] = {}
+    warnings: List[str] = []
+
+    for dt in sorted(daily_file_index.keys()):
+        file_path = daily_file_index[dt]
+        extracted, warn = extract_from_file(
+            file_path,
+            sheet_name=sheet_name,
+            include_empty_lines=False,
+        )
+        warnings.extend([f"{os.path.basename(file_path)}: {w}" for w in warn])
+        periodic_by_date[dt] = normalize_metric_rows(extracted)
+
+    return periodic_by_date, warnings
+
+
 def get_cell_value(
     line_name: str,
     metric: str,
     col: ColumnSpec,
     daily_data: Dict[str, Dict[date, Dict[str, str]]],
     weekly_data: Dict[str, Dict[Tuple[int, int, int], Dict[str, str]]],
+    periodic_by_date: Dict[date, Dict[str, Dict[str, str]]],
+    week_candidate_dates: Dict[Tuple[int, int, int], List[date]],
 ) -> str:
     if col.kind == "day":
         if col.day is None:
@@ -356,7 +464,15 @@ def get_cell_value(
         key = (col.year, col.month, col.week_no)
         return weekly_data.get(line_name, {}).get(key, {}).get(metric, "")
 
-    # YTD intentionally blank for now.
+    # YTD: search backward within same P range only.
+    key = (col.year, col.month, col.week_no)
+    for candidate_dt in week_candidate_dates.get(key, []):
+        line_map = periodic_by_date.get(candidate_dt, {}).get(line_name)
+        if not line_map:
+            continue
+        value = line_map.get(metric, "")
+        if value:
+            return value
     return ""
 
 
@@ -366,6 +482,8 @@ def write_csv(
     columns: Sequence[ColumnSpec],
     daily_data: Dict[str, Dict[date, Dict[str, str]]],
     weekly_data: Dict[str, Dict[Tuple[int, int, int], Dict[str, str]]],
+    periodic_by_date: Dict[date, Dict[str, Dict[str, str]]],
+    week_candidate_dates: Dict[Tuple[int, int, int], List[date]],
     line_format: str,
 ) -> str:
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
@@ -379,7 +497,15 @@ def write_csv(
                 row = [f"{metric}:"]
                 for col in columns:
                     row.append(
-                        get_cell_value(line_name, metric, col, daily_data, weekly_data)
+                        get_cell_value(
+                            line_name,
+                            metric,
+                            col,
+                            daily_data,
+                            weekly_data,
+                            periodic_by_date,
+                            week_candidate_dates,
+                        )
                     )
                 writer.writerow(row)
             if idx < len(lines) - 1:
@@ -394,6 +520,8 @@ def write_excel(
     columns: Sequence[ColumnSpec],
     daily_data: Dict[str, Dict[date, Dict[str, str]]],
     weekly_data: Dict[str, Dict[Tuple[int, int, int], Dict[str, str]]],
+    periodic_by_date: Dict[date, Dict[str, Dict[str, str]]],
+    week_candidate_dates: Dict[Tuple[int, int, int], List[date]],
     line_format: str,
 ) -> str:
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
@@ -446,7 +574,15 @@ def write_excel(
             mc.alignment = left
 
             for col_idx, spec in enumerate(columns, start=2):
-                value = get_cell_value(line_name, metric, spec, daily_data, weekly_data)
+                value = get_cell_value(
+                    line_name,
+                    metric,
+                    spec,
+                    daily_data,
+                    weekly_data,
+                    periodic_by_date,
+                    week_candidate_dates,
+                )
                 vc = ws.cell(row=current_row, column=col_idx, value=value)
                 vc.alignment = right
 
@@ -502,9 +638,15 @@ def main() -> None:
     weekly_data, weekly_months, weekly_warnings = collect_weekly_data(
         weekly_files, args.sheet_weekly
     )
+    daily_file_index = build_daily_file_index(daily_files)
+    periodic_by_date, periodic_warnings = collect_periodically_by_date(
+        daily_file_index,
+        sheet_name=args.sheet_weekly,
+    )
 
     month_keys = sorted(set(daily_months + weekly_months))
     columns = build_columns(month_keys)
+    week_candidate_dates = build_week_candidate_dates(month_keys)
 
     all_lines = sorted(
         set(daily_data.keys()) | set(weekly_data.keys()), key=line_sort_key
@@ -519,6 +661,8 @@ def main() -> None:
         columns,
         daily_data,
         weekly_data,
+        periodic_by_date,
+        week_candidate_dates,
         line_format=args.line_format,
     )
     write_excel(
@@ -527,6 +671,8 @@ def main() -> None:
         columns,
         daily_data,
         weekly_data,
+        periodic_by_date,
+        week_candidate_dates,
         line_format=args.line_format,
     )
 
@@ -541,7 +687,7 @@ def main() -> None:
     print(f"CSV output    : {csv_path}")
     print(f"Excel output  : {excel_path}")
 
-    combined_warnings = daily_warnings + weekly_warnings
+    combined_warnings = daily_warnings + weekly_warnings + periodic_warnings
     if combined_warnings:
         print("\nWarnings:")
         for w in combined_warnings[:20]:

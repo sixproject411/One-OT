@@ -1347,6 +1347,23 @@ export function downloadConsolidatedExcel(
   filename = "daily_weekly_consolidated.xlsx"
 ): void {
   const worksheet = XLSX.utils.aoa_to_sheet(rows)
+
+  // Apply column widths matching Python script logic:
+  // Column A (Line Name): width 30
+  // Other columns (Data): width 12
+  if (rows.length > 0) {
+    const colCount = rows[0].length
+    const cols = []
+    for (let i = 0; i < colCount; i++) {
+      if (i === 0) {
+        cols.push({ wch: 30 }) // Python: ws.column_dimensions["A"].width = 30
+      } else {
+        cols.push({ wch: 12 }) // Python: ws.column_dimensions[col_letter].width = 12
+      }
+    }
+    worksheet["!cols"] = cols
+  }
+
   const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, worksheet, "Consolidated")
   XLSX.writeFile(workbook, filename)

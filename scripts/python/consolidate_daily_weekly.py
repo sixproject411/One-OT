@@ -655,8 +655,13 @@ def get_cell_value(
         key = (col.year, col.month, col.week_no)
         return weekly_data.get(line_name, {}).get(key, {}).get(metric, "")
 
-    # YTD: search backward within same P range only.
+    # YTD: only shown when weekly P for the same week/line is valid,
+    # then search backward within the same P range.
     key = (col.year, col.month, col.week_no)
+    weekly_line_week = weekly_data.get(line_name, {}).get(key)
+    if not weekly_line_week:
+        return ""
+
     for candidate_dt in week_candidate_dates.get(key, []):
         line_map = periodic_by_date.get(candidate_dt, {}).get(line_name)
         if not line_map:

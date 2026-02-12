@@ -3,8 +3,7 @@
 Consolidate BS BK daily percentage metrics from a single REKAP_BS sheet.
 
 Output format:
-- Header row 1: LINE | BS PACKING | <MONTH>
-- Header row 2: (blank) | (blank) | 1..31
+- Header row 1: LINE | METRIC | day/P/YTD columns
 - Blocks for each line and Total
 """
 
@@ -372,24 +371,31 @@ def extract_values(
 
 def write_csv(
     output_path: Path,
-    header_top: list[Any],
-    header_days: list[Any],
+    output_columns: list[OutputColumn],
     rows: list[list[Any]],
 ) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
-        writer.writerow(header_top)
-        writer.writerow(header_days)
-        writer.writerows(rows)
+        writer.writerow(
+            ["LINE", "METRIC", *[column.label for column in output_columns]]
+        )
+
+        for row in rows:
+            if row == [""]:
+                writer.writerow([])
+                continue
+
+            line_cell = row[0] if len(row) > 0 else ""
+            metric_cell = f"{row[1]}:" if len(row) > 1 else ""
+            values = row[2:] if len(row) > 2 else []
+            writer.writerow([line_cell, metric_cell, *values])
 
 
 def write_excel(
     output_path: Path,
-    header_top: list[Any],
-    header_days: list[Any],
-    rows: list[list[Any]],
     output_columns: list[OutputColumn],
+    rows: list[list[Any]],
 ) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -398,11 +404,6 @@ def write_excel(
     if ws is None:
         ws = wb.create_sheet("BS_BK_Harian")
     ws.title = "BS_BK_Harian"
-
-    ws.append(header_top)
-    ws.append(header_days)
-    for row in rows:
-        ws.append(row)
 
     end_col = 2 + len(output_columns)
 
@@ -416,39 +417,55 @@ def write_excel(
     header_font = Font(bold=True, size=10)
     center = Alignment(horizontal="center", vertical="center")
 
-    for row in (1, 2):
-        for col in (1, 2):
-            cell = ws.cell(row=row, column=col)
-            cell.fill = header_fill
-            cell.font = header_font
-            cell.alignment = center
+    # Global header row (same pattern as BSBB)
+    h_line = ws.cell(row=1, column=1, value="LINE")
+    h_line.fill = header_fill
+    h_line.font = header_font
+    h_line.alignment = center
 
-    for index, column in enumerate(output_columns, start=3):
+    h_metric = ws.cell(row=1, column=2, value="METRIC")
+    h_metric.fill = header_fill
+    h_metric.font = header_font
+    h_metric.alignment = center
+
+    for col_idx, column in enumerate(output_columns, start=3):
         fill = header_fill
-        font = header_font
         if column.kind == "p":
             fill = p_fill
         elif column.kind == "ytd":
             fill = ytd_fill
 
-        for row in (1, 2):
-            cell = ws.cell(row=row, column=index)
-            cell.fill = fill
-            cell.font = font
-            cell.alignment = center
+        cell = ws.cell(row=1, column=col_idx, value=column.label)
+        cell.fill = fill
+        cell.font = header_font
+        cell.alignment = center
 
-    # Line label style + separator row fill
-    for row in range(3, ws.max_row + 1):
-        line_val = ws.cell(row=row, column=1).value
-        if isinstance(line_val, str) and line_val.strip() in set(
-            TARGET_LINES + [TOTAL_DISPLAY_LABEL]
-        ):
-            cell = ws.cell(row=row, column=1)
-            cell.font = line_font
-            cell.fill = line_fill
-        if line_val == "":
+    current_row = 2
+    for row in rows:
+        if row == [""]:
             for col in range(1, end_col + 1):
-                ws.cell(row=row, column=col).fill = line_fill
+                ws.cell(row=current_row, column=col).fill = line_fill
+            current_row += 1
+            continue
+
+        line_cell = row[0] if len(row) > 0 else ""
+        metric_cell = row[1] if len(row) > 1 else ""
+        values = row[2:] if len(row) > 2 else []
+
+        lc = ws.cell(row=current_row, column=1, value=line_cell)
+        lc.alignment = Alignment(horizontal="left", vertical="center")
+        if line_cell:
+            lc.font = line_font
+            lc.fill = line_fill
+
+        mc = ws.cell(row=current_row, column=2, value=f"{metric_cell}:")
+        mc.alignment = Alignment(horizontal="left", vertical="center")
+
+        for value_idx, value in enumerate(values, start=3):
+            vc = ws.cell(row=current_row, column=value_idx, value=value)
+            vc.alignment = Alignment(horizontal="right", vertical="center")
+
+        current_row += 1
 
     # Column widths
     ws.column_dimensions["A"].width = 12
@@ -456,21 +473,8 @@ def write_excel(
     for col in range(3, end_col + 1):
         ws.column_dimensions[get_column_letter(col)].width = 12
 
-    # Align data cells like BSBB output
-    for row in range(3, ws.max_row + 1):
-        ws.cell(row=row, column=1).alignment = Alignment(
-            horizontal="left", vertical="center"
-        )
-        ws.cell(row=row, column=2).alignment = Alignment(
-            horizontal="left", vertical="center"
-        )
-        for col in range(3, end_col + 1):
-            ws.cell(row=row, column=col).alignment = Alignment(
-                horizontal="right", vertical="center"
-            )
-
     # Freeze header and first two columns
-    ws.freeze_panes = "C3"
+    ws.freeze_panes = "C2"
 
     wb.save(output_path)
 
@@ -523,19 +527,11 @@ def main() -> int:
     sections = find_sections(ws)
     rows, warnings = extract_values(ws, sections, output_columns)
 
-    header_top = [
-        "LINE",
-        "BS PACKING",
-        month_label,
-        *([""] * (len(output_columns) - 1)),
-    ]
-    header_days = ["", "", *[column.label for column in output_columns]]
-
     csv_path = output_dir / args.csv_name
     xlsx_path = output_dir / args.excel_name
 
-    write_csv(csv_path, header_top, header_days, rows)
-    write_excel(xlsx_path, header_top, header_days, rows, output_columns=output_columns)
+    write_csv(csv_path, output_columns, rows)
+    write_excel(xlsx_path, output_columns, rows)
 
     print("=== Selesai Konsolidasi BS BK (REKAP_BS) ===")
     print(f"Sumber: {excel_path}")

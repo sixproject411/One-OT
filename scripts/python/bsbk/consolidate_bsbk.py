@@ -489,7 +489,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--sheet", default="REKAP_BS", help="Nama sheet sumber")
     parser.add_argument(
         "--output-dir",
-        default=str(script_dir / "output" / "consolidated"),
+        default=str(script_dir / "output"),
         help="Folder output CSV/XLSX",
     )
     parser.add_argument(

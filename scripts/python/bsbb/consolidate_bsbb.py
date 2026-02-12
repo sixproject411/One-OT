@@ -114,7 +114,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--output-dir",
-        default="output/consolidated",
+        default="output",
         help="Folder output.",
     )
     parser.add_argument(

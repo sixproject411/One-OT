@@ -406,13 +406,14 @@ def write_excel(
 
     end_col = 2 + len(output_columns)
 
-    # Header style
-    header_fill = PatternFill(
-        start_color="1F4E78", end_color="1F4E78", fill_type="solid"
-    )
-    p_fill = PatternFill(start_color="FDE68A", end_color="FDE68A", fill_type="solid")
-    ytd_fill = PatternFill(start_color="FCA5A5", end_color="FCA5A5", fill_type="solid")
-    header_font = Font(color="FFFFFF", bold=True)
+    # Style follow BSBB workbook palette
+    header_fill = PatternFill(fill_type="solid", fgColor="D9E1F2")
+    line_fill = PatternFill(fill_type="solid", fgColor="EDF2F7")
+    p_fill = PatternFill(fill_type="solid", fgColor="FFF2CC")
+    ytd_fill = PatternFill(fill_type="solid", fgColor="F4CCCC")
+
+    line_font = Font(bold=True, size=12)
+    header_font = Font(bold=True, size=10)
     center = Alignment(horizontal="center", vertical="center")
 
     for row in (1, 2):
@@ -427,10 +428,8 @@ def write_excel(
         font = header_font
         if column.kind == "p":
             fill = p_fill
-            font = Font(color="000000", bold=True)
         elif column.kind == "ytd":
             fill = ytd_fill
-            font = Font(color="000000", bold=True)
 
         for row in (1, 2):
             cell = ws.cell(row=row, column=index)
@@ -438,13 +437,18 @@ def write_excel(
             cell.font = font
             cell.alignment = center
 
-    # Bold line labels and total
+    # Line label style + separator row fill
     for row in range(3, ws.max_row + 1):
         line_val = ws.cell(row=row, column=1).value
         if isinstance(line_val, str) and line_val.strip() in set(
             TARGET_LINES + [TOTAL_DISPLAY_LABEL]
         ):
-            ws.cell(row=row, column=1).font = Font(bold=True)
+            cell = ws.cell(row=row, column=1)
+            cell.font = line_font
+            cell.fill = line_fill
+        if line_val == "":
+            for col in range(1, end_col + 1):
+                ws.cell(row=row, column=col).fill = line_fill
 
     # Column widths
     ws.column_dimensions["A"].width = 12

@@ -80,6 +80,8 @@ def normalize_text(value: Any) -> str:
 def clean_cell_value(value: Any) -> Any:
     if value is None:
         return ""
+    if isinstance(value, (int, float)):
+        return f"{value * 100:.2f}%"
     if isinstance(value, str):
         stripped = value.strip()
         upper = stripped.upper()
@@ -87,6 +89,17 @@ def clean_cell_value(value: Any) -> Any:
             return ""
         if upper in {"#REF!", "#DIV/0!"} or upper.startswith("#"):
             return ""
+        if stripped.endswith("%"):
+            numeric_part = stripped[:-1].strip().replace(",", ".")
+            try:
+                return f"{float(numeric_part):.2f}%"
+            except ValueError:
+                return stripped
+        numeric_text = stripped.replace(",", ".")
+        try:
+            return f"{float(numeric_text) * 100:.2f}%"
+        except ValueError:
+            pass
         return stripped
     return value
 

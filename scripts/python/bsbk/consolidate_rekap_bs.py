@@ -415,9 +415,9 @@ def write_excel(
 
     # Column widths
     ws.column_dimensions["A"].width = 12
-    ws.column_dimensions["B"].width = 32
+    ws.column_dimensions["B"].width = 30
     for col in range(3, end_col + 1):
-        ws.column_dimensions[get_column_letter(col)].width = 8
+        ws.column_dimensions[get_column_letter(col)].width = 12
 
     # Align data cells like BSBB output
     for row in range(3, ws.max_row + 1):

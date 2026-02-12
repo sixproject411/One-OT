@@ -33,7 +33,7 @@ import {
   downloadConsolidatedExcel,
   type ConsolidationResult,
   type LineFormat,
-} from "@/lib/yield-management/consolidate-daily-weekly"
+} from "@/lib/yield-management-system/consolidate-daily-weekly"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { useLocalStorage } from "@/hooks/use-local-storage"

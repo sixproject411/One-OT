@@ -182,6 +182,25 @@ def detect_day_columns(ws) -> tuple[list[tuple[int, int]], str]:
     return day_columns, month_label
 
 
+def detect_p_columns(ws) -> dict[int, int]:
+    p_columns: dict[int, int] = {}
+    pattern = re.compile(r"^P(\d+)$", re.IGNORECASE)
+
+    for row in range(1, min(ws.max_row, 10) + 1):
+        for col in range(1, ws.max_column + 1):
+            value = ws.cell(row, col).value
+            if not isinstance(value, str):
+                continue
+            match = pattern.fullmatch(value.strip())
+            if not match:
+                continue
+            period = int(match.group(1))
+            if period not in p_columns:
+                p_columns[period] = col
+
+    return p_columns
+
+
 def infer_year_month(excel_path: Path, month_label: str) -> tuple[int, int]:
     month = MONTH_MAP.get(month_label.upper(), 1)
     match = re.search(r"(20\d{2})", excel_path.stem)
@@ -194,10 +213,14 @@ def day_label(dt: date) -> str:
 
 
 def build_output_columns(
-    day_columns: list[tuple[int, int]], year: int, month: int
+    day_columns: list[tuple[int, int]],
+    year: int,
+    month: int,
+    p_columns: dict[int, int] | None = None,
 ) -> list[OutputColumn]:
     columns: list[OutputColumn] = []
     day_to_col = {day: col for col, day in day_columns}
+    p_columns = p_columns or {}
 
     cal = calendar.monthcalendar(year, month)
     for week_idx, week in enumerate(cal, start=1):
@@ -218,7 +241,13 @@ def build_output_columns(
             added_day = True
 
         if added_day:
-            columns.append(OutputColumn(kind="p", label=f"P{week_idx}"))
+            columns.append(
+                OutputColumn(
+                    kind="p",
+                    label=f"P{week_idx}",
+                    source_col=p_columns.get(week_idx),
+                )
+            )
             columns.append(OutputColumn(kind="ytd", label=f"YTD P{week_idx}"))
 
     return columns
@@ -322,6 +351,10 @@ def extract_values(
             values: list[Any] = []
             for column in output_columns:
                 if column.kind == "day" and column.source_col is not None:
+                    values.append(
+                        clean_cell_value(ws.cell(source_row, column.source_col).value)
+                    )
+                elif column.kind == "p" and column.source_col is not None:
                     values.append(
                         clean_cell_value(ws.cell(source_row, column.source_col).value)
                     )
@@ -480,8 +513,9 @@ def main() -> int:
 
     ws = wb[args.sheet]
     day_columns, month_label = detect_day_columns(ws)
+    p_columns = detect_p_columns(ws)
     year, month = infer_year_month(excel_path, month_label)
-    output_columns = build_output_columns(day_columns, year, month)
+    output_columns = build_output_columns(day_columns, year, month, p_columns)
     sections = find_sections(ws)
     rows, warnings = extract_values(ws, sections, output_columns)
 

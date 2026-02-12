@@ -687,10 +687,13 @@ def write_csv(
         writer = csv.writer(f)
 
         header_cols = [c.label for c in columns]
+        writer.writerow(["LINE", "METRIC", *header_cols])
+
         for idx, line_name in enumerate(lines):
-            writer.writerow([display_line_name(line_name, line_format), *header_cols])
-            for metric in DATA_LABELS:
-                row = [f"{metric}:"]
+            display_line = display_line_name(line_name, line_format)
+            for metric_idx, metric in enumerate(DATA_LABELS):
+                line_cell = display_line if metric_idx == 0 else ""
+                row = [line_cell, f"{metric}:"]
                 for col in columns:
                     row.append(
                         get_cell_value(
@@ -741,35 +744,47 @@ def write_excel(
     right = Alignment(horizontal="right", vertical="center")
 
     current_row = 1
-    total_cols = max(2, 1 + len(columns))
+    total_cols = max(3, 2 + len(columns))
+
+    # Global header row (sticky target)
+    h_line = ws.cell(row=current_row, column=1, value="LINE")
+    h_line.font = header_font
+    h_line.alignment = center
+    h_line.fill = header_fill
+
+    h_metric = ws.cell(row=current_row, column=2, value="METRIC")
+    h_metric.font = header_font
+    h_metric.alignment = center
+    h_metric.fill = header_fill
+
+    for col_idx, spec in enumerate(columns, start=3):
+        hc = ws.cell(row=current_row, column=col_idx, value=spec.label)
+        hc.font = header_font
+        hc.alignment = center
+        if spec.kind == "p":
+            hc.fill = p_fill
+        elif spec.kind == "ytd":
+            hc.fill = ytd_fill
+        else:
+            hc.fill = header_fill
+
+    current_row += 1
 
     for idx, line_name in enumerate(lines):
-        ws.cell(
-            row=current_row, column=1, value=display_line_name(line_name, line_format)
-        )
-        lc = ws.cell(row=current_row, column=1)
-        lc.font = line_font
-        lc.fill = line_fill
-        lc.alignment = left
+        display_line = display_line_name(line_name, line_format)
+        for metric_idx, metric in enumerate(DATA_LABELS):
+            line_cell = display_line if metric_idx == 0 else ""
 
-        for col_idx, spec in enumerate(columns, start=2):
-            hc = ws.cell(row=current_row, column=col_idx, value=spec.label)
-            hc.font = header_font
-            hc.alignment = center
-            if spec.kind == "p":
-                hc.fill = p_fill
-            elif spec.kind == "ytd":
-                hc.fill = ytd_fill
-            else:
-                hc.fill = header_fill
+            lc = ws.cell(row=current_row, column=1, value=line_cell)
+            lc.alignment = left
+            if line_cell:
+                lc.font = line_font
+                lc.fill = line_fill
 
-        current_row += 1
-
-        for metric in DATA_LABELS:
-            mc = ws.cell(row=current_row, column=1, value=f"{metric}:")
+            mc = ws.cell(row=current_row, column=2, value=f"{metric}:")
             mc.alignment = left
 
-            for col_idx, spec in enumerate(columns, start=2):
+            for col_idx, spec in enumerate(columns, start=3):
                 value = get_cell_value(
                     line_name,
                     metric,
@@ -789,10 +804,14 @@ def write_excel(
                 ws.cell(row=current_row, column=col_idx).fill = line_fill
             current_row += 1
 
-    ws.column_dimensions["A"].width = 30
-    for col_idx in range(2, total_cols + 1):
+    ws.column_dimensions["A"].width = 12
+    ws.column_dimensions["B"].width = 30
+    for col_idx in range(3, total_cols + 1):
         col_letter = get_column_letter(col_idx)
         ws.column_dimensions[col_letter].width = 12
+
+    # Sticky top row + left two columns
+    ws.freeze_panes = "C2"
 
     wb.save(output_path)
     wb.close()

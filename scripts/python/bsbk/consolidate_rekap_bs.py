@@ -11,6 +11,7 @@ Output format:
 from __future__ import annotations
 
 import argparse
+import calendar
 import csv
 import re
 from dataclasses import dataclass
@@ -20,6 +21,22 @@ from typing import Any
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+
+
+MONTH_MAP = {
+    "JANUARI": 1,
+    "FEBRUARI": 2,
+    "MARET": 3,
+    "APRIL": 4,
+    "MEI": 5,
+    "JUNI": 6,
+    "JULI": 7,
+    "AGUSTUS": 8,
+    "SEPTEMBER": 9,
+    "OKTOBER": 10,
+    "NOVEMBER": 11,
+    "DESEMBER": 12,
+}
 
 
 TARGET_LINES = [
@@ -139,17 +156,34 @@ def detect_day_columns(ws) -> tuple[list[tuple[int, int]], str]:
     return day_columns, month_label
 
 
-def build_output_columns(day_columns: list[tuple[int, int]]) -> list[OutputColumn]:
-    columns = [
-        OutputColumn(kind="day", label=day, source_col=col) for col, day in day_columns
-    ]
+def infer_year_month(excel_path: Path, month_label: str) -> tuple[int, int]:
+    month = MONTH_MAP.get(month_label.upper(), 1)
+    match = re.search(r"(20\d{2})", excel_path.stem)
+    year = int(match.group(1)) if match else 2026
+    return year, month
 
-    if day_columns:
-        max_day = max(day for _, day in day_columns)
-        period_count = (max_day + 6) // 7
-        for period in range(1, period_count + 1):
-            columns.append(OutputColumn(kind="p", label=f"P{period}"))
-            columns.append(OutputColumn(kind="ytd", label=f"YTD P{period}"))
+
+def build_output_columns(
+    day_columns: list[tuple[int, int]], year: int, month: int
+) -> list[OutputColumn]:
+    columns: list[OutputColumn] = []
+    day_to_col = {day: col for col, day in day_columns}
+
+    cal = calendar.monthcalendar(year, month)
+    for week_idx, week in enumerate(cal, start=1):
+        added_day = False
+        for day in week:
+            if day == 0:
+                continue
+            source_col = day_to_col.get(day)
+            if source_col is None:
+                continue
+            columns.append(OutputColumn(kind="day", label=day, source_col=source_col))
+            added_day = True
+
+        if added_day:
+            columns.append(OutputColumn(kind="p", label=f"P{week_idx}"))
+            columns.append(OutputColumn(kind="ytd", label=f"YTD P{week_idx}"))
 
     return columns
 
@@ -301,16 +335,7 @@ def write_excel(
     for row in rows:
         ws.append(row)
 
-    start_col = 3
     end_col = 2 + len(output_columns)
-    day_count = sum(1 for column in output_columns if column.kind == "day")
-    if day_count > 0:
-        ws.merge_cells(
-            start_row=1,
-            start_column=start_col,
-            end_row=1,
-            end_column=start_col + day_count - 1,
-        )
 
     # Header style
     header_fill = PatternFill(
@@ -419,7 +444,8 @@ def main() -> int:
 
     ws = wb[args.sheet]
     day_columns, month_label = detect_day_columns(ws)
-    output_columns = build_output_columns(day_columns)
+    year, month = infer_year_month(excel_path, month_label)
+    output_columns = build_output_columns(day_columns, year, month)
     sections = find_sections(ws)
     rows, warnings = extract_values(ws, sections, output_columns)
 

@@ -575,13 +575,21 @@ def default_excel_output_name(excel_file: str) -> str:
 
 
 def parse_args() -> argparse.Namespace:
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    default_excel_file = os.path.join(
+        script_dir,
+        "input",
+        "daily",
+        "EEPE PDN 30 JANUARI 2026-1.xlsx",
+    )
+
     parser = argparse.ArgumentParser(
         description="Ekstrak data TOTAL per LINE dari sheet PERSHIFT (dinamis, tanpa hardcode posisi)."
     )
     parser.add_argument(
         "excel_file",
         nargs="?",
-        default="/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/input/daily/EEPE PDN 30 JANUARI 2026-1.xlsx",
+        default=default_excel_file,
         help="Path file Excel.",
     )
     parser.add_argument(

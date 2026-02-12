@@ -119,12 +119,12 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--csv-name",
-        default="daily_weekly_consolidated.csv",
+        default="consolidate_bsbb.csv",
         help="Nama file CSV output.",
     )
     parser.add_argument(
         "--excel-name",
-        default="daily_weekly_consolidated.xlsx",
+        default="consolidate_bsbb.xlsx",
         help="Nama file Excel output.",
     )
     parser.add_argument(

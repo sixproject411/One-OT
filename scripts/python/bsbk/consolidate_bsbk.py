@@ -493,10 +493,10 @@ def parse_args() -> argparse.Namespace:
         help="Folder output CSV/XLSX",
     )
     parser.add_argument(
-        "--csv-name", default="bsbk_daily_rekap_bs.csv", help="Nama file CSV output"
+        "--csv-name", default="consolidate_bsbk.csv", help="Nama file CSV output"
     )
     parser.add_argument(
-        "--excel-name", default="bsbk_daily_rekap_bs.xlsx", help="Nama file XLSX output"
+        "--excel-name", default="consolidate_bsbk.xlsx", help="Nama file XLSX output"
     )
     return parser.parse_args()
 

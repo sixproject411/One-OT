@@ -300,11 +300,23 @@ def find_sections(ws) -> list[Section]:
     return sections
 
 
-def extract_metric_rows(ws, section: Section) -> dict[str, int]:
+def extract_metric_rows(ws, section: Section) -> tuple[dict[str, int], int | None]:
     targets = {normalize_text(metric): metric for metric in TARGET_METRICS}
     found: dict[str, int] = {}
 
+    anchor_row: int | None = None
     for row in range(section.start_row + 1, section.end_row + 1):
+        raw_label = ws.cell(row, 2).value
+        if not isinstance(raw_label, str):
+            continue
+        if normalize_text(raw_label) == "per gramasi":
+            anchor_row = row
+            break
+
+    if anchor_row is None:
+        return found, None
+
+    for row in range(anchor_row + 1, section.end_row + 1):
         raw_label = ws.cell(row, 2).value
         if not isinstance(raw_label, str):
             continue
@@ -312,7 +324,7 @@ def extract_metric_rows(ws, section: Section) -> dict[str, int]:
         if normalized in targets and normalized not in found:
             found[normalized] = row
 
-    return found
+    return found, anchor_row
 
 
 def extract_values(
@@ -336,7 +348,17 @@ def extract_values(
             rows.append([""])
             continue
 
-        metric_rows = extract_metric_rows(ws, section)
+        metric_rows, anchor_row = extract_metric_rows(ws, section)
+        if anchor_row is None:
+            warnings.append(
+                f"{section_label}: anchor 'Per Gramasi' tidak ditemukan, metric dikosongkan"
+            )
+            for metric_index, metric in enumerate(TARGET_METRICS):
+                line_label = section_label if metric_index == 0 else ""
+                rows.append([line_label, metric, *([""] * len(output_columns))])
+            rows.append([""])
+            continue
+
         for metric_index, metric in enumerate(TARGET_METRICS):
             metric_key = normalize_text(metric)
             line_label = section_label if metric_index == 0 else ""

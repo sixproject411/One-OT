@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""
+Consolidate BS BK daily percentage metrics from a single REKAP_BS sheet.
+
+Output format:
+- Header row 1: LINE | BS PACKING | <MONTH>
+- Header row 2: (blank) | (blank) | 1..31
+- Blocks for each line and Total
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import re
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+
+TARGET_LINES = [
+    "Line 09",
+    "Line 18",
+    "Line 19",
+    "Line 20",
+    "Line 21",
+    "Line 22",
+    "Line 23",
+    "Line 24",
+]
+
+TOTAL_SOURCE_LABEL = "TOTAL PANDAAN"
+TOTAL_DISPLAY_LABEL = "Total"
+
+TARGET_METRICS = [
+    "Persentase allu 240 g",
+    "Persentase allu 200 g",
+    "Persentase allu 100 g",
+    "Persentase allu 37 g",
+    "Persentase allu 35 g",
+    "Persentase allu 33 g",
+    "Persentase allu 22.5 g",
+    "Persentase allu 15 g",
+    "Persentase allu 4 g",
+    "Persentase kotak",
+    "Persentase karton 240 g",
+    "Persentase karton 200 g",
+    "Persentase karton 100 g",
+    "Persentase karton 37 g",
+    "Persentase karton 35 g",
+    "Persentase karton 33 g",
+    "Persentase karton 22.5 g",
+    "Persentase karton 15 g",
+    "Persentase karton 4 g",
+    "Persentase kaleng",
+    "Persentase bucket",
+    "Persentase sealware",
+]
+
+
+@dataclass(frozen=True)
+class Section:
+    key: str
+    display: str
+    start_row: int
+    end_row: int
+
+
+def normalize_text(value: Any) -> str:
+    if value is None:
+        return ""
+    text = str(value).strip().lower()
+    return re.sub(r"\s+", " ", text)
+
+
+def clean_cell_value(value: Any) -> Any:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped in {"", "-", "KOSONG", "kosong"}:
+            return ""
+        return stripped
+    return value
+
+
+def detect_day_columns(ws) -> tuple[list[tuple[int, int]], str]:
+    day_columns: list[tuple[int, int]] = []
+    for col in range(1, ws.max_column + 1):
+        value = ws.cell(3, col).value
+        if isinstance(value, int) and 1 <= value <= 31:
+            day_columns.append((col, value))
+
+    if not day_columns:
+        raise ValueError(
+            "Tidak menemukan kolom tanggal (1..31) pada baris 3 sheet REKAP_BS"
+        )
+
+    day_columns = sorted(day_columns, key=lambda item: item[1])
+
+    source_name = Path(ws.parent.properties.title or "").stem
+    month_label = "BULAN"
+    title_match = re.search(
+        r"(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)",
+        source_name.lower(),
+    )
+    if title_match:
+        month_label = title_match.group(1).upper()
+    else:
+        month_label = "JANUARI"
+
+    return day_columns, month_label
+
+
+def find_sections(ws) -> list[Section]:
+    markers: list[tuple[str, str, int]] = []
+    for row in range(1, ws.max_row + 1):
+        value = ws.cell(row, 2).value
+        if not isinstance(value, str):
+            continue
+        normalized = normalize_text(value)
+
+        if re.fullmatch(r"line\s+0?9", normalized):
+            markers.append(("line 09", "Line 09", row))
+        elif re.fullmatch(r"line\s+18", normalized):
+            markers.append(("line 18", "Line 18", row))
+        elif re.fullmatch(r"line\s+19", normalized):
+            markers.append(("line 19", "Line 19", row))
+        elif re.fullmatch(r"line\s+20", normalized):
+            markers.append(("line 20", "Line 20", row))
+        elif re.fullmatch(r"line\s+21", normalized):
+            markers.append(("line 21", "Line 21", row))
+        elif re.fullmatch(r"line\s+22", normalized):
+            markers.append(("line 22", "Line 22", row))
+        elif re.fullmatch(r"line\s+23", normalized):
+            markers.append(("line 23", "Line 23", row))
+        elif re.fullmatch(r"line\s+24", normalized):
+            markers.append(("line 24", "Line 24", row))
+        elif normalized == normalize_text(TOTAL_SOURCE_LABEL):
+            markers.append(
+                (normalize_text(TOTAL_SOURCE_LABEL), TOTAL_DISPLAY_LABEL, row)
+            )
+
+    if not markers:
+        raise ValueError(
+            "Tidak menemukan blok line/total di kolom B pada sheet REKAP_BS"
+        )
+
+    markers = sorted(markers, key=lambda item: item[2])
+    sections: list[Section] = []
+    for index, (key, display, start_row) in enumerate(markers):
+        next_start = (
+            markers[index + 1][2] if index + 1 < len(markers) else ws.max_row + 1
+        )
+        sections.append(
+            Section(
+                key=key, display=display, start_row=start_row, end_row=next_start - 1
+            )
+        )
+    return sections
+
+
+def extract_metric_rows(ws, section: Section) -> dict[str, int]:
+    targets = {normalize_text(metric): metric for metric in TARGET_METRICS}
+    found: dict[str, int] = {}
+
+    for row in range(section.start_row + 1, section.end_row + 1):
+        raw_label = ws.cell(row, 2).value
+        if not isinstance(raw_label, str):
+            continue
+        normalized = normalize_text(raw_label)
+        if normalized in targets and normalized not in found:
+            found[normalized] = row
+
+    return found
+
+
+def extract_values(
+    ws, sections: list[Section], day_columns: list[tuple[int, int]]
+) -> tuple[list[list[Any]], list[str]]:
+    rows: list[list[Any]] = []
+    warnings: list[str] = []
+
+    section_order = TARGET_LINES + [TOTAL_DISPLAY_LABEL]
+    section_map = {section.display: section for section in sections}
+
+    for section_label in section_order:
+        section = section_map.get(section_label)
+        if section is None:
+            warnings.append(
+                f"Blok '{section_label}' tidak ditemukan, nilai akan dikosongkan"
+            )
+            for metric_index, metric in enumerate(TARGET_METRICS):
+                line_label = section_label if metric_index == 0 else ""
+                rows.append([line_label, metric, *([""] * len(day_columns))])
+            rows.append([""])
+            continue
+
+        metric_rows = extract_metric_rows(ws, section)
+        for metric_index, metric in enumerate(TARGET_METRICS):
+            metric_key = normalize_text(metric)
+            line_label = section_label if metric_index == 0 else ""
+
+            if metric_key not in metric_rows:
+                warnings.append(f"{section_label}: metric '{metric}' tidak ditemukan")
+                rows.append([line_label, metric, *([""] * len(day_columns))])
+                continue
+
+            source_row = metric_rows[metric_key]
+            day_values = [
+                clean_cell_value(ws.cell(source_row, col).value)
+                for col, _ in day_columns
+            ]
+            rows.append([line_label, metric, *day_values])
+
+        rows.append([""])
+
+    if rows and rows[-1] == [""]:
+        rows.pop()
+
+    return rows, warnings
+
+
+def write_csv(
+    output_path: Path,
+    header_top: list[Any],
+    header_days: list[Any],
+    rows: list[list[Any]],
+) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(header_top)
+        writer.writerow(header_days)
+        writer.writerows(rows)
+
+
+def write_excel(
+    output_path: Path,
+    header_top: list[Any],
+    header_days: list[Any],
+    rows: list[list[Any]],
+    day_count: int,
+) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "BS_BK_Harian"
+
+    ws.append(header_top)
+    ws.append(header_days)
+    for row in rows:
+        ws.append(row)
+
+    # Merge month title across day columns
+    start_col = 3
+    end_col = 2 + day_count
+    ws.merge_cells(start_row=1, start_column=start_col, end_row=1, end_column=end_col)
+
+    # Header style
+    header_fill = PatternFill(
+        start_color="1F4E78", end_color="1F4E78", fill_type="solid"
+    )
+    header_font = Font(color="FFFFFF", bold=True)
+    center = Alignment(horizontal="center", vertical="center")
+
+    for row in (1, 2):
+        for col in range(1, end_col + 1):
+            cell = ws.cell(row=row, column=col)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = center
+
+    # Bold line labels and total
+    for row in range(3, ws.max_row + 1):
+        line_val = ws.cell(row=row, column=1).value
+        if isinstance(line_val, str) and line_val.strip() in set(
+            TARGET_LINES + [TOTAL_DISPLAY_LABEL]
+        ):
+            ws.cell(row=row, column=1).font = Font(bold=True)
+
+    # Column widths
+    ws.column_dimensions["A"].width = 12
+    ws.column_dimensions["B"].width = 32
+    for col in range(3, end_col + 1):
+        ws.column_dimensions[get_column_letter(col)].width = 8
+
+    # Freeze header and first two columns
+    ws.freeze_panes = "C3"
+
+    wb.save(output_path)
+
+
+def parse_args() -> argparse.Namespace:
+    script_dir = Path(__file__).resolve().parent
+    parser = argparse.ArgumentParser(
+        description="Konsolidasi data harian BS BK dari sheet REKAP_BS"
+    )
+    parser.add_argument(
+        "excel_file",
+        nargs="?",
+        default=str(script_dir / "input" / "BP Pandaan Januari 2026.xlsx"),
+        help="Path file Excel sumber BS BK",
+    )
+    parser.add_argument("--sheet", default="REKAP_BS", help="Nama sheet sumber")
+    parser.add_argument(
+        "--output-dir",
+        default=str(script_dir / "output" / "consolidated"),
+        help="Folder output CSV/XLSX",
+    )
+    parser.add_argument(
+        "--csv-name", default="bsbk_daily_rekap_bs.csv", help="Nama file CSV output"
+    )
+    parser.add_argument(
+        "--excel-name", default="bsbk_daily_rekap_bs.xlsx", help="Nama file XLSX output"
+    )
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    excel_path = Path(args.excel_file).expanduser().resolve()
+    output_dir = Path(args.output_dir).expanduser().resolve()
+
+    if not excel_path.exists():
+        print(f"ERROR: File tidak ditemukan: {excel_path}")
+        return 1
+
+    wb = load_workbook(excel_path, data_only=True)
+    if args.sheet not in wb.sheetnames:
+        print(f"ERROR: Sheet '{args.sheet}' tidak ditemukan. Pilihan: {wb.sheetnames}")
+        return 1
+
+    ws = wb[args.sheet]
+    day_columns, month_label = detect_day_columns(ws)
+    sections = find_sections(ws)
+    rows, warnings = extract_values(ws, sections, day_columns)
+
+    header_top = ["LINE", "BS PACKING", month_label, *([""] * (len(day_columns) - 1))]
+    header_days = ["", "", *[day for _, day in day_columns]]
+
+    csv_path = output_dir / args.csv_name
+    xlsx_path = output_dir / args.excel_name
+
+    write_csv(csv_path, header_top, header_days, rows)
+    write_excel(xlsx_path, header_top, header_days, rows, day_count=len(day_columns))
+
+    print("=== Selesai Konsolidasi BS BK (REKAP_BS) ===")
+    print(f"Sumber: {excel_path}")
+    print(f"Sheet: {args.sheet}")
+    print(f"Jumlah hari: {len(day_columns)}")
+    print(f"Jumlah blok output: {len(TARGET_LINES) + 1} (termasuk Total)")
+    print(f"CSV: {csv_path}")
+    print(f"Excel: {xlsx_path}")
+
+    if warnings:
+        print(f"\nWarnings ({len(warnings)}):")
+        for index, warning in enumerate(warnings[:20], start=1):
+            print(f"  {index}. {warning}")
+        if len(warnings) > 20:
+            print(f"  ... {len(warnings) - 20} warning lainnya")
+    else:
+        print("\nWarnings: 0")
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

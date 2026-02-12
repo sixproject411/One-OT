@@ -70,6 +70,13 @@ class Section:
     end_row: int
 
 
+@dataclass(frozen=True)
+class OutputColumn:
+    kind: str  # day | p | ytd
+    label: Any
+    source_col: int | None = None
+
+
 def normalize_text(value: Any) -> str:
     if value is None:
         return ""
@@ -130,6 +137,21 @@ def detect_day_columns(ws) -> tuple[list[tuple[int, int]], str]:
         month_label = "JANUARI"
 
     return day_columns, month_label
+
+
+def build_output_columns(day_columns: list[tuple[int, int]]) -> list[OutputColumn]:
+    columns = [
+        OutputColumn(kind="day", label=day, source_col=col) for col, day in day_columns
+    ]
+
+    if day_columns:
+        max_day = max(day for _, day in day_columns)
+        period_count = (max_day + 6) // 7
+        for period in range(1, period_count + 1):
+            columns.append(OutputColumn(kind="p", label=f"P{period}"))
+            columns.append(OutputColumn(kind="ytd", label=f"YTD P{period}"))
+
+    return columns
 
 
 def find_sections(ws) -> list[Section]:
@@ -196,7 +218,7 @@ def extract_metric_rows(ws, section: Section) -> dict[str, int]:
 
 
 def extract_values(
-    ws, sections: list[Section], day_columns: list[tuple[int, int]]
+    ws, sections: list[Section], output_columns: list[OutputColumn]
 ) -> tuple[list[list[Any]], list[str]]:
     rows: list[list[Any]] = []
     warnings: list[str] = []
@@ -212,7 +234,7 @@ def extract_values(
             )
             for metric_index, metric in enumerate(TARGET_METRICS):
                 line_label = section_label if metric_index == 0 else ""
-                rows.append([line_label, metric, *([""] * len(day_columns))])
+                rows.append([line_label, metric, *([""] * len(output_columns))])
             rows.append([""])
             continue
 
@@ -223,15 +245,19 @@ def extract_values(
 
             if metric_key not in metric_rows:
                 warnings.append(f"{section_label}: metric '{metric}' tidak ditemukan")
-                rows.append([line_label, metric, *([""] * len(day_columns))])
+                rows.append([line_label, metric, *([""] * len(output_columns))])
                 continue
 
             source_row = metric_rows[metric_key]
-            day_values = [
-                clean_cell_value(ws.cell(source_row, col).value)
-                for col, _ in day_columns
-            ]
-            rows.append([line_label, metric, *day_values])
+            values: list[Any] = []
+            for column in output_columns:
+                if column.kind == "day" and column.source_col is not None:
+                    values.append(
+                        clean_cell_value(ws.cell(source_row, column.source_col).value)
+                    )
+                else:
+                    values.append("")
+            rows.append([line_label, metric, *values])
 
         rows.append([""])
 
@@ -260,12 +286,14 @@ def write_excel(
     header_top: list[Any],
     header_days: list[Any],
     rows: list[list[Any]],
-    day_count: int,
+    output_columns: list[OutputColumn],
 ) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     wb = Workbook()
     ws = wb.active
+    if ws is None:
+        ws = wb.create_sheet("BS_BK_Harian")
     ws.title = "BS_BK_Harian"
 
     ws.append(header_top)
@@ -273,23 +301,47 @@ def write_excel(
     for row in rows:
         ws.append(row)
 
-    # Merge month title across day columns
     start_col = 3
-    end_col = 2 + day_count
-    ws.merge_cells(start_row=1, start_column=start_col, end_row=1, end_column=end_col)
+    end_col = 2 + len(output_columns)
+    day_count = sum(1 for column in output_columns if column.kind == "day")
+    if day_count > 0:
+        ws.merge_cells(
+            start_row=1,
+            start_column=start_col,
+            end_row=1,
+            end_column=start_col + day_count - 1,
+        )
 
     # Header style
     header_fill = PatternFill(
         start_color="1F4E78", end_color="1F4E78", fill_type="solid"
     )
+    p_fill = PatternFill(start_color="FDE68A", end_color="FDE68A", fill_type="solid")
+    ytd_fill = PatternFill(start_color="FCA5A5", end_color="FCA5A5", fill_type="solid")
     header_font = Font(color="FFFFFF", bold=True)
     center = Alignment(horizontal="center", vertical="center")
 
     for row in (1, 2):
-        for col in range(1, end_col + 1):
+        for col in (1, 2):
             cell = ws.cell(row=row, column=col)
             cell.fill = header_fill
             cell.font = header_font
+            cell.alignment = center
+
+    for index, column in enumerate(output_columns, start=3):
+        fill = header_fill
+        font = header_font
+        if column.kind == "p":
+            fill = p_fill
+            font = Font(color="000000", bold=True)
+        elif column.kind == "ytd":
+            fill = ytd_fill
+            font = Font(color="000000", bold=True)
+
+        for row in (1, 2):
+            cell = ws.cell(row=row, column=index)
+            cell.fill = fill
+            cell.font = font
             cell.alignment = center
 
     # Bold line labels and total
@@ -305,6 +357,19 @@ def write_excel(
     ws.column_dimensions["B"].width = 32
     for col in range(3, end_col + 1):
         ws.column_dimensions[get_column_letter(col)].width = 8
+
+    # Align data cells like BSBB output
+    for row in range(3, ws.max_row + 1):
+        ws.cell(row=row, column=1).alignment = Alignment(
+            horizontal="left", vertical="center"
+        )
+        ws.cell(row=row, column=2).alignment = Alignment(
+            horizontal="left", vertical="center"
+        )
+        for col in range(3, end_col + 1):
+            ws.cell(row=row, column=col).alignment = Alignment(
+                horizontal="right", vertical="center"
+            )
 
     # Freeze header and first two columns
     ws.freeze_panes = "C3"
@@ -354,17 +419,23 @@ def main() -> int:
 
     ws = wb[args.sheet]
     day_columns, month_label = detect_day_columns(ws)
+    output_columns = build_output_columns(day_columns)
     sections = find_sections(ws)
-    rows, warnings = extract_values(ws, sections, day_columns)
+    rows, warnings = extract_values(ws, sections, output_columns)
 
-    header_top = ["LINE", "BS PACKING", month_label, *([""] * (len(day_columns) - 1))]
-    header_days = ["", "", *[day for _, day in day_columns]]
+    header_top = [
+        "LINE",
+        "BS PACKING",
+        month_label,
+        *([""] * (len(output_columns) - 1)),
+    ]
+    header_days = ["", "", *[column.label for column in output_columns]]
 
     csv_path = output_dir / args.csv_name
     xlsx_path = output_dir / args.excel_name
 
     write_csv(csv_path, header_top, header_days, rows)
-    write_excel(xlsx_path, header_top, header_days, rows, day_count=len(day_columns))
+    write_excel(xlsx_path, header_top, header_days, rows, output_columns=output_columns)
 
     print("=== Selesai Konsolidasi BS BK (REKAP_BS) ===")
     print(f"Sumber: {excel_path}")

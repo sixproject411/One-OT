@@ -15,6 +15,7 @@ import calendar
 import csv
 import re
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,31 @@ MONTH_MAP = {
     "OKTOBER": 10,
     "NOVEMBER": 11,
     "DESEMBER": 12,
+}
+
+MONTH_ABBR = {
+    1: "Jan",
+    2: "Feb",
+    3: "Mar",
+    4: "Apr",
+    5: "Mei",
+    6: "Jun",
+    7: "Jul",
+    8: "Agu",
+    9: "Sep",
+    10: "Okt",
+    11: "Nov",
+    12: "Des",
+}
+
+DAY_ABBR = {
+    0: "Sen",
+    1: "Sel",
+    2: "Rab",
+    3: "Kam",
+    4: "Jum",
+    5: "Sab",
+    6: "Min",
 }
 
 
@@ -163,6 +189,10 @@ def infer_year_month(excel_path: Path, month_label: str) -> tuple[int, int]:
     return year, month
 
 
+def day_label(dt: date) -> str:
+    return f"{DAY_ABBR[dt.weekday()]} {dt.day:02d} {MONTH_ABBR[dt.month]}"
+
+
 def build_output_columns(
     day_columns: list[tuple[int, int]], year: int, month: int
 ) -> list[OutputColumn]:
@@ -178,7 +208,13 @@ def build_output_columns(
             source_col = day_to_col.get(day)
             if source_col is None:
                 continue
-            columns.append(OutputColumn(kind="day", label=day, source_col=source_col))
+            columns.append(
+                OutputColumn(
+                    kind="day",
+                    label=day_label(date(year, month, day)),
+                    source_col=source_col,
+                )
+            )
             added_day = True
 
         if added_day:

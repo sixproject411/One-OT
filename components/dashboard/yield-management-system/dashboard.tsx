@@ -44,6 +44,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { HelpGuide } from "@/components/dashboard/yield-management-system/help-guide"
 
 interface YieldManagementSystemDashboardProps {
   projectName: string
@@ -345,6 +346,7 @@ export function YieldManagementSystemDashboard({
             <Badge variant="outline" className="col-span-2 justify-center py-1.5 sm:col-span-1">
               {result ? `${result.stats.totalLines} Lines` : "No result yet"}
             </Badge>
+            <HelpGuide />
           </div>
         </div>
       </div>

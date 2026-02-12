@@ -82,7 +82,10 @@ def clean_cell_value(value: Any) -> Any:
         return ""
     if isinstance(value, str):
         stripped = value.strip()
+        upper = stripped.upper()
         if stripped in {"", "-", "KOSONG", "kosong"}:
+            return ""
+        if upper in {"#REF!", "#DIV/0!"} or upper.startswith("#"):
             return ""
         return stripped
     return value

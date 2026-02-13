@@ -6,6 +6,7 @@ import {
   DashboardPlaceholder,
   EnergyMonitoringDashboard,
   MixerDashboard,
+  ProductionDailyReportDashboard,
   TrayWatcherDashboard,
   YieldManagementSystemDashboard,
 } from "@/components/dashboard"
@@ -40,6 +41,15 @@ export default async function ProjectDetailPage({
   } else if (project.id === "mixer-automation") {
     dashboard = (
       <MixerDashboard
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
+  } else if (project.id === "production-daily-report-form") {
+    dashboard = (
+      <ProductionDailyReportDashboard
         projectName={project.name}
         projectDescription={project.description}
         iconName={project.iconName}

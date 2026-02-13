@@ -4,3 +4,4 @@ export { MixerDashboard } from "@/components/dashboard/mixer-automation/dashboar
 export { TrayWatcherDashboard } from "@/components/dashboard/tray-watcher/dashboard"
 export { YieldManagementSystemDashboard } from "@/components/dashboard/yield-management-system/dashboard"
 export { DashboardPlaceholder } from "@/components/dashboard/shared/dashboard-placeholder"
+export { ProductionDailyReportDashboard } from "@/components/dashboard/production-daily-report/dashboard"

@@ -44,6 +44,9 @@ import {
   Thermometer,
   Battery,
   Lightbulb,
+  ClipboardList,
+  FileText,
+  CalendarDays,
   type LucideIcon,
 } from "lucide-react"
 
@@ -93,6 +96,9 @@ export const ICON_MAP: Record<string, LucideIcon> = {
   Thermometer,
   Battery,
   Lightbulb,
+  ClipboardList,
+  FileText,
+  CalendarDays,
 }
 
 export const AVAILABLE_ICONS = Object.keys(ICON_MAP) as Array<keyof typeof ICON_MAP>
@@ -129,4 +135,7 @@ export const ICON_CATEGORIES = {
     "Flame", "Droplet", "Wind", "Thermometer",
     "Battery", "Lightbulb"
   ],
+  "Management & Logs": [
+    "ClipboardList", "FileText", "CalendarDays"
+  ]
 } as const

@@ -213,6 +213,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                 <FormControl>
                   <Input 
                     type="number" 
+                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     {...field} 
                     onChange={e => field.onChange(Number.isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber)} 
                   />
@@ -231,6 +232,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                   <FormControl>
                     <Input 
                       type="number" 
+                      className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       {...field} 
                       onChange={e => field.onChange(Number.isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber)}
                     />

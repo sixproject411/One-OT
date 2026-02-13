@@ -40,8 +40,8 @@ const formSchema = z.object({
   shift: z.string().min(1, "Shift is required"),
   date: z.date(),
   productName: z.string().min(1, "Product name is required"),
-  targetPlan: z.number().min(0),
-  actualOutput: z.number().min(0),
+  targetPlan: z.number().min(0).or(z.nan()),
+  actualOutput: z.number().min(0).or(z.nan()),
   wasteBB: z.string(),
   wasteAllu: z.string(),
   wasteKarton: z.string(),
@@ -79,6 +79,10 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
       const updatedData = {
         ...data,
         ...value,
+        // Ensure numeric fields are 0 if NaN when syncing to parent for display/calc
+        targetPlan: Number.isNaN(value.targetPlan) ? 0 : value.targetPlan,
+        actualOutput: Number.isNaN(value.actualOutput) ? 0 : value.actualOutput,
+        
         // Ensure arrays and objects are handled correctly if undefined
         issues: (value.issues || []).map(i => ({ id: i?.id || crypto.randomUUID(), text: i?.text || "" })),
         date: value.date ? new Date(value.date) : new Date(),
@@ -215,7 +219,8 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                     type="number" 
                     className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                     {...field} 
-                    onChange={e => field.onChange(Number.isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber)} 
+                    value={Number.isNaN(field.value) ? "" : field.value}
+                    onChange={e => field.onChange(e.target.valueAsNumber)} 
                   />
                 </FormControl>
                 <FormMessage />
@@ -234,7 +239,8 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                       type="number" 
                       className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                       {...field} 
-                      onChange={e => field.onChange(Number.isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber)}
+                      value={Number.isNaN(field.value) ? "" : field.value}
+                      onChange={e => field.onChange(e.target.valueAsNumber)}
                     />
                   </FormControl>
                   <div className="absolute right-3 top-2.5 text-xs font-bold text-muted-foreground">

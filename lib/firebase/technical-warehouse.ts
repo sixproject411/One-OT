@@ -246,6 +246,10 @@ export async function processStockTransaction(
         throw new Error("Quantity must be greater than zero")
       }
 
+      if (transactionInput.type === "adjustment" && transactionInput.quantity < 0) {
+        throw new Error("Final stock cannot be negative")
+      }
+
       const normalizedQuantity =
         transactionInput.type === "adjustment"
           ? transactionInput.quantity
@@ -258,12 +262,18 @@ export async function processStockTransaction(
       } else if (transactionInput.type === "check_in" || transactionInput.type === "restock") {
         nextStock = currentStock + normalizedQuantity
       } else {
-        nextStock = currentStock + normalizedQuantity
+        nextStock = normalizedQuantity
       }
 
       if (nextStock < 0) {
         throw new Error("Insufficient stock for this transaction")
       }
+
+      const transactionQuantity =
+        transactionInput.type === "adjustment"
+          ? Math.abs(nextStock - currentStock)
+          : normalizedQuantity
+      const resolvedItemName = typeof itemData.name === "string" ? itemData.name : "Unknown Item"
 
       transaction.update(itemRef, {
         "stockLevel.current": nextStock,
@@ -273,8 +283,9 @@ export async function processStockTransaction(
 
       transaction.set(transactionRef, {
         itemId: transactionInput.itemId,
+        itemName: resolvedItemName,
         type: transactionInput.type,
-        quantity: normalizedQuantity,
+        quantity: transactionQuantity,
         userId: transactionInput.userId,
         userName: transactionInput.userName,
         referenceId: transactionInput.referenceId ?? null,
@@ -320,11 +331,15 @@ export function subscribeToWarehouseTransactions(
           return {
             id: docSnapshot.id,
             itemId: typeof data.itemId === "string" ? data.itemId : "",
+            itemName: typeof data.itemName === "string" ? data.itemName : undefined,
             type: data.type as Transaction["type"],
             quantity: typeof data.quantity === "number" ? data.quantity : 0,
             userId: typeof data.userId === "string" ? data.userId : "",
             userName: typeof data.userName === "string" ? data.userName : "",
             timestamp: toDate(data.timestamp),
+            previousStock:
+              typeof data.previousStock === "number" ? data.previousStock : undefined,
+            nextStock: typeof data.nextStock === "number" ? data.nextStock : undefined,
             referenceId: typeof data.referenceId === "string" ? data.referenceId : undefined,
             notes: typeof data.notes === "string" ? data.notes : undefined,
           } satisfies Transaction

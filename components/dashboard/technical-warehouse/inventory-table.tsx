@@ -2,10 +2,10 @@
 
 import * as React from "react"
 import {
-  ColumnDef,
-  ColumnFiltersState,
-  SortingState,
-  VisibilityState,
+  type ColumnDef,
+  type ColumnFiltersState,
+  type SortingState,
+  type VisibilityState,
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
@@ -43,6 +43,10 @@ interface InventoryTableProps {
   data: WarehouseItem[]
   isLoading: boolean
   errorMessage: string | null
+  onViewDetails: (item: WarehouseItem) => void
+  onCheckOut: (item: WarehouseItem) => void
+  onAdjustStock: (item: WarehouseItem) => void
+  onPrintLabel: (item: WarehouseItem) => void
 }
 
 function resolveItemStatus(item: WarehouseItem): ItemStatus {
@@ -78,128 +82,185 @@ const statusLabels: Record<ItemStatus, string> = {
   out_of_stock: "Empty",
 }
 
-export const columns: ColumnDef<WarehouseItem>[] = [
-  {
-    accessorKey: "status",
-    header: "Status",
-    cell: ({ row }) => {
-      const status = resolveItemStatus(row.original)
+function createColumns(actions: {
+  onViewDetails: (item: WarehouseItem) => void
+  onCheckOut: (item: WarehouseItem) => void
+  onAdjustStock: (item: WarehouseItem) => void
+  onPrintLabel: (item: WarehouseItem) => void
+}): ColumnDef<WarehouseItem>[] {
+  return [
+    {
+      accessorKey: "status",
+      header: "Status",
+      cell: ({ row }) => {
+        const status = resolveItemStatus(row.original)
 
-      return (
-        <Badge variant="outline" className={cn("whitespace-nowrap", statusStyles[status])}>
-          {statusLabels[status]}
-        </Badge>
-      )
-    },
-  },
-  {
-    accessorKey: "sku",
-    header: "SKU",
-    cell: ({ row }) => (
-      <div className="font-mono text-xs text-muted-foreground">{row.getValue("sku")}</div>
-    ),
-  },
-  {
-    accessorKey: "name",
-    header: ({ column }) => {
-      return (
-        <Button
-          variant="ghost"
-          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
-          className="-ml-4"
-        >
-          Item Name
-          <ArrowUpDown className="ml-2 h-4 w-4" />
-        </Button>
-      )
-    },
-    cell: ({ row }) => (
-      <div className="flex flex-col gap-0.5">
-        <span className="font-medium">{row.getValue("name")}</span>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Badge variant="secondary" className="h-5 px-1.5 text-[10px] uppercase tracking-wider">
-            {row.original.criticality}
+        return (
+          <Badge variant="outline" className={cn("whitespace-nowrap", statusStyles[status])}>
+            {statusLabels[status]}
           </Badge>
-          <span className="max-w-[210px] truncate">{row.original.description}</span>
-        </div>
-        <span className="text-[11px] text-muted-foreground md:hidden">
-          {row.original.location.aisle}-{row.original.location.shelf} / {row.original.location.bin}
-        </span>
-      </div>
-    ),
-  },
-  {
-    accessorKey: "location",
-    header: "Location",
-    cell: ({ row }) => {
-      const loc = row.original.location
-
-      return (
-        <div className="flex items-center gap-1 text-xs">
-          <span className="font-medium text-foreground">
-            {loc.aisle}-{loc.shelf}
-          </span>
-          <span className="text-muted-foreground">/ {loc.bin}</span>
-        </div>
-      )
+        )
+      },
     },
-    enableHiding: true,
-  },
-  {
-    id: "stock",
-    accessorFn: (row) => row.stockLevel.current,
-    header: "Stock Level",
-    cell: ({ row }) => {
-      const stock = row.original.stockLevel
-      const percentage = stock.maximum > 0 ? Math.min((stock.current / stock.maximum) * 100, 100) : 0
-
-      return (
-        <div className="w-[140px] space-y-1">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-medium">
-              {stock.current} {stock.unit}
-            </span>
-            <span className="text-[10px] text-muted-foreground">Max: {stock.maximum}</span>
+    {
+      accessorKey: "sku",
+      header: "SKU",
+      cell: ({ row }) => (
+        <div className="font-mono text-xs text-muted-foreground">{row.getValue("sku")}</div>
+      ),
+    },
+    {
+      accessorKey: "name",
+      header: ({ column }) => {
+        return (
+          <Button
+            variant="ghost"
+            onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+            className="-ml-4"
+          >
+            Item Name
+            <ArrowUpDown className="ml-2 h-4 w-4" />
+          </Button>
+        )
+      },
+      cell: ({ row }) => (
+        <div className="flex flex-col gap-0.5">
+          <span className="font-medium">{row.getValue("name")}</span>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Badge variant="secondary" className="h-5 px-1.5 text-[10px] uppercase tracking-wider">
+              {row.original.criticality}
+            </Badge>
+            <span className="max-w-[210px] truncate">{row.original.description}</span>
           </div>
-          <Progress value={percentage} className="h-1.5" />
+          <span className="text-[11px] text-muted-foreground md:hidden">
+            {row.original.location.aisle}-{row.original.location.shelf} / {row.original.location.bin}
+          </span>
         </div>
-      )
+      ),
     },
-    enableHiding: true,
-  },
-  {
-    id: "actions",
-    enableHiding: false,
-    cell: () => {
-      return (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="h-8 w-8 p-0">
-              <span className="sr-only">Open menu</span>
-              <MoreHorizontal className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuLabel>Actions</DropdownMenuLabel>
-            <DropdownMenuItem>View details</DropdownMenuItem>
-            <DropdownMenuItem>Check Out Item</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem>Adjust Stock</DropdownMenuItem>
-            <DropdownMenuItem>Print Bin Label</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )
-    },
-  },
-]
+    {
+      accessorKey: "location",
+      header: "Location",
+      cell: ({ row }) => {
+        const loc = row.original.location
 
-export function InventoryTable({ data, isLoading, errorMessage }: InventoryTableProps) {
+        return (
+          <div className="flex items-center gap-1 text-xs">
+            <span className="font-medium text-foreground">
+              {loc.aisle}-{loc.shelf}
+            </span>
+            <span className="text-muted-foreground">/ {loc.bin}</span>
+          </div>
+        )
+      },
+      enableHiding: true,
+    },
+    {
+      id: "stock",
+      accessorFn: (row) => row.stockLevel.current,
+      header: "Stock Level",
+      cell: ({ row }) => {
+        const stock = row.original.stockLevel
+        const percentage =
+          stock.maximum > 0 ? Math.min((stock.current / stock.maximum) * 100, 100) : 0
+
+        return (
+          <div className="w-[140px] space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium">
+                {stock.current} {stock.unit}
+              </span>
+              <span className="text-[10px] text-muted-foreground">Max: {stock.maximum}</span>
+            </div>
+            <Progress value={percentage} className="h-1.5" />
+          </div>
+        )
+      },
+      enableHiding: true,
+    },
+    {
+      id: "actions",
+      enableHiding: false,
+      cell: ({ row }) => {
+        const item = row.original
+
+        return (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="h-8 w-8 p-0">
+                <span className="sr-only">Open menu</span>
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>Actions</DropdownMenuLabel>
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault()
+                  actions.onViewDetails(item)
+                }}
+              >
+                View details
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault()
+                  actions.onCheckOut(item)
+                }}
+              >
+                Check Out Item
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault()
+                  actions.onAdjustStock(item)
+                }}
+              >
+                Adjust Stock
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault()
+                  actions.onPrintLabel(item)
+                }}
+              >
+                Print Bin Label
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )
+      },
+    },
+  ]
+}
+
+export function InventoryTable({
+  data,
+  isLoading,
+  errorMessage,
+  onViewDetails,
+  onCheckOut,
+  onAdjustStock,
+  onPrintLabel,
+}: InventoryTableProps) {
   const [sorting, setSorting] = React.useState<SortingState>([])
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
   const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({
     location: true,
     stock: true,
   })
+
+  const columns = React.useMemo(
+    () =>
+      createColumns({
+        onViewDetails,
+        onCheckOut,
+        onAdjustStock,
+        onPrintLabel,
+      }),
+    [onAdjustStock, onCheckOut, onPrintLabel, onViewDetails]
+  )
 
   React.useEffect(() => {
     const syncColumnsByViewport = () => {

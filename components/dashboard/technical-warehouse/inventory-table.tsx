@@ -1,5 +1,6 @@
 "use client"
 
+import * as React from "react"
 import {
   ColumnDef,
   ColumnFiltersState,
@@ -12,9 +13,9 @@ import {
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table"
-import { ArrowUpDown, ChevronDown, MoreHorizontal, AlertTriangle, CheckCircle2, XCircle } from "lucide-react"
-import * as React from "react"
+import { ArrowUpDown, ChevronDown, MoreHorizontal } from "lucide-react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -26,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { Progress } from "@/components/ui/progress"
 import {
   Table,
   TableBody,
@@ -34,102 +36,58 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Badge } from "@/components/ui/badge"
-import { Progress } from "@/components/ui/progress"
-import { WarehouseItem, Criticality, ItemStatus } from "@/lib/types/technical-warehouse"
+import type { ItemStatus, WarehouseItem } from "@/lib/types/technical-warehouse"
 import { cn } from "@/lib/utils"
 
-const data: WarehouseItem[] = [
-  {
-    id: "1",
-    sku: "BRG-6204-ZZ",
-    name: "Deep Groove Ball Bearing 6204-ZZ",
-    description: "Shielded ball bearing for conveyor motors",
-    category: "spare_part",
-    location: { aisle: "A", shelf: "2", bin: "14" },
-    stockLevel: { current: 45, minimum: 10, maximum: 100, unit: "pcs" },
-    criticality: "vital",
-    specifications: { ID: "20mm", OD: "47mm", Width: "14mm" },
-    lastUpdated: new Date(),
-  },
-  {
-    id: "2",
-    sku: "VLV-SOL-24V",
-    name: "Solenoid Valve 24V DC",
-    description: "Pneumatic control valve 5/2 way",
-    category: "spare_part",
-    location: { aisle: "B", shelf: "1", bin: "05" },
-    stockLevel: { current: 2, minimum: 5, maximum: 20, unit: "pcs" },
-    criticality: "vital",
-    specifications: { Voltage: "24VDC", Port: "1/4 NPT" },
-    lastUpdated: new Date(),
-  },
-  {
-    id: "3",
-    sku: "GLV-NIT-L",
-    name: "Nitrile Gloves (Large)",
-    description: "Industrial grade disposable gloves",
-    category: "consumable",
-    location: { aisle: "D", shelf: "4", bin: "01" },
-    stockLevel: { current: 150, minimum: 50, maximum: 500, unit: "box" },
-    criticality: "consumable",
-    specifications: {},
-    lastUpdated: new Date(),
-  },
-  {
-    id: "4",
-    sku: "TL-FLUKE-87",
-    name: "Fluke 87V Multimeter",
-    description: "True-RMS Digital Multimeter",
-    category: "tool",
-    location: { aisle: "T", shelf: "1", bin: "Locker 3" },
-    stockLevel: { current: 3, minimum: 3, maximum: 3, unit: "unit" },
-    criticality: "essential",
-    specifications: {},
-    lastUpdated: new Date(),
-  },
-  {
-    id: "5",
-    sku: "MTR-3PH-1KW",
-    name: "1kW 3-Phase Motor",
-    description: "Induction motor 1400 RPM",
-    category: "spare_part",
-    location: { aisle: "A", shelf: "5", bin: "Pallet 2" },
-    stockLevel: { current: 0, minimum: 1, maximum: 5, unit: "unit" },
-    criticality: "vital",
-    specifications: { Power: "1kW", Voltage: "380V" },
-    lastUpdated: new Date(),
-  },
-]
+interface InventoryTableProps {
+  data: WarehouseItem[]
+  isLoading: boolean
+  errorMessage: string | null
+}
+
+function resolveItemStatus(item: WarehouseItem): ItemStatus {
+  const { current, minimum } = item.stockLevel
+
+  if (current === 0) {
+    return "out_of_stock"
+  }
+
+  if (current <= minimum) {
+    return "critical"
+  }
+
+  if (current <= minimum * 1.5) {
+    return "low"
+  }
+
+  return "good"
+}
+
+const statusStyles: Record<ItemStatus, string> = {
+  good: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800",
+  low: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-800",
+  critical:
+    "bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800",
+  out_of_stock: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800",
+}
+
+const statusLabels: Record<ItemStatus, string> = {
+  good: "In Stock",
+  low: "Low Stock",
+  critical: "Critical",
+  out_of_stock: "Empty",
+}
 
 export const columns: ColumnDef<WarehouseItem>[] = [
   {
     accessorKey: "status",
     header: "Status",
     cell: ({ row }) => {
-      const stock = row.original.stockLevel
-      let status: ItemStatus = "good"
-      if (stock.current === 0) status = "out_of_stock"
-      else if (stock.current <= stock.minimum) status = "critical"
-      else if (stock.current <= stock.minimum * 1.5) status = "low"
-
-      const colors = {
-        good: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800",
-        low: "bg-yellow-500/15 text-yellow-700 dark:text-yellow-400 border-yellow-200 dark:border-yellow-800",
-        critical: "bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800",
-        out_of_stock: "bg-red-500/15 text-red-700 dark:text-red-400 border-red-200 dark:border-red-800",
-      }
-
-      const labels = {
-        good: "In Stock",
-        low: "Low Stock",
-        critical: "Critical",
-        out_of_stock: "Empty",
-      }
+      const status = resolveItemStatus(row.original)
 
       return (
-        <Badge variant="outline" className={cn("whitespace-nowrap", colors[status])}>
-          {labels[status]}
+        <Badge variant="outline" className={cn("whitespace-nowrap", statusStyles[status])}>
+          {statusLabels[status]}
         </Badge>
       )
     },
@@ -137,7 +95,9 @@ export const columns: ColumnDef<WarehouseItem>[] = [
   {
     accessorKey: "sku",
     header: "SKU",
-    cell: ({ row }) => <div className="font-mono text-xs text-muted-foreground">{row.getValue("sku")}</div>,
+    cell: ({ row }) => (
+      <div className="font-mono text-xs text-muted-foreground">{row.getValue("sku")}</div>
+    ),
   },
   {
     accessorKey: "name",
@@ -157,22 +117,28 @@ export const columns: ColumnDef<WarehouseItem>[] = [
       <div className="flex flex-col gap-0.5">
         <span className="font-medium">{row.getValue("name")}</span>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-           <Badge variant="secondary" className="h-5 px-1.5 text-[10px] uppercase tracking-wider">
-             {row.original.criticality}
-           </Badge>
-           <span className="truncate max-w-[150px]">{row.original.description}</span>
+          <Badge variant="secondary" className="h-5 px-1.5 text-[10px] uppercase tracking-wider">
+            {row.original.criticality}
+          </Badge>
+          <span className="max-w-[210px] truncate">{row.original.description}</span>
         </div>
+        <span className="text-[11px] text-muted-foreground md:hidden">
+          {row.original.location.aisle}-{row.original.location.shelf} / {row.original.location.bin}
+        </span>
       </div>
     ),
   },
   {
     accessorKey: "location",
-    header: () => <div className="hidden md:block">Location</div>,
+    header: "Location",
     cell: ({ row }) => {
       const loc = row.original.location
+
       return (
-        <div className="hidden md:flex items-center gap-1 text-xs">
-          <span className="font-medium text-foreground">{loc.aisle}-{loc.shelf}</span>
+        <div className="flex items-center gap-1 text-xs">
+          <span className="font-medium text-foreground">
+            {loc.aisle}-{loc.shelf}
+          </span>
           <span className="text-muted-foreground">/ {loc.bin}</span>
         </div>
       )
@@ -180,27 +146,31 @@ export const columns: ColumnDef<WarehouseItem>[] = [
     enableHiding: true,
   },
   {
-    accessorKey: "stock",
-    header: () => <div className="hidden sm:block">Stock Level</div>,
+    id: "stock",
+    accessorFn: (row) => row.stockLevel.current,
+    header: "Stock Level",
     cell: ({ row }) => {
       const stock = row.original.stockLevel
-      const percentage = Math.min((stock.current / stock.maximum) * 100, 100)
-      
+      const percentage = stock.maximum > 0 ? Math.min((stock.current / stock.maximum) * 100, 100) : 0
+
       return (
-        <div className="hidden sm:block w-[120px] space-y-1">
+        <div className="w-[140px] space-y-1">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium">{stock.current} {stock.unit}</span>
-            <span className="text-muted-foreground text-[10px]">Max: {stock.maximum}</span>
+            <span className="font-medium">
+              {stock.current} {stock.unit}
+            </span>
+            <span className="text-[10px] text-muted-foreground">Max: {stock.maximum}</span>
           </div>
           <Progress value={percentage} className="h-1.5" />
         </div>
       )
     },
+    enableHiding: true,
   },
   {
     id: "actions",
     enableHiding: false,
-    cell: ({ row }) => {
+    cell: () => {
       return (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -223,11 +193,32 @@ export const columns: ColumnDef<WarehouseItem>[] = [
   },
 ]
 
-export function InventoryTable() {
+export function InventoryTable({ data, isLoading, errorMessage }: InventoryTableProps) {
   const [sorting, setSorting] = React.useState<SortingState>([])
   const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>([])
-  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({})
-  const [rowSelection, setRowSelection] = React.useState({})
+  const [columnVisibility, setColumnVisibility] = React.useState<VisibilityState>({
+    location: true,
+    stock: true,
+  })
+
+  React.useEffect(() => {
+    const syncColumnsByViewport = () => {
+      const viewportWidth = window.innerWidth
+
+      setColumnVisibility((prev) => ({
+        ...prev,
+        location: viewportWidth >= 834,
+        stock: viewportWidth > 390,
+      }))
+    }
+
+    syncColumnsByViewport()
+    window.addEventListener("resize", syncColumnsByViewport)
+
+    return () => {
+      window.removeEventListener("resize", syncColumnsByViewport)
+    }
+  }, [])
 
   const table = useReactTable({
     data,
@@ -239,14 +230,24 @@ export function InventoryTable() {
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
-    onRowSelectionChange: setRowSelection,
+    initialState: {
+      pagination: {
+        pageSize: 10,
+      },
+    },
     state: {
       sorting,
       columnFilters,
       columnVisibility,
-      rowSelection,
     },
   })
+
+  const totalFilteredRows = table.getFilteredRowModel().rows.length
+  const pageIndex = table.getState().pagination.pageIndex
+  const pageSize = table.getState().pagination.pageSize
+  const pageStart = totalFilteredRows === 0 ? 0 : pageIndex * pageSize + 1
+  const pageEnd = Math.min((pageIndex + 1) * pageSize, totalFilteredRows)
+  const visibleColumnCount = table.getVisibleFlatColumns().length
 
   return (
     <div className="w-full space-y-4">
@@ -254,14 +255,12 @@ export function InventoryTable() {
         <Input
           placeholder="Filter items..."
           value={(table.getColumn("name")?.getFilterValue() as string) ?? ""}
-          onChange={(event) =>
-            table.getColumn("name")?.setFilterValue(event.target.value)
-          }
+          onChange={(event) => table.getColumn("name")?.setFilterValue(event.target.value)}
           className="w-full sm:max-w-sm"
         />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="w-full sm:w-auto sm:ml-auto">
+            <Button variant="outline" className="w-full sm:ml-auto sm:w-auto">
               Columns <ChevronDown className="ml-2 h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
@@ -275,9 +274,7 @@ export function InventoryTable() {
                     key={column.id}
                     className="capitalize"
                     checked={column.getIsVisible()}
-                    onCheckedChange={(value) =>
-                      column.toggleVisibility(!!value)
-                    }
+                    onCheckedChange={(value) => column.toggleVisibility(!!value)}
                   >
                     {column.id}
                   </DropdownMenuCheckboxItem>
@@ -286,60 +283,59 @@ export function InventoryTable() {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      {errorMessage ? <p className="text-sm text-destructive">{errorMessage}</p> : null}
+
       <div className="rounded-md border">
-        <Table>
-          <TableHeader>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => {
-                  return (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(
-                            header.column.columnDef.header,
-                            header.getContext()
-                          )}
-                    </TableHead>
-                  )
-                })}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows?.length ? (
-              table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  data-state={row.getIsSelected() && "selected"}
-                >
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext()
-                      )}
-                    </TableCell>
-                  ))}
+        <div className="w-full overflow-x-auto">
+          <Table className="min-w-[760px]">
+            <TableHeader>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <TableRow key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => {
+                    return (
+                      <TableHead key={header.id}>
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(header.column.columnDef.header, header.getContext())}
+                      </TableHead>
+                    )
+                  })}
                 </TableRow>
-              ))
-            ) : (
-              <TableRow>
-                <TableCell
-                  colSpan={columns.length}
-                  className="h-24 text-center"
-                >
-                  No results.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableRow>
+                  <TableCell colSpan={visibleColumnCount} className="h-24 text-center">
+                    Loading inventory data...
+                  </TableCell>
+                </TableRow>
+              ) : table.getRowModel().rows.length ? (
+                table.getRowModel().rows.map((row) => (
+                  <TableRow key={row.id}>
+                    {row.getVisibleCells().map((cell) => (
+                      <TableCell key={cell.id}>
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={visibleColumnCount} className="h-24 text-center">
+                    No inventory items found.
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
       </div>
-      <div className="flex items-center justify-end space-x-2 py-4">
-        <div className="flex-1 text-sm text-muted-foreground">
-          {table.getFilteredSelectedRowModel().rows.length} of{" "}
-          {table.getFilteredRowModel().rows.length} row(s) selected.
+
+      <div className="flex flex-col gap-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-sm text-muted-foreground">
+          Showing {pageStart}-{pageEnd} of {totalFilteredRows} item(s).
         </div>
         <div className="space-x-2">
           <Button

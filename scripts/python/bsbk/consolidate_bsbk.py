@@ -117,6 +117,8 @@ class OutputColumn:
     kind: str  # day | p | ytd
     label: Any
     source_col: int | None = None
+    week_no: int | None = None
+    day: int | None = None
 
 
 def normalize_text(value: Any) -> str:
@@ -200,6 +202,117 @@ def detect_p_columns(ws) -> dict[int, int]:
     return p_columns
 
 
+def detect_total_column(ws) -> int | None:
+    for col in range(1, ws.max_column + 1):
+        value = ws.cell(3, col).value
+        if isinstance(value, str) and normalize_text(value) == "total":
+            return col
+    return None
+
+
+def parse_date_from_daily_filename(file_path: Path) -> date | None:
+    matches = re.findall(r"(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})", file_path.stem)
+    if not matches:
+        return None
+
+    day_str, month_name, year_str = matches[-1]
+    month = MONTH_MAP.get(month_name.upper())
+    if month is None:
+        return None
+
+    return date(int(year_str), month, int(day_str))
+
+
+def build_daily_file_index(
+    daily_dir: Path, year: int, month: int
+) -> tuple[dict[date, Path], list[str]]:
+    warnings: list[str] = []
+    indexed: dict[date, Path] = {}
+
+    if not daily_dir.exists():
+        warnings.append(f"Folder daily tidak ditemukan: {daily_dir}")
+        return indexed, warnings
+
+    files = sorted(daily_dir.glob("*.xlsx"))
+    for file_path in files:
+        parsed_date = parse_date_from_daily_filename(file_path)
+        if parsed_date is None:
+            warnings.append(f"Tanggal tidak terbaca dari file daily: {file_path.name}")
+            continue
+        if parsed_date.year != year or parsed_date.month != month:
+            continue
+
+        prev = indexed.get(parsed_date)
+        if prev is None or file_path.name > prev.name:
+            indexed[parsed_date] = file_path
+
+    return indexed, warnings
+
+
+def build_week_candidate_dates(year: int, month: int) -> dict[int, list[date]]:
+    candidates: dict[int, list[date]] = {}
+    cal = calendar.monthcalendar(year, month)
+    for week_idx, week in enumerate(cal, start=1):
+        days = [day for day in week if day != 0]
+        if not days:
+            continue
+        candidates[week_idx] = [
+            date(year, month, day) for day in range(days[-1], days[0] - 1, -1)
+        ]
+    return candidates
+
+
+def collect_daily_ytd_values(
+    daily_index: dict[date, Path],
+    sheet_name: str,
+) -> tuple[dict[date, dict[str, dict[str, str]]], list[str]]:
+    # ytd_by_date[date][line][metric] = total_value
+    ytd_by_date: dict[date, dict[str, dict[str, str]]] = {}
+    warnings: list[str] = []
+
+    for dt in sorted(daily_index.keys()):
+        file_path = daily_index[dt]
+        wb = load_workbook(file_path, data_only=True)
+        try:
+            if sheet_name not in wb.sheetnames:
+                warnings.append(
+                    f"{file_path.name}: sheet '{sheet_name}' tidak ditemukan, YTD harian dilewati"
+                )
+                continue
+
+            ws = wb[sheet_name]
+            total_col = detect_total_column(ws)
+            if total_col is None:
+                warnings.append(
+                    f"{file_path.name}: kolom TOTAL tidak ditemukan di baris 3, YTD harian dilewati"
+                )
+                continue
+
+            sections = find_sections(ws)
+            line_map: dict[str, dict[str, str]] = {}
+            for section in sections:
+                metric_rows, anchor_row = extract_metric_rows(ws, section)
+                if anchor_row is None:
+                    continue
+
+                values: dict[str, str] = {}
+                for metric in TARGET_METRICS:
+                    metric_key = normalize_text(metric)
+                    row_idx = metric_rows.get(metric_key)
+                    if row_idx is None:
+                        values[metric] = ""
+                        continue
+                    values[metric] = clean_cell_value(ws.cell(row_idx, total_col).value)
+
+                line_map[section.display] = values
+
+            ytd_by_date[dt] = line_map
+        finally:
+            wb.close()
+
+    return ytd_by_date, warnings
+
+
 def infer_year_month(excel_path: Path, month_label: str) -> tuple[int, int]:
     month = MONTH_MAP.get(month_label.upper(), 1)
     match = re.search(r"(20\d{2})", excel_path.stem)
@@ -235,6 +348,8 @@ def build_output_columns(
                     kind="day",
                     label=day_label(date(year, month, day)),
                     source_col=source_col,
+                    week_no=week_idx,
+                    day=day,
                 )
             )
             added_day = True
@@ -245,9 +360,12 @@ def build_output_columns(
                     kind="p",
                     label=f"P{week_idx}",
                     source_col=p_columns.get(week_idx),
+                    week_no=week_idx,
                 )
             )
-            columns.append(OutputColumn(kind="ytd", label=f"YTD P{week_idx}"))
+            columns.append(
+                OutputColumn(kind="ytd", label=f"YTD P{week_idx}", week_no=week_idx)
+            )
 
     return columns
 
@@ -328,7 +446,11 @@ def extract_metric_rows(ws, section: Section) -> tuple[dict[str, int], int | Non
 
 
 def extract_values(
-    ws, sections: list[Section], output_columns: list[OutputColumn]
+    ws,
+    sections: list[Section],
+    output_columns: list[OutputColumn],
+    ytd_by_date: dict[date, dict[str, dict[str, str]]],
+    week_candidate_dates: dict[int, list[date]],
 ) -> tuple[list[list[Any]], list[str]]:
     rows: list[list[Any]] = []
     warnings: list[str] = []
@@ -379,6 +501,17 @@ def extract_values(
                     values.append(
                         clean_cell_value(ws.cell(source_row, column.source_col).value)
                     )
+                elif column.kind == "ytd" and column.week_no is not None:
+                    resolved = ""
+                    for candidate_dt in week_candidate_dates.get(column.week_no, []):
+                        line_map = ytd_by_date.get(candidate_dt, {}).get(section_label)
+                        if not line_map:
+                            continue
+                        candidate_value = line_map.get(metric, "")
+                        if candidate_value:
+                            resolved = candidate_value
+                            break
+                    values.append(resolved)
                 else:
                     values.append("")
             rows.append([line_label, metric, *values])
@@ -514,6 +647,11 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--sheet", default="REKAP_BS", help="Nama sheet sumber")
     parser.add_argument(
+        "--source-daily",
+        default=str(script_dir / "input" / "daily"),
+        help="Folder sumber file daily untuk lookup YTD",
+    )
+    parser.add_argument(
         "--output-dir",
         default=str(script_dir / "output"),
         help="Folder output CSV/XLSX",
@@ -531,6 +669,7 @@ def main() -> int:
     args = parse_args()
     excel_path = Path(args.excel_file).expanduser().resolve()
     output_dir = Path(args.output_dir).expanduser().resolve()
+    daily_dir = Path(args.source_daily).expanduser().resolve()
 
     if not excel_path.exists():
         print(f"ERROR: File tidak ditemukan: {excel_path}")
@@ -546,8 +685,21 @@ def main() -> int:
     p_columns = detect_p_columns(ws)
     year, month = infer_year_month(excel_path, month_label)
     output_columns = build_output_columns(day_columns, year, month, p_columns)
+    week_candidate_dates = build_week_candidate_dates(year, month)
+
+    daily_index, daily_index_warnings = build_daily_file_index(daily_dir, year, month)
+    ytd_by_date, ytd_warnings = collect_daily_ytd_values(daily_index, args.sheet)
+
     sections = find_sections(ws)
-    rows, warnings = extract_values(ws, sections, output_columns)
+    rows, warnings = extract_values(
+        ws,
+        sections,
+        output_columns,
+        ytd_by_date,
+        week_candidate_dates,
+    )
+    warnings.extend(daily_index_warnings)
+    warnings.extend(ytd_warnings)
 
     csv_path = output_dir / args.csv_name
     xlsx_path = output_dir / args.excel_name
@@ -558,6 +710,8 @@ def main() -> int:
     print("=== Selesai Konsolidasi BS BK (REKAP_BS) ===")
     print(f"Sumber: {excel_path}")
     print(f"Sheet: {args.sheet}")
+    print(f"Daily source: {daily_dir}")
+    print(f"Daily files (YTD): {len(daily_index)}")
     print(f"Jumlah hari: {len(day_columns)}")
     print(f"Jumlah blok output: {len(TARGET_LINES) + 1} (termasuk Total)")
     print(f"CSV: {csv_path}")

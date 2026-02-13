@@ -214,7 +214,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                   <Input 
                     type="number" 
                     {...field} 
-                    onChange={e => field.onChange(e.target.valueAsNumber)} 
+                    onChange={e => field.onChange(Number.isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber)} 
                   />
                 </FormControl>
                 <FormMessage />
@@ -232,7 +232,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                     <Input 
                       type="number" 
                       {...field} 
-                      onChange={e => field.onChange(e.target.valueAsNumber)}
+                      onChange={e => field.onChange(Number.isNaN(e.target.valueAsNumber) ? 0 : e.target.valueAsNumber)}
                     />
                   </FormControl>
                   <div className="absolute right-3 top-2.5 text-xs font-bold text-muted-foreground">

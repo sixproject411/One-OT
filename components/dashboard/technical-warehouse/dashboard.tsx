@@ -788,10 +788,10 @@ export function TechnicalWarehouseDashboard() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Gudang Teknik
+            UPA Technical Warehouse
           </h1>
           <p className="text-muted-foreground">
-            Kelola suku cadang teknik, alat, dan barang habis pakai secara realtime.
+            Centralized inventory management for engineering spare parts, tools, and consumables. Tracks stock levels and material usage.
           </p>
         </div>
         <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">

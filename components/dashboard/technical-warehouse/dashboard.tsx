@@ -839,14 +839,14 @@ export function TechnicalWarehouseDashboard({
       <Separator />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <div className="overflow-x-auto pb-2">
-          <TabsList className="min-w-max">
+        <ScrollArea className="w-full whitespace-nowrap pb-2">
+          <TabsList className="inline-flex w-max min-w-full justify-start sm:min-w-0">
             <TabsTrigger value="overview">Ringkasan</TabsTrigger>
             <TabsTrigger value="inventory">Inventaris</TabsTrigger>
             <TabsTrigger value="operations">Operasional</TabsTrigger>
             <TabsTrigger value="reports">Laporan</TabsTrigger>
           </TabsList>
-        </div>
+        </ScrollArea>
 
         <TabsContent value="overview" className="space-y-6">
           <StatsOverview
@@ -1209,12 +1209,12 @@ export function TechnicalWarehouseDashboard({
                   <div className="space-y-2">
                     {lowStockItems.length > 0 ? (
                       lowStockItems.map((item) => (
-                        <div key={item.id} className="rounded-lg border p-3">
-                          <div className="flex items-center justify-between gap-3">
-                            <div>
-                              <p className="text-sm font-medium">{item.name}</p>
-                              <p className="text-xs text-muted-foreground">{item.sku}</p>
-                            </div>
+                          <div key={item.id} className="rounded-lg border p-3">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                              <div>
+                                <p className="text-sm font-medium">{item.name}</p>
+                                <p className="text-xs text-muted-foreground">{item.sku}</p>
+                              </div>
                             <Badge variant="outline" className="text-xs">
                               {item.stockLevel.current}/{item.stockLevel.minimum}
                             </Badge>
@@ -1242,7 +1242,10 @@ export function TechnicalWarehouseDashboard({
                   <div className="space-y-2">
                     {topConsumedItems.length > 0 ? (
                       topConsumedItems.map((item, index) => (
-                        <div key={item.itemId} className="flex items-center justify-between rounded-lg border p-3">
+                        <div
+                          key={item.itemId}
+                          className="flex flex-col gap-2 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between"
+                        >
                           <div>
                             <p className="text-sm font-medium">
                               #{index + 1} {item.itemName}

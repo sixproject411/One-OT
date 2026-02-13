@@ -17,6 +17,7 @@ import { ArrowUpDown, ChevronDown, MoreHorizontal } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -90,6 +91,109 @@ const criticalityLabels: Record<WarehouseItem["criticality"], string> = {
   vital: "Vital",
   essential: "Esensial",
   consumable: "Konsumabel",
+}
+
+interface RowActionMenuProps {
+  item: WarehouseItem
+  actions: {
+    onViewDetails: (item: WarehouseItem) => void
+    onCheckOut: (item: WarehouseItem) => void
+    onCheckIn: (item: WarehouseItem) => void
+    onRestock: (item: WarehouseItem) => void
+    onAdjustStock: (item: WarehouseItem) => void
+    onEditItem: (item: WarehouseItem) => void
+    onDeleteItem: (item: WarehouseItem) => void
+    onPrintLabel: (item: WarehouseItem) => void
+  }
+  compact?: boolean
+}
+
+function RowActionMenu({ item, actions, compact = false }: RowActionMenuProps) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        {compact ? (
+          <Button variant="outline" size="sm">
+            Aksi <ChevronDown className="ml-1 h-4 w-4" />
+          </Button>
+        ) : (
+          <Button variant="ghost" className="h-8 w-8 p-0">
+            <span className="sr-only">Buka menu</span>
+            <MoreHorizontal className="h-4 w-4" />
+          </Button>
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>Aksi</DropdownMenuLabel>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault()
+            actions.onViewDetails(item)
+          }}
+        >
+          Lihat detail
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault()
+            actions.onCheckOut(item)
+          }}
+        >
+          Barang Keluar
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault()
+            actions.onCheckIn(item)
+          }}
+        >
+          Barang Masuk
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault()
+            actions.onRestock(item)
+          }}
+        >
+          Restok Barang
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault()
+            actions.onAdjustStock(item)
+          }}
+        >
+          Sesuaikan Stok
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault()
+            actions.onEditItem(item)
+          }}
+        >
+          Ubah Barang
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="text-destructive"
+          onSelect={(event) => {
+            event.preventDefault()
+            actions.onDeleteItem(item)
+          }}
+        >
+          Hapus Barang
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault()
+            actions.onPrintLabel(item)
+          }}
+        >
+          Cetak Label Bin
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
 function createColumns(actions: {
@@ -198,85 +302,7 @@ function createColumns(actions: {
       cell: ({ row }) => {
         const item = row.original
 
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="h-8 w-8 p-0">
-                <span className="sr-only">Buka menu</span>
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Aksi</DropdownMenuLabel>
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault()
-                  actions.onViewDetails(item)
-                }}
-              >
-                Lihat detail
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault()
-                  actions.onCheckOut(item)
-                }}
-              >
-                Barang Keluar
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault()
-                  actions.onCheckIn(item)
-                }}
-              >
-                Barang Masuk
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault()
-                  actions.onRestock(item)
-                }}
-              >
-                Restok Barang
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault()
-                  actions.onAdjustStock(item)
-                }}
-              >
-                Sesuaikan Stok
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault()
-                  actions.onEditItem(item)
-                }}
-              >
-                Ubah Barang
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                className="text-destructive"
-                onSelect={(event) => {
-                  event.preventDefault()
-                  actions.onDeleteItem(item)
-                }}
-              >
-                Hapus Barang
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault()
-                  actions.onPrintLabel(item)
-                }}
-              >
-                Cetak Label Bin
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )
+        return <RowActionMenu item={item} actions={actions} />
       },
     },
   ]
@@ -302,18 +328,17 @@ export function InventoryTable({
     stock: true,
   })
 
-  const columns = React.useMemo(
-    () =>
-      createColumns({
-        onViewDetails,
-        onCheckOut,
-        onCheckIn,
-        onRestock,
-        onAdjustStock,
-        onEditItem,
-        onDeleteItem,
-        onPrintLabel,
-      }),
+  const rowActions = React.useMemo(
+    () => ({
+      onViewDetails,
+      onCheckOut,
+      onCheckIn,
+      onRestock,
+      onAdjustStock,
+      onEditItem,
+      onDeleteItem,
+      onPrintLabel,
+    }),
     [
       onAdjustStock,
       onCheckIn,
@@ -326,14 +351,16 @@ export function InventoryTable({
     ]
   )
 
+  const columns = React.useMemo(() => createColumns(rowActions), [rowActions])
+
   React.useEffect(() => {
     const syncColumnsByViewport = () => {
       const viewportWidth = window.innerWidth
 
       setColumnVisibility((prev) => ({
         ...prev,
-        location: viewportWidth >= 834,
-        stock: viewportWidth > 390,
+        location: viewportWidth >= 1024,
+        stock: viewportWidth >= 768,
       }))
     }
 
@@ -411,9 +438,87 @@ export function InventoryTable({
 
       {errorMessage ? <p className="text-sm text-destructive">{errorMessage}</p> : null}
 
-      <div className="rounded-md border">
+      <div className="space-y-3 md:hidden">
+        {isLoading ? (
+          <Card>
+            <CardContent className="py-8 text-center text-sm text-muted-foreground">
+              Memuat data inventaris...
+            </CardContent>
+          </Card>
+        ) : table.getRowModel().rows.length ? (
+          table.getRowModel().rows.map((row) => {
+            const item = row.original
+            const status = resolveItemStatus(item)
+            const stockPercentage =
+              item.stockLevel.maximum > 0
+                ? Math.min((item.stockLevel.current / item.stockLevel.maximum) * 100, 100)
+                : 0
+
+            return (
+              <Card key={item.id}>
+                <CardContent className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold leading-tight">{item.name}</p>
+                      <p className="mt-1 font-mono text-xs text-muted-foreground">{item.sku}</p>
+                    </div>
+                    <Badge variant="outline" className={cn("whitespace-nowrap", statusStyles[status])}>
+                      {statusLabels[status]}
+                    </Badge>
+                  </div>
+
+                  <p className="line-clamp-2 text-xs text-muted-foreground">{item.description}</p>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Lokasi</p>
+                      <p className="text-sm">
+                        {item.location.aisle}-{item.location.shelf} / {item.location.bin}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Stok</p>
+                      <p className="text-sm">
+                        {item.stockLevel.current} {item.stockLevel.unit} / {item.stockLevel.maximum}
+                      </p>
+                      <Progress value={stockPercentage} className="mt-1.5 h-1.5" />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button variant="outline" size="sm" onClick={() => onViewDetails(item)}>
+                      Detail
+                    </Button>
+                    <Button size="sm" onClick={() => onCheckOut(item)}>
+                      Keluar
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={() => onCheckIn(item)}>
+                      Masuk
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => onRestock(item)}>
+                      Restok
+                    </Button>
+                    <RowActionMenu item={item} actions={rowActions} compact />
+                  </div>
+                </CardContent>
+              </Card>
+            )
+          })
+        ) : (
+          <Card>
+            <CardContent className="py-8 text-center text-sm text-muted-foreground">
+              Tidak ada barang inventaris.
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      <div className="hidden rounded-md border md:block">
         <div className="w-full overflow-x-auto">
-          <Table className="min-w-[640px] md:min-w-[760px]">
+          <Table className="min-w-[720px] lg:min-w-[760px]">
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id}>

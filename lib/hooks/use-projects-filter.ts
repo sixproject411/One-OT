@@ -47,14 +47,14 @@ export function useProjectsFilter(
   // Read from URL
   const searchQuery = searchParams.get("q") || ""
   const currentPage = Math.max(1, Number(searchParams.get("page")) || 1)
-  const [showFavoritesOnly, setShowFavoritesOnly] = useState(() => {
+  const [showFavoritesOnly, setShowFavoritesOnlyState] = useState(() => {
     if (typeof window === "undefined") return false
     return localStorage.getItem("upa-insight-show-favorites-only") === "true"
   })
 
   // URL update helper
   const updateURL = useCallback(
-    (params: { q?: string; page?: number }) => {
+    (params: { q?: string; page?: number }, mode: "push" | "replace" = "push") => {
       const newParams = new URLSearchParams(searchParams.toString())
 
       if (params.q !== undefined) {
@@ -76,9 +76,22 @@ export function useProjectsFilter(
       }
 
       const queryString = newParams.toString()
-      router.push(queryString ? `${pathname}?${queryString}` : pathname, {
-        scroll: false,
-      })
+      const nextUrl = queryString ? `${pathname}?${queryString}` : pathname
+      const currentQueryString = searchParams.toString()
+      const currentUrl = currentQueryString
+        ? `${pathname}?${currentQueryString}`
+        : pathname
+
+      if (nextUrl === currentUrl) {
+        return
+      }
+
+      if (mode === "replace") {
+        router.replace(nextUrl, { scroll: false })
+        return
+      }
+
+      router.push(nextUrl, { scroll: false })
     },
     [router, pathname, searchParams]
   )
@@ -93,7 +106,7 @@ export function useProjectsFilter(
 
   // Setters
   const setSearchQuery = useCallback(
-    (query: string) => updateURL({ q: query }),
+    (query: string) => updateURL({ q: query }, "replace"),
     [updateURL]
   )
 
@@ -102,11 +115,13 @@ export function useProjectsFilter(
     [updateURL]
   )
 
-  useEffect(() => {
-    if (currentPage > 1) {
-      setCurrentPage(1)
-    }
-  }, [showFavoritesOnly, currentPage, setCurrentPage])
+  const setShowFavoritesOnly = useCallback(
+    (show: boolean) => {
+      setShowFavoritesOnlyState(show)
+      updateURL({ page: 1 }, "replace")
+    },
+    [updateURL]
+  )
 
   // Filter logic - search across all fields
   const filteredProjects = useMemo(() => {
@@ -166,7 +181,7 @@ export function useProjectsFilter(
   // Utils
   const hasActiveFilters = Boolean(searchQuery || showFavoritesOnly)
   const clearFilters = useCallback(() => {
-    setShowFavoritesOnly(false)
+    setShowFavoritesOnlyState(false)
     router.push(pathname, { scroll: false })
   }, [router, pathname])
 

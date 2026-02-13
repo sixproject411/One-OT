@@ -592,8 +592,8 @@ export function YieldManagementSystemDashboard({
                   Process Daily + Weekly files first to preview consolidated data.
                 </div>
               ) : (
-                <ScrollArea className="h-[420px] rounded-lg border">
-                  <div className="min-w-[980px] bg-white">
+                <ScrollArea className="max-h-[60vh] rounded-lg border md:h-[420px]">
+                  <div className="min-w-[760px] bg-white md:min-w-[980px]">
                     <table className="w-full border-collapse text-[11px] text-slate-900">
                       <tbody>
                         {previewRows.map((row, rowIndex) => {
@@ -620,7 +620,7 @@ export function YieldManagementSystemDashboard({
                                     <td
                                       key={`cell-${rowIndex}-${cellIndex}`}
                                       className={cn(
-                                        "sticky left-0 z-40 min-w-[180px] border border-slate-300 px-2 py-1.5 text-left",
+                                        "sticky left-0 z-40 min-w-[140px] border border-slate-300 px-2 py-1.5 text-left md:min-w-[180px]",
                                         headerRow ? "sticky top-0 z-50 text-[12px] font-semibold" : "z-20 font-medium"
                                       )}
                                       style={{ backgroundColor: headerRow ? EXCEL_COLOR_LINE : "#FFFFFF" }}
@@ -634,7 +634,7 @@ export function YieldManagementSystemDashboard({
                                   return (
                                     <td
                                       key={`cell-${rowIndex}-${cellIndex}`}
-                                      className="sticky top-0 z-30 min-w-[84px] border border-slate-300 px-1.5 py-1.5 text-center font-semibold"
+                                      className="sticky top-0 z-30 min-w-[72px] border border-slate-300 px-1.5 py-1.5 text-center font-semibold md:min-w-[84px]"
                                       style={{ backgroundColor: getHeaderFillByColumn(column) }}
                                     >
                                       {cell || `col-${cellIndex + 1}`}
@@ -645,7 +645,7 @@ export function YieldManagementSystemDashboard({
                                 return (
                                   <td
                                     key={`cell-${rowIndex}-${cellIndex}`}
-                                    className="min-w-[84px] border border-slate-300 px-1.5 py-1 text-right tabular-nums"
+                                    className="min-w-[72px] border border-slate-300 px-1.5 py-1 text-right tabular-nums md:min-w-[84px]"
                                   >
                                     {cell || ""}
                                   </td>
@@ -677,7 +677,7 @@ export function YieldManagementSystemDashboard({
                   No warnings found.
                 </div>
               ) : (
-                <ScrollArea className="h-[420px] rounded-lg border p-3">
+                <ScrollArea className="max-h-[60vh] rounded-lg border p-3 md:h-[420px]">
                   <div className="space-y-2">
                     {allWarnings.map((warning, index) => (
                       <div

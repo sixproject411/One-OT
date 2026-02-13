@@ -350,7 +350,7 @@ export default function ActivityPage() {
             </CardDescription>
           </div>
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
-            <div className="relative w-full sm:w-[280px]">
+            <div className="relative w-full sm:w-72 lg:w-80">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search activity..."
@@ -437,8 +437,68 @@ export default function ActivityPage() {
                   ? `Showing ${filteredCount} of ${totalCount} entries`
                   : `${totalCount} entries`}
               </div>
-              <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-                <Table className="min-w-[900px]">
+              <div className="space-y-3 md:hidden">
+                {paginatedActivity.map((entry) => {
+                  const actionConfig = ACTION_CONFIG[entry.action]
+                  const Icon = actionConfig.icon
+
+                  return (
+                    <Card key={entry.id} className="border-border/60">
+                      <CardContent className="space-y-3 p-4">
+                        <div className="flex items-start justify-between gap-3">
+                          <div>
+                            <p className="text-sm font-semibold">{entry.projectName ?? entry.projectId}</p>
+                            <p className="text-xs text-muted-foreground">{formatActivityTime(entry)}</p>
+                          </div>
+                          <Badge variant={actionConfig.variant} className="uppercase">
+                            {actionConfig.label}
+                          </Badge>
+                        </div>
+
+                        <div className="grid gap-2 text-xs text-muted-foreground">
+                          <p className="flex items-center gap-2">
+                            <Icon className="h-3.5 w-3.5" />
+                            {getTargetLabel(entry)}
+                          </p>
+                          {isAdmin ? (
+                            <p>{entry.userName ?? entry.userEmail ?? "Unknown"}</p>
+                          ) : null}
+                          <Accordion type="single" collapsible className="w-full">
+                            <AccordionItem value={`details-mobile-${entry.id}`} className="border-0">
+                              <AccordionTrigger className="py-1 text-xs">View details</AccordionTrigger>
+                              <AccordionContent>
+                                <pre className="max-w-full whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
+                                  {renderMetadata(entry.metadata)}
+                                </pre>
+                              </AccordionContent>
+                            </AccordionItem>
+                          </Accordion>
+                        </div>
+
+                        {isAdmin ? (
+                          <div className="flex flex-wrap gap-2">
+                            <Button variant="outline" size="sm" onClick={() => handleEditOpen(entry)}>
+                              <Pencil className="mr-2 h-4 w-4" />
+                              Edit
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => setDeletingActivity(entry)}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </Button>
+                          </div>
+                        ) : null}
+                      </CardContent>
+                    </Card>
+                  )
+                })}
+              </div>
+
+              <div className="-mx-4 hidden overflow-x-auto px-4 md:block md:mx-0 md:px-0">
+                <Table className="min-w-[720px]">
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-[180px] whitespace-nowrap">Time</TableHead>
@@ -479,12 +539,12 @@ export default function ActivityPage() {
                               {entry.userName ?? entry.userEmail ?? "Unknown"}
                             </TableCell>
                           )}
-                          <TableCell className="min-w-[220px]">
+                          <TableCell className="min-w-[180px] md:min-w-[220px]">
                             <Accordion type="single" collapsible className="w-full">
                               <AccordionItem value={`details-${entry.id}`} className="border-0">
                                 <AccordionTrigger className="py-2 text-xs">View</AccordionTrigger>
                                 <AccordionContent>
-                                  <pre className="max-w-[360px] whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground">
+                                  <pre className="max-w-full whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-[11px] leading-relaxed text-muted-foreground md:max-w-[360px]">
                                     {renderMetadata(entry.metadata)}
                                   </pre>
                                 </AccordionContent>

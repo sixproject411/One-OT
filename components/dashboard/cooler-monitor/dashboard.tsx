@@ -1688,7 +1688,7 @@ export function CoolerMonitorDashboard({
                       onLogActivity={logActivity}
                     />
                   ) : (
-                    <Card className="flex h-full min-h-[400px] flex-col items-center justify-center border-dashed bg-muted/30 text-center">
+                    <Card className="flex h-full min-h-[280px] flex-col items-center justify-center border-dashed bg-muted/30 text-center md:min-h-[400px]">
                       <div className="rounded-full bg-muted p-4">
                         <Thermometer className="h-8 w-8 text-muted-foreground" />
                       </div>
@@ -1748,7 +1748,7 @@ export function CoolerMonitorDashboard({
                   </Popover>
                 </div>
                 <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:flex-wrap">
-                  <div className="relative w-full min-w-[200px] sm:w-[240px]">
+                  <div className="relative w-full sm:w-[240px]">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       placeholder="Search history..."
@@ -1799,7 +1799,7 @@ export function CoolerMonitorDashboard({
                         id="date"
                         variant="outline"
                         className={cn(
-                          "w-full min-w-0 justify-start text-left font-normal sm:w-full lg:w-[260px]",
+                          "w-full justify-start text-left font-normal sm:w-[260px]",
                           !dateRange && "text-muted-foreground"
                         )}
                       >
@@ -1945,16 +1945,17 @@ export function CoolerMonitorDashboard({
                                       </Badge>
                                     </div>
 
-                                  <Table>
+                                  <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+                                  <Table className="min-w-[680px]">
                                     <TableHeader>
                                       <TableRow className="hover:bg-transparent">
                                         <TableHead className="w-[160px]">Time</TableHead>
                                         <TableHead>Device</TableHead>
-                                        <TableHead>Location</TableHead>
-                                        <TableHead>Firmware</TableHead>
+                                        <TableHead className="hidden md:table-cell">Location</TableHead>
+                                        <TableHead className="hidden md:table-cell">Firmware</TableHead>
                                         <TableHead>State</TableHead>
-                                        <TableHead>RSSI</TableHead>
-                                        <TableHead>Uptime</TableHead>
+                                        <TableHead className="hidden lg:table-cell">RSSI</TableHead>
+                                        <TableHead className="hidden lg:table-cell">Uptime</TableHead>
                                         {isAdmin && <TableHead className="w-[50px]"></TableHead>}
                                       </TableRow>
                                     </TableHeader>
@@ -1967,10 +1968,10 @@ export function CoolerMonitorDashboard({
                                           <TableCell className="text-sm font-medium text-foreground">
                                             {event.deviceId}
                                           </TableCell>
-                                          <TableCell className="text-sm text-muted-foreground">
+                                          <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                                             {event.location || "-"}
                                           </TableCell>
-                                          <TableCell className="text-sm text-muted-foreground">
+                                          <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                                             {event.firmware || "-"}
                                           </TableCell>
                                           <TableCell>
@@ -1981,10 +1982,10 @@ export function CoolerMonitorDashboard({
                                               {event.ledState}
                                             </Badge>
                                           </TableCell>
-                                          <TableCell className="text-sm text-muted-foreground">
+                                          <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                                             {event.wifiRSSI ?? 0} dBm
                                           </TableCell>
-                                          <TableCell className="text-sm text-muted-foreground">
+                                          <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                                             {formatUptime(event.uptimeSeconds)}
                                           </TableCell>
                                           {isAdmin && (
@@ -2021,6 +2022,7 @@ export function CoolerMonitorDashboard({
                                       ))}
                                     </TableBody>
                                   </Table>
+                                  </div>
                                 </div>
                               )
                             })}

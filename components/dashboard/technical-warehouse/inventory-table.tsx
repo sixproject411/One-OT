@@ -144,7 +144,7 @@ function createColumns(actions: {
             <Badge variant="secondary" className="h-5 px-1.5 text-[10px] uppercase tracking-wider">
               {criticalityLabels[row.original.criticality]}
             </Badge>
-            <span className="max-w-[210px] truncate">{row.original.description}</span>
+            <span className="max-w-[160px] truncate sm:max-w-[210px]">{row.original.description}</span>
           </div>
           <span className="text-[11px] text-muted-foreground md:hidden">
             {row.original.location.aisle}-{row.original.location.shelf} / {row.original.location.bin}
@@ -179,7 +179,7 @@ function createColumns(actions: {
           stock.maximum > 0 ? Math.min((stock.current / stock.maximum) * 100, 100) : 0
 
         return (
-          <div className="w-[140px] space-y-1">
+          <div className="w-[120px] space-y-1 sm:w-[140px]">
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium">
                 {stock.current} {stock.unit}
@@ -413,7 +413,7 @@ export function InventoryTable({
 
       <div className="rounded-md border">
         <div className="w-full overflow-x-auto">
-          <Table className="min-w-[760px]">
+          <Table className="min-w-[640px] md:min-w-[760px]">
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id}>

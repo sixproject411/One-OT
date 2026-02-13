@@ -1284,19 +1284,19 @@ export function EnergyMonitoringDashboard({
                   </Card>
                 ) : (
                   <div className="space-y-6">
-                    <div className="overflow-x-auto rounded-lg border border-border/60">
-                      <Table>
+                    <div className="-mx-4 overflow-x-auto rounded-lg border border-border/60 px-4 sm:mx-0 sm:px-0">
+                      <Table className="min-w-[760px]">
                         <TableHeader>
                           <TableRow className="hover:bg-transparent">
                             <TableHead className="min-w-[180px]">Device</TableHead>
                             <TableHead>Status</TableHead>
-                            <TableHead>Voltage (V)</TableHead>
-                            <TableHead>Current (A)</TableHead>
+                            <TableHead className="hidden md:table-cell">Voltage (V)</TableHead>
+                            <TableHead className="hidden md:table-cell">Current (A)</TableHead>
                             <TableHead>Power</TableHead>
-                            <TableHead>Energy</TableHead>
-                            <TableHead>Frequency (Hz)</TableHead>
-                            <TableHead>Power Factor</TableHead>
-                            <TableHead>Cost</TableHead>
+                            <TableHead className="hidden md:table-cell">Energy</TableHead>
+                            <TableHead className="hidden lg:table-cell">Frequency (Hz)</TableHead>
+                            <TableHead className="hidden lg:table-cell">Power Factor</TableHead>
+                            <TableHead className="hidden md:table-cell">Cost</TableHead>
                             <TableHead className="min-w-[160px]">Last Update</TableHead>
                             <TableHead className="text-right">Action</TableHead>
                           </TableRow>
@@ -1329,25 +1329,25 @@ export function EnergyMonitoringDashboard({
                                     {isOnline ? "Online" : "Offline"}
                                   </Badge>
                                 </TableCell>
-                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                <TableCell className="hidden text-sm text-muted-foreground tabular-nums md:table-cell">
                                   {formatNumber(status?.voltage, 1)}
                                 </TableCell>
-                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                <TableCell className="hidden text-sm text-muted-foreground tabular-nums md:table-cell">
                                   {formatNumber(status?.current, 2)}
                                 </TableCell>
                                 <TableCell className="text-sm text-muted-foreground tabular-nums">
                                   {formatPower(status?.power)}
                                 </TableCell>
-                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                <TableCell className="hidden text-sm text-muted-foreground tabular-nums md:table-cell">
                                   {formatEnergy(status?.energy)}
                                 </TableCell>
-                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                <TableCell className="hidden text-sm text-muted-foreground tabular-nums lg:table-cell">
                                   {formatNumber(status?.frequency, 2)}
                                 </TableCell>
-                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                <TableCell className="hidden text-sm text-muted-foreground tabular-nums lg:table-cell">
                                   {formatNumber(status?.powerFactor, 2)}
                                 </TableCell>
-                                <TableCell className="text-sm text-muted-foreground tabular-nums">
+                                <TableCell className="hidden text-sm text-muted-foreground tabular-nums md:table-cell">
                                   {formatCost(status?.cost)}
                                 </TableCell>
                                 <TableCell className="text-xs text-muted-foreground tabular-nums">
@@ -1501,7 +1501,7 @@ export function EnergyMonitoringDashboard({
               <CardHeader className="flex flex-col gap-4 space-y-0 sm:flex-row sm:items-center sm:justify-between">
                 <CardTitle className="text-base">History</CardTitle>
                 <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:flex-wrap">
-                  <div className="relative w-full min-w-[200px] sm:w-[240px]">
+                  <div className="relative w-full sm:w-[240px]">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       placeholder="Search history..."
@@ -1533,7 +1533,7 @@ export function EnergyMonitoringDashboard({
                       setHistoryPage(1)
                     }}
                   >
-                    <SelectTrigger className="w-full min-w-[200px] sm:w-[220px]">
+                    <SelectTrigger className="w-full sm:w-[220px]">
                       <SelectValue placeholder="Select device" />
                     </SelectTrigger>
                     <SelectContent align="start">
@@ -1571,7 +1571,7 @@ export function EnergyMonitoringDashboard({
                         id="date"
                         variant="outline"
                         className={cn(
-                          "w-full min-w-0 justify-start text-left font-normal sm:w-full lg:w-[260px]",
+                          "w-full justify-start text-left font-normal sm:w-[260px]",
                           !dateRange && "text-muted-foreground"
                         )}
                       >
@@ -1761,19 +1761,19 @@ export function EnergyMonitoringDashboard({
                       </CardContent>
                     </Card>
 
-                    <div className="overflow-x-auto rounded-lg border border-border/60">
-                      <Table>
+                    <div className="-mx-4 overflow-x-auto rounded-lg border border-border/60 px-4 sm:mx-0 sm:px-0">
+                      <Table className="min-w-[720px]">
                         <TableHeader>
                           <TableRow className="hover:bg-transparent">
                             <TableHead className="w-[180px]">Time</TableHead>
                             <TableHead>Device</TableHead>
-                            <TableHead>Voltage (V)</TableHead>
-                            <TableHead>Current (A)</TableHead>
+                            <TableHead className="hidden md:table-cell">Voltage (V)</TableHead>
+                            <TableHead className="hidden md:table-cell">Current (A)</TableHead>
                             <TableHead>Power (W)</TableHead>
-                            <TableHead>Energy (kWh)</TableHead>
-                            <TableHead>Frequency (Hz)</TableHead>
-                            <TableHead>Power Factor</TableHead>
-                            <TableHead>Cost</TableHead>
+                            <TableHead className="hidden md:table-cell">Energy (kWh)</TableHead>
+                            <TableHead className="hidden lg:table-cell">Frequency (Hz)</TableHead>
+                            <TableHead className="hidden lg:table-cell">Power Factor</TableHead>
+                            <TableHead className="hidden md:table-cell">Cost</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1785,25 +1785,25 @@ export function EnergyMonitoringDashboard({
                               <TableCell className="text-sm font-medium text-foreground">
                                 {event.deviceId}
                               </TableCell>
-                              <TableCell className="text-sm text-muted-foreground">
+                              <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                                 {formatNumber(event.voltage, 1)}
                               </TableCell>
-                              <TableCell className="text-sm text-muted-foreground">
+                              <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                                 {formatNumber(event.current, 2)}
                               </TableCell>
                               <TableCell className="text-sm text-muted-foreground">
                                 {formatNumber(event.power, 1)}
                               </TableCell>
-                              <TableCell className="text-sm text-muted-foreground">
+                              <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                                 {formatNumber(event.energy, 2)}
                               </TableCell>
-                              <TableCell className="text-sm text-muted-foreground">
+                              <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                                 {formatNumber(event.frequency, 2)}
                               </TableCell>
-                              <TableCell className="text-sm text-muted-foreground">
+                              <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                                 {formatNumber(event.powerFactor, 2)}
                               </TableCell>
-                              <TableCell className="text-sm text-muted-foreground">
+                              <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                                 {formatCost(event.cost)}
                               </TableCell>
                             </TableRow>

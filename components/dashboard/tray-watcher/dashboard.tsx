@@ -1140,7 +1140,7 @@ export function TrayWatcherDashboard({
                   </Popover>
                 </div>
                 <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:flex-wrap">
-                  <div className="relative w-full min-w-[200px] sm:w-[240px]">
+                  <div className="relative w-full sm:w-[240px]">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       placeholder="Search history..."
@@ -1191,7 +1191,7 @@ export function TrayWatcherDashboard({
                         id="date"
                         variant={"outline"}
                         className={cn(
-                          "w-full min-w-0 justify-start text-left font-normal sm:w-full lg:w-[260px]",
+                          "w-full justify-start text-left font-normal sm:w-[260px]",
                           !dateRange && "text-muted-foreground"
                         )}
                       >
@@ -1321,13 +1321,14 @@ export function TrayWatcherDashboard({
                                       </Badge>
                                     </div>
 
-                                    <Table>
+                                    <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+                                    <Table className="min-w-[640px]">
                                       <TableHeader>
                                         <TableRow className="hover:bg-transparent">
                                           <TableHead className="w-[180px]">Time</TableHead>
                                           <TableHead>Device</TableHead>
-                                          <TableHead>Location</TableHead>
-                                          <TableHead>Firmware</TableHead>
+                                          <TableHead className="hidden md:table-cell">Location</TableHead>
+                                          <TableHead className="hidden md:table-cell">Firmware</TableHead>
                                           <TableHead>Alarm</TableHead>
                                           {isAdmin && <TableHead className="w-[50px]"></TableHead>}
                                         </TableRow>
@@ -1341,10 +1342,10 @@ export function TrayWatcherDashboard({
                                             <TableCell className="text-sm font-medium text-foreground">
                                               {event.deviceId}
                                             </TableCell>
-                                            <TableCell className="text-sm text-muted-foreground">
+                                            <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                                               {event.location || "-"}
                                             </TableCell>
-                                            <TableCell className="text-sm text-muted-foreground">
+                                            <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
                                               {event.firmware || "-"}
                                             </TableCell>
                                             <TableCell>
@@ -1388,6 +1389,7 @@ export function TrayWatcherDashboard({
                                         ))}
                                       </TableBody>
                                     </Table>
+                                    </div>
                                   </div>
                                 )
                               })}

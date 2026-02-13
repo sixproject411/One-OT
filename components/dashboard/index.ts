@@ -3,5 +3,6 @@ export { EnergyMonitoringDashboard } from "@/components/dashboard/energy-monitor
 export { MixerDashboard } from "@/components/dashboard/mixer-automation/dashboard"
 export { TrayWatcherDashboard } from "@/components/dashboard/tray-watcher/dashboard"
 export { YieldManagementSystemDashboard } from "@/components/dashboard/yield-management-system/dashboard"
+export { TechnicalWarehouseDashboard } from "@/components/dashboard/technical-warehouse/dashboard"
 export { DashboardPlaceholder } from "@/components/dashboard/shared/dashboard-placeholder"
 export { ProductionDailyReportDashboard } from "@/components/dashboard/production-daily-report/dashboard"

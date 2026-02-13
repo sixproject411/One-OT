@@ -9,6 +9,7 @@ import {
   ProductionDailyReportDashboard,
   TrayWatcherDashboard,
   YieldManagementSystemDashboard,
+  TechnicalWarehouseDashboard,
 } from "@/components/dashboard"
 import { ProjectAccessRoute } from "@/components/auth/project-access-route"
 import { getProjectById } from "@/lib/firebase/projects"
@@ -83,6 +84,8 @@ export default async function ProjectDetailPage({
         accentColor={project.accentColor}
       />
     )
+  } else if (project.id === "technical-warehouse") {
+    dashboard = <TechnicalWarehouseDashboard />
   } else {
     dashboard = (
       <DashboardPlaceholder

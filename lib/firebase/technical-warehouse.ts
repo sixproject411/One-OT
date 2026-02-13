@@ -98,7 +98,7 @@ function mapWarehouseItem(docSnapshot: QueryDocumentSnapshot<DocumentData>): War
   return {
     id: docSnapshot.id,
     sku: typeof data.sku === "string" ? data.sku : "-",
-    name: typeof data.name === "string" ? data.name : "Untitled Item",
+    name: typeof data.name === "string" ? data.name : "Barang Tanpa Nama",
     description: typeof data.description === "string" ? data.description : "",
     category: parseCategory(data.category),
     location: {
@@ -157,7 +157,7 @@ export function subscribeToInventory(
         callback(items)
       },
       error: (error) => {
-        console.error("Technical Warehouse inventory subscription error:", error)
+        console.error("Kesalahan langganan inventaris gudang teknik:", error)
         callback([])
         onError?.(error)
       },
@@ -181,9 +181,9 @@ export async function addWarehouseItem(
 
     return { error: null, id: docRef.id }
   } catch (error) {
-    console.error("Add warehouse item error:", error)
+    console.error("Kesalahan tambah barang inventaris:", error)
     return {
-      error: "Failed to add inventory item. Please try again.",
+      error: "Gagal menambah barang inventaris. Silakan coba lagi.",
       id: null,
     }
   }
@@ -205,9 +205,9 @@ export async function updateWarehouseItem(
 
     return { error: null }
   } catch (error) {
-    console.error("Update warehouse item error:", error)
+    console.error("Kesalahan perbarui barang inventaris:", error)
     return {
-      error: "Failed to update inventory item. Please try again.",
+      error: "Gagal memperbarui barang inventaris. Silakan coba lagi.",
     }
   }
 }
@@ -217,9 +217,9 @@ export async function deleteWarehouseItem(itemId: string): Promise<{ error: stri
     await deleteDoc(doc(getInventoryCollection(), itemId))
     return { error: null }
   } catch (error) {
-    console.error("Delete warehouse item error:", error)
+    console.error("Kesalahan hapus barang inventaris:", error)
     return {
-      error: "Failed to delete inventory item. Please try again.",
+      error: "Gagal menghapus barang inventaris. Silakan coba lagi.",
     }
   }
 }
@@ -235,7 +235,7 @@ export async function processStockTransaction(
       const itemSnapshot = await transaction.get(itemRef)
 
       if (!itemSnapshot.exists()) {
-        throw new Error("Inventory item not found")
+        throw new Error("Barang inventaris tidak ditemukan")
       }
 
       const itemData = itemSnapshot.data()
@@ -243,11 +243,11 @@ export async function processStockTransaction(
       const currentStock = typeof stockLevel.current === "number" ? stockLevel.current : 0
 
       if (transactionInput.type !== "adjustment" && transactionInput.quantity <= 0) {
-        throw new Error("Quantity must be greater than zero")
+        throw new Error("Jumlah harus lebih dari nol")
       }
 
       if (transactionInput.type === "adjustment" && transactionInput.quantity < 0) {
-        throw new Error("Final stock cannot be negative")
+        throw new Error("Stok akhir tidak boleh negatif")
       }
 
       const normalizedQuantity =
@@ -266,14 +266,15 @@ export async function processStockTransaction(
       }
 
       if (nextStock < 0) {
-        throw new Error("Insufficient stock for this transaction")
+        throw new Error("Stok tidak cukup untuk transaksi ini")
       }
 
       const transactionQuantity =
         transactionInput.type === "adjustment"
           ? Math.abs(nextStock - currentStock)
           : normalizedQuantity
-      const resolvedItemName = typeof itemData.name === "string" ? itemData.name : "Unknown Item"
+      const resolvedItemName =
+        typeof itemData.name === "string" ? itemData.name : "Barang Tidak Dikenal"
 
       transaction.update(itemRef, {
         "stockLevel.current": nextStock,
@@ -298,9 +299,9 @@ export async function processStockTransaction(
 
     return { error: null, transactionId: transactionRef.id }
   } catch (error) {
-    console.error("Process stock transaction error:", error)
+    console.error("Kesalahan proses transaksi stok:", error)
     return {
-      error: error instanceof Error ? error.message : "Failed to process stock transaction",
+      error: error instanceof Error ? error.message : "Gagal memproses transaksi stok",
       transactionId: null,
     }
   }
@@ -348,7 +349,7 @@ export function subscribeToWarehouseTransactions(
         callback(transactions)
       },
       error: (error) => {
-        console.error("Technical Warehouse transactions subscription error:", error)
+        console.error("Kesalahan langganan transaksi gudang teknik:", error)
         callback([])
         options?.onError?.(error)
       },
@@ -366,7 +367,7 @@ export async function getWarehouseItemById(itemId: string): Promise<WarehouseIte
 
     return mapWarehouseItem(docSnapshot as QueryDocumentSnapshot<DocumentData>)
   } catch (error) {
-    console.error("Get warehouse item by ID error:", error)
+    console.error("Kesalahan ambil barang berdasarkan ID:", error)
     return null
   }
 }

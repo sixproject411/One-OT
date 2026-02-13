@@ -84,42 +84,42 @@ import { StatsOverview } from "./stats-overview"
 const ITEM_CATEGORIES = ["spare_part", "tool", "consumable", "safety_gear"] as const
 const CRITICALITY_OPTIONS = ["vital", "essential", "consumable"] as const
 const OPERATION_LABELS: Record<StockTransactionType, string> = {
-  check_out: "Check Out",
-  check_in: "Check In",
-  restock: "Restock",
-  adjustment: "Stock Adjustment",
+  check_out: "Barang Keluar",
+  check_in: "Barang Masuk",
+  restock: "Restok",
+  adjustment: "Penyesuaian Stok",
 }
 
 const operationFormSchema = z.object({
   type: z.enum(STOCK_TRANSACTION_TYPES),
-  itemId: z.string().min(1, "Select an item"),
-  quantity: z.number().min(0, "Quantity cannot be negative"),
-  referenceId: z.string().max(60, "Reference ID max 60 characters").optional(),
-  notes: z.string().max(250, "Notes max 250 characters").optional(),
+  itemId: z.string().min(1, "Pilih barang"),
+  quantity: z.number().min(0, "Jumlah tidak boleh negatif"),
+  referenceId: z.string().max(60, "ID referensi maksimal 60 karakter").optional(),
+  notes: z.string().max(250, "Catatan maksimal 250 karakter").optional(),
 })
 
 const itemFormSchema = z
   .object({
-    sku: z.string().min(2, "SKU is required"),
-    name: z.string().min(2, "Item name is required"),
-    description: z.string().min(5, "Description is required"),
+    sku: z.string().min(2, "SKU wajib diisi"),
+    name: z.string().min(2, "Nama barang wajib diisi"),
+    description: z.string().min(5, "Deskripsi wajib diisi"),
     category: z.enum(ITEM_CATEGORIES),
     criticality: z.enum(CRITICALITY_OPTIONS),
-    aisle: z.string().min(1, "Aisle is required"),
-    shelf: z.string().min(1, "Shelf is required"),
-    bin: z.string().min(1, "Bin is required"),
-    currentStock: z.number().min(0, "Current stock cannot be negative"),
-    minimumStock: z.number().min(0, "Minimum stock cannot be negative"),
-    maximumStock: z.number().min(1, "Maximum stock must be at least 1"),
-    unit: z.string().min(1, "Unit is required"),
+    aisle: z.string().min(1, "Lorong wajib diisi"),
+    shelf: z.string().min(1, "Rak wajib diisi"),
+    bin: z.string().min(1, "Bin wajib diisi"),
+    currentStock: z.number().min(0, "Stok saat ini tidak boleh negatif"),
+    minimumStock: z.number().min(0, "Stok minimum tidak boleh negatif"),
+    maximumStock: z.number().min(1, "Stok maksimum minimal 1"),
+    unit: z.string().min(1, "Satuan wajib diisi"),
     specificationsText: z.string().optional(),
   })
   .refine((value) => value.maximumStock >= value.minimumStock, {
-    message: "Maximum stock must be greater than or equal to minimum stock",
+    message: "Stok maksimum harus lebih besar atau sama dengan stok minimum",
     path: ["maximumStock"],
   })
   .refine((value) => value.currentStock <= value.maximumStock, {
-    message: "Current stock cannot exceed maximum stock",
+    message: "Stok saat ini tidak boleh melebihi stok maksimum",
     path: ["currentStock"],
   })
 
@@ -175,11 +175,31 @@ function formatTransactionType(type: StockTransactionType): string {
 }
 
 function formatCategory(category: ItemCategory): string {
-  if (category === "safety_gear") {
-    return "Safety Gear"
+  if (category === "spare_part") {
+    return "Suku Cadang"
   }
 
-  return category.replace("_", " ").replace(/\b\w/g, (char) => char.toUpperCase())
+  if (category === "tool") {
+    return "Alat"
+  }
+
+  if (category === "consumable") {
+    return "Konsumabel"
+  }
+
+  return "Perlengkapan Keselamatan"
+}
+
+function formatCriticality(criticality: WarehouseItem["criticality"]): string {
+  if (criticality === "vital") {
+    return "Vital"
+  }
+
+  if (criticality === "essential") {
+    return "Esensial"
+  }
+
+  return "Konsumabel"
 }
 
 function formatDateLabel(date: Date): string {
@@ -220,17 +240,17 @@ function toMovementKey(type: StockTransactionType): "checkOut" | "checkIn" | "re
 }
 
 const movementChartConfig = {
-  checkOut: { label: "Check Out", color: "hsl(var(--chart-1))" },
-  checkIn: { label: "Check In", color: "hsl(var(--chart-2))" },
-  restock: { label: "Restock", color: "hsl(var(--chart-3))" },
-  adjustment: { label: "Adjustment", color: "hsl(var(--chart-4))" },
+  checkOut: { label: "Barang Keluar", color: "hsl(var(--chart-1))" },
+  checkIn: { label: "Barang Masuk", color: "hsl(var(--chart-2))" },
+  restock: { label: "Restok", color: "hsl(var(--chart-3))" },
+  adjustment: { label: "Penyesuaian", color: "hsl(var(--chart-4))" },
 } satisfies ChartConfig
 
 const categoryChartConfig = {
-  spare_part: { label: "Spare Part", color: "hsl(var(--chart-1))" },
-  tool: { label: "Tool", color: "hsl(var(--chart-2))" },
-  consumable: { label: "Consumable", color: "hsl(var(--chart-3))" },
-  safety_gear: { label: "Safety Gear", color: "hsl(var(--chart-4))" },
+  spare_part: { label: "Suku Cadang", color: "hsl(var(--chart-1))" },
+  tool: { label: "Alat", color: "hsl(var(--chart-2))" },
+  consumable: { label: "Konsumabel", color: "hsl(var(--chart-3))" },
+  safety_gear: { label: "Perlengkapan Keselamatan", color: "hsl(var(--chart-4))" },
 } satisfies ChartConfig
 
 export function TechnicalWarehouseDashboard() {
@@ -308,7 +328,7 @@ export function TechnicalWarehouseDashboard() {
       },
       () => {
         setInventoryLoading(false)
-        setInventoryError("Failed to load inventory data. Please try again.")
+        setInventoryError("Gagal memuat data inventaris. Silakan coba lagi.")
       }
     )
 
@@ -328,7 +348,7 @@ export function TechnicalWarehouseDashboard() {
         limitCount: 100,
         onError: () => {
           setTransactionsLoading(false)
-          setTransactionsError("Failed to load transaction history.")
+          setTransactionsError("Gagal memuat riwayat transaksi.")
         },
       }
     )
@@ -450,10 +470,10 @@ export function TechnicalWarehouseDashboard() {
     }
 
     return [
-      { key: "Check Out", value: totals.checkOut, fill: "var(--color-checkOut)" },
-      { key: "Check In", value: totals.checkIn, fill: "var(--color-checkIn)" },
-      { key: "Restock", value: totals.restock, fill: "var(--color-restock)" },
-      { key: "Adjustment", value: totals.adjustment, fill: "var(--color-adjustment)" },
+      { key: "Barang Keluar", value: totals.checkOut, fill: "var(--color-checkOut)" },
+      { key: "Barang Masuk", value: totals.checkIn, fill: "var(--color-checkIn)" },
+      { key: "Restok", value: totals.restock, fill: "var(--color-restock)" },
+      { key: "Penyesuaian", value: totals.adjustment, fill: "var(--color-adjustment)" },
     ]
   }, [transactions])
 
@@ -482,7 +502,7 @@ export function TechnicalWarehouseDashboard() {
       .map(([itemId, quantity]) => ({
         itemId,
         quantity,
-        itemName: inventoryMap[itemId]?.name ?? "Unknown Item",
+        itemName: inventoryMap[itemId]?.name ?? "Barang Tidak Dikenal",
       }))
       .sort((left, right) => right.quantity - left.quantity)
       .slice(0, 10)
@@ -514,14 +534,14 @@ export function TechnicalWarehouseDashboard() {
     const printWindow = window.open("", "_blank", "width=500,height=720")
 
     if (!printWindow) {
-      toast.error("Popup blocked. Please allow popups to print labels.")
+      toast.error("Popup diblokir. Izinkan popup untuk mencetak label.")
       return
     }
 
     const html = `<!doctype html>
 <html>
   <head>
-    <title>Bin Label - ${safeHtml(item.sku)}</title>
+    <title>Label Bin - ${safeHtml(item.sku)}</title>
     <style>
       body { font-family: Arial, sans-serif; margin: 24px; }
       .label { border: 2px solid #111; border-radius: 12px; padding: 18px; width: 320px; }
@@ -536,10 +556,10 @@ export function TechnicalWarehouseDashboard() {
     <div class="label">
       <div class="sku">${safeHtml(item.sku)}</div>
       <div class="name">${safeHtml(item.name)}</div>
-      <div class="meta">Location: ${safeHtml(item.location.aisle)}-${safeHtml(item.location.shelf)} / ${safeHtml(item.location.bin)}</div>
-      <div class="meta">Category: ${safeHtml(formatCategory(item.category))}</div>
-      <div class="stock">Stock: ${item.stockLevel.current} ${safeHtml(item.stockLevel.unit)}</div>
-      <div class="footer">Generated from UPA Technical Warehouse</div>
+      <div class="meta">Lokasi: ${safeHtml(item.location.aisle)}-${safeHtml(item.location.shelf)} / ${safeHtml(item.location.bin)}</div>
+      <div class="meta">Kategori: ${safeHtml(formatCategory(item.category))}</div>
+      <div class="stock">Stok: ${item.stockLevel.current} ${safeHtml(item.stockLevel.unit)}</div>
+      <div class="footer">Dibuat dari UPA Gudang Teknik</div>
     </div>
   </body>
 </html>`
@@ -553,23 +573,23 @@ export function TechnicalWarehouseDashboard() {
 
   const handleDownloadReport = React.useCallback(() => {
     if (!inventory.length) {
-      toast.warning("No inventory data available for report export.")
+      toast.warning("Tidak ada data inventaris untuk diekspor.")
       setActiveTab("reports")
       return
     }
 
     const header = [
       "SKU",
-      "Item Name",
-      "Category",
-      "Criticality",
-      "Aisle",
-      "Shelf",
+      "Nama Barang",
+      "Kategori",
+      "Kritikalitas",
+      "Lorong",
+      "Rak",
       "Bin",
-      "Current Stock",
-      "Minimum Stock",
-      "Maximum Stock",
-      "Unit",
+      "Stok Saat Ini",
+      "Stok Minimum",
+      "Stok Maksimum",
+      "Satuan",
     ]
 
     const rows = inventory.map((item) => [
@@ -596,13 +616,13 @@ export function TechnicalWarehouseDashboard() {
     const timestamp = new Date().toISOString().slice(0, 10)
 
     anchor.href = url
-    anchor.download = `technical-warehouse-report-${timestamp}.csv`
+    anchor.download = `laporan-gudang-teknik-${timestamp}.csv`
     document.body.appendChild(anchor)
     anchor.click()
     document.body.removeChild(anchor)
     URL.revokeObjectURL(url)
 
-    toast.success("Inventory report exported")
+    toast.success("Laporan inventaris berhasil diekspor")
     setActiveTab("reports")
   }, [inventory])
 
@@ -612,14 +632,14 @@ export function TechnicalWarehouseDashboard() {
       const actorName = userProfile?.fullName ?? user?.displayName ?? user?.email
 
       if (!actorId || !actorName) {
-        toast.error("Your session is not ready. Please refresh and try again.")
+        toast.error("Sesi Anda belum siap. Silakan muat ulang lalu coba lagi.")
         return
       }
 
       if (values.type !== "adjustment" && values.quantity <= 0) {
         operationForm.setError("quantity", {
           type: "manual",
-          message: "Quantity must be greater than zero",
+          message: "Jumlah harus lebih dari nol",
         })
         return
       }
@@ -639,8 +659,8 @@ export function TechnicalWarehouseDashboard() {
         return
       }
 
-      const itemName = inventoryMap[values.itemId]?.name ?? "Item"
-      toast.success(`${formatTransactionType(values.type)} recorded for ${itemName}`)
+      const itemName = inventoryMap[values.itemId]?.name ?? "Barang"
+      toast.success(`${formatTransactionType(values.type)} berhasil dicatat untuk ${itemName}`)
 
       operationForm.reset({
         type: values.type,
@@ -680,7 +700,7 @@ export function TechnicalWarehouseDashboard() {
         return
       }
 
-      toast.success("Inventory item created")
+      toast.success("Barang inventaris berhasil ditambahkan")
       setNewItemDialogOpen(false)
       newItemForm.reset()
     },
@@ -704,7 +724,7 @@ export function TechnicalWarehouseDashboard() {
   const submitEditItem = React.useCallback(
     async (values: ItemFormValues) => {
       if (!selectedItem) {
-        toast.error("No item selected for update.")
+        toast.error("Tidak ada barang yang dipilih untuk diperbarui.")
         return
       }
 
@@ -733,7 +753,7 @@ export function TechnicalWarehouseDashboard() {
         return
       }
 
-      toast.success("Inventory item updated")
+      toast.success("Barang inventaris berhasil diperbarui")
       setEditItemDialogOpen(false)
     },
     [selectedItem]
@@ -751,7 +771,7 @@ export function TechnicalWarehouseDashboard() {
       return
     }
 
-    toast.success(`Deleted ${itemPendingDelete.name}`)
+    toast.success(`${itemPendingDelete.name} berhasil dihapus`)
     setDeleteItemDialogOpen(false)
     setItemPendingDelete(null)
 
@@ -768,20 +788,20 @@ export function TechnicalWarehouseDashboard() {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            Technical Warehouse
+            Gudang Teknik
           </h1>
           <p className="text-muted-foreground">
-            Manage engineering spare parts, tools, and consumables in realtime.
+            Kelola suku cadang teknik, alat, dan barang habis pakai secara realtime.
           </p>
         </div>
         <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
           <Button variant="outline" size="sm" className="h-9" onClick={handleDownloadReport}>
             <Download className="mr-2 h-4 w-4" />
-            Report
+            Unduh Laporan
           </Button>
           <Button size="sm" className="h-9" onClick={() => setNewItemDialogOpen(true)}>
             <Plus className="mr-2 h-4 w-4" />
-            New Item
+            Tambah Barang
           </Button>
         </div>
       </div>
@@ -791,10 +811,10 @@ export function TechnicalWarehouseDashboard() {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <div className="overflow-x-auto pb-2">
           <TabsList className="min-w-max">
-            <TabsTrigger value="overview">Overview</TabsTrigger>
-            <TabsTrigger value="inventory">Inventory</TabsTrigger>
-            <TabsTrigger value="operations">Operations</TabsTrigger>
-            <TabsTrigger value="reports">Reports</TabsTrigger>
+            <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+            <TabsTrigger value="inventory">Inventaris</TabsTrigger>
+            <TabsTrigger value="operations">Operasional</TabsTrigger>
+            <TabsTrigger value="reports">Laporan</TabsTrigger>
           </TabsList>
         </div>
 
@@ -811,8 +831,8 @@ export function TechnicalWarehouseDashboard() {
           <div className="grid gap-4 xl:grid-cols-7">
             <Card className="xl:col-span-4">
               <CardHeader className="space-y-1">
-                <CardTitle className="text-base">Movement Trend (Last 14 Days)</CardTitle>
-                <CardDescription>Realtime check-out, check-in, restock, and adjustment volume.</CardDescription>
+                <CardTitle className="text-base">Tren Pergerakan (14 Hari Terakhir)</CardTitle>
+                <CardDescription>Volume realtime barang keluar, barang masuk, restok, dan penyesuaian.</CardDescription>
               </CardHeader>
               <CardContent>
                 <ChartContainer config={movementChartConfig} className="h-[260px] w-full">
@@ -856,8 +876,8 @@ export function TechnicalWarehouseDashboard() {
 
             <Card className="xl:col-span-3">
               <CardHeader>
-                <CardTitle className="text-base">Recent Transactions</CardTitle>
-                <CardDescription>Latest stock operations in realtime.</CardDescription>
+                <CardTitle className="text-base">Transaksi Terbaru</CardTitle>
+                <CardDescription>Aktivitas stok terbaru secara realtime.</CardDescription>
               </CardHeader>
               <CardContent>
                 <ScrollArea className="h-[260px] pr-2">
@@ -873,14 +893,14 @@ export function TechnicalWarehouseDashboard() {
                             <Badge variant="outline">{formatTransactionType(tx.type)}</Badge>
                           </div>
                           <p className="mt-2 text-xs text-muted-foreground">
-                            Qty: {tx.quantity.toLocaleString("id-ID")} | By: {tx.userName}
-                            {tx.referenceId ? ` | Ref: ${tx.referenceId}` : ""}
+                            Jumlah: {tx.quantity.toLocaleString("id-ID")} | Oleh: {tx.userName}
+                            {tx.referenceId ? ` | Referensi: ${tx.referenceId}` : ""}
                           </p>
                         </div>
                       ))
                     ) : (
                       <p className="text-sm text-muted-foreground">
-                        {transactionsLoading ? "Loading transactions..." : "No transactions recorded yet."}
+                        {transactionsLoading ? "Memuat transaksi..." : "Belum ada transaksi tercatat."}
                       </p>
                     )}
                   </div>
@@ -911,9 +931,9 @@ export function TechnicalWarehouseDashboard() {
         <TabsContent value="operations" className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Stock Operations</CardTitle>
+              <CardTitle>Operasional Stok</CardTitle>
               <CardDescription>
-                Record check-out, check-in, restock, and stock adjustment with real-time sync.
+                Catat barang keluar, barang masuk, restok, dan penyesuaian stok dengan sinkronisasi realtime.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
@@ -927,11 +947,11 @@ export function TechnicalWarehouseDashboard() {
                     name="type"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Operation Type</FormLabel>
+                        <FormLabel>Jenis Operasi</FormLabel>
                         <Select value={field.value} onValueChange={field.onChange}>
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder="Select operation" />
+                              <SelectValue placeholder="Pilih operasi" />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
@@ -952,11 +972,11 @@ export function TechnicalWarehouseDashboard() {
                     name="itemId"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Inventory Item</FormLabel>
+                        <FormLabel>Barang Inventaris</FormLabel>
                         <Select value={field.value} onValueChange={field.onChange}>
                           <FormControl>
                             <SelectTrigger>
-                              <SelectValue placeholder="Select an item" />
+                              <SelectValue placeholder="Pilih barang" />
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
@@ -978,7 +998,7 @@ export function TechnicalWarehouseDashboard() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>
-                          {operationType === "adjustment" ? "Final Stock Value" : "Quantity"}
+                          {operationType === "adjustment" ? "Nilai Akhir Stok" : "Jumlah"}
                         </FormLabel>
                         <FormControl>
                           <Input
@@ -991,8 +1011,8 @@ export function TechnicalWarehouseDashboard() {
                         </FormControl>
                         <FormDescription>
                           {operationType === "adjustment"
-                            ? "Set stock to exact final value (stock opname)."
-                            : "Input movement quantity."}
+                            ? "Setel stok ke nilai akhir yang tepat (stok opname)."
+                            : "Masukkan jumlah pergerakan."}
                         </FormDescription>
                         <FormMessage />
                       </FormItem>
@@ -1004,7 +1024,7 @@ export function TechnicalWarehouseDashboard() {
                     name="referenceId"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Reference ID (Optional)</FormLabel>
+                        <FormLabel>ID Referensi (Opsional)</FormLabel>
                         <FormControl>
                           <Input placeholder="WO-2026-001 / PO-1234" {...field} value={field.value ?? ""} />
                         </FormControl>
@@ -1019,11 +1039,11 @@ export function TechnicalWarehouseDashboard() {
                       name="notes"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Notes (Optional)</FormLabel>
+                          <FormLabel>Catatan (Opsional)</FormLabel>
                           <FormControl>
                             <Textarea
                               rows={3}
-                              placeholder="Describe context for this transaction"
+                              placeholder="Jelaskan konteks transaksi ini"
                               {...field}
                               value={field.value ?? ""}
                             />
@@ -1042,12 +1062,12 @@ export function TechnicalWarehouseDashboard() {
                       {operationForm.formState.isSubmitting ? (
                         <>
                           <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                          Saving...
+                          Menyimpan...
                         </>
                       ) : (
                         <>
                           <ScanLine className="mr-2 h-4 w-4" />
-                          Record Operation
+                          Catat Operasi
                         </>
                       )}
                     </Button>
@@ -1064,7 +1084,7 @@ export function TechnicalWarehouseDashboard() {
                         })
                       }
                     >
-                      Reset
+                      Atur Ulang
                     </Button>
                   </div>
                 </form>
@@ -1073,19 +1093,19 @@ export function TechnicalWarehouseDashboard() {
               <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
                 {selectedOperationItem ? (
                   <>
-                    <p className="font-medium text-foreground">Selected Item Snapshot</p>
+                    <p className="font-medium text-foreground">Ringkasan Barang Terpilih</p>
                     <p className="mt-1">
                       {selectedOperationItem.sku} - {selectedOperationItem.name}
                     </p>
                     <p>
-                      Current stock: {selectedOperationItem.stockLevel.current} {selectedOperationItem.stockLevel.unit}
+                      Stok saat ini: {selectedOperationItem.stockLevel.current} {selectedOperationItem.stockLevel.unit}
                     </p>
                     <p>
-                      Min/Max: {selectedOperationItem.stockLevel.minimum} / {selectedOperationItem.stockLevel.maximum}
+                      Min/Maks: {selectedOperationItem.stockLevel.minimum} / {selectedOperationItem.stockLevel.maximum}
                     </p>
                   </>
                 ) : (
-                  "Select an item to view stock context before posting transaction."
+                  "Pilih barang untuk melihat konteks stok sebelum mencatat transaksi."
                 )}
               </div>
             </CardContent>
@@ -1096,8 +1116,8 @@ export function TechnicalWarehouseDashboard() {
           <div className="grid gap-4 xl:grid-cols-7">
             <Card className="xl:col-span-4">
               <CardHeader>
-                <CardTitle>Movement by Type</CardTitle>
-                <CardDescription>Aggregate quantity by transaction type.</CardDescription>
+                <CardTitle>Pergerakan per Jenis</CardTitle>
+                <CardDescription>Total jumlah berdasarkan jenis transaksi.</CardDescription>
               </CardHeader>
               <CardContent>
                 <ChartContainer config={movementChartConfig} className="h-[250px] w-full">
@@ -1117,8 +1137,8 @@ export function TechnicalWarehouseDashboard() {
 
             <Card className="xl:col-span-3">
               <CardHeader>
-                <CardTitle>Inventory Distribution</CardTitle>
-                <CardDescription>SKU count per category.</CardDescription>
+                <CardTitle>Distribusi Inventaris</CardTitle>
+                <CardDescription>Jumlah SKU per kategori.</CardDescription>
               </CardHeader>
               <CardContent>
                 {categoryDistributionData.length > 0 ? (
@@ -1141,7 +1161,7 @@ export function TechnicalWarehouseDashboard() {
                   </ChartContainer>
                 ) : (
                   <p className="py-10 text-center text-sm text-muted-foreground">
-                    No inventory data to visualize.
+                    Tidak ada data inventaris untuk divisualisasikan.
                   </p>
                 )}
               </CardContent>
@@ -1151,8 +1171,8 @@ export function TechnicalWarehouseDashboard() {
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
-                <CardTitle>Low Stock Watchlist</CardTitle>
-                <CardDescription>Items at or below minimum stock level.</CardDescription>
+                <CardTitle>Pantauan Stok Rendah</CardTitle>
+                <CardDescription>Barang dengan stok sama atau di bawah batas minimum.</CardDescription>
               </CardHeader>
               <CardContent>
                 <ScrollArea className="h-[260px] pr-2">
@@ -1170,12 +1190,12 @@ export function TechnicalWarehouseDashboard() {
                             </Badge>
                           </div>
                           <p className="mt-1 text-xs text-muted-foreground">
-                            Location: {item.location.aisle}-{item.location.shelf} / {item.location.bin}
+                            Lokasi: {item.location.aisle}-{item.location.shelf} / {item.location.bin}
                           </p>
                         </div>
                       ))
                     ) : (
-                      <p className="text-sm text-muted-foreground">No low-stock items detected.</p>
+                      <p className="text-sm text-muted-foreground">Tidak ada barang dengan stok rendah.</p>
                     )}
                   </div>
                 </ScrollArea>
@@ -1184,8 +1204,8 @@ export function TechnicalWarehouseDashboard() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Top Consumed Items</CardTitle>
-                <CardDescription>Highest check-out quantity in recent transactions.</CardDescription>
+                <CardTitle>Barang Paling Banyak Digunakan</CardTitle>
+                <CardDescription>Jumlah barang keluar tertinggi pada transaksi terbaru.</CardDescription>
               </CardHeader>
               <CardContent>
                 <ScrollArea className="h-[260px] pr-2">
@@ -1203,7 +1223,7 @@ export function TechnicalWarehouseDashboard() {
                         </div>
                       ))
                     ) : (
-                      <p className="text-sm text-muted-foreground">No consumption data available yet.</p>
+                      <p className="text-sm text-muted-foreground">Belum ada data pemakaian.</p>
                     )}
                   </div>
                 </ScrollArea>
@@ -1216,8 +1236,8 @@ export function TechnicalWarehouseDashboard() {
       <Dialog open={itemDetailOpen} onOpenChange={setItemDetailOpen}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Item Details</DialogTitle>
-            <DialogDescription>Detailed information for selected inventory item.</DialogDescription>
+            <DialogTitle>Detail Barang</DialogTitle>
+            <DialogDescription>Informasi lengkap untuk barang inventaris terpilih.</DialogDescription>
           </DialogHeader>
           {selectedItem ? (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -1226,38 +1246,38 @@ export function TechnicalWarehouseDashboard() {
                 <p className="font-mono text-sm">{selectedItem.sku}</p>
               </div>
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">Category</p>
+                <p className="text-xs text-muted-foreground">Kategori</p>
                 <p className="text-sm">{formatCategory(selectedItem.category)}</p>
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <p className="text-xs text-muted-foreground">Name</p>
+                <p className="text-xs text-muted-foreground">Nama</p>
                 <p className="text-sm font-medium">{selectedItem.name}</p>
               </div>
               <div className="space-y-2 sm:col-span-2">
-                <p className="text-xs text-muted-foreground">Description</p>
+                <p className="text-xs text-muted-foreground">Deskripsi</p>
                 <p className="text-sm">{selectedItem.description}</p>
               </div>
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">Location</p>
+                <p className="text-xs text-muted-foreground">Lokasi</p>
                 <p className="text-sm">
                   {selectedItem.location.aisle}-{selectedItem.location.shelf} / {selectedItem.location.bin}
                 </p>
               </div>
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">Stock</p>
+                <p className="text-xs text-muted-foreground">Stok</p>
                 <p className="text-sm">
                   {selectedItem.stockLevel.current} {selectedItem.stockLevel.unit}
                 </p>
               </div>
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">Min / Max</p>
+                <p className="text-xs text-muted-foreground">Min / Maks</p>
                 <p className="text-sm">
                   {selectedItem.stockLevel.minimum} / {selectedItem.stockLevel.maximum}
                 </p>
               </div>
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">Criticality</p>
-                <p className="text-sm capitalize">{selectedItem.criticality}</p>
+                <p className="text-xs text-muted-foreground">Kritikalitas</p>
+                <p className="text-sm">{formatCriticality(selectedItem.criticality)}</p>
               </div>
             </div>
           ) : null}
@@ -1272,7 +1292,7 @@ export function TechnicalWarehouseDashboard() {
               }}
             >
               <Pencil className="mr-2 h-4 w-4" />
-              Edit
+              Ubah
             </Button>
             <Button
               variant="outline"
@@ -1283,7 +1303,7 @@ export function TechnicalWarehouseDashboard() {
               }}
             >
               <Printer className="mr-2 h-4 w-4" />
-              Print Label
+              Cetak Label
             </Button>
             <Button
               onClick={() => {
@@ -1294,7 +1314,7 @@ export function TechnicalWarehouseDashboard() {
               }}
             >
               <Wrench className="mr-2 h-4 w-4" />
-              Quick Check Out
+              Keluar Cepat
             </Button>
             <Button
               variant="destructive"
@@ -1306,7 +1326,7 @@ export function TechnicalWarehouseDashboard() {
               }}
             >
               <Trash2 className="mr-2 h-4 w-4" />
-              Delete
+              Hapus
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1315,8 +1335,8 @@ export function TechnicalWarehouseDashboard() {
       <Dialog open={newItemDialogOpen} onOpenChange={setNewItemDialogOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Create Inventory Item</DialogTitle>
-            <DialogDescription>Add a new item into Technical Warehouse inventory.</DialogDescription>
+            <DialogTitle>Tambah Barang Inventaris</DialogTitle>
+            <DialogDescription>Tambahkan barang baru ke inventaris Gudang Teknik.</DialogDescription>
           </DialogHeader>
 
           <Form {...newItemForm}>
@@ -1341,9 +1361,9 @@ export function TechnicalWarehouseDashboard() {
                   name="name"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Item Name</FormLabel>
+                      <FormLabel>Nama Barang</FormLabel>
                       <FormControl>
-                        <Input placeholder="Bearing 6204 ZZ" {...field} />
+                        <Input placeholder="Bantalan 6204 ZZ" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -1356,9 +1376,9 @@ export function TechnicalWarehouseDashboard() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description</FormLabel>
+                    <FormLabel>Deskripsi</FormLabel>
                     <FormControl>
-                      <Textarea rows={2} placeholder="Main spindle bearing for line A mixer." {...field} />
+                      <Textarea rows={2} placeholder="Bearing utama untuk mesin mixer lini A." {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -1371,11 +1391,11 @@ export function TechnicalWarehouseDashboard() {
                   name="category"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Category</FormLabel>
+                      <FormLabel>Kategori</FormLabel>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select category" />
+                            <SelectValue placeholder="Pilih kategori" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -1396,11 +1416,11 @@ export function TechnicalWarehouseDashboard() {
                   name="criticality"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Criticality</FormLabel>
+                      <FormLabel>Kritikalitas</FormLabel>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select criticality" />
+                            <SelectValue placeholder="Pilih kritikalitas" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -1423,7 +1443,7 @@ export function TechnicalWarehouseDashboard() {
                   name="aisle"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Aisle</FormLabel>
+                      <FormLabel>Lorong</FormLabel>
                       <FormControl>
                         <Input placeholder="A1" {...field} />
                       </FormControl>
@@ -1436,7 +1456,7 @@ export function TechnicalWarehouseDashboard() {
                   name="shelf"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Shelf</FormLabel>
+                      <FormLabel>Rak</FormLabel>
                       <FormControl>
                         <Input placeholder="B" {...field} />
                       </FormControl>
@@ -1465,7 +1485,7 @@ export function TechnicalWarehouseDashboard() {
                   name="currentStock"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Current</FormLabel>
+                      <FormLabel>Stok Saat Ini</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
@@ -1483,7 +1503,7 @@ export function TechnicalWarehouseDashboard() {
                   name="minimumStock"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Minimum</FormLabel>
+                      <FormLabel>Stok Minimum</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
@@ -1501,7 +1521,7 @@ export function TechnicalWarehouseDashboard() {
                   name="maximumStock"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Maximum</FormLabel>
+                      <FormLabel>Stok Maksimum</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
@@ -1519,7 +1539,7 @@ export function TechnicalWarehouseDashboard() {
                   name="unit"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Unit</FormLabel>
+                      <FormLabel>Satuan</FormLabel>
                       <FormControl>
                         <Input placeholder="pcs" {...field} />
                       </FormControl>
@@ -1534,16 +1554,16 @@ export function TechnicalWarehouseDashboard() {
                 name="specificationsText"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Specifications (Optional)</FormLabel>
+                    <FormLabel>Spesifikasi (Opsional)</FormLabel>
                     <FormControl>
                       <Textarea
                         rows={4}
-                        placeholder={"brand: SKF\nsize: 6204\nmaterial: steel"}
+                        placeholder={"merek: SKF\nukuran: 6204\nbahan: baja"}
                         {...field}
                         value={field.value ?? ""}
                       />
                     </FormControl>
-                    <FormDescription>Use one key:value pair per line.</FormDescription>
+                    <FormDescription>Gunakan satu pasangan kunci:nilai per baris.</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -1558,18 +1578,18 @@ export function TechnicalWarehouseDashboard() {
                     newItemForm.reset()
                   }}
                 >
-                  Cancel
+                  Batal
                 </Button>
                 <Button type="submit" disabled={newItemForm.formState.isSubmitting}>
                   {newItemForm.formState.isSubmitting ? (
                     <>
                       <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                      Saving...
+                      Menyimpan...
                     </>
                   ) : (
                     <>
                       <PackagePlus className="mr-2 h-4 w-4" />
-                      Save Item
+                      Simpan Barang
                     </>
                   )}
                 </Button>
@@ -1582,8 +1602,8 @@ export function TechnicalWarehouseDashboard() {
       <Dialog open={editItemDialogOpen} onOpenChange={setEditItemDialogOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Edit Inventory Item</DialogTitle>
-            <DialogDescription>Update item profile, location, and stock settings.</DialogDescription>
+            <DialogTitle>Ubah Barang Inventaris</DialogTitle>
+            <DialogDescription>Perbarui profil barang, lokasi, dan pengaturan stok.</DialogDescription>
           </DialogHeader>
 
           <Form {...editItemForm}>
@@ -1608,9 +1628,9 @@ export function TechnicalWarehouseDashboard() {
                   name="name"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Item Name</FormLabel>
+                      <FormLabel>Nama Barang</FormLabel>
                       <FormControl>
-                        <Input placeholder="Bearing 6204 ZZ" {...field} />
+                        <Input placeholder="Bantalan 6204 ZZ" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -1623,9 +1643,9 @@ export function TechnicalWarehouseDashboard() {
                 name="description"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Description</FormLabel>
+                    <FormLabel>Deskripsi</FormLabel>
                     <FormControl>
-                      <Textarea rows={2} placeholder="Main spindle bearing for line A mixer." {...field} />
+                      <Textarea rows={2} placeholder="Bearing utama untuk mesin mixer lini A." {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -1638,11 +1658,11 @@ export function TechnicalWarehouseDashboard() {
                   name="category"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Category</FormLabel>
+                      <FormLabel>Kategori</FormLabel>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select category" />
+                            <SelectValue placeholder="Pilih kategori" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -1663,11 +1683,11 @@ export function TechnicalWarehouseDashboard() {
                   name="criticality"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Criticality</FormLabel>
+                      <FormLabel>Kritikalitas</FormLabel>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
                           <SelectTrigger>
-                            <SelectValue placeholder="Select criticality" />
+                            <SelectValue placeholder="Pilih kritikalitas" />
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
@@ -1690,7 +1710,7 @@ export function TechnicalWarehouseDashboard() {
                   name="aisle"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Aisle</FormLabel>
+                      <FormLabel>Lorong</FormLabel>
                       <FormControl>
                         <Input placeholder="A1" {...field} />
                       </FormControl>
@@ -1703,7 +1723,7 @@ export function TechnicalWarehouseDashboard() {
                   name="shelf"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Shelf</FormLabel>
+                      <FormLabel>Rak</FormLabel>
                       <FormControl>
                         <Input placeholder="B" {...field} />
                       </FormControl>
@@ -1732,7 +1752,7 @@ export function TechnicalWarehouseDashboard() {
                   name="currentStock"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Current</FormLabel>
+                      <FormLabel>Stok Saat Ini</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
@@ -1750,7 +1770,7 @@ export function TechnicalWarehouseDashboard() {
                   name="minimumStock"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Minimum</FormLabel>
+                      <FormLabel>Stok Minimum</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
@@ -1768,7 +1788,7 @@ export function TechnicalWarehouseDashboard() {
                   name="maximumStock"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Maximum</FormLabel>
+                      <FormLabel>Stok Maksimum</FormLabel>
                       <FormControl>
                         <Input
                           type="number"
@@ -1786,7 +1806,7 @@ export function TechnicalWarehouseDashboard() {
                   name="unit"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Unit</FormLabel>
+                      <FormLabel>Satuan</FormLabel>
                       <FormControl>
                         <Input placeholder="pcs" {...field} />
                       </FormControl>
@@ -1801,16 +1821,16 @@ export function TechnicalWarehouseDashboard() {
                 name="specificationsText"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Specifications (Optional)</FormLabel>
+                    <FormLabel>Spesifikasi (Opsional)</FormLabel>
                     <FormControl>
                       <Textarea
                         rows={4}
-                        placeholder={"brand: SKF\nsize: 6204\nmaterial: steel"}
+                        placeholder={"merek: SKF\nukuran: 6204\nbahan: baja"}
                         {...field}
                         value={field.value ?? ""}
                       />
                     </FormControl>
-                    <FormDescription>Use one key:value pair per line.</FormDescription>
+                    <FormDescription>Gunakan satu pasangan kunci:nilai per baris.</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -1818,18 +1838,18 @@ export function TechnicalWarehouseDashboard() {
 
               <DialogFooter className="gap-2">
                 <Button type="button" variant="outline" onClick={() => setEditItemDialogOpen(false)}>
-                  Cancel
+                  Batal
                 </Button>
                 <Button type="submit" disabled={editItemForm.formState.isSubmitting}>
                   {editItemForm.formState.isSubmitting ? (
                     <>
                       <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
-                      Updating...
+                      Memperbarui...
                     </>
                   ) : (
                     <>
                       <Pencil className="mr-2 h-4 w-4" />
-                      Update Item
+                      Perbarui Barang
                     </>
                   )}
                 </Button>
@@ -1842,10 +1862,10 @@ export function TechnicalWarehouseDashboard() {
       <AlertDialog open={deleteItemDialogOpen} onOpenChange={setDeleteItemDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Inventory Item?</AlertDialogTitle>
+            <AlertDialogTitle>Hapus Barang Inventaris?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action cannot be undone. The item
-              {itemPendingDelete ? ` "${itemPendingDelete.name}"` : ""} will be permanently removed.
+              Tindakan ini tidak dapat dibatalkan. Barang
+              {itemPendingDelete ? ` "${itemPendingDelete.name}"` : ""} akan dihapus permanen.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1855,7 +1875,7 @@ export function TechnicalWarehouseDashboard() {
                 setItemPendingDelete(null)
               }}
             >
-              Cancel
+              Batal
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
@@ -1864,7 +1884,7 @@ export function TechnicalWarehouseDashboard() {
                 void confirmDeleteItem()
               }}
             >
-              Delete Item
+              Hapus Barang
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

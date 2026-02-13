@@ -80,10 +80,16 @@ const statusStyles: Record<ItemStatus, string> = {
 }
 
 const statusLabels: Record<ItemStatus, string> = {
-  good: "In Stock",
-  low: "Low Stock",
-  critical: "Critical",
-  out_of_stock: "Empty",
+  good: "Tersedia",
+  low: "Stok Rendah",
+  critical: "Kritis",
+  out_of_stock: "Kosong",
+}
+
+const criticalityLabels: Record<WarehouseItem["criticality"], string> = {
+  vital: "Vital",
+  essential: "Esensial",
+  consumable: "Konsumabel",
 }
 
 function createColumns(actions: {
@@ -126,7 +132,7 @@ function createColumns(actions: {
             onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
             className="-ml-4"
           >
-            Item Name
+            Nama Barang
             <ArrowUpDown className="ml-2 h-4 w-4" />
           </Button>
         )
@@ -136,7 +142,7 @@ function createColumns(actions: {
           <span className="font-medium">{row.getValue("name")}</span>
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Badge variant="secondary" className="h-5 px-1.5 text-[10px] uppercase tracking-wider">
-              {row.original.criticality}
+              {criticalityLabels[row.original.criticality]}
             </Badge>
             <span className="max-w-[210px] truncate">{row.original.description}</span>
           </div>
@@ -148,7 +154,7 @@ function createColumns(actions: {
     },
     {
       accessorKey: "location",
-      header: "Location",
+      header: "Lokasi",
       cell: ({ row }) => {
         const loc = row.original.location
 
@@ -166,7 +172,7 @@ function createColumns(actions: {
     {
       id: "stock",
       accessorFn: (row) => row.stockLevel.current,
-      header: "Stock Level",
+      header: "Level Stok",
       cell: ({ row }) => {
         const stock = row.original.stockLevel
         const percentage =
@@ -178,7 +184,7 @@ function createColumns(actions: {
               <span className="font-medium">
                 {stock.current} {stock.unit}
               </span>
-              <span className="text-[10px] text-muted-foreground">Max: {stock.maximum}</span>
+              <span className="text-[10px] text-muted-foreground">Maks: {stock.maximum}</span>
             </div>
             <Progress value={percentage} className="h-1.5" />
           </div>
@@ -196,19 +202,19 @@ function createColumns(actions: {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" className="h-8 w-8 p-0">
-                <span className="sr-only">Open menu</span>
+                <span className="sr-only">Buka menu</span>
                 <MoreHorizontal className="h-4 w-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Actions</DropdownMenuLabel>
+              <DropdownMenuLabel>Aksi</DropdownMenuLabel>
               <DropdownMenuItem
                 onSelect={(event) => {
                   event.preventDefault()
                   actions.onViewDetails(item)
                 }}
               >
-                View details
+                Lihat detail
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={(event) => {
@@ -216,7 +222,7 @@ function createColumns(actions: {
                   actions.onCheckOut(item)
                 }}
               >
-                Check Out Item
+                Barang Keluar
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={(event) => {
@@ -224,7 +230,7 @@ function createColumns(actions: {
                   actions.onCheckIn(item)
                 }}
               >
-                Check In Item
+                Barang Masuk
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={(event) => {
@@ -232,7 +238,7 @@ function createColumns(actions: {
                   actions.onRestock(item)
                 }}
               >
-                Restock Item
+                Restok Barang
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -241,7 +247,7 @@ function createColumns(actions: {
                   actions.onAdjustStock(item)
                 }}
               >
-                Adjust Stock
+                Sesuaikan Stok
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={(event) => {
@@ -249,7 +255,7 @@ function createColumns(actions: {
                   actions.onEditItem(item)
                 }}
               >
-                Edit Item
+                Ubah Barang
               </DropdownMenuItem>
               <DropdownMenuItem
                 className="text-destructive"
@@ -258,7 +264,7 @@ function createColumns(actions: {
                   actions.onDeleteItem(item)
                 }}
               >
-                Delete Item
+                Hapus Barang
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={(event) => {
@@ -266,7 +272,7 @@ function createColumns(actions: {
                   actions.onPrintLabel(item)
                 }}
               >
-                Print Bin Label
+                Cetak Label Bin
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -372,7 +378,7 @@ export function InventoryTable({
     <div className="w-full space-y-4">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         <Input
-          placeholder="Filter items..."
+          placeholder="Cari barang..."
           value={(table.getColumn("name")?.getFilterValue() as string) ?? ""}
           onChange={(event) => table.getColumn("name")?.setFilterValue(event.target.value)}
           className="w-full sm:max-w-sm"
@@ -380,7 +386,7 @@ export function InventoryTable({
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" className="w-full sm:ml-auto sm:w-auto">
-              Columns <ChevronDown className="ml-2 h-4 w-4" />
+              Kolom <ChevronDown className="ml-2 h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
@@ -427,7 +433,7 @@ export function InventoryTable({
               {isLoading ? (
                 <TableRow>
                   <TableCell colSpan={visibleColumnCount} className="h-24 text-center">
-                    Loading inventory data...
+                    Memuat data inventaris...
                   </TableCell>
                 </TableRow>
               ) : table.getRowModel().rows.length ? (
@@ -443,7 +449,7 @@ export function InventoryTable({
               ) : (
                 <TableRow>
                   <TableCell colSpan={visibleColumnCount} className="h-24 text-center">
-                    No inventory items found.
+                    Tidak ada barang inventaris.
                   </TableCell>
                 </TableRow>
               )}
@@ -454,7 +460,7 @@ export function InventoryTable({
 
       <div className="flex flex-col gap-3 py-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm text-muted-foreground">
-          Showing {pageStart}-{pageEnd} of {totalFilteredRows} item(s).
+          Menampilkan {pageStart}-{pageEnd} dari {totalFilteredRows} barang.
         </div>
         <div className="space-x-2">
           <Button
@@ -463,7 +469,7 @@ export function InventoryTable({
             onClick={() => table.previousPage()}
             disabled={!table.getCanPreviousPage()}
           >
-            Previous
+            Sebelumnya
           </Button>
           <Button
             variant="outline"
@@ -471,7 +477,7 @@ export function InventoryTable({
             onClick={() => table.nextPage()}
             disabled={!table.getCanNextPage()}
           >
-            Next
+            Berikutnya
           </Button>
         </div>
       </div>

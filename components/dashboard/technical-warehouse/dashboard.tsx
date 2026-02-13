@@ -44,6 +44,8 @@ import {
   type Transaction,
   type WarehouseItem,
 } from "@/lib/types/technical-warehouse"
+import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
+import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -88,6 +90,13 @@ const OPERATION_LABELS: Record<StockTransactionType, string> = {
   check_in: "Barang Masuk",
   restock: "Restok",
   adjustment: "Penyesuaian Stok",
+}
+
+interface TechnicalWarehouseDashboardProps {
+  projectName: string
+  projectDescription: string
+  iconName: string
+  accentColor: AccentColor
 }
 
 const operationFormSchema = z.object({
@@ -253,8 +262,15 @@ const categoryChartConfig = {
   safety_gear: { label: "Perlengkapan Keselamatan", color: "hsl(var(--chart-4))" },
 } satisfies ChartConfig
 
-export function TechnicalWarehouseDashboard() {
+export function TechnicalWarehouseDashboard({
+  projectName,
+  projectDescription,
+  iconName,
+  accentColor,
+}: TechnicalWarehouseDashboardProps) {
   const { user, userProfile, loading: authLoading } = useAuth()
+  const accent = getAccentClasses(accentColor)
+  const Icon = getIconComponent(iconName)
 
   const [activeTab, setActiveTab] = React.useState("inventory")
   const [inventory, setInventory] = React.useState<WarehouseItem[]>([])
@@ -785,24 +801,38 @@ export function TechnicalWarehouseDashboard() {
 
   return (
     <div className="mx-auto flex max-w-[1920px] flex-col gap-6 p-4 md:p-8">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-            UPA Technical Warehouse
-          </h1>
-          <p className="text-muted-foreground">
-            Centralized inventory management for engineering spare parts, tools, and consumables. Tracks stock levels and material usage.
-          </p>
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="flex flex-wrap items-start gap-3 sm:items-center">
+          <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${accent.bg}`}>
+            <Icon className={`h-6 w-6 ${accent.text}`} />
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
+              Technical Warehouse Control
+            </p>
+            <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">{projectName}</h1>
+            <p className="max-w-3xl text-sm text-muted-foreground sm:text-base">{projectDescription}</p>
+          </div>
         </div>
-        <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
-          <Button variant="outline" size="sm" className="h-9" onClick={handleDownloadReport}>
-            <Download className="mr-2 h-4 w-4" />
-            Unduh Laporan
-          </Button>
-          <Button size="sm" className="h-9" onClick={() => setNewItemDialogOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" />
-            Tambah Barang
-          </Button>
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:items-end">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="h-7">
+              Items: {inventory.length}
+            </Badge>
+            <Badge variant="outline" className="h-7 gap-1">
+              <ScanLine className="h-3 w-3 text-emerald-500" /> Realtime
+            </Badge>
+          </div>
+          <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
+            <Button variant="outline" size="sm" className="h-9" onClick={handleDownloadReport}>
+              <Download className="mr-2 h-4 w-4" />
+              Unduh Laporan
+            </Button>
+            <Button size="sm" className="h-9" onClick={() => setNewItemDialogOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" />
+              Tambah Barang
+            </Button>
+          </div>
         </div>
       </div>
 

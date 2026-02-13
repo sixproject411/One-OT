@@ -85,7 +85,14 @@ export default async function ProjectDetailPage({
       />
     )
   } else if (project.id === "technical-warehouse") {
-    dashboard = <TechnicalWarehouseDashboard />
+    dashboard = (
+      <TechnicalWarehouseDashboard
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
   } else {
     dashboard = (
       <DashboardPlaceholder

@@ -5,10 +5,12 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import {
   Download,
   PackagePlus,
+  Pencil,
   Plus,
   Printer,
   RefreshCw,
   ScanLine,
+  Trash2,
   Wrench,
 } from "lucide-react"
 import * as RechartsPrimitive from "recharts"
@@ -19,10 +21,22 @@ import { z } from "zod"
 import { useAuth } from "@/lib/firebase/auth-context"
 import {
   addWarehouseItem,
+  deleteWarehouseItem,
   processStockTransaction,
   subscribeToInventory,
   subscribeToWarehouseTransactions,
+  updateWarehouseItem,
 } from "@/lib/firebase/technical-warehouse"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import {
   STOCK_TRANSACTION_TYPES,
   type ItemCategory,
@@ -134,6 +148,28 @@ function parseSpecifications(input: string | undefined): Record<string, string> 
     }, {})
 }
 
+function warehouseItemToFormValues(item: WarehouseItem): ItemFormValues {
+  const specificationsText = Object.entries(item.specifications)
+    .map(([key, value]) => `${key}: ${value}`)
+    .join("\n")
+
+  return {
+    sku: item.sku,
+    name: item.name,
+    description: item.description,
+    category: item.category,
+    criticality: item.criticality,
+    aisle: item.location.aisle,
+    shelf: item.location.shelf,
+    bin: item.location.bin,
+    currentStock: item.stockLevel.current,
+    minimumStock: item.stockLevel.minimum,
+    maximumStock: item.stockLevel.maximum,
+    unit: item.stockLevel.unit,
+    specificationsText,
+  }
+}
+
 function formatTransactionType(type: StockTransactionType): string {
   return OPERATION_LABELS[type]
 }
@@ -210,6 +246,9 @@ export function TechnicalWarehouseDashboard() {
   const [selectedItem, setSelectedItem] = React.useState<WarehouseItem | null>(null)
   const [itemDetailOpen, setItemDetailOpen] = React.useState(false)
   const [newItemDialogOpen, setNewItemDialogOpen] = React.useState(false)
+  const [editItemDialogOpen, setEditItemDialogOpen] = React.useState(false)
+  const [deleteItemDialogOpen, setDeleteItemDialogOpen] = React.useState(false)
+  const [itemPendingDelete, setItemPendingDelete] = React.useState<WarehouseItem | null>(null)
 
   const operationForm = useForm<OperationFormValues>({
     resolver: zodResolver(operationFormSchema),
@@ -223,6 +262,25 @@ export function TechnicalWarehouseDashboard() {
   })
 
   const newItemForm = useForm<ItemFormValues>({
+    resolver: zodResolver(itemFormSchema),
+    defaultValues: {
+      sku: "",
+      name: "",
+      description: "",
+      category: "spare_part",
+      criticality: "essential",
+      aisle: "",
+      shelf: "",
+      bin: "",
+      currentStock: 0,
+      minimumStock: 0,
+      maximumStock: 10,
+      unit: "pcs",
+      specificationsText: "",
+    },
+  })
+
+  const editItemForm = useForm<ItemFormValues>({
     resolver: zodResolver(itemFormSchema),
     defaultValues: {
       sku: "",
@@ -629,6 +687,80 @@ export function TechnicalWarehouseDashboard() {
     [newItemForm]
   )
 
+  const handleOpenEditItem = React.useCallback(
+    (item: WarehouseItem) => {
+      setSelectedItem(item)
+      editItemForm.reset(warehouseItemToFormValues(item))
+      setEditItemDialogOpen(true)
+    },
+    [editItemForm]
+  )
+
+  const handleRequestDeleteItem = React.useCallback((item: WarehouseItem) => {
+    setItemPendingDelete(item)
+    setDeleteItemDialogOpen(true)
+  }, [])
+
+  const submitEditItem = React.useCallback(
+    async (values: ItemFormValues) => {
+      if (!selectedItem) {
+        toast.error("No item selected for update.")
+        return
+      }
+
+      const response = await updateWarehouseItem(selectedItem.id, {
+        sku: values.sku.trim(),
+        name: values.name.trim(),
+        description: values.description.trim(),
+        category: values.category,
+        location: {
+          aisle: values.aisle.trim(),
+          shelf: values.shelf.trim(),
+          bin: values.bin.trim(),
+        },
+        stockLevel: {
+          current: values.currentStock,
+          minimum: values.minimumStock,
+          maximum: values.maximumStock,
+          unit: values.unit.trim(),
+        },
+        criticality: values.criticality,
+        specifications: parseSpecifications(values.specificationsText),
+      })
+
+      if (response.error) {
+        toast.error(response.error)
+        return
+      }
+
+      toast.success("Inventory item updated")
+      setEditItemDialogOpen(false)
+    },
+    [selectedItem]
+  )
+
+  const confirmDeleteItem = React.useCallback(async () => {
+    if (!itemPendingDelete) {
+      return
+    }
+
+    const response = await deleteWarehouseItem(itemPendingDelete.id)
+
+    if (response.error) {
+      toast.error(response.error)
+      return
+    }
+
+    toast.success(`Deleted ${itemPendingDelete.name}`)
+    setDeleteItemDialogOpen(false)
+    setItemPendingDelete(null)
+
+    if (selectedItem?.id === itemPendingDelete.id) {
+      setItemDetailOpen(false)
+      setSelectedItem(null)
+    }
+  }, [itemPendingDelete, selectedItem])
+
   const isOverviewLoading = inventoryLoading || transactionsLoading
 
   return (
@@ -767,7 +899,11 @@ export function TechnicalWarehouseDashboard() {
             errorMessage={inventoryError}
             onViewDetails={handleOpenDetails}
             onCheckOut={(item) => primeOperationForm(item, "check_out")}
+            onCheckIn={(item) => primeOperationForm(item, "check_in")}
+            onRestock={(item) => primeOperationForm(item, "restock")}
             onAdjustStock={(item) => primeOperationForm(item, "adjustment")}
+            onEditItem={handleOpenEditItem}
+            onDeleteItem={handleRequestDeleteItem}
             onPrintLabel={handlePrintLabel}
           />
         </TabsContent>
@@ -1125,7 +1261,19 @@ export function TechnicalWarehouseDashboard() {
               </div>
             </div>
           ) : null}
-          <DialogFooter className="gap-2 sm:justify-end">
+          <DialogFooter className="flex flex-wrap gap-2 sm:justify-end">
+            <Button
+              variant="outline"
+              onClick={() => {
+                if (selectedItem) {
+                  handleOpenEditItem(selectedItem)
+                  setItemDetailOpen(false)
+                }
+              }}
+            >
+              <Pencil className="mr-2 h-4 w-4" />
+              Edit
+            </Button>
             <Button
               variant="outline"
               onClick={() => {
@@ -1147,6 +1295,18 @@ export function TechnicalWarehouseDashboard() {
             >
               <Wrench className="mr-2 h-4 w-4" />
               Quick Check Out
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                if (selectedItem) {
+                  handleRequestDeleteItem(selectedItem)
+                  setItemDetailOpen(false)
+                }
+              }}
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1418,6 +1578,297 @@ export function TechnicalWarehouseDashboard() {
           </Form>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={editItemDialogOpen} onOpenChange={setEditItemDialogOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit Inventory Item</DialogTitle>
+            <DialogDescription>Update item profile, location, and stock settings.</DialogDescription>
+          </DialogHeader>
+
+          <Form {...editItemForm}>
+            <form className="grid gap-4" onSubmit={editItemForm.handleSubmit(submitEditItem)}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField
+                  control={editItemForm.control}
+                  name="sku"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>SKU</FormLabel>
+                      <FormControl>
+                        <Input placeholder="BRG-6204-ZZ" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={editItemForm.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Item Name</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Bearing 6204 ZZ" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <FormField
+                control={editItemForm.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Description</FormLabel>
+                    <FormControl>
+                      <Textarea rows={2} placeholder="Main spindle bearing for line A mixer." {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField
+                  control={editItemForm.control}
+                  name="category"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Category</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select category" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {ITEM_CATEGORIES.map((category) => (
+                            <SelectItem key={category} value={category}>
+                              {formatCategory(category)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={editItemForm.control}
+                  name="criticality"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Criticality</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select criticality" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {CRITICALITY_OPTIONS.map((criticality) => (
+                            <SelectItem key={criticality} value={criticality}>
+                              {criticality.charAt(0).toUpperCase() + criticality.slice(1)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <FormField
+                  control={editItemForm.control}
+                  name="aisle"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Aisle</FormLabel>
+                      <FormControl>
+                        <Input placeholder="A1" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={editItemForm.control}
+                  name="shelf"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Shelf</FormLabel>
+                      <FormControl>
+                        <Input placeholder="B" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={editItemForm.control}
+                  name="bin"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Bin</FormLabel>
+                      <FormControl>
+                        <Input placeholder="12" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-4">
+                <FormField
+                  control={editItemForm.control}
+                  name="currentStock"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Current</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          min="0"
+                          value={field.value}
+                          onChange={(event) => field.onChange(Number(event.target.value))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={editItemForm.control}
+                  name="minimumStock"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Minimum</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          min="0"
+                          value={field.value}
+                          onChange={(event) => field.onChange(Number(event.target.value))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={editItemForm.control}
+                  name="maximumStock"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Maximum</FormLabel>
+                      <FormControl>
+                        <Input
+                          type="number"
+                          min="1"
+                          value={field.value}
+                          onChange={(event) => field.onChange(Number(event.target.value))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={editItemForm.control}
+                  name="unit"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Unit</FormLabel>
+                      <FormControl>
+                        <Input placeholder="pcs" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+
+              <FormField
+                control={editItemForm.control}
+                name="specificationsText"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Specifications (Optional)</FormLabel>
+                    <FormControl>
+                      <Textarea
+                        rows={4}
+                        placeholder={"brand: SKF\nsize: 6204\nmaterial: steel"}
+                        {...field}
+                        value={field.value ?? ""}
+                      />
+                    </FormControl>
+                    <FormDescription>Use one key:value pair per line.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <DialogFooter className="gap-2">
+                <Button type="button" variant="outline" onClick={() => setEditItemDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={editItemForm.formState.isSubmitting}>
+                  {editItemForm.formState.isSubmitting ? (
+                    <>
+                      <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+                      Updating...
+                    </>
+                  ) : (
+                    <>
+                      <Pencil className="mr-2 h-4 w-4" />
+                      Update Item
+                    </>
+                  )}
+                </Button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={deleteItemDialogOpen} onOpenChange={setDeleteItemDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Inventory Item?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. The item
+              {itemPendingDelete ? ` "${itemPendingDelete.name}"` : ""} will be permanently removed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                setDeleteItemDialogOpen(false)
+                setItemPendingDelete(null)
+              }}
+            >
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(event) => {
+                event.preventDefault()
+                void confirmDeleteItem()
+              }}
+            >
+              Delete Item
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

@@ -45,7 +45,11 @@ interface InventoryTableProps {
   errorMessage: string | null
   onViewDetails: (item: WarehouseItem) => void
   onCheckOut: (item: WarehouseItem) => void
+  onCheckIn: (item: WarehouseItem) => void
+  onRestock: (item: WarehouseItem) => void
   onAdjustStock: (item: WarehouseItem) => void
+  onEditItem: (item: WarehouseItem) => void
+  onDeleteItem: (item: WarehouseItem) => void
   onPrintLabel: (item: WarehouseItem) => void
 }
 
@@ -85,7 +89,11 @@ const statusLabels: Record<ItemStatus, string> = {
 function createColumns(actions: {
   onViewDetails: (item: WarehouseItem) => void
   onCheckOut: (item: WarehouseItem) => void
+  onCheckIn: (item: WarehouseItem) => void
+  onRestock: (item: WarehouseItem) => void
   onAdjustStock: (item: WarehouseItem) => void
+  onEditItem: (item: WarehouseItem) => void
+  onDeleteItem: (item: WarehouseItem) => void
   onPrintLabel: (item: WarehouseItem) => void
 }): ColumnDef<WarehouseItem>[] {
   return [
@@ -210,6 +218,22 @@ function createColumns(actions: {
               >
                 Check Out Item
               </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault()
+                  actions.onCheckIn(item)
+                }}
+              >
+                Check In Item
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault()
+                  actions.onRestock(item)
+                }}
+              >
+                Restock Item
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onSelect={(event) => {
@@ -218,6 +242,23 @@ function createColumns(actions: {
                 }}
               >
                 Adjust Stock
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onSelect={(event) => {
+                  event.preventDefault()
+                  actions.onEditItem(item)
+                }}
+              >
+                Edit Item
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                className="text-destructive"
+                onSelect={(event) => {
+                  event.preventDefault()
+                  actions.onDeleteItem(item)
+                }}
+              >
+                Delete Item
               </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={(event) => {
@@ -241,7 +282,11 @@ export function InventoryTable({
   errorMessage,
   onViewDetails,
   onCheckOut,
+  onCheckIn,
+  onRestock,
   onAdjustStock,
+  onEditItem,
+  onDeleteItem,
   onPrintLabel,
 }: InventoryTableProps) {
   const [sorting, setSorting] = React.useState<SortingState>([])
@@ -256,10 +301,23 @@ export function InventoryTable({
       createColumns({
         onViewDetails,
         onCheckOut,
+        onCheckIn,
+        onRestock,
         onAdjustStock,
+        onEditItem,
+        onDeleteItem,
         onPrintLabel,
       }),
-    [onAdjustStock, onCheckOut, onPrintLabel, onViewDetails]
+    [
+      onAdjustStock,
+      onCheckIn,
+      onCheckOut,
+      onDeleteItem,
+      onEditItem,
+      onPrintLabel,
+      onRestock,
+      onViewDetails,
+    ]
   )
 
   React.useEffect(() => {

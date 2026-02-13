@@ -97,12 +97,12 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
   return (
     <Form {...form}>
       <form className="space-y-6">
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-4">
           <FormField
             control={form.control}
             name="line"
             render={({ field }) => (
-              <FormItem>
+              <FormItem className="md:col-span-1">
                 <FormLabel>Line</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                   <FormControl>
@@ -127,7 +127,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
             control={form.control}
             name="shift"
             render={({ field }) => (
-              <FormItem>
+              <FormItem className="md:col-span-1">
                 <FormLabel>Shift</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                   <FormControl>
@@ -150,7 +150,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
             control={form.control}
             name="date"
             render={({ field }) => (
-              <FormItem className="flex flex-col">
+              <FormItem className="flex flex-col md:col-span-2">
                 <FormLabel className="mb-2.5">Date</FormLabel>
                 <Popover>
                   <PopoverTrigger asChild>
@@ -163,7 +163,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                         )}
                       >
                         {field.value ? (
-                          format(field.value, "PPP")
+                          format(field.value, "PP")
                         ) : (
                           <span>Pick a date</span>
                         )}

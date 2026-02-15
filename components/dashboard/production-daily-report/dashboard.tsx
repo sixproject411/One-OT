@@ -1,11 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { ClipboardList } from "lucide-react"
 import { ProductionReportForm } from "./report-form"
 import { ReportPreview } from "./report-preview"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
+import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
+import { cn } from "@/lib/utils"
+import { getIconComponent } from "@/lib/utils/icon-mapper"
 
 export interface DailyReportData {
   line: string
@@ -40,36 +43,39 @@ interface ProductionDailyReportDashboardProps {
   projectName: string
   projectDescription: string
   iconName: string
-  accentColor: string
+  accentColor: AccentColor
 }
 
 export function ProductionDailyReportDashboard({
   projectName,
   projectDescription,
+  iconName,
   accentColor,
 }: ProductionDailyReportDashboardProps) {
   const [reportData, setReportData] = React.useState<DailyReportData>(DEFAULT_REPORT)
+  const accent = getAccentClasses(accentColor)
+  const iconElement = React.useMemo(
+    () => React.createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) }),
+    [accent.text, iconName]
+  )
 
   return (
-    <div className="flex flex-col gap-6 p-4 md:p-8 max-w-[1600px] mx-auto w-full">
-      {/* Header */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-lg bg-${accentColor}-500/10`}>
-            <ClipboardList className={`w-6 h-6 text-${accentColor}-500`} />
-          </div>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight">{projectName}</h1>
-          <Badge variant="outline" className={`ml-2 border-${accentColor}-500/20 text-${accentColor}-500`}>
-            Active
-          </Badge>
-        </div>
-        <p className="text-muted-foreground max-w-2xl">
-          {projectDescription}
-        </p>
-      </div>
+    <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
+      <div className="flex flex-col gap-6">
+        <ProjectDashboardHeader
+          projectName={projectName}
+          projectDescription={projectDescription}
+          iconElement={iconElement}
+          iconContainerClassName={accent.bg}
+          eyebrow="Production Reporting"
+          rightContent={
+            <Badge variant="outline" className={cn("h-8", accent.border, accent.text)}>
+              Active
+            </Badge>
+          }
+        />
 
-      {/* Main Content Grid */}
-      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-6 lg:grid-cols-2">
         {/* Left Column: Input Form */}
         <div className="space-y-6">
           <Card className="border-l-4 border-l-primary/50">
@@ -95,13 +101,14 @@ export function ProductionDailyReportDashboard({
                 <Badge variant="secondary">WhatsApp Ready</Badge>
               </CardTitle>
               <CardDescription>
-                This text updates in real-time. Click copy when you're done.
+                This text updates in real-time. Click copy when you are done.
               </CardDescription>
             </CardHeader>
             <CardContent>
               <ReportPreview data={reportData} />
             </CardContent>
           </Card>
+        </div>
         </div>
       </div>
     </div>

@@ -1,10 +1,8 @@
 "use client"
 
-import { type DragEvent, useMemo, useRef, useState } from "react"
-import Link from "next/link"
+import { createElement, type DragEvent, useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
-  ArrowLeft,
   CheckCircle2,
   Download,
   FileSpreadsheet,
@@ -24,6 +22,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
 import {
   type ColumnSpec,
@@ -208,8 +207,11 @@ export function YieldManagementSystemDashboard({
   iconName,
   accentColor,
 }: YieldManagementSystemDashboardProps) {
-  const IconComponent = getIconComponent(iconName)
   const accentClasses = getAccentClasses(accentColor)
+  const iconElement = useMemo(
+    () => createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accentClasses.text) }),
+    [accentClasses.text, iconName]
+  )
 
   const dailyInputRef = useRef<HTMLInputElement | null>(null)
   const weeklyInputRef = useRef<HTMLInputElement | null>(null)
@@ -312,46 +314,35 @@ export function YieldManagementSystemDashboard({
   }
 
   return (
-    <div className="px-4 pb-8 pt-5 sm:px-6 lg:px-10 lg:pt-6">
-      <div className="flex flex-col gap-4">
-        <Button variant="ghost" asChild className="w-fit">
-          <Link href="/projects">
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Projects
-          </Link>
-        </Button>
-
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-start gap-3">
-            <div className={cn("flex h-12 w-12 items-center justify-center rounded-2xl", accentClasses.bg)}>
-              <IconComponent className={cn("h-6 w-6", accentClasses.text)} />
+    <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
+      <div className="flex flex-col gap-6">
+        <ProjectDashboardHeader
+          projectName={projectName}
+          projectDescription={projectDescription}
+          iconElement={iconElement}
+          iconContainerClassName={accentClasses.bg}
+          eyebrow="Yield Management"
+          rightContent={
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
+              <Badge variant="secondary" className="justify-center py-1.5">
+                {dailyFiles.length} Daily
+              </Badge>
+              <Badge variant="secondary" className="justify-center py-1.5">
+                {weeklyFiles.length} Weekly
+              </Badge>
+              <Badge variant="outline" className="col-span-2 justify-center py-1.5 sm:col-span-1">
+                {result ? `${result.stats.totalLines} Lines` : "No result yet"}
+              </Badge>
+              <HelpGuide />
             </div>
-            <div>
-              <h1 className="text-2xl font-semibold leading-tight sm:text-3xl">{projectName}</h1>
-              <p className="mt-1 max-w-2xl text-sm text-muted-foreground sm:text-base">
-                {projectDescription}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Client-side consolidation for daily and weekly Excel reports.
-              </p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
-            <Badge variant="secondary" className="justify-center py-1.5">
-              {dailyFiles.length} Daily
-            </Badge>
-            <Badge variant="secondary" className="justify-center py-1.5">
-              {weeklyFiles.length} Weekly
-            </Badge>
-            <Badge variant="outline" className="col-span-2 justify-center py-1.5 sm:col-span-1">
-              {result ? `${result.stats.totalLines} Lines` : "No result yet"}
-            </Badge>
-            <HelpGuide />
-          </div>
-        </div>
-      </div>
+          }
+        />
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <p className="-mt-2 text-xs text-muted-foreground">
+          Client-side consolidation for daily and weekly Excel reports.
+        </p>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="pb-2">
             <CardDescription>Total Input Files</CardDescription>
@@ -378,7 +369,7 @@ export function YieldManagementSystemDashboard({
         </Card>
       </div>
 
-      <Tabs defaultValue="processor" className="mt-5">
+        <Tabs defaultValue="processor">
         <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-auto">
           <TabsTrigger value="processor">Data Processor</TabsTrigger>
           <TabsTrigger value="preview">Excel Preview</TabsTrigger>
@@ -696,7 +687,7 @@ export function YieldManagementSystemDashboard({
         </TabsContent>
       </Tabs>
 
-      <input
+        <input
         ref={dailyInputRef}
         type="file"
         accept=".xlsx"
@@ -708,7 +699,7 @@ export function YieldManagementSystemDashboard({
           event.currentTarget.value = ""
         }}
       />
-      <input
+        <input
         ref={weeklyInputRef}
         type="file"
         accept=".xlsx"
@@ -720,6 +711,7 @@ export function YieldManagementSystemDashboard({
           event.currentTarget.value = ""
         }}
       />
+      </div>
     </div>
   )
 }

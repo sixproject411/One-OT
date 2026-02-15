@@ -873,13 +873,13 @@ export function TechnicalWarehouseDashboard({
                   <ScanLine className="h-3 w-3 text-emerald-500" /> Realtime
                 </Badge>
               </div>
-              <div className="grid w-full grid-cols-1 gap-2 md:w-auto md:grid-cols-2">
-                <Button variant="outline" size="sm" className="h-9" onClick={handleDownloadReport}>
-                  <Download className="mr-2 h-4 w-4" />
+              <div className="flex flex-wrap gap-2 md:w-auto md:items-end">
+                <Button variant="outline" size="sm" className="h-9 break-words min-w-[140px] md:min-w-[150px]" onClick={handleDownloadReport}>
+                  <Download className="mr-2 h-4 w-4 shrink-0" />
                   Unduh Laporan
                 </Button>
-                <Button size="sm" className="h-9" onClick={() => setNewItemDialogOpen(true)}>
-                  <Plus className="mr-2 h-4 w-4" />
+                <Button size="sm" className="h-9 break-words min-w-[140px] md:min-w-[150px]" onClick={() => setNewItemDialogOpen(true)}>
+                  <Plus className="mr-2 h-4 w-4 shrink-0" />
                   Tambah Barang
                 </Button>
               </div>

@@ -1,12 +1,10 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
 import { format, subDays } from "date-fns"
 import {
   Activity,
   AlertTriangle,
-  ArrowLeft,
   CalendarIcon,
   Download,
   History,
@@ -82,6 +80,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import {
   deleteTrayWatcherHistoryEvent,
@@ -883,41 +882,20 @@ export function TrayWatcherDashboard({
 
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
-      <Button variant="ghost" asChild className="mb-6">
-        <Link href="/projects">
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Projects
-        </Link>
-      </Button>
-
       <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            <div
-              className={cn(
-                "flex h-12 w-12 items-center justify-center rounded-2xl",
-                accent.bg
-              )}
-            >
-              <Icon className={cn("h-6 w-6", accent.text)} />
+        <ProjectDashboardHeader
+          projectName={projectName}
+          projectDescription={projectDescription}
+          iconElement={<Icon className={cn("h-6 w-6", accent.text)} />}
+          iconContainerClassName={accent.bg}
+          eyebrow="Tray Watcher Control"
+          rightContent={
+            <div className="flex items-center gap-3">
+              <Badge variant="outline">Devices: {devices.length}</Badge>
+              <Badge variant="outline">Realtime RTDB</Badge>
             </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
-                Tray Watcher Control
-              </p>
-              <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">
-                {projectName}
-              </h1>
-              <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
-                {projectDescription}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            <Badge variant="outline">Devices: {devices.length}</Badge>
-            <Badge variant="outline">Realtime RTDB</Badge>
-          </div>
-        </div>
+          }
+        />
 
         {error && (
           <Card className="border-destructive/40 bg-destructive/5">

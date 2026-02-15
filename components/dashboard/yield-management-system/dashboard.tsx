@@ -323,14 +323,14 @@ export function YieldManagementSystemDashboard({
           iconContainerClassName={accentClasses.bg}
           eyebrow="Yield Management"
           rightContent={
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
+            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
               <Badge variant="secondary" className="justify-center py-1.5">
                 {dailyFiles.length} Daily
               </Badge>
               <Badge variant="secondary" className="justify-center py-1.5">
                 {weeklyFiles.length} Weekly
               </Badge>
-              <Badge variant="outline" className="col-span-2 justify-center py-1.5 sm:col-span-1">
+              <Badge variant="outline" className="justify-center py-1.5">
                 {result ? `${result.stats.totalLines} Lines` : "No result yet"}
               </Badge>
               <HelpGuide />

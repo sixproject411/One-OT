@@ -1466,7 +1466,7 @@ export function CoolerMonitorDashboard({
           iconContainerClassName={accent.bg}
           eyebrow="HVAC Monitoring"
           rightContent={
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline" className="h-7 gap-1">
                 <Signal className="h-3 w-3 text-emerald-500" /> Realtime
               </Badge>

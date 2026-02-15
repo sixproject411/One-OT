@@ -361,12 +361,10 @@ export function MixerDashboard({
           iconContainerClassName={accent.bg}
           eyebrow="Smart Water Dosing"
           rightContent={
-            <div className="flex items-center gap-2">
-              <Badge variant="outline" className="h-8">
-                <Activity className="mr-2 h-3.5 w-3.5 text-emerald-500" />
-                System Online
-              </Badge>
-            </div>
+            <Badge variant="outline" className="h-8">
+              <Activity className="mr-2 h-3.5 w-3.5 text-emerald-500" />
+              System Online
+            </Badge>
           }
         />
 

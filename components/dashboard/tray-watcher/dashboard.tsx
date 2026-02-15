@@ -890,7 +890,7 @@ export function TrayWatcherDashboard({
           iconContainerClassName={accent.bg}
           eyebrow="Tray Watcher Control"
           rightContent={
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Badge variant="outline">Devices: {devices.length}</Badge>
               <Badge variant="outline">Realtime RTDB</Badge>
             </div>

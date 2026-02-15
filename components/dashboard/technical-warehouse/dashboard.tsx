@@ -14,7 +14,7 @@ import {
   Wrench,
 } from "lucide-react"
 import * as RechartsPrimitive from "recharts"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 import { z } from "zod"
 
@@ -402,8 +402,8 @@ export function TechnicalWarehouseDashboard({
 
   const recentTransactions = React.useMemo(() => transactions.slice(0, 12), [transactions])
 
-  const operationType = operationForm.watch("type")
-  const operationItemId = operationForm.watch("itemId")
+  const operationType = useWatch({ control: operationForm.control, name: "type" })
+  const operationItemId = useWatch({ control: operationForm.control, name: "itemId" })
   const selectedOperationItem = React.useMemo(
     () => inventory.find((item) => item.id === operationItemId) ?? null,
     [inventory, operationItemId]

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { format } from "date-fns"
 import { CalendarIcon, Plus, Trash2 } from "lucide-react"
-import { useForm, useFieldArray } from "react-hook-form"
+import { useFieldArray, useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import * as z from "zod"
 
@@ -13,7 +13,6 @@ import { Calendar } from "@/components/ui/calendar"
 import {
   Form,
   FormControl,
-  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -72,30 +71,29 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
     control: form.control,
   })
 
-  // Watch for changes and sync to parent
   React.useEffect(() => {
     const subscription = form.watch((value) => {
-      // Cast the value to match DailyReportData since watch returns DeepPartial
       const updatedData = {
         ...data,
         ...value,
-        // Ensure numeric fields are 0 if NaN when syncing to parent for display/calc
-        targetPlan: Number.isNaN(value.targetPlan) ? 0 : value.targetPlan,
-        actualOutput: Number.isNaN(value.actualOutput) ? 0 : value.actualOutput,
-        
-        // Ensure arrays and objects are handled correctly if undefined
-        issues: (value.issues || []).map(i => ({ id: i?.id || crypto.randomUUID(), text: i?.text || "" })),
-        date: value.date ? new Date(value.date) : new Date(),
+        targetPlan: Number.isNaN(value?.targetPlan) ? 0 : (value?.targetPlan ?? 0),
+        actualOutput: Number.isNaN(value?.actualOutput) ? 0 : (value?.actualOutput ?? 0),
+        issues: (value?.issues || []).map((issue) => ({
+          id: issue?.id || crypto.randomUUID(),
+          text: issue?.text || "",
+        })),
+        date: value?.date ? new Date(value.date) : new Date(),
       } as DailyReportData
-      
+
       onChange(updatedData)
     })
+
     return () => subscription.unsubscribe()
-  }, [form.watch, onChange, data])
+  }, [onChange, form, data])
 
   // Calculate achievement for display in form
-  const plan = form.watch("targetPlan") || 0
-  const actual = form.watch("actualOutput") || 0
+  const plan = useWatch({ control: form.control, name: "targetPlan" }) || 0
+  const actual = useWatch({ control: form.control, name: "actualOutput" }) || 0
   const achievement = plan > 0 ? Math.round((actual / plan) * 100) : 0
 
   return (

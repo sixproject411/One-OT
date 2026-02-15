@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { Copy, Check } from "lucide-react"
-import { format } from "date-fns"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -22,8 +21,6 @@ export function ReportPreview({ data }: ReportPreviewProps) {
 
   // Generate the formatted text string
   const generateReportText = () => {
-    const dateStr = data.date ? format(data.date, "yyyy") : "2026" // Using year as per example, or full date? Example showed "2026"
-    
     // Constructing lines based on the requested format:
     // LINE 19
     // WF VA Jar 240 g (6 Jar x 5 pcs) 2026 PND 8496/9961 (117%)
@@ -53,7 +50,7 @@ export function ReportPreview({ data }: ReportPreviewProps) {
       setCopied(true)
       toast.success("Report copied to clipboard!")
       setTimeout(() => setCopied(false), 2000)
-    } catch (err) {
+    } catch {
       toast.error("Failed to copy text")
     }
   }

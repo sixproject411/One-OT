@@ -359,8 +359,8 @@ export function InventoryTable({
 
       setColumnVisibility((prev) => ({
         ...prev,
-        location: viewportWidth >= 1024,
-        stock: viewportWidth >= 768,
+        location: viewportWidth >= 1280,
+        stock: viewportWidth >= 1150,
       }))
     }
 
@@ -399,6 +399,7 @@ export function InventoryTable({
   const pageSize = table.getState().pagination.pageSize
   const pageStart = totalFilteredRows === 0 ? 0 : pageIndex * pageSize + 1
   const pageEnd = Math.min((pageIndex + 1) * pageSize, totalFilteredRows)
+  const pageCount = table.getPageCount()
   const visibleColumnCount = table.getVisibleFlatColumns().length
 
   return (
@@ -438,7 +439,7 @@ export function InventoryTable({
 
       {errorMessage ? <p className="text-sm text-destructive">{errorMessage}</p> : null}
 
-      <div className="space-y-3 md:hidden">
+      <div className="space-y-3 lg:hidden">
         {isLoading ? (
           <Card>
             <CardContent className="py-8 text-center text-sm text-muted-foreground">
@@ -516,9 +517,9 @@ export function InventoryTable({
         )}
       </div>
 
-      <div className="hidden rounded-md border md:block">
+      <div className="hidden rounded-md border lg:block">
         <div className="w-full overflow-x-auto">
-          <Table className="min-w-[720px] lg:min-w-[760px]">
+          <Table className="min-w-[880px] xl:min-w-[980px]">
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow key={headerGroup.id}>
@@ -567,7 +568,10 @@ export function InventoryTable({
         <div className="text-sm text-muted-foreground">
           Menampilkan {pageStart}-{pageEnd} dari {totalFilteredRows} barang.
         </div>
-        <div className="space-x-2">
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-muted-foreground sm:hidden">
+            Halaman {Math.min(pageIndex + 1, Math.max(pageCount, 1))}/{Math.max(pageCount, 1)}
+          </span>
           <Button
             variant="outline"
             size="sm"

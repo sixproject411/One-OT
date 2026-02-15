@@ -280,6 +280,8 @@ export function TechnicalWarehouseDashboard({
   const [inventoryError, setInventoryError] = React.useState<string | null>(null)
   const [transactionsError, setTransactionsError] = React.useState<string | null>(null)
   const [selectedItem, setSelectedItem] = React.useState<WarehouseItem | null>(null)
+  const [compactInventoryItemId, setCompactInventoryItemId] = React.useState<string | null>(null)
+  const [isCompactViewport, setIsCompactViewport] = React.useState(false)
   const [itemDetailOpen, setItemDetailOpen] = React.useState(false)
   const [newItemDialogOpen, setNewItemDialogOpen] = React.useState(false)
   const [editItemDialogOpen, setEditItemDialogOpen] = React.useState(false)
@@ -336,6 +338,19 @@ export function TechnicalWarehouseDashboard({
   })
 
   React.useEffect(() => {
+    const syncViewport = () => {
+      setIsCompactViewport(window.innerWidth < 1024)
+    }
+
+    syncViewport()
+    window.addEventListener("resize", syncViewport)
+
+    return () => {
+      window.removeEventListener("resize", syncViewport)
+    }
+  }, [])
+
+  React.useEffect(() => {
     const unsubscribe = subscribeToInventory(
       (items) => {
         setInventory(items)
@@ -389,6 +404,37 @@ export function TechnicalWarehouseDashboard({
     () => inventory.find((item) => item.id === operationItemId) ?? null,
     [inventory, operationItemId]
   )
+  const selectedCompactInventoryItem = React.useMemo(
+    () => inventory.find((item) => item.id === compactInventoryItemId) ?? null,
+    [compactInventoryItemId, inventory]
+  )
+  const compactInventoryStatus = React.useMemo(() => {
+    if (!selectedCompactInventoryItem) {
+      return null
+    }
+
+    const { current, minimum } = selectedCompactInventoryItem.stockLevel
+
+    if (current === 0) {
+      return { label: "Kosong", className: "border-red-200 bg-red-500/10 text-red-700" }
+    }
+
+    if (current <= minimum) {
+      return { label: "Kritis", className: "border-orange-200 bg-orange-500/10 text-orange-700" }
+    }
+
+    if (current <= minimum * 1.5) {
+      return { label: "Stok Rendah", className: "border-yellow-200 bg-yellow-500/10 text-yellow-700" }
+    }
+
+    return { label: "Tersedia", className: "border-emerald-200 bg-emerald-500/10 text-emerald-700" }
+  }, [selectedCompactInventoryItem])
+
+  React.useEffect(() => {
+    if (compactInventoryItemId && !selectedCompactInventoryItem) {
+      setCompactInventoryItemId(null)
+    }
+  }, [compactInventoryItemId, selectedCompactInventoryItem])
 
   const stats = React.useMemo(() => {
     const totalInventory = inventory.length
@@ -533,6 +579,7 @@ export function TechnicalWarehouseDashboard({
       operationForm.setValue("quantity", type === "adjustment" ? item.stockLevel.current : 1)
       operationForm.clearErrors()
       setActiveTab("operations")
+      setCompactInventoryItemId(null)
     },
     [operationForm]
   )
@@ -795,7 +842,11 @@ export function TechnicalWarehouseDashboard({
       setItemDetailOpen(false)
       setSelectedItem(null)
     }
-  }, [itemPendingDelete, selectedItem])
+
+    if (compactInventoryItemId === itemPendingDelete.id) {
+      setCompactInventoryItemId(null)
+    }
+  }, [compactInventoryItemId, itemPendingDelete, selectedItem])
 
   const isOverviewLoading = inventoryLoading || transactionsLoading
 
@@ -943,11 +994,94 @@ export function TechnicalWarehouseDashboard({
         </TabsContent>
 
         <TabsContent value="inventory" className="space-y-4">
+          {isCompactViewport && selectedCompactInventoryItem ? (
+            <Card>
+              <CardHeader className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Button variant="ghost" size="sm" onClick={() => setCompactInventoryItemId(null)}>
+                    Kembali ke daftar
+                  </Button>
+                  {compactInventoryStatus ? (
+                    <Badge variant="outline" className={compactInventoryStatus.className}>
+                      {compactInventoryStatus.label}
+                    </Badge>
+                  ) : null}
+                </div>
+                <div>
+                  <CardTitle className="text-lg">{selectedCompactInventoryItem.name}</CardTitle>
+                  <CardDescription>
+                    {selectedCompactInventoryItem.sku} - {formatCategory(selectedCompactInventoryItem.category)}
+                  </CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-md border p-3">
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Stok Saat Ini</p>
+                    <p className="mt-1 text-sm font-medium">
+                      {selectedCompactInventoryItem.stockLevel.current} {selectedCompactInventoryItem.stockLevel.unit}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Min/Maks: {selectedCompactInventoryItem.stockLevel.minimum} / {selectedCompactInventoryItem.stockLevel.maximum}
+                    </p>
+                  </div>
+                  <div className="rounded-md border p-3">
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Lokasi Bin</p>
+                    <p className="mt-1 text-sm font-medium">
+                      {selectedCompactInventoryItem.location.aisle}-{selectedCompactInventoryItem.location.shelf} / {selectedCompactInventoryItem.location.bin}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Kritikalitas: {formatCriticality(selectedCompactInventoryItem.criticality)}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-sm text-muted-foreground">{selectedCompactInventoryItem.description}</p>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <Button onClick={() => primeOperationForm(selectedCompactInventoryItem, "check_out")}>Keluar</Button>
+                  <Button variant="outline" onClick={() => primeOperationForm(selectedCompactInventoryItem, "check_in")}>
+                    Masuk
+                  </Button>
+                  <Button variant="outline" onClick={() => primeOperationForm(selectedCompactInventoryItem, "restock")}>
+                    Restok
+                  </Button>
+                  <Button variant="outline" onClick={() => primeOperationForm(selectedCompactInventoryItem, "adjustment")}>
+                    Sesuaikan
+                  </Button>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" size="sm" onClick={() => handleOpenEditItem(selectedCompactInventoryItem)}>
+                    <Pencil className="mr-2 h-4 w-4" />
+                    Ubah
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => handlePrintLabel(selectedCompactInventoryItem)}>
+                    <Printer className="mr-2 h-4 w-4" />
+                    Cetak Label
+                  </Button>
+                  <Button variant="destructive" size="sm" onClick={() => handleRequestDeleteItem(selectedCompactInventoryItem)}>
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Hapus
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
+
+          <div className={isCompactViewport && selectedCompactInventoryItem ? "hidden" : "block"}>
           <InventoryTable
             data={inventory}
             isLoading={inventoryLoading}
             errorMessage={inventoryError}
-            onViewDetails={handleOpenDetails}
+            onViewDetails={(item) => {
+              if (isCompactViewport) {
+                setCompactInventoryItemId(item.id)
+                return
+              }
+
+              handleOpenDetails(item)
+            }}
             onCheckOut={(item) => primeOperationForm(item, "check_out")}
             onCheckIn={(item) => primeOperationForm(item, "check_in")}
             onRestock={(item) => primeOperationForm(item, "restock")}
@@ -956,6 +1090,7 @@ export function TechnicalWarehouseDashboard({
             onDeleteItem={handleRequestDeleteItem}
             onPrintLabel={handlePrintLabel}
           />
+          </div>
         </TabsContent>
 
         <TabsContent value="operations" className="space-y-4">

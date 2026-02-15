@@ -1,7 +1,6 @@
 "use client"
 
 import { createElement, useEffect, useMemo, useRef, useState } from "react"
-import Link from "next/link"
 import { format, subDays } from "date-fns"
 import {
   Activity,
@@ -85,6 +84,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import {
   getAccentClasses,
   type AccentColor,
@@ -1454,49 +1454,28 @@ export function CoolerMonitorDashboard({
     }
   }
 
-  // Responsive: On mobile/tablet, detailed view might be separate or below. 
+  // Responsive: On mobile/tablet, detailed view might be separate or below.
   // For simplicity, we toggle views on small screens, split on large.
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
-      <Button variant="ghost" asChild className="mb-6">
-        <Link href="/projects">
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Projects
-        </Link>
-      </Button>
-
       <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
-            <div
-              className={cn(
-                "flex h-12 w-12 items-center justify-center rounded-2xl",
-                accent.bg
-              )}
-            >
-              {iconElement}
+        <ProjectDashboardHeader
+          projectName={projectName}
+          projectDescription={projectDescription}
+          iconElement={iconElement}
+          iconContainerClassName={accent.bg}
+          eyebrow="HVAC Monitoring"
+          rightContent={
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="h-7 gap-1">
+                <Signal className="h-3 w-3 text-emerald-500" /> Realtime
+              </Badge>
+              <Badge variant="secondary" className="h-7">
+                {devices.length} Units
+              </Badge>
             </div>
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
-                HVAC Monitoring
-              </p>
-              <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">
-                {projectName}
-              </h1>
-              <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
-                {projectDescription}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Badge variant="outline" className="h-7 gap-1">
-              <Signal className="h-3 w-3 text-emerald-500" /> Realtime
-            </Badge>
-            <Badge variant="secondary" className="h-7">
-              {devices.length} Units
-            </Badge>
-          </div>
-        </div>
+          }
+        />
 
         <Tabs
           value={activeTab}

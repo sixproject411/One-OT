@@ -5,4 +5,5 @@ export { TrayWatcherDashboard } from "@/components/dashboard/tray-watcher/dashbo
 export { YieldManagementSystemDashboard } from "@/components/dashboard/yield-management-system/dashboard"
 export { TechnicalWarehouseDashboard } from "@/components/dashboard/technical-warehouse/dashboard"
 export { DashboardPlaceholder } from "@/components/dashboard/shared/dashboard-placeholder"
+export { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 export { ProductionDailyReportDashboard } from "@/components/dashboard/production-daily-report/dashboard"

@@ -45,6 +45,7 @@ import {
   type WarehouseItem,
 } from "@/lib/types/technical-warehouse"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
+import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -270,7 +271,10 @@ export function TechnicalWarehouseDashboard({
 }: TechnicalWarehouseDashboardProps) {
   const { user, userProfile, loading: authLoading } = useAuth()
   const accent = getAccentClasses(accentColor)
-  const Icon = getIconComponent(iconName)
+  const iconElement = React.useMemo(
+    () => React.createElement(getIconComponent(iconName), { className: `h-6 w-6 ${accent.text}` }),
+    [accent.text, iconName]
+  )
 
   const [activeTab, setActiveTab] = React.useState("inventory")
   const [inventory, setInventory] = React.useState<WarehouseItem[]>([])
@@ -851,53 +855,49 @@ export function TechnicalWarehouseDashboard({
   const isOverviewLoading = inventoryLoading || transactionsLoading
 
   return (
-    <div className="mx-auto flex max-w-[1920px] flex-col gap-6 p-4 md:p-8">
-      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
-        <div className="flex flex-wrap items-start gap-3 sm:items-center">
-          <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${accent.bg}`}>
-            <Icon className={`h-6 w-6 ${accent.text}`} />
-          </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
-              Technical Warehouse Control
-            </p>
-            <h1 className="text-2xl font-semibold text-foreground sm:text-3xl">{projectName}</h1>
-            <p className="max-w-3xl text-sm text-muted-foreground sm:text-base">{projectDescription}</p>
-          </div>
-        </div>
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:items-end">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="h-7">
-              Items: {inventory.length}
-            </Badge>
-            <Badge variant="outline" className="h-7 gap-1">
-              <ScanLine className="h-3 w-3 text-emerald-500" /> Realtime
-            </Badge>
-          </div>
-          <div className="grid w-full grid-cols-1 gap-2 sm:w-auto sm:grid-cols-2">
-            <Button variant="outline" size="sm" className="h-9" onClick={handleDownloadReport}>
-              <Download className="mr-2 h-4 w-4" />
-              Unduh Laporan
-            </Button>
-            <Button size="sm" className="h-9" onClick={() => setNewItemDialogOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" />
-              Tambah Barang
-            </Button>
-          </div>
-        </div>
-      </div>
+    <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
+      <div className="flex flex-col gap-6">
+        <ProjectDashboardHeader
+          projectName={projectName}
+          projectDescription={projectDescription}
+          iconElement={iconElement}
+          iconContainerClassName={accent.bg}
+          eyebrow="Technical Warehouse Control"
+          rightContent={
+            <div className="flex w-full flex-col gap-3 md:w-auto md:items-end">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="h-7">
+                  Items: {inventory.length}
+                </Badge>
+                <Badge variant="outline" className="h-7 gap-1">
+                  <ScanLine className="h-3 w-3 text-emerald-500" /> Realtime
+                </Badge>
+              </div>
+              <div className="grid w-full grid-cols-1 gap-2 md:w-auto md:grid-cols-2">
+                <Button variant="outline" size="sm" className="h-9" onClick={handleDownloadReport}>
+                  <Download className="mr-2 h-4 w-4" />
+                  Unduh Laporan
+                </Button>
+                <Button size="sm" className="h-9" onClick={() => setNewItemDialogOpen(true)}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Tambah Barang
+                </Button>
+              </div>
+            </div>
+          }
+        />
 
-      <Separator />
+        <Separator />
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <ScrollArea className="w-full whitespace-nowrap pb-2">
-          <TabsList className="inline-flex w-max min-w-full justify-start sm:min-w-0">
-            <TabsTrigger value="overview">Ringkasan</TabsTrigger>
-            <TabsTrigger value="inventory">Inventaris</TabsTrigger>
-            <TabsTrigger value="operations">Operasional</TabsTrigger>
-            <TabsTrigger value="reports">Laporan</TabsTrigger>
-          </TabsList>
-        </ScrollArea>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+          <ScrollArea className="w-full whitespace-nowrap pb-2">
+            <TabsList className="inline-flex w-max min-w-full justify-start sm:min-w-0">
+              <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+              <TabsTrigger value="inventory">Inventaris</TabsTrigger>
+              <TabsTrigger value="operations">Operasional</TabsTrigger>
+              <TabsTrigger value="reports">Laporan</TabsTrigger>
+            </TabsList>
+          </ScrollArea>
 
         <TabsContent value="overview" className="space-y-6">
           <StatsOverview
@@ -2057,6 +2057,7 @@ export function TechnicalWarehouseDashboard({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
     </div>
   )
 }

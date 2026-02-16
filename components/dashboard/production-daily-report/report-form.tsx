@@ -5,7 +5,6 @@ import { format } from "date-fns"
 import { CalendarIcon, Plus, Trash2 } from "lucide-react"
 import { useFieldArray, useForm, useWatch } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
-import * as z from "zod"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -31,28 +30,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import type { DailyReportData } from "./dashboard"
-
-const formSchema = z.object({
-  line: z.string().min(1, "Line is required"),
-  shift: z.string().min(1, "Shift is required"),
-  date: z.date(),
-  productName: z.string().min(1, "Product name is required"),
-  targetPlan: z.number().min(0).or(z.nan()),
-  actualOutput: z.number().min(0).or(z.nan()),
-  wasteBB: z.string(),
-  wasteAllu: z.string(),
-  wasteKarton: z.string(),
-  issues: z.array(
-    z.object({
-      id: z.string(),
-      text: z.string(),
-    })
-  ),
-})
-
-type FormValues = z.infer<typeof formSchema>
+import {
+  normalizeReportFormValues,
+  reportFormSchema,
+  type ReportFormValues,
+} from "./schema"
 
 interface ProductionReportFormProps {
   data: DailyReportData
@@ -60,8 +45,8 @@ interface ProductionReportFormProps {
 }
 
 export function ProductionReportForm({ data, onChange }: ProductionReportFormProps) {
-  const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
+  const form = useForm<ReportFormValues>({
+    resolver: zodResolver(reportFormSchema),
     defaultValues: data,
     mode: "onChange",
   })
@@ -71,30 +56,13 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
     control: form.control,
   })
 
+  const watchedValues = useWatch({
+    control: form.control,
+  })
+
   React.useEffect(() => {
-    const subscription = form.watch((value) => {
-      const updatedData = {
-        ...data,
-        ...value,
-        targetPlan: Number.isNaN(value?.targetPlan) ? 0 : (value?.targetPlan ?? 0),
-        actualOutput: Number.isNaN(value?.actualOutput) ? 0 : (value?.actualOutput ?? 0),
-        issues: (value?.issues || []).map((issue) => ({
-          id: issue?.id || crypto.randomUUID(),
-          text: issue?.text || "",
-        })),
-        date: value?.date ? new Date(value.date) : new Date(),
-      } as DailyReportData
-
-      onChange(updatedData)
-    })
-
-    return () => subscription.unsubscribe()
-  }, [onChange, form, data])
-
-  // Calculate achievement for display in form
-  const plan = useWatch({ control: form.control, name: "targetPlan" }) || 0
-  const actual = useWatch({ control: form.control, name: "actualOutput" }) || 0
-  const achievement = plan > 0 ? Math.round((actual / plan) * 100) : 0
+    onChange(normalizeReportFormValues(watchedValues ?? {}))
+  }, [watchedValues, onChange])
 
   return (
     <Form {...form}>
@@ -120,7 +88,9 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                     ))}
                   </SelectContent>
                 </Select>
-                <FormMessage />
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
               </FormItem>
             )}
           />
@@ -143,7 +113,9 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                     <SelectItem value="3">Shift 3</SelectItem>
                   </SelectContent>
                 </Select>
-                <FormMessage />
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
               </FormItem>
             )}
           />
@@ -185,7 +157,9 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                     />
                   </PopoverContent>
                 </Popover>
-                <FormMessage />
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
               </FormItem>
             )}
           />
@@ -200,7 +174,9 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
               <FormControl>
                 <Input placeholder="e.g. WF VA Jar 240 g..." {...field} />
               </FormControl>
-              <FormMessage />
+              <div className="min-h-4">
+                <FormMessage />
+              </div>
             </FormItem>
           )}
         />
@@ -213,15 +189,17 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
               <FormItem>
                 <FormLabel>Target Plan (Qty)</FormLabel>
                 <FormControl>
-                  <Input 
-                    type="number" 
+                  <Input
+                    type="number"
                     className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    {...field} 
+                    {...field}
                     value={Number.isNaN(field.value) ? "" : field.value}
-                    onChange={e => field.onChange(e.target.valueAsNumber)} 
+                    onChange={(e) => field.onChange(e.target.valueAsNumber)}
                   />
                 </FormControl>
-                <FormMessage />
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
               </FormItem>
             )}
           />
@@ -240,15 +218,9 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                     onChange={(e) => field.onChange(e.target.valueAsNumber)}
                   />
                 </FormControl>
-                <p
-                  className={cn(
-                    "text-xs font-semibold",
-                    achievement >= 100 ? "text-emerald-600" : "text-amber-600"
-                  )}
-                >
-                  {achievement}% achieved
-                </p>
-                <FormMessage />
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
               </FormItem>
             )}
           />
@@ -261,44 +233,50 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
             render={({ field }) => (
               <FormItem>
                 <FormLabel>BS BB (%)</FormLabel>
-                <FormControl>
-                  <Input placeholder="0" {...field} />
-                </FormControl>
+              <FormControl>
+                <Input placeholder="0" {...field} />
+              </FormControl>
+              <div className="min-h-4">
                 <FormMessage />
-              </FormItem>
-            )}
-          />
+              </div>
+            </FormItem>
+          )}
+        />
           <FormField
             control={form.control}
             name="wasteAllu"
             render={({ field }) => (
               <FormItem>
                 <FormLabel>BS Allu (%)</FormLabel>
-                <FormControl>
-                  <Input placeholder="0" {...field} />
-                </FormControl>
+              <FormControl>
+                <Input placeholder="0" {...field} />
+              </FormControl>
+              <div className="min-h-4">
                 <FormMessage />
-              </FormItem>
-            )}
-          />
+              </div>
+            </FormItem>
+          )}
+        />
           <FormField
             control={form.control}
             name="wasteKarton"
             render={({ field }) => (
               <FormItem>
                 <FormLabel>BS Karton (%)</FormLabel>
-                <FormControl>
-                  <Input placeholder="0" {...field} />
-                </FormControl>
+              <FormControl>
+                <Input placeholder="0" {...field} />
+              </FormControl>
+              <div className="min-h-4">
                 <FormMessage />
-              </FormItem>
-            )}
-          />
+              </div>
+            </FormItem>
+          )}
+        />
         </div>
 
         <div className="space-y-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <FormLabel className="text-base">Production Issues (Kendala)</FormLabel>
+            <Label className="text-base">Production Issues (Kendala)</Label>
             <Button
               type="button"
               variant="outline"
@@ -328,7 +306,9 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                         {...field}
                       />
                     </FormControl>
-                    <FormMessage />
+                    <div className="min-h-4">
+                      <FormMessage />
+                    </div>
                   </FormItem>
                 )}
               />

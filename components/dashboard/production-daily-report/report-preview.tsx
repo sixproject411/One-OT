@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import type { DailyReportData } from "./dashboard"
+import { reportFormSchema } from "./schema"
 
 interface ReportPreviewProps {
   data: DailyReportData
@@ -31,11 +32,27 @@ export function ReportPreview({ data }: ReportPreviewProps) {
   }
 
   const handleCopy = async () => {
+    const validation = reportFormSchema.safeParse(data)
+
+    if (!validation.success) {
+      const flattened = validation.error.flatten()
+      const firstErrors = Object.values(flattened.fieldErrors)
+        .flat()
+        .filter(Boolean)
+        .slice(0, 3)
+
+      toast.error("Report belum bisa disalin", {
+        description:
+          firstErrors.join(" | ") || "Lengkapi data wajib seperti line, shift, tanggal, dan nama produk.",
+      })
+      return
+    }
+
     const text = generateReportText()
     try {
       await navigator.clipboard.writeText(text)
       setCopied(true)
-      toast.success("Report copied to clipboard!")
+      toast.success("Report copied to clipboard")
       setTimeout(() => setCopied(false), 2000)
     } catch {
       toast.error("Failed to copy text")

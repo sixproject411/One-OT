@@ -61,7 +61,7 @@ export function ProductionDailyReportDashboard({
 
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
-      <div className="flex flex-col gap-6">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
         <ProjectDashboardHeader
           projectName={projectName}
           projectDescription={projectDescription}
@@ -69,46 +69,41 @@ export function ProductionDailyReportDashboard({
           iconContainerClassName={accent.bg}
           eyebrow="Production Reporting"
           rightContent={
-            <Badge variant="outline" className={cn("h-8", accent.border, accent.text)}>
-              Active
-            </Badge>
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+              <Badge variant="outline" className={cn("h-8", accent.border, accent.text)}>
+                Active
+              </Badge>
+            </div>
           }
         />
 
-        <div className="grid gap-6 lg:grid-cols-2">
-        {/* Left Column: Input Form */}
-        <div className="space-y-6">
-          <Card className="border-l-4 border-l-primary/50">
-            <CardHeader>
-              <CardTitle>Input Data</CardTitle>
-              <CardDescription>Fill in the production details below.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ProductionReportForm 
-                data={reportData} 
-                onChange={setReportData} 
-              />
-            </CardContent>
-          </Card>
-        </div>
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)]">
+          <div className="space-y-6">
+            <Card className="h-full border-l-4 border-l-primary/50">
+              <CardHeader>
+                <CardTitle>Input Data</CardTitle>
+                <CardDescription>Fill in the production details below.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ProductionReportForm data={reportData} onChange={setReportData} />
+              </CardContent>
+            </Card>
+          </div>
 
-        {/* Right Column: Live Preview */}
-        <div className="space-y-6">
-          <Card className="bg-muted/30 border-dashed lg:sticky lg:top-8">
-            <CardHeader>
-              <CardTitle className="flex items-center justify-between">
-                <span>Live Preview</span>
-                <Badge variant="secondary">WhatsApp Ready</Badge>
-              </CardTitle>
-              <CardDescription>
-                This text updates in real-time. Click copy when you are done.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ReportPreview data={reportData} />
-            </CardContent>
-          </Card>
-        </div>
+          <div className="space-y-6 lg:min-h-0">
+            <Card className="border-dashed bg-muted/30 lg:sticky lg:top-6 lg:max-h-[calc(100svh-7rem)]">
+              <CardHeader>
+                <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Live Preview</span>
+                  <Badge variant="secondary">WhatsApp Ready</Badge>
+                </CardTitle>
+                <CardDescription>This text updates in real-time. Click copy when you are done.</CardDescription>
+              </CardHeader>
+              <CardContent className="lg:min-h-0 lg:overflow-hidden">
+                <ReportPreview data={reportData} />
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </div>
     </div>

@@ -99,16 +99,16 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
   return (
     <Form {...form}>
       <form className="space-y-6">
-        <div className="grid gap-4 md:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
           <FormField
             control={form.control}
             name="line"
             render={({ field }) => (
-              <FormItem className="md:col-span-1">
+              <FormItem className="sm:col-span-1 md:col-span-1">
                 <FormLabel>Line</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                   <FormControl>
-                    <SelectTrigger>
+                    <SelectTrigger className="w-full">
                       <SelectValue placeholder="Select Line" />
                     </SelectTrigger>
                   </FormControl>
@@ -129,11 +129,11 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
             control={form.control}
             name="shift"
             render={({ field }) => (
-              <FormItem className="md:col-span-1">
+              <FormItem className="sm:col-span-1 md:col-span-1">
                 <FormLabel>Shift</FormLabel>
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                   <FormControl>
-                    <SelectTrigger>
+                    <SelectTrigger className="w-full">
                       <SelectValue placeholder="Select Shift" />
                     </SelectTrigger>
                   </FormControl>
@@ -152,15 +152,15 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
             control={form.control}
             name="date"
             render={({ field }) => (
-              <FormItem className="flex flex-col md:col-span-2">
-                <FormLabel className="mb-2.5">Date</FormLabel>
+              <FormItem className="sm:col-span-2 md:col-span-2">
+                <FormLabel>Date</FormLabel>
                 <Popover>
                   <PopoverTrigger asChild>
                     <FormControl>
                       <Button
-                        variant={"outline"}
+                        variant="outline"
                         className={cn(
-                          "w-full pl-3 text-left font-normal",
+                          "h-9 w-full justify-between px-3 text-left font-normal",
                           !field.value && "text-muted-foreground"
                         )}
                       >
@@ -231,20 +231,23 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Actual Output (Qty)</FormLabel>
-                <div className="relative">
-                  <FormControl>
-                    <Input 
-                      type="number" 
-                      className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                      {...field} 
-                      value={Number.isNaN(field.value) ? "" : field.value}
-                      onChange={e => field.onChange(e.target.valueAsNumber)}
-                    />
-                  </FormControl>
-                  <div className="absolute right-3 top-2.5 text-xs font-bold text-muted-foreground">
-                    {achievement}% Achieved
-                  </div>
-                </div>
+                <FormControl>
+                  <Input
+                    type="number"
+                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    {...field}
+                    value={Number.isNaN(field.value) ? "" : field.value}
+                    onChange={(e) => field.onChange(e.target.valueAsNumber)}
+                  />
+                </FormControl>
+                <p
+                  className={cn(
+                    "text-xs font-semibold",
+                    achievement >= 100 ? "text-emerald-600" : "text-amber-600"
+                  )}
+                >
+                  {achievement}% achieved
+                </p>
                 <FormMessage />
               </FormItem>
             )}
@@ -294,12 +297,13 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
         </div>
 
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <FormLabel className="text-base">Production Issues (Kendala)</FormLabel>
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="w-full sm:w-auto"
               onClick={() => append({ id: crypto.randomUUID(), text: "" })}
             >
               <Plus className="mr-2 h-4 w-4" />
@@ -308,8 +312,8 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
           </div>
           
           {fields.map((field, index) => (
-            <div key={field.id} className="flex gap-2 items-start">
-              <div className="flex-none pt-2.5 text-sm font-medium text-muted-foreground w-6 text-center">
+            <div key={field.id} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-2 sm:gap-3">
+              <div className="w-6 pt-2.5 text-center text-sm font-medium text-muted-foreground">
                 {index + 1}.
               </div>
               <FormField
@@ -318,10 +322,10 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                 render={({ field }) => (
                   <FormItem className="flex-1">
                     <FormControl>
-                      <Textarea 
-                        placeholder="Describe the issue..." 
-                        className="min-h-[60px]"
-                        {...field} 
+                      <Textarea
+                        placeholder="Describe the issue..."
+                        className="min-h-[84px]"
+                        {...field}
                       />
                     </FormControl>
                     <FormMessage />
@@ -332,7 +336,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="text-destructive hover:bg-destructive/10"
+                className="mt-1 shrink-0 text-destructive hover:bg-destructive/10"
                 onClick={() => remove(index)}
               >
                 <Trash2 className="h-4 w-4" />
@@ -341,7 +345,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
           ))}
           
           {fields.length === 0 && (
-            <div className="text-sm text-muted-foreground text-center py-4 border-2 border-dashed rounded-lg">
+            <div className="rounded-lg border-2 border-dashed py-4 text-center text-sm text-muted-foreground">
               No issues recorded. Great job!
             </div>
           )}

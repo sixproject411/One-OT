@@ -14,22 +14,9 @@ interface ReportPreviewProps {
 export function ReportPreview({ data }: ReportPreviewProps) {
   const [copied, setCopied] = React.useState(false)
 
-  // Calculate achievement safely
-  const achievement = data.targetPlan > 0 
-    ? Math.round((data.actualOutput / data.targetPlan) * 100) 
-    : 0
+  const achievement = data.targetPlan > 0 ? Math.round((data.actualOutput / data.targetPlan) * 100) : 0
 
-  // Generate the formatted text string
   const generateReportText = () => {
-    // Constructing lines based on the requested format:
-    // LINE 19
-    // WF VA Jar 240 g (6 Jar x 5 pcs) 2026 PND 8496/9961 (117%)
-    // BS BB : %
-    // BS allu : % 
-    // BS Karton : %
-    // Kendala : 
-    // 1. Issue...
-    
     const lines = [
       `LINE ${data.line}`,
       `${data.productName} PND ${data.targetPlan}/${data.actualOutput} (${achievement}%)`,
@@ -56,9 +43,10 @@ export function ReportPreview({ data }: ReportPreviewProps) {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="relative rounded-lg border bg-muted/50 p-4 font-mono text-sm shadow-sm">
-        <div className="absolute right-2 top-2">
+    <div className="space-y-3">
+      <div className="rounded-lg border bg-muted/50 p-4 font-mono text-sm shadow-sm">
+        <div className="mb-3 flex items-center justify-between gap-2 border-b pb-3">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Preview Message</p>
           <Button
             size="icon"
             variant="ghost"
@@ -73,14 +61,14 @@ export function ReportPreview({ data }: ReportPreviewProps) {
             <span className="sr-only">Copy report</span>
           </Button>
         </div>
-        
-        {/* Visual Preview */}
-        <div className="whitespace-pre-wrap leading-relaxed text-foreground/90 select-all">
+
+        <div className="max-h-[40vh] overflow-y-auto pr-1 sm:max-h-[45vh] lg:max-h-[calc(100svh-28rem)]">
+          <div className="select-all whitespace-pre-wrap break-words leading-relaxed text-foreground/90">
           <div>
             <span className="font-bold text-primary">LINE {data.line}</span>
           </div>
           <div>
-            {data.productName} <span className="font-semibold text-sky-600">PND {data.targetPlan}/{data.actualOutput}</span> 
+            {data.productName} <span className="font-semibold text-primary">PND {data.targetPlan}/{data.actualOutput}</span>
             <span className={achievement >= 100 ? "text-emerald-600 font-bold" : "text-amber-600 font-bold"}>
               {" "}({achievement}%)
             </span>
@@ -101,9 +89,11 @@ export function ReportPreview({ data }: ReportPreviewProps) {
             {data.issues.length > 0 ? (
               <ul className="list-none space-y-1">
                 {data.issues.map((issue, index) => (
-                  <li key={issue.id} className="flex gap-2">
+                  <li key={issue.id} className="flex items-start gap-2">
                     <span className="text-muted-foreground">{index + 1}.</span>
-                    <span>{issue.text || <span className="italic text-muted-foreground opacity-50">(Empty issue)</span>}</span>
+                    <span className="min-w-0 flex-1 break-words">
+                      {issue.text || <span className="italic text-muted-foreground opacity-50">(Empty issue)</span>}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -112,13 +102,10 @@ export function ReportPreview({ data }: ReportPreviewProps) {
             )}
           </div>
         </div>
+        </div>
       </div>
 
-      <Button 
-        className="w-full gap-2 font-semibold" 
-        size="lg" 
-        onClick={handleCopy}
-      >
+      <Button className="h-10 w-full gap-2 font-semibold sm:h-11" size="lg" onClick={handleCopy}>
         {copied ? <Check className="h-5 w-5" /> : <Copy className="h-5 w-5" />}
         {copied ? "Copied!" : "Copy Report to Clipboard"}
       </Button>

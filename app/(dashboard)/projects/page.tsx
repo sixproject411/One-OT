@@ -221,7 +221,9 @@ function ProjectsContent() {
       return
     }
 
-    router.push(`/projects/${project.id}`)
+    const returnPath = `${window.location.pathname}${window.location.search}`
+    const query = new URLSearchParams({ from: returnPath })
+    router.push(`/projects/${project.id}?${query.toString()}`)
   }
 
   const {

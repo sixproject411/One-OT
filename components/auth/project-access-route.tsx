@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { Lock } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -22,6 +23,9 @@ export function ProjectAccessRoute({
 }: ProjectAccessRouteProps) {
   const { loading, userProfile } = useAuth()
   const { isAdmin } = useRole()
+  const searchParams = useSearchParams()
+  const from = searchParams.get("from")
+  const backHref = from && /^\/projects(?:\?|$)/.test(from) ? from : "/projects"
 
   if (loading) {
     return <LoadingSkeleton />
@@ -54,8 +58,8 @@ export function ProjectAccessRoute({
                 Please contact an administrator to request access.
               </p>
             </div>
-            <Button asChild>
-              <Link href="/projects">Back to Projects</Link>
+            <Button asChild className="w-full sm:w-auto">
+              <Link href={backHref} scroll={false}>Back to Projects</Link>
             </Button>
           </CardContent>
         </Card>

@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -24,6 +25,10 @@ export function DashboardPlaceholder({
   accentColor,
   features = [],
 }: DashboardPlaceholderProps) {
+  const searchParams = useSearchParams()
+  const from = searchParams.get("from")
+  const backHref = from && /^\/projects(?:\?|$)/.test(from) ? from : "/projects"
+
   const icon = iconName && accentColor ? (
     (() => {
       const IconComponent = getIconComponent(iconName)
@@ -38,8 +43,8 @@ export function DashboardPlaceholder({
 
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
-      <Button variant="ghost" asChild className="mb-6">
-        <Link href="/projects">
+      <Button variant="ghost" asChild className="mb-6 w-full justify-start sm:w-fit">
+        <Link href={backHref} scroll={false}>
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back to Projects
         </Link>

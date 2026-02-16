@@ -1,5 +1,8 @@
+"use client"
+
 import type { ReactNode } from "react"
 import Link from "next/link"
+import { useSearchParams } from "next/navigation"
 import { ArrowLeft } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -21,10 +24,18 @@ export function ProjectDashboardHeader({
   eyebrow,
   rightContent,
 }: ProjectDashboardHeaderProps) {
+  const searchParams = useSearchParams()
+  const from = searchParams.get("from")
+  const backHref = from && /^\/projects(?:\?|$)/.test(from) ? from : "/projects"
+
   return (
     <>
-      <Button variant="ghost" asChild className="mb-6 self-start w-fit">
-        <Link href="/projects">
+      <Button
+        variant="ghost"
+        asChild
+        className="mb-6 w-full justify-start self-start sm:w-fit"
+      >
+        <Link href={backHref} scroll={false}>
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back to Projects
         </Link>

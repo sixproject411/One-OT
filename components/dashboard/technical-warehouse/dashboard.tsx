@@ -889,17 +889,15 @@ export function TechnicalWarehouseDashboard({
 
         <Separator />
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-          <ScrollArea className="w-full whitespace-nowrap pb-2">
-            <TabsList className="inline-flex w-max min-w-full justify-start sm:min-w-0">
-              <TabsTrigger value="overview">Ringkasan</TabsTrigger>
-              <TabsTrigger value="inventory">Inventaris</TabsTrigger>
-              <TabsTrigger value="operations">Operasional</TabsTrigger>
-              <TabsTrigger value="reports">Laporan</TabsTrigger>
-            </TabsList>
-          </ScrollArea>
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-auto">
+            <TabsTrigger value="overview">Ringkasan</TabsTrigger>
+            <TabsTrigger value="inventory">Inventaris</TabsTrigger>
+            <TabsTrigger value="operations">Operasional</TabsTrigger>
+            <TabsTrigger value="reports">Laporan</TabsTrigger>
+          </TabsList>
 
-        <TabsContent value="overview" className="space-y-6">
+          <TabsContent value="overview" className="space-y-6">
           <StatsOverview
             totalInventory={stats.totalInventory}
             aisleCount={stats.aisleCount}

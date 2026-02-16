@@ -7,77 +7,92 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import type { DailyReportData } from "./dashboard"
 import {
-  normalizeReportFormValues,
+  computeDailyTotals,
+  computeEntryAchievement,
+  formatReportDate,
+  padLineNumber,
   reportFormSchema,
+  toNumberOrZero,
+  type DailyReportLine,
   type ReportFormValues,
 } from "./schema"
 
-function buildReportText(data: DailyReportData): string {
-  const achievement = data.targetPlan > 0 ? Math.round((data.actualOutput / data.targetPlan) * 100) : 0
+function sortLinesAscending(lines: DailyReportLine[]): DailyReportLine[] {
+  return [...lines].sort((first, second) => first.lineNumber - second.lineNumber)
+}
 
-  return [
-    `LINE ${data.line}`,
-    `${data.productName} PND ${data.targetPlan}/${data.actualOutput} (${achievement}%)`,
-    data.wasteBB ? `BS BB : ${data.wasteBB}%` : null,
-    data.wasteAllu ? `BS allu : ${data.wasteAllu}%` : null,
-    data.wasteKarton ? `BS Karton : ${data.wasteKarton}%` : null,
-    "Kendala :",
-    ...data.issues.map((issue, index) => `${index + 1}. ${issue.text}`),
+function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): string {
+  const sortedLines = sortLinesAscending(values.lines)
+  const offLines = sortedLines.filter((line) => line.isOff)
+  const activeLines = sortedLines.filter((line) => !line.isOff)
+
+  const reportLines: string[] = [
+    `${values.meta.siteTitle}, ${formatReportDate(values.meta.date)}`,
+    "=================================",
   ]
-    .filter(Boolean)
-    .join("\n")
+
+  if (offLines.length > 0) {
+    offLines.forEach((line) => {
+      reportLines.push(`LINE ${padLineNumber(line.lineNumber)} OFF`)
+    })
+    reportLines.push("")
+  }
+
+  activeLines.forEach((line) => {
+    reportLines.push(`LINE ${padLineNumber(line.lineNumber)}`)
+
+    line.entries.forEach((entry) => {
+      if (entry.kind === "product") {
+        const plan = toNumberOrZero(entry.plan)
+        const actual = toNumberOrZero(entry.actual)
+        const percent = computeEntryAchievement(plan, actual)
+        reportLines.push(`${entry.name || "-"} ${plan}/${actual} (${percent})`)
+        return
+      }
+
+      reportLines.push(entry.text || "-")
+    })
+
+    reportLines.push(`BS BB : ${line.waste.bb}%`)
+    reportLines.push(`BS allu : ${line.waste.allu}%`)
+    reportLines.push(`BS Karton : ${line.waste.karton}%`)
+    reportLines.push("Kendala :")
+
+    if (line.issues.length > 0) {
+      line.issues.forEach((issue, issueIndex) => {
+        reportLines.push(`${issueIndex + 1}. ${issue.text || "-"}`)
+      })
+    } else {
+      reportLines.push("1. -")
+    }
+
+    reportLines.push("")
+  })
+
+  const totals = computeDailyTotals(values.lines)
+  reportLines.push(`Total Harian : ${totals.totalPlan}/${totals.totalActual} (${totals.totalPercent})`)
+
+  return reportLines.join("\n")
 }
 
 export function ReportPreview() {
   const [copied, setCopied] = React.useState(false)
   const { control, getValues } = useFormContext<ReportFormValues>()
 
-  const line = useWatch({ control, name: "line" })
-  const productName = useWatch({ control, name: "productName" })
-  const targetPlan = useWatch({ control, name: "targetPlan" })
-  const actualOutput = useWatch({ control, name: "actualOutput" })
-  const wasteBB = useWatch({ control, name: "wasteBB" })
-  const wasteAllu = useWatch({ control, name: "wasteAllu" })
-  const wasteKarton = useWatch({ control, name: "wasteKarton" })
-  const issues = useWatch({ control, name: "issues" })
-  const shift = useWatch({ control, name: "shift" })
-  const date = useWatch({ control, name: "date" })
+  const meta = useWatch({ control, name: "meta" })
+  const lines = useWatch({ control, name: "lines" })
+  const deferredLines = React.useDeferredValue(lines)
 
-  const deferredProductName = React.useDeferredValue(productName)
-  const deferredIssues = React.useDeferredValue(issues)
-
-  const previewData = React.useMemo(
-    () =>
-      normalizeReportFormValues({
-        line,
-        shift,
-        date,
-        productName: deferredProductName,
-        targetPlan,
-        actualOutput,
-        wasteBB,
-        wasteAllu,
-        wasteKarton,
-        issues: deferredIssues,
-      }),
-    [
-      actualOutput,
-      date,
-      deferredIssues,
-      deferredProductName,
-      line,
-      shift,
-      targetPlan,
-      wasteAllu,
-      wasteBB,
-      wasteKarton,
-    ]
+  const previewValues = React.useMemo(
+    () => ({
+      meta: meta ?? { siteTitle: "Hasil Produksi Wafer UPA Pandaan", date: new Date() },
+      lines: deferredLines ?? [],
+    }),
+    [deferredLines, meta]
   )
 
-  const achievement =
-    previewData.targetPlan > 0 ? Math.round((previewData.actualOutput / previewData.targetPlan) * 100) : 0
+  const previewText = React.useMemo(() => buildReportText(previewValues), [previewValues])
 
   const handleCopy = React.useCallback(async () => {
     const currentValues = getValues()
@@ -91,14 +106,12 @@ export function ReportPreview() {
         .slice(0, 3)
 
       toast.error("Report belum bisa disalin", {
-        description:
-          firstErrors.join(" | ") || "Lengkapi data wajib seperti line, shift, tanggal, dan nama produk.",
+        description: firstErrors.join(" | ") || "Lengkapi data report terlebih dahulu.",
       })
       return
     }
 
-    const normalizedValues = normalizeReportFormValues(currentValues)
-    const textToCopy = buildReportText(normalizedValues)
+    const textToCopy = buildReportText(validation.data)
 
     try {
       await navigator.clipboard.writeText(textToCopy)
@@ -127,50 +140,9 @@ export function ReportPreview() {
         </div>
 
         <ScrollArea className="max-h-[52svh] pr-2 sm:max-h-[56svh] lg:max-h-[60svh]">
-          <div className="select-all whitespace-pre-wrap break-words leading-relaxed text-foreground/90">
-            <div>
-              <span className="font-bold text-primary">LINE {previewData.line}</span>
-            </div>
-            <div>
-              {previewData.productName}{" "}
-              <span className="font-semibold text-primary">
-                PND {previewData.targetPlan}/{previewData.actualOutput}
-              </span>
-              <span className={achievement >= 100 ? "font-bold text-emerald-600" : "font-bold text-amber-600"}>
-                {" "}({achievement}%)
-              </span>
-            </div>
-
-            {(previewData.wasteBB || previewData.wasteAllu || previewData.wasteKarton) && (
-              <div className="mt-2 text-muted-foreground">
-                {previewData.wasteBB && <div>BS BB : {previewData.wasteBB}%</div>}
-                {previewData.wasteAllu && <div>BS allu : {previewData.wasteAllu}%</div>}
-                {previewData.wasteKarton && <div>BS Karton : {previewData.wasteKarton}%</div>}
-              </div>
-            )}
-
-            <div className="mt-4">
-              <div className="mb-2 font-semibold underline decoration-primary/30 decoration-wavy underline-offset-4">
-                Kendala :
-              </div>
-              {previewData.issues.length > 0 ? (
-                <ul className="list-none space-y-1">
-                  {previewData.issues.map((issue, index) => (
-                    <li key={issue.id} className="flex items-start gap-2">
-                      <span className="text-muted-foreground">{index + 1}.</span>
-                      <span className="min-w-0 flex-1 break-words">
-                        {issue.text || (
-                          <span className="italic text-xs text-muted-foreground opacity-50">(Empty issue)</span>
-                        )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <span className="text-xs italic text-muted-foreground">No issues listed.</span>
-              )}
-            </div>
-          </div>
+          <pre className="select-all whitespace-pre-wrap break-words font-mono leading-relaxed text-foreground/90">
+            {previewText}
+          </pre>
         </ScrollArea>
       </div>
 

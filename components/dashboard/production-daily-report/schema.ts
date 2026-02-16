@@ -1,45 +1,186 @@
+import { format } from "date-fns"
+import { id as idLocale } from "date-fns/locale"
 import * as z from "zod"
 
-import type { DailyReportData } from "./dashboard"
+export const LINE_MIN = 0
+export const LINE_MAX = 25
 
-export const reportFormSchema = z.object({
-  line: z.string().min(1, "Line is required"),
-  shift: z.string().min(1, "Shift is required"),
-  date: z.date({ message: "Date is required" }),
-  productName: z.string().min(1, "Product name is required"),
-  targetPlan: z.number().min(0, "Target plan must be 0 or more").or(z.nan()),
-  actualOutput: z.number().min(0, "Actual output must be 0 or more").or(z.nan()),
-  wasteBB: z.string(),
-  wasteAllu: z.string(),
-  wasteKarton: z.string(),
-  issues: z.array(
-    z.object({
-      id: z.string(),
-      text: z.string(),
-    })
-  ),
+const quantitySchema = z.number().min(0, "Value must be 0 or more").or(z.nan()).optional().nullable()
+
+const issueSchema = z.object({
+  id: z.string(),
+  text: z.string(),
 })
 
-export type ReportFormValues = z.infer<typeof reportFormSchema>
+const productEntrySchema = z.object({
+  id: z.string(),
+  kind: z.literal("product"),
+  name: z.string().min(1, "Product name is required"),
+  plan: quantitySchema,
+  actual: quantitySchema,
+})
 
-type NormalizableReportValues = Partial<Omit<ReportFormValues, "issues">> & {
-  issues?: Array<Partial<ReportFormValues["issues"][number]>>
+const noteEntrySchema = z.object({
+  id: z.string(),
+  kind: z.literal("note"),
+  text: z.string(),
+})
+
+const lineEntrySchema = z.discriminatedUnion("kind", [productEntrySchema, noteEntrySchema])
+
+const lineSchema = z.object({
+  id: z.string(),
+  lineNumber: z
+    .number({ message: "Line number is required" })
+    .int("Line number must be a whole number")
+    .min(LINE_MIN, `Line number must be ${LINE_MIN} or more`)
+    .max(LINE_MAX, `Line number must be ${LINE_MAX} or less`),
+  isOff: z.boolean(),
+  entries: z.array(lineEntrySchema),
+  waste: z.object({
+    bb: z.string(),
+    allu: z.string(),
+    karton: z.string(),
+  }),
+  issues: z.array(issueSchema),
+})
+
+export const reportFormSchema = z
+  .object({
+    meta: z.object({
+      siteTitle: z.string().min(1, "Site title is required"),
+      date: z.date({ message: "Date is required" }),
+    }),
+    lines: z.array(lineSchema).min(1, "Add at least one line"),
+  })
+  .superRefine((value, ctx) => {
+    const seen = new Map<number, number>()
+
+    value.lines.forEach((line, index) => {
+      const existingIndex = seen.get(line.lineNumber)
+      if (existingIndex !== undefined) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["lines", index, "lineNumber"],
+          message: `Line ${padLineNumber(line.lineNumber)} already exists`,
+        })
+      } else {
+        seen.set(line.lineNumber, index)
+      }
+    })
+  })
+
+export type ReportFormValues = z.infer<typeof reportFormSchema>
+export type DailyReportLine = ReportFormValues["lines"][number]
+export type DailyReportEntry = DailyReportLine["entries"][number]
+
+export function createProductEntry(): DailyReportEntry {
+  return {
+    id: crypto.randomUUID(),
+    kind: "product",
+    name: "",
+    plan: Number.NaN,
+    actual: Number.NaN,
+  }
 }
 
-export function normalizeReportFormValues(value: NormalizableReportValues): DailyReportData {
+export function createNoteEntry(): DailyReportEntry {
   return {
-    line: value.line ?? "",
-    shift: value.shift ?? "",
-    date: value.date ? new Date(value.date) : new Date(),
-    productName: value.productName ?? "",
-    targetPlan: Number.isNaN(value.targetPlan) ? 0 : (value.targetPlan ?? 0),
-    actualOutput: Number.isNaN(value.actualOutput) ? 0 : (value.actualOutput ?? 0),
-    wasteBB: value.wasteBB ?? "",
-    wasteAllu: value.wasteAllu ?? "",
-    wasteKarton: value.wasteKarton ?? "",
-    issues: (value.issues ?? []).map((issue) => ({
-      id: issue?.id || crypto.randomUUID(),
-      text: issue?.text ?? "",
-    })),
+    id: crypto.randomUUID(),
+    kind: "note",
+    text: "",
+  }
+}
+
+export function createIssueEntry() {
+  return {
+    id: crypto.randomUUID(),
+    text: "",
+  }
+}
+
+export function createLine(lineNumber: number): DailyReportLine {
+  return {
+    id: crypto.randomUUID(),
+    lineNumber,
+    isOff: false,
+    entries: [createProductEntry()],
+    waste: {
+      bb: "",
+      allu: "",
+      karton: "",
+    },
+    issues: [createIssueEntry()],
+  }
+}
+
+export function createDefaultReportValues(): ReportFormValues {
+  return {
+    meta: {
+      siteTitle: "Hasil Produksi Wafer UPA Pandaan",
+      date: new Date(),
+    },
+    lines: [createLine(19)],
+  }
+}
+
+export function toNumberOrZero(value: number | null | undefined): number {
+  if (typeof value !== "number" || Number.isNaN(value)) {
+    return 0
+  }
+
+  return value
+}
+
+export function padLineNumber(value: number): string {
+  return value.toString().padStart(2, "0")
+}
+
+export function formatReportDate(value: Date): string {
+  return format(value, "d MMMM yyyy", { locale: idLocale })
+}
+
+export function formatPercent(value: number): string {
+  const normalized = Number.isFinite(value) ? value : 0
+  const fractionDigits = Number.isInteger(normalized) ? 0 : 1
+  return new Intl.NumberFormat("id-ID", {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: 1,
+  }).format(normalized)
+}
+
+export function computeEntryAchievement(plan: number, actual: number): string {
+  if (plan <= 0) {
+    return "- %"
+  }
+
+  return `${formatPercent((actual / plan) * 100)}%`
+}
+
+export function computeDailyTotals(lines: DailyReportLine[]) {
+  let totalPlan = 0
+  let totalActual = 0
+
+  lines.forEach((line) => {
+    if (line.isOff) {
+      return
+    }
+
+    line.entries.forEach((entry) => {
+      if (entry.kind !== "product") {
+        return
+      }
+
+      totalPlan += toNumberOrZero(entry.plan)
+      totalActual += toNumberOrZero(entry.actual)
+    })
+  })
+
+  const totalPercent = totalPlan > 0 ? `${formatPercent((totalActual / totalPlan) * 100)}%` : "- %"
+
+  return {
+    totalPlan,
+    totalActual,
+    totalPercent,
   }
 }

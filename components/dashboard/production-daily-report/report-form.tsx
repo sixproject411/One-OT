@@ -1,10 +1,12 @@
 "use client"
 
+import * as React from "react"
 import { format } from "date-fns"
 import { CalendarIcon, Plus, Trash2 } from "lucide-react"
-import { useFieldArray, useFormContext } from "react-hook-form"
+import { useFieldArray, useFormContext, useWatch } from "react-hook-form"
+import { toast } from "sonner"
 
-import { cn } from "@/lib/utils"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import {
@@ -15,297 +17,519 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { cn } from "@/lib/utils"
 import {
+  createIssueEntry,
+  createLine,
+  createNoteEntry,
+  createProductEntry,
+  LINE_MAX,
+  LINE_MIN,
+  padLineNumber,
   type ReportFormValues,
 } from "./schema"
 
-export function ProductionReportForm() {
+interface LineEditorProps {
+  lineIndex: number
+  lineId: string
+  onRemove: () => void
+}
+
+function LineEditor({ lineIndex, lineId, onRemove }: LineEditorProps) {
   const form = useFormContext<ReportFormValues>()
 
-  const { fields, append, remove } = useFieldArray({
-    name: "issues",
+  const isOff =
+    useWatch({
+      control: form.control,
+      name: `lines.${lineIndex}.isOff` as const,
+    }) ?? false
+
+  const lineNumber =
+    useWatch({
+      control: form.control,
+      name: `lines.${lineIndex}.lineNumber` as const,
+    }) ?? 0
+
+  const {
+    fields: entryFields,
+    append: appendEntry,
+    remove: removeEntry,
+  } = useFieldArray({
     control: form.control,
+    name: `lines.${lineIndex}.entries` as const,
+  })
+
+  const {
+    fields: issueFields,
+    append: appendIssue,
+    remove: removeIssue,
+  } = useFieldArray({
+    control: form.control,
+    name: `lines.${lineIndex}.issues` as const,
   })
 
   return (
-    <form className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
-          <FormField
-            control={form.control}
-            name="line"
-            render={({ field }) => (
-              <FormItem className="sm:col-span-1 md:col-span-1">
-                <FormLabel>Line</FormLabel>
-                <Select onValueChange={field.onChange} value={field.value}>
-                  <FormControl>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select Line" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    {[...Array(25)].map((_, i) => (
-                      <SelectItem key={i} value={`${i + 1}`}>
-                        Line {i + 1}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <div className="min-h-4">
-                  <FormMessage />
-                </div>
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="shift"
-            render={({ field }) => (
-              <FormItem className="sm:col-span-1 md:col-span-1">
-                <FormLabel>Shift</FormLabel>
-                <Select onValueChange={field.onChange} value={field.value}>
-                  <FormControl>
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select Shift" />
-                    </SelectTrigger>
-                  </FormControl>
-                  <SelectContent>
-                    <SelectItem value="1">Shift 1</SelectItem>
-                    <SelectItem value="2">Shift 2</SelectItem>
-                    <SelectItem value="3">Shift 3</SelectItem>
-                  </SelectContent>
-                </Select>
-                <div className="min-h-4">
-                  <FormMessage />
-                </div>
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="date"
-            render={({ field }) => (
-              <FormItem className="sm:col-span-2 md:col-span-2">
-                <FormLabel>Date</FormLabel>
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <FormControl>
-                      <Button
-                        variant="outline"
-                        className={cn(
-                          "h-9 w-full justify-between px-3 text-left font-normal",
-                          !field.value && "text-muted-foreground"
-                        )}
-                      >
-                        {field.value ? (
-                          format(field.value, "PP")
-                        ) : (
-                          <span>Pick a date</span>
-                        )}
-                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                      </Button>
-                    </FormControl>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={field.value}
-                      onSelect={field.onChange}
-                      disabled={(date) =>
-                        date > new Date() || date < new Date("1900-01-01")
-                      }
-                      initialFocus
-                    />
-                  </PopoverContent>
-                </Popover>
-                <div className="min-h-4">
-                  <FormMessage />
-                </div>
-              </FormItem>
-            )}
-          />
+    <AccordionItem value={lineId} className="rounded-lg border border-border px-4">
+      <AccordionTrigger className="py-3 hover:no-underline">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-left">
+          <span className="font-semibold">LINE {padLineNumber(lineNumber)}</span>
+          {isOff ? <span className="text-xs font-medium text-amber-600">OFF</span> : null}
         </div>
-
-        <FormField
-          control={form.control}
-          name="productName"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Product Name</FormLabel>
-              <FormControl>
-                <Input placeholder="e.g. WF VA Jar 240 g..." {...field} />
-              </FormControl>
-              <div className="min-h-4">
-                <FormMessage />
-              </div>
-            </FormItem>
-          )}
-        />
-
-        <div className="grid gap-4 md:grid-cols-2">
+      </AccordionTrigger>
+      <AccordionContent className="space-y-5 pb-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <FormField
             control={form.control}
-            name="targetPlan"
+            name={`lines.${lineIndex}.isOff` as const}
             render={({ field }) => (
-              <FormItem>
-                <FormLabel>Target Plan (Qty)</FormLabel>
+              <FormItem className="flex flex-row items-center gap-3 space-y-0">
                 <FormControl>
-                  <Input
-                    type="number"
-                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    {...field}
-                    value={Number.isNaN(field.value) ? "" : field.value}
-                    onChange={(e) => field.onChange(e.target.valueAsNumber)}
-                  />
+                  <Switch checked={field.value} onCheckedChange={field.onChange} />
                 </FormControl>
-                <div className="min-h-4">
-                  <FormMessage />
-                </div>
+                <FormLabel className="font-medium">Mark this line as OFF</FormLabel>
               </FormItem>
             )}
           />
-          <FormField
-            control={form.control}
-            name="actualOutput"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Actual Output (Qty)</FormLabel>
-                <FormControl>
-                  <Input
-                    type="number"
-                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    {...field}
-                    value={Number.isNaN(field.value) ? "" : field.value}
-                    onChange={(e) => field.onChange(e.target.valueAsNumber)}
-                  />
-                </FormControl>
-                <div className="min-h-4">
-                  <FormMessage />
-                </div>
-              </FormItem>
-            )}
-          />
+
+          <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={onRemove}>
+            <Trash2 className="mr-2 h-4 w-4" />
+            Remove Line
+          </Button>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-3">
-          <FormField
-            control={form.control}
-            name="wasteBB"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>BS BB (%)</FormLabel>
-              <FormControl>
-                <Input placeholder="0" {...field} />
-              </FormControl>
-              <div className="min-h-4">
-                <FormMessage />
+        <div className={cn("space-y-5", isOff && "opacity-60")}>
+          <div className="space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <Label className="text-base">Entries</Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isOff}
+                  onClick={() => appendEntry(createProductEntry())}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Product
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isOff}
+                  onClick={() => appendEntry(createNoteEntry())}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Note
+                </Button>
               </div>
-            </FormItem>
-          )}
-        />
-          <FormField
-            control={form.control}
-            name="wasteAllu"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>BS Allu (%)</FormLabel>
-              <FormControl>
-                <Input placeholder="0" {...field} />
-              </FormControl>
-              <div className="min-h-4">
-                <FormMessage />
-              </div>
-            </FormItem>
-          )}
-        />
-          <FormField
-            control={form.control}
-            name="wasteKarton"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>BS Karton (%)</FormLabel>
-              <FormControl>
-                <Input placeholder="0" {...field} />
-              </FormControl>
-              <div className="min-h-4">
-                <FormMessage />
-              </div>
-            </FormItem>
-          )}
-        />
-        </div>
+            </div>
 
-        <div className="space-y-4">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <Label className="text-base">Production Issues (Kendala)</Label>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full sm:w-auto"
-              onClick={() => append({ id: crypto.randomUUID(), text: "" })}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Add Issue
-            </Button>
-          </div>
-          
-          {fields.map((field, index) => (
-            <div key={field.id} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-2 sm:gap-3">
-              <div className="w-6 pt-2.5 text-center text-sm font-medium text-muted-foreground">
-                {index + 1}.
-              </div>
-              <FormField
-                control={form.control}
-                name={`issues.${index}.text`}
-                render={({ field }) => (
-                  <FormItem className="flex-1">
-                    <FormControl>
-                      <Textarea
-                        placeholder="Describe the issue..."
-                        className="min-h-[84px]"
-                        {...field}
+            {entryFields.map((entryField, entryIndex) => {
+              const entryName = `lines.${lineIndex}.entries.${entryIndex}` as const
+
+              if (entryField.kind === "product") {
+                return (
+                  <div key={entryField.id} className="rounded-md border p-3">
+                    <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_130px_130px_auto] md:items-start">
+                      <FormField
+                        control={form.control}
+                        name={`${entryName}.name` as const}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Product Name</FormLabel>
+                            <FormControl>
+                              <Input {...field} disabled={isOff} placeholder="e.g. WF VA Jar 240 g PND" />
+                            </FormControl>
+                            <div className="min-h-4">
+                              <FormMessage />
+                            </div>
+                          </FormItem>
+                        )}
                       />
-                    </FormControl>
-                    <div className="min-h-4">
-                      <FormMessage />
+
+                      <FormField
+                        control={form.control}
+                        name={`${entryName}.plan` as const}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Plan</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="number"
+                                disabled={isOff}
+                                className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                                onChange={(event) => {
+                                  if (event.target.value === "") {
+                                    field.onChange(Number.NaN)
+                                    return
+                                  }
+
+                                  field.onChange(event.target.valueAsNumber)
+                                }}
+                              />
+                            </FormControl>
+                            <div className="min-h-4">
+                              <FormMessage />
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name={`${entryName}.actual` as const}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Actual</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="number"
+                                disabled={isOff}
+                                className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                                onChange={(event) => {
+                                  if (event.target.value === "") {
+                                    field.onChange(Number.NaN)
+                                    return
+                                  }
+
+                                  field.onChange(event.target.valueAsNumber)
+                                }}
+                              />
+                            </FormControl>
+                            <div className="min-h-4">
+                              <FormMessage />
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+
+                      <div className="pt-0 md:pt-7">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          disabled={isOff}
+                          className="text-destructive hover:bg-destructive/10"
+                          onClick={() => removeEntry(entryIndex)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </div>
-                  </FormItem>
-                )}
-              />
+                  </div>
+                )
+              }
+
+              return (
+                <div key={entryField.id} className="rounded-md border p-3">
+                  <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
+                    <FormField
+                      control={form.control}
+                      name={`${entryName}.text` as const}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Note</FormLabel>
+                          <FormControl>
+                            <Input {...field} disabled={isOff} placeholder="Additional note for this line" />
+                          </FormControl>
+                          <div className="min-h-4">
+                            <FormMessage />
+                          </div>
+                        </FormItem>
+                      )}
+                    />
+                    <div className="pt-0 md:pt-7">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        disabled={isOff}
+                        className="text-destructive hover:bg-destructive/10"
+                        onClick={() => removeEntry(entryIndex)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+
+            {entryFields.length === 0 ? (
+              <div className="rounded-md border border-dashed py-3 text-center text-sm text-muted-foreground">
+                No entries yet.
+              </div>
+            ) : null}
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-3">
+            <FormField
+              control={form.control}
+              name={`lines.${lineIndex}.waste.bb` as const}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>BS BB (%)</FormLabel>
+                  <FormControl>
+                    <Input {...field} disabled={isOff} placeholder="0" />
+                  </FormControl>
+                  <div className="min-h-4">
+                    <FormMessage />
+                  </div>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name={`lines.${lineIndex}.waste.allu` as const}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>BS Allu (%)</FormLabel>
+                  <FormControl>
+                    <Input {...field} disabled={isOff} placeholder="0" />
+                  </FormControl>
+                  <div className="min-h-4">
+                    <FormMessage />
+                  </div>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name={`lines.${lineIndex}.waste.karton` as const}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>BS Karton (%)</FormLabel>
+                  <FormControl>
+                    <Input {...field} disabled={isOff} placeholder="0" />
+                  </FormControl>
+                  <div className="min-h-4">
+                    <FormMessage />
+                  </div>
+                </FormItem>
+              )}
+            />
+          </div>
+
+          <div className="space-y-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <Label className="text-base">Kendala</Label>
               <Button
                 type="button"
-                variant="ghost"
-                size="icon"
-                className="mt-1 shrink-0 text-destructive hover:bg-destructive/10"
-                onClick={() => remove(index)}
+                variant="outline"
+                size="sm"
+                disabled={isOff}
+                className="w-full sm:w-auto"
+                onClick={() => appendIssue(createIssueEntry())}
               >
-                <Trash2 className="h-4 w-4" />
+                <Plus className="mr-2 h-4 w-4" />
+                Add Issue
               </Button>
             </div>
-          ))}
-          
-          {fields.length === 0 && (
-            <div className="rounded-lg border-2 border-dashed py-4 text-center text-sm text-muted-foreground">
-              No issues recorded. Great job!
-            </div>
-          )}
+
+            {issueFields.map((issueField, issueIndex) => (
+              <div key={issueField.id} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-2 sm:gap-3">
+                <div className="w-6 pt-2.5 text-center text-sm font-medium text-muted-foreground">{issueIndex + 1}.</div>
+                <FormField
+                  control={form.control}
+                  name={`lines.${lineIndex}.issues.${issueIndex}.text` as const}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormControl>
+                        <Textarea
+                          {...field}
+                          disabled={isOff}
+                          placeholder="Describe the issue..."
+                          className="min-h-[84px]"
+                        />
+                      </FormControl>
+                      <div className="min-h-4">
+                        <FormMessage />
+                      </div>
+                    </FormItem>
+                  )}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={isOff}
+                  className="mt-1 text-destructive hover:bg-destructive/10"
+                  onClick={() => removeIssue(issueIndex)}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+
+            {issueFields.length === 0 ? (
+              <div className="rounded-md border border-dashed py-3 text-center text-sm text-muted-foreground">
+                No issues yet.
+              </div>
+            ) : null}
+          </div>
         </div>
+      </AccordionContent>
+    </AccordionItem>
+  )
+}
+
+export function ProductionReportForm() {
+  const form = useFormContext<ReportFormValues>()
+  const [lineInput, setLineInput] = React.useState("")
+  const [openLineItems, setOpenLineItems] = React.useState<string[]>([])
+
+  const {
+    fields: lineFields,
+    append: appendLine,
+    remove: removeLine,
+  } = useFieldArray({
+    control: form.control,
+    name: "lines",
+  })
+
+  React.useEffect(() => {
+    if (!lineFields.length) {
+      setOpenLineItems([])
+      return
+    }
+
+    setOpenLineItems((current) => {
+      const availableIds = new Set(lineFields.map((line) => line.id))
+      const filtered = current.filter((id) => availableIds.has(id))
+      return filtered.length > 0 ? filtered : [lineFields[0].id]
+    })
+  }, [lineFields])
+
+  const sortedLines = React.useMemo(
+    () =>
+      lineFields
+        .map((lineField, index) => ({
+          lineField,
+          index,
+        }))
+        .sort((first, second) => first.lineField.lineNumber - second.lineField.lineNumber),
+    [lineFields]
+  )
+
+  const handleAddLine = React.useCallback(() => {
+    const parsedLineNumber = Number.parseInt(lineInput, 10)
+
+    if (!Number.isInteger(parsedLineNumber)) {
+      toast.error("Line number must be a whole number")
+      return
+    }
+
+    if (parsedLineNumber < LINE_MIN || parsedLineNumber > LINE_MAX) {
+      toast.error(`Line number must be between ${LINE_MIN} and ${LINE_MAX}`)
+      return
+    }
+
+    const currentLines = form.getValues("lines")
+    const duplicateLine = currentLines.find((line) => line.lineNumber === parsedLineNumber)
+    if (duplicateLine) {
+      toast.error(`Line ${padLineNumber(parsedLineNumber)} already exists`)
+      setOpenLineItems((current) => Array.from(new Set([...current, duplicateLine.id])))
+      return
+    }
+
+    const newLine = createLine(parsedLineNumber)
+    appendLine(newLine)
+    setOpenLineItems((current) => Array.from(new Set([...current, newLine.id])))
+    setLineInput("")
+  }, [appendLine, form, lineInput])
+
+  const handleRemoveLine = React.useCallback(
+    (lineIndex: number) => {
+      if (lineFields.length <= 1) {
+        toast.error("At least one line is required")
+        return
+      }
+
+      removeLine(lineIndex)
+    },
+    [lineFields.length, removeLine]
+  )
+
+  return (
+    <form className="space-y-6">
+      <FormField
+        control={form.control}
+        name="meta.date"
+        render={({ field }) => (
+          <FormItem>
+            <FormLabel>Date</FormLabel>
+            <Popover>
+              <PopoverTrigger asChild>
+                <FormControl>
+                  <Button
+                    variant="outline"
+                    className={cn("h-9 w-full justify-between px-3 text-left font-normal", !field.value && "text-muted-foreground")}
+                  >
+                    {field.value ? format(field.value, "PP") : <span>Pick a date</span>}
+                    <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                  </Button>
+                </FormControl>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={field.value}
+                  onSelect={field.onChange}
+                  disabled={(date) => date > new Date() || date < new Date("1900-01-01")}
+                  initialFocus
+                />
+              </PopoverContent>
+            </Popover>
+            <div className="min-h-4">
+              <FormMessage />
+            </div>
+          </FormItem>
+        )}
+      />
+
+      <div className="space-y-3 rounded-lg border p-4">
+        <Label className="text-base">Line Management</Label>
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <Input
+            value={lineInput}
+            type="number"
+            min={LINE_MIN}
+            max={LINE_MAX}
+            placeholder={`Add line (${LINE_MIN}-${LINE_MAX})`}
+            onChange={(event) => setLineInput(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault()
+                handleAddLine()
+              }
+            }}
+          />
+          <Button type="button" className="w-full sm:w-auto" onClick={handleAddLine}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add Line
+          </Button>
+        </div>
+      </div>
+
+      <Accordion type="multiple" value={openLineItems} onValueChange={setOpenLineItems} className="space-y-3">
+        {sortedLines.map(({ lineField, index }) => (
+          <LineEditor
+            key={lineField.id}
+            lineIndex={index}
+            lineId={lineField.id}
+            onRemove={() => handleRemoveLine(index)}
+          />
+        ))}
+      </Accordion>
     </form>
   )
 }

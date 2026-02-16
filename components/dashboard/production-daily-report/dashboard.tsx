@@ -7,7 +7,11 @@ import { useForm } from "react-hook-form"
 
 import { ProductionReportForm } from "./report-form"
 import { ReportPreview } from "./report-preview"
-import { reportFormSchema, type ReportFormValues } from "./schema"
+import {
+  createDefaultReportValues,
+  reportFormSchema,
+  type ReportFormValues,
+} from "./schema"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -19,35 +23,6 @@ import { getIconComponent } from "@/lib/utils/icon-mapper"
 
 const FORM_SECTION_ID = "production-report-form-section"
 const PREVIEW_SECTION_ID = "production-report-preview-section"
-
-export interface DailyReportData {
-  line: string
-  shift: string
-  date: Date
-  productName: string
-  targetPlan: number
-  actualOutput: number
-  wasteBB: string
-  wasteAllu: string
-  wasteKarton: string
-  issues: { id: string; text: string }[]
-}
-
-const DEFAULT_REPORT: DailyReportData = {
-  line: "19",
-  shift: "1",
-  date: new Date(),
-  productName: "WF VA Jar 240 g (6 Jar x 5 pcs) 2026 PND 8496/9961",
-  targetPlan: 8496,
-  actualOutput: 9961,
-  wasteBB: "0",
-  wasteAllu: "0",
-  wasteKarton: "0",
-  issues: [
-    { id: "1", text: "Speed oven 56 s/m, Oven stop 25 menit karena cuci depositor, loss output 147 ctn" },
-    { id: "2", text: "Sheet ada yang pecah bagian locking" },
-  ],
-}
 
 interface ProductionDailyReportDashboardProps {
   projectName: string
@@ -65,7 +40,7 @@ export function ProductionDailyReportDashboard({
   const [isPreviewInView, setIsPreviewInView] = React.useState(false)
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
-    defaultValues: DEFAULT_REPORT,
+    defaultValues: createDefaultReportValues(),
     mode: "onChange",
   })
   const accent = getAccentClasses(accentColor)

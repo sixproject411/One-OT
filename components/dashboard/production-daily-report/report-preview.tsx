@@ -139,11 +139,13 @@ export function ReportPreview() {
           </Button>
         </div>
 
-        <ScrollArea className="max-h-[52svh] pr-2 sm:max-h-[56svh] lg:max-h-[60svh]">
-          <pre className="select-all whitespace-pre-wrap break-words font-mono leading-relaxed text-foreground/90">
-            {previewText}
-          </pre>
-        </ScrollArea>
+        <div className="overflow-hidden rounded-[inherit]">
+          <ScrollArea className="h-[52svh] min-h-[260px] pr-2 sm:h-[56svh] lg:h-[60svh]">
+            <pre className="max-w-full select-all whitespace-pre-wrap break-words font-mono leading-relaxed text-foreground/90">
+              {previewText}
+            </pre>
+          </ScrollArea>
+        </div>
       </div>
 
       <Button className="h-10 w-full gap-2 font-semibold sm:h-11" size="lg" onClick={handleCopy}>

@@ -1,0 +1,103 @@
+Hasil Produksi Wafer UPA Pandaan, 10 Februari 2026
+================================= 
+° Harian RP/real (%) 
+° Akumulasi RP/real (%)
+
+LINE 09 OFF
+LINE 18 OFF
+
+LINE 19
+MC Jar 240 gr 8496/9918 (116%)
+BS BB :9.71 %
+BS allu : 5.14 % 
+BS Karton : 0.17 %
+Kendala : 
+1. Oven speed 50-56 s/m karena mp perbaikan, stop oven 15 menit karena depositor buntu loss output 88 ctn
+2. Book nyangkut di roll presbook
+3. MP12 : end seal sudut 3 kurang kuat
+4. MP15 : wafer berantakan di pusher
+5. MP22 : as penahan pusher distributor patah (LKM) 
+6. MP23 : sudut 9 kurang kuat
+
+LINE 20
+WF VA 100 gr 6720/6543 (97,3%)
+WF VA 4 g (N3.5) Refill (10 banded x 45 pcs) PND 89 karton
+BS BB :10.96 %
+BS allu : 4.33 % 
+BS Karton :0.09 %
+Kendala : 
+1. Oven speed 56 s/m
+2. Sheet lengket di bagian locking
+3. MP06 : gambar kemasan lari
+4. MP24 : sudut 1 melipat dan luka
+
+LINE 21
+WF VA 15 g LS Vertikal (12 banded x 10 pcs) PND 3720/757 (20,3%) 
+BS BB :14.20 %
+BS allu : 3.28 % 
+BS Karton :0.00 %
+Kendala : 
+1. Pukul 08.30 start produksi pakai mixer ATM line 22, pukul 13.15 stop produksi adonan habis lanjut cleaning sanitasi ATM
+2. Sheet geripis sangkut di spiral dan presbook
+3. MP25 : kemasan ngejam dan jebol
+4. MP09 : center seal kurang kuat
+5. MP32 : wafer berantakan di pusher
+6. MP37 : kemasan ngejam dan jebol
+7. MP31 : gambar kemasan lari
+
+LINE 22
+WF CH 15 g BS (12 banded x 10 pcs) Bali PND 2760/1352 (%)
+ (49%) 
+WF VA 15 g BS (12 banded x 10 pcs) Bali PND 276
+WF VA 15 g LS Vertikal (12 banded x 10 pcs) PND 80
+BS BB :17.16 %
+BS allu : 8.72 % 
+BS Karton :0.67 %
+Kendala : 
+1. Awal shift oven speed 40 s/m, pukul 07.40 stop produksi lanjut cleaning dan sanitasi dari VA ke CH Bali
+2. Produksi CH awal shift speed oven 30 s/m, stop oven 15 menit karena burner trip loss output 300 ctn, stop oven 15 menit karena tampungan book loss output 300 ctn
+3. Sheet terkadang jatuh miring pecah saat take of
+4. MP26 : kemasan ngejam
+5. MP35 : wafer berantakan di pusher
+6. MP04 : end seal sudut 7 sobek dan buat end seal patah (LKM) 
+
+LINE 23
+WF Festive Cheese Kaleng 200 g (N192.5) (6 Kaleng) 2026 PND 6240/3494 (55.9%) 
+BS BB :10.93 %
+BS allu :2.03 % 
+BS Karton :0.08 %
+Kendala :
+1. Oven speed 40 s/m, oven stop pukul 18.30 habiskan kb dan cream
+2. Sheet selip di TBK
+3. MP58 : kemasan ngejam
+
+LINE 24
+WF CH 100 g (N98) LS (24 pcs) P-Gosok BHT PND 6000/4490 (74.8%)
+WF CH 4 g (N3.5) Refill (10 banded x 45 pcs) PND 87
+WF CH 4 g (N3.5) (6 Sealware x 40 pcs) PND 2400/2285 (95.2%)
+BS BB : 11.56%
+BS allu :1.69 % 
+BS Karton : 0.06%
+Kendala :
+1. Oven speed 40-56 s/m karena mp trouble, stop oven 10 menit karena MP trouble loss output 41 ctn. oven stop 30 menit karena MP trouble loss output 125 ctn. oven stop 2 jam 25 menit karena bahan formulasi habis loss output 604 ctn. oven stop 10 menit karena depositor buntu loss output 41 ctn
+2. Sheet miring saat take of
+3. MP66 : end seal sudut 3 kurang kuat
+4. MP05 : MP Tiba-tiba mati perak kedalaman (LKM)
+5. MP02 : heater centerseal tidak ada
+6. MP66 : perak kedalaman acak
+7. MP48 : wafer berantakan sebelum konfomator
+8. MP49 : end seal sudut 1 dan 3 melipat luka
+
+Hasil Produksi Wafer UPA Pandaan 10 Februari 2026 :  36336/29282 (80.5%)
+BS BB : 11.25%
+Bs allu :3.30 %  
+bs karton : 0.12%
+-----------------------------------------------------------------
+Akumulasi sampai dengan 10 Februari 2026 : 
+
+------------------------------------------------------------------
+Total Produksi Wafer UPA Pandaan : (%)
+BS BB = 11.78%
+Bs allu :3.50 %
+bs karton : 0.18%
+=====================

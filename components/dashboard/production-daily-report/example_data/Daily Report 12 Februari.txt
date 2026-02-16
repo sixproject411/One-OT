@@ -1,0 +1,108 @@
+Hasil Produksi Wafer UPA Pandaan, 12 Februari 2026
+========================================
+° Harian RP/real (%) 
+° Akumulasi RP/real (%)
+
+LINE 09 OFF
+LINE 18 OFF
+
+LINE 19
+WF VA Jar 240 g (6 Jar x 5 pcs) 2026 PND 8496/9961 (117%)
+BS BB : 12.7%
+BS allu : 3.57%
+BS Karton : 0.12%
+Kendala : 
+1. Speed oven 56 s/m, Oven stop 25 menit karena cuci depositor, loss output 147 ctn
+2. Sheet ada yang pecah bagian locking
+3. MP12 : end seal sudut 3,9 melipat dan luka
+4. MP15 : center seal tidak stabil
+5. MP22 : end seal sudut antara 7-8 kurang kuat dan tidak ada alur
+6. MP23 : end seal sudut 8 luka inside
+
+LINE 20
+WF VA 100 g (N98) LS (24 pcs) P-Gosok BHT PND 6720/6325 (94.1%)
+BS BB : 8.94%
+BS allu : 2.97%
+BS Karton : 0.02%
+Kendala : 
+1. Oven speed 56 s/m, Oven stop 40 menit karena roundbelt spreading putus (LKM) loss output 186 ctn
+2. Sheet gripis acak & lengket no 36 & 102
+3. MP06 : Center seal putus (LKM)
+4. MP24 : Wafer kadang berantakan di gripper
+
+LINE 21 OFF
+
+LINE 22
+WF SJ 35 g (N34) BS (6 banded x 10 pcs) Edisi 30th PND 2760/3143 (113%) 
+BS BB : 13.55%
+BS allu :  6.34%
+BS Karton : 0.03%
+Kendala : 
+1. Speed oven 30-40 s/m karena MP trouble, oven stop 25 menit karena tampungan book mp trouble loss output  47 ctn
+2. Sheet terkadang gripis bagian locking
+3. MP26 : kemasan ngejam dan jebol
+4. MP35 : luka sobek gambar kemasan lari (LKM)
+5. MP04 : posisi produk tidak stabil
+
+LINE 23 OFF
+
+LINE 24
+WF CH 4 g (N3.5) (6 Sealware x 40 pcs) PND 2400/2152 (89.6%)
+WF CH 100 g (N98) LS (24 pcs) P-Gosok BHT PND 6000/5350 (89.1%)
+BS BB : 8.59%
+BS allu : 3.59%
+BS Karton : 0.16%
+Kendala :
+1. Oven speed 56 s/m, oven stop 70 menit karena conveyor infeed cover sobek loss output 326 ctn, oven stop 15 menit karena roundbelt take off putus loss output 70 ctn
+2. Sheet terkadang miring dan nyangkut di infeed tbk
+3. MP66 : Endseal sudut 3 kurang kuat
+4. MP05 : Center seal tidak stabil, perak kedalaman
+5. MP48 : wafer berantakan sebelum konfomator
+6. MP49 : end seal sudut 1 dan 7 kurang kuat
+
+-----------------------------------------
+
+Hasil Produksi Wafer UPA Pandaan 12 Februari 2026 :  26376/26.931 (102%)
+BS BB : 10.56%
+Bs allu : 4.00%
+bs karton : 0.09%
+
+========================================
+Akumulasi sampai dengan 12 Februari 2026 :
+
+WF VA 4 g (N3.5) Refill (10 banded x 45 pcs) PND - / 283 (- %)
+WF VA 15 g LS Vertikal (12 banded x 10 pcs) PND 3000 / 1901 (63 %)
+WF VA 15 g BS (12 banded x 10 pcs) Bali PND 2000 / 2028 (101 %)
+WF VA 100 g (N98) LS (24 pcs) P-Gosok BHT PND 22.176 /  23.503  (105 %)
+WF VA Jar 240 g (6 Jar x 5 pcs) 2026 PND - /  17.748 (- %)
+
+WF CH 4 g (N3.5) Refill (10 banded x 45 pcs) PND - / 204 (- %)
+WF CH 4 g (N3.5) (6 Sealware x 40 pcs) PND 8000 / 7205 (90 %)
+WF CH 15 g LS Vertikal (12 banded x 10 pcs) PND 16000 /  9.188  (57%)
+WF CH 15 g BS (12 banded x 10 pcs) Bali PND 2000 / 2035 (101 %)
+WF CH 100 g (N98) LS (24 pcs) P-Gosok BHT PND 21748 / 23493 (108 %)
+WF Festive CH Kaleng 240 g (N225) (6 Kaleng) 2026 PND  15.665  /  15.664  (99.9 %)
+
+WF Festive Milky CH Jar 240 g (6 Jar x 5 pcs) 2026 PND 37890 / 39547 (104 %)
+
+WF Cheese 100 g (N98) BS (24 pcs) P-Gosok BHT PND - / 9 (- %)
+WF Cheese 37 g (N35) LS (6 banded x 10+2 H pcs CHE) PND - / 38 (- %)
+WF Festive Cheese Kaleng 200 g (N192.5) (6 Kaleng) 2026 PND 7.353 / 7068 (96 %)
+
+WF SJ 35 g (N34) BS (6 banded x 10 pcs) Edisi 30th PND 5304 / 3715 (70 %)
+
+WF Festive Coconut Kaleng 200 g (N192.5) (6 Kaleng) 2026 PND 15467  / 14988 (96.9 %)
+
+WF Mini Assorted Mix Series 48 g (N42) (24 box x 12 pcs) PND - / 997 (- %)
+WF Mini Assorted Choco Series 48 g (N42) (24 box x 12 pcs) PND - / 16 (- %)
+
+Akumulasi Total Produksi Wafer UPA Pandaan : 156.603 / 169.630 (108.3 %)
+
+-----------------------------------------
+
+BS BB = 11.64%
+Bs allu : 5.25%
+bs karton : 0.84%
+
+-----------------------------------------
+100226

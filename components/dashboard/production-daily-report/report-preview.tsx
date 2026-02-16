@@ -6,6 +6,7 @@ import { useFormContext, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import type { DailyReportData } from "./dashboard"
 import {
   normalizeReportFormValues,
@@ -125,7 +126,7 @@ export function ReportPreview() {
           </Button>
         </div>
 
-        <div className="max-h-[40vh] overflow-y-auto pr-1 sm:max-h-[45vh] lg:max-h-[calc(100svh-28rem)]">
+        <ScrollArea className="max-h-[52svh] pr-2 sm:max-h-[56svh] lg:max-h-[60svh]">
           <div className="select-all whitespace-pre-wrap break-words leading-relaxed text-foreground/90">
             <div>
               <span className="font-bold text-primary">LINE {previewData.line}</span>
@@ -170,7 +171,7 @@ export function ReportPreview() {
               )}
             </div>
           </div>
-        </div>
+        </ScrollArea>
       </div>
 
       <Button className="h-10 w-full gap-2 font-semibold sm:h-11" size="lg" onClick={handleCopy}>

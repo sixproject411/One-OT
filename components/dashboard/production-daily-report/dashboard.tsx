@@ -86,36 +86,32 @@ export function ProductionDailyReportDashboard({
           }
         />
 
-        <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)]">
-          <Form {...form}>
-            <div className="space-y-6">
-              <Card className="h-full border-l-4 border-l-primary/50">
-                <CardHeader>
-                  <CardTitle>Input Data</CardTitle>
-                  <CardDescription>Fill in the production details below.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <ProductionReportForm />
-                </CardContent>
-              </Card>
-            </div>
+        <Form {...form}>
+          <div className="space-y-6">
+            <Card className="h-full border-l-4 border-l-primary/50">
+              <CardHeader>
+                <CardTitle>Input Data</CardTitle>
+                <CardDescription>Fill in the production details below.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ProductionReportForm />
+              </CardContent>
+            </Card>
 
-            <div className="space-y-6 lg:min-h-0">
-              <Card className="border-dashed bg-muted/30 lg:sticky lg:top-6 lg:max-h-[calc(100svh-7rem)]">
-                <CardHeader>
-                  <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-                    <span>Live Preview</span>
-                    <Badge variant="secondary">WhatsApp Ready</Badge>
-                  </CardTitle>
-                  <CardDescription>This text updates in real-time. Click copy when you are done.</CardDescription>
-                </CardHeader>
-                <CardContent className="lg:min-h-0 lg:overflow-hidden">
-                  <ReportPreview />
-                </CardContent>
-              </Card>
-            </div>
-          </Form>
-        </div>
+            <Card className="border-dashed bg-muted/30">
+              <CardHeader>
+                <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+                  <span>Live Preview</span>
+                  <Badge variant="secondary">WhatsApp Ready</Badge>
+                </CardTitle>
+                <CardDescription>This text updates in real-time. Click copy when you are done.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ReportPreview />
+              </CardContent>
+            </Card>
+          </div>
+        </Form>
       </div>
     </div>
   )

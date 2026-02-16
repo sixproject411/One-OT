@@ -1,16 +1,13 @@
 "use client"
 
-import * as React from "react"
 import { format } from "date-fns"
 import { CalendarIcon, Plus, Trash2 } from "lucide-react"
-import { useFieldArray, useForm, useWatch } from "react-hook-form"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { useFieldArray, useFormContext } from "react-hook-form"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import {
-  Form,
   FormControl,
   FormField,
   FormItem,
@@ -32,41 +29,20 @@ import {
 } from "@/components/ui/select"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
-import type { DailyReportData } from "./dashboard"
 import {
-  normalizeReportFormValues,
-  reportFormSchema,
   type ReportFormValues,
 } from "./schema"
 
-interface ProductionReportFormProps {
-  data: DailyReportData
-  onChange: (data: DailyReportData) => void
-}
-
-export function ProductionReportForm({ data, onChange }: ProductionReportFormProps) {
-  const form = useForm<ReportFormValues>({
-    resolver: zodResolver(reportFormSchema),
-    defaultValues: data,
-    mode: "onChange",
-  })
+export function ProductionReportForm() {
+  const form = useFormContext<ReportFormValues>()
 
   const { fields, append, remove } = useFieldArray({
     name: "issues",
     control: form.control,
   })
 
-  const watchedValues = useWatch({
-    control: form.control,
-  })
-
-  React.useEffect(() => {
-    onChange(normalizeReportFormValues(watchedValues ?? {}))
-  }, [watchedValues, onChange])
-
   return (
-    <Form {...form}>
-      <form className="space-y-6">
+    <form className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
           <FormField
             control={form.control}
@@ -74,7 +50,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
             render={({ field }) => (
               <FormItem className="sm:col-span-1 md:col-span-1">
                 <FormLabel>Line</FormLabel>
-                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <Select onValueChange={field.onChange} value={field.value}>
                   <FormControl>
                     <SelectTrigger className="w-full">
                       <SelectValue placeholder="Select Line" />
@@ -101,7 +77,7 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
             render={({ field }) => (
               <FormItem className="sm:col-span-1 md:col-span-1">
                 <FormLabel>Shift</FormLabel>
-                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <Select onValueChange={field.onChange} value={field.value}>
                   <FormControl>
                     <SelectTrigger className="w-full">
                       <SelectValue placeholder="Select Shift" />
@@ -330,7 +306,6 @@ export function ProductionReportForm({ data, onChange }: ProductionReportFormPro
             </div>
           )}
         </div>
-      </form>
-    </Form>
+    </form>
   )
 }

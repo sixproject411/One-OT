@@ -1,10 +1,15 @@
 "use client"
 
 import * as React from "react"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useForm } from "react-hook-form"
+
 import { ProductionReportForm } from "./report-form"
 import { ReportPreview } from "./report-preview"
+import { reportFormSchema, type ReportFormValues } from "./schema"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
+import { Form } from "@/components/ui/form"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
@@ -52,7 +57,11 @@ export function ProductionDailyReportDashboard({
   iconName,
   accentColor,
 }: ProductionDailyReportDashboardProps) {
-  const [reportData, setReportData] = React.useState<DailyReportData>(DEFAULT_REPORT)
+  const form = useForm<ReportFormValues>({
+    resolver: zodResolver(reportFormSchema),
+    defaultValues: DEFAULT_REPORT,
+    mode: "onChange",
+  })
   const accent = getAccentClasses(accentColor)
   const iconElement = React.useMemo(
     () => React.createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) }),
@@ -78,32 +87,34 @@ export function ProductionDailyReportDashboard({
         />
 
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.92fr)]">
-          <div className="space-y-6">
-            <Card className="h-full border-l-4 border-l-primary/50">
-              <CardHeader>
-                <CardTitle>Input Data</CardTitle>
-                <CardDescription>Fill in the production details below.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ProductionReportForm data={reportData} onChange={setReportData} />
-              </CardContent>
-            </Card>
-          </div>
+          <Form {...form}>
+            <div className="space-y-6">
+              <Card className="h-full border-l-4 border-l-primary/50">
+                <CardHeader>
+                  <CardTitle>Input Data</CardTitle>
+                  <CardDescription>Fill in the production details below.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <ProductionReportForm />
+                </CardContent>
+              </Card>
+            </div>
 
-          <div className="space-y-6 lg:min-h-0">
-            <Card className="border-dashed bg-muted/30 lg:sticky lg:top-6 lg:max-h-[calc(100svh-7rem)]">
-              <CardHeader>
-                <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-                  <span>Live Preview</span>
-                  <Badge variant="secondary">WhatsApp Ready</Badge>
-                </CardTitle>
-                <CardDescription>This text updates in real-time. Click copy when you are done.</CardDescription>
-              </CardHeader>
-              <CardContent className="lg:min-h-0 lg:overflow-hidden">
-                <ReportPreview data={reportData} />
-              </CardContent>
-            </Card>
-          </div>
+            <div className="space-y-6 lg:min-h-0">
+              <Card className="border-dashed bg-muted/30 lg:sticky lg:top-6 lg:max-h-[calc(100svh-7rem)]">
+                <CardHeader>
+                  <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+                    <span>Live Preview</span>
+                    <Badge variant="secondary">WhatsApp Ready</Badge>
+                  </CardTitle>
+                  <CardDescription>This text updates in real-time. Click copy when you are done.</CardDescription>
+                </CardHeader>
+                <CardContent className="lg:min-h-0 lg:overflow-hidden">
+                  <ReportPreview />
+                </CardContent>
+              </Card>
+            </div>
+          </Form>
         </div>
       </div>
     </div>

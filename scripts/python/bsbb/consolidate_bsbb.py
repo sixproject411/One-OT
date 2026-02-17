@@ -634,6 +634,7 @@ def collect_periodically_by_date(
             file_path,
             sheet_name=sheet_name,
             include_empty_lines=False,
+            strict_total_exact=True,
         )
         warnings.extend([f"{os.path.basename(file_path)}: {w}" for w in warn])
         periodic_by_date[dt] = normalize_metric_rows(extracted)

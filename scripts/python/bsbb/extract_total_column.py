@@ -140,6 +140,7 @@ def _collect_total_header_columns(
     header_row: int,
     start_col: int,
     end_col: int,
+    strict_total_exact: bool = False,
 ) -> Dict[int, int]:
     """
     Return candidate total columns with priority score.
@@ -160,6 +161,9 @@ def _collect_total_header_columns(
                 continue
             normalized = " ".join(value.upper().split())
             if "TOTAL" not in normalized:
+                continue
+
+            if strict_total_exact and normalized != "TOTAL":
                 continue
 
             if normalized == "TOTAL":
@@ -222,6 +226,7 @@ def find_best_total_column(
     ws: Worksheet,
     line: LineHeader,
     segment_end_col: int,
+    strict_total_exact: bool = False,
 ) -> Tuple[Optional[int], Optional[int], int]:
     """
     Determine best TOTAL column and first data row.
@@ -232,6 +237,7 @@ def find_best_total_column(
         header_row=line.row,
         start_col=line.col,
         end_col=segment_end_col,
+        strict_total_exact=strict_total_exact,
     )
 
     ranked: List[Tuple[int, int, int, int]] = []
@@ -253,6 +259,15 @@ def find_best_total_column(
         ranked.sort(key=lambda x: (x[0], x[1], x[2], -x[3]), reverse=True)
         hit_count, _priority, col, first_row = ranked[0]
         return col, (None if first_row == 10**9 else first_row), hit_count
+
+    # If explicit TOTAL headers exist but all candidates are invalid (e.g. #REF!
+    # in the metric window), do not fallback to unrelated aggregate columns.
+    # This avoids false positives for inactive lines.
+    if candidate_map:
+        return None, None, 0
+
+    if strict_total_exact:
+        return None, None, 0
 
     # Fallback: no TOTAL header found, scan data-like columns inside segment.
     best_col: Optional[int] = None
@@ -341,6 +356,7 @@ def select_best_header_row(
 def extract_from_sheet(
     ws: Worksheet,
     include_empty_lines: bool = False,
+    strict_total_exact: bool = False,
 ) -> Tuple[List[Tuple[str, List[Tuple[str, str]]]], List[str]]:
     warnings_list: List[str] = []
     grouped = find_line_headers(ws)
@@ -349,7 +365,12 @@ def extract_from_sheet(
     extracted_candidates: List[ExtractedLine] = []
     for idx, line in enumerate(lines):
         next_col = lines[idx + 1].col - 1 if idx + 1 < len(lines) else ws.max_column
-        total_col, first_row, hits = find_best_total_column(ws, line, next_col)
+        total_col, first_row, hits = find_best_total_column(
+            ws,
+            line,
+            next_col,
+            strict_total_exact=strict_total_exact,
+        )
 
         if total_col is None:
             warnings_list.append(
@@ -433,6 +454,7 @@ def extract_from_file(
     file_path: str,
     sheet_name: str = "PERSHIFT",
     include_empty_lines: bool = False,
+    strict_total_exact: bool = False,
 ) -> Tuple[List[Tuple[str, List[Tuple[str, str]]]], List[str]]:
     wb = load_workbook(file_path, data_only=True, read_only=False)
     try:
@@ -451,7 +473,11 @@ def extract_from_file(
             )
 
         ws = wb[resolved_sheet_name]
-        return extract_from_sheet(ws, include_empty_lines=include_empty_lines)
+        return extract_from_sheet(
+            ws,
+            include_empty_lines=include_empty_lines,
+            strict_total_exact=strict_total_exact,
+        )
     finally:
         wb.close()
 

@@ -14,6 +14,16 @@ import {
   type ReportFormValues,
 } from "./schema"
 import { Button } from "@/components/ui/button"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Form } from "@/components/ui/form"
@@ -68,6 +78,7 @@ export function ProductionDailyReportDashboard({
   const [remoteSignature, setRemoteSignature] = React.useState<string | null>(null)
   const [remoteDraftValues, setRemoteDraftValues] = React.useState<ReportFormValues | null>(null)
   const [remoteDraftUpdatedBy, setRemoteDraftUpdatedBy] = React.useState<string | null>(null)
+  const [confirmLoadOpen, setConfirmLoadOpen] = React.useState(false)
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
     defaultValues: createDefaultReportValues(),
@@ -141,10 +152,8 @@ export function ProductionDailyReportDashboard({
     const hasUnsavedChanges = currentSignature !== appliedSignature
 
     if (hasUnsavedChanges) {
-      const confirmed = window.confirm("Load latest draft? Unsaved local changes will be overwritten.")
-      if (!confirmed) {
-        return
-      }
+      setConfirmLoadOpen(true)
+      return
     }
 
     form.reset(remoteDraftValues)
@@ -152,6 +161,19 @@ export function ProductionDailyReportDashboard({
     setDraftStatus("idle")
     toast.success("Draft loaded")
   }, [appliedSignature, form, remoteDraftValues])
+
+  const handleConfirmLoadRemoteDraft = React.useCallback(() => {
+    if (!remoteDraftValues) {
+      setConfirmLoadOpen(false)
+      return
+    }
+
+    form.reset(remoteDraftValues)
+    setAppliedSignature(createFormSignature(remoteDraftValues))
+    setDraftStatus("idle")
+    setConfirmLoadOpen(false)
+    toast.success("Draft loaded")
+  }, [form, remoteDraftValues])
 
   const handleSaveDraft = React.useCallback(async () => {
     if (!user) {
@@ -294,6 +316,21 @@ export function ProductionDailyReportDashboard({
             {isPreviewInView ? "Ke Form" : "Preview"}
           </Button>
         </div>
+
+        <AlertDialog open={confirmLoadOpen} onOpenChange={setConfirmLoadOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Load latest draft?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Unsaved local changes will be overwritten by the latest shared draft.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction onClick={handleConfirmLoadRemoteDraft}>Load</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </div>
   )

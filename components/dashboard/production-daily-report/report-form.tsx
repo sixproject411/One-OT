@@ -442,14 +442,12 @@ export function ProductionReportForm() {
       const existingLineIndex = currentLines.findIndex((line) => line.lineNumber === lineNumber)
 
       if (existingLineIndex !== -1) {
-        const existingLine = currentLines[existingLineIndex]
-        form.setValue(`lines.${existingLineIndex}.isOff`, !existingLine.isOff, {
-          shouldDirty: true,
-          shouldTouch: true,
-          shouldValidate: false,
-        })
+        if (lineFields.length <= 1) {
+          toast.error("At least one line is required")
+          return
+        }
 
-        setOpenLineItems((current) => Array.from(new Set([...current, existingLine.id])))
+        removeLine(existingLineIndex)
         return
       }
 
@@ -457,7 +455,7 @@ export function ProductionReportForm() {
       appendLine(newLine)
       setOpenLineItems((current) => Array.from(new Set([...current, newLine.id])))
     },
-    [appendLine, form]
+    [appendLine, form, lineFields.length, removeLine]
   )
 
   const handleRemoveLine = React.useCallback(
@@ -529,7 +527,7 @@ export function ProductionReportForm() {
             className="w-[min(92vw,420px)] max-h-[var(--radix-popover-content-available-height)] space-y-3 overflow-y-auto p-3"
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Tap to add or toggle ON/OFF</span>
+              <span>Tap to add or remove</span>
               <span>{lineFields.length} selected</span>
             </div>
             <div className="grid grid-cols-6 gap-2 sm:grid-cols-8">

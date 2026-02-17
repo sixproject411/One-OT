@@ -606,12 +606,14 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                               id: currentStop.id,
                                               mode: "minutes",
                                               minutes: Number.NaN,
+                                              reason: currentStop.reason,
                                             }
                                           : {
                                               id: currentStop.id,
                                               mode: "range",
                                               start: "",
                                               end: "",
+                                              reason: currentStop.reason,
                                             }
                                       )
                                     }}
@@ -641,6 +643,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                             event.target.value === ""
                                               ? Number.NaN
                                               : event.target.valueAsNumber,
+                                          reason: currentStop.reason,
                                         }))
                                       }}
                                     />
@@ -658,6 +661,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                             mode: "range",
                                             start: event.target.value,
                                             end: currentStop.mode === "range" ? currentStop.end : "",
+                                            reason: currentStop.reason,
                                           }))
                                         }}
                                       />
@@ -673,6 +677,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                             mode: "range",
                                             start: currentStop.mode === "range" ? currentStop.start : "",
                                             end: event.target.value,
+                                            reason: currentStop.reason,
                                           }))
                                         }}
                                       />
@@ -682,6 +687,27 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                     </p>
                                   </div>
                                 )}
+
+                                <div className="space-y-1 sm:col-span-2">
+                                  <Label className="text-xs">Stop Description</Label>
+                                  <Input
+                                    value={stop.reason ?? ""}
+                                    placeholder="contoh: karena burner trip loss output 88 ctn"
+                                    onChange={(event) => {
+                                      handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) =>
+                                        currentStop.mode === "minutes"
+                                          ? {
+                                              ...currentStop,
+                                              reason: event.target.value,
+                                            }
+                                          : {
+                                              ...currentStop,
+                                              reason: event.target.value,
+                                            }
+                                      )
+                                    }}
+                                  />
+                                </div>
 
                                 <Button
                                   type="button"

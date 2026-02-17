@@ -57,6 +57,7 @@ interface SerializedReportFormValues {
         minutes?: number | null
         start?: string
         end?: string
+        reason: string
       }>
       text: string
     }>
@@ -152,12 +153,14 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
                 id: stop.id,
                 mode: "minutes" as const,
                 minutes: toNullableNumber(stop.minutes),
+                reason: stop.reason,
               }
             : {
                 id: stop.id,
                 mode: "range" as const,
                 start: stop.start ?? "",
                 end: stop.end ?? "",
+                reason: stop.reason,
               }
         ),
         text: issue.text,
@@ -225,6 +228,7 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
                   mode: "range" as const,
                   start: typeof stop.start === "string" ? stop.start : "",
                   end: typeof stop.end === "string" ? stop.end : "",
+                  reason: typeof stop.reason === "string" ? stop.reason : "",
                 }
               }
 
@@ -232,6 +236,7 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
                 id: typeof stop.id === "string" ? stop.id : crypto.randomUUID(),
                 mode: "minutes" as const,
                 minutes: typeof stop.minutes === "number" ? stop.minutes : Number.NaN,
+                reason: typeof stop.reason === "string" ? stop.reason : "",
               }
             })
 

@@ -71,7 +71,11 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
 
         if (issue.category === "Oven") {
           const stopSegments = issue.ovenStops
-            .map((stop) => `stop oven ${computeOvenStopMinutes(stop)} menit`)
+            .map((stop) => {
+              const durationText = `stop oven ${computeOvenStopMinutes(stop)} menit`
+              const reasonText = stop.reason?.trim()
+              return reasonText ? `${durationText} ${reasonText}` : durationText
+            })
             .filter(Boolean)
 
           const ovenSegments = [issueText, ...stopSegments].filter((segment) => segment && segment !== "-")

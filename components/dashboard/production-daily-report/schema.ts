@@ -16,12 +16,14 @@ const ovenStopSchema = z.discriminatedUnion("mode", [
     id: z.string(),
     mode: z.literal("minutes"),
     minutes: quantitySchema,
+    reason: z.string(),
   }),
   z.object({
     id: z.string(),
     mode: z.literal("range"),
     start: z.string().optional(),
     end: z.string().optional(),
+    reason: z.string(),
   }),
 ])
 
@@ -216,6 +218,7 @@ export function createOvenStopEntry(): DailyReportOvenStop {
     id: crypto.randomUUID(),
     mode: "minutes",
     minutes: Number.NaN,
+    reason: "",
   }
 }
 

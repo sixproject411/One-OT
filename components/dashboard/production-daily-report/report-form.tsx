@@ -438,9 +438,18 @@ export function ProductionReportForm() {
 
   const handleSelectLine = React.useCallback(
     (lineNumber: number) => {
-      const existingLineId = lineIdByNumber.get(lineNumber)
-      if (existingLineId) {
-        setOpenLineItems((current) => Array.from(new Set([...current, existingLineId])))
+      const currentLines = form.getValues("lines")
+      const existingLineIndex = currentLines.findIndex((line) => line.lineNumber === lineNumber)
+
+      if (existingLineIndex !== -1) {
+        const existingLine = currentLines[existingLineIndex]
+        form.setValue(`lines.${existingLineIndex}.isOff`, !existingLine.isOff, {
+          shouldDirty: true,
+          shouldTouch: true,
+          shouldValidate: false,
+        })
+
+        setOpenLineItems((current) => Array.from(new Set([...current, existingLine.id])))
         return
       }
 
@@ -448,7 +457,7 @@ export function ProductionReportForm() {
       appendLine(newLine)
       setOpenLineItems((current) => Array.from(new Set([...current, newLine.id])))
     },
-    [appendLine, lineIdByNumber]
+    [appendLine, form]
   )
 
   const handleRemoveLine = React.useCallback(
@@ -520,7 +529,7 @@ export function ProductionReportForm() {
             className="w-[min(92vw,420px)] max-h-[var(--radix-popover-content-available-height)] space-y-3 overflow-y-auto p-3"
           >
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Tap a line to add or open it</span>
+              <span>Tap to add or toggle ON/OFF</span>
               <span>{lineFields.length} selected</span>
             </div>
             <div className="grid grid-cols-6 gap-2 sm:grid-cols-8">

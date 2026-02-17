@@ -4,6 +4,7 @@ import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ArrowDown, ArrowUp } from "lucide-react"
 import { useForm } from "react-hook-form"
+import { toast } from "sonner"
 
 import { ProductionReportForm } from "./report-form"
 import { ReportPreview } from "./report-preview"
@@ -61,15 +62,17 @@ export function ProductionDailyReportDashboard({
   const { user, userProfile, loading: authLoading } = useAuth()
   const [isPreviewInView, setIsPreviewInView] = React.useState(false)
   const [draftStatus, setDraftStatus] = React.useState<"idle" | "syncing" | "saving" | "saved" | "error">("idle")
+  const [appliedSignature, setAppliedSignature] = React.useState(() =>
+    createFormSignature(createDefaultReportValues())
+  )
+  const [remoteSignature, setRemoteSignature] = React.useState<string | null>(null)
+  const [remoteDraftValues, setRemoteDraftValues] = React.useState<ReportFormValues | null>(null)
+  const [remoteDraftUpdatedBy, setRemoteDraftUpdatedBy] = React.useState<string | null>(null)
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
     defaultValues: createDefaultReportValues(),
     mode: "onChange",
   })
-  const isApplyingRemoteRef = React.useRef(false)
-  const hasHydratedRef = React.useRef(false)
-  const lastSavedSignatureRef = React.useRef<string | null>(null)
-  const saveTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const accent = getAccentClasses(accentColor)
   const iconElement = React.useMemo(
     () => React.createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) }),
@@ -104,27 +107,18 @@ export function ProductionDailyReportDashboard({
       projectId,
       (draft) => {
         if (!draft) {
-          hasHydratedRef.current = true
+          setRemoteDraftValues(null)
+          setRemoteDraftUpdatedBy(null)
+          setRemoteSignature(null)
           setDraftStatus("idle")
           return
         }
 
         const incomingSignature = createFormSignature(draft.data)
-        if (incomingSignature === lastSavedSignatureRef.current) {
-          hasHydratedRef.current = true
-          setDraftStatus("saved")
-          return
-        }
-
-        isApplyingRemoteRef.current = true
-        form.reset(draft.data)
-        hasHydratedRef.current = true
-        lastSavedSignatureRef.current = incomingSignature
-        setDraftStatus("saved")
-
-        setTimeout(() => {
-          isApplyingRemoteRef.current = false
-        }, 0)
+        setRemoteDraftValues(draft.data)
+        setRemoteDraftUpdatedBy(draft.updatedBy?.fullName ?? draft.updatedBy?.uid ?? null)
+        setRemoteSignature(incomingSignature)
+        setDraftStatus("idle")
       },
       () => {
         setDraftStatus("error")
@@ -134,65 +128,68 @@ export function ProductionDailyReportDashboard({
     return () => {
       unsubscribe()
     }
-  }, [authLoading, form, projectId, user])
+  }, [authLoading, projectId, user])
 
-  React.useEffect(() => {
-    if (authLoading || !user) {
+  const hasRemoteUpdate = remoteSignature !== null && remoteSignature !== appliedSignature
+
+  const handleLoadRemoteDraft = React.useCallback(() => {
+    if (!remoteDraftValues) {
       return
     }
 
-    const subscription = form.subscribe({
-      formState: {
-        values: true,
-      },
-      callback: () => {
-      if (!hasHydratedRef.current || isApplyingRemoteRef.current) {
+    const currentSignature = createFormSignature(form.getValues())
+    const hasUnsavedChanges = currentSignature !== appliedSignature
+
+    if (hasUnsavedChanges) {
+      const confirmed = window.confirm("Load latest draft? Unsaved local changes will be overwritten.")
+      if (!confirmed) {
         return
       }
+    }
 
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current)
-      }
+    form.reset(remoteDraftValues)
+    setAppliedSignature(createFormSignature(remoteDraftValues))
+    setDraftStatus("idle")
+    toast.success("Draft loaded")
+  }, [appliedSignature, form, remoteDraftValues])
 
-      setDraftStatus("saving")
+  const handleSaveDraft = React.useCallback(async () => {
+    if (!user) {
+      toast.error("User is not authenticated")
+      return
+    }
 
-      saveTimeoutRef.current = setTimeout(async () => {
-        const currentValues = form.getValues()
-        const currentSignature = createFormSignature(currentValues)
+    const currentValues = form.getValues()
+    const validation = reportFormSchema.safeParse(currentValues)
 
-        if (currentSignature === lastSavedSignatureRef.current) {
-          setDraftStatus("saved")
-          return
-        }
+    if (!validation.success) {
+      const firstError = validation.error.issues.at(0)?.message ?? "Please complete report data before saving"
+      toast.error(firstError)
+      return
+    }
 
-        const result = await saveProductionDailyReportDraftLatest({
-          projectId,
-          values: currentValues,
-          updatedBy: {
-            uid: user.uid,
-            fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
-          },
-        })
-
-        if (result.error) {
-          setDraftStatus("error")
-          return
-        }
-
-        lastSavedSignatureRef.current = currentSignature
-        setDraftStatus("saved")
-      }, 600)
+    setDraftStatus("saving")
+    const result = await saveProductionDailyReportDraftLatest({
+      projectId,
+      values: validation.data,
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
       },
     })
 
-    return () => {
-      subscription()
-
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current)
-      }
+    if (result.error) {
+      setDraftStatus("error")
+      toast.error(result.error)
+      return
     }
-  }, [authLoading, form, projectId, user, userProfile?.fullName])
+
+    const savedSignature = createFormSignature(validation.data)
+    setAppliedSignature(savedSignature)
+    setRemoteSignature(savedSignature)
+    setDraftStatus("saved")
+    toast.success("Draft saved")
+  }, [form, projectId, user, userProfile?.fullName])
 
   const scrollToSection = React.useCallback((sectionId: string) => {
     const target = document.getElementById(sectionId)
@@ -223,6 +220,19 @@ export function ProductionDailyReportDashboard({
           eyebrow="Production Reporting"
           rightContent={
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-8"
+                disabled={!remoteDraftValues}
+                onClick={handleLoadRemoteDraft}
+              >
+                Load
+              </Button>
+              <Button type="button" size="sm" className="h-8" onClick={handleSaveDraft}>
+                Save
+              </Button>
               <Badge variant="outline" className={cn("h-8", accent.border, accent.text)}>
                 Active
               </Badge>
@@ -231,8 +241,9 @@ export function ProductionDailyReportDashboard({
                 {draftStatus === "syncing" && "Syncing"}
                 {draftStatus === "saved" && "Saved"}
                 {draftStatus === "error" && "Save Error"}
-                {draftStatus === "idle" && "Draft Idle"}
+                {draftStatus === "idle" && (hasRemoteUpdate ? "Remote Update" : "Up to Date")}
               </Badge>
+              {remoteDraftUpdatedBy ? <Badge variant="secondary" className="h-8">By {remoteDraftUpdatedBy}</Badge> : null}
             </div>
           }
         />

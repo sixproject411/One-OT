@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { format } from "date-fns"
-import { CalendarIcon, Plus, Trash2 } from "lucide-react"
+import { CalendarIcon, ChevronsUpDown, Plus, Trash2 } from "lucide-react"
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
@@ -101,7 +101,12 @@ function LineEditor({ lineIndex, lineId, onRemove }: LineEditorProps) {
           </Button>
         </div>
 
-        <div className={cn("space-y-5", isOff && "opacity-60")}>
+        {isOff ? (
+          <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+            Line ini OFF. Ubah ke ON untuk menampilkan dan mengedit entries, waste, dan kendala.
+          </div>
+        ) : (
+          <div className="space-y-5">
           <div className="space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Label className="text-base">Entries</Label>
@@ -376,7 +381,8 @@ function LineEditor({ lineIndex, lineId, onRemove }: LineEditorProps) {
               </div>
             ) : null}
           </div>
-        </div>
+          </div>
+        )}
       </AccordionContent>
     </AccordionItem>
   )
@@ -384,7 +390,7 @@ function LineEditor({ lineIndex, lineId, onRemove }: LineEditorProps) {
 
 export function ProductionReportForm() {
   const form = useFormContext<ReportFormValues>()
-  const [lineInput, setLineInput] = React.useState("")
+  const [linePickerOpen, setLinePickerOpen] = React.useState(false)
   const [openLineItems, setOpenLineItems] = React.useState<string[]>([])
 
   const {
@@ -420,32 +426,30 @@ export function ProductionReportForm() {
     [lineFields]
   )
 
-  const handleAddLine = React.useCallback(() => {
-    const parsedLineNumber = Number.parseInt(lineInput, 10)
+  const lineNumbers = React.useMemo(
+    () => Array.from({ length: LINE_MAX - LINE_MIN + 1 }, (_, index) => LINE_MIN + index),
+    []
+  )
 
-    if (!Number.isInteger(parsedLineNumber)) {
-      toast.error("Line number must be a whole number")
-      return
-    }
+  const lineIdByNumber = React.useMemo(
+    () => new Map(lineFields.map((line) => [line.lineNumber, line.id])),
+    [lineFields]
+  )
 
-    if (parsedLineNumber < LINE_MIN || parsedLineNumber > LINE_MAX) {
-      toast.error(`Line number must be between ${LINE_MIN} and ${LINE_MAX}`)
-      return
-    }
+  const handleSelectLine = React.useCallback(
+    (lineNumber: number) => {
+      const existingLineId = lineIdByNumber.get(lineNumber)
+      if (existingLineId) {
+        setOpenLineItems((current) => Array.from(new Set([...current, existingLineId])))
+        return
+      }
 
-    const currentLines = form.getValues("lines")
-    const duplicateLine = currentLines.find((line) => line.lineNumber === parsedLineNumber)
-    if (duplicateLine) {
-      toast.error(`Line ${padLineNumber(parsedLineNumber)} already exists`)
-      setOpenLineItems((current) => Array.from(new Set([...current, duplicateLine.id])))
-      return
-    }
-
-    const newLine = createLine(parsedLineNumber)
-    appendLine(newLine)
-    setOpenLineItems((current) => Array.from(new Set([...current, newLine.id])))
-    setLineInput("")
-  }, [appendLine, form, lineInput])
+      const newLine = createLine(lineNumber)
+      appendLine(newLine)
+      setOpenLineItems((current) => Array.from(new Set([...current, newLine.id])))
+    },
+    [appendLine, lineIdByNumber]
+  )
 
   const handleRemoveLine = React.useCallback(
     (lineIndex: number) => {
@@ -498,26 +502,53 @@ export function ProductionReportForm() {
 
       <div className="space-y-3 rounded-lg border p-4">
         <Label className="text-base">Line Management</Label>
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <Input
-            value={lineInput}
-            type="number"
-            min={LINE_MIN}
-            max={LINE_MAX}
-            placeholder={`Add line (${LINE_MIN}-${LINE_MAX})`}
-            onChange={(event) => setLineInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault()
-                handleAddLine()
-              }
-            }}
-          />
-          <Button type="button" className="w-full sm:w-auto" onClick={handleAddLine}>
-            <Plus className="mr-2 h-4 w-4" />
-            Add Line
-          </Button>
-        </div>
+        <Popover open={linePickerOpen} onOpenChange={setLinePickerOpen}>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              role="combobox"
+              aria-expanded={linePickerOpen}
+              className="w-full justify-between"
+            >
+              Pick Line 00-25
+              <ChevronsUpDown className="h-4 w-4 opacity-60" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent
+            align="center"
+            className="w-[min(92vw,420px)] max-h-[var(--radix-popover-content-available-height)] space-y-3 overflow-y-auto p-3"
+          >
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <span>Tap a line to add or open it</span>
+              <span>{lineFields.length} selected</span>
+            </div>
+            <div className="grid grid-cols-6 gap-2 sm:grid-cols-8">
+              {lineNumbers.map((lineNumber) => {
+                const existingLineId = lineIdByNumber.get(lineNumber)
+                const alreadyAdded = Boolean(existingLineId)
+
+                return (
+                  <Button
+                    key={lineNumber}
+                    type="button"
+                    size="sm"
+                    variant={alreadyAdded ? "secondary" : "outline"}
+                    className="h-9 font-mono tabular-nums"
+                    onClick={() => handleSelectLine(lineNumber)}
+                  >
+                    {padLineNumber(lineNumber)}
+                  </Button>
+                )
+              })}
+            </div>
+            <div className="flex justify-end">
+              <Button type="button" size="sm" onClick={() => setLinePickerOpen(false)}>
+                Done
+              </Button>
+            </div>
+          </PopoverContent>
+        </Popover>
       </div>
 
       <Accordion type="multiple" value={openLineItems} onValueChange={setOpenLineItems} className="space-y-3">

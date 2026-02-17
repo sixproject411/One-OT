@@ -3,7 +3,7 @@
 Consolidate daily (PERSHIFT) and weekly P data (PERIODICALLY) into one file.
 
 Output columns follow calendar-week format per month:
-day columns (Mon..Sun) + Pn + YTD Pn (YTD left blank for now).
+day columns (Mon..Sun) + Pn + YTD Pn.
 """
 
 from __future__ import annotations
@@ -111,6 +111,11 @@ def parse_args() -> argparse.Namespace:
         "--sheet-weekly",
         default="PERIODICALLY",
         help="Sheet data weekly, default: PERIODICALLY",
+    )
+    parser.add_argument(
+        "--sheet-ytd",
+        default=None,
+        help="Sheet sumber YTD dari file harian (default: mengikuti --sheet-weekly).",
     )
     parser.add_argument(
         "--output-dir",
@@ -655,13 +660,9 @@ def get_cell_value(
         key = (col.year, col.month, col.week_no)
         return weekly_data.get(line_name, {}).get(key, {}).get(metric, "")
 
-    # YTD: only shown when weekly P for the same week/line is valid,
-    # then search backward within the same P range.
+    # YTD: search backward within the same P range from periodic_by_date
+    # (source: sheet PERIODICALLY from daily files), even if weekly P is missing.
     key = (col.year, col.month, col.week_no)
-    weekly_line_week = weekly_data.get(line_name, {}).get(key)
-    if not weekly_line_week:
-        return ""
-
     for candidate_dt in week_candidate_dates.get(key, []):
         line_map = periodic_by_date.get(candidate_dt, {}).get(line_name)
         if not line_map:
@@ -842,10 +843,13 @@ def main() -> None:
     daily_files = find_excel_files(source_daily)
     weekly_files = find_excel_files(source_weekly)
 
-    if not daily_files:
-        raise SystemExit(f"Tidak ada file harian .xlsx di: {source_daily}")
-    if not weekly_files:
-        raise SystemExit(f"Tidak ada file weekly .xlsx di: {source_weekly}")
+    if not daily_files and not weekly_files:
+        raise SystemExit(
+            "Tidak ada file .xlsx untuk diproses. "
+            f"Daily: {source_daily} | Weekly: {source_weekly}"
+        )
+
+    sheet_ytd = args.sheet_ytd or args.sheet_weekly
 
     daily_data, daily_months, daily_warnings = collect_daily_data(
         daily_files, args.sheet_daily
@@ -856,7 +860,7 @@ def main() -> None:
     daily_file_index = build_daily_file_index(daily_files)
     periodic_by_date, periodic_warnings = collect_periodically_by_date(
         daily_file_index,
-        sheet_name=args.sheet_weekly,
+        sheet_name=sheet_ytd,
     )
 
     month_keys = sorted(set(daily_months + weekly_months))
@@ -896,6 +900,9 @@ def main() -> None:
     print("=" * 80)
     print(f"Daily files   : {len(daily_files)}")
     print(f"Weekly files  : {len(weekly_files)}")
+    print(f"Sheet Daily   : {args.sheet_daily}")
+    print(f"Sheet Weekly  : {args.sheet_weekly}")
+    print(f"Sheet YTD     : {sheet_ytd}")
     print(f"Total LINE    : {len(all_lines)}")
     print(f"Total columns : {len(columns)}")
     print(f"Line format   : {args.line_format}")

@@ -42,3 +42,5 @@ gemini-debug*.log
 next-env.d.ts
 
 /venv
+/.venv
+*.venv

@@ -15,16 +15,6 @@ import {
   type ReportFormValues,
 } from "./schema"
 import { Button } from "@/components/ui/button"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Form } from "@/components/ui/form"
@@ -75,15 +65,10 @@ export function ProductionDailyReportDashboard({
   const { user, userProfile, loading: authLoading } = useAuth()
   const [isPreviewInView, setIsPreviewInView] = React.useState(false)
   const [draftStatus, setDraftStatus] = React.useState<"idle" | "syncing" | "saving" | "saved" | "error">("idle")
-  const [appliedSignature, setAppliedSignature] = React.useState(() =>
-    createFormSignature(createDefaultReportValues())
-  )
-  const [remoteSignature, setRemoteSignature] = React.useState<string | null>(null)
-  const [remoteDraftValues, setRemoteDraftValues] = React.useState<ReportFormValues | null>(null)
   const [remoteDraftUpdatedBy, setRemoteDraftUpdatedBy] = React.useState<string | null>(null)
   const [activeTab, setActiveTab] = React.useState("report")
   const [availableMpCodes, setAvailableMpCodes] = React.useState<string[]>([])
-  const [confirmLoadOpen, setConfirmLoadOpen] = React.useState(false)
+  const lastAppliedSignatureRef = React.useRef<string | null>(null)
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
     defaultValues: createDefaultReportValues(),
@@ -123,17 +108,18 @@ export function ProductionDailyReportDashboard({
       projectId,
       (draft) => {
         if (!draft) {
-          setRemoteDraftValues(null)
           setRemoteDraftUpdatedBy(null)
-          setRemoteSignature(null)
           setDraftStatus("idle")
           return
         }
 
         const incomingSignature = createFormSignature(draft.data)
-        setRemoteDraftValues(draft.data)
+        if (incomingSignature !== lastAppliedSignatureRef.current) {
+          form.reset(draft.data)
+          lastAppliedSignatureRef.current = incomingSignature
+        }
+
         setRemoteDraftUpdatedBy(draft.updatedBy?.fullName ?? draft.updatedBy?.uid ?? null)
-        setRemoteSignature(incomingSignature)
         setDraftStatus("idle")
       },
       () => {
@@ -144,7 +130,7 @@ export function ProductionDailyReportDashboard({
     return () => {
       unsubscribe()
     }
-  }, [authLoading, projectId, user])
+  }, [authLoading, form, projectId, user])
 
   React.useEffect(() => {
     if (authLoading || !user) {
@@ -159,40 +145,6 @@ export function ProductionDailyReportDashboard({
       unsubscribe()
     }
   }, [authLoading, projectId, user])
-
-  const hasRemoteUpdate = remoteSignature !== null && remoteSignature !== appliedSignature
-
-  const handleLoadRemoteDraft = React.useCallback(() => {
-    if (!remoteDraftValues) {
-      return
-    }
-
-    const currentSignature = createFormSignature(form.getValues())
-    const hasUnsavedChanges = currentSignature !== appliedSignature
-
-    if (hasUnsavedChanges) {
-      setConfirmLoadOpen(true)
-      return
-    }
-
-    form.reset(remoteDraftValues)
-    setAppliedSignature(createFormSignature(remoteDraftValues))
-    setDraftStatus("idle")
-    toast.success("Draft loaded")
-  }, [appliedSignature, form, remoteDraftValues])
-
-  const handleConfirmLoadRemoteDraft = React.useCallback(() => {
-    if (!remoteDraftValues) {
-      setConfirmLoadOpen(false)
-      return
-    }
-
-    form.reset(remoteDraftValues)
-    setAppliedSignature(createFormSignature(remoteDraftValues))
-    setDraftStatus("idle")
-    setConfirmLoadOpen(false)
-    toast.success("Draft loaded")
-  }, [form, remoteDraftValues])
 
   const handleSaveDraft = React.useCallback(async () => {
     if (!user) {
@@ -226,8 +178,7 @@ export function ProductionDailyReportDashboard({
     }
 
     const savedSignature = createFormSignature(validation.data)
-    setAppliedSignature(savedSignature)
-    setRemoteSignature(savedSignature)
+    lastAppliedSignatureRef.current = savedSignature
     setDraftStatus("saved")
     toast.success("Draft saved")
   }, [form, projectId, user, userProfile?.fullName])
@@ -261,16 +212,6 @@ export function ProductionDailyReportDashboard({
           eyebrow="Production Reporting"
           rightContent={
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="h-8"
-                disabled={!remoteDraftValues}
-                onClick={handleLoadRemoteDraft}
-              >
-                Load
-              </Button>
               <Button type="button" size="sm" className="h-8" onClick={handleSaveDraft}>
                 Save
               </Button>
@@ -282,7 +223,7 @@ export function ProductionDailyReportDashboard({
                 {draftStatus === "syncing" && "Syncing"}
                 {draftStatus === "saved" && "Saved"}
                 {draftStatus === "error" && "Save Error"}
-                {draftStatus === "idle" && (hasRemoteUpdate ? "Remote Update" : "Up to Date")}
+                {draftStatus === "idle" && "Up to Date"}
               </Badge>
               {remoteDraftUpdatedBy ? <Badge variant="secondary" className="h-8">By {remoteDraftUpdatedBy}</Badge> : null}
             </div>
@@ -350,21 +291,6 @@ export function ProductionDailyReportDashboard({
             </Button>
           </div>
         ) : null}
-
-        <AlertDialog open={confirmLoadOpen} onOpenChange={setConfirmLoadOpen}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Load latest draft?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Unsaved local changes will be overwritten by the latest shared draft.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction onClick={handleConfirmLoadRemoteDraft}>Load</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
       </div>
     </div>
   )

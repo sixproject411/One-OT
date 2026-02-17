@@ -4,16 +4,6 @@ import * as React from "react"
 import { Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -40,11 +30,8 @@ export function MpManagement({ projectId }: MpManagementProps) {
   const [draftStatus, setDraftStatus] = React.useState<"idle" | "syncing" | "saving" | "saved" | "error">("idle")
   const [mpInput, setMpInput] = React.useState("")
   const [localMpCodes, setLocalMpCodes] = React.useState<string[]>([])
-  const [remoteMpCodes, setRemoteMpCodes] = React.useState<string[] | null>(null)
   const [remoteUpdatedBy, setRemoteUpdatedBy] = React.useState<string | null>(null)
-  const [appliedSignature, setAppliedSignature] = React.useState(createMpSignature([]))
-  const [remoteSignature, setRemoteSignature] = React.useState<string | null>(null)
-  const [confirmLoadOpen, setConfirmLoadOpen] = React.useState(false)
+  const [lastSyncedSignature, setLastSyncedSignature] = React.useState(createMpSignature([]))
 
   React.useEffect(() => {
     if (authLoading || !user) {
@@ -57,10 +44,10 @@ export function MpManagement({ projectId }: MpManagementProps) {
       projectId,
       (config) => {
         const nextRemoteCodes = config?.mpCodes ?? []
-        const nextRemoteSignature = createMpSignature(nextRemoteCodes)
+        const nextSignature = createMpSignature(nextRemoteCodes)
 
-        setRemoteMpCodes(nextRemoteCodes)
-        setRemoteSignature(nextRemoteSignature)
+        setLocalMpCodes(nextRemoteCodes)
+        setLastSyncedSignature(nextSignature)
         setRemoteUpdatedBy(config?.updatedBy?.fullName ?? config?.updatedBy?.uid ?? null)
         setDraftStatus("idle")
       },
@@ -72,8 +59,7 @@ export function MpManagement({ projectId }: MpManagementProps) {
     return () => unsubscribe()
   }, [authLoading, projectId, user])
 
-  const hasUnsavedChanges = createMpSignature(localMpCodes) !== appliedSignature
-  const hasRemoteUpdate = remoteSignature !== null && remoteSignature !== appliedSignature
+  const hasUnsavedChanges = createMpSignature(localMpCodes) !== lastSyncedSignature
 
   const handleAddMpCode = React.useCallback(() => {
     const normalized = mpInput.trim().toUpperCase()
@@ -100,36 +86,11 @@ export function MpManagement({ projectId }: MpManagementProps) {
     setLocalMpCodes((current) => current.filter((value) => value !== mpCode))
   }, [])
 
-  const handleLoadRemote = React.useCallback(() => {
-    if (!remoteMpCodes) {
-      return
-    }
-
-    if (hasUnsavedChanges) {
-      setConfirmLoadOpen(true)
-      return
-    }
-
-    const normalized = normalizeMpCodes(remoteMpCodes)
-    setLocalMpCodes(normalized)
-    setAppliedSignature(createMpSignature(normalized))
-    setDraftStatus("idle")
-    toast.success("MP config loaded")
-  }, [hasUnsavedChanges, remoteMpCodes])
-
-  const handleConfirmLoadRemote = React.useCallback(() => {
-    if (!remoteMpCodes) {
-      setConfirmLoadOpen(false)
-      return
-    }
-
-    const normalized = normalizeMpCodes(remoteMpCodes)
-    setLocalMpCodes(normalized)
-    setAppliedSignature(createMpSignature(normalized))
-    setDraftStatus("idle")
-    setConfirmLoadOpen(false)
-    toast.success("MP config loaded")
-  }, [remoteMpCodes])
+  const handleGenerateReplace = React.useCallback(() => {
+    const generated = Array.from({ length: 30 }, (_, index) => `MP${String(index + 1).padStart(2, "0")}`)
+    setLocalMpCodes(normalizeMpCodes(generated))
+    toast.success("Generated MP01-MP30. Click Save to publish.")
+  }, [])
 
   const handleSave = React.useCallback(async () => {
     if (!user) {
@@ -155,8 +116,7 @@ export function MpManagement({ projectId }: MpManagementProps) {
     }
 
     const signature = createMpSignature(localMpCodes)
-    setAppliedSignature(signature)
-    setRemoteSignature(signature)
+    setLastSyncedSignature(signature)
     setDraftStatus("saved")
     toast.success("MP config saved")
   }, [localMpCodes, projectId, user, userProfile?.fullName])
@@ -167,8 +127,8 @@ export function MpManagement({ projectId }: MpManagementProps) {
         <CardTitle className="flex flex-wrap items-center justify-between gap-2">
           <span>MP Management</span>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" className="h-8" disabled={!remoteMpCodes} onClick={handleLoadRemote}>
-              Load
+            <Button type="button" variant="outline" size="sm" className="h-8" onClick={handleGenerateReplace}>
+              Generate MP01-MP30
             </Button>
             <Button type="button" size="sm" className="h-8" onClick={handleSave}>
               Save
@@ -178,7 +138,7 @@ export function MpManagement({ projectId }: MpManagementProps) {
               {draftStatus === "syncing" && "Syncing"}
               {draftStatus === "saved" && "Saved"}
               {draftStatus === "error" && "Save Error"}
-              {draftStatus === "idle" && (hasRemoteUpdate ? "Remote Update" : "Up to Date")}
+              {draftStatus === "idle" && (hasUnsavedChanges ? "Unsaved" : "Up to Date")}
             </Badge>
             {remoteUpdatedBy ? <Badge variant="secondary" className="h-8">By {remoteUpdatedBy}</Badge> : null}
           </div>
@@ -230,21 +190,6 @@ export function MpManagement({ projectId }: MpManagementProps) {
           </div>
         </div>
       </CardContent>
-
-      <AlertDialog open={confirmLoadOpen} onOpenChange={setConfirmLoadOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Load latest MP config?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Unsaved local MP code changes will be overwritten by the latest shared config.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmLoadRemote}>Load</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </Card>
   )
 }

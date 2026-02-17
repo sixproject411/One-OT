@@ -15,7 +15,7 @@ const issueSchema = z.object({
 const productEntrySchema = z.object({
   id: z.string(),
   kind: z.literal("product"),
-  name: z.string().min(1, "Product name is required"),
+  name: z.string(),
   plan: quantitySchema,
   actual: quantitySchema,
 })
@@ -67,6 +67,24 @@ export const reportFormSchema = z
       } else {
         seen.set(line.lineNumber, index)
       }
+
+      if (line.isOff) {
+        return
+      }
+
+      line.entries.forEach((entry, entryIndex) => {
+        if (entry.kind !== "product") {
+          return
+        }
+
+        if (!entry.name.trim()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["lines", index, "entries", entryIndex, "name"],
+            message: "Product name is required",
+          })
+        }
+      })
     })
   })
 

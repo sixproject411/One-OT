@@ -314,7 +314,8 @@ function collectTotalHeaderColumns(
   ws: XLSX.WorkSheet,
   headerRow: number,
   startCol: number,
-  endCol: number
+  endCol: number,
+  strictTotalExact = false
 ): Map<number, number> {
   const candidates = new Map<number, number>()
   const { maxRow, maxCol } = decodeSheetRange(ws)
@@ -330,6 +331,10 @@ function collectTotalHeaderColumns(
       }
       const normalized = value.toUpperCase().trim().replace(/\s+/g, " ")
       if (!normalized.includes("TOTAL")) {
+        continue
+      }
+
+      if (strictTotalExact && normalized !== "TOTAL") {
         continue
       }
 
@@ -390,9 +395,16 @@ function countErrorMarkers(ws: XLSX.WorkSheet, col: number, startRow: number): n
 function findBestTotalColumn(
   ws: XLSX.WorkSheet,
   line: LineHeader,
-  segmentEndCol: number
+  segmentEndCol: number,
+  strictTotalExact = false
 ): { totalCol: number | null; firstRow: number | null; hits: number } {
-  const candidateMap = collectTotalHeaderColumns(ws, line.row, line.col, segmentEndCol)
+  const candidateMap = collectTotalHeaderColumns(
+    ws,
+    line.row,
+    line.col,
+    segmentEndCol,
+    strictTotalExact
+  )
   const ranked: Array<{ hits: number; priority: number; col: number; firstRowSort: number }> = []
 
   for (const [col, priority] of candidateMap.entries()) {
@@ -429,6 +441,16 @@ function findBestTotalColumn(
       firstRow: picked.firstRowSort === 10 ** 9 ? null : picked.firstRowSort,
       hits: picked.hits,
     }
+  }
+
+  // If TOTAL-like headers exist but all are invalid (e.g. #REF! in metric window),
+  // do not fallback to unrelated aggregate columns.
+  if (candidateMap.size > 0) {
+    return { totalCol: null, firstRow: null, hits: 0 }
+  }
+
+  if (strictTotalExact) {
+    return { totalCol: null, firstRow: null, hits: 0 }
   }
 
   const { maxCol } = decodeSheetRange(ws)
@@ -516,7 +538,8 @@ function qualityMetrics(values: string[]): { nonMissing: number; eff: number; to
 
 function extractFromWorksheet(
   ws: XLSX.WorkSheet,
-  includeEmptyLines = false
+  includeEmptyLines = false,
+  strictTotalExact = false
 ): { extracted: ExtractedRows; warnings: string[] } {
   const warnings: string[] = []
   const grouped = findLineHeaders(ws)
@@ -527,7 +550,7 @@ function extractFromWorksheet(
 
   lines.forEach((line, index) => {
     const segmentEndCol = index + 1 < lines.length ? lines[index + 1].col - 1 : maxCol
-    const best = findBestTotalColumn(ws, line, segmentEndCol)
+    const best = findBestTotalColumn(ws, line, segmentEndCol, strictTotalExact)
 
     if (best.totalCol === null) {
       warnings.push(
@@ -875,7 +898,8 @@ function readWorkbook(file: File): Promise<WorkbookInput> {
 function extractFromWorkbook(
   workbook: XLSX.WorkBook,
   sheetName: string,
-  includeEmptyLines = false
+  includeEmptyLines = false,
+  strictTotalExact = false
 ): { extracted: ExtractedRows; warnings: string[] } {
   const resolved = resolveSheetName(workbook, sheetName)
   if (!resolved) {
@@ -889,7 +913,7 @@ function extractFromWorkbook(
     throw new Error(`Sheet '${resolved}' tidak dapat dibaca.`)
   }
 
-  return extractFromWorksheet(ws, includeEmptyLines)
+  return extractFromWorksheet(ws, includeEmptyLines, strictTotalExact)
 }
 
 function extractWeeklyStrictFromWorkbook(
@@ -1183,7 +1207,7 @@ function collectPeriodicallyByDate(
     if (!item) {
       continue
     }
-    const extracted = extractFromWorkbook(item.workbook, sheetName, false)
+    const extracted = extractFromWorkbook(item.workbook, sheetName, false, true)
     warnings.push(...extracted.warnings.map((warn) => `${item.file.name}: ${warn}`))
     periodicByDate[dateKey] = normalizeMetricRows(extracted.extracted)
   }

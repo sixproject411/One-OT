@@ -51,6 +51,13 @@ interface SerializedReportFormValues {
       id: string
       category: string
       mpCode?: string
+      ovenStops: Array<{
+        id: string
+        mode: "minutes" | "range"
+        minutes?: number | null
+        start?: string
+        end?: string
+      }>
       text: string
     }>
   }>
@@ -139,6 +146,20 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
         id: issue.id,
         category: issue.category,
         ...(issue.mpCode ? { mpCode: issue.mpCode } : {}),
+        ovenStops: issue.ovenStops.map((stop) =>
+          stop.mode === "minutes"
+            ? {
+                id: stop.id,
+                mode: "minutes" as const,
+                minutes: toNullableNumber(stop.minutes),
+              }
+            : {
+                id: stop.id,
+                mode: "range" as const,
+                start: stop.start ?? "",
+                end: stop.end ?? "",
+              }
+        ),
         text: issue.text,
       })),
     })),
@@ -193,10 +214,32 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
               ? issue.category
               : "Other"
 
+          const ovenStopsArray = Array.isArray(issue.ovenStops) ? issue.ovenStops : []
+
+          const ovenStops = ovenStopsArray
+            .filter((stop): stop is Record<string, unknown> => isRecord(stop))
+            .map((stop) => {
+              if (stop.mode === "range") {
+                return {
+                  id: typeof stop.id === "string" ? stop.id : crypto.randomUUID(),
+                  mode: "range" as const,
+                  start: typeof stop.start === "string" ? stop.start : "",
+                  end: typeof stop.end === "string" ? stop.end : "",
+                }
+              }
+
+              return {
+                id: typeof stop.id === "string" ? stop.id : crypto.randomUUID(),
+                mode: "minutes" as const,
+                minutes: typeof stop.minutes === "number" ? stop.minutes : Number.NaN,
+              }
+            })
+
           return {
             id: typeof issue.id === "string" ? issue.id : crypto.randomUUID(),
             category,
             mpCode: typeof issue.mpCode === "string" ? issue.mpCode : "",
+            ovenStops,
             text: typeof issue.text === "string" ? issue.text : "",
           }
         })

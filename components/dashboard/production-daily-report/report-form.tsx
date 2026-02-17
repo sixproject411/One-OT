@@ -25,7 +25,9 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import {
+  computeOvenStopMinutes,
   createIssueEntry,
+  createOvenStopEntry,
   ISSUE_CATEGORIES,
   MP_CODE_REGEX,
   createLine,
@@ -112,6 +114,57 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
           shouldValidate: true,
         }
       )
+    },
+    [form, lineIndex]
+  )
+
+  const handleAddOvenStop = React.useCallback(
+    (issueIndex: number) => {
+      const stopPath = `lines.${lineIndex}.issues.${issueIndex}.ovenStops` as const
+      const currentStops = form.getValues(stopPath) ?? []
+      form.setValue(stopPath, [...currentStops, createOvenStopEntry()], {
+        shouldDirty: true,
+        shouldTouch: true,
+        shouldValidate: true,
+      })
+    },
+    [form, lineIndex]
+  )
+
+  const handleRemoveOvenStop = React.useCallback(
+    (issueIndex: number, stopIndex: number) => {
+      const stopPath = `lines.${lineIndex}.issues.${issueIndex}.ovenStops` as const
+      const currentStops = form.getValues(stopPath) ?? []
+      form.setValue(
+        stopPath,
+        currentStops.filter((_, currentStopIndex) => currentStopIndex !== stopIndex),
+        {
+          shouldDirty: true,
+          shouldTouch: true,
+          shouldValidate: true,
+        }
+      )
+    },
+    [form, lineIndex]
+  )
+
+  const handleUpdateOvenStop = React.useCallback(
+    (
+      issueIndex: number,
+      stopIndex: number,
+      updater: (stop: ReportFormValues["lines"][number]["issues"][number]["ovenStops"][number]) => ReportFormValues["lines"][number]["issues"][number]["ovenStops"][number]
+    ) => {
+      const stopPath = `lines.${lineIndex}.issues.${issueIndex}.ovenStops` as const
+      const currentStops = form.getValues(stopPath) ?? []
+      const nextStops = currentStops.map((stop, currentStopIndex) =>
+        currentStopIndex === stopIndex ? updater(stop) : stop
+      )
+
+      form.setValue(stopPath, nextStops, {
+        shouldDirty: true,
+        shouldTouch: true,
+        shouldValidate: true,
+      })
     },
     [form, lineIndex]
   )
@@ -467,6 +520,14 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                   shouldValidate: true,
                                 })
                               }
+
+                              if (nextCategory !== "Oven") {
+                                form.setValue(`lines.${lineIndex}.issues.${issueIndex}.ovenStops` as const, [], {
+                                  shouldDirty: true,
+                                  shouldTouch: true,
+                                  shouldValidate: true,
+                                })
+                              }
                             }}
                           >
                             <FormControl>
@@ -518,6 +579,128 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                       />
                     ) : null}
                   </div>
+
+                  {lineIssues[issueIndex]?.category === "Oven" ? (
+                    <div className="space-y-2 rounded-md border border-dashed p-3">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <Label className="text-sm font-medium">Oven Stops</Label>
+                        <Button type="button" variant="outline" size="sm" onClick={() => handleAddOvenStop(issueIndex)}>
+                          <Plus className="mr-2 h-4 w-4" />
+                          Add Stop
+                        </Button>
+                      </div>
+
+                      {(lineIssues[issueIndex]?.ovenStops ?? []).length > 0 ? (
+                        <div className="space-y-2">
+                          {(lineIssues[issueIndex]?.ovenStops ?? []).map((stop, stopIndex) => (
+                            <div key={stop.id} className="rounded-md border p-2">
+                              <div className="grid gap-2 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-end">
+                                <div className="space-y-1">
+                                  <Label className="text-xs">Mode</Label>
+                                  <Select
+                                    value={stop.mode}
+                                    onValueChange={(nextMode) => {
+                                      handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) =>
+                                        nextMode === "minutes"
+                                          ? {
+                                              id: currentStop.id,
+                                              mode: "minutes",
+                                              minutes: Number.NaN,
+                                            }
+                                          : {
+                                              id: currentStop.id,
+                                              mode: "range",
+                                              start: "",
+                                              end: "",
+                                            }
+                                      )
+                                    }}
+                                  >
+                                    <SelectTrigger className="w-full">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="minutes">Minutes</SelectItem>
+                                      <SelectItem value="range">From-To</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+
+                                {stop.mode === "minutes" ? (
+                                  <div className="space-y-1">
+                                    <Label className="text-xs">Stop Minutes</Label>
+                                    <Input
+                                      type="number"
+                                      className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                      value={typeof stop.minutes === "number" && !Number.isNaN(stop.minutes) ? stop.minutes : ""}
+                                      onChange={(event) => {
+                                        handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
+                                          id: currentStop.id,
+                                          mode: "minutes",
+                                          minutes:
+                                            event.target.value === ""
+                                              ? Number.NaN
+                                              : event.target.valueAsNumber,
+                                        }))
+                                      }}
+                                    />
+                                  </div>
+                                ) : (
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    <div className="space-y-1">
+                                      <Label className="text-xs">Start</Label>
+                                      <Input
+                                        type="time"
+                                        value={stop.start ?? ""}
+                                        onChange={(event) => {
+                                          handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
+                                            id: currentStop.id,
+                                            mode: "range",
+                                            start: event.target.value,
+                                            end: currentStop.mode === "range" ? currentStop.end : "",
+                                          }))
+                                        }}
+                                      />
+                                    </div>
+                                    <div className="space-y-1">
+                                      <Label className="text-xs">End</Label>
+                                      <Input
+                                        type="time"
+                                        value={stop.end ?? ""}
+                                        onChange={(event) => {
+                                          handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
+                                            id: currentStop.id,
+                                            mode: "range",
+                                            start: currentStop.mode === "range" ? currentStop.start : "",
+                                            end: event.target.value,
+                                          }))
+                                        }}
+                                      />
+                                    </div>
+                                    <p className="sm:col-span-2 text-xs text-muted-foreground">
+                                      = {computeOvenStopMinutes(stop)} menit
+                                    </p>
+                                  </div>
+                                )}
+
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="text-destructive hover:bg-destructive/10"
+                                  onClick={() => handleRemoveOvenStop(issueIndex, stopIndex)}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">No oven stop events.</p>
+                      )}
+                    </div>
+                  ) : null}
 
                   <FormField
                     control={form.control}

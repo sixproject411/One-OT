@@ -5,15 +5,31 @@ import * as z from "zod"
 export const LINE_MIN = 0
 export const LINE_MAX = 25
 export const MP_CODE_REGEX = /^MP\d{2}$/
+const TIME_RANGE_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/
 
 export const ISSUE_CATEGORIES = ["Oven", "Sheet", "Book", "MP", "Other"] as const
 
 const quantitySchema = z.number().min(0, "Value must be 0 or more").or(z.nan()).optional().nullable()
 
+const ovenStopSchema = z.discriminatedUnion("mode", [
+  z.object({
+    id: z.string(),
+    mode: z.literal("minutes"),
+    minutes: quantitySchema,
+  }),
+  z.object({
+    id: z.string(),
+    mode: z.literal("range"),
+    start: z.string().optional(),
+    end: z.string().optional(),
+  }),
+])
+
 const issueSchema = z.object({
   id: z.string(),
   category: z.enum(ISSUE_CATEGORIES),
   mpCode: z.string().optional(),
+  ovenStops: z.array(ovenStopSchema),
   text: z.string(),
 })
 
@@ -121,6 +137,41 @@ export const reportFormSchema = z
             })
           }
         }
+
+        if (issue.category === "Oven") {
+          issue.ovenStops.forEach((ovenStop, stopIndex) => {
+            if (ovenStop.mode === "minutes") {
+              const minutes = toNumberOrZero(ovenStop.minutes)
+              if (minutes < 0) {
+                ctx.addIssue({
+                  code: z.ZodIssueCode.custom,
+                  path: ["lines", index, "issues", issueIndex, "ovenStops", stopIndex, "minutes"],
+                  message: "Minutes must be 0 or more",
+                })
+              }
+              return
+            }
+
+            const start = ovenStop.start?.trim() ?? ""
+            const end = ovenStop.end?.trim() ?? ""
+
+            if (!TIME_RANGE_REGEX.test(start)) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["lines", index, "issues", issueIndex, "ovenStops", stopIndex, "start"],
+                message: "Start time must use HH:mm format",
+              })
+            }
+
+            if (!TIME_RANGE_REGEX.test(end)) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["lines", index, "issues", issueIndex, "ovenStops", stopIndex, "end"],
+                message: "End time must use HH:mm format",
+              })
+            }
+          })
+        }
       })
     })
   })
@@ -129,6 +180,7 @@ export type ReportFormValues = z.infer<typeof reportFormSchema>
 export type DailyReportLine = ReportFormValues["lines"][number]
 export type DailyReportEntry = DailyReportLine["entries"][number]
 export type DailyReportIssue = DailyReportLine["issues"][number]
+export type DailyReportOvenStop = DailyReportIssue["ovenStops"][number]
 export type IssueCategory = DailyReportIssue["category"]
 
 export function createProductEntry(): DailyReportEntry {
@@ -154,7 +206,16 @@ export function createIssueEntry() {
     id: crypto.randomUUID(),
     category: "Other" as const,
     mpCode: "",
+    ovenStops: [],
     text: "",
+  }
+}
+
+export function createOvenStopEntry(): DailyReportOvenStop {
+  return {
+    id: crypto.randomUUID(),
+    mode: "minutes",
+    minutes: Number.NaN,
   }
 }
 
@@ -243,4 +304,33 @@ export function computeDailyTotals(lines: DailyReportLine[]) {
     totalActual,
     totalPercent,
   }
+}
+
+export function parseTimeStringToMinutes(value: string): number | null {
+  if (!TIME_RANGE_REGEX.test(value)) {
+    return null
+  }
+
+  const [hours, minutes] = value.split(":")
+  return Number.parseInt(hours, 10) * 60 + Number.parseInt(minutes, 10)
+}
+
+export function computeOvenStopMinutes(stop: DailyReportOvenStop): number {
+  if (stop.mode === "minutes") {
+    return Math.max(0, toNumberOrZero(stop.minutes))
+  }
+
+  const startMinutes = parseTimeStringToMinutes(stop.start ?? "")
+  const endMinutes = parseTimeStringToMinutes(stop.end ?? "")
+
+  if (startMinutes === null || endMinutes === null) {
+    return 0
+  }
+
+  let delta = endMinutes - startMinutes
+  if (delta < 0) {
+    delta += 24 * 60
+  }
+
+  return delta
 }

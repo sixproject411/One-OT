@@ -10,6 +10,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   computeDailyTotals,
   computeEntryAchievement,
+  computeOvenStopMinutes,
   formatReportDate,
   padLineNumber,
   reportFormSchema,
@@ -65,6 +66,18 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
 
         if (issue.category === "Other") {
           reportLines.push(`${issueIndex + 1}. ${issueText}`)
+          return
+        }
+
+        if (issue.category === "Oven") {
+          const stopSegments = issue.ovenStops
+            .map((stop) => `stop oven ${computeOvenStopMinutes(stop)} menit`)
+            .filter(Boolean)
+
+          const ovenSegments = [issueText, ...stopSegments].filter((segment) => segment && segment !== "-")
+          const ovenDescription = ovenSegments.length > 0 ? ovenSegments.join(", ") : "-"
+
+          reportLines.push(`${issueIndex + 1}. [Oven] ${ovenDescription}`)
           return
         }
 

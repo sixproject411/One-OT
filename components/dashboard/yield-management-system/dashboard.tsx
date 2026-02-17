@@ -245,6 +245,7 @@ export function YieldManagementSystemDashboard({
     "yield-system-ytd-follow-weekly",
     true
   )
+  const [bsMode, setBsMode] = useLocalStorage<"raw" | "packing">("yield-system-bs-mode", "raw")
   const [processingProgress, setProcessingProgress] = useState(0)
   const [isProcessing, setIsProcessing] = useState(false)
   const [result, setResult] = useState<ConsolidationResult | null>(null)
@@ -352,15 +353,23 @@ export function YieldManagementSystemDashboard({
           eyebrow="Yield Management"
           rightContent={
             <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-              <Badge variant="secondary" className="justify-center py-1.5">
-                {dailyFiles.length} Daily
-              </Badge>
-              <Badge variant="secondary" className="justify-center py-1.5">
-                {weeklyFiles.length} Weekly
-              </Badge>
-              <Badge variant="outline" className="justify-center py-1.5">
-                {result ? `${result.stats.totalLines} Lines` : "No result yet"}
-              </Badge>
+              {bsMode === "raw" ? (
+                <>
+                  <Badge variant="secondary" className="justify-center py-1.5">
+                    {dailyFiles.length} Daily
+                  </Badge>
+                  <Badge variant="secondary" className="justify-center py-1.5">
+                    {weeklyFiles.length} Weekly
+                  </Badge>
+                  <Badge variant="outline" className="justify-center py-1.5">
+                    {result ? `${result.stats.totalLines} Lines` : "No result yet"}
+                  </Badge>
+                </>
+              ) : (
+                <Badge variant="outline" className="justify-center py-1.5">
+                  Packing (Coming soon)
+                </Badge>
+              )}
               <HelpGuide />
             </div>
           }
@@ -370,41 +379,48 @@ export function YieldManagementSystemDashboard({
           Client-side consolidation for daily and weekly Excel reports.
         </p>
 
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Total Input Files</CardDescription>
-            <CardTitle className="text-2xl">{totalInputFiles}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Line Format</CardDescription>
-            <CardTitle className="text-2xl uppercase">{lineFormat}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Generated Lines</CardDescription>
-            <CardTitle className="text-2xl">{result?.stats.totalLines ?? 0}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription>Generated Columns</CardDescription>
-            <CardTitle className="text-2xl">{result?.stats.totalColumns ?? 0}</CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
+        <Tabs value={bsMode} onValueChange={(value) => setBsMode(value as "raw" | "packing")}> 
+          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-auto">
+            <TabsTrigger value="raw">BS Bahan Baku</TabsTrigger>
+            <TabsTrigger value="packing">BS Bahan Packing</TabsTrigger>
+          </TabsList>
 
-        <Tabs defaultValue="processor">
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-auto">
-          <TabsTrigger value="processor">Data Processor</TabsTrigger>
-          <TabsTrigger value="preview">Excel Preview</TabsTrigger>
-          <TabsTrigger value="warnings">Warnings</TabsTrigger>
-        </TabsList>
+          <TabsContent value="raw" className="mt-3 space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Total Input Files</CardDescription>
+                  <CardTitle className="text-2xl">{totalInputFiles}</CardTitle>
+                </CardHeader>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Line Format</CardDescription>
+                  <CardTitle className="text-2xl uppercase">{lineFormat}</CardTitle>
+                </CardHeader>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Generated Lines</CardDescription>
+                  <CardTitle className="text-2xl">{result?.stats.totalLines ?? 0}</CardTitle>
+                </CardHeader>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardDescription>Generated Columns</CardDescription>
+                  <CardTitle className="text-2xl">{result?.stats.totalColumns ?? 0}</CardTitle>
+                </CardHeader>
+              </Card>
+            </div>
 
-        <TabsContent value="processor" className="mt-3 space-y-4">
+            <Tabs defaultValue="processor">
+              <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-auto">
+                <TabsTrigger value="processor">Data Processor</TabsTrigger>
+                <TabsTrigger value="preview">Excel Preview</TabsTrigger>
+                <TabsTrigger value="warnings">Warnings</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="processor" className="mt-3 space-y-4">
           <Alert>
             <FileSpreadsheet className="h-4 w-4" />
             <AlertTitle>Consolidate Daily + Weekly reports</AlertTitle>
@@ -647,9 +663,9 @@ export function YieldManagementSystemDashboard({
               </div>
             </CardContent>
           </Card>
-        </TabsContent>
+              </TabsContent>
 
-        <TabsContent value="preview" className="mt-3 space-y-4">
+              <TabsContent value="preview" className="mt-3 space-y-4">
           <Card>
             <CardHeader className="pb-3">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -753,9 +769,9 @@ export function YieldManagementSystemDashboard({
               )}
             </CardContent>
           </Card>
-        </TabsContent>
+              </TabsContent>
 
-        <TabsContent value="warnings" className="mt-3 space-y-4">
+              <TabsContent value="warnings" className="mt-3 space-y-4">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Processing Warnings</CardTitle>
@@ -785,8 +801,55 @@ export function YieldManagementSystemDashboard({
               )}
             </CardContent>
           </Card>
-        </TabsContent>
-      </Tabs>
+              </TabsContent>
+            </Tabs>
+          </TabsContent>
+
+          <TabsContent value="packing" className="mt-3 space-y-4">
+            <Alert>
+              <AlertTriangle className="h-4 w-4" />
+              <AlertTitle>BS Bahan Packing belum tersedia</AlertTitle>
+              <AlertDescription>
+                Fitur ini masih placeholder. Konfigurasi upload, processing, dan preview akan ditambahkan
+                pada rilis berikutnya.
+              </AlertDescription>
+            </Alert>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">BS Bahan Packing</CardTitle>
+                <CardDescription>
+                  Gunakan tab ini sebagai titik masuk untuk workflow BS bahan packing di fase selanjutnya.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="rounded-lg border border-dashed border-border/70 bg-muted/20 p-4 text-sm text-muted-foreground sm:p-5">
+                  Placeholder aktif. Belum ada proses konsolidasi untuk bahan packing.
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardDescription>Status</CardDescription>
+                      <CardTitle className="text-xl">Coming soon</CardTitle>
+                    </CardHeader>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardDescription>Input Files</CardDescription>
+                      <CardTitle className="text-xl">-</CardTitle>
+                    </CardHeader>
+                  </Card>
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardDescription>Generated Output</CardDescription>
+                      <CardTitle className="text-xl">-</CardTitle>
+                    </CardHeader>
+                  </Card>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
 
         <input
         ref={dailyInputRef}

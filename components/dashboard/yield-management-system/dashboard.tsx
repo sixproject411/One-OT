@@ -17,10 +17,13 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
+import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
@@ -71,6 +74,10 @@ const EXCEL_COLOR_DAY = "#D9E1F2"
 const EXCEL_COLOR_LINE = "#EDF2F7"
 const EXCEL_COLOR_P = "#FFF2CC"
 const EXCEL_COLOR_YTD = "#F4CCCC"
+
+const DEFAULT_DAILY_SHEET = "PERSHIFT"
+const DEFAULT_WEEKLY_SHEET = "PERIODICALLY"
+const DEFAULT_YTD_SHEET = "PERIODICALLY"
 
 
 function getFileKey(file: File): string {
@@ -225,10 +232,28 @@ export function YieldManagementSystemDashboard({
     "yield-system-active-metrics",
     [...DATA_LABELS]
   )
+  const [sheetDaily, setSheetDaily] = useLocalStorage<string>(
+    "yield-system-sheet-daily",
+    DEFAULT_DAILY_SHEET
+  )
+  const [sheetWeekly, setSheetWeekly] = useLocalStorage<string>(
+    "yield-system-sheet-weekly",
+    DEFAULT_WEEKLY_SHEET
+  )
+  const [sheetYtd, setSheetYtd] = useLocalStorage<string>("yield-system-sheet-ytd", DEFAULT_YTD_SHEET)
+  const [ytdFollowWeekly, setYtdFollowWeekly] = useLocalStorage<boolean>(
+    "yield-system-ytd-follow-weekly",
+    true
+  )
   const [processingProgress, setProcessingProgress] = useState(0)
   const [isProcessing, setIsProcessing] = useState(false)
   const [result, setResult] = useState<ConsolidationResult | null>(null)
   const [fileWarnings, setFileWarnings] = useState<string[]>([])
+
+  const effectiveSheetDaily = (sheetDaily ?? "").trim() || DEFAULT_DAILY_SHEET
+  const effectiveSheetWeekly = (sheetWeekly ?? "").trim() || DEFAULT_WEEKLY_SHEET
+  const effectiveSheetYtd =
+    ytdFollowWeekly ? effectiveSheetWeekly : (sheetYtd ?? "").trim() || effectiveSheetWeekly
 
   const totalInputFiles = dailyFiles.length + weeklyFiles.length
   const canProcess = totalInputFiles > 0 && !isProcessing
@@ -294,6 +319,9 @@ export function YieldManagementSystemDashboard({
       setResult(null)
 
       const nextResult = await consolidateDailyWeeklyFiles(dailyFiles, weeklyFiles, {
+        sheetDaily: effectiveSheetDaily,
+        sheetWeekly: effectiveSheetWeekly,
+        sheetYtd: ytdFollowWeekly ? undefined : effectiveSheetYtd,
         lineFormat,
         activeMetrics,
       })
@@ -389,7 +417,7 @@ export function YieldManagementSystemDashboard({
           <div className="grid gap-4 md:grid-cols-2">
             <DropZoneCard
               title="Daily Input"
-              subtitle="Source: PERSHIFT sheet"
+              subtitle={`Source: ${effectiveSheetDaily} sheet`}
               files={dailyFiles}
               dragging={dailyDragging}
               onBrowse={() => dailyInputRef.current?.click()}
@@ -407,7 +435,7 @@ export function YieldManagementSystemDashboard({
 
             <DropZoneCard
               title="Weekly Input"
-              subtitle="Source: PERIODICALLY sheet"
+              subtitle={`Source: ${effectiveSheetWeekly} sheet`}
               files={weeklyFiles}
               dragging={weeklyDragging}
               onBrowse={() => weeklyInputRef.current?.click()}
@@ -535,6 +563,79 @@ export function YieldManagementSystemDashboard({
                     </>
                   )}
                 </Button>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm font-medium">Sheet Configuration</p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    onClick={() => {
+                      setSheetDaily(DEFAULT_DAILY_SHEET)
+                      setSheetWeekly(DEFAULT_WEEKLY_SHEET)
+                      setSheetYtd(DEFAULT_YTD_SHEET)
+                      setYtdFollowWeekly(true)
+                    }}
+                  >
+                    Reset defaults
+                  </Button>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid w-full items-center gap-2">
+                    <Label htmlFor="daily-sheet-input">Daily sheet</Label>
+                    <Input
+                      id="daily-sheet-input"
+                      value={sheetDaily}
+                      onChange={(event) => setSheetDaily(event.currentTarget.value)}
+                      placeholder={DEFAULT_DAILY_SHEET}
+                    />
+                  </div>
+
+                  <div className="grid w-full items-center gap-2">
+                    <Label htmlFor="weekly-sheet-input">Weekly sheet</Label>
+                    <Input
+                      id="weekly-sheet-input"
+                      value={sheetWeekly}
+                      onChange={(event) => setSheetWeekly(event.currentTarget.value)}
+                      placeholder={DEFAULT_WEEKLY_SHEET}
+                    />
+                  </div>
+
+                  <div className="grid w-full items-center gap-2 md:col-span-2 xl:col-span-1">
+                    <div className="flex items-center justify-between gap-3 rounded-md border border-border/70 p-3">
+                      <div className="space-y-1">
+                        <Label htmlFor="ytd-follow-weekly-switch" className="cursor-pointer">
+                          YTD follows Weekly sheet
+                        </Label>
+                        <p className="text-xs text-muted-foreground">Use Weekly sheet name as YTD source.</p>
+                      </div>
+                      <Switch
+                        id="ytd-follow-weekly-switch"
+                        checked={ytdFollowWeekly}
+                        onCheckedChange={setYtdFollowWeekly}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid w-full items-center gap-2 md:col-span-2 xl:col-span-3">
+                    <Label htmlFor="ytd-sheet-input">YTD sheet (from Daily files)</Label>
+                    <Input
+                      id="ytd-sheet-input"
+                      value={sheetYtd}
+                      onChange={(event) => setSheetYtd(event.currentTarget.value)}
+                      placeholder={DEFAULT_YTD_SHEET}
+                      disabled={ytdFollowWeekly}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Effective YTD source sheet: <span className="font-medium">{effectiveSheetYtd}</span>
+                    </p>
+                  </div>
+                </div>
               </div>
 
               <Separator />

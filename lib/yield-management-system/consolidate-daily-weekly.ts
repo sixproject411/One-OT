@@ -5,6 +5,7 @@ export type LineFormat = "number" | "roman"
 export interface ConsolidateOptions {
   sheetDaily?: string
   sheetWeekly?: string
+  sheetYtd?: string
   lineFormat?: LineFormat
   activeMetrics?: string[]
 }
@@ -1297,6 +1298,7 @@ export async function consolidateDailyWeeklyFiles(
 ): Promise<ConsolidationResult> {
   const sheetDaily = options.sheetDaily ?? "PERSHIFT"
   const sheetWeekly = options.sheetWeekly ?? "PERIODICALLY"
+  const sheetYtd = options.sheetYtd ?? sheetWeekly
   const lineFormat = options.lineFormat ?? "number"
 
   if (dailyFiles.length === 0 && weeklyFiles.length === 0) {
@@ -1311,7 +1313,7 @@ export async function consolidateDailyWeeklyFiles(
   const dailyCollected = collectDailyData(dailyBooks, sheetDaily)
   const weeklyCollected = collectWeeklyData(weeklyBooks, sheetWeekly)
   const dailyFileIndex = buildDailyFileIndex(dailyBooks)
-  const periodicCollected = collectPeriodicallyByDate(dailyFileIndex, sheetWeekly)
+  const periodicCollected = collectPeriodicallyByDate(dailyFileIndex, sheetYtd)
 
   const monthKeys = [...dailyCollected.monthKeys, ...weeklyCollected.monthKeys].sort(compareMonthKey)
   const columns = buildColumns(monthKeys)

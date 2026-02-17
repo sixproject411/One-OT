@@ -29,6 +29,8 @@ export function MpManagement({ projectId }: MpManagementProps) {
   const { user, userProfile, loading: authLoading } = useAuth()
   const [draftStatus, setDraftStatus] = React.useState<"idle" | "syncing" | "saving" | "saved" | "error">("idle")
   const [mpInput, setMpInput] = React.useState("")
+  const [rangeStart, setRangeStart] = React.useState("00")
+  const [rangeEnd, setRangeEnd] = React.useState("30")
   const [localMpCodes, setLocalMpCodes] = React.useState<string[]>([])
   const [remoteUpdatedBy, setRemoteUpdatedBy] = React.useState<string | null>(null)
   const [lastSyncedSignature, setLastSyncedSignature] = React.useState(createMpSignature([]))
@@ -87,10 +89,28 @@ export function MpManagement({ projectId }: MpManagementProps) {
   }, [])
 
   const handleGenerateReplace = React.useCallback(() => {
-    const generated = Array.from({ length: 30 }, (_, index) => `MP${String(index + 1).padStart(2, "0")}`)
+    const start = Number.parseInt(rangeStart, 10)
+    const end = Number.parseInt(rangeEnd, 10)
+
+    if (!Number.isInteger(start) || !Number.isInteger(end)) {
+      toast.error("Range harus berupa angka")
+      return
+    }
+
+    if (start < 0 || end < 0 || start > 99 || end > 99) {
+      toast.error("Range MP harus di antara 00 sampai 99")
+      return
+    }
+
+    if (start > end) {
+      toast.error("Start tidak boleh lebih besar dari End")
+      return
+    }
+
+    const generated = Array.from({ length: end - start + 1 }, (_, index) => `MP${String(start + index).padStart(2, "0")}`)
     setLocalMpCodes(normalizeMpCodes(generated))
-    toast.success("Generated MP01-MP30. Click Save to publish.")
-  }, [])
+    toast.success(`Generated MP${String(start).padStart(2, "0")}-MP${String(end).padStart(2, "0")}. Click Save to publish.`)
+  }, [rangeEnd, rangeStart])
 
   const handleSave = React.useCallback(async () => {
     if (!user) {
@@ -127,9 +147,6 @@ export function MpManagement({ projectId }: MpManagementProps) {
         <CardTitle className="flex flex-wrap items-center justify-between gap-2">
           <span>MP Management</span>
           <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" className="h-8" onClick={handleGenerateReplace}>
-              Generate MP01-MP30
-            </Button>
             <Button type="button" size="sm" className="h-8" onClick={handleSave}>
               Save
             </Button>
@@ -166,6 +183,34 @@ export function MpManagement({ projectId }: MpManagementProps) {
               Add MP
             </Button>
           </div>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Generate MP Range (Replace)</Label>
+          <div className="grid gap-2 sm:grid-cols-[120px_120px_auto]">
+            <Input
+              value={rangeStart}
+              type="number"
+              min={0}
+              max={99}
+              className="font-mono tabular-nums"
+              placeholder="00"
+              onChange={(event) => setRangeStart(event.target.value)}
+            />
+            <Input
+              value={rangeEnd}
+              type="number"
+              min={0}
+              max={99}
+              className="font-mono tabular-nums"
+              placeholder="30"
+              onChange={(event) => setRangeEnd(event.target.value)}
+            />
+            <Button type="button" variant="outline" onClick={handleGenerateReplace}>
+              Generate (Replace)
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Range uses two-digit MP format (MP00-MP99).</p>
         </div>
 
         <div className="space-y-2">

@@ -17,6 +17,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge"
 import { Form } from "@/components/ui/form"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
+import { useAuth } from "@/lib/firebase/auth-context"
+import {
+  saveProductionDailyReportDraftLatest,
+  subscribeProductionDailyReportDraftLatest,
+} from "@/lib/firebase/production-daily-report-draft"
 import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
@@ -25,24 +30,46 @@ const FORM_SECTION_ID = "production-report-form-section"
 const PREVIEW_SECTION_ID = "production-report-preview-section"
 
 interface ProductionDailyReportDashboardProps {
+  projectId: string
   projectName: string
   projectDescription: string
   iconName: string
   accentColor: AccentColor
 }
 
+function createFormSignature(values: ReportFormValues): string {
+  return JSON.stringify(values, (_, value) => {
+    if (value instanceof Date) {
+      return value.toISOString()
+    }
+
+    if (typeof value === "number" && Number.isNaN(value)) {
+      return null
+    }
+
+    return value
+  })
+}
+
 export function ProductionDailyReportDashboard({
+  projectId,
   projectName,
   projectDescription,
   iconName,
   accentColor,
 }: ProductionDailyReportDashboardProps) {
+  const { user, userProfile, loading: authLoading } = useAuth()
   const [isPreviewInView, setIsPreviewInView] = React.useState(false)
+  const [draftStatus, setDraftStatus] = React.useState<"idle" | "syncing" | "saving" | "saved" | "error">("idle")
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
     defaultValues: createDefaultReportValues(),
     mode: "onChange",
   })
+  const isApplyingRemoteRef = React.useRef(false)
+  const hasHydratedRef = React.useRef(false)
+  const lastSavedSignatureRef = React.useRef<string | null>(null)
+  const saveTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const accent = getAccentClasses(accentColor)
   const iconElement = React.useMemo(
     () => React.createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) }),
@@ -65,6 +92,107 @@ export function ProductionDailyReportDashboard({
     observer.observe(previewSection)
     return () => observer.disconnect()
   }, [])
+
+  React.useEffect(() => {
+    if (authLoading || !user) {
+      return
+    }
+
+    setDraftStatus("syncing")
+
+    const unsubscribe = subscribeProductionDailyReportDraftLatest(
+      projectId,
+      (draft) => {
+        if (!draft) {
+          hasHydratedRef.current = true
+          setDraftStatus("idle")
+          return
+        }
+
+        const incomingSignature = createFormSignature(draft.data)
+        if (incomingSignature === lastSavedSignatureRef.current) {
+          hasHydratedRef.current = true
+          setDraftStatus("saved")
+          return
+        }
+
+        isApplyingRemoteRef.current = true
+        form.reset(draft.data)
+        hasHydratedRef.current = true
+        lastSavedSignatureRef.current = incomingSignature
+        setDraftStatus("saved")
+
+        setTimeout(() => {
+          isApplyingRemoteRef.current = false
+        }, 0)
+      },
+      () => {
+        setDraftStatus("error")
+      }
+    )
+
+    return () => {
+      unsubscribe()
+    }
+  }, [authLoading, form, projectId, user])
+
+  React.useEffect(() => {
+    if (authLoading || !user) {
+      return
+    }
+
+    const subscription = form.subscribe({
+      formState: {
+        values: true,
+      },
+      callback: () => {
+      if (!hasHydratedRef.current || isApplyingRemoteRef.current) {
+        return
+      }
+
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current)
+      }
+
+      setDraftStatus("saving")
+
+      saveTimeoutRef.current = setTimeout(async () => {
+        const currentValues = form.getValues()
+        const currentSignature = createFormSignature(currentValues)
+
+        if (currentSignature === lastSavedSignatureRef.current) {
+          setDraftStatus("saved")
+          return
+        }
+
+        const result = await saveProductionDailyReportDraftLatest({
+          projectId,
+          values: currentValues,
+          updatedBy: {
+            uid: user.uid,
+            fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
+          },
+        })
+
+        if (result.error) {
+          setDraftStatus("error")
+          return
+        }
+
+        lastSavedSignatureRef.current = currentSignature
+        setDraftStatus("saved")
+      }, 600)
+      },
+    })
+
+    return () => {
+      subscription()
+
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current)
+      }
+    }
+  }, [authLoading, form, projectId, user, userProfile?.fullName])
 
   const scrollToSection = React.useCallback((sectionId: string) => {
     const target = document.getElementById(sectionId)
@@ -97,6 +225,13 @@ export function ProductionDailyReportDashboard({
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
               <Badge variant="outline" className={cn("h-8", accent.border, accent.text)}>
                 Active
+              </Badge>
+              <Badge variant="secondary" className="h-8">
+                {draftStatus === "saving" && "Saving"}
+                {draftStatus === "syncing" && "Syncing"}
+                {draftStatus === "saved" && "Saved"}
+                {draftStatus === "error" && "Save Error"}
+                {draftStatus === "idle" && "Draft Idle"}
               </Badge>
             </div>
           }

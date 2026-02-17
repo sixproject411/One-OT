@@ -1,0 +1,268 @@
+import {
+  Timestamp,
+  doc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+  type DocumentData,
+  type Unsubscribe,
+} from "firebase/firestore"
+
+import { db } from "@/lib/firebase/config"
+import type { ReportFormValues } from "@/components/dashboard/production-daily-report/schema"
+
+const DRAFT_COLLECTION = "productionDailyReportDraft"
+const DRAFT_DOC_ID = "latest"
+
+interface SerializedDraftProductEntry {
+  id: string
+  kind: "product"
+  name: string
+  plan: number | null
+  actual: number | null
+}
+
+interface SerializedDraftNoteEntry {
+  id: string
+  kind: "note"
+  text: string
+}
+
+interface SerializedReportFormValues {
+  meta: {
+    siteTitle: string
+    date: Timestamp
+  }
+  lines: Array<{
+    id: string
+    lineNumber: number
+    isOff: boolean
+    entries: Array<SerializedDraftProductEntry | SerializedDraftNoteEntry>
+    waste: {
+      bb: string
+      allu: string
+      karton: string
+    }
+    issues: Array<{
+      id: string
+      text: string
+    }>
+  }>
+}
+
+export interface SharedProductionDailyReportDraft {
+  data: ReportFormValues
+  updatedAt: Date | null
+  updatedBy: {
+    uid: string
+    fullName?: string
+  } | null
+}
+
+interface SaveDraftInput {
+  projectId: string
+  values: ReportFormValues
+  updatedBy: {
+    uid: string
+    fullName?: string
+  }
+}
+
+function draftDocRef(projectId: string) {
+  return doc(db, "projects", projectId, DRAFT_COLLECTION, DRAFT_DOC_ID)
+}
+
+function toNullableNumber(value: number | null | undefined): number | null {
+  if (typeof value !== "number" || Number.isNaN(value)) {
+    return null
+  }
+
+  return value
+}
+
+function toDate(value: unknown): Date {
+  if (value instanceof Date) {
+    return value
+  }
+
+  if (value instanceof Timestamp) {
+    return value.toDate()
+  }
+
+  return new Date()
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}
+
+function serializeReportFormValues(values: ReportFormValues): SerializedReportFormValues {
+  return {
+    meta: {
+      siteTitle: values.meta.siteTitle,
+      date: Timestamp.fromDate(values.meta.date),
+    },
+    lines: values.lines.map((line) => ({
+      id: line.id,
+      lineNumber: line.lineNumber,
+      isOff: line.isOff,
+      entries: line.entries.map((entry) => {
+        if (entry.kind === "product") {
+          return {
+            id: entry.id,
+            kind: "product" as const,
+            name: entry.name,
+            plan: toNullableNumber(entry.plan),
+            actual: toNullableNumber(entry.actual),
+          }
+        }
+
+        return {
+          id: entry.id,
+          kind: "note" as const,
+          text: entry.text,
+        }
+      }),
+      waste: {
+        bb: line.waste.bb,
+        allu: line.waste.allu,
+        karton: line.waste.karton,
+      },
+      issues: line.issues.map((issue) => ({
+        id: issue.id,
+        text: issue.text,
+      })),
+    })),
+  }
+}
+
+function deserializeReportFormValues(data: unknown): ReportFormValues | null {
+  if (!isRecord(data) || !isRecord(data.meta) || !Array.isArray(data.lines)) {
+    return null
+  }
+
+  const siteTitle = typeof data.meta.siteTitle === "string" ? data.meta.siteTitle : "Hasil Produksi Wafer UPA Pandaan"
+  const date = toDate(data.meta.date)
+
+  const lines: ReportFormValues["lines"] = data.lines
+    .filter((line): line is Record<string, unknown> => isRecord(line))
+    .map((line) => {
+      const entriesArray = Array.isArray(line.entries) ? line.entries : []
+      const issuesArray = Array.isArray(line.issues) ? line.issues : []
+      const wasteRecord = isRecord(line.waste) ? line.waste : {}
+
+      const entries = entriesArray
+        .filter((entry): entry is Record<string, unknown> => isRecord(entry))
+        .map((entry) => {
+          if (entry.kind === "note") {
+            return {
+              id: typeof entry.id === "string" ? entry.id : crypto.randomUUID(),
+              kind: "note" as const,
+              text: typeof entry.text === "string" ? entry.text : "",
+            }
+          }
+
+          return {
+            id: typeof entry.id === "string" ? entry.id : crypto.randomUUID(),
+            kind: "product" as const,
+            name: typeof entry.name === "string" ? entry.name : "",
+            plan: typeof entry.plan === "number" ? entry.plan : Number.NaN,
+            actual: typeof entry.actual === "number" ? entry.actual : Number.NaN,
+          }
+        })
+
+      const issues = issuesArray
+        .filter((issue): issue is Record<string, unknown> => isRecord(issue))
+        .map((issue) => ({
+          id: typeof issue.id === "string" ? issue.id : crypto.randomUUID(),
+          text: typeof issue.text === "string" ? issue.text : "",
+        }))
+
+      return {
+        id: typeof line.id === "string" ? line.id : crypto.randomUUID(),
+        lineNumber: typeof line.lineNumber === "number" ? line.lineNumber : 0,
+        isOff: Boolean(line.isOff),
+        entries,
+        waste: {
+          bb: typeof wasteRecord.bb === "string" ? wasteRecord.bb : "",
+          allu: typeof wasteRecord.allu === "string" ? wasteRecord.allu : "",
+          karton: typeof wasteRecord.karton === "string" ? wasteRecord.karton : "",
+        },
+        issues,
+      }
+    })
+
+  return {
+    meta: {
+      siteTitle,
+      date,
+    },
+    lines,
+  }
+}
+
+export function subscribeProductionDailyReportDraftLatest(
+  projectId: string,
+  onData: (draft: SharedProductionDailyReportDraft | null) => void,
+  onError?: (error: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    draftDocRef(projectId),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData(null)
+        return
+      }
+
+      const rawData = snapshot.data() as DocumentData
+      const mappedData = deserializeReportFormValues(rawData.data)
+
+      if (!mappedData) {
+        onData(null)
+        return
+      }
+
+      const updatedBy = isRecord(rawData.updatedBy) && typeof rawData.updatedBy.uid === "string"
+        ? {
+            uid: rawData.updatedBy.uid,
+            fullName: typeof rawData.updatedBy.fullName === "string" ? rawData.updatedBy.fullName : undefined,
+          }
+        : null
+
+      onData({
+        data: mappedData,
+        updatedAt: rawData.updatedAt instanceof Timestamp ? rawData.updatedAt.toDate() : null,
+        updatedBy,
+      })
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}
+
+export async function saveProductionDailyReportDraftLatest({
+  projectId,
+  values,
+  updatedBy,
+}: SaveDraftInput): Promise<{ error: string | null }> {
+  try {
+    await setDoc(
+      draftDocRef(projectId),
+      {
+        data: serializeReportFormValues(values),
+        updatedAt: serverTimestamp(),
+        updatedBy: {
+          uid: updatedBy.uid,
+          ...(updatedBy.fullName ? { fullName: updatedBy.fullName } : {}),
+        },
+      },
+      { merge: true }
+    )
+
+    return { error: null }
+  } catch (error) {
+    console.error("Error saving production daily report draft:", error)
+    return { error: "Failed to save report draft" }
+  }
+}

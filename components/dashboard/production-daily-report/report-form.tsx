@@ -18,12 +18,16 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Badge } from "@/components/ui/badge"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import {
   createIssueEntry,
+  ISSUE_CATEGORIES,
+  MP_CODE_REGEX,
   createLine,
   createNoteEntry,
   createProductEntry,
@@ -36,10 +40,11 @@ import {
 interface LineEditorProps {
   lineIndex: number
   lineId: string
+  availableMpCodes: string[]
   onRemove: () => void
 }
 
-function LineEditor({ lineIndex, lineId, onRemove }: LineEditorProps) {
+function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEditorProps) {
   const form = useFormContext<ReportFormValues>()
 
   const isOff =
@@ -54,6 +59,19 @@ function LineEditor({ lineIndex, lineId, onRemove }: LineEditorProps) {
       name: `lines.${lineIndex}.lineNumber` as const,
     }) ?? 0
 
+  const watchedLineMpCodes = useWatch({
+    control: form.control,
+    name: `lines.${lineIndex}.mpCodes` as const,
+  })
+
+  const watchedLineIssues = useWatch({
+    control: form.control,
+    name: `lines.${lineIndex}.issues` as const,
+  })
+
+  const lineMpCodes = React.useMemo(() => watchedLineMpCodes ?? [], [watchedLineMpCodes])
+  const lineIssues = React.useMemo(() => watchedLineIssues ?? [], [watchedLineIssues])
+
   const {
     fields: entryFields,
     append: appendEntry,
@@ -62,6 +80,41 @@ function LineEditor({ lineIndex, lineId, onRemove }: LineEditorProps) {
     control: form.control,
     name: `lines.${lineIndex}.entries` as const,
   })
+
+  const lineMpCodeSet = React.useMemo(() => new Set(lineMpCodes), [lineMpCodes])
+
+  const mpCodeOptions = React.useMemo(() => {
+    const merged = [...lineMpCodes, ...availableMpCodes]
+      .map((value) => value.trim().toUpperCase())
+      .filter((value) => MP_CODE_REGEX.test(value))
+
+    return Array.from(new Set(merged)).sort((first, second) => first.localeCompare(second))
+  }, [availableMpCodes, lineMpCodes])
+
+  const handleToggleLineMpCode = React.useCallback(
+    (mpCode: string) => {
+      const normalized = mpCode.trim().toUpperCase()
+      if (!MP_CODE_REGEX.test(normalized)) {
+        return
+      }
+
+      const currentCodes = form.getValues(`lines.${lineIndex}.mpCodes` as const)
+      const nextCodes = currentCodes.includes(normalized)
+        ? currentCodes.filter((code) => code !== normalized)
+        : [...currentCodes, normalized]
+
+      form.setValue(
+        `lines.${lineIndex}.mpCodes` as const,
+        nextCodes.sort((first, second) => first.localeCompare(second)),
+        {
+          shouldDirty: true,
+          shouldTouch: true,
+          shouldValidate: true,
+        }
+      )
+    },
+    [form, lineIndex]
+  )
 
   const {
     fields: issueFields,
@@ -107,6 +160,58 @@ function LineEditor({ lineIndex, lineId, onRemove }: LineEditorProps) {
           </div>
         ) : (
           <div className="space-y-5">
+          <div className="space-y-3 rounded-md border p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <Label className="text-base">MP Codes</Label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto">
+                    <Plus className="mr-2 h-4 w-4" />
+                    Add MP Code
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-[min(92vw,380px)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3">
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {mpCodeOptions.map((mpCode) => (
+                      <Button
+                        key={mpCode}
+                        type="button"
+                        size="sm"
+                        variant={lineMpCodeSet.has(mpCode) ? "secondary" : "outline"}
+                        className="font-mono tabular-nums"
+                        onClick={() => handleToggleLineMpCode(mpCode)}
+                      >
+                        {mpCode}
+                      </Button>
+                    ))}
+                  </div>
+                  {mpCodeOptions.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No MP codes available. Add codes in MP Management tab.</p>
+                  ) : null}
+                </PopoverContent>
+              </Popover>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {lineMpCodes.length > 0 ? (
+                lineMpCodes.map((mpCode) => (
+                  <Badge key={mpCode} variant="secondary" className="flex items-center gap-1">
+                    <span className="font-mono tabular-nums">{mpCode}</span>
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:text-foreground"
+                      onClick={() => handleToggleLineMpCode(mpCode)}
+                    >
+                      ×
+                    </button>
+                  </Badge>
+                ))
+              ) : (
+                <span className="text-sm text-muted-foreground">No MP code selected for this line.</span>
+              )}
+            </div>
+          </div>
+
           <div className="space-y-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Label className="text-base">Entries</Label>
@@ -343,25 +448,97 @@ function LineEditor({ lineIndex, lineId, onRemove }: LineEditorProps) {
             {issueFields.map((issueField, issueIndex) => (
               <div key={issueField.id} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-2 sm:gap-3">
                 <div className="w-6 pt-2.5 text-center text-sm font-medium text-muted-foreground">{issueIndex + 1}.</div>
-                <FormField
-                  control={form.control}
-                  name={`lines.${lineIndex}.issues.${issueIndex}.text` as const}
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormControl>
-                        <Textarea
-                          {...field}
-                          disabled={isOff}
-                          placeholder="Describe the issue..."
-                          className="min-h-[84px]"
-                        />
-                      </FormControl>
-                      <div className="min-h-4">
-                        <FormMessage />
-                      </div>
-                    </FormItem>
-                  )}
-                />
+                <div className="space-y-2">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <FormField
+                      control={form.control}
+                      name={`lines.${lineIndex}.issues.${issueIndex}.category` as const}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Category</FormLabel>
+                          <Select
+                            value={field.value}
+                            onValueChange={(nextCategory) => {
+                              field.onChange(nextCategory)
+                              if (nextCategory !== "MP") {
+                                form.setValue(`lines.${lineIndex}.issues.${issueIndex}.mpCode` as const, "", {
+                                  shouldDirty: true,
+                                  shouldTouch: true,
+                                  shouldValidate: true,
+                                })
+                              }
+                            }}
+                          >
+                            <FormControl>
+                              <SelectTrigger className="w-full">
+                                <SelectValue placeholder="Select category" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {ISSUE_CATEGORIES.map((category) => (
+                                <SelectItem key={category} value={category}>
+                                  {category}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <div className="min-h-4">
+                            <FormMessage />
+                          </div>
+                        </FormItem>
+                      )}
+                    />
+
+                    {lineIssues[issueIndex]?.category === "MP" ? (
+                      <FormField
+                        control={form.control}
+                        name={`lines.${lineIndex}.issues.${issueIndex}.mpCode` as const}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>MP Code</FormLabel>
+                            <Select value={field.value || ""} onValueChange={field.onChange}>
+                              <FormControl>
+                                <SelectTrigger className="w-full font-mono">
+                                  <SelectValue placeholder="Select MP code" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                {mpCodeOptions.map((mpCode) => (
+                                  <SelectItem key={mpCode} value={mpCode} className="font-mono">
+                                    {mpCode}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <div className="min-h-4">
+                              <FormMessage />
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+                    ) : null}
+                  </div>
+
+                  <FormField
+                    control={form.control}
+                    name={`lines.${lineIndex}.issues.${issueIndex}.text` as const}
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <Textarea
+                            {...field}
+                            disabled={isOff}
+                            placeholder="Describe the issue..."
+                            className="min-h-[84px]"
+                          />
+                        </FormControl>
+                        <div className="min-h-4">
+                          <FormMessage />
+                        </div>
+                      </FormItem>
+                    )}
+                  />
+                </div>
                 <Button
                   type="button"
                   variant="ghost"
@@ -388,7 +565,11 @@ function LineEditor({ lineIndex, lineId, onRemove }: LineEditorProps) {
   )
 }
 
-export function ProductionReportForm() {
+interface ProductionReportFormProps {
+  availableMpCodes: string[]
+}
+
+export function ProductionReportForm({ availableMpCodes }: ProductionReportFormProps) {
   const form = useFormContext<ReportFormValues>()
   const [linePickerOpen, setLinePickerOpen] = React.useState(false)
   const [openLineItems, setOpenLineItems] = React.useState<string[]>([])
@@ -564,6 +745,7 @@ export function ProductionReportForm() {
             key={lineField.id}
             lineIndex={index}
             lineId={lineField.id}
+            availableMpCodes={availableMpCodes}
             onRemove={() => handleRemoveLine(index)}
           />
         ))}

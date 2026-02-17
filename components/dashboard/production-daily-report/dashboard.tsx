@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 
 import { ProductionReportForm } from "./report-form"
+import { MpManagement } from "./mp-management"
 import { ReportPreview } from "./report-preview"
 import {
   createDefaultReportValues,
@@ -27,8 +28,10 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Form } from "@/components/ui/form"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { useAuth } from "@/lib/firebase/auth-context"
+import { subscribeProductionDailyReportConfigLatest } from "@/lib/firebase/production-daily-report-config"
 import {
   saveProductionDailyReportDraftLatest,
   subscribeProductionDailyReportDraftLatest,
@@ -78,6 +81,8 @@ export function ProductionDailyReportDashboard({
   const [remoteSignature, setRemoteSignature] = React.useState<string | null>(null)
   const [remoteDraftValues, setRemoteDraftValues] = React.useState<ReportFormValues | null>(null)
   const [remoteDraftUpdatedBy, setRemoteDraftUpdatedBy] = React.useState<string | null>(null)
+  const [activeTab, setActiveTab] = React.useState("report")
+  const [availableMpCodes, setAvailableMpCodes] = React.useState<string[]>([])
   const [confirmLoadOpen, setConfirmLoadOpen] = React.useState(false)
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
@@ -135,6 +140,20 @@ export function ProductionDailyReportDashboard({
         setDraftStatus("error")
       }
     )
+
+    return () => {
+      unsubscribe()
+    }
+  }, [authLoading, projectId, user])
+
+  React.useEffect(() => {
+    if (authLoading || !user) {
+      return
+    }
+
+    const unsubscribe = subscribeProductionDailyReportConfigLatest(projectId, (config) => {
+      setAvailableMpCodes(config?.mpCodes ?? [])
+    })
 
     return () => {
       unsubscribe()
@@ -270,52 +289,67 @@ export function ProductionDailyReportDashboard({
           }
         />
 
-        <Form {...form}>
-          <div className="space-y-6">
-            <Card
-              id={FORM_SECTION_ID}
-              tabIndex={-1}
-              className="h-full scroll-mt-6 border-l-4 border-l-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-            >
-              <CardHeader>
-                <CardTitle>Input Data</CardTitle>
-                <CardDescription>Fill in the production details below.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ProductionReportForm />
-              </CardContent>
-            </Card>
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-auto">
+            <TabsTrigger value="report" className="sm:flex-none">Daily Report</TabsTrigger>
+            <TabsTrigger value="mp-management" className="sm:flex-none">MP Management</TabsTrigger>
+          </TabsList>
 
-            <Card
-              id={PREVIEW_SECTION_ID}
-              tabIndex={-1}
-              className="scroll-mt-6 border-dashed bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          <TabsContent value="report" className="space-y-6">
+            <Form {...form}>
+              <div className="space-y-6">
+                <Card
+                  id={FORM_SECTION_ID}
+                  tabIndex={-1}
+                  className="h-full scroll-mt-6 border-l-4 border-l-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  <CardHeader>
+                    <CardTitle>Input Data</CardTitle>
+                    <CardDescription>Fill in the production details below.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <ProductionReportForm availableMpCodes={availableMpCodes} />
+                  </CardContent>
+                </Card>
+
+                <Card
+                  id={PREVIEW_SECTION_ID}
+                  tabIndex={-1}
+                  className="scroll-mt-6 border-dashed bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                >
+                  <CardHeader>
+                    <CardTitle className="flex flex-wrap items-center justify-between gap-2">
+                      <span>Live Preview</span>
+                      <Badge variant="secondary">WhatsApp Ready</Badge>
+                    </CardTitle>
+                    <CardDescription>This text updates in real-time. Click copy when you are done.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <ReportPreview />
+                  </CardContent>
+                </Card>
+              </div>
+            </Form>
+          </TabsContent>
+
+          <TabsContent value="mp-management">
+            <MpManagement projectId={projectId} />
+          </TabsContent>
+        </Tabs>
+
+        {activeTab === "report" ? (
+          <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] right-4 z-50 sm:right-6">
+            <Button
+              type="button"
+              size="sm"
+              className="h-10 rounded-full px-4 shadow-lg"
+              onClick={handleFloatingPreviewButton}
             >
-              <CardHeader>
-                <CardTitle className="flex flex-wrap items-center justify-between gap-2">
-                  <span>Live Preview</span>
-                  <Badge variant="secondary">WhatsApp Ready</Badge>
-                </CardTitle>
-                <CardDescription>This text updates in real-time. Click copy when you are done.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ReportPreview />
-              </CardContent>
-            </Card>
+              {isPreviewInView ? <ArrowUp className="mr-2 h-4 w-4" /> : <ArrowDown className="mr-2 h-4 w-4" />}
+              {isPreviewInView ? "Ke Form" : "Preview"}
+            </Button>
           </div>
-        </Form>
-
-        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] right-4 z-50 sm:right-6">
-          <Button
-            type="button"
-            size="sm"
-            className="h-10 rounded-full px-4 shadow-lg"
-            onClick={handleFloatingPreviewButton}
-          >
-            {isPreviewInView ? <ArrowUp className="mr-2 h-4 w-4" /> : <ArrowDown className="mr-2 h-4 w-4" />}
-            {isPreviewInView ? "Ke Form" : "Preview"}
-          </Button>
-        </div>
+        ) : null}
 
         <AlertDialog open={confirmLoadOpen} onOpenChange={setConfirmLoadOpen}>
           <AlertDialogContent>

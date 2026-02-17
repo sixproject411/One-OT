@@ -61,7 +61,20 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
 
     if (line.issues.length > 0) {
       line.issues.forEach((issue, issueIndex) => {
-        reportLines.push(`${issueIndex + 1}. ${issue.text || "-"}`)
+        const issueText = issue.text || "-"
+
+        if (issue.category === "Other") {
+          reportLines.push(`${issueIndex + 1}. ${issueText}`)
+          return
+        }
+
+        if (issue.category === "MP") {
+          const mpPrefix = issue.mpCode?.trim() ? `[${issue.mpCode.trim().toUpperCase()}]` : "[MP]"
+          reportLines.push(`${issueIndex + 1}. ${mpPrefix} ${issueText}`)
+          return
+        }
+
+        reportLines.push(`${issueIndex + 1}. [${issue.category}] ${issueText}`)
       })
     } else {
       reportLines.push("1. -")

@@ -4,11 +4,16 @@ import * as z from "zod"
 
 export const LINE_MIN = 0
 export const LINE_MAX = 25
+export const MP_CODE_REGEX = /^MP\d{2}$/
+
+export const ISSUE_CATEGORIES = ["Oven", "Sheet", "Book", "MP", "Other"] as const
 
 const quantitySchema = z.number().min(0, "Value must be 0 or more").or(z.nan()).optional().nullable()
 
 const issueSchema = z.object({
   id: z.string(),
+  category: z.enum(ISSUE_CATEGORIES),
+  mpCode: z.string().optional(),
   text: z.string(),
 })
 
@@ -36,6 +41,7 @@ const lineSchema = z.object({
     .min(LINE_MIN, `Line number must be ${LINE_MIN} or more`)
     .max(LINE_MAX, `Line number must be ${LINE_MAX} or less`),
   isOff: z.boolean(),
+  mpCodes: z.array(z.string()),
   entries: z.array(lineEntrySchema),
   waste: z.object({
     bb: z.string(),
@@ -85,12 +91,45 @@ export const reportFormSchema = z
           })
         }
       })
+
+      line.mpCodes.forEach((mpCode, mpCodeIndex) => {
+        if (!MP_CODE_REGEX.test(mpCode)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["lines", index, "mpCodes", mpCodeIndex],
+            message: "MP code must follow MP00 format",
+          })
+        }
+      })
+
+      line.issues.forEach((issue, issueIndex) => {
+        if (issue.category === "MP") {
+          if (!issue.mpCode?.trim()) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["lines", index, "issues", issueIndex, "mpCode"],
+              message: "MP code is required for MP category",
+            })
+            return
+          }
+
+          if (!MP_CODE_REGEX.test(issue.mpCode.trim())) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["lines", index, "issues", issueIndex, "mpCode"],
+              message: "MP code must follow MP00 format",
+            })
+          }
+        }
+      })
     })
   })
 
 export type ReportFormValues = z.infer<typeof reportFormSchema>
 export type DailyReportLine = ReportFormValues["lines"][number]
 export type DailyReportEntry = DailyReportLine["entries"][number]
+export type DailyReportIssue = DailyReportLine["issues"][number]
+export type IssueCategory = DailyReportIssue["category"]
 
 export function createProductEntry(): DailyReportEntry {
   return {
@@ -113,6 +152,8 @@ export function createNoteEntry(): DailyReportEntry {
 export function createIssueEntry() {
   return {
     id: crypto.randomUUID(),
+    category: "Other" as const,
+    mpCode: "",
     text: "",
   }
 }
@@ -122,6 +163,7 @@ export function createLine(lineNumber: number): DailyReportLine {
     id: crypto.randomUUID(),
     lineNumber,
     isOff: false,
+    mpCodes: [],
     entries: [createProductEntry()],
     waste: {
       bb: "",

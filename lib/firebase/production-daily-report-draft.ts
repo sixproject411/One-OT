@@ -9,7 +9,10 @@ import {
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
-import type { ReportFormValues } from "@/components/dashboard/production-daily-report/schema"
+import type {
+  IssueCategory,
+  ReportFormValues,
+} from "@/components/dashboard/production-daily-report/schema"
 
 const DRAFT_COLLECTION = "productionDailyReportDraft"
 const DRAFT_DOC_ID = "latest"
@@ -37,6 +40,7 @@ interface SerializedReportFormValues {
     id: string
     lineNumber: number
     isOff: boolean
+    mpCodes: string[]
     entries: Array<SerializedDraftProductEntry | SerializedDraftNoteEntry>
     waste: {
       bb: string
@@ -45,6 +49,8 @@ interface SerializedReportFormValues {
     }
     issues: Array<{
       id: string
+      category: string
+      mpCode?: string
       text: string
     }>
   }>
@@ -106,6 +112,7 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
       id: line.id,
       lineNumber: line.lineNumber,
       isOff: line.isOff,
+      mpCodes: line.mpCodes,
       entries: line.entries.map((entry) => {
         if (entry.kind === "product") {
           return {
@@ -130,6 +137,8 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
       },
       issues: line.issues.map((issue) => ({
         id: issue.id,
+        category: issue.category,
+        ...(issue.mpCode ? { mpCode: issue.mpCode } : {}),
         text: issue.text,
       })),
     })),
@@ -149,6 +158,7 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
     .map((line) => {
       const entriesArray = Array.isArray(line.entries) ? line.entries : []
       const issuesArray = Array.isArray(line.issues) ? line.issues : []
+      const mpCodesArray = Array.isArray(line.mpCodes) ? line.mpCodes : []
       const wasteRecord = isRecord(line.waste) ? line.waste : {}
 
       const entries = entriesArray
@@ -173,15 +183,33 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
 
       const issues = issuesArray
         .filter((issue): issue is Record<string, unknown> => isRecord(issue))
-        .map((issue) => ({
-          id: typeof issue.id === "string" ? issue.id : crypto.randomUUID(),
-          text: typeof issue.text === "string" ? issue.text : "",
-        }))
+        .map((issue) => {
+          const category: IssueCategory =
+            issue.category === "Oven" ||
+            issue.category === "Sheet" ||
+            issue.category === "Book" ||
+            issue.category === "MP" ||
+            issue.category === "Other"
+              ? issue.category
+              : "Other"
+
+          return {
+            id: typeof issue.id === "string" ? issue.id : crypto.randomUUID(),
+            category,
+            mpCode: typeof issue.mpCode === "string" ? issue.mpCode : "",
+            text: typeof issue.text === "string" ? issue.text : "",
+          }
+        })
+
+      const mpCodes = mpCodesArray
+        .filter((value): value is string => typeof value === "string")
+        .map((value) => value.trim().toUpperCase())
 
       return {
         id: typeof line.id === "string" ? line.id : crypto.randomUUID(),
         lineNumber: typeof line.lineNumber === "number" ? line.lineNumber : 0,
         isOff: Boolean(line.isOff),
+        mpCodes,
         entries,
         waste: {
           bb: typeof wasteRecord.bb === "string" ? wasteRecord.bb : "",

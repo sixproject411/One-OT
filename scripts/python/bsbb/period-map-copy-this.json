@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "mode": "custom",
+  "months": {
+    "2026-02": {
+      "periods": [
+        { "p": 1, "startDay": 1, "endDay": 8 },
+        { "p": 2, "startDay": 9, "endDay": 15 },
+        { "p": 3, "startDay": 16, "endDay": 22 },
+        { "p": 4, "startDay": 23, "endDay": 28 }
+      ]
+    }
+  }
+}

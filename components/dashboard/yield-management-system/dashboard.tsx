@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -100,8 +101,18 @@ function parseMonthsDraftJson(raw: string): Record<string, PeriodMonthConfig> {
     throw new Error("Months JSON harus object dengan key YYYY-MM.")
   }
 
+  const root = parsed as Record<string, unknown>
+  const candidateMonths =
+    root.months && typeof root.months === "object" && !Array.isArray(root.months)
+      ? (root.months as Record<string, unknown>)
+      : root
+
   const result: Record<string, PeriodMonthConfig> = {}
-  for (const [monthKey, value] of Object.entries(parsed as Record<string, unknown>)) {
+  for (const [monthKey, value] of Object.entries(candidateMonths)) {
+    if (!/^\d{4}-\d{2}$/.test(monthKey)) {
+      continue
+    }
+
     if (!value || typeof value !== "object") {
       continue
     }
@@ -304,6 +315,10 @@ export function YieldManagementSystemDashboard({
     true
   )
   const [bsMode, setBsMode] = useLocalStorage<"raw" | "packing">("yield-system-bs-mode", "raw")
+  const [periodConfigExpanded, setPeriodConfigExpanded] = useLocalStorage<boolean>(
+    "yield-system-period-config-expanded",
+    false
+  )
   const [periodMode, setPeriodMode] = useState<PeriodMode>(DEFAULT_PERIOD_MODE)
   const [periodMonthsDraft, setPeriodMonthsDraft] = useState<string>("{}")
   const [periodConfigRevision, setPeriodConfigRevision] = useState(0)
@@ -857,84 +872,102 @@ export function YieldManagementSystemDashboard({
 
               <Separator />
 
-              <div className="space-y-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-sm font-medium">Global Period Mapping Configuration</p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="secondary" className="h-8">
-                      {periodDraftStatus === "saving" && "Saving"}
-                      {periodDraftStatus === "syncing" && "Syncing"}
-                      {periodDraftStatus === "saved" && "Saved"}
-                      {periodDraftStatus === "error" && "Save Error"}
-                      {periodDraftStatus === "idle" && (hasPeriodUnsavedChanges ? "Unsaved" : "Up to Date")}
-                    </Badge>
-                    {periodConfigUpdatedBy ? (
-                      <Badge variant="outline" className="h-8">
-                        By {periodConfigUpdatedBy}
-                      </Badge>
-                    ) : null}
-                  </div>
-                </div>
+              <Accordion
+                type="single"
+                collapsible
+                value={periodConfigExpanded ? "global-period-config" : ""}
+                onValueChange={(value) => setPeriodConfigExpanded(value === "global-period-config")}
+                className="rounded-lg border border-border/70 px-3 sm:px-4"
+              >
+                <AccordionItem value="global-period-config" className="border-none">
+                  <AccordionTrigger className="py-3 hover:no-underline">
+                    <div className="flex w-full flex-col gap-2 pr-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="space-y-1 text-left">
+                        <p className="text-sm font-medium">Global Period Mapping Configuration</p>
+                        <p className="text-xs text-muted-foreground">
+                          Collapse/expand this section to keep processor controls compact.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary" className="h-8">
+                          {periodDraftStatus === "saving" && "Saving"}
+                          {periodDraftStatus === "syncing" && "Syncing"}
+                          {periodDraftStatus === "saved" && "Saved"}
+                          {periodDraftStatus === "error" && "Save Error"}
+                          {periodDraftStatus === "idle" &&
+                            (hasPeriodUnsavedChanges ? "Unsaved" : "Up to Date")}
+                        </Badge>
+                        {periodConfigUpdatedBy ? (
+                          <Badge variant="outline" className="h-8">
+                            By {periodConfigUpdatedBy}
+                          </Badge>
+                        ) : null}
+                      </div>
+                    </div>
+                  </AccordionTrigger>
 
-                <div className="grid gap-4 xl:grid-cols-[220px_1fr]">
-                  <div className="grid items-center gap-2">
-                    <Label htmlFor="period-mode-select">Period mode</Label>
-                    <Select
-                      value={periodMode}
-                      onValueChange={(value) => setPeriodMode(value as PeriodMode)}
-                    >
-                      <SelectTrigger id="period-mode-select">
-                        <SelectValue placeholder="Select mode" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="custom">Custom JSON (Default)</SelectItem>
-                        <SelectItem value="calendar">Calendar Week</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <p className="text-xs text-muted-foreground">
-                      Custom mode uses month period ranges (P1/P2/...). Unknown weekly P is ignored.
-                    </p>
-                  </div>
+                  <AccordionContent className="space-y-3 pt-1">
+                    <div className="grid gap-4 xl:grid-cols-[220px_1fr]">
+                      <div className="grid items-center gap-2">
+                        <Label htmlFor="period-mode-select">Period mode</Label>
+                        <Select
+                          value={periodMode}
+                          onValueChange={(value) => setPeriodMode(value as PeriodMode)}
+                        >
+                          <SelectTrigger id="period-mode-select">
+                            <SelectValue placeholder="Select mode" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="custom">Custom JSON (Default)</SelectItem>
+                            <SelectItem value="calendar">Calendar Week</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                          Custom mode uses month period ranges (P1/P2/...). Unknown weekly P is ignored.
+                        </p>
+                      </div>
 
-                  <div className="grid items-center gap-2">
-                    <Label htmlFor="period-months-json">Months JSON (global for this project)</Label>
-                    <Textarea
-                      id="period-months-json"
-                      value={periodMonthsDraft}
-                      onChange={(event) => setPeriodMonthsDraft(event.currentTarget.value)}
-                      className="min-h-[180px] font-mono text-xs"
-                      placeholder='{"2026-02":{"periods":[{"p":1,"startDay":1,"endDay":8}]}}'
-                    />
-                    {parsedPeriodMonths.error ? (
-                      <p className="text-xs text-destructive">{parsedPeriodMonths.error}</p>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        JSON valid. Revisi saat ini: {periodConfigRevision}
-                      </p>
-                    )}
-                  </div>
-                </div>
+                      <div className="grid items-center gap-2">
+                        <Label htmlFor="period-months-json">Months JSON (global for this project)</Label>
+                        <Textarea
+                          id="period-months-json"
+                          value={periodMonthsDraft}
+                          onChange={(event) => setPeriodMonthsDraft(event.currentTarget.value)}
+                          className="min-h-[180px] font-mono text-xs"
+                          placeholder='{"2026-02":{"periods":[{"p":1,"startDay":1,"endDay":8}]}}'
+                        />
+                        {parsedPeriodMonths.error ? (
+                          <p className="text-xs text-destructive">{parsedPeriodMonths.error}</p>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">
+                            JSON valid. Bisa paste months-only atau full config JSON. Revisi saat ini: {periodConfigRevision}
+                          </p>
+                        )}
+                      </div>
+                    </div>
 
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <Button
-                    type="button"
-                    className="w-full sm:w-auto"
-                    disabled={parsedPeriodMonths.value === null || authLoading || !user}
-                    onClick={handleSaveGlobalPeriodConfig}
-                  >
-                    Save Global Period Config
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="w-full sm:w-auto"
-                    disabled={parsedPeriodMonths.value === null}
-                    onClick={handleExportPeriodConfig}
-                  >
-                    Export JSON for Python
-                  </Button>
-                </div>
-              </div>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <Button
+                        type="button"
+                        className="w-full sm:w-auto"
+                        disabled={parsedPeriodMonths.value === null || authLoading || !user}
+                        onClick={handleSaveGlobalPeriodConfig}
+                      >
+                        Save Global Period Config
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full sm:w-auto"
+                        disabled={parsedPeriodMonths.value === null}
+                        onClick={handleExportPeriodConfig}
+                      >
+                        Export JSON for Python
+                      </Button>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
 
               <Separator />
 

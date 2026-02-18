@@ -79,6 +79,7 @@ export default async function ProjectDetailPage({
   } else if (project.id === "yield-management-system") {
     dashboard = (
       <YieldManagementSystemDashboard
+        projectId={project.id}
         projectName={project.name}
         projectDescription={project.description}
         iconName={project.iconName}

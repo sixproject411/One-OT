@@ -1,6 +1,6 @@
 "use client"
 
-import { createElement, type DragEvent, useMemo, useRef, useState } from "react"
+import { createElement, type DragEvent, useEffect, useMemo, useRef, useState } from "react"
 import {
   AlertTriangle,
   CheckCircle2,
@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Textarea } from "@/components/ui/textarea"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
 import {
@@ -35,6 +36,9 @@ import {
   downloadConsolidatedExcel,
   type ConsolidationResult,
   type LineFormat,
+  type PeriodConfig,
+  type PeriodMode,
+  type PeriodMonthConfig,
 } from "@/lib/yield-management-system/consolidate-daily-weekly"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
@@ -47,8 +51,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { HelpGuide } from "@/components/dashboard/yield-management-system/help-guide"
+import { useAuth } from "@/lib/firebase/auth-context"
+import {
+  saveYieldPeriodMapConfigLatest,
+  subscribeYieldPeriodMapConfigLatest,
+} from "@/lib/firebase/yield-period-map-config"
 
 interface YieldManagementSystemDashboardProps {
+  projectId: string
   projectName: string
   projectDescription: string
   iconName: string
@@ -78,6 +88,52 @@ const EXCEL_COLOR_YTD = "#F4CCCC"
 const DEFAULT_DAILY_SHEET = "PERSHIFT"
 const DEFAULT_WEEKLY_SHEET = "PERIODICALLY"
 const DEFAULT_YTD_SHEET = "PERIODICALLY"
+const DEFAULT_PERIOD_MODE: PeriodMode = "custom"
+
+function createPeriodConfigSignature(mode: PeriodMode, months: Record<string, PeriodMonthConfig>): string {
+  return JSON.stringify({ mode, months })
+}
+
+function parseMonthsDraftJson(raw: string): Record<string, PeriodMonthConfig> {
+  const parsed = JSON.parse(raw) as unknown
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Months JSON harus object dengan key YYYY-MM.")
+  }
+
+  const result: Record<string, PeriodMonthConfig> = {}
+  for (const [monthKey, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!value || typeof value !== "object") {
+      continue
+    }
+    const rawPeriods = (value as { periods?: unknown }).periods
+    if (!Array.isArray(rawPeriods)) {
+      continue
+    }
+
+    const periods = rawPeriods
+      .map((period) => {
+        if (!period || typeof period !== "object") {
+          return null
+        }
+
+        const raw = period as { p?: unknown; startDay?: unknown; endDay?: unknown }
+        const p = Math.trunc(Number(raw.p))
+        const startDay = Math.trunc(Number(raw.startDay))
+        const endDay = Math.trunc(Number(raw.endDay))
+
+        if (!Number.isFinite(p) || !Number.isFinite(startDay) || !Number.isFinite(endDay)) {
+          return null
+        }
+
+        return { p, startDay, endDay }
+      })
+      .filter((period): period is { p: number; startDay: number; endDay: number } => period !== null)
+
+    result[monthKey] = { periods }
+  }
+
+  return result
+}
 
 
 function getFileKey(file: File): string {
@@ -209,11 +265,13 @@ function DropZoneCard({
 }
 
 export function YieldManagementSystemDashboard({
+  projectId,
   projectName,
   projectDescription,
   iconName,
   accentColor,
 }: YieldManagementSystemDashboardProps) {
+  const { user, userProfile, loading: authLoading } = useAuth()
   const accentClasses = getAccentClasses(accentColor)
   const iconElement = useMemo(
     () => createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accentClasses.text) }),
@@ -246,6 +304,16 @@ export function YieldManagementSystemDashboard({
     true
   )
   const [bsMode, setBsMode] = useLocalStorage<"raw" | "packing">("yield-system-bs-mode", "raw")
+  const [periodMode, setPeriodMode] = useState<PeriodMode>(DEFAULT_PERIOD_MODE)
+  const [periodMonthsDraft, setPeriodMonthsDraft] = useState<string>("{}")
+  const [periodConfigRevision, setPeriodConfigRevision] = useState(0)
+  const [periodConfigUpdatedBy, setPeriodConfigUpdatedBy] = useState<string | null>(null)
+  const [periodDraftStatus, setPeriodDraftStatus] = useState<
+    "idle" | "syncing" | "saving" | "saved" | "error"
+  >("idle")
+  const [periodLastSyncedSignature, setPeriodLastSyncedSignature] = useState(
+    createPeriodConfigSignature(DEFAULT_PERIOD_MODE, {})
+  )
   const [processingProgress, setProcessingProgress] = useState(0)
   const [isProcessing, setIsProcessing] = useState(false)
   const [result, setResult] = useState<ConsolidationResult | null>(null)
@@ -270,6 +338,68 @@ export function YieldManagementSystemDashboard({
     const processingWarnings = result?.warnings ?? []
     return [...fileWarnings, ...processingWarnings]
   }, [fileWarnings, result?.warnings])
+
+  useEffect(() => {
+    if (authLoading || !user) {
+      return
+    }
+
+    setPeriodDraftStatus("syncing")
+
+    const unsubscribe = subscribeYieldPeriodMapConfigLatest(
+      projectId,
+      (config) => {
+        const nextMode = config.mode ?? DEFAULT_PERIOD_MODE
+        const nextMonths = config.months ?? {}
+        const nextSignature = createPeriodConfigSignature(nextMode, nextMonths)
+
+        setPeriodMode(nextMode)
+        setPeriodMonthsDraft(JSON.stringify(nextMonths, null, 2))
+        setPeriodConfigRevision(config.revision)
+        setPeriodConfigUpdatedBy(config.updatedBy?.fullName ?? config.updatedBy?.uid ?? null)
+        setPeriodLastSyncedSignature(nextSignature)
+        setPeriodDraftStatus("idle")
+      },
+      () => {
+        setPeriodDraftStatus("error")
+      }
+    )
+
+    return () => unsubscribe()
+  }, [authLoading, projectId, user])
+
+  const parsedPeriodMonths = useMemo(() => {
+    try {
+      return {
+        value: parseMonthsDraftJson(periodMonthsDraft),
+        error: null,
+      }
+    } catch (error) {
+      return {
+        value: null,
+        error: error instanceof Error ? error.message : "Invalid period JSON",
+      }
+    }
+  }, [periodMonthsDraft])
+
+  const periodDraftSignature = useMemo(() => {
+    if (!parsedPeriodMonths.value) {
+      return ""
+    }
+    return createPeriodConfigSignature(periodMode, parsedPeriodMonths.value)
+  }, [parsedPeriodMonths.value, periodMode])
+
+  const hasPeriodUnsavedChanges =
+    parsedPeriodMonths.value !== null && periodDraftSignature !== periodLastSyncedSignature
+
+  const periodConfigForConsolidation: PeriodConfig | undefined =
+    parsedPeriodMonths.value === null
+      ? undefined
+      : {
+          version: 1,
+          mode: periodMode,
+          months: parsedPeriodMonths.value,
+        }
 
   const pushFiles = (incomingFiles: File[], type: "daily" | "weekly") => {
     const accepted = incomingFiles.filter(isExcelFile)
@@ -314,6 +444,13 @@ export function YieldManagementSystemDashboard({
       return
     }
 
+    if (!periodConfigForConsolidation) {
+      toast.error("Period mapping JSON is invalid", {
+        description: parsedPeriodMonths.error ?? "Fix the period mapping JSON before processing.",
+      })
+      return
+    }
+
     try {
       setIsProcessing(true)
       setProcessingProgress(10)
@@ -325,6 +462,8 @@ export function YieldManagementSystemDashboard({
         sheetYtd: ytdFollowWeekly ? undefined : effectiveSheetYtd,
         lineFormat,
         activeMetrics,
+        periodMode,
+        periodConfig: periodConfigForConsolidation,
       })
 
       setProcessingProgress(100)
@@ -340,6 +479,68 @@ export function YieldManagementSystemDashboard({
       setIsProcessing(false)
       window.setTimeout(() => setProcessingProgress(0), 500)
     }
+  }
+
+  const handleSaveGlobalPeriodConfig = async () => {
+    if (!user) {
+      toast.error("User is not authenticated")
+      return
+    }
+
+    if (!periodConfigForConsolidation) {
+      toast.error("Period mapping JSON is invalid", {
+        description: parsedPeriodMonths.error ?? "Fix the period mapping JSON before saving.",
+      })
+      return
+    }
+
+    setPeriodDraftStatus("saving")
+
+    const result = await saveYieldPeriodMapConfigLatest({
+      projectId,
+      config: {
+        version: periodConfigForConsolidation.version,
+        mode: periodConfigForConsolidation.mode,
+        months: periodConfigForConsolidation.months,
+        revision: periodConfigRevision,
+      },
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
+      },
+    })
+
+    if (result.error) {
+      setPeriodDraftStatus("error")
+      toast.error(result.error)
+      return
+    }
+
+    if (periodDraftSignature) {
+      setPeriodLastSyncedSignature(periodDraftSignature)
+    }
+    setPeriodDraftStatus("saved")
+    toast.success("Period mapping config saved globally")
+  }
+
+  const handleExportPeriodConfig = () => {
+    if (!periodConfigForConsolidation) {
+      toast.error("Period mapping JSON is invalid")
+      return
+    }
+
+    const payload = JSON.stringify(periodConfigForConsolidation, null, 2)
+    const blob = new Blob([payload], { type: "application/json;charset=utf-8" })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement("a")
+    anchor.href = url
+    anchor.download = "period-map.json"
+    document.body.append(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+
+    toast.success("Period mapping exported")
   }
 
   return (
@@ -651,6 +852,87 @@ export function YieldManagementSystemDashboard({
                       Effective YTD source sheet: <span className="font-medium">{effectiveSheetYtd}</span>
                     </p>
                   </div>
+                </div>
+              </div>
+
+              <Separator />
+
+              <div className="space-y-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-sm font-medium">Global Period Mapping Configuration</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="secondary" className="h-8">
+                      {periodDraftStatus === "saving" && "Saving"}
+                      {periodDraftStatus === "syncing" && "Syncing"}
+                      {periodDraftStatus === "saved" && "Saved"}
+                      {periodDraftStatus === "error" && "Save Error"}
+                      {periodDraftStatus === "idle" && (hasPeriodUnsavedChanges ? "Unsaved" : "Up to Date")}
+                    </Badge>
+                    {periodConfigUpdatedBy ? (
+                      <Badge variant="outline" className="h-8">
+                        By {periodConfigUpdatedBy}
+                      </Badge>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="grid gap-4 xl:grid-cols-[220px_1fr]">
+                  <div className="grid items-center gap-2">
+                    <Label htmlFor="period-mode-select">Period mode</Label>
+                    <Select
+                      value={periodMode}
+                      onValueChange={(value) => setPeriodMode(value as PeriodMode)}
+                    >
+                      <SelectTrigger id="period-mode-select">
+                        <SelectValue placeholder="Select mode" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="custom">Custom JSON (Default)</SelectItem>
+                        <SelectItem value="calendar">Calendar Week</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      Custom mode uses month period ranges (P1/P2/...). Unknown weekly P is ignored.
+                    </p>
+                  </div>
+
+                  <div className="grid items-center gap-2">
+                    <Label htmlFor="period-months-json">Months JSON (global for this project)</Label>
+                    <Textarea
+                      id="period-months-json"
+                      value={periodMonthsDraft}
+                      onChange={(event) => setPeriodMonthsDraft(event.currentTarget.value)}
+                      className="min-h-[180px] font-mono text-xs"
+                      placeholder='{"2026-02":{"periods":[{"p":1,"startDay":1,"endDay":8}]}}'
+                    />
+                    {parsedPeriodMonths.error ? (
+                      <p className="text-xs text-destructive">{parsedPeriodMonths.error}</p>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        JSON valid. Revisi saat ini: {periodConfigRevision}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Button
+                    type="button"
+                    className="w-full sm:w-auto"
+                    disabled={parsedPeriodMonths.value === null || authLoading || !user}
+                    onClick={handleSaveGlobalPeriodConfig}
+                  >
+                    Save Global Period Config
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full sm:w-auto"
+                    disabled={parsedPeriodMonths.value === null}
+                    onClick={handleExportPeriodConfig}
+                  >
+                    Export JSON for Python
+                  </Button>
                 </div>
               </div>
 

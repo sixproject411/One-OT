@@ -2,12 +2,32 @@ import * as XLSX from "xlsx"
 
 export type LineFormat = "number" | "roman"
 
+export type PeriodMode = "calendar" | "custom"
+
+export interface PeriodRange {
+  p: number
+  startDay: number
+  endDay: number
+}
+
+export interface PeriodMonthConfig {
+  periods: PeriodRange[]
+}
+
+export interface PeriodConfig {
+  version: number
+  mode: PeriodMode
+  months: Record<string, PeriodMonthConfig>
+}
+
 export interface ConsolidateOptions {
   sheetDaily?: string
   sheetWeekly?: string
   sheetYtd?: string
   lineFormat?: LineFormat
   activeMetrics?: string[]
+  periodMode?: PeriodMode
+  periodConfig?: PeriodConfig
 }
 
 export interface ColumnSpec {
@@ -1083,7 +1103,159 @@ function buildMonthColumns(year: number, month: number): ColumnSpec[] {
   return columns
 }
 
-function buildColumns(monthKeys: Array<[number, number]>): ColumnSpec[] {
+function getDaysInMonth(year: number, month: number): number {
+  return new Date(year, month, 0).getDate()
+}
+
+function toMonthKey(year: number, month: number): string {
+  return `${year}-${pad2(month)}`
+}
+
+function getCustomPeriodsForMonth(
+  periodConfig: PeriodConfig | undefined,
+  year: number,
+  month: number,
+  warnings: string[]
+): PeriodRange[] {
+  const monthConfig = periodConfig?.months?.[toMonthKey(year, month)]
+  if (!monthConfig?.periods?.length) {
+    return []
+  }
+
+  const daysInMonth = getDaysInMonth(year, month)
+  const sanitized = monthConfig.periods
+    .map((period) => ({
+      p: Math.trunc(period.p),
+      startDay: Math.trunc(period.startDay),
+      endDay: Math.trunc(period.endDay),
+    }))
+    .filter((period) => {
+      if (
+        period.p < 1 ||
+        period.startDay < 1 ||
+        period.endDay < 1 ||
+        period.startDay > daysInMonth ||
+        period.endDay > daysInMonth ||
+        period.startDay > period.endDay
+      ) {
+        warnings.push(
+          `WARNING: Period mapping invalid untuk ${toMonthKey(year, month)} (P${period.p}: ${period.startDay}-${period.endDay}) diabaikan.`
+        )
+        return false
+      }
+      return true
+    })
+    .sort((a, b) => {
+      if (a.p !== b.p) {
+        return a.p - b.p
+      }
+      if (a.startDay !== b.startDay) {
+        return a.startDay - b.startDay
+      }
+      return a.endDay - b.endDay
+    })
+
+  const seenPeriod = new Set<number>()
+  const valid: PeriodRange[] = []
+  for (const period of sanitized) {
+    if (seenPeriod.has(period.p)) {
+      warnings.push(
+        `WARNING: Period mapping duplikat P${period.p} untuk ${toMonthKey(year, month)} diabaikan.`
+      )
+      continue
+    }
+    seenPeriod.add(period.p)
+    valid.push(period)
+  }
+
+  const dayUsage = new Map<number, number>()
+  let hasOverlap = false
+  for (const period of valid) {
+    for (let day = period.startDay; day <= period.endDay; day += 1) {
+      if (dayUsage.has(day)) {
+        hasOverlap = true
+        break
+      }
+      dayUsage.set(day, period.p)
+    }
+    if (hasOverlap) {
+      break
+    }
+  }
+
+  if (hasOverlap) {
+    warnings.push(
+      `WARNING: Period mapping overlap untuk ${toMonthKey(year, month)}. Fallback ke calendar mode untuk bulan ini.`
+    )
+    return []
+  }
+
+  return valid
+}
+
+function buildCustomPeriodColumns(
+  year: number,
+  month: number,
+  periods: PeriodRange[]
+): { columns: ColumnSpec[]; weekKeys: string[]; candidateDates: Record<string, string[]> } {
+  const columns: ColumnSpec[] = []
+  const periodEndMap = new Map<number, PeriodRange[]>()
+  const weekKeys: string[] = []
+  const candidateDates: Record<string, string[]> = {}
+
+  periods.forEach((period) => {
+    const endBucket = periodEndMap.get(period.endDay) ?? []
+    endBucket.push(period)
+    periodEndMap.set(period.endDay, endBucket)
+
+    const weekKey = toWeekKey(year, month, period.p)
+    weekKeys.push(weekKey)
+    const candidates: string[] = []
+    for (let day = period.endDay; day >= period.startDay; day -= 1) {
+      candidates.push(toDateKey({ year, month, day }))
+    }
+    candidateDates[weekKey] = candidates
+  })
+
+  const daysInMonth = getDaysInMonth(year, month)
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    columns.push({
+      kind: "day",
+      label: dayLabel(year, month, day),
+      year,
+      month,
+      weekNo: 0,
+      day,
+    })
+
+    const endedPeriods = (periodEndMap.get(day) ?? []).sort((a, b) => a.p - b.p)
+    endedPeriods.forEach((period) => {
+      columns.push({
+        kind: "p",
+        label: `P${period.p}`,
+        year,
+        month,
+        weekNo: period.p,
+      })
+      columns.push({
+        kind: "ytd",
+        label: `YTD P${period.p}`,
+        year,
+        month,
+        weekNo: period.p,
+      })
+    })
+  }
+
+  return { columns, weekKeys, candidateDates }
+}
+
+function buildColumnsAndCandidates(
+  monthKeys: Array<[number, number]>,
+  periodMode: PeriodMode,
+  periodConfig: PeriodConfig | undefined,
+  warnings: string[]
+): { columns: ColumnSpec[]; weekCandidateDates: Record<string, string[]>; allowedWeekKeys: Set<string> } {
   const uniqueMonths = [...new Set(monthKeys.map(([year, month]) => `${year}-${pad2(month)}`))]
     .map((key): [number, number] => {
       const [year, month] = key.split("-")
@@ -1091,7 +1263,46 @@ function buildColumns(monthKeys: Array<[number, number]>): ColumnSpec[] {
     })
     .sort(compareMonthKey)
 
-  return uniqueMonths.flatMap(([year, month]) => buildMonthColumns(year, month))
+  const columns: ColumnSpec[] = []
+  const weekCandidateDates: Record<string, string[]> = {}
+  const allowedWeekKeys = new Set<string>()
+
+  uniqueMonths.forEach(([year, month]) => {
+    if (periodMode !== "custom") {
+      const monthColumns = buildMonthColumns(year, month)
+      columns.push(...monthColumns)
+      const monthCandidates = buildWeekCandidateDates([[year, month]])
+      Object.entries(monthCandidates).forEach(([key, dates]) => {
+        weekCandidateDates[key] = dates
+        allowedWeekKeys.add(key)
+      })
+      return
+    }
+
+    const customPeriods = getCustomPeriodsForMonth(periodConfig, year, month, warnings)
+    if (customPeriods.length === 0) {
+      warnings.push(
+        `WARNING: Period mapping tidak ditemukan untuk ${toMonthKey(year, month)}. Fallback ke calendar mode untuk bulan ini.`
+      )
+      const monthColumns = buildMonthColumns(year, month)
+      columns.push(...monthColumns)
+      const monthCandidates = buildWeekCandidateDates([[year, month]])
+      Object.entries(monthCandidates).forEach(([key, dates]) => {
+        weekCandidateDates[key] = dates
+        allowedWeekKeys.add(key)
+      })
+      return
+    }
+
+    const custom = buildCustomPeriodColumns(year, month, customPeriods)
+    columns.push(...custom.columns)
+    Object.entries(custom.candidateDates).forEach(([key, dates]) => {
+      weekCandidateDates[key] = dates
+      allowedWeekKeys.add(key)
+    })
+  })
+
+  return { columns, weekCandidateDates, allowedWeekKeys }
 }
 
 function buildWeekDayRanges(year: number, month: number): Record<number, [number, number]> {
@@ -1324,6 +1535,7 @@ export async function consolidateDailyWeeklyFiles(
   const sheetWeekly = options.sheetWeekly ?? "PERIODICALLY"
   const sheetYtd = options.sheetYtd ?? sheetWeekly
   const lineFormat = options.lineFormat ?? "number"
+  const periodMode = options.periodMode ?? options.periodConfig?.mode ?? "calendar"
 
   if (dailyFiles.length === 0 && weeklyFiles.length === 0) {
     throw new Error("Pilih setidaknya satu file harian atau mingguan (.xlsx).")
@@ -1340,8 +1552,35 @@ export async function consolidateDailyWeeklyFiles(
   const periodicCollected = collectPeriodicallyByDate(dailyFileIndex, sheetYtd)
 
   const monthKeys = [...dailyCollected.monthKeys, ...weeklyCollected.monthKeys].sort(compareMonthKey)
-  const columns = buildColumns(monthKeys)
-  const weekCandidateDates = buildWeekCandidateDates(monthKeys)
+  const periodWarnings: string[] = []
+  const structures = buildColumnsAndCandidates(
+    monthKeys,
+    periodMode,
+    options.periodConfig,
+    periodWarnings
+  )
+  const columns = structures.columns
+  const weekCandidateDates = structures.weekCandidateDates
+
+  const unknownWeeklyWarnings: string[] = []
+  if (periodMode === "custom") {
+    const seen = new Set<string>()
+    Object.entries(weeklyCollected.weeklyData).forEach(([lineName, weekMap]) => {
+      Object.keys(weekMap).forEach((weekKey) => {
+        if (structures.allowedWeekKeys.has(weekKey)) {
+          return
+        }
+        const marker = `${lineName}::${weekKey}`
+        if (seen.has(marker)) {
+          return
+        }
+        seen.add(marker)
+        unknownWeeklyWarnings.push(
+          `WARNING: Weekly data ${lineName} pada ${weekKey} diabaikan karena tidak ada di period mapping custom.`
+        )
+      })
+    })
+  }
 
   const foundLines = [
     ...Object.keys(dailyCollected.dailyData),
@@ -1369,6 +1608,8 @@ export async function consolidateDailyWeeklyFiles(
       ...dailyCollected.warnings,
       ...weeklyCollected.warnings,
       ...periodicCollected.warnings,
+      ...periodWarnings,
+      ...unknownWeeklyWarnings,
     ],
     columns,
     lines: allLines,

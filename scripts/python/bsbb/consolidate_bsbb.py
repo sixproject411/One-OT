@@ -12,6 +12,7 @@ import argparse
 import calendar
 import csv
 import glob
+import json
 import os
 import re
 from dataclasses import dataclass
@@ -88,6 +89,19 @@ class ColumnSpec:
     day: Optional[int] = None
 
 
+@dataclass(frozen=True)
+class PeriodRange:
+    p: int
+    start_day: int
+    end_day: int
+
+
+@dataclass(frozen=True)
+class PeriodMapConfig:
+    mode: str
+    months: Dict[str, List[PeriodRange]]
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Consolidate daily + weekly P columns into one report file."
@@ -116,6 +130,17 @@ def parse_args() -> argparse.Namespace:
         "--sheet-ytd",
         default=None,
         help="Sheet sumber YTD dari file harian (default: mengikuti --sheet-weekly).",
+    )
+    parser.add_argument(
+        "--period-mode",
+        choices=["calendar", "custom"],
+        default="custom",
+        help="Mode period mapping (default: custom).",
+    )
+    parser.add_argument(
+        "--period-config",
+        default="period-map.json",
+        help="Path file JSON period map (default: period-map.json).",
     )
     parser.add_argument(
         "--output-dir",
@@ -274,6 +299,158 @@ def day_label(dt: date) -> str:
     return f"{DAY_ABBR[dt.weekday()]} {dt.day:02d} {MONTH_ABBR[dt.month]}"
 
 
+def month_key(year: int, month: int) -> str:
+    return f"{year}-{month:02d}"
+
+
+def parse_period_map_config(file_path: str) -> PeriodMapConfig:
+    if not os.path.exists(file_path):
+        return PeriodMapConfig(mode="custom", months={})
+
+    with open(file_path, encoding="utf-8") as f:
+        raw = json.load(f)
+
+    mode = raw.get("mode", "custom") if isinstance(raw, dict) else "custom"
+    if mode not in {"calendar", "custom"}:
+        mode = "custom"
+
+    months_raw = raw.get("months", {}) if isinstance(raw, dict) else {}
+    months: Dict[str, List[PeriodRange]] = {}
+    if isinstance(months_raw, dict):
+        for key, value in months_raw.items():
+            if not isinstance(value, dict):
+                continue
+            periods_raw = value.get("periods", [])
+            if not isinstance(periods_raw, list):
+                continue
+
+            periods: List[PeriodRange] = []
+            for period in periods_raw:
+                if not isinstance(period, dict):
+                    continue
+                try:
+                    periods.append(
+                        PeriodRange(
+                            p=int(period.get("p", 0)),
+                            start_day=int(period.get("startDay", 0)),
+                            end_day=int(period.get("endDay", 0)),
+                        )
+                    )
+                except (TypeError, ValueError):
+                    continue
+            months[key] = periods
+
+    return PeriodMapConfig(mode=mode, months=months)
+
+
+def get_custom_periods_for_month(
+    period_config: Optional[PeriodMapConfig],
+    year: int,
+    month: int,
+    warnings: List[str],
+) -> List[PeriodRange]:
+    if period_config is None:
+        return []
+
+    periods = list(period_config.months.get(month_key(year, month), []))
+    if not periods:
+        return []
+
+    days_in_month = calendar.monthrange(year, month)[1]
+    valid: List[PeriodRange] = []
+    seen_p: set[int] = set()
+
+    for period in sorted(periods, key=lambda x: (x.p, x.start_day, x.end_day)):
+        if period.p < 1 or period.start_day < 1 or period.end_day < 1:
+            warnings.append(
+                f"WARNING: Period mapping invalid untuk {month_key(year, month)} (P{period.p}: {period.start_day}-{period.end_day}) diabaikan."
+            )
+            continue
+        if period.start_day > period.end_day or period.end_day > days_in_month:
+            warnings.append(
+                f"WARNING: Period mapping out of range untuk {month_key(year, month)} (P{period.p}: {period.start_day}-{period.end_day}) diabaikan."
+            )
+            continue
+        if period.p in seen_p:
+            warnings.append(
+                f"WARNING: Period mapping duplikat P{period.p} untuk {month_key(year, month)} diabaikan."
+            )
+            continue
+        seen_p.add(period.p)
+        valid.append(period)
+
+    day_used: Dict[int, int] = {}
+    for period in valid:
+        for day in range(period.start_day, period.end_day + 1):
+            if day in day_used:
+                warnings.append(
+                    f"WARNING: Period mapping overlap untuk {month_key(year, month)}. Fallback ke calendar mode untuk bulan ini."
+                )
+                return []
+            day_used[day] = period.p
+
+    return valid
+
+
+def build_custom_period_columns(
+    year: int,
+    month: int,
+    periods: Sequence[PeriodRange],
+) -> Tuple[
+    List[ColumnSpec], Dict[Tuple[int, int, int], List[date]], set[Tuple[int, int, int]]
+]:
+    columns: List[ColumnSpec] = []
+    candidates: Dict[Tuple[int, int, int], List[date]] = {}
+    allowed: set[Tuple[int, int, int]] = set()
+
+    period_end_map: Dict[int, List[PeriodRange]] = {}
+    for period in periods:
+        period_end_map.setdefault(period.end_day, []).append(period)
+        key = (year, month, period.p)
+        allowed.add(key)
+        candidates[key] = [
+            date(year, month, day)
+            for day in range(period.end_day, period.start_day - 1, -1)
+        ]
+
+    days_in_month = calendar.monthrange(year, month)[1]
+    for day in range(1, days_in_month + 1):
+        dt = date(year, month, day)
+        columns.append(
+            ColumnSpec(
+                kind="day",
+                label=day_label(dt),
+                year=year,
+                month=month,
+                week_no=0,
+                day=day,
+            )
+        )
+
+        ended = sorted(period_end_map.get(day, []), key=lambda x: x.p)
+        for period in ended:
+            columns.append(
+                ColumnSpec(
+                    kind="p",
+                    label=f"P{period.p}",
+                    year=year,
+                    month=month,
+                    week_no=period.p,
+                )
+            )
+            columns.append(
+                ColumnSpec(
+                    kind="ytd",
+                    label=f"YTD P{period.p}",
+                    year=year,
+                    month=month,
+                    week_no=period.p,
+                )
+            )
+
+    return columns, candidates, allowed
+
+
 def build_month_columns(year: int, month: int) -> List[ColumnSpec]:
     cols: List[ColumnSpec] = []
     cal = calendar.monthcalendar(year, month)  # Monday-first
@@ -353,6 +530,53 @@ def build_week_candidate_dates(
             ]
 
     return out
+
+
+def build_columns_and_candidates(
+    month_keys: Sequence[Tuple[int, int]],
+    period_mode: str,
+    period_config: Optional[PeriodMapConfig],
+    warnings: List[str],
+) -> Tuple[
+    List[ColumnSpec], Dict[Tuple[int, int, int], List[date]], set[Tuple[int, int, int]]
+]:
+    unique_months = sorted(set(month_keys))
+
+    columns: List[ColumnSpec] = []
+    week_candidate_dates: Dict[Tuple[int, int, int], List[date]] = {}
+    allowed_week_keys: set[Tuple[int, int, int]] = set()
+
+    for year, month in unique_months:
+        if period_mode != "custom":
+            month_columns = build_month_columns(year, month)
+            columns.extend(month_columns)
+            month_candidates = build_week_candidate_dates([(year, month)])
+            week_candidate_dates.update(month_candidates)
+            allowed_week_keys.update(month_candidates.keys())
+            continue
+
+        custom_periods = get_custom_periods_for_month(
+            period_config, year, month, warnings
+        )
+        if not custom_periods:
+            warnings.append(
+                f"WARNING: Period mapping tidak ditemukan untuk {month_key(year, month)}. Fallback ke calendar mode untuk bulan ini."
+            )
+            month_columns = build_month_columns(year, month)
+            columns.extend(month_columns)
+            month_candidates = build_week_candidate_dates([(year, month)])
+            week_candidate_dates.update(month_candidates)
+            allowed_week_keys.update(month_candidates.keys())
+            continue
+
+        month_columns, month_candidates, month_allowed = build_custom_period_columns(
+            year, month, custom_periods
+        )
+        columns.extend(month_columns)
+        week_candidate_dates.update(month_candidates)
+        allowed_week_keys.update(month_allowed)
+
+    return columns, week_candidate_dates, allowed_week_keys
 
 
 def collect_daily_data(
@@ -839,6 +1063,11 @@ def main() -> None:
         if os.path.isabs(args.output_dir)
         else os.path.join(script_dir, args.output_dir)
     )
+    period_config_path = (
+        args.period_config
+        if os.path.isabs(args.period_config)
+        else os.path.join(script_dir, args.period_config)
+    )
     os.makedirs(output_dir, exist_ok=True)
 
     daily_files = find_excel_files(source_daily)
@@ -851,6 +1080,8 @@ def main() -> None:
         )
 
     sheet_ytd = args.sheet_ytd or args.sheet_weekly
+    period_config = parse_period_map_config(period_config_path)
+    period_mode = args.period_mode
 
     daily_data, daily_months, daily_warnings = collect_daily_data(
         daily_files, args.sheet_daily
@@ -865,8 +1096,23 @@ def main() -> None:
     )
 
     month_keys = sorted(set(daily_months + weekly_months))
-    columns = build_columns(month_keys)
-    week_candidate_dates = build_week_candidate_dates(month_keys)
+    period_warnings: List[str] = []
+    columns, week_candidate_dates, allowed_week_keys = build_columns_and_candidates(
+        month_keys,
+        period_mode=period_mode,
+        period_config=period_config,
+        warnings=period_warnings,
+    )
+
+    unknown_weekly_warnings: List[str] = []
+    if period_mode == "custom":
+        for line_name, week_map in weekly_data.items():
+            for key in week_map:
+                if key in allowed_week_keys:
+                    continue
+                unknown_weekly_warnings.append(
+                    f"WARNING: Weekly data {line_name} pada {key[0]}-{key[1]:02d}-P{key[2]} diabaikan karena tidak ada di period mapping custom."
+                )
 
     all_lines = sorted(
         set(daily_data.keys()) | set(weekly_data.keys()), key=line_sort_key
@@ -904,13 +1150,21 @@ def main() -> None:
     print(f"Sheet Daily   : {args.sheet_daily}")
     print(f"Sheet Weekly  : {args.sheet_weekly}")
     print(f"Sheet YTD     : {sheet_ytd}")
+    print(f"Period mode   : {period_mode}")
+    print(f"Period config : {period_config_path}")
     print(f"Total LINE    : {len(all_lines)}")
     print(f"Total columns : {len(columns)}")
     print(f"Line format   : {args.line_format}")
     print(f"CSV output    : {csv_path}")
     print(f"Excel output  : {excel_path}")
 
-    combined_warnings = daily_warnings + weekly_warnings + periodic_warnings
+    combined_warnings = (
+        daily_warnings
+        + weekly_warnings
+        + periodic_warnings
+        + period_warnings
+        + unknown_weekly_warnings
+    )
     if combined_warnings:
         print("\nWarnings:")
         for w in combined_warnings[:20]:

@@ -2,13 +2,21 @@
 
 import * as React from "react"
 import { format } from "date-fns"
-import { CalendarIcon, ChevronsUpDown, Plus, Trash2 } from "lucide-react"
+import { CalendarIcon, ChevronsUpDown, Pencil, Plus, Trash2 } from "lucide-react"
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import {
   FormControl,
   FormField,
@@ -21,8 +29,17 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 import {
   computeLossOutputCtn,
@@ -49,6 +66,8 @@ interface LineEditorProps {
 
 function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEditorProps) {
   const form = useFormContext<ReportFormValues>()
+  const isMobile = useIsMobile()
+  const [editingIssueId, setEditingIssueId] = React.useState<string | null>(null)
 
   const isOff =
     useWatch({
@@ -178,6 +197,17 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
     control: form.control,
     name: `lines.${lineIndex}.issues` as const,
   })
+
+  React.useEffect(() => {
+    if (!editingIssueId) {
+      return
+    }
+
+    const stillExists = issueFields.some((issueField) => issueField.id === editingIssueId)
+    if (!stillExists) {
+      setEditingIssueId(null)
+    }
+  }, [editingIssueId, issueFields])
 
   return (
     <AccordionItem value={lineId} className="rounded-lg border border-border px-4">
@@ -492,17 +522,40 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                 size="sm"
                 disabled={isOff}
                 className="w-full sm:w-auto"
-                onClick={() => appendIssue(createIssueEntry())}
+                onClick={() => {
+                  const issueEntry = createIssueEntry()
+                  appendIssue(issueEntry)
+                  setEditingIssueId(issueEntry.id)
+                }}
               >
                 <Plus className="mr-2 h-4 w-4" />
                 Add Issue
               </Button>
             </div>
 
-            {issueFields.map((issueField, issueIndex) => (
-              <div key={issueField.id} className="grid grid-cols-[24px_minmax(0,1fr)_auto] items-start gap-2 sm:gap-3">
-                <div className="w-6 pt-2.5 text-center text-sm font-medium text-muted-foreground">{issueIndex + 1}.</div>
-                <div className="space-y-2">
+            {issueFields.map((issueField, issueIndex) => {
+              const issue = lineIssues[issueIndex]
+              const stopSummary = issue?.category === "Oven"
+                ? issue.ovenStops
+                    .map((stop) => {
+                      const minutes = computeOvenStopMinutes(stop)
+                      const loss = computeLossOutputCtn(minutes, stop.targetPerHourCtn ?? Number.NaN).toFixed(2)
+                      return `stop oven ${minutes} menit loss output ${loss} ctn`
+                    })
+                    .join(", ")
+                : ""
+
+              const summaryText =
+                issue?.category === "Other"
+                  ? issue.text || "(Other)"
+                  : issue?.category === "MP"
+                    ? `${issue.mpCode ? `[${issue.mpCode}] ` : "[MP] "}${issue.text || "(Issue)"}`
+                    : issue?.category === "Oven"
+                      ? [stopSummary, issue.text].filter(Boolean).join(", ") || "[Oven]"
+                      : `[${issue?.category ?? "Issue"}] ${issue?.text || "(Issue)"}`
+
+              const editorBody = (
+                <div className="space-y-3">
                   <div className="grid gap-2 sm:grid-cols-2">
                     <FormField
                       control={form.control}
@@ -521,7 +574,6 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                   shouldValidate: true,
                                 })
                               }
-
                               if (nextCategory !== "Oven") {
                                 form.setValue(`lines.${lineIndex}.issues.${issueIndex}.ovenStops` as const, [], {
                                   shouldDirty: true,
@@ -607,6 +659,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                               id: currentStop.id,
                                               mode: "minutes",
                                               minutes: Number.NaN,
+                                              targetPerHourCtn: currentStop.targetPerHourCtn,
                                               reason: currentStop.reason,
                                             }
                                           : {
@@ -614,6 +667,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                               mode: "range",
                                               start: "",
                                               end: "",
+                                              targetPerHourCtn: currentStop.targetPerHourCtn,
                                               reason: currentStop.reason,
                                             }
                                       )
@@ -641,10 +695,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                           handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
                                             id: currentStop.id,
                                             mode: "minutes",
-                                            minutes:
-                                              event.target.value === ""
-                                                ? Number.NaN
-                                                : event.target.valueAsNumber,
+                                            minutes: event.target.value === "" ? Number.NaN : event.target.valueAsNumber,
                                             targetPerHourCtn: currentStop.targetPerHourCtn,
                                             reason: currentStop.reason,
                                           }))
@@ -656,20 +707,13 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                       <Input
                                         type="number"
                                         className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                        value={
-                                          typeof stop.targetPerHourCtn === "number" && !Number.isNaN(stop.targetPerHourCtn)
-                                            ? stop.targetPerHourCtn
-                                            : ""
-                                        }
+                                        value={typeof stop.targetPerHourCtn === "number" && !Number.isNaN(stop.targetPerHourCtn) ? stop.targetPerHourCtn : ""}
                                         onChange={(event) => {
                                           handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
                                             id: currentStop.id,
                                             mode: "minutes",
                                             minutes: currentStop.mode === "minutes" ? currentStop.minutes : Number.NaN,
-                                            targetPerHourCtn:
-                                              event.target.value === ""
-                                                ? Number.NaN
-                                                : event.target.valueAsNumber,
+                                            targetPerHourCtn: event.target.value === "" ? Number.NaN : event.target.valueAsNumber,
                                             reason: currentStop.reason,
                                           }))
                                         }}
@@ -715,29 +759,20 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                         }}
                                       />
                                     </div>
-                                    <p className="sm:col-span-2 text-xs text-muted-foreground">
-                                      = {computeOvenStopMinutes(stop)} menit
-                                    </p>
+                                    <p className="sm:col-span-2 text-xs text-muted-foreground">= {computeOvenStopMinutes(stop)} menit</p>
                                     <div className="sm:col-span-2 space-y-1">
                                       <Label className="text-xs">Target/hr (ctn)</Label>
                                       <Input
                                         type="number"
                                         className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                        value={
-                                          typeof stop.targetPerHourCtn === "number" && !Number.isNaN(stop.targetPerHourCtn)
-                                            ? stop.targetPerHourCtn
-                                            : ""
-                                        }
+                                        value={typeof stop.targetPerHourCtn === "number" && !Number.isNaN(stop.targetPerHourCtn) ? stop.targetPerHourCtn : ""}
                                         onChange={(event) => {
                                           handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
                                             id: currentStop.id,
                                             mode: "range",
                                             start: currentStop.mode === "range" ? currentStop.start : "",
                                             end: currentStop.mode === "range" ? currentStop.end : "",
-                                            targetPerHourCtn:
-                                              event.target.value === ""
-                                                ? Number.NaN
-                                                : event.target.valueAsNumber,
+                                            targetPerHourCtn: event.target.value === "" ? Number.NaN : event.target.valueAsNumber,
                                             reason: currentStop.reason,
                                           }))
                                         }}
@@ -755,17 +790,10 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                     value={stop.reason ?? ""}
                                     placeholder="contoh: karena burner trip loss output 88 ctn"
                                     onChange={(event) => {
-                                      handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) =>
-                                        currentStop.mode === "minutes"
-                                          ? {
-                                              ...currentStop,
-                                              reason: event.target.value,
-                                            }
-                                          : {
-                                              ...currentStop,
-                                              reason: event.target.value,
-                                            }
-                                      )
+                                      handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
+                                        ...currentStop,
+                                        reason: event.target.value,
+                                      }))
                                     }}
                                   />
                                 </div>
@@ -797,9 +825,8 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                         <FormControl>
                           <Textarea
                             {...field}
-                            disabled={isOff}
                             placeholder="Describe the issue..."
-                            className="min-h-[84px]"
+                            className="min-h-[120px]"
                           />
                         </FormControl>
                         <div className="min-h-4">
@@ -809,18 +836,82 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                     )}
                   />
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  disabled={isOff}
-                  className="mt-1 text-destructive hover:bg-destructive/10"
-                  onClick={() => removeIssue(issueIndex)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </div>
-            ))}
+              )
+
+              return (
+                <div key={issueField.id} className="rounded-md border p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1 text-sm">
+                      <span className="mr-2 text-muted-foreground">{issueIndex + 1}.</span>
+                      <span className="truncate">{summaryText || "(Empty issue)"}</span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        onClick={() => setEditingIssueId(issueField.id)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                        onClick={() => {
+                          if (editingIssueId === issueField.id) {
+                            setEditingIssueId(null)
+                          }
+                          removeIssue(issueIndex)
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {isMobile ? (
+                    <Sheet
+                      open={editingIssueId === issueField.id}
+                      onOpenChange={(open) => setEditingIssueId(open ? issueField.id : null)}
+                    >
+                      <SheetContent side="bottom" className="h-[90svh] max-h-[90svh] overflow-hidden p-0">
+                        <SheetHeader className="border-b">
+                          <SheetTitle>Edit Kendala Line {padLineNumber(lineNumber)}</SheetTitle>
+                          <SheetDescription>Update issue category, stops, and description.</SheetDescription>
+                        </SheetHeader>
+                        <div className="max-h-[70svh] overflow-y-auto p-4">{editorBody}</div>
+                        <SheetFooter className="border-t">
+                          <Button type="button" onClick={() => setEditingIssueId(null)}>
+                            Done
+                          </Button>
+                        </SheetFooter>
+                      </SheetContent>
+                    </Sheet>
+                  ) : (
+                    <Dialog
+                      open={editingIssueId === issueField.id}
+                      onOpenChange={(open) => setEditingIssueId(open ? issueField.id : null)}
+                    >
+                      <DialogContent className="max-h-[90svh] overflow-hidden p-0 sm:max-w-2xl">
+                        <DialogHeader className="border-b p-4">
+                          <DialogTitle>Edit Kendala Line {padLineNumber(lineNumber)}</DialogTitle>
+                          <DialogDescription>Update issue category, stops, and description.</DialogDescription>
+                        </DialogHeader>
+                        <div className="max-h-[70svh] overflow-y-auto p-4">{editorBody}</div>
+                        <DialogFooter className="border-t p-4">
+                          <Button type="button" onClick={() => setEditingIssueId(null)}>
+                            Done
+                          </Button>
+                        </DialogFooter>
+                      </DialogContent>
+                    </Dialog>
+                  )}
+                </div>
+              )
+            })}
 
             {issueFields.length === 0 ? (
               <div className="rounded-md border border-dashed py-3 text-center text-sm text-muted-foreground">

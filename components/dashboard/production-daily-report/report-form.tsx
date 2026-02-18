@@ -72,17 +72,8 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
     name: `lines.${lineIndex}.issues` as const,
   })
 
-  const watchedLineTargetPerHour = useWatch({
-    control: form.control,
-    name: `lines.${lineIndex}.targetPerHourCtn` as const,
-  })
-
   const lineMpCodes = React.useMemo(() => watchedLineMpCodes ?? [], [watchedLineMpCodes])
   const lineIssues = React.useMemo(() => watchedLineIssues ?? [], [watchedLineIssues])
-  const lineTargetPerHour = React.useMemo(
-    () => (typeof watchedLineTargetPerHour === "number" && !Number.isNaN(watchedLineTargetPerHour) ? watchedLineTargetPerHour : 0),
-    [watchedLineTargetPerHour]
-  )
 
   const {
     fields: entryFields,
@@ -223,30 +214,6 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
           </div>
         ) : (
           <div className="space-y-5">
-          <FormField
-            control={form.control}
-            name={`lines.${lineIndex}.targetPerHourCtn` as const}
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Target Product per Hour (ctn)</FormLabel>
-                <FormControl>
-                  <Input
-                    type="number"
-                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                    value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
-                    onChange={(event) => {
-                      field.onChange(event.target.value === "" ? Number.NaN : event.target.valueAsNumber)
-                    }}
-                  />
-                </FormControl>
-                <p className="text-xs text-muted-foreground">Required when oven stops are used.</p>
-                <div className="min-h-4">
-                  <FormMessage />
-                </div>
-              </FormItem>
-            )}
-          />
-
           <div className="space-y-3 rounded-md border p-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Label className="text-base">MP Codes</Label>
@@ -663,24 +630,54 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                 </div>
 
                                 {stop.mode === "minutes" ? (
-                                  <div className="space-y-1">
-                                    <Label className="text-xs">Stop Minutes</Label>
-                                    <Input
-                                      type="number"
-                                      className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                      value={typeof stop.minutes === "number" && !Number.isNaN(stop.minutes) ? stop.minutes : ""}
-                                      onChange={(event) => {
-                                        handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
-                                          id: currentStop.id,
-                                          mode: "minutes",
-                                          minutes:
-                                            event.target.value === ""
-                                              ? Number.NaN
-                                              : event.target.valueAsNumber,
-                                          reason: currentStop.reason,
-                                        }))
-                                      }}
-                                    />
+                                  <div className="space-y-2">
+                                    <div className="space-y-1">
+                                      <Label className="text-xs">Stop Minutes</Label>
+                                      <Input
+                                        type="number"
+                                        className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                        value={typeof stop.minutes === "number" && !Number.isNaN(stop.minutes) ? stop.minutes : ""}
+                                        onChange={(event) => {
+                                          handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
+                                            id: currentStop.id,
+                                            mode: "minutes",
+                                            minutes:
+                                              event.target.value === ""
+                                                ? Number.NaN
+                                                : event.target.valueAsNumber,
+                                            targetPerHourCtn: currentStop.targetPerHourCtn,
+                                            reason: currentStop.reason,
+                                          }))
+                                        }}
+                                      />
+                                    </div>
+                                    <div className="space-y-1">
+                                      <Label className="text-xs">Target/hr (ctn)</Label>
+                                      <Input
+                                        type="number"
+                                        className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                        value={
+                                          typeof stop.targetPerHourCtn === "number" && !Number.isNaN(stop.targetPerHourCtn)
+                                            ? stop.targetPerHourCtn
+                                            : ""
+                                        }
+                                        onChange={(event) => {
+                                          handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
+                                            id: currentStop.id,
+                                            mode: "minutes",
+                                            minutes: currentStop.mode === "minutes" ? currentStop.minutes : Number.NaN,
+                                            targetPerHourCtn:
+                                              event.target.value === ""
+                                                ? Number.NaN
+                                                : event.target.valueAsNumber,
+                                            reason: currentStop.reason,
+                                          }))
+                                        }}
+                                      />
+                                    </div>
+                                    <p className="text-xs text-muted-foreground">
+                                      loss output {computeLossOutputCtn(computeOvenStopMinutes(stop), stop.targetPerHourCtn ?? Number.NaN).toFixed(2)} ctn
+                                    </p>
                                   </div>
                                 ) : (
                                   <div className="grid gap-2 sm:grid-cols-2">
@@ -695,6 +692,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                             mode: "range",
                                             start: event.target.value,
                                             end: currentStop.mode === "range" ? currentStop.end : "",
+                                            targetPerHourCtn: currentStop.targetPerHourCtn,
                                             reason: currentStop.reason,
                                           }))
                                         }}
@@ -711,6 +709,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                             mode: "range",
                                             start: currentStop.mode === "range" ? currentStop.start : "",
                                             end: event.target.value,
+                                            targetPerHourCtn: currentStop.targetPerHourCtn,
                                             reason: currentStop.reason,
                                           }))
                                         }}
@@ -719,8 +718,33 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                     <p className="sm:col-span-2 text-xs text-muted-foreground">
                                       = {computeOvenStopMinutes(stop)} menit
                                     </p>
+                                    <div className="sm:col-span-2 space-y-1">
+                                      <Label className="text-xs">Target/hr (ctn)</Label>
+                                      <Input
+                                        type="number"
+                                        className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                        value={
+                                          typeof stop.targetPerHourCtn === "number" && !Number.isNaN(stop.targetPerHourCtn)
+                                            ? stop.targetPerHourCtn
+                                            : ""
+                                        }
+                                        onChange={(event) => {
+                                          handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
+                                            id: currentStop.id,
+                                            mode: "range",
+                                            start: currentStop.mode === "range" ? currentStop.start : "",
+                                            end: currentStop.mode === "range" ? currentStop.end : "",
+                                            targetPerHourCtn:
+                                              event.target.value === ""
+                                                ? Number.NaN
+                                                : event.target.valueAsNumber,
+                                            reason: currentStop.reason,
+                                          }))
+                                        }}
+                                      />
+                                    </div>
                                     <p className="sm:col-span-2 text-xs text-muted-foreground">
-                                      loss output {computeLossOutputCtn(computeOvenStopMinutes(stop), lineTargetPerHour).toFixed(2)} ctn
+                                      loss output {computeLossOutputCtn(computeOvenStopMinutes(stop), stop.targetPerHourCtn ?? Number.NaN).toFixed(2)} ctn
                                     </p>
                                   </div>
                                 )}

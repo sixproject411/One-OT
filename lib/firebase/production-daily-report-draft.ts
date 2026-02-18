@@ -40,7 +40,6 @@ interface SerializedReportFormValues {
     id: string
     lineNumber: number
     isOff: boolean
-    targetPerHourCtn: number | null
     mpCodes: string[]
     entries: Array<SerializedDraftProductEntry | SerializedDraftNoteEntry>
     waste: {
@@ -58,6 +57,7 @@ interface SerializedReportFormValues {
         minutes?: number | null
         start?: string
         end?: string
+        targetPerHourCtn: number | null
         reason: string
       }>
       text: string
@@ -121,7 +121,6 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
       id: line.id,
       lineNumber: line.lineNumber,
       isOff: line.isOff,
-      targetPerHourCtn: toNullableNumber(line.targetPerHourCtn),
       mpCodes: line.mpCodes,
       entries: line.entries.map((entry) => {
         if (entry.kind === "product") {
@@ -155,6 +154,7 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
                 id: stop.id,
                 mode: "minutes" as const,
                 minutes: toNullableNumber(stop.minutes),
+                targetPerHourCtn: toNullableNumber(stop.targetPerHourCtn),
                 reason: stop.reason,
               }
             : {
@@ -162,6 +162,7 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
                 mode: "range" as const,
                 start: stop.start ?? "",
                 end: stop.end ?? "",
+                targetPerHourCtn: toNullableNumber(stop.targetPerHourCtn),
                 reason: stop.reason,
               }
         ),
@@ -186,6 +187,7 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
       const issuesArray = Array.isArray(line.issues) ? line.issues : []
       const mpCodesArray = Array.isArray(line.mpCodes) ? line.mpCodes : []
       const wasteRecord = isRecord(line.waste) ? line.waste : {}
+      const legacyLineTargetPerHourCtn = typeof line.targetPerHourCtn === "number" ? line.targetPerHourCtn : Number.NaN
 
       const entries = entriesArray
         .filter((entry): entry is Record<string, unknown> => isRecord(entry))
@@ -230,6 +232,10 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
                   mode: "range" as const,
                   start: typeof stop.start === "string" ? stop.start : "",
                   end: typeof stop.end === "string" ? stop.end : "",
+                  targetPerHourCtn:
+                    typeof stop.targetPerHourCtn === "number"
+                      ? stop.targetPerHourCtn
+                      : legacyLineTargetPerHourCtn,
                   reason: typeof stop.reason === "string" ? stop.reason : "",
                 }
               }
@@ -238,6 +244,10 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
                 id: typeof stop.id === "string" ? stop.id : crypto.randomUUID(),
                 mode: "minutes" as const,
                 minutes: typeof stop.minutes === "number" ? stop.minutes : Number.NaN,
+                targetPerHourCtn:
+                  typeof stop.targetPerHourCtn === "number"
+                    ? stop.targetPerHourCtn
+                    : legacyLineTargetPerHourCtn,
                 reason: typeof stop.reason === "string" ? stop.reason : "",
               }
             })
@@ -259,8 +269,6 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
         id: typeof line.id === "string" ? line.id : crypto.randomUUID(),
         lineNumber: typeof line.lineNumber === "number" ? line.lineNumber : 0,
         isOff: Boolean(line.isOff),
-        targetPerHourCtn:
-          typeof line.targetPerHourCtn === "number" ? line.targetPerHourCtn : Number.NaN,
         mpCodes,
         entries,
         waste: {

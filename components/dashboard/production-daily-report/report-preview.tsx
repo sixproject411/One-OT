@@ -43,7 +43,6 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
   }
 
   activeLines.forEach((line) => {
-    const targetPerHourCtn = toNumberOrZero(line.targetPerHourCtn)
     reportLines.push(`LINE ${padLineNumber(line.lineNumber)}`)
 
     line.entries.forEach((entry) => {
@@ -77,7 +76,12 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
             .map((stop) => {
               const durationText = `stop oven ${computeOvenStopMinutes(stop)} menit`
               const lossOutputCtn = formatFixedTwoDecimals(
-                computeLossOutputCtn(computeOvenStopMinutes(stop), targetPerHourCtn)
+                computeLossOutputCtn(
+                  computeOvenStopMinutes(stop),
+                  typeof stop.targetPerHourCtn === "number" && !Number.isNaN(stop.targetPerHourCtn)
+                    ? stop.targetPerHourCtn
+                    : 0
+                )
               )
               const reasonText = stop.reason?.trim()
               return reasonText

@@ -16,6 +16,7 @@ const ovenStopSchema = z.discriminatedUnion("mode", [
     id: z.string(),
     mode: z.literal("minutes"),
     minutes: quantitySchema,
+    targetPerHourCtn: quantitySchema,
     reason: z.string(),
   }),
   z.object({
@@ -23,6 +24,7 @@ const ovenStopSchema = z.discriminatedUnion("mode", [
     mode: z.literal("range"),
     start: z.string().optional(),
     end: z.string().optional(),
+    targetPerHourCtn: quantitySchema,
     reason: z.string(),
   }),
 ])
@@ -59,7 +61,6 @@ const lineSchema = z.object({
     .min(LINE_MIN, `Line number must be ${LINE_MIN} or more`)
     .max(LINE_MAX, `Line number must be ${LINE_MAX} or less`),
   isOff: z.boolean(),
-  targetPerHourCtn: quantitySchema,
   mpCodes: z.array(z.string()),
   entries: z.array(lineEntrySchema),
   waste: z.object({
@@ -143,6 +144,17 @@ export const reportFormSchema = z
 
         if (issue.category === "Oven") {
           issue.ovenStops.forEach((ovenStop, stopIndex) => {
+            const hasTargetPerHour =
+              typeof ovenStop.targetPerHourCtn === "number" && !Number.isNaN(ovenStop.targetPerHourCtn)
+
+            if (!hasTargetPerHour) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["lines", index, "issues", issueIndex, "ovenStops", stopIndex, "targetPerHourCtn"],
+                message: "Target product per hour is required",
+              })
+            }
+
             if (ovenStop.mode === "minutes") {
               const minutes = toNumberOrZero(ovenStop.minutes)
               if (minutes < 0) {
@@ -176,23 +188,6 @@ export const reportFormSchema = z
           })
         }
       })
-
-      const hasOvenStops = line.issues.some(
-        (issue) => issue.category === "Oven" && issue.ovenStops.length > 0
-      )
-
-      if (hasOvenStops) {
-        const targetPerHour = line.targetPerHourCtn
-        const hasTargetPerHour = typeof targetPerHour === "number" && !Number.isNaN(targetPerHour)
-
-        if (!hasTargetPerHour) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: ["lines", index, "targetPerHourCtn"],
-            message: "Target product per hour is required when oven stops are filled",
-          })
-        }
-      }
     })
   })
 
@@ -236,6 +231,7 @@ export function createOvenStopEntry(): DailyReportOvenStop {
     id: crypto.randomUUID(),
     mode: "minutes",
     minutes: Number.NaN,
+    targetPerHourCtn: Number.NaN,
     reason: "",
   }
 }
@@ -245,7 +241,6 @@ export function createLine(lineNumber: number): DailyReportLine {
     id: crypto.randomUUID(),
     lineNumber,
     isOff: false,
-    targetPerHourCtn: Number.NaN,
     mpCodes: [],
     entries: [createProductEntry()],
     waste: {
@@ -358,7 +353,7 @@ export function computeOvenStopMinutes(stop: DailyReportOvenStop): number {
 }
 
 export function computeLossOutputCtn(stopMinutes: number, targetPerHourCtn: number): number {
-  const rounded = Math.round((Math.max(0, stopMinutes) / 60) * Math.max(0, targetPerHourCtn) * 100) / 100
+  const rounded = Math.round((Math.max(0, stopMinutes) / 60) * Math.max(0, toNumberOrZero(targetPerHourCtn)) * 100) / 100
   return rounded
 }
 

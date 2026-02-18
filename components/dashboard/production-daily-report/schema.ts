@@ -34,6 +34,8 @@ const issueSchema = z.object({
   category: z.enum(ISSUE_CATEGORIES),
   mpCode: z.string().optional(),
   ovenStops: z.array(ovenStopSchema),
+  ovenTextStart: z.string(),
+  ovenTextEnd: z.string(),
   text: z.string(),
 })
 
@@ -222,6 +224,8 @@ export function createIssueEntry() {
     category: "Other" as const,
     mpCode: "",
     ovenStops: [],
+    ovenTextStart: "",
+    ovenTextEnd: "",
     text: "",
   }
 }

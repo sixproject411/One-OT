@@ -535,6 +535,8 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
 
             {issueFields.map((issueField, issueIndex) => {
               const issue = lineIssues[issueIndex]
+              const ovenStartText = issue?.ovenTextStart?.trim() ?? ""
+              const ovenEndText = issue?.ovenTextEnd?.trim() || issue?.text?.trim() || ""
               const stopSummary = issue?.category === "Oven"
                 ? issue.ovenStops
                     .map((stop) => {
@@ -551,7 +553,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                   : issue?.category === "MP"
                     ? `${issue.mpCode ? `[${issue.mpCode}] ` : "[MP] "}${issue.text || "(Issue)"}`
                     : issue?.category === "Oven"
-                      ? [stopSummary, issue.text].filter(Boolean).join(", ") || "[Oven]"
+                      ? [ovenStartText, stopSummary, ovenEndText].filter(Boolean).join(", ") || "[Oven]"
                       : `[${issue?.category ?? "Issue"}] ${issue?.text || "(Issue)"}`
 
               const editorBody = (
@@ -566,6 +568,9 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                           <Select
                             value={field.value}
                             onValueChange={(nextCategory) => {
+                              const issuePath = `lines.${lineIndex}.issues.${issueIndex}` as const
+                              const currentIssue = form.getValues(issuePath)
+
                               field.onChange(nextCategory)
                               if (nextCategory !== "MP") {
                                 form.setValue(`lines.${lineIndex}.issues.${issueIndex}.mpCode` as const, "", {
@@ -574,8 +579,33 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                   shouldValidate: true,
                                 })
                               }
+
+                              if (
+                                nextCategory === "Oven" &&
+                                !currentIssue.ovenTextEnd?.trim() &&
+                                currentIssue.text?.trim()
+                              ) {
+                                form.setValue(`lines.${lineIndex}.issues.${issueIndex}.ovenTextEnd` as const, currentIssue.text, {
+                                  shouldDirty: true,
+                                  shouldTouch: true,
+                                  shouldValidate: true,
+                                })
+                              }
+
                               if (nextCategory !== "Oven") {
                                 form.setValue(`lines.${lineIndex}.issues.${issueIndex}.ovenStops` as const, [], {
+                                  shouldDirty: true,
+                                  shouldTouch: true,
+                                  shouldValidate: true,
+                                })
+
+                                form.setValue(`lines.${lineIndex}.issues.${issueIndex}.ovenTextStart` as const, "", {
+                                  shouldDirty: true,
+                                  shouldTouch: true,
+                                  shouldValidate: true,
+                                })
+
+                                form.setValue(`lines.${lineIndex}.issues.${issueIndex}.ovenTextEnd` as const, "", {
                                   shouldDirty: true,
                                   shouldTouch: true,
                                   shouldValidate: true,
@@ -817,24 +847,69 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                     </div>
                   ) : null}
 
-                  <FormField
-                    control={form.control}
-                    name={`lines.${lineIndex}.issues.${issueIndex}.text` as const}
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormControl>
-                          <Textarea
-                            {...field}
-                            placeholder="Describe the issue..."
-                            className="min-h-[120px]"
-                          />
-                        </FormControl>
-                        <div className="min-h-4">
-                          <FormMessage />
-                        </div>
-                      </FormItem>
-                    )}
-                  />
+                  {lineIssues[issueIndex]?.category === "Oven" ? (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormField
+                        control={form.control}
+                        name={`lines.${lineIndex}.issues.${issueIndex}.ovenTextStart` as const}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Issue Awal (optional)</FormLabel>
+                            <FormControl>
+                              <Textarea
+                                {...field}
+                                placeholder="Issue di awal sebelum stop..."
+                                className="min-h-[96px]"
+                              />
+                            </FormControl>
+                            <div className="min-h-4">
+                              <FormMessage />
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+
+                      <FormField
+                        control={form.control}
+                        name={`lines.${lineIndex}.issues.${issueIndex}.ovenTextEnd` as const}
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Issue Akhir (optional)</FormLabel>
+                            <FormControl>
+                              <Textarea
+                                {...field}
+                                placeholder="Issue di akhir setelah stop..."
+                                className="min-h-[96px]"
+                              />
+                            </FormControl>
+                            <div className="min-h-4">
+                              <FormMessage />
+                            </div>
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                  ) : (
+                    <FormField
+                      control={form.control}
+                      name={`lines.${lineIndex}.issues.${issueIndex}.text` as const}
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Issue Description</FormLabel>
+                          <FormControl>
+                            <Textarea
+                              {...field}
+                              placeholder="Describe the issue..."
+                              className="min-h-[120px]"
+                            />
+                          </FormControl>
+                          <div className="min-h-4">
+                            <FormMessage />
+                          </div>
+                        </FormItem>
+                      )}
+                    />
+                  )}
                 </div>
               )
 

@@ -51,6 +51,8 @@ interface SerializedReportFormValues {
       id: string
       category: string
       mpCode?: string
+      ovenTextStart: string
+      ovenTextEnd: string
       ovenStops: Array<{
         id: string
         mode: "minutes" | "range"
@@ -166,6 +168,8 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
                 reason: stop.reason,
               }
         ),
+        ovenTextStart: issue.ovenTextStart,
+        ovenTextEnd: issue.ovenTextEnd,
         text: issue.text,
       })),
     })),
@@ -221,6 +225,11 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
               ? issue.category
               : "Other"
 
+          const legacyText = typeof issue.text === "string" ? issue.text : ""
+          const ovenTextStart = typeof issue.ovenTextStart === "string" ? issue.ovenTextStart : ""
+          const ovenTextEnd =
+            typeof issue.ovenTextEnd === "string" ? issue.ovenTextEnd : category === "Oven" ? legacyText : ""
+
           const ovenStopsArray = Array.isArray(issue.ovenStops) ? issue.ovenStops : []
 
           const ovenStops = ovenStopsArray
@@ -257,7 +266,9 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
             category,
             mpCode: typeof issue.mpCode === "string" ? issue.mpCode : "",
             ovenStops,
-            text: typeof issue.text === "string" ? issue.text : "",
+            ovenTextStart,
+            ovenTextEnd,
+            text: legacyText,
           }
         })
 

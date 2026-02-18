@@ -72,6 +72,9 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
         }
 
         if (issue.category === "Oven") {
+          const ovenStartText = issue.ovenTextStart?.trim() ?? ""
+          const ovenEndText = issue.ovenTextEnd?.trim() || issue.text?.trim() || ""
+
           const stopSegments = issue.ovenStops
             .map((stop) => {
               const durationText = `stop oven ${computeOvenStopMinutes(stop)} menit`
@@ -90,9 +93,13 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
             })
             .filter(Boolean)
 
-          const ovenSegments = [...stopSegments]
-          if (issueText && issueText !== "-") {
-            ovenSegments.push(issueText)
+          const ovenSegments: string[] = []
+          if (ovenStartText) {
+            ovenSegments.push(ovenStartText)
+          }
+          ovenSegments.push(...stopSegments)
+          if (ovenEndText) {
+            ovenSegments.push(ovenEndText)
           }
           const ovenDescription = ovenSegments.length > 0 ? ovenSegments.join(", ") : "-"
 

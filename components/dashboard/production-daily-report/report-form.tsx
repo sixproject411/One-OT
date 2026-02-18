@@ -1083,8 +1083,13 @@ interface ProductionReportFormProps {
 
 export function ProductionReportForm({ availableMpCodes }: ProductionReportFormProps) {
   const form = useFormContext<ReportFormValues>()
+  const isMobile = useIsMobile()
   const [linePickerOpen, setLinePickerOpen] = React.useState(false)
   const [openLineItems, setOpenLineItems] = React.useState<string[]>([])
+  const [isFocusMode, setIsFocusMode] = React.useState(true)
+  const [activeLineId, setActiveLineId] = React.useState<string | null>(null)
+  const [lineSwitcherOpen, setLineSwitcherOpen] = React.useState(false)
+  const [lineSearch, setLineSearch] = React.useState("")
 
   const {
     fields: lineFields,
@@ -1095,6 +1100,21 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
     name: "lines",
     keyName: "fieldId",
   })
+
+  React.useEffect(() => {
+    if (lineFields.length === 0) {
+      setActiveLineId(null)
+      return
+    }
+
+    setActiveLineId((current) => {
+      if (current && lineFields.some((line) => line.id === current)) {
+        return current
+      }
+
+      return lineFields[0].id
+    })
+  }, [lineFields])
 
   React.useEffect(() => {
     if (!lineFields.length) {
@@ -1130,6 +1150,25 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
     [lineFields]
   )
 
+  const activeLineIndex = React.useMemo(
+    () => sortedLines.findIndex(({ lineField }) => lineField.id === activeLineId),
+    [activeLineId, sortedLines]
+  )
+
+  const activeLine = activeLineIndex >= 0 ? sortedLines[activeLineIndex] : null
+
+  const filteredSortedLines = React.useMemo(() => {
+    const normalizedSearch = lineSearch.trim().toLowerCase()
+    if (!normalizedSearch) {
+      return sortedLines
+    }
+
+    return sortedLines.filter(({ lineField }) => {
+      const lineLabel = padLineNumber(lineField.lineNumber)
+      return lineLabel.includes(normalizedSearch)
+    })
+  }, [lineSearch, sortedLines])
+
   const handleSelectLine = React.useCallback(
     (lineNumber: number) => {
       const currentLines = form.getValues("lines")
@@ -1148,6 +1187,7 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
       const newLine = createLine(lineNumber)
       appendLine(newLine)
       setOpenLineItems((current) => Array.from(new Set([...current, newLine.id])))
+      setActiveLineId(newLine.id)
     },
     [appendLine, form, lineFields.length, removeLine]
   )
@@ -1159,10 +1199,45 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
         return
       }
 
+      const removingLineId = lineFields[lineIndex]?.id
       removeLine(lineIndex)
+
+      if (removingLineId && removingLineId === activeLineId) {
+        const fallbackLine = lineFields.find((_, index) => index !== lineIndex)
+        setActiveLineId(fallbackLine?.id ?? null)
+      }
     },
-    [lineFields.length, removeLine]
+    [activeLineId, lineFields, removeLine]
   )
+
+  const handleSelectActiveLine = React.useCallback((lineId: string) => {
+    setActiveLineId(lineId)
+    setOpenLineItems([lineId])
+  }, [])
+
+  const handleSelectPreviousLine = React.useCallback(() => {
+    if (activeLineIndex <= 0) {
+      return
+    }
+
+    handleSelectActiveLine(sortedLines[activeLineIndex - 1].lineField.id)
+  }, [activeLineIndex, handleSelectActiveLine, sortedLines])
+
+  const handleSelectNextLine = React.useCallback(() => {
+    if (activeLineIndex < 0 || activeLineIndex >= sortedLines.length - 1) {
+      return
+    }
+
+    handleSelectActiveLine(sortedLines[activeLineIndex + 1].lineField.id)
+  }, [activeLineIndex, handleSelectActiveLine, sortedLines])
+
+  const accordionValue = isFocusMode
+    ? (activeLineId ? [activeLineId] : [])
+    : openLineItems
+
+  const visibleSortedLines = isFocusMode
+    ? sortedLines.filter(({ lineField }) => lineField.id === activeLineId)
+    : sortedLines
 
   return (
     <form className="space-y-6">
@@ -1252,8 +1327,89 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
         </Popover>
       </div>
 
-      <Accordion type="multiple" value={openLineItems} onValueChange={setOpenLineItems} className="space-y-3">
-        {sortedLines.map(({ lineField, index }) => (
+      <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <Label className="text-base">Line Workspace</Label>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={isFocusMode ? "default" : "outline"}
+              onClick={() => setIsFocusMode(true)}
+            >
+              Focus Mode
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={isFocusMode ? "outline" : "default"}
+              onClick={() => setIsFocusMode(false)}
+            >
+              All Lines
+            </Button>
+          </div>
+        </div>
+
+        {isFocusMode ? (
+          <div className="space-y-3 rounded-md border bg-background p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="font-mono">{activeLine ? `LINE ${padLineNumber(activeLine.lineField.lineNumber)}` : "NO LINE"}</Badge>
+                <span className="text-xs text-muted-foreground">
+                  {sortedLines.length} line{sortedLines.length > 1 ? "s" : ""} total
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSelectPreviousLine}
+                  disabled={activeLineIndex <= 0}
+                >
+                  Prev
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSelectNextLine}
+                  disabled={activeLineIndex < 0 || activeLineIndex >= sortedLines.length - 1}
+                >
+                  Next
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setLineSwitcherOpen(true)}
+                >
+                  Switch Line
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <Accordion
+        type="multiple"
+        value={accordionValue}
+        onValueChange={(nextValue) => {
+          if (isFocusMode) {
+            const nextActiveLineId = nextValue.at(0)
+            if (nextActiveLineId) {
+              handleSelectActiveLine(nextActiveLineId)
+            }
+            return
+          }
+
+          setOpenLineItems(nextValue)
+        }}
+        className="space-y-3"
+      >
+        {visibleSortedLines.map(({ lineField, index }) => (
           <LineEditor
             key={lineField.id}
             lineIndex={index}
@@ -1263,6 +1419,118 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
           />
         ))}
       </Accordion>
+
+      {isMobile ? (
+        <Sheet
+          open={lineSwitcherOpen}
+          onOpenChange={(open) => {
+            setLineSwitcherOpen(open)
+            if (!open) {
+              setLineSearch("")
+            }
+          }}
+        >
+          <SheetContent side="bottom" className="h-[90svh] p-0">
+            <SheetHeader className="border-b px-4 py-3 text-left">
+              <SheetTitle>Switch Line</SheetTitle>
+              <SheetDescription>Quickly jump to a line while staying in focus mode.</SheetDescription>
+            </SheetHeader>
+
+            <div className="flex h-[calc(90svh-124px)] flex-col gap-3 px-4 py-3">
+              <Input
+                value={lineSearch}
+                onChange={(event) => setLineSearch(event.target.value)}
+                placeholder="Search line (00-25)..."
+                className="font-mono"
+              />
+
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+                {filteredSortedLines.map(({ lineField }) => {
+                  const isActive = lineField.id === activeLineId
+
+                  return (
+                    <Button
+                      key={lineField.id}
+                      type="button"
+                      variant={isActive ? "default" : "outline"}
+                      className="h-auto w-full justify-between px-3 py-2 font-mono"
+                      onClick={() => {
+                        handleSelectActiveLine(lineField.id)
+                        setLineSwitcherOpen(false)
+                        setLineSearch("")
+                      }}
+                    >
+                      <span>LINE {padLineNumber(lineField.lineNumber)}</span>
+                      {lineField.isOff ? <span className="text-[11px]">OFF</span> : null}
+                    </Button>
+                  )
+                })}
+
+                {filteredSortedLines.length === 0 ? (
+                  <div className="rounded-md border border-dashed py-3 text-center text-sm text-muted-foreground">
+                    No line matched your search.
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </SheetContent>
+        </Sheet>
+      ) : (
+        <Dialog
+          open={lineSwitcherOpen}
+          onOpenChange={(open) => {
+            setLineSwitcherOpen(open)
+            if (!open) {
+              setLineSearch("")
+            }
+          }}
+        >
+          <DialogContent className="max-h-[90svh] overflow-hidden sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Switch Line</DialogTitle>
+              <DialogDescription>Quickly jump to a line while staying in focus mode.</DialogDescription>
+            </DialogHeader>
+
+            <div className="flex max-h-[65svh] flex-col gap-3 overflow-hidden">
+              <Input
+                value={lineSearch}
+                onChange={(event) => setLineSearch(event.target.value)}
+                placeholder="Search line (00-25)..."
+                className="font-mono"
+              />
+
+              <div className="space-y-2 overflow-y-auto pr-1">
+                {filteredSortedLines.map(({ lineField }) => {
+                  const isActive = lineField.id === activeLineId
+
+                  return (
+                    <Button
+                      key={lineField.id}
+                      type="button"
+                      variant={isActive ? "default" : "outline"}
+                      className="h-auto w-full justify-between px-3 py-2 font-mono"
+                      onClick={() => {
+                        handleSelectActiveLine(lineField.id)
+                        setLineSwitcherOpen(false)
+                        setLineSearch("")
+                      }}
+                    >
+                      <span>LINE {padLineNumber(lineField.lineNumber)}</span>
+                      {lineField.isOff ? <span className="text-[11px]">OFF</span> : null}
+                    </Button>
+                  )
+                })}
+
+                {filteredSortedLines.length === 0 ? (
+                  <div className="rounded-md border border-dashed py-3 text-center text-sm text-muted-foreground">
+                    No line matched your search.
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </form>
   )
 }

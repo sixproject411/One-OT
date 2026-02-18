@@ -81,7 +81,42 @@ def canonical_variant_label(header_text: str) -> str | None:
 
     stripped = normalize_grams(stripped)
     stripped = collapse_spaces(stripped)
-    return stripped.upper()
+    stripped = stripped.upper()
+    stripped = re.sub(r"([A-Z]+)(\d+(?:\.\d+)?GR)\b", r"\1 \2", stripped)
+    return stripped
+
+
+def dedupe_variants(variants: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for variant in variants:
+        label = variant.get("variantLabel")
+        if not label:
+            continue
+        grouped.setdefault(label, []).append(variant)
+
+    selected: list[dict[str, Any]] = []
+    for label, items in grouped.items():
+        ranked = sorted(
+            items,
+            key=lambda item: (
+                bool(item.get("hasTotalWord", False)),
+                int(item.get("hits", 0)),
+                int(item.get("col", 0)),
+            ),
+            reverse=True,
+        )
+        winner = dict(ranked[0])
+        winner["duplicateCount"] = len(items)
+        selected.append(winner)
+
+    selected.sort(
+        key=lambda item: (
+            str(item.get("variantLabel", "")),
+            -int(item.get("hits", 0)),
+            -int(item.get("col", 0)),
+        )
+    )
+    return selected
 
 
 def column_address(row: int, col: int) -> str:
@@ -175,7 +210,7 @@ def export_variants(
                             col_to_header[col] = (row, text)
 
                 grand_total_cells: list[dict[str, Any]] = []
-                variants: list[dict[str, Any]] = []
+                variants_raw: list[dict[str, Any]] = []
 
                 for col, (row, header_text) in sorted(col_to_header.items()):
                     has_total_word = bool(TOTAL_WORD_RE.search(header_text))
@@ -206,7 +241,7 @@ def export_variants(
                         )
                         continue
 
-                    variants.append(
+                    variants_raw.append(
                         {
                             "header": header_text,
                             "variantLabel": canonical_variant_label(header_text),
@@ -229,6 +264,8 @@ def export_variants(
                 )
                 selected_grand_total = grand_total_cells[0]
 
+                variants = dedupe_variants(variants_raw)
+
                 lines_map[line_name] = {
                     "lineRow": line.row,
                     "lineCol": line.col,
@@ -236,6 +273,7 @@ def export_variants(
                     "grandTotalCount": len(grand_total_cells),
                     "grandTotalCells": grand_total_cells,
                     "selectedGrandTotal": selected_grand_total,
+                    "variantRawCount": len(variants_raw),
                     "variantCount": len(variants),
                     "variants": variants,
                 }

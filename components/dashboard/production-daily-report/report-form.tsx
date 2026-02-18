@@ -101,6 +101,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
   } = useFieldArray({
     control: form.control,
     name: `lines.${lineIndex}.entries` as const,
+    keyName: "fieldId",
   })
 
   const lineMpCodeSet = React.useMemo(() => new Set(lineMpCodes), [lineMpCodes])
@@ -229,6 +230,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
   } = useFieldArray({
     control: form.control,
     name: `lines.${lineIndex}.issues` as const,
+    keyName: "fieldId",
   })
 
   React.useEffect(() => {
@@ -1091,6 +1093,7 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
   } = useFieldArray({
     control: form.control,
     name: "lines",
+    keyName: "fieldId",
   })
 
   React.useEffect(() => {

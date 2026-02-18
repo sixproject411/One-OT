@@ -76,6 +76,10 @@ export interface SharedProductionDailyReportDraft {
     uid: string
     fullName?: string
   } | null
+  metadata: {
+    hasPendingWrites: boolean
+    fromCache: boolean
+  }
 }
 
 interface SaveDraftInput {
@@ -347,6 +351,10 @@ export function subscribeProductionDailyReportDraftLatest(
         data: mappedData,
         updatedAt: rawData.updatedAt instanceof Timestamp ? rawData.updatedAt.toDate() : null,
         updatedBy,
+        metadata: {
+          hasPendingWrites: snapshot.metadata.hasPendingWrites,
+          fromCache: snapshot.metadata.fromCache,
+        },
       })
     },
     (error) => {

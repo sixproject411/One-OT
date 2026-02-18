@@ -187,6 +187,7 @@ export function ProductionDailyReportDashboard({
   const [validationIssues, setValidationIssues] = React.useState<ValidationIssueItem[]>([])
   const [isValidationOpen, setIsValidationOpen] = React.useState(false)
   const lastAppliedSignatureRef = React.useRef<string | null>(null)
+  const skipOwnDraftApplyRef = React.useRef(false)
   const isMobile = useIsMobile()
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
@@ -229,11 +230,21 @@ export function ProductionDailyReportDashboard({
         if (!draft) {
           setRemoteDraftUpdatedBy(null)
           setDraftStatus("idle")
+          skipOwnDraftApplyRef.current = false
           return
         }
 
         const incomingSignature = createFormSignature(draft.data)
-        if (incomingSignature !== lastAppliedSignatureRef.current) {
+        const isOwnDraft = draft.updatedBy?.uid === user.uid
+        const shouldSkipApply = isOwnDraft && (draft.metadata.hasPendingWrites || skipOwnDraftApplyRef.current)
+
+        if (shouldSkipApply) {
+          lastAppliedSignatureRef.current = incomingSignature
+
+          if (!draft.metadata.hasPendingWrites) {
+            skipOwnDraftApplyRef.current = false
+          }
+        } else if (incomingSignature !== lastAppliedSignatureRef.current) {
           form.reset(draft.data)
           lastAppliedSignatureRef.current = incomingSignature
         }
@@ -297,6 +308,7 @@ export function ProductionDailyReportDashboard({
     }
 
     setDraftStatus("saving")
+    skipOwnDraftApplyRef.current = true
     const result = await saveProductionDailyReportDraftLatest({
       projectId,
       values: validation.data,
@@ -307,6 +319,7 @@ export function ProductionDailyReportDashboard({
     })
 
     if (result.error) {
+      skipOwnDraftApplyRef.current = false
       setDraftStatus("error")
       toast.error(result.error)
       return

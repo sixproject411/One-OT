@@ -157,7 +157,7 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
               ? {
                   id: stop.id,
                   mode: "minutes" as const,
-                  showStopOvenText: stop.showStopOvenText,
+                  showStopOvenText: stop.showStopOvenText ?? true,
                   minutes: toNullableNumber(stop.minutes),
                   targetPerHourCtn: toNullableNumber(stop.targetPerHourCtn),
                   reason: stop.reason,
@@ -165,7 +165,7 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
               : {
                   id: stop.id,
                   mode: "range" as const,
-                  showStopOvenText: stop.showStopOvenText,
+                  showStopOvenText: stop.showStopOvenText ?? true,
                   start: stop.start ?? "",
                   end: stop.end ?? "",
                   targetPerHourCtn: toNullableNumber(stop.targetPerHourCtn),

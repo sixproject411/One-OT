@@ -78,7 +78,7 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
           const stopSegments = issue.ovenStops
             .map((stop) => {
               const minutes = computeOvenStopMinutes(stop)
-              const durationText = stop.showStopOvenText ? `stop oven ${minutes} menit` : `${minutes} menit`
+              const durationText = stop.showStopOvenText !== false ? `stop oven ${minutes} menit` : `${minutes} menit`
               const lossOutputCtn = formatFixedTwoDecimals(
                 computeLossOutputCtn(
                   minutes,

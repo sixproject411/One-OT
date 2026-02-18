@@ -15,7 +15,7 @@ const ovenStopSchema = z.discriminatedUnion("mode", [
   z.object({
     id: z.string(),
     mode: z.literal("minutes"),
-    showStopOvenText: z.boolean(),
+    showStopOvenText: z.boolean().optional().default(true),
     minutes: quantitySchema,
     targetPerHourCtn: quantitySchema,
     reason: z.string(),
@@ -23,7 +23,7 @@ const ovenStopSchema = z.discriminatedUnion("mode", [
   z.object({
     id: z.string(),
     mode: z.literal("range"),
-    showStopOvenText: z.boolean(),
+    showStopOvenText: z.boolean().optional().default(true),
     start: z.string().optional(),
     end: z.string().optional(),
     targetPerHourCtn: quantitySchema,

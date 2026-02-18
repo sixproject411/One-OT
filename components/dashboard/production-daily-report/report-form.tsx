@@ -575,7 +575,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                     .map((stop) => {
                       const minutes = computeOvenStopMinutes(stop)
                       const loss = computeLossOutputCtn(minutes, stop.targetPerHourCtn ?? Number.NaN).toFixed(2)
-                      const durationText = stop.showStopOvenText ? `stop oven ${minutes} menit` : `${minutes} menit`
+                      const durationText = stop.showStopOvenText !== false ? `stop oven ${minutes} menit` : `${minutes} menit`
                       return `${durationText} loss output ${loss} ctn`
                     })
                     .join(", ")
@@ -770,7 +770,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                   <Label className="text-xs">Stop oven text</Label>
                                   <div className="flex h-10 items-center rounded-md border px-3">
                                     <Switch
-                                      checked={stop.showStopOvenText}
+                                      checked={stop.showStopOvenText !== false}
                                       onCheckedChange={(checked) => {
                                         handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
                                           ...currentStop,
@@ -778,7 +778,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                         }))
                                       }}
                                     />
-                                    <span className="ml-2 text-xs text-muted-foreground">{stop.showStopOvenText ? "On" : "Off"}</span>
+                                    <span className="ml-2 text-xs text-muted-foreground">{stop.showStopOvenText !== false ? "On" : "Off"}</span>
                                   </div>
                                 </div>
 

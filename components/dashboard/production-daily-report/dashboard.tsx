@@ -2,9 +2,10 @@
 
 import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { ArrowDown, ArrowUp } from "lucide-react"
+import { ArrowDown, ArrowUp, Save } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
+import { type ZodIssue } from "zod"
 
 import { ProductionReportForm } from "./report-form"
 import { MpManagement } from "./mp-management"
@@ -18,8 +19,11 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Form } from "@/components/ui/form"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { subscribeProductionDailyReportConfigLatest } from "@/lib/firebase/production-daily-report-config"
 import {
@@ -41,6 +45,13 @@ interface ProductionDailyReportDashboardProps {
   accentColor: AccentColor
 }
 
+interface ValidationIssueItem {
+  id: string
+  location: string
+  rawPath: string
+  message: string
+}
+
 function createFormSignature(values: ReportFormValues): string {
   return JSON.stringify(values, (_, value) => {
     if (value instanceof Date) {
@@ -53,6 +64,111 @@ function createFormSignature(values: ReportFormValues): string {
 
     return value
   })
+}
+
+function formatFieldName(segment: string): string {
+  switch (segment) {
+    case "lineNumber":
+      return "Line Number"
+    case "isOff":
+      return "OFF Status"
+    case "mpCodes":
+      return "MP Codes"
+    case "mpCode":
+      return "MP Code"
+    case "entries":
+      return "Entries"
+    case "issues":
+      return "Issues"
+    case "ovenStops":
+      return "Oven Stops"
+    case "ovenTextStart":
+      return "Issue Awal"
+    case "ovenTextEnd":
+      return "Issue Akhir"
+    case "text":
+      return "Issue Description"
+    case "name":
+      return "Product Name"
+    case "plan":
+      return "Plan"
+    case "actual":
+      return "Actual"
+    case "kind":
+      return "Entry Type"
+    case "waste":
+      return "Waste"
+    case "bb":
+      return "Waste BB"
+    case "allu":
+      return "Waste Allu"
+    case "karton":
+      return "Waste Karton"
+    case "mode":
+      return "Stop Mode"
+    case "minutes":
+      return "Stop Minutes"
+    case "start":
+      return "Stop Start"
+    case "end":
+      return "Stop End"
+    case "targetPerHourCtn":
+      return "Target/Hour"
+    case "reason":
+      return "Stop Description"
+    case "showStopOvenText":
+      return "Stop Oven Text"
+    default:
+      return segment
+  }
+}
+
+function formatIssueLocation(path: PropertyKey[], values: ReportFormValues): string {
+  if (path.length === 0) {
+    return "Report"
+  }
+
+  const parts: string[] = []
+
+  let index = 0
+  while (index < path.length) {
+    const segment = path[index]
+
+    if (segment === "lines" && typeof path[index + 1] === "number") {
+      const lineIndex = path[index + 1] as number
+      const lineNumber = values.lines[lineIndex]?.lineNumber
+      const lineLabel = typeof lineNumber === "number" ? lineNumber.toString().padStart(2, "0") : (lineIndex + 1).toString().padStart(2, "0")
+      parts.push(`Line ${lineLabel}`)
+      index += 2
+      continue
+    }
+
+    if (segment === "entries" && typeof path[index + 1] === "number") {
+      parts.push(`Entry ${((path[index + 1] as number) + 1).toString()}`)
+      index += 2
+      continue
+    }
+
+    if (segment === "issues" && typeof path[index + 1] === "number") {
+      parts.push(`Kendala ${((path[index + 1] as number) + 1).toString()}`)
+      index += 2
+      continue
+    }
+
+    if (segment === "ovenStops" && typeof path[index + 1] === "number") {
+      parts.push(`Stop ${((path[index + 1] as number) + 1).toString()}`)
+      index += 2
+      continue
+    }
+
+    if (typeof segment === "string") {
+      parts.push(formatFieldName(segment))
+    }
+
+    index += 1
+  }
+
+  return parts.join(" > ")
 }
 
 export function ProductionDailyReportDashboard({
@@ -68,7 +184,10 @@ export function ProductionDailyReportDashboard({
   const [remoteDraftUpdatedBy, setRemoteDraftUpdatedBy] = React.useState<string | null>(null)
   const [activeTab, setActiveTab] = React.useState("report")
   const [availableMpCodes, setAvailableMpCodes] = React.useState<string[]>([])
+  const [validationIssues, setValidationIssues] = React.useState<ValidationIssueItem[]>([])
+  const [isValidationOpen, setIsValidationOpen] = React.useState(false)
   const lastAppliedSignatureRef = React.useRef<string | null>(null)
+  const isMobile = useIsMobile()
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
     defaultValues: createDefaultReportValues(),
@@ -152,12 +271,28 @@ export function ProductionDailyReportDashboard({
       return
     }
 
+    const isValid = await form.trigger(undefined, { shouldFocus: true })
     const currentValues = form.getValues()
     const validation = reportFormSchema.safeParse(currentValues)
 
-    if (!validation.success) {
-      const firstError = validation.error.issues.at(0)?.message ?? "Please complete report data before saving"
-      toast.error(firstError)
+    if (!isValid || !validation.success) {
+      const issues: ZodIssue[] = validation.success ? [] : validation.error.issues
+      const formattedIssues: ValidationIssueItem[] = issues.map((issue, issueIndex) => ({
+        id: `${issue.path.map((segment) => String(segment)).join(".")}-${issueIndex}`,
+        location: formatIssueLocation(issue.path, currentValues),
+        rawPath: issue.path.length > 0 ? issue.path.map((segment) => String(segment)).join(".") : "root",
+        message: issue.message,
+      }))
+
+      setValidationIssues(formattedIssues)
+      setIsValidationOpen(true)
+
+      if (issues.length > 0) {
+        toast.error(`Cannot save draft. Found ${issues.length} validation error${issues.length > 1 ? "s" : ""}.`)
+      } else {
+        toast.error("Cannot save draft. Please review highlighted fields.")
+      }
+
       return
     }
 
@@ -180,8 +315,27 @@ export function ProductionDailyReportDashboard({
     const savedSignature = createFormSignature(validation.data)
     lastAppliedSignatureRef.current = savedSignature
     setDraftStatus("saved")
+    setValidationIssues([])
+    setIsValidationOpen(false)
     toast.success("Draft saved")
   }, [form, projectId, user, userProfile?.fullName])
+
+  const handleCopyValidationIssues = React.useCallback(async () => {
+    if (validationIssues.length === 0) {
+      return
+    }
+
+    const output = validationIssues
+      .map((issue, index) => `${index + 1}. ${issue.location}\n   - ${issue.message}\n   - Path: ${issue.rawPath}`)
+      .join("\n")
+
+    try {
+      await navigator.clipboard.writeText(output)
+      toast.success("Validation errors copied")
+    } catch {
+      toast.error("Failed to copy validation errors")
+    }
+  }, [validationIssues])
 
   const scrollToSection = React.useCallback((sectionId: string) => {
     const target = document.getElementById(sectionId)
@@ -212,9 +366,6 @@ export function ProductionDailyReportDashboard({
           eyebrow="Production Reporting"
           rightContent={
             <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-              <Button type="button" size="sm" className="h-8" onClick={handleSaveDraft}>
-                Save
-              </Button>
               <Badge variant="outline" className={cn("h-8", accent.border, accent.text)}>
                 Active
               </Badge>
@@ -279,7 +430,17 @@ export function ProductionDailyReportDashboard({
         </Tabs>
 
         {activeTab === "report" ? (
-          <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] right-4 z-50 sm:right-6">
+          <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] right-4 z-50 flex flex-col items-end gap-2 sm:right-6">
+            <Button
+              type="button"
+              size="sm"
+              className="h-10 rounded-full px-4 shadow-lg"
+              onClick={handleSaveDraft}
+              disabled={draftStatus === "saving"}
+            >
+              <Save className="mr-2 h-4 w-4" />
+              {draftStatus === "saving" ? "Saving..." : "Save"}
+            </Button>
             <Button
               type="button"
               size="sm"
@@ -291,6 +452,64 @@ export function ProductionDailyReportDashboard({
             </Button>
           </div>
         ) : null}
+
+        {isMobile ? (
+          <Sheet open={isValidationOpen} onOpenChange={setIsValidationOpen}>
+            <SheetContent side="bottom" className="h-[90svh] p-0">
+              <SheetHeader className="border-b px-4 py-3 text-left">
+                <SheetTitle>Cannot Save Draft</SheetTitle>
+                <SheetDescription>
+                  Found {validationIssues.length} validation error{validationIssues.length !== 1 ? "s" : ""}. Fix all issues before saving.
+                </SheetDescription>
+              </SheetHeader>
+
+              <div className="flex h-[calc(90svh-124px)] flex-col gap-3 px-4 py-3">
+                <Button type="button" variant="outline" onClick={handleCopyValidationIssues} disabled={validationIssues.length === 0}>
+                  Copy Errors
+                </Button>
+
+                <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+                  {validationIssues.map((issue, index) => (
+                    <div key={issue.id} className="rounded-md border bg-muted/40 p-3">
+                      <p className="text-xs font-medium text-muted-foreground">#{index + 1} - {issue.location}</p>
+                      <p className="mt-1 text-sm">{issue.message}</p>
+                      <p className="mt-1 break-all text-xs text-muted-foreground">Path: {issue.rawPath}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
+        ) : (
+          <Dialog open={isValidationOpen} onOpenChange={setIsValidationOpen}>
+            <DialogContent className="max-h-[90svh] overflow-hidden sm:max-w-3xl">
+              <DialogHeader>
+                <DialogTitle>Cannot Save Draft</DialogTitle>
+                <DialogDescription>
+                  Found {validationIssues.length} validation error{validationIssues.length !== 1 ? "s" : ""}. Fix all issues before saving.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="flex max-h-[65svh] flex-col gap-3 overflow-hidden">
+                <div className="flex justify-end">
+                  <Button type="button" variant="outline" onClick={handleCopyValidationIssues} disabled={validationIssues.length === 0}>
+                    Copy Errors
+                  </Button>
+                </div>
+
+                <div className="space-y-2 overflow-y-auto pr-1">
+                  {validationIssues.map((issue, index) => (
+                    <div key={issue.id} className="rounded-md border bg-muted/40 p-3">
+                      <p className="text-xs font-medium text-muted-foreground">#{index + 1} - {issue.location}</p>
+                      <p className="mt-1 text-sm">{issue.message}</p>
+                      <p className="mt-1 break-all text-xs text-muted-foreground">Path: {issue.rawPath}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
     </div>
   )

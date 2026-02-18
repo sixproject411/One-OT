@@ -4,6 +4,7 @@ import * as React from "react"
 import { Check, Copy } from "lucide-react"
 import { useFormContext, useWatch } from "react-hook-form"
 import { toast } from "sonner"
+import { type ZodIssue } from "zod"
 
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -20,6 +21,10 @@ import {
   type DailyReportLine,
   type ReportFormValues,
 } from "./schema"
+
+interface ReportPreviewProps {
+  onValidationFailed?: (issues: ZodIssue[], values: ReportFormValues) => void
+}
 
 function sortLinesAscending(lines: DailyReportLine[]): DailyReportLine[] {
   return [...lines].sort((first, second) => first.lineNumber - second.lineNumber)
@@ -129,9 +134,9 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
   return reportLines.join("\n")
 }
 
-export function ReportPreview() {
+export function ReportPreview({ onValidationFailed }: ReportPreviewProps) {
   const [copied, setCopied] = React.useState(false)
-  const { control, getValues } = useFormContext<ReportFormValues>()
+  const { control, getValues, trigger } = useFormContext<ReportFormValues>()
 
   const meta = useWatch({ control, name: "meta" })
   const lines = useWatch({ control, name: "lines" })
@@ -148,19 +153,12 @@ export function ReportPreview() {
   const previewText = React.useMemo(() => buildReportText(previewValues), [previewValues])
 
   const handleCopy = React.useCallback(async () => {
+    await trigger(undefined, { shouldFocus: true })
     const currentValues = getValues()
     const validation = reportFormSchema.safeParse(currentValues)
 
     if (!validation.success) {
-      const flattened = validation.error.flatten()
-      const firstErrors = Object.values(flattened.fieldErrors)
-        .flat()
-        .filter(Boolean)
-        .slice(0, 3)
-
-      toast.error("Report belum bisa disalin", {
-        description: firstErrors.join(" | ") || "Lengkapi data report terlebih dahulu.",
-      })
+      onValidationFailed?.(validation.error.issues, currentValues)
       return
     }
 
@@ -174,7 +172,7 @@ export function ReportPreview() {
     } catch {
       toast.error("Failed to copy text")
     }
-  }, [getValues])
+  }, [getValues, onValidationFailed, trigger])
 
   return (
     <div className="space-y-3">
@@ -184,7 +182,7 @@ export function ReportPreview() {
           <Button
             size="icon"
             variant="ghost"
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+            className="h-10 w-10 text-muted-foreground hover:text-foreground"
             onClick={handleCopy}
           >
             {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}

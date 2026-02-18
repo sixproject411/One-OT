@@ -52,6 +52,15 @@ interface ValidationIssueItem {
   message: string
 }
 
+function mapValidationIssues(issues: ZodIssue[], values: ReportFormValues): ValidationIssueItem[] {
+  return issues.map((issue, issueIndex) => ({
+    id: `${issue.path.map((segment) => String(segment)).join(".")}-${issueIndex}`,
+    location: formatIssueLocation(issue.path, values),
+    rawPath: issue.path.length > 0 ? issue.path.map((segment) => String(segment)).join(".") : "root",
+    message: issue.message,
+  }))
+}
+
 function createFormSignature(values: ReportFormValues): string {
   return JSON.stringify(values, (_, value) => {
     if (value instanceof Date) {
@@ -288,12 +297,7 @@ export function ProductionDailyReportDashboard({
 
     if (!isValid || !validation.success) {
       const issues: ZodIssue[] = validation.success ? [] : validation.error.issues
-      const formattedIssues: ValidationIssueItem[] = issues.map((issue, issueIndex) => ({
-        id: `${issue.path.map((segment) => String(segment)).join(".")}-${issueIndex}`,
-        location: formatIssueLocation(issue.path, currentValues),
-        rawPath: issue.path.length > 0 ? issue.path.map((segment) => String(segment)).join(".") : "root",
-        message: issue.message,
-      }))
+      const formattedIssues = mapValidationIssues(issues, currentValues)
 
       setValidationIssues(formattedIssues)
       setIsValidationOpen(true)
@@ -332,6 +336,13 @@ export function ProductionDailyReportDashboard({
     setIsValidationOpen(false)
     toast.success("Draft saved")
   }, [form, projectId, user, userProfile?.fullName])
+
+  const handlePreviewValidationFailure = React.useCallback((issues: ZodIssue[], values: ReportFormValues) => {
+    const formattedIssues = mapValidationIssues(issues, values)
+    setValidationIssues(formattedIssues)
+    setIsValidationOpen(true)
+    toast.error(`Cannot copy report. Found ${issues.length} validation error${issues.length > 1 ? "s" : ""}.`)
+  }, [])
 
   const handleCopyValidationIssues = React.useCallback(async () => {
     if (validationIssues.length === 0) {
@@ -430,7 +441,7 @@ export function ProductionDailyReportDashboard({
                     <CardDescription>This text updates in real-time. Click copy when you are done.</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <ReportPreview />
+                    <ReportPreview onValidationFailed={handlePreviewValidationFailure} />
                   </CardContent>
                 </Card>
               </div>

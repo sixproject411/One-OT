@@ -1086,6 +1086,7 @@ interface ProductionReportFormProps {
 export function ProductionReportForm({ availableMpCodes }: ProductionReportFormProps) {
   const form = useFormContext<ReportFormValues>()
   const isMobile = useIsMobile()
+  const [datePickerOpen, setDatePickerOpen] = React.useState(false)
   const [linePickerOpen, setLinePickerOpen] = React.useState(false)
   const [openLineItems, setOpenLineItems] = React.useState<string[]>([])
   const [isFocusMode, setIsFocusMode] = React.useState(true)
@@ -1249,28 +1250,74 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
         render={({ field }) => (
           <FormItem>
             <FormLabel>Date</FormLabel>
-            <Popover>
-              <PopoverTrigger asChild>
+            {isMobile ? (
+              <>
                 <FormControl>
                   <Button
+                    type="button"
                     variant="outline"
                     className={cn("h-9 w-full justify-between px-3 text-left font-normal", !field.value && "text-muted-foreground")}
+                    onClick={() => setDatePickerOpen(true)}
                   >
                     {field.value ? format(field.value, "PP") : <span>Pick a date</span>}
                     <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
                   </Button>
                 </FormControl>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={field.value}
-                  onSelect={field.onChange}
-                  disabled={(date) => date > new Date() || date < new Date("1900-01-01")}
-                  initialFocus
-                />
-              </PopoverContent>
-            </Popover>
+
+                <Sheet open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+                  <SheetContent side="bottom" className="h-[88svh] p-0">
+                    <SheetHeader className="border-b px-4 py-3 text-left">
+                      <SheetTitle>Select Date</SheetTitle>
+                      <SheetDescription>Pick a report date.</SheetDescription>
+                    </SheetHeader>
+
+                    <div className="flex h-[calc(88svh-124px)] flex-col gap-3 px-4 py-3">
+                      <div className="min-h-0 flex-1 overflow-auto rounded-md border p-2">
+                        <Calendar
+                          mode="single"
+                          selected={field.value}
+                          onSelect={(date) => {
+                            field.onChange(date)
+                            setDatePickerOpen(false)
+                          }}
+                          disabled={(date) => date > new Date() || date < new Date("1900-01-01")}
+                          initialFocus
+                        />
+                      </div>
+
+                      <div className="flex justify-end">
+                        <Button type="button" onClick={() => setDatePickerOpen(false)}>
+                          Done
+                        </Button>
+                      </div>
+                    </div>
+                  </SheetContent>
+                </Sheet>
+              </>
+            ) : (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <FormControl>
+                    <Button
+                      variant="outline"
+                      className={cn("h-9 w-full justify-between px-3 text-left font-normal", !field.value && "text-muted-foreground")}
+                    >
+                      {field.value ? format(field.value, "PP") : <span>Pick a date</span>}
+                      <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                    </Button>
+                  </FormControl>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={field.value}
+                    onSelect={field.onChange}
+                    disabled={(date) => date > new Date() || date < new Date("1900-01-01")}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            )}
             <div className="min-h-4">
               <FormMessage />
             </div>
@@ -1280,53 +1327,113 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
 
       <div className="space-y-3 rounded-lg border p-4">
         <Label className="text-base">Line Management</Label>
-        <Popover open={linePickerOpen} onOpenChange={setLinePickerOpen}>
-          <PopoverTrigger asChild>
+        {isMobile ? (
+          <>
             <Button
               type="button"
               variant="outline"
               role="combobox"
               aria-expanded={linePickerOpen}
               className="w-full justify-between"
+              onClick={() => setLinePickerOpen(true)}
             >
               Pick Line 00-25
               <ChevronsUpDown className="h-4 w-4 opacity-60" />
             </Button>
-          </PopoverTrigger>
-          <PopoverContent
-            align="center"
-            className="w-[min(92vw,420px)] max-h-[var(--radix-popover-content-available-height)] space-y-3 overflow-y-auto p-3"
-          >
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Tap to add or remove</span>
-              <span>{lineFields.length} selected</span>
-            </div>
-            <div className="grid grid-cols-6 gap-2 sm:grid-cols-8">
-              {lineNumbers.map((lineNumber) => {
-                const existingLineId = lineIdByNumber.get(lineNumber)
-                const alreadyAdded = Boolean(existingLineId)
 
-                return (
-                  <Button
-                    key={lineNumber}
-                    type="button"
-                    size="sm"
-                    variant={alreadyAdded ? "secondary" : "outline"}
-                    className="h-9 font-mono tabular-nums"
-                    onClick={() => handleSelectLine(lineNumber)}
-                  >
-                    {padLineNumber(lineNumber)}
-                  </Button>
-                )
-              })}
-            </div>
-            <div className="flex justify-end">
-              <Button type="button" size="sm" onClick={() => setLinePickerOpen(false)}>
-                Done
+            <Sheet open={linePickerOpen} onOpenChange={setLinePickerOpen}>
+              <SheetContent side="bottom" className="h-[88svh] p-0">
+                <SheetHeader className="border-b px-4 py-3 text-left">
+                  <SheetTitle>Line Management</SheetTitle>
+                  <SheetDescription>Tap to add or remove lines 00-25.</SheetDescription>
+                </SheetHeader>
+
+                <div className="flex h-[calc(88svh-124px)] flex-col gap-3 px-4 py-3">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span>Tap to add or remove</span>
+                    <span>{lineFields.length} selected</span>
+                  </div>
+
+                  <div className="min-h-0 flex-1 overflow-auto rounded-md border p-2">
+                    <div className="grid grid-cols-6 gap-2 sm:grid-cols-8">
+                      {lineNumbers.map((lineNumber) => {
+                        const existingLineId = lineIdByNumber.get(lineNumber)
+                        const alreadyAdded = Boolean(existingLineId)
+
+                        return (
+                          <Button
+                            key={lineNumber}
+                            type="button"
+                            size="sm"
+                            variant={alreadyAdded ? "secondary" : "outline"}
+                            className="h-9 font-mono tabular-nums"
+                            onClick={() => handleSelectLine(lineNumber)}
+                          >
+                            {padLineNumber(lineNumber)}
+                          </Button>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <Button type="button" onClick={() => setLinePickerOpen(false)}>
+                      Done
+                    </Button>
+                  </div>
+                </div>
+              </SheetContent>
+            </Sheet>
+          </>
+        ) : (
+          <Popover open={linePickerOpen} onOpenChange={setLinePickerOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={linePickerOpen}
+                className="w-full justify-between"
+              >
+                Pick Line 00-25
+                <ChevronsUpDown className="h-4 w-4 opacity-60" />
               </Button>
-            </div>
-          </PopoverContent>
-        </Popover>
+            </PopoverTrigger>
+            <PopoverContent
+              align="center"
+              className="w-[min(92vw,420px)] max-h-[var(--radix-popover-content-available-height)] space-y-3 overflow-y-auto p-3"
+            >
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>Tap to add or remove</span>
+                <span>{lineFields.length} selected</span>
+              </div>
+              <div className="grid grid-cols-6 gap-2 sm:grid-cols-8">
+                {lineNumbers.map((lineNumber) => {
+                  const existingLineId = lineIdByNumber.get(lineNumber)
+                  const alreadyAdded = Boolean(existingLineId)
+
+                  return (
+                    <Button
+                      key={lineNumber}
+                      type="button"
+                      size="sm"
+                      variant={alreadyAdded ? "secondary" : "outline"}
+                      className="h-9 font-mono tabular-nums"
+                      onClick={() => handleSelectLine(lineNumber)}
+                    >
+                      {padLineNumber(lineNumber)}
+                    </Button>
+                  )
+                })}
+              </div>
+              <div className="flex justify-end">
+                <Button type="button" size="sm" onClick={() => setLinePickerOpen(false)}>
+                  Done
+                </Button>
+              </div>
+            </PopoverContent>
+          </Popover>
+        )}
       </div>
 
       <div className="space-y-3 rounded-lg border bg-muted/20 p-4">

@@ -9,6 +9,7 @@ import {
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
+import { MP_CODE_REGEX } from "@/components/dashboard/production-daily-report/schema"
 import type {
   IssueCategory,
   ReportFormValues,
@@ -56,6 +57,7 @@ interface SerializedReportFormValues {
       ovenStops: Array<{
         id: string
         mode: "minutes" | "range"
+        showStopOvenText: boolean
         minutes?: number | null
         start?: string
         end?: string
@@ -152,21 +154,23 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
         ...(issue.mpCode ? { mpCode: issue.mpCode } : {}),
         ovenStops: issue.ovenStops.map((stop) =>
           stop.mode === "minutes"
-            ? {
-                id: stop.id,
-                mode: "minutes" as const,
-                minutes: toNullableNumber(stop.minutes),
-                targetPerHourCtn: toNullableNumber(stop.targetPerHourCtn),
-                reason: stop.reason,
-              }
-            : {
-                id: stop.id,
-                mode: "range" as const,
-                start: stop.start ?? "",
-                end: stop.end ?? "",
-                targetPerHourCtn: toNullableNumber(stop.targetPerHourCtn),
-                reason: stop.reason,
-              }
+              ? {
+                  id: stop.id,
+                  mode: "minutes" as const,
+                  showStopOvenText: stop.showStopOvenText,
+                  minutes: toNullableNumber(stop.minutes),
+                  targetPerHourCtn: toNullableNumber(stop.targetPerHourCtn),
+                  reason: stop.reason,
+                }
+              : {
+                  id: stop.id,
+                  mode: "range" as const,
+                  showStopOvenText: stop.showStopOvenText,
+                  start: stop.start ?? "",
+                  end: stop.end ?? "",
+                  targetPerHourCtn: toNullableNumber(stop.targetPerHourCtn),
+                  reason: stop.reason,
+                }
         ),
         ovenTextStart: issue.ovenTextStart,
         ovenTextEnd: issue.ovenTextEnd,
@@ -239,6 +243,7 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
                 return {
                   id: typeof stop.id === "string" ? stop.id : crypto.randomUUID(),
                   mode: "range" as const,
+                  showStopOvenText: typeof stop.showStopOvenText === "boolean" ? stop.showStopOvenText : true,
                   start: typeof stop.start === "string" ? stop.start : "",
                   end: typeof stop.end === "string" ? stop.end : "",
                   targetPerHourCtn:
@@ -252,6 +257,7 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
               return {
                 id: typeof stop.id === "string" ? stop.id : crypto.randomUUID(),
                 mode: "minutes" as const,
+                showStopOvenText: typeof stop.showStopOvenText === "boolean" ? stop.showStopOvenText : true,
                 minutes: typeof stop.minutes === "number" ? stop.minutes : Number.NaN,
                 targetPerHourCtn:
                   typeof stop.targetPerHourCtn === "number"
@@ -264,7 +270,7 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
           return {
             id: typeof issue.id === "string" ? issue.id : crypto.randomUUID(),
             category,
-            mpCode: typeof issue.mpCode === "string" ? issue.mpCode : "",
+            mpCode: typeof issue.mpCode === "string" ? issue.mpCode.trim().toUpperCase() : "",
             ovenStops,
             ovenTextStart,
             ovenTextEnd,
@@ -276,11 +282,20 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
         .filter((value): value is string => typeof value === "string")
         .map((value) => value.trim().toUpperCase())
 
+      const issueMpCodes = issues
+        .filter((issue) => issue.category === "MP")
+        .map((issue) => issue.mpCode.trim().toUpperCase())
+        .filter((value) => MP_CODE_REGEX.test(value))
+
+      const mergedMpCodes = Array.from(new Set([...mpCodes, ...issueMpCodes]))
+        .filter((value) => MP_CODE_REGEX.test(value))
+        .sort((first, second) => first.localeCompare(second))
+
       return {
         id: typeof line.id === "string" ? line.id : crypto.randomUUID(),
         lineNumber: typeof line.lineNumber === "number" ? line.lineNumber : 0,
         isOff: Boolean(line.isOff),
-        mpCodes,
+        mpCodes: mergedMpCodes,
         entries,
         waste: {
           bb: typeof wasteRecord.bb === "string" ? wasteRecord.bb : "",

@@ -15,6 +15,7 @@ const ovenStopSchema = z.discriminatedUnion("mode", [
   z.object({
     id: z.string(),
     mode: z.literal("minutes"),
+    showStopOvenText: z.boolean(),
     minutes: quantitySchema,
     targetPerHourCtn: quantitySchema,
     reason: z.string(),
@@ -22,6 +23,7 @@ const ovenStopSchema = z.discriminatedUnion("mode", [
   z.object({
     id: z.string(),
     mode: z.literal("range"),
+    showStopOvenText: z.boolean(),
     start: z.string().optional(),
     end: z.string().optional(),
     targetPerHourCtn: quantitySchema,
@@ -126,7 +128,10 @@ export const reportFormSchema = z
 
       line.issues.forEach((issue, issueIndex) => {
         if (issue.category === "MP") {
-          if (!issue.mpCode?.trim()) {
+          const normalizedIssueMpCode = issue.mpCode?.trim().toUpperCase() ?? ""
+          const normalizedLineMpCodes = line.mpCodes.map((mpCode) => mpCode.trim().toUpperCase())
+
+          if (!normalizedIssueMpCode) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ["lines", index, "issues", issueIndex, "mpCode"],
@@ -135,11 +140,20 @@ export const reportFormSchema = z
             return
           }
 
-          if (!MP_CODE_REGEX.test(issue.mpCode.trim())) {
+          if (!MP_CODE_REGEX.test(normalizedIssueMpCode)) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
               path: ["lines", index, "issues", issueIndex, "mpCode"],
               message: "MP code must follow MP00 format",
+            })
+            return
+          }
+
+          if (!normalizedLineMpCodes.includes(normalizedIssueMpCode)) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ["lines", index, "issues", issueIndex, "mpCode"],
+              message: "MP code must be selected in MP Codes for this line",
             })
           }
         }
@@ -234,6 +248,7 @@ export function createOvenStopEntry(): DailyReportOvenStop {
   return {
     id: crypto.randomUUID(),
     mode: "minutes",
+    showStopOvenText: true,
     minutes: Number.NaN,
     targetPerHourCtn: Number.NaN,
     reason: "",

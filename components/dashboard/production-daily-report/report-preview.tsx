@@ -77,10 +77,11 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
 
           const stopSegments = issue.ovenStops
             .map((stop) => {
-              const durationText = `stop oven ${computeOvenStopMinutes(stop)} menit`
+              const minutes = computeOvenStopMinutes(stop)
+              const durationText = stop.showStopOvenText ? `stop oven ${minutes} menit` : `${minutes} menit`
               const lossOutputCtn = formatFixedTwoDecimals(
                 computeLossOutputCtn(
-                  computeOvenStopMinutes(stop),
+                  minutes,
                   typeof stop.targetPerHourCtn === "number" && !Number.isNaN(stop.targetPerHourCtn)
                     ? stop.targetPerHourCtn
                     : 0

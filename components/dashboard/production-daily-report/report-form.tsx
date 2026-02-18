@@ -105,7 +105,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
 
   const lineMpCodeSet = React.useMemo(() => new Set(lineMpCodes), [lineMpCodes])
 
-  const mpCodeOptions = React.useMemo(() => {
+  const mpCodePickerOptions = React.useMemo(() => {
     const merged = [...lineMpCodes, ...availableMpCodes]
       .map((value) => value.trim().toUpperCase())
       .filter((value) => MP_CODE_REGEX.test(value))
@@ -121,7 +121,8 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
       }
 
       const currentCodes = form.getValues(`lines.${lineIndex}.mpCodes` as const)
-      const nextCodes = currentCodes.includes(normalized)
+      const isRemoving = currentCodes.includes(normalized)
+      const nextCodes = isRemoving
         ? currentCodes.filter((code) => code !== normalized)
         : [...currentCodes, normalized]
 
@@ -134,6 +135,38 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
           shouldValidate: true,
         }
       )
+
+      if (isRemoving) {
+        const issuesPath = `lines.${lineIndex}.issues` as const
+        const currentIssues = form.getValues(issuesPath) ?? []
+        let clearedCount = 0
+
+        const nextIssues = currentIssues.map((issue) => {
+          if (issue.category !== "MP") {
+            return issue
+          }
+
+          if (issue.mpCode?.trim().toUpperCase() !== normalized) {
+            return issue
+          }
+
+          clearedCount += 1
+          return {
+            ...issue,
+            mpCode: "",
+          }
+        })
+
+        if (clearedCount > 0) {
+          form.setValue(issuesPath, nextIssues, {
+            shouldDirty: true,
+            shouldTouch: true,
+            shouldValidate: true,
+          })
+
+          toast.info(`${normalized} removed from ${clearedCount} MP issue${clearedCount > 1 ? "s" : ""}.`)
+        }
+      }
     },
     [form, lineIndex]
   )
@@ -256,7 +289,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                 </PopoverTrigger>
                 <PopoverContent className="w-[min(92vw,380px)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3">
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                    {mpCodeOptions.map((mpCode) => (
+                    {mpCodePickerOptions.map((mpCode) => (
                       <Button
                         key={mpCode}
                         type="button"
@@ -269,7 +302,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                       </Button>
                     ))}
                   </div>
-                  {mpCodeOptions.length === 0 ? (
+                  {mpCodePickerOptions.length === 0 ? (
                     <p className="text-sm text-muted-foreground">No MP codes available. Add codes in MP Management tab.</p>
                   ) : null}
                 </PopoverContent>
@@ -542,7 +575,8 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                     .map((stop) => {
                       const minutes = computeOvenStopMinutes(stop)
                       const loss = computeLossOutputCtn(minutes, stop.targetPerHourCtn ?? Number.NaN).toFixed(2)
-                      return `stop oven ${minutes} menit loss output ${loss} ctn`
+                      const durationText = stop.showStopOvenText ? `stop oven ${minutes} menit` : `${minutes} menit`
+                      return `${durationText} loss output ${loss} ctn`
                     })
                     .join(", ")
                 : ""
@@ -640,20 +674,37 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                         render={({ field }) => (
                           <FormItem>
                             <FormLabel>MP Code</FormLabel>
-                            <Select value={field.value || ""} onValueChange={field.onChange}>
+                            <Select
+                              value={field.value || ""}
+                              onValueChange={field.onChange}
+                              disabled={lineMpCodes.length === 0 && !field.value}
+                            >
                               <FormControl>
                                 <SelectTrigger className="w-full font-mono">
                                   <SelectValue placeholder="Select MP code" />
                                 </SelectTrigger>
                               </FormControl>
                               <SelectContent>
-                                {mpCodeOptions.map((mpCode) => (
+                                {Array.from(
+                                  new Set([
+                                    ...lineMpCodes,
+                                    ...(field.value ? [field.value.trim().toUpperCase()] : []),
+                                  ])
+                                )
+                                  .filter((mpCode) => MP_CODE_REGEX.test(mpCode))
+                                  .sort((first, second) => first.localeCompare(second))
+                                  .map((mpCode) => (
                                   <SelectItem key={mpCode} value={mpCode} className="font-mono">
                                     {mpCode}
                                   </SelectItem>
-                                ))}
+                                  ))}
                               </SelectContent>
                             </Select>
+                            {lineMpCodes.length === 0 ? (
+                              <p className="text-xs text-muted-foreground">
+                                Select MP codes in the MP Codes section first.
+                              </p>
+                            ) : null}
                             <div className="min-h-4">
                               <FormMessage />
                             </div>
@@ -677,7 +728,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                         <div className="space-y-2">
                           {(lineIssues[issueIndex]?.ovenStops ?? []).map((stop, stopIndex) => (
                             <div key={stop.id} className="rounded-md border p-2">
-                              <div className="grid gap-2 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-end">
+                              <div className="grid gap-2 sm:grid-cols-[120px_minmax(0,1fr)_120px_auto] sm:items-end">
                                 <div className="space-y-1">
                                   <Label className="text-xs">Mode</Label>
                                   <Select
@@ -685,20 +736,22 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                     onValueChange={(nextMode) => {
                                       handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) =>
                                         nextMode === "minutes"
-                                          ? {
-                                              id: currentStop.id,
-                                              mode: "minutes",
-                                              minutes: Number.NaN,
-                                              targetPerHourCtn: currentStop.targetPerHourCtn,
-                                              reason: currentStop.reason,
-                                            }
-                                          : {
-                                              id: currentStop.id,
-                                              mode: "range",
-                                              start: "",
-                                              end: "",
-                                              targetPerHourCtn: currentStop.targetPerHourCtn,
-                                              reason: currentStop.reason,
+                                            ? {
+                                                id: currentStop.id,
+                                                mode: "minutes",
+                                                showStopOvenText: currentStop.showStopOvenText,
+                                                minutes: Number.NaN,
+                                                targetPerHourCtn: currentStop.targetPerHourCtn,
+                                                reason: currentStop.reason,
+                                              }
+                                            : {
+                                                id: currentStop.id,
+                                                mode: "range",
+                                                showStopOvenText: currentStop.showStopOvenText,
+                                                start: "",
+                                                end: "",
+                                                targetPerHourCtn: currentStop.targetPerHourCtn,
+                                                reason: currentStop.reason,
                                             }
                                       )
                                     }}
@@ -713,6 +766,22 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                   </Select>
                                 </div>
 
+                                <div className="space-y-1">
+                                  <Label className="text-xs">Stop oven text</Label>
+                                  <div className="flex h-10 items-center rounded-md border px-3">
+                                    <Switch
+                                      checked={stop.showStopOvenText}
+                                      onCheckedChange={(checked) => {
+                                        handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
+                                          ...currentStop,
+                                          showStopOvenText: checked,
+                                        }))
+                                      }}
+                                    />
+                                    <span className="ml-2 text-xs text-muted-foreground">{stop.showStopOvenText ? "On" : "Off"}</span>
+                                  </div>
+                                </div>
+
                                 {stop.mode === "minutes" ? (
                                   <div className="space-y-2">
                                     <div className="space-y-1">
@@ -725,6 +794,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                           handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
                                             id: currentStop.id,
                                             mode: "minutes",
+                                            showStopOvenText: currentStop.showStopOvenText,
                                             minutes: event.target.value === "" ? Number.NaN : event.target.valueAsNumber,
                                             targetPerHourCtn: currentStop.targetPerHourCtn,
                                             reason: currentStop.reason,
@@ -742,6 +812,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                           handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
                                             id: currentStop.id,
                                             mode: "minutes",
+                                            showStopOvenText: currentStop.showStopOvenText,
                                             minutes: currentStop.mode === "minutes" ? currentStop.minutes : Number.NaN,
                                             targetPerHourCtn: event.target.value === "" ? Number.NaN : event.target.valueAsNumber,
                                             reason: currentStop.reason,
@@ -764,6 +835,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                           handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
                                             id: currentStop.id,
                                             mode: "range",
+                                            showStopOvenText: currentStop.showStopOvenText,
                                             start: event.target.value,
                                             end: currentStop.mode === "range" ? currentStop.end : "",
                                             targetPerHourCtn: currentStop.targetPerHourCtn,
@@ -781,6 +853,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                           handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
                                             id: currentStop.id,
                                             mode: "range",
+                                            showStopOvenText: currentStop.showStopOvenText,
                                             start: currentStop.mode === "range" ? currentStop.start : "",
                                             end: event.target.value,
                                             targetPerHourCtn: currentStop.targetPerHourCtn,
@@ -800,6 +873,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                           handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
                                             id: currentStop.id,
                                             mode: "range",
+                                            showStopOvenText: currentStop.showStopOvenText,
                                             start: currentStop.mode === "range" ? currentStop.start : "",
                                             end: currentStop.mode === "range" ? currentStop.end : "",
                                             targetPerHourCtn: event.target.value === "" ? Number.NaN : event.target.valueAsNumber,

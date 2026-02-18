@@ -40,6 +40,7 @@ interface SerializedReportFormValues {
     id: string
     lineNumber: number
     isOff: boolean
+    targetPerHourCtn: number | null
     mpCodes: string[]
     entries: Array<SerializedDraftProductEntry | SerializedDraftNoteEntry>
     waste: {
@@ -120,6 +121,7 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
       id: line.id,
       lineNumber: line.lineNumber,
       isOff: line.isOff,
+      targetPerHourCtn: toNullableNumber(line.targetPerHourCtn),
       mpCodes: line.mpCodes,
       entries: line.entries.map((entry) => {
         if (entry.kind === "product") {
@@ -257,6 +259,8 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
         id: typeof line.id === "string" ? line.id : crypto.randomUUID(),
         lineNumber: typeof line.lineNumber === "number" ? line.lineNumber : 0,
         isOff: Boolean(line.isOff),
+        targetPerHourCtn:
+          typeof line.targetPerHourCtn === "number" ? line.targetPerHourCtn : Number.NaN,
         mpCodes,
         entries,
         waste: {

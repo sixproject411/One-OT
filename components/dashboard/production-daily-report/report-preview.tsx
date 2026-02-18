@@ -10,7 +10,9 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   computeDailyTotals,
   computeEntryAchievement,
+  computeLossOutputCtn,
   computeOvenStopMinutes,
+  formatFixedTwoDecimals,
   formatReportDate,
   padLineNumber,
   reportFormSchema,
@@ -41,6 +43,7 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
   }
 
   activeLines.forEach((line) => {
+    const targetPerHourCtn = toNumberOrZero(line.targetPerHourCtn)
     reportLines.push(`LINE ${padLineNumber(line.lineNumber)}`)
 
     line.entries.forEach((entry) => {
@@ -73,12 +76,20 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
           const stopSegments = issue.ovenStops
             .map((stop) => {
               const durationText = `stop oven ${computeOvenStopMinutes(stop)} menit`
+              const lossOutputCtn = formatFixedTwoDecimals(
+                computeLossOutputCtn(computeOvenStopMinutes(stop), targetPerHourCtn)
+              )
               const reasonText = stop.reason?.trim()
-              return reasonText ? `${durationText} ${reasonText}` : durationText
+              return reasonText
+                ? `${durationText} ${reasonText} loss output ${lossOutputCtn} ctn`
+                : `${durationText} loss output ${lossOutputCtn} ctn`
             })
             .filter(Boolean)
 
-          const ovenSegments = [issueText, ...stopSegments].filter((segment) => segment && segment !== "-")
+          const ovenSegments = [...stopSegments]
+          if (issueText && issueText !== "-") {
+            ovenSegments.push(issueText)
+          }
           const ovenDescription = ovenSegments.length > 0 ? ovenSegments.join(", ") : "-"
 
           reportLines.push(`${issueIndex + 1}. [Oven] ${ovenDescription}`)

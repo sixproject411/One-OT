@@ -25,6 +25,7 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import {
+  computeLossOutputCtn,
   computeOvenStopMinutes,
   createIssueEntry,
   createOvenStopEntry,
@@ -71,8 +72,17 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
     name: `lines.${lineIndex}.issues` as const,
   })
 
+  const watchedLineTargetPerHour = useWatch({
+    control: form.control,
+    name: `lines.${lineIndex}.targetPerHourCtn` as const,
+  })
+
   const lineMpCodes = React.useMemo(() => watchedLineMpCodes ?? [], [watchedLineMpCodes])
   const lineIssues = React.useMemo(() => watchedLineIssues ?? [], [watchedLineIssues])
+  const lineTargetPerHour = React.useMemo(
+    () => (typeof watchedLineTargetPerHour === "number" && !Number.isNaN(watchedLineTargetPerHour) ? watchedLineTargetPerHour : 0),
+    [watchedLineTargetPerHour]
+  )
 
   const {
     fields: entryFields,
@@ -213,6 +223,30 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
           </div>
         ) : (
           <div className="space-y-5">
+          <FormField
+            control={form.control}
+            name={`lines.${lineIndex}.targetPerHourCtn` as const}
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Target Product per Hour (ctn)</FormLabel>
+                <FormControl>
+                  <Input
+                    type="number"
+                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                    onChange={(event) => {
+                      field.onChange(event.target.value === "" ? Number.NaN : event.target.valueAsNumber)
+                    }}
+                  />
+                </FormControl>
+                <p className="text-xs text-muted-foreground">Required when oven stops are used.</p>
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
+              </FormItem>
+            )}
+          />
+
           <div className="space-y-3 rounded-md border p-3">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Label className="text-base">MP Codes</Label>
@@ -684,6 +718,9 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                     </div>
                                     <p className="sm:col-span-2 text-xs text-muted-foreground">
                                       = {computeOvenStopMinutes(stop)} menit
+                                    </p>
+                                    <p className="sm:col-span-2 text-xs text-muted-foreground">
+                                      loss output {computeLossOutputCtn(computeOvenStopMinutes(stop), lineTargetPerHour).toFixed(2)} ctn
                                     </p>
                                   </div>
                                 )}

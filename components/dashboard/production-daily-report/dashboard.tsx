@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { ArrowDown, ArrowUp, Save } from "lucide-react"
+import { ArrowDown, ArrowUp, Loader2, Save } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { type ZodIssue } from "zod"
@@ -462,7 +462,11 @@ export function ProductionDailyReportDashboard({
               onClick={handleSaveDraft}
               disabled={draftStatus === "saving"}
             >
-              <Save className="mr-2 h-4 w-4" />
+              {draftStatus === "saving" ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="mr-2 h-4 w-4" />
+              )}
               {draftStatus === "saving" ? "Saving..." : "Save"}
             </Button>
             <Button

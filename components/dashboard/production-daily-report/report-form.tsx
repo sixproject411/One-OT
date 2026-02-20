@@ -59,6 +59,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { type ProductCatalogItem, normalizeProductLabel } from "@/lib/firebase/production-daily-report-config"
 import { cn } from "@/lib/utils"
 import {
   computeLossOutputCtn,
@@ -81,7 +82,7 @@ interface LineEditorProps {
   lineIndex: number
   lineId: string
   availableMpCodes: string[]
-  availableProductNames: string[]
+  availableProducts: ProductCatalogItem[]
   onRemove: () => void
 }
 
@@ -89,7 +90,7 @@ interface ProductNameSuggestInputProps {
   value: string
   onChange: (nextValue: string) => void
   disabled?: boolean
-  options: string[]
+  products: ProductCatalogItem[]
   placeholder?: string
 }
 
@@ -301,20 +302,44 @@ function ProductNameSuggestInput({
   value,
   onChange,
   disabled,
-  options,
+  products,
   placeholder,
 }: ProductNameSuggestInputProps) {
   const [open, setOpen] = React.useState(false)
   const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const filteredOptions = React.useMemo(() => {
-    const normalized = value.trim().toLocaleLowerCase()
-    if (!normalized) {
-      return options.slice(0, 20)
+  const filteredProducts = React.useMemo(() => {
+    const normalizedSearch = normalizeProductLabel(value).toLocaleLowerCase()
+    if (!normalizedSearch) {
+      return products.slice(0, 20).map((product) => ({
+        product,
+        matchedAlias: null as string | null,
+      }))
     }
 
-    return options.filter((option) => option.toLocaleLowerCase().includes(normalized)).slice(0, 20)
-  }, [options, value])
+    return products
+      .map((product) => {
+        const canonicalMatch = product.canonicalName.toLocaleLowerCase().includes(normalizedSearch)
+        if (canonicalMatch) {
+          return {
+            product,
+            matchedAlias: null,
+          }
+        }
+
+        const matchedAlias = product.aliases.find((alias) => alias.toLocaleLowerCase().includes(normalizedSearch)) ?? null
+        if (!matchedAlias) {
+          return null
+        }
+
+        return {
+          product,
+          matchedAlias,
+        }
+      })
+      .filter((item): item is { product: ProductCatalogItem; matchedAlias: string | null } => item !== null)
+      .slice(0, 20)
+  }, [products, value])
 
   React.useEffect(() => {
     return () => {
@@ -359,19 +384,21 @@ function ProductNameSuggestInput({
             <CommandList>
               <CommandEmpty>No matching products found.</CommandEmpty>
               <CommandGroup heading="Product Suggestions">
-                {filteredOptions.map((option) => (
+                {filteredProducts.map(({ product, matchedAlias }) => (
                   <CommandItem
-                    key={option}
-                    value={option}
+                    key={product.id}
+                    value={product.canonicalName}
                     onMouseDown={(event) => {
                       event.preventDefault()
                     }}
                     onSelect={() => {
-                      onChange(option)
+                      onChange(product.canonicalName)
                       setOpen(false)
                     }}
+                    className="flex flex-col items-start gap-0.5 py-2"
                   >
-                    {option}
+                    <span className="text-sm">{product.canonicalName}</span>
+                    {matchedAlias ? <span className="text-xs text-muted-foreground">Alias match: {matchedAlias}</span> : null}
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -625,7 +652,7 @@ function SortableIssueItem({ id, disabled = false, children }: SortableIssueItem
   )
 }
 
-function LineEditor({ lineIndex, lineId, availableMpCodes, availableProductNames, onRemove }: LineEditorProps) {
+function LineEditor({ lineIndex, lineId, availableMpCodes, availableProducts, onRemove }: LineEditorProps) {
   const form = useFormContext<ReportFormValues>()
   const isMobile = useIsMobile()
   const [editingIssueId, setEditingIssueId] = React.useState<string | null>(null)
@@ -977,7 +1004,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, availableProductNames
                                 value={field.value ?? ""}
                                 onChange={field.onChange}
                                 disabled={isOff}
-                                options={availableProductNames}
+                                products={availableProducts}
                                 placeholder="e.g. WF VA Jar 240 g PND"
                               />
                             </FormControl>
@@ -1782,10 +1809,10 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, availableProductNames
 
 interface ProductionReportFormProps {
   availableMpCodes: string[]
-  availableProductNames: string[]
+  availableProducts: ProductCatalogItem[]
 }
 
-export function ProductionReportForm({ availableMpCodes, availableProductNames }: ProductionReportFormProps) {
+export function ProductionReportForm({ availableMpCodes, availableProducts }: ProductionReportFormProps) {
   const form = useFormContext<ReportFormValues>()
   const { isDirty } = useFormState({ control: form.control })
   const isMobile = useIsMobile()
@@ -2558,7 +2585,7 @@ export function ProductionReportForm({ availableMpCodes, availableProductNames }
             lineIndex={index}
             lineId={lineField.id}
             availableMpCodes={availableMpCodes}
-            availableProductNames={availableProductNames}
+            availableProducts={availableProducts}
             onRemove={() => handleRemoveLine(index)}
           />
         ))}

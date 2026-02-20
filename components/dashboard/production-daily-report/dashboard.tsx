@@ -28,8 +28,11 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { useAuth } from "@/lib/firebase/auth-context"
 import {
   normalizeProductNames,
+  resolveCanonicalProductName,
   saveProductionDailyReportConfigLatest,
   subscribeProductionDailyReportConfigLatest,
+  upsertProductNamesToCatalog,
+  type ProductCatalogItem,
 } from "@/lib/firebase/production-daily-report-config"
 import {
   saveProductionDailyReportDraftLatest,
@@ -200,7 +203,7 @@ export function ProductionDailyReportDashboard({
   const [remoteDraftUpdatedBy, setRemoteDraftUpdatedBy] = React.useState<string | null>(null)
   const [activeTab, setActiveTab] = React.useState("report")
   const [availableMpCodes, setAvailableMpCodes] = React.useState<string[]>([])
-  const [availableProductNames, setAvailableProductNames] = React.useState<string[]>([])
+  const [availableProducts, setAvailableProducts] = React.useState<ProductCatalogItem[]>([])
   const [validationIssues, setValidationIssues] = React.useState<ValidationIssueItem[]>([])
   const [isValidationOpen, setIsValidationOpen] = React.useState(false)
   const [canUndo, setCanUndo] = React.useState(false)
@@ -362,7 +365,7 @@ export function ProductionDailyReportDashboard({
 
     const unsubscribe = subscribeProductionDailyReportConfigLatest(projectId, (config) => {
       setAvailableMpCodes(config?.mpCodes ?? [])
-      setAvailableProductNames(config?.productNames ?? [])
+      setAvailableProducts(config?.products ?? [])
     })
 
     return () => {
@@ -398,9 +401,33 @@ export function ProductionDailyReportDashboard({
 
     setDraftStatus("saving")
     skipOwnDraftApplyRef.current = true
+    const canonicalizedLines = validation.data.lines.map((line) => ({
+      ...line,
+      entries: line.entries.map((entry) => {
+        if (entry.kind !== "product") {
+          return entry
+        }
+
+        const canonicalName = resolveCanonicalProductName(availableProducts, entry.name)
+        if (!canonicalName) {
+          return entry
+        }
+
+        return {
+          ...entry,
+          name: canonicalName,
+        }
+      }),
+    }))
+
+    const normalizedValues: ReportFormValues = {
+      ...validation.data,
+      lines: canonicalizedLines,
+    }
+
     const result = await saveProductionDailyReportDraftLatest({
       projectId,
-      values: validation.data,
+      values: normalizedValues,
       updatedBy: {
         uid: user.uid,
         fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
@@ -414,11 +441,11 @@ export function ProductionDailyReportDashboard({
       return
     }
 
-    const savedSignature = createFormSignature(validation.data)
+    const savedSignature = createFormSignature(normalizedValues)
     lastAppliedSignatureRef.current = savedSignature
 
     const productNamesFromOnLines = normalizeProductNames(
-      validation.data.lines
+      normalizedValues.lines
         .filter((line) => !line.isOff)
         .flatMap((line) =>
           line.entries
@@ -427,13 +454,13 @@ export function ProductionDailyReportDashboard({
         )
     )
 
-    const mergedProductNames = normalizeProductNames([...availableProductNames, ...productNamesFromOnLines])
-    const hasNewProductNames = mergedProductNames.length > availableProductNames.length
+    const catalogMergeResult = upsertProductNamesToCatalog(availableProducts, productNamesFromOnLines)
+    const hasNewProductNames = catalogMergeResult.addedCount > 0
 
     if (hasNewProductNames) {
       const productSaveResult = await saveProductionDailyReportConfigLatest({
         projectId,
-        productNames: mergedProductNames,
+        products: catalogMergeResult.products,
         updatedBy: {
           uid: user.uid,
           fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
@@ -443,23 +470,23 @@ export function ProductionDailyReportDashboard({
       if (productSaveResult.error) {
         toast.warning("Draft saved, but failed to update product master list")
       } else {
-        setAvailableProductNames(mergedProductNames)
+        setAvailableProducts(catalogMergeResult.products)
       }
     }
 
-    form.reset(form.getValues())
-    resetUndoHistory(form.getValues())
+    form.reset(normalizedValues)
+    resetUndoHistory(normalizedValues)
     setDraftStatus("saved")
     setValidationIssues([])
     setIsValidationOpen(false)
     if (hasNewProductNames) {
-      const addedCount = mergedProductNames.length - availableProductNames.length
+      const addedCount = catalogMergeResult.addedCount
       toast.success(`Draft saved (+${addedCount} new product${addedCount > 1 ? "s" : ""} to master list)`)
       return
     }
 
     toast.success("Draft saved")
-  }, [availableProductNames, form, projectId, resetUndoHistory, user, userProfile?.fullName])
+  }, [availableProducts, form, projectId, resetUndoHistory, user, userProfile?.fullName])
 
   const handleUndo = React.useCallback(() => {
     if (draftStatus === "saving") {
@@ -583,7 +610,7 @@ export function ProductionDailyReportDashboard({
                   <CardContent>
                     <ProductionReportForm
                       availableMpCodes={availableMpCodes}
-                      availableProductNames={availableProductNames}
+                      availableProducts={availableProducts}
                     />
                   </CardContent>
                 </Card>

@@ -868,7 +868,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
 
               if (entryField.kind === "product") {
                 return (
-                  <div key={entryField.id} className="rounded-md border p-3">
+                  <div key={entryField.fieldId} className="rounded-md border p-3">
                     <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_130px_130px_auto] md:items-start">
                       <FormField
                         control={form.control}
@@ -962,7 +962,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
               }
 
               return (
-                <div key={entryField.id} className="rounded-md border p-3">
+                <div key={entryField.fieldId} className="rounded-md border p-3">
                   <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-start">
                     <FormField
                       control={form.control}
@@ -1518,7 +1518,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
 
               return (
                 <SortableIssueItem
-                  key={issueField.id}
+                  key={issueField.fieldId}
                   id={issueField.id}
                   disabled={Boolean(isOff || editingIssueId)}
                 >
@@ -1646,6 +1646,7 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
   const [activeLineId, setActiveLineId] = React.useState<string | null>(null)
   const [lineSwitcherOpen, setLineSwitcherOpen] = React.useState(false)
   const [lineSearch, setLineSearch] = React.useState("")
+  const [lineRenderVersion, setLineRenderVersion] = React.useState(0)
   const [importDragActive, setImportDragActive] = React.useState(false)
   const [isImporting, setIsImporting] = React.useState(false)
   const [lastImportedFileName, setLastImportedFileName] = React.useState<string | null>(null)
@@ -1659,6 +1660,7 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
     fields: lineFields,
     append: appendLine,
     remove: removeLine,
+    replace: replaceLines,
   } = useFieldArray({
     control: form.control,
     name: "lines",
@@ -1970,11 +1972,9 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
           updatedLinesCount += 1
         })
 
-        form.setValue("lines", nextLines, {
-          shouldDirty: true,
-          shouldTouch: true,
-          shouldValidate: true,
-        })
+        replaceLines(nextLines)
+        await form.trigger("lines")
+        setLineRenderVersion((prev) => prev + 1)
 
         setLastImportedFileName(file.name)
 
@@ -1997,7 +1997,7 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
         setIsImporting(false)
       }
     },
-    [form]
+    [form, replaceLines]
   )
 
   const handleImportFiles = React.useCallback(
@@ -2403,7 +2403,7 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
       >
         {visibleSortedLines.map(({ lineField, index }) => (
           <LineEditor
-            key={lineField.id}
+            key={`${lineField.fieldId}-${lineRenderVersion}`}
             lineIndex={index}
             lineId={lineField.id}
             availableMpCodes={availableMpCodes}
@@ -2520,7 +2520,7 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
 
                   return (
                     <Button
-                      key={lineField.id}
+                      key={lineField.fieldId}
                       type="button"
                       variant={isActive ? "default" : "outline"}
                       className="h-auto w-full justify-between px-3 py-2 font-mono"
@@ -2575,7 +2575,7 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
 
                   return (
                     <Button
-                      key={lineField.id}
+                      key={lineField.fieldId}
                       type="button"
                       variant={isActive ? "default" : "outline"}
                       className="h-auto w-full justify-between px-3 py-2 font-mono"

@@ -20,7 +20,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { useFieldArray, useFormContext, useWatch } from "react-hook-form"
+import { useFieldArray, useFormContext, useFormState, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -81,6 +81,183 @@ interface LineEditorProps {
   onRemove: () => void
 }
 
+const DIRTY_FIELD_CLASS = "ring-1 ring-amber-500/40 bg-amber-500/10"
+const DIRTY_SECTION_CLASS = "border-amber-500/50 bg-amber-500/5"
+
+function hasAnyDirty(value: unknown): boolean {
+  if (value === true) {
+    return true
+  }
+
+  if (Array.isArray(value)) {
+    return value.some((item) => hasAnyDirty(item))
+  }
+
+  if (value && typeof value === "object") {
+    return Object.values(value).some((item) => hasAnyDirty(item))
+  }
+
+  return false
+}
+
+function getValueAtPath(value: unknown, path: Array<string | number>): unknown {
+  return path.reduce<unknown>((current, segment) => {
+    if (current === null || current === undefined) {
+      return undefined
+    }
+
+    if (Array.isArray(current) && typeof segment === "number") {
+      return current[segment]
+    }
+
+    if (typeof current === "object") {
+      return (current as Record<string, unknown>)[String(segment)]
+    }
+
+    return undefined
+  }, value)
+}
+
+function hasDirtyAtPath(dirtyFields: unknown, path: Array<string | number>): boolean {
+  return hasAnyDirty(getValueAtPath(dirtyFields, path))
+}
+
+function flattenDirtyPaths(value: unknown, basePath: Array<string | number> = []): Array<Array<string | number>> {
+  if (value === true) {
+    return [basePath]
+  }
+
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => flattenDirtyPaths(item, [...basePath, index]))
+  }
+
+  if (value && typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>).flatMap(([key, nextValue]) =>
+      flattenDirtyPaths(nextValue, [...basePath, key])
+    )
+  }
+
+  return []
+}
+
+function formatDirtyFieldName(segment: string): string {
+  switch (segment) {
+    case "date":
+      return "Date"
+    case "siteTitle":
+      return "Site Title"
+    case "lineNumber":
+      return "Line Number"
+    case "isOff":
+      return "OFF Status"
+    case "mpCodes":
+      return "MP Codes"
+    case "entries":
+      return "Entries"
+    case "issues":
+      return "Kendala"
+    case "waste":
+      return "Waste"
+    case "bb":
+      return "BS BB"
+    case "allu":
+      return "BS Allu"
+    case "karton":
+      return "BS Karton"
+    case "name":
+      return "Product Name"
+    case "plan":
+      return "Plan"
+    case "actual":
+      return "Actual"
+    case "text":
+      return "Description"
+    case "category":
+      return "Category"
+    case "mpCode":
+      return "MP Code"
+    case "ovenStops":
+      return "Oven Stops"
+    case "mode":
+      return "Stop Mode"
+    case "showStopOvenText":
+      return "Stop oven text"
+    case "minutes":
+      return "Stop Minutes"
+    case "start":
+      return "Start"
+    case "end":
+      return "End"
+    case "targetPerHourCtn":
+      return "Target/hr"
+    case "reason":
+      return "Stop Description"
+    case "ovenTextStart":
+      return "Issue Awal"
+    case "ovenTextEnd":
+      return "Issue Akhir"
+    default:
+      return segment
+  }
+}
+
+function formatDirtyPath(
+  path: Array<string | number>,
+  lines: Array<{ id: string; lineNumber: number }>
+): string {
+  if (path.length === 0) {
+    return "Form"
+  }
+
+  const parts: string[] = []
+  let index = 0
+
+  while (index < path.length) {
+    const segment = path[index]
+
+    if (segment === "meta") {
+      parts.push("Meta")
+      index += 1
+      continue
+    }
+
+    if (segment === "lines" && typeof path[index + 1] === "number") {
+      const lineIndex = path[index + 1] as number
+      const lineNumber = lines[lineIndex]?.lineNumber
+      const label = typeof lineNumber === "number" ? padLineNumber(lineNumber) : (lineIndex + 1).toString().padStart(2, "0")
+      parts.push(`Line ${label}`)
+      index += 2
+      continue
+    }
+
+    if (segment === "entries" && typeof path[index + 1] === "number") {
+      parts.push(`Entry ${(path[index + 1] as number) + 1}`)
+      index += 2
+      continue
+    }
+
+    if (segment === "issues" && typeof path[index + 1] === "number") {
+      parts.push(`Kendala ${(path[index + 1] as number) + 1}`)
+      index += 2
+      continue
+    }
+
+    if (segment === "ovenStops" && typeof path[index + 1] === "number") {
+      parts.push(`Stop ${(path[index + 1] as number) + 1}`)
+      index += 2
+      continue
+    }
+
+    if (typeof segment === "string") {
+      parts.push(formatDirtyFieldName(segment))
+    }
+
+    index += 1
+  }
+
+  return parts.join(" > ")
+}
+
 interface SortableIssueItemProps {
   id: string
   disabled?: boolean
@@ -117,6 +294,10 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
   const form = useFormContext<ReportFormValues>()
   const isMobile = useIsMobile()
   const [editingIssueId, setEditingIssueId] = React.useState<string | null>(null)
+  const { dirtyFields } = useFormState({
+    control: form.control,
+    name: `lines.${lineIndex}` as const,
+  })
 
   const isOff =
     useWatch({
@@ -142,6 +323,12 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
 
   const lineMpCodes = React.useMemo(() => watchedLineMpCodes ?? [], [watchedLineMpCodes])
   const lineIssues = React.useMemo(() => watchedLineIssues ?? [], [watchedLineIssues])
+
+  const isLineOffDirty = hasDirtyAtPath(dirtyFields, ["lines", lineIndex, "isOff"])
+  const isLineMpCodesDirty = hasDirtyAtPath(dirtyFields, ["lines", lineIndex, "mpCodes"])
+  const isLineEntriesDirty = hasDirtyAtPath(dirtyFields, ["lines", lineIndex, "entries"])
+  const isLineWasteDirty = hasDirtyAtPath(dirtyFields, ["lines", lineIndex, "waste"])
+  const isLineIssuesDirty = hasDirtyAtPath(dirtyFields, ["lines", lineIndex, "issues"])
 
   const {
     fields: entryFields,
@@ -337,8 +524,8 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
           <FormField
             control={form.control}
             name={`lines.${lineIndex}.isOff` as const}
-            render={({ field }) => (
-              <FormItem className="flex flex-row items-center gap-3 space-y-0">
+            render={({ field, fieldState }) => (
+              <FormItem className={cn("flex flex-row items-center gap-3 space-y-0 rounded-md px-2 py-1", fieldState.isDirty || isLineOffDirty ? DIRTY_SECTION_CLASS : "")}>
                 <FormControl>
                   <Switch checked={field.value} onCheckedChange={field.onChange} />
                 </FormControl>
@@ -359,7 +546,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
           </div>
         ) : (
           <div className="space-y-5">
-          <div className="space-y-3 rounded-md border p-3">
+          <div className={cn("space-y-3 rounded-md border p-3", isLineMpCodesDirty ? DIRTY_SECTION_CLASS : "")}>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Label className="text-base">MP Codes</Label>
               <Popover>
@@ -411,7 +598,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
             </div>
           </div>
 
-          <div className="space-y-3">
+          <div className={cn("space-y-3 rounded-md border p-3", isLineEntriesDirty ? DIRTY_SECTION_CLASS : "")}>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Label className="text-base">Entries</Label>
               <div className="grid grid-cols-2 gap-2">
@@ -578,6 +765,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
             ) : null}
           </div>
 
+          <div className={cn("rounded-md border p-3", isLineWasteDirty ? DIRTY_SECTION_CLASS : "")}>
           <div className="grid gap-3 md:grid-cols-3">
             <FormField
               control={form.control}
@@ -627,8 +815,9 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
               )}
             />
           </div>
+          </div>
 
-          <div className="space-y-3">
+          <div className={cn("space-y-3 rounded-md border p-3", isLineIssuesDirty ? DIRTY_SECTION_CLASS : "")}>
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
               <Label className="text-base">Kendala</Label>
               <Button
@@ -1209,9 +1398,11 @@ interface ProductionReportFormProps {
 
 export function ProductionReportForm({ availableMpCodes }: ProductionReportFormProps) {
   const form = useFormContext<ReportFormValues>()
+  const { dirtyFields, isDirty } = useFormState({ control: form.control })
   const isMobile = useIsMobile()
   const [datePickerOpen, setDatePickerOpen] = React.useState(false)
   const [linePickerOpen, setLinePickerOpen] = React.useState(false)
+  const [changesOpen, setChangesOpen] = React.useState(false)
   const [openLineItems, setOpenLineItems] = React.useState<string[]>([])
   const [isFocusMode, setIsFocusMode] = React.useState(true)
   const [activeLineId, setActiveLineId] = React.useState<string | null>(null)
@@ -1366,12 +1557,63 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
     ? sortedLines.filter(({ lineField }) => lineField.id === activeLineId)
     : sortedLines
 
+  const dirtyPaths = React.useMemo(() => flattenDirtyPaths(dirtyFields), [dirtyFields])
+
+  const dirtyChanges = React.useMemo(
+    () =>
+      dirtyPaths.map((path, index) => {
+        const rawPath = path.map((segment) => String(segment)).join(".")
+        const lineIndexSegment = path[1]
+        const lineId = path[0] === "lines" && typeof lineIndexSegment === "number" ? lineFields[lineIndexSegment]?.id ?? null : null
+
+        return {
+          id: `${rawPath || "root"}-${index}`,
+          path,
+          rawPath: rawPath || "root",
+          label: formatDirtyPath(path, lineFields),
+          lineId,
+        }
+      }),
+    [dirtyPaths, lineFields]
+  )
+
+  const handleGoToChange = React.useCallback(
+    (lineId: string | null) => {
+      if (!lineId) {
+        setChangesOpen(false)
+        return
+      }
+
+      setIsFocusMode(true)
+      handleSelectActiveLine(lineId)
+      setChangesOpen(false)
+    },
+    [handleSelectActiveLine]
+  )
+
+  const handleCopyChanges = React.useCallback(async () => {
+    if (dirtyChanges.length === 0) {
+      return
+    }
+
+    const output = dirtyChanges
+      .map((change, index) => `${index + 1}. ${change.label}\n   - Path: ${change.rawPath}`)
+      .join("\n")
+
+    try {
+      await navigator.clipboard.writeText(output)
+      toast.success("Changes copied")
+    } catch {
+      toast.error("Failed to copy changes")
+    }
+  }, [dirtyChanges])
+
   return (
     <form className="space-y-6">
       <FormField
         control={form.control}
         name="meta.date"
-        render={({ field }) => (
+        render={({ field, fieldState }) => (
           <FormItem>
             <FormLabel>Date</FormLabel>
             {isMobile ? (
@@ -1380,7 +1622,11 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
                   <Button
                     type="button"
                     variant="outline"
-                    className={cn("h-9 w-full justify-between px-3 text-left font-normal", !field.value && "text-muted-foreground")}
+                    className={cn(
+                      "h-9 w-full justify-between px-3 text-left font-normal",
+                      !field.value && "text-muted-foreground",
+                      fieldState.isDirty ? DIRTY_FIELD_CLASS : ""
+                    )}
                     onClick={() => setDatePickerOpen(true)}
                   >
                     {field.value ? format(field.value, "PP") : <span>Pick a date</span>}
@@ -1424,7 +1670,11 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
                   <FormControl>
                     <Button
                       variant="outline"
-                      className={cn("h-9 w-full justify-between px-3 text-left font-normal", !field.value && "text-muted-foreground")}
+                      className={cn(
+                        "h-9 w-full justify-between px-3 text-left font-normal",
+                        !field.value && "text-muted-foreground",
+                        fieldState.isDirty ? DIRTY_FIELD_CLASS : ""
+                      )}
                     >
                       {field.value ? format(field.value, "PP") : <span>Pick a date</span>}
                       <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
@@ -1567,6 +1817,15 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
             <Button
               type="button"
               size="sm"
+              variant={isDirty ? "secondary" : "outline"}
+              onClick={() => setChangesOpen(true)}
+              disabled={dirtyChanges.length === 0}
+            >
+              Changes ({dirtyChanges.length})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
               variant={isFocusMode ? "default" : "outline"}
               onClick={() => setIsFocusMode(true)}
             >
@@ -1652,6 +1911,84 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
           />
         ))}
       </Accordion>
+
+      {isMobile ? (
+        <Sheet open={changesOpen} onOpenChange={setChangesOpen}>
+          <SheetContent side="bottom" className="h-[90svh] p-0">
+            <SheetHeader className="border-b px-4 py-3 text-left">
+              <SheetTitle>Changed Inputs</SheetTitle>
+              <SheetDescription>
+                {dirtyChanges.length} field{dirtyChanges.length !== 1 ? "s" : ""} changed since last save.
+              </SheetDescription>
+            </SheetHeader>
+
+            <div className="flex h-[calc(90svh-124px)] flex-col gap-3 px-4 py-3">
+              <Button type="button" variant="outline" onClick={handleCopyChanges} disabled={dirtyChanges.length === 0}>
+                Copy Changes
+              </Button>
+
+              <div className="min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+                {dirtyChanges.map((change, index) => (
+                  <div key={change.id} className="rounded-md border bg-muted/40 p-3">
+                    <p className="text-xs font-medium text-muted-foreground">#{index + 1} - {change.label}</p>
+                    <p className="mt-1 break-all text-xs text-muted-foreground">Path: {change.rawPath}</p>
+                    <div className="mt-2 flex justify-end">
+                      <Button type="button" size="sm" variant="outline" onClick={() => handleGoToChange(change.lineId)}>
+                        Go to
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+
+                {dirtyChanges.length === 0 ? (
+                  <div className="rounded-md border border-dashed py-3 text-center text-sm text-muted-foreground">
+                    No changes detected.
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </SheetContent>
+        </Sheet>
+      ) : (
+        <Dialog open={changesOpen} onOpenChange={setChangesOpen}>
+          <DialogContent className="max-h-[90svh] overflow-hidden sm:max-w-3xl">
+            <DialogHeader>
+              <DialogTitle>Changed Inputs</DialogTitle>
+              <DialogDescription>
+                {dirtyChanges.length} field{dirtyChanges.length !== 1 ? "s" : ""} changed since last save.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="flex max-h-[65svh] flex-col gap-3 overflow-hidden">
+              <div className="flex justify-end">
+                <Button type="button" variant="outline" onClick={handleCopyChanges} disabled={dirtyChanges.length === 0}>
+                  Copy Changes
+                </Button>
+              </div>
+
+              <div className="space-y-2 overflow-y-auto pr-1">
+                {dirtyChanges.map((change, index) => (
+                  <div key={change.id} className="rounded-md border bg-muted/40 p-3">
+                    <p className="text-xs font-medium text-muted-foreground">#{index + 1} - {change.label}</p>
+                    <p className="mt-1 break-all text-xs text-muted-foreground">Path: {change.rawPath}</p>
+                    <div className="mt-2 flex justify-end">
+                      <Button type="button" size="sm" variant="outline" onClick={() => handleGoToChange(change.lineId)}>
+                        Go to
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+
+                {dirtyChanges.length === 0 ? (
+                  <div className="rounded-md border border-dashed py-3 text-center text-sm text-muted-foreground">
+                    No changes detected.
+                  </div>
+                ) : null}
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {isMobile ? (
         <Sheet

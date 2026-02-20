@@ -331,6 +331,7 @@ export function ProductionDailyReportDashboard({
 
     const savedSignature = createFormSignature(validation.data)
     lastAppliedSignatureRef.current = savedSignature
+    form.reset(form.getValues())
     setDraftStatus("saved")
     setValidationIssues([])
     setIsValidationOpen(false)

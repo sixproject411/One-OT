@@ -45,6 +45,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
@@ -80,7 +81,16 @@ interface LineEditorProps {
   lineIndex: number
   lineId: string
   availableMpCodes: string[]
+  availableProductNames: string[]
   onRemove: () => void
+}
+
+interface ProductNameSuggestInputProps {
+  value: string
+  onChange: (nextValue: string) => void
+  disabled?: boolean
+  options: string[]
+  placeholder?: string
 }
 
 const DIRTY_FIELD_CLASS = "ring-1 ring-amber-500/40 bg-amber-500/10"
@@ -285,6 +295,92 @@ function parseInputFgSheetByDate(sheet: XLSX.WorkSheet, targetDateKey: string, d
     skippedRows,
     fallbackPlanCount,
   }
+}
+
+function ProductNameSuggestInput({
+  value,
+  onChange,
+  disabled,
+  options,
+  placeholder,
+}: ProductNameSuggestInputProps) {
+  const [open, setOpen] = React.useState(false)
+  const closeTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const filteredOptions = React.useMemo(() => {
+    const normalized = value.trim().toLocaleLowerCase()
+    if (!normalized) {
+      return options.slice(0, 20)
+    }
+
+    return options.filter((option) => option.toLocaleLowerCase().includes(normalized)).slice(0, 20)
+  }, [options, value])
+
+  React.useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) {
+        clearTimeout(closeTimerRef.current)
+      }
+    }
+  }, [])
+
+  return (
+    <div className="space-y-2">
+      <Input
+        value={value}
+        disabled={disabled}
+        placeholder={placeholder}
+        onFocus={() => {
+          if (!disabled) {
+            setOpen(true)
+          }
+        }}
+        onBlur={() => {
+          if (closeTimerRef.current) {
+            clearTimeout(closeTimerRef.current)
+          }
+
+          closeTimerRef.current = setTimeout(() => {
+            setOpen(false)
+          }, 120)
+        }}
+        onChange={(event) => {
+          onChange(event.target.value)
+          if (!disabled) {
+            setOpen(true)
+          }
+        }}
+      />
+
+      {open && !disabled ? (
+        <div className="rounded-md border bg-background">
+          <Command shouldFilter={false}>
+            <CommandInput value={value} placeholder="Search products..." onValueChange={onChange} />
+            <CommandList>
+              <CommandEmpty>No matching products found.</CommandEmpty>
+              <CommandGroup heading="Product Suggestions">
+                {filteredOptions.map((option) => (
+                  <CommandItem
+                    key={option}
+                    value={option}
+                    onMouseDown={(event) => {
+                      event.preventDefault()
+                    }}
+                    onSelect={() => {
+                      onChange(option)
+                      setOpen(false)
+                    }}
+                  >
+                    {option}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </div>
+      ) : null}
+    </div>
+  )
 }
 
 function getValueAtPath(value: unknown, path: Array<string | number>): unknown {
@@ -529,7 +625,7 @@ function SortableIssueItem({ id, disabled = false, children }: SortableIssueItem
   )
 }
 
-function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEditorProps) {
+function LineEditor({ lineIndex, lineId, availableMpCodes, availableProductNames, onRemove }: LineEditorProps) {
   const form = useFormContext<ReportFormValues>()
   const isMobile = useIsMobile()
   const [editingIssueId, setEditingIssueId] = React.useState<string | null>(null)
@@ -877,7 +973,13 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                           <FormItem>
                             <FormLabel>Product Name</FormLabel>
                             <FormControl>
-                              <Input {...field} disabled={isOff} placeholder="e.g. WF VA Jar 240 g PND" />
+                              <ProductNameSuggestInput
+                                value={field.value ?? ""}
+                                onChange={field.onChange}
+                                disabled={isOff}
+                                options={availableProductNames}
+                                placeholder="e.g. WF VA Jar 240 g PND"
+                              />
                             </FormControl>
                             <div className="min-h-4">
                               <FormMessage />
@@ -1632,9 +1734,10 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
 
 interface ProductionReportFormProps {
   availableMpCodes: string[]
+  availableProductNames: string[]
 }
 
-export function ProductionReportForm({ availableMpCodes }: ProductionReportFormProps) {
+export function ProductionReportForm({ availableMpCodes, availableProductNames }: ProductionReportFormProps) {
   const form = useFormContext<ReportFormValues>()
   const { isDirty } = useFormState({ control: form.control })
   const isMobile = useIsMobile()
@@ -2407,6 +2510,7 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
             lineIndex={index}
             lineId={lineField.id}
             availableMpCodes={availableMpCodes}
+            availableProductNames={availableProductNames}
             onRemove={() => handleRemoveLine(index)}
           />
         ))}

@@ -15,6 +15,7 @@ const CONFIG_DOC_ID = "latest"
 
 export interface SharedProductionDailyReportConfig {
   mpCodes: string[]
+  productNames: string[]
   updatedAt: Date | null
   updatedBy: {
     uid: string
@@ -24,7 +25,8 @@ export interface SharedProductionDailyReportConfig {
 
 interface SaveConfigInput {
   projectId: string
-  mpCodes: string[]
+  mpCodes?: string[]
+  productNames?: string[]
   updatedBy: {
     uid: string
     fullName?: string
@@ -56,6 +58,28 @@ export function normalizeMpCodes(mpCodes: string[]): string[] {
   return normalized.sort((first, second) => first.localeCompare(second))
 }
 
+export function normalizeProductNames(productNames: string[]): string[] {
+  const seen = new Set<string>()
+  const normalized: string[] = []
+
+  productNames.forEach((name) => {
+    const collapsed = name.trim().replace(/\s+/g, " ")
+    if (!collapsed) {
+      return
+    }
+
+    const key = collapsed.toLocaleLowerCase()
+    if (seen.has(key)) {
+      return
+    }
+
+    seen.add(key)
+    normalized.push(collapsed)
+  })
+
+  return normalized.sort((first, second) => first.localeCompare(second, undefined, { sensitivity: "base" }))
+}
+
 export function subscribeProductionDailyReportConfigLatest(
   projectId: string,
   onData: (config: SharedProductionDailyReportConfig | null) => void,
@@ -73,6 +97,9 @@ export function subscribeProductionDailyReportConfigLatest(
       const mpCodes = Array.isArray(rawData.mpCodes)
         ? normalizeMpCodes(rawData.mpCodes.filter((value): value is string => typeof value === "string"))
         : []
+      const productNames = Array.isArray(rawData.productNames)
+        ? normalizeProductNames(rawData.productNames.filter((value): value is string => typeof value === "string"))
+        : []
 
       const updatedBy = isRecord(rawData.updatedBy) && typeof rawData.updatedBy.uid === "string"
         ? {
@@ -88,6 +115,7 @@ export function subscribeProductionDailyReportConfigLatest(
 
       onData({
         mpCodes,
+        productNames,
         updatedAt,
         updatedBy,
       })
@@ -101,25 +129,35 @@ export function subscribeProductionDailyReportConfigLatest(
 export async function saveProductionDailyReportConfigLatest({
   projectId,
   mpCodes,
+  productNames,
   updatedBy,
 }: SaveConfigInput): Promise<{ error: string | null }> {
   try {
+    const payload: Record<string, unknown> = {
+      updatedAt: serverTimestamp(),
+      updatedBy: {
+        uid: updatedBy.uid,
+        ...(updatedBy.fullName ? { fullName: updatedBy.fullName } : {}),
+      },
+    }
+
+    if (mpCodes) {
+      payload.mpCodes = normalizeMpCodes(mpCodes)
+    }
+
+    if (productNames) {
+      payload.productNames = normalizeProductNames(productNames)
+    }
+
     await setDoc(
       configDocRef(projectId),
-      {
-        mpCodes: normalizeMpCodes(mpCodes),
-        updatedAt: serverTimestamp(),
-        updatedBy: {
-          uid: updatedBy.uid,
-          ...(updatedBy.fullName ? { fullName: updatedBy.fullName } : {}),
-        },
-      },
+      payload,
       { merge: true }
     )
 
     return { error: null }
   } catch (error) {
     console.error("Error saving production daily report config:", error)
-    return { error: "Failed to save MP management config" }
+    return { error: "Failed to save production config" }
   }
 }

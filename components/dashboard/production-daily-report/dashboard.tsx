@@ -9,6 +9,7 @@ import { type ZodIssue } from "zod"
 
 import { ProductionReportForm } from "./report-form"
 import { MpManagement } from "./mp-management"
+import { ProductManagement } from "./product-management"
 import { ReportPreview } from "./report-preview"
 import {
   createDefaultReportValues,
@@ -25,7 +26,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useAuth } from "@/lib/firebase/auth-context"
-import { subscribeProductionDailyReportConfigLatest } from "@/lib/firebase/production-daily-report-config"
+import {
+  normalizeProductNames,
+  saveProductionDailyReportConfigLatest,
+  subscribeProductionDailyReportConfigLatest,
+} from "@/lib/firebase/production-daily-report-config"
 import {
   saveProductionDailyReportDraftLatest,
   subscribeProductionDailyReportDraftLatest,
@@ -195,6 +200,7 @@ export function ProductionDailyReportDashboard({
   const [remoteDraftUpdatedBy, setRemoteDraftUpdatedBy] = React.useState<string | null>(null)
   const [activeTab, setActiveTab] = React.useState("report")
   const [availableMpCodes, setAvailableMpCodes] = React.useState<string[]>([])
+  const [availableProductNames, setAvailableProductNames] = React.useState<string[]>([])
   const [validationIssues, setValidationIssues] = React.useState<ValidationIssueItem[]>([])
   const [isValidationOpen, setIsValidationOpen] = React.useState(false)
   const [canUndo, setCanUndo] = React.useState(false)
@@ -356,6 +362,7 @@ export function ProductionDailyReportDashboard({
 
     const unsubscribe = subscribeProductionDailyReportConfigLatest(projectId, (config) => {
       setAvailableMpCodes(config?.mpCodes ?? [])
+      setAvailableProductNames(config?.productNames ?? [])
     })
 
     return () => {
@@ -409,13 +416,50 @@ export function ProductionDailyReportDashboard({
 
     const savedSignature = createFormSignature(validation.data)
     lastAppliedSignatureRef.current = savedSignature
+
+    const productNamesFromOnLines = normalizeProductNames(
+      validation.data.lines
+        .filter((line) => !line.isOff)
+        .flatMap((line) =>
+          line.entries
+            .filter((entry) => entry.kind === "product")
+            .map((entry) => entry.name)
+        )
+    )
+
+    const mergedProductNames = normalizeProductNames([...availableProductNames, ...productNamesFromOnLines])
+    const hasNewProductNames = mergedProductNames.length > availableProductNames.length
+
+    if (hasNewProductNames) {
+      const productSaveResult = await saveProductionDailyReportConfigLatest({
+        projectId,
+        productNames: mergedProductNames,
+        updatedBy: {
+          uid: user.uid,
+          fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
+        },
+      })
+
+      if (productSaveResult.error) {
+        toast.warning("Draft saved, but failed to update product master list")
+      } else {
+        setAvailableProductNames(mergedProductNames)
+      }
+    }
+
     form.reset(form.getValues())
     resetUndoHistory(form.getValues())
     setDraftStatus("saved")
     setValidationIssues([])
     setIsValidationOpen(false)
+    if (hasNewProductNames) {
+      const addedCount = mergedProductNames.length - availableProductNames.length
+      toast.success(`Draft saved (+${addedCount} new product${addedCount > 1 ? "s" : ""} to master list)`)
+      return
+    }
+
     toast.success("Draft saved")
-  }, [form, projectId, resetUndoHistory, user, userProfile?.fullName])
+  }, [availableProductNames, form, projectId, resetUndoHistory, user, userProfile?.fullName])
 
   const handleUndo = React.useCallback(() => {
     if (draftStatus === "saving") {
@@ -521,6 +565,7 @@ export function ProductionDailyReportDashboard({
           <TabsList className="h-auto w-full flex-wrap justify-start gap-1 p-1 sm:w-auto">
             <TabsTrigger value="report" className="sm:flex-none">Daily Report</TabsTrigger>
             <TabsTrigger value="mp-management" className="sm:flex-none">MP Management</TabsTrigger>
+            <TabsTrigger value="product-management" className="sm:flex-none">Product Management</TabsTrigger>
           </TabsList>
 
           <TabsContent value="report" className="space-y-6">
@@ -536,7 +581,10 @@ export function ProductionDailyReportDashboard({
                     <CardDescription>Fill in the production details below.</CardDescription>
                   </CardHeader>
                   <CardContent>
-                    <ProductionReportForm availableMpCodes={availableMpCodes} />
+                    <ProductionReportForm
+                      availableMpCodes={availableMpCodes}
+                      availableProductNames={availableProductNames}
+                    />
                   </CardContent>
                 </Card>
 
@@ -562,6 +610,10 @@ export function ProductionDailyReportDashboard({
 
           <TabsContent value="mp-management">
             <MpManagement projectId={projectId} />
+          </TabsContent>
+
+          <TabsContent value="product-management">
+            <ProductManagement projectId={projectId} />
           </TabsContent>
         </Tabs>
 

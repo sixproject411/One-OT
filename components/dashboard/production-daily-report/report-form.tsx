@@ -2,7 +2,8 @@
 
 import * as React from "react"
 import { format } from "date-fns"
-import { CalendarIcon, ChevronsUpDown, GripVertical, Pencil, Plus, Trash2 } from "lucide-react"
+import { CalendarIcon, ChevronsUpDown, GripVertical, Pencil, Plus, Trash2, Upload } from "lucide-react"
+import * as XLSX from "xlsx"
 import {
   DndContext,
   KeyboardSensor,
@@ -84,6 +85,16 @@ interface LineEditorProps {
 
 const DIRTY_FIELD_CLASS = "ring-1 ring-amber-500/40 bg-amber-500/10"
 const DIRTY_SECTION_CLASS = "border-amber-500/50 bg-amber-500/5"
+const INPUT_FG_SHEET_NAME = "Input FG"
+const INPUT_FG_START_ROW_INDEX = 3
+const INPUT_FG_EMPTY_STREAK_STOP = 200
+
+interface ImportedLineRow {
+  lineNumber: number
+  name: string
+  plan: number
+  actual: number
+}
 
 function hasAnyDirty(value: unknown): boolean {
   if (value === true) {
@@ -99,6 +110,181 @@ function hasAnyDirty(value: unknown): boolean {
   }
 
   return false
+}
+
+function toDateKey(date: Date): string {
+  return format(date, "yyyy-MM-dd")
+}
+
+function parseExcelDateKey(value: unknown, date1904 = false): string | null {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return toDateKey(value)
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const parsed = XLSX.SSF.parse_date_code(value, {
+      date1904,
+    })
+    if (!parsed || !parsed.y || !parsed.m || !parsed.d) {
+      return null
+    }
+    return `${String(parsed.y).padStart(4, "0")}-${String(parsed.m).padStart(2, "0")}-${String(parsed.d).padStart(2, "0")}`
+  }
+
+  if (typeof value !== "string") {
+    return null
+  }
+
+  const text = value.trim()
+  if (!text) {
+    return null
+  }
+
+  const isoMatch = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch
+    return `${year.padStart(4, "0")}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`
+  }
+
+  const dmyMatch = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/)
+  if (dmyMatch) {
+    const [, dayText, monthText, yearText] = dmyMatch
+    const year = yearText.length === 2 ? `20${yearText}` : yearText
+    return `${year.padStart(4, "0")}-${monthText.padStart(2, "0")}-${dayText.padStart(2, "0")}`
+  }
+
+  const parsed = new Date(text)
+  if (Number.isNaN(parsed.getTime())) {
+    return null
+  }
+
+  return toDateKey(parsed)
+}
+
+function parseLineNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const normalized = Math.trunc(value)
+    if (normalized >= LINE_MIN && normalized <= LINE_MAX) {
+      return normalized
+    }
+    return null
+  }
+
+  if (typeof value !== "string") {
+    return null
+  }
+
+  const text = value.trim().toUpperCase()
+  if (!text) {
+    return null
+  }
+
+  const lineMatch = text.match(/LINE\s*0*(\d{1,2})/i)
+  if (lineMatch) {
+    const normalized = Number.parseInt(lineMatch[1], 10)
+    if (!Number.isNaN(normalized) && normalized >= LINE_MIN && normalized <= LINE_MAX) {
+      return normalized
+    }
+  }
+
+  const fallbackMatch = text.match(/(\d{1,2})/)
+  if (!fallbackMatch) {
+    return null
+  }
+
+  const normalized = Number.parseInt(fallbackMatch[1], 10)
+  if (Number.isNaN(normalized) || normalized < LINE_MIN || normalized > LINE_MAX) {
+    return null
+  }
+
+  return normalized
+}
+
+function parseNumericValue(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return value
+  }
+
+  if (typeof value !== "string") {
+    return null
+  }
+
+  const normalized = value.trim().replace(/,/g, "")
+  if (!normalized) {
+    return null
+  }
+
+  const parsed = Number.parseFloat(normalized)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function parseInputFgSheetByDate(sheet: XLSX.WorkSheet, targetDateKey: string, date1904 = false) {
+  const productsByLine = new Map<number, ImportedLineRow[]>()
+  let emptyStreak = 0
+  let scannedRows = 0
+  let matchedDateRows = 0
+  let skippedRows = 0
+  let fallbackPlanCount = 0
+
+  for (let rowIndex = INPUT_FG_START_ROW_INDEX; ; rowIndex += 1) {
+    const tglCell = sheet[XLSX.utils.encode_cell({ r: rowIndex, c: 0 })]
+    const tglValue = tglCell?.v
+
+    if (tglValue === undefined || tglValue === null || String(tglValue).trim() === "") {
+      emptyStreak += 1
+      if (emptyStreak >= INPUT_FG_EMPTY_STREAK_STOP) {
+        break
+      }
+      continue
+    }
+
+    scannedRows += 1
+    emptyStreak = 0
+
+    const rowDateKey = parseExcelDateKey(tglValue, date1904)
+    if (!rowDateKey || rowDateKey !== targetDateKey) {
+      continue
+    }
+
+    matchedDateRows += 1
+
+    const lineValue = sheet[XLSX.utils.encode_cell({ r: rowIndex, c: 1 })]?.v
+    const descriptionValue = sheet[XLSX.utils.encode_cell({ r: rowIndex, c: 4 })]?.v
+    const rpValue = sheet[XLSX.utils.encode_cell({ r: rowIndex, c: 5 })]?.v
+    const actualValue = sheet[XLSX.utils.encode_cell({ r: rowIndex, c: 6 })]?.v
+
+    const lineNumber = parseLineNumber(lineValue)
+    const name = typeof descriptionValue === "string" ? descriptionValue.trim() : String(descriptionValue ?? "").trim()
+    const parsedPlan = parseNumericValue(rpValue)
+    const plan = parsedPlan ?? 0
+    const actual = parseNumericValue(actualValue)
+
+    if (lineNumber === null || !name || actual === null) {
+      skippedRows += 1
+      continue
+    }
+
+    if (parsedPlan === null) {
+      fallbackPlanCount += 1
+    }
+
+    const bucket = productsByLine.get(lineNumber) ?? []
+    bucket.push({
+      lineNumber,
+      name,
+      plan,
+      actual,
+    })
+    productsByLine.set(lineNumber, bucket)
+  }
+
+  return {
+    productsByLine,
+    scannedRows,
+    matchedDateRows,
+    skippedRows,
+    fallbackPlanCount,
+  }
 }
 
 function getValueAtPath(value: unknown, path: Array<string | number>): unknown {
@@ -1460,6 +1646,14 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
   const [activeLineId, setActiveLineId] = React.useState<string | null>(null)
   const [lineSwitcherOpen, setLineSwitcherOpen] = React.useState(false)
   const [lineSearch, setLineSearch] = React.useState("")
+  const [importDragActive, setImportDragActive] = React.useState(false)
+  const [isImporting, setIsImporting] = React.useState(false)
+  const [lastImportedFileName, setLastImportedFileName] = React.useState<string | null>(null)
+  const importInputRef = React.useRef<HTMLInputElement | null>(null)
+  const selectedReportDate = useWatch({
+    control: form.control,
+    name: "meta.date",
+  })
 
   const {
     fields: lineFields,
@@ -1664,6 +1858,176 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
     }
   }, [dirtyChanges])
 
+  const handleImportFile = React.useCallback(
+    async (file: File) => {
+      if (!file.name.toLowerCase().endsWith(".xlsx")) {
+        toast.error("Please upload an .xlsx file")
+        return
+      }
+
+      const selectedDate = form.getValues("meta.date")
+      if (!(selectedDate instanceof Date) || Number.isNaN(selectedDate.getTime())) {
+        toast.error("Please select a valid date first")
+        return
+      }
+
+      setIsImporting(true)
+
+      try {
+        const workbookBytes = await file.arrayBuffer()
+        const workbook = XLSX.read(workbookBytes, {
+          type: "array",
+          cellDates: false,
+        })
+
+        const inputFgSheet = workbook.Sheets[INPUT_FG_SHEET_NAME]
+        if (!inputFgSheet) {
+          toast.error("Sheet 'Input FG' not found in the uploaded file")
+          return
+        }
+
+        const targetDateKey = toDateKey(selectedDate)
+        const usesDate1904 = workbook.Workbook?.WBProps?.date1904 === true
+        const parsedResult = parseInputFgSheetByDate(inputFgSheet, targetDateKey, usesDate1904)
+        const importedLineNumbers = new Set(parsedResult.productsByLine.keys())
+
+        if (parsedResult.matchedDateRows === 0) {
+          toast.warning(`No rows found for ${format(selectedDate, "PP")} in Input FG`)
+          return
+        }
+
+        if (importedLineNumbers.size === 0) {
+          toast.warning(
+            [
+              `Rows for ${format(selectedDate, "PP")} were found but could not be imported`,
+              parsedResult.skippedRows > 0 ? `${parsedResult.skippedRows} rows skipped` : null,
+            ]
+              .filter(Boolean)
+              .join(" | ")
+          )
+          return
+        }
+
+        const currentLines = form.getValues("lines")
+        const existingByLineNumber = new Map(currentLines.map((line) => [line.lineNumber, line]))
+
+        let updatedLinesCount = 0
+        let createdLinesCount = 0
+        let turnedOffLinesCount = 0
+
+        const nextLines = currentLines.map((line) => {
+          const importedRows = parsedResult.productsByLine.get(line.lineNumber)
+
+          if (!importedRows) {
+            if (!line.isOff) {
+              turnedOffLinesCount += 1
+            }
+
+            return {
+              ...line,
+              isOff: true,
+            }
+          }
+
+          const preservedNotes = line.entries.filter((entry) => entry.kind === "note")
+          const importedEntries = importedRows.map((row) => ({
+            ...createProductEntry(),
+            name: row.name,
+            plan: row.plan,
+            actual: row.actual,
+          }))
+
+          updatedLinesCount += 1
+
+          return {
+            ...line,
+            isOff: false,
+            entries: [...importedEntries, ...preservedNotes],
+          }
+        })
+
+        importedLineNumbers.forEach((lineNumber) => {
+          if (existingByLineNumber.has(lineNumber)) {
+            return
+          }
+
+          const importedRows = parsedResult.productsByLine.get(lineNumber)
+          if (!importedRows || importedRows.length === 0) {
+            return
+          }
+
+          const newLine = createLine(lineNumber)
+          newLine.isOff = false
+          newLine.entries = importedRows.map((row) => ({
+            ...createProductEntry(),
+            name: row.name,
+            plan: row.plan,
+            actual: row.actual,
+          }))
+
+          nextLines.push(newLine)
+          createdLinesCount += 1
+          updatedLinesCount += 1
+        })
+
+        form.setValue("lines", nextLines, {
+          shouldDirty: true,
+          shouldTouch: true,
+          shouldValidate: true,
+        })
+
+        setLastImportedFileName(file.name)
+
+        toast.success(
+          [
+            `Imported ${parsedResult.matchedDateRows - parsedResult.skippedRows} rows for ${format(selectedDate, "PP")}`,
+            `${updatedLinesCount} lines updated`,
+            `${createdLinesCount} lines created`,
+            `${turnedOffLinesCount} lines set OFF`,
+            parsedResult.fallbackPlanCount > 0 ? `${parsedResult.fallbackPlanCount} rows used Plan=0 fallback` : null,
+            parsedResult.skippedRows > 0 ? `${parsedResult.skippedRows} rows skipped` : null,
+          ]
+            .filter(Boolean)
+            .join(" | ")
+        )
+      } catch (error) {
+        void error
+        toast.error("Failed to import Excel file")
+      } finally {
+        setIsImporting(false)
+      }
+    },
+    [form]
+  )
+
+  const handleImportFiles = React.useCallback(
+    async (files: FileList | File[]) => {
+      const nextFiles = Array.from(files)
+      const firstFile = nextFiles.at(0)
+      if (!firstFile) {
+        return
+      }
+
+      await handleImportFile(firstFile)
+    },
+    [handleImportFile]
+  )
+
+  const handleImportDrop = React.useCallback(
+    async (event: React.DragEvent<HTMLDivElement>) => {
+      event.preventDefault()
+      event.stopPropagation()
+      setImportDragActive(false)
+
+      if (isImporting) {
+        return
+      }
+
+      await handleImportFiles(event.dataTransfer.files)
+    },
+    [handleImportFiles, isImporting]
+  )
+
   return (
     <form className="space-y-6">
       <FormField
@@ -1864,6 +2228,85 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
             </PopoverContent>
           </Popover>
         )}
+      </div>
+
+      <div className="space-y-3 rounded-lg border p-4">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <Label className="text-base">Import from Excel</Label>
+          <span className="text-xs text-muted-foreground">Sheet: {INPUT_FG_SHEET_NAME} - filter by selected Date</span>
+        </div>
+
+        <div
+          className={cn(
+            "rounded-lg border-2 border-dashed bg-muted/20 p-4 transition-colors",
+            importDragActive ? "border-primary bg-primary/5" : "border-border/70"
+          )}
+          onDragOver={(event) => {
+            event.preventDefault()
+            if (!isImporting) {
+              setImportDragActive(true)
+            }
+          }}
+          onDragLeave={(event) => {
+            event.preventDefault()
+            setImportDragActive(false)
+          }}
+          onDrop={(event) => {
+            void handleImportDrop(event)
+          }}
+        >
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Drag and drop your LHP Oracle .xlsx file</p>
+              <p className="text-xs text-muted-foreground">
+                Matching rows will fill Product Name, Plan, and Actual for {selectedReportDate ? format(selectedReportDate, "PP") : "selected date"}.
+              </p>
+              {lastImportedFileName ? (
+                <p className="text-xs text-muted-foreground">Last imported: {lastImportedFileName}</p>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => importInputRef.current?.click()}
+                disabled={isImporting}
+              >
+                <Upload className="mr-2 h-4 w-4" />
+                {isImporting ? "Importing..." : "Browse .xlsx"}
+              </Button>
+              {lastImportedFileName ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setLastImportedFileName(null)}
+                  disabled={isImporting}
+                >
+                  Clear Info
+                </Button>
+              ) : null}
+            </div>
+          </div>
+
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".xlsx"
+            className="hidden"
+            onChange={(event) => {
+              const files = event.currentTarget.files
+              if (!files) {
+                return
+              }
+
+              void handleImportFiles(files)
+              event.currentTarget.value = ""
+            }}
+          />
+        </div>
       </div>
 
       <div className="space-y-3 rounded-lg border bg-muted/20 p-4">

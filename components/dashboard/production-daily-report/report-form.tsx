@@ -63,6 +63,7 @@ import {
   computeOvenStopMinutes,
   createIssueEntry,
   createOvenStopEntry,
+  createDefaultReportValues,
   ISSUE_CATEGORIES,
   MP_CODE_REGEX,
   createLine,
@@ -122,22 +123,74 @@ function hasDirtyAtPath(dirtyFields: unknown, path: Array<string | number>): boo
   return hasAnyDirty(getValueAtPath(dirtyFields, path))
 }
 
-function flattenDirtyPaths(value: unknown, basePath: Array<string | number> = []): Array<Array<string | number>> {
-  if (value === true) {
-    return [basePath]
+function normalizeForDiff(value: unknown): unknown {
+  if (value instanceof Date) {
+    return value.toISOString()
+  }
+
+  if (typeof value === "number" && Number.isNaN(value)) {
+    return null
   }
 
   if (Array.isArray(value)) {
-    return value.flatMap((item, index) => flattenDirtyPaths(item, [...basePath, index]))
+    return value.map((item) => normalizeForDiff(item))
   }
 
   if (value && typeof value === "object") {
-    return Object.entries(value as Record<string, unknown>).flatMap(([key, nextValue]) =>
-      flattenDirtyPaths(nextValue, [...basePath, key])
-    )
+    return Object.entries(value as Record<string, unknown>).reduce<Record<string, unknown>>((accumulator, [key, nextValue]) => {
+      if (key === "fieldId") {
+        return accumulator
+      }
+
+      accumulator[key] = normalizeForDiff(nextValue)
+      return accumulator
+    }, {})
   }
 
-  return []
+  return value
+}
+
+function collectDiffPaths(
+  baseline: unknown,
+  current: unknown,
+  basePath: Array<string | number> = []
+): Array<Array<string | number>> {
+  if (Object.is(baseline, current)) {
+    return []
+  }
+
+  if (Array.isArray(baseline) && Array.isArray(current)) {
+    const maxLength = Math.max(baseline.length, current.length)
+    const paths: Array<Array<string | number>> = []
+
+    for (let index = 0; index < maxLength; index += 1) {
+      paths.push(...collectDiffPaths(baseline[index], current[index], [...basePath, index]))
+    }
+
+    return paths
+  }
+
+  if (
+    baseline &&
+    typeof baseline === "object" &&
+    current &&
+    typeof current === "object" &&
+    !Array.isArray(baseline) &&
+    !Array.isArray(current)
+  ) {
+    const baselineObject = baseline as Record<string, unknown>
+    const currentObject = current as Record<string, unknown>
+    const keys = new Set([...Object.keys(baselineObject), ...Object.keys(currentObject)])
+
+    const paths: Array<Array<string | number>> = []
+    keys.forEach((key) => {
+      paths.push(...collectDiffPaths(baselineObject[key], currentObject[key], [...basePath, key]))
+    })
+
+    return paths
+  }
+
+  return [basePath]
 }
 
 function formatDirtyFieldName(segment: string): string {
@@ -296,7 +349,6 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
   const [editingIssueId, setEditingIssueId] = React.useState<string | null>(null)
   const { dirtyFields } = useFormState({
     control: form.control,
-    name: `lines.${lineIndex}` as const,
   })
 
   const isOff =
@@ -1398,7 +1450,7 @@ interface ProductionReportFormProps {
 
 export function ProductionReportForm({ availableMpCodes }: ProductionReportFormProps) {
   const form = useFormContext<ReportFormValues>()
-  const { dirtyFields, isDirty } = useFormState({ control: form.control })
+  const { isDirty } = useFormState({ control: form.control })
   const isMobile = useIsMobile()
   const [datePickerOpen, setDatePickerOpen] = React.useState(false)
   const [linePickerOpen, setLinePickerOpen] = React.useState(false)
@@ -1557,25 +1609,29 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
     ? sortedLines.filter(({ lineField }) => lineField.id === activeLineId)
     : sortedLines
 
-  const dirtyPaths = React.useMemo(() => flattenDirtyPaths(dirtyFields), [dirtyFields])
+  const dirtyChanges = React.useMemo(() => {
+    if (!changesOpen) {
+      return []
+    }
 
-  const dirtyChanges = React.useMemo(
-    () =>
-      dirtyPaths.map((path, index) => {
-        const rawPath = path.map((segment) => String(segment)).join(".")
-        const lineIndexSegment = path[1]
-        const lineId = path[0] === "lines" && typeof lineIndexSegment === "number" ? lineFields[lineIndexSegment]?.id ?? null : null
+    const baselineValues = normalizeForDiff(form.formState.defaultValues ?? createDefaultReportValues())
+    const currentValues = normalizeForDiff(form.getValues())
+    const diffPaths = collectDiffPaths(baselineValues, currentValues)
 
-        return {
-          id: `${rawPath || "root"}-${index}`,
-          path,
-          rawPath: rawPath || "root",
-          label: formatDirtyPath(path, lineFields),
-          lineId,
-        }
-      }),
-    [dirtyPaths, lineFields]
-  )
+    return diffPaths.map((path, index) => {
+      const rawPath = path.map((segment) => String(segment)).join(".")
+      const lineIndexSegment = path[1]
+      const lineId = path[0] === "lines" && typeof lineIndexSegment === "number" ? lineFields[lineIndexSegment]?.id ?? null : null
+
+      return {
+        id: `${rawPath || "root"}-${index}`,
+        path,
+        rawPath: rawPath || "root",
+        label: formatDirtyPath(path, lineFields),
+        lineId,
+      }
+    })
+  }, [changesOpen, form, lineFields])
 
   const handleGoToChange = React.useCallback(
     (lineId: string | null) => {
@@ -1819,9 +1875,10 @@ export function ProductionReportForm({ availableMpCodes }: ProductionReportFormP
               size="sm"
               variant={isDirty ? "secondary" : "outline"}
               onClick={() => setChangesOpen(true)}
-              disabled={dirtyChanges.length === 0}
+              disabled={!isDirty}
             >
-              Changes ({dirtyChanges.length})
+              Changes
+              {isDirty ? <span className="ml-2 inline-block h-2 w-2 rounded-full bg-amber-500" /> : null}
             </Button>
             <Button
               type="button"

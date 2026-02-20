@@ -729,63 +729,78 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                       {(lineIssues[issueIndex]?.ovenStops ?? []).length > 0 ? (
                         <div className="space-y-2">
                           {(lineIssues[issueIndex]?.ovenStops ?? []).map((stop, stopIndex) => (
-                            <div key={stop.id} className="rounded-md border p-2">
-                              <div className="grid gap-2 sm:grid-cols-[120px_minmax(0,1fr)_120px_auto] sm:items-end">
-                                <div className="space-y-1">
-                                  <Label className="text-xs">Mode</Label>
-                                  <Select
-                                    value={stop.mode}
-                                    onValueChange={(nextMode) => {
-                                      handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) =>
-                                        nextMode === "minutes"
-                                            ? {
-                                                id: currentStop.id,
-                                                mode: "minutes",
-                                                showStopOvenText: currentStop.showStopOvenText,
-                                                minutes: Number.NaN,
-                                                targetPerHourCtn: currentStop.targetPerHourCtn,
-                                                reason: currentStop.reason,
-                                              }
-                                            : {
-                                                id: currentStop.id,
-                                                mode: "range",
-                                                showStopOvenText: currentStop.showStopOvenText,
-                                                start: "",
-                                                end: "",
-                                                targetPerHourCtn: currentStop.targetPerHourCtn,
-                                                reason: currentStop.reason,
-                                            }
-                                      )
-                                    }}
-                                  >
-                                    <SelectTrigger className="w-full">
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="minutes">Minutes</SelectItem>
-                                      <SelectItem value="range">From-To</SelectItem>
-                                    </SelectContent>
-                                  </Select>
-                                </div>
+                            <div key={stop.id} className="rounded-md border p-3">
+                              <div className="space-y-3">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                                  <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+                                    <div className="space-y-1">
+                                      <Label className="text-xs">Mode</Label>
+                                      <Select
+                                        value={stop.mode}
+                                        onValueChange={(nextMode) => {
+                                          handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) =>
+                                            nextMode === "minutes"
+                                                ? {
+                                                    id: currentStop.id,
+                                                    mode: "minutes",
+                                                    showStopOvenText: currentStop.showStopOvenText,
+                                                    minutes: Number.NaN,
+                                                    targetPerHourCtn: currentStop.targetPerHourCtn,
+                                                    reason: currentStop.reason,
+                                                  }
+                                                : {
+                                                    id: currentStop.id,
+                                                    mode: "range",
+                                                    showStopOvenText: currentStop.showStopOvenText,
+                                                    start: "",
+                                                    end: "",
+                                                    targetPerHourCtn: currentStop.targetPerHourCtn,
+                                                    reason: currentStop.reason,
+                                                }
+                                          )
+                                        }}
+                                      >
+                                        <SelectTrigger className="w-full">
+                                          <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="minutes">Minutes</SelectItem>
+                                          <SelectItem value="range">From-To</SelectItem>
+                                        </SelectContent>
+                                      </Select>
+                                    </div>
 
-                                <div className="space-y-1">
-                                  <Label className="text-xs">Stop oven text</Label>
-                                  <div className="flex h-10 items-center rounded-md border px-3">
-                                    <Switch
-                                      checked={stop.showStopOvenText !== false}
-                                      onCheckedChange={(checked) => {
-                                        handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
-                                          ...currentStop,
-                                          showStopOvenText: checked,
-                                        }))
-                                      }}
-                                    />
-                                    <span className="ml-2 text-xs text-muted-foreground">{stop.showStopOvenText !== false ? "On" : "Off"}</span>
+                                    <div className="space-y-1">
+                                      <Label className="text-xs">Stop oven text</Label>
+                                      <div className="flex h-10 items-center justify-between rounded-md border px-3">
+                                        <span className="text-xs text-muted-foreground">Enabled</span>
+                                        <Switch
+                                          size="sm"
+                                          checked={stop.showStopOvenText !== false}
+                                          onCheckedChange={(checked) => {
+                                            handleUpdateOvenStop(issueIndex, stopIndex, (currentStop) => ({
+                                              ...currentStop,
+                                              showStopOvenText: checked,
+                                            }))
+                                          }}
+                                        />
+                                      </div>
+                                    </div>
                                   </div>
+
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-lg"
+                                    className="text-destructive hover:bg-destructive/10"
+                                    onClick={() => handleRemoveOvenStop(issueIndex, stopIndex)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
                                 </div>
 
                                 {stop.mode === "minutes" ? (
-                                  <div className="space-y-2">
+                                  <div className="grid gap-3 sm:grid-cols-2">
                                     <div className="space-y-1">
                                       <Label className="text-xs">Stop Minutes</Label>
                                       <Input
@@ -804,6 +819,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                         }}
                                       />
                                     </div>
+
                                     <div className="space-y-1">
                                       <Label className="text-xs">Target/hr (ctn)</Label>
                                       <Input
@@ -822,12 +838,13 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                         }}
                                       />
                                     </div>
-                                    <p className="text-xs text-muted-foreground">
+
+                                    <p className="sm:col-span-2 text-xs text-muted-foreground">
                                       loss output {computeLossOutputCtn(computeOvenStopMinutes(stop), stop.targetPerHourCtn ?? Number.NaN).toFixed(2)} ctn
                                     </p>
                                   </div>
                                 ) : (
-                                  <div className="grid gap-2 sm:grid-cols-2">
+                                  <div className="grid gap-3 sm:grid-cols-2">
                                     <div className="space-y-1">
                                       <Label className="text-xs">Start</Label>
                                       <Input
@@ -846,6 +863,7 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                         }}
                                       />
                                     </div>
+
                                     <div className="space-y-1">
                                       <Label className="text-xs">End</Label>
                                       <Input
@@ -864,7 +882,9 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                         }}
                                       />
                                     </div>
+
                                     <p className="sm:col-span-2 text-xs text-muted-foreground">= {computeOvenStopMinutes(stop)} menit</p>
+
                                     <div className="sm:col-span-2 space-y-1">
                                       <Label className="text-xs">Target/hr (ctn)</Label>
                                       <Input
@@ -884,13 +904,14 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                         }}
                                       />
                                     </div>
+
                                     <p className="sm:col-span-2 text-xs text-muted-foreground">
                                       loss output {computeLossOutputCtn(computeOvenStopMinutes(stop), stop.targetPerHourCtn ?? Number.NaN).toFixed(2)} ctn
                                     </p>
                                   </div>
                                 )}
 
-                                <div className="space-y-1 sm:col-span-2">
+                                <div className="space-y-1">
                                   <Label className="text-xs">Stop Description</Label>
                                   <Input
                                     value={stop.reason ?? ""}
@@ -903,16 +924,6 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                                     }}
                                   />
                                 </div>
-
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  className="text-destructive hover:bg-destructive/10"
-                                  onClick={() => handleRemoveOvenStop(issueIndex, stopIndex)}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </Button>
                               </div>
                             </div>
                           ))}

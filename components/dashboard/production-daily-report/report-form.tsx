@@ -1114,7 +1114,23 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, availableProductNames
                 <FormItem>
                   <FormLabel>BS BB (%)</FormLabel>
                   <FormControl>
-                    <Input {...field} disabled={isOff} placeholder="0" />
+                    <Input
+                      type="number"
+                      disabled={isOff}
+                      min={0}
+                      max={100}
+                      className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                      onChange={(event) => {
+                        if (event.target.value === "") {
+                          field.onChange(Number.NaN)
+                          return
+                        }
+
+                        field.onChange(event.target.valueAsNumber)
+                      }}
+                      placeholder="0"
+                    />
                   </FormControl>
                   <div className="min-h-4">
                     <FormMessage />
@@ -1130,7 +1146,23 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, availableProductNames
                 <FormItem>
                   <FormLabel>BS Allu (%)</FormLabel>
                   <FormControl>
-                    <Input {...field} disabled={isOff} placeholder="0" />
+                    <Input
+                      type="number"
+                      disabled={isOff}
+                      min={0}
+                      max={100}
+                      className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                      onChange={(event) => {
+                        if (event.target.value === "") {
+                          field.onChange(Number.NaN)
+                          return
+                        }
+
+                        field.onChange(event.target.valueAsNumber)
+                      }}
+                      placeholder="0"
+                    />
                   </FormControl>
                   <div className="min-h-4">
                     <FormMessage />
@@ -1146,7 +1178,23 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, availableProductNames
                 <FormItem>
                   <FormLabel>BS Karton (%)</FormLabel>
                   <FormControl>
-                    <Input {...field} disabled={isOff} placeholder="0" />
+                    <Input
+                      type="number"
+                      disabled={isOff}
+                      min={0}
+                      max={100}
+                      className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                      onChange={(event) => {
+                        if (event.target.value === "") {
+                          field.onChange(Number.NaN)
+                          return
+                        }
+
+                        field.onChange(event.target.valueAsNumber)
+                      }}
+                      placeholder="0"
+                    />
                   </FormControl>
                   <div className="min-h-4">
                     <FormMessage />

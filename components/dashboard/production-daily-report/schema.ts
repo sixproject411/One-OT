@@ -10,6 +10,13 @@ const TIME_RANGE_REGEX = /^([01]\d|2[0-3]):([0-5]\d)$/
 export const ISSUE_CATEGORIES = ["Oven", "Sheet", "Book", "MP", "Other"] as const
 
 const quantitySchema = z.number().min(0, "Value must be 0 or more").or(z.nan()).optional().nullable()
+const wastePercentSchema = z
+  .number()
+  .min(0, "BS value must be 0 or more")
+  .max(100, "BS value must be 100 or less")
+  .or(z.nan())
+  .optional()
+  .nullable()
 
 const ovenStopSchema = z.discriminatedUnion("mode", [
   z.object({
@@ -68,9 +75,9 @@ const lineSchema = z.object({
   mpCodes: z.array(z.string()),
   entries: z.array(lineEntrySchema),
   waste: z.object({
-    bb: z.string(),
-    allu: z.string(),
-    karton: z.string(),
+    bb: wastePercentSchema,
+    allu: wastePercentSchema,
+    karton: wastePercentSchema,
   }),
   issues: z.array(issueSchema),
 })
@@ -263,9 +270,9 @@ export function createLine(lineNumber: number): DailyReportLine {
     mpCodes: [],
     entries: [createProductEntry()],
     waste: {
-      bb: "",
-      allu: "",
-      karton: "",
+      bb: Number.NaN,
+      allu: Number.NaN,
+      karton: Number.NaN,
     },
     issues: [createIssueEntry()],
   }
@@ -299,10 +306,21 @@ export function formatReportDate(value: Date): string {
 
 export function formatPercent(value: number): string {
   const normalized = Number.isFinite(value) ? value : 0
-  const fractionDigits = Number.isInteger(normalized) ? 0 : 1
-  return new Intl.NumberFormat("id-ID", {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: 1,
+  const formatter = new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+    useGrouping: false,
+  })
+
+  return formatter.format(normalized)
+}
+
+export function formatFixedTwoDecimals(value: number): string {
+  const normalized = Number.isFinite(value) ? value : 0
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+    useGrouping: false,
   }).format(normalized)
 }
 
@@ -342,6 +360,55 @@ export function computeDailyTotals(lines: DailyReportLine[]) {
   }
 }
 
+function clampWastePercent(value: number | null | undefined): number {
+  const normalized = toNumberOrZero(value)
+  return Math.max(0, Math.min(100, normalized))
+}
+
+function formatWeightedPercent(totalWeightedPercent: number, totalWeight: number): string {
+  if (totalWeight <= 0) {
+    return "- %"
+  }
+
+  return `${formatPercent(totalWeightedPercent / totalWeight)}%`
+}
+
+export function computeDailyWasteTotals(lines: DailyReportLine[]) {
+  let totalActualWeight = 0
+  let weightedBb = 0
+  let weightedAllu = 0
+  let weightedKarton = 0
+
+  lines.forEach((line) => {
+    if (line.isOff) {
+      return
+    }
+
+    const lineActual = line.entries.reduce((sum, entry) => {
+      if (entry.kind !== "product") {
+        return sum
+      }
+
+      return sum + toNumberOrZero(entry.actual)
+    }, 0)
+
+    if (lineActual <= 0) {
+      return
+    }
+
+    totalActualWeight += lineActual
+    weightedBb += lineActual * clampWastePercent(line.waste.bb)
+    weightedAllu += lineActual * clampWastePercent(line.waste.allu)
+    weightedKarton += lineActual * clampWastePercent(line.waste.karton)
+  })
+
+  return {
+    bb: formatWeightedPercent(weightedBb, totalActualWeight),
+    allu: formatWeightedPercent(weightedAllu, totalActualWeight),
+    karton: formatWeightedPercent(weightedKarton, totalActualWeight),
+  }
+}
+
 export function parseTimeStringToMinutes(value: string): number | null {
   if (!TIME_RANGE_REGEX.test(value)) {
     return null
@@ -374,8 +441,4 @@ export function computeOvenStopMinutes(stop: DailyReportOvenStop): number {
 export function computeLossOutputCtn(stopMinutes: number, targetPerHourCtn: number): number {
   const rounded = Math.round((Math.max(0, stopMinutes) / 60) * Math.max(0, toNumberOrZero(targetPerHourCtn)) * 100) / 100
   return rounded
-}
-
-export function formatFixedTwoDecimals(value: number): string {
-  return value.toFixed(2)
 }

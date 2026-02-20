@@ -44,9 +44,9 @@ interface SerializedReportFormValues {
     mpCodes: string[]
     entries: Array<SerializedDraftProductEntry | SerializedDraftNoteEntry>
     waste: {
-      bb: string
-      allu: string
-      karton: string
+      bb: number | null
+      allu: number | null
+      karton: number | null
     }
     issues: Array<{
       id: string
@@ -115,6 +115,24 @@ function toDate(value: unknown): Date {
   return new Date()
 }
 
+function toNullableWastePercent(value: unknown): number {
+  if (typeof value === "number") {
+    return Number.isNaN(value) ? Number.NaN : value
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim().replace(",", ".")
+    if (!normalized) {
+      return Number.NaN
+    }
+
+    const parsed = Number.parseFloat(normalized)
+    return Number.isFinite(parsed) ? parsed : Number.NaN
+  }
+
+  return Number.NaN
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
 }
@@ -148,9 +166,9 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
         }
       }),
       waste: {
-        bb: line.waste.bb,
-        allu: line.waste.allu,
-        karton: line.waste.karton,
+        bb: toNullableNumber(line.waste.bb),
+        allu: toNullableNumber(line.waste.allu),
+        karton: toNullableNumber(line.waste.karton),
       },
       issues: line.issues.map((issue) => ({
         id: issue.id,
@@ -302,9 +320,9 @@ function deserializeReportFormValues(data: unknown): ReportFormValues | null {
         mpCodes: mergedMpCodes,
         entries,
         waste: {
-          bb: typeof wasteRecord.bb === "string" ? wasteRecord.bb : "",
-          allu: typeof wasteRecord.allu === "string" ? wasteRecord.allu : "",
-          karton: typeof wasteRecord.karton === "string" ? wasteRecord.karton : "",
+          bb: toNullableWastePercent(wasteRecord.bb),
+          allu: toNullableWastePercent(wasteRecord.allu),
+          karton: toNullableWastePercent(wasteRecord.karton),
         },
         issues,
       }

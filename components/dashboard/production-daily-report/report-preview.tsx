@@ -10,9 +10,11 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   computeDailyTotals,
+  computeDailyWasteTotals,
   computeEntryAchievement,
   computeLossOutputCtn,
   computeOvenStopMinutes,
+  formatPercent,
   formatFixedTwoDecimals,
   formatReportDate,
   padLineNumber,
@@ -62,9 +64,14 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
       reportLines.push(entry.text || "-")
     })
 
-    reportLines.push(`BS BB : ${line.waste.bb}%`)
-    reportLines.push(`BS allu : ${line.waste.allu}%`)
-    reportLines.push(`BS Karton : ${line.waste.karton}%`)
+    const bbValue = typeof line.waste.bb === "number" && !Number.isNaN(line.waste.bb) ? `${formatPercent(line.waste.bb)}%` : "- %"
+    const alluValue = typeof line.waste.allu === "number" && !Number.isNaN(line.waste.allu) ? `${formatPercent(line.waste.allu)}%` : "- %"
+    const kartonValue =
+      typeof line.waste.karton === "number" && !Number.isNaN(line.waste.karton) ? `${formatPercent(line.waste.karton)}%` : "- %"
+
+    reportLines.push(`BS BB : ${bbValue}`)
+    reportLines.push(`BS allu : ${alluValue}`)
+    reportLines.push(`BS Karton : ${kartonValue}`)
     reportLines.push("Kendala :")
 
     if (line.issues.length > 0) {
@@ -129,7 +136,11 @@ function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): stri
   })
 
   const totals = computeDailyTotals(values.lines)
+  const wasteTotals = computeDailyWasteTotals(values.lines)
   reportLines.push(`Total Harian : ${totals.totalPlan}/${totals.totalActual} (${totals.totalPercent})`)
+  reportLines.push(`BS BB : ${wasteTotals.bb}`)
+  reportLines.push(`BS allu : ${wasteTotals.allu}`)
+  reportLines.push(`BS Karton : ${wasteTotals.karton}`)
 
   return reportLines.join("\n")
 }

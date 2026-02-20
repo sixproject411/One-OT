@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { ArrowDown, ArrowUp, Loader2, Save } from "lucide-react"
+import { ArrowDown, ArrowUp, Loader2, RotateCcw, Save } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { type ZodIssue } from "zod"
@@ -36,6 +36,8 @@ import { getIconComponent } from "@/lib/utils/icon-mapper"
 
 const FORM_SECTION_ID = "production-report-form-section"
 const PREVIEW_SECTION_ID = "production-report-preview-section"
+const UNDO_LIMIT = 30
+const UNDO_DEBOUNCE_MS = 500
 
 interface ProductionDailyReportDashboardProps {
   projectId: string
@@ -195,8 +197,14 @@ export function ProductionDailyReportDashboard({
   const [availableMpCodes, setAvailableMpCodes] = React.useState<string[]>([])
   const [validationIssues, setValidationIssues] = React.useState<ValidationIssueItem[]>([])
   const [isValidationOpen, setIsValidationOpen] = React.useState(false)
+  const [canUndo, setCanUndo] = React.useState(false)
   const lastAppliedSignatureRef = React.useRef<string | null>(null)
   const skipOwnDraftApplyRef = React.useRef(false)
+  const undoStackRef = React.useRef<ReportFormValues[]>([])
+  const undoIndexRef = React.useRef(-1)
+  const lastRecordedHistorySignatureRef = React.useRef<string | null>(null)
+  const isApplyingUndoRef = React.useRef(false)
+  const historyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const isMobile = useIsMobile()
   const form = useForm<ReportFormValues>({
     resolver: zodResolver(reportFormSchema),
@@ -208,6 +216,75 @@ export function ProductionDailyReportDashboard({
     () => React.createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) }),
     [accent.text, iconName]
   )
+
+  const cloneFormValues = React.useCallback((values: ReportFormValues): ReportFormValues => structuredClone(values), [])
+
+  const resetUndoHistory = React.useCallback(
+    (values: ReportFormValues) => {
+      const snapshot = cloneFormValues(values)
+      undoStackRef.current = [snapshot]
+      undoIndexRef.current = 0
+      lastRecordedHistorySignatureRef.current = createFormSignature(snapshot)
+      setCanUndo(false)
+    },
+    [cloneFormValues]
+  )
+
+  const pushUndoSnapshot = React.useCallback(
+    (values: ReportFormValues) => {
+      const signature = createFormSignature(values)
+      if (signature === lastRecordedHistorySignatureRef.current) {
+        return
+      }
+
+      const snapshot = cloneFormValues(values)
+      const stackBeforePush = undoStackRef.current.slice(0, undoIndexRef.current + 1)
+      let nextStack = [...stackBeforePush, snapshot]
+
+      if (nextStack.length > UNDO_LIMIT) {
+        nextStack = nextStack.slice(nextStack.length - UNDO_LIMIT)
+      }
+
+      undoStackRef.current = nextStack
+      undoIndexRef.current = nextStack.length - 1
+      lastRecordedHistorySignatureRef.current = signature
+      setCanUndo(undoIndexRef.current > 0)
+    },
+    [cloneFormValues]
+  )
+
+  React.useEffect(() => {
+    resetUndoHistory(form.getValues())
+  }, [form, resetUndoHistory])
+
+  React.useEffect(() => {
+    const unsubscribe = form.subscribe({
+      formState: {
+        values: true,
+      },
+      callback: ({ values }) => {
+        if (isApplyingUndoRef.current) {
+          return
+        }
+
+        if (historyTimerRef.current) {
+          clearTimeout(historyTimerRef.current)
+        }
+
+        historyTimerRef.current = setTimeout(() => {
+          pushUndoSnapshot(values as ReportFormValues)
+        }, UNDO_DEBOUNCE_MS)
+      },
+    })
+
+    return () => {
+      if (historyTimerRef.current) {
+        clearTimeout(historyTimerRef.current)
+      }
+
+      unsubscribe()
+    }
+  }, [form, pushUndoSnapshot])
 
   React.useEffect(() => {
     const previewSection = document.getElementById(PREVIEW_SECTION_ID)
@@ -256,6 +333,7 @@ export function ProductionDailyReportDashboard({
         } else if (incomingSignature !== lastAppliedSignatureRef.current) {
           form.reset(draft.data)
           lastAppliedSignatureRef.current = incomingSignature
+          resetUndoHistory(draft.data)
         }
 
         setRemoteDraftUpdatedBy(draft.updatedBy?.fullName ?? draft.updatedBy?.uid ?? null)
@@ -269,7 +347,7 @@ export function ProductionDailyReportDashboard({
     return () => {
       unsubscribe()
     }
-  }, [authLoading, form, projectId, user])
+  }, [authLoading, form, projectId, resetUndoHistory, user])
 
   React.useEffect(() => {
     if (authLoading || !user) {
@@ -332,11 +410,44 @@ export function ProductionDailyReportDashboard({
     const savedSignature = createFormSignature(validation.data)
     lastAppliedSignatureRef.current = savedSignature
     form.reset(form.getValues())
+    resetUndoHistory(form.getValues())
     setDraftStatus("saved")
     setValidationIssues([])
     setIsValidationOpen(false)
     toast.success("Draft saved")
-  }, [form, projectId, user, userProfile?.fullName])
+  }, [form, projectId, resetUndoHistory, user, userProfile?.fullName])
+
+  const handleUndo = React.useCallback(() => {
+    if (draftStatus === "saving") {
+      return
+    }
+
+    if (undoIndexRef.current <= 0) {
+      return
+    }
+
+    const nextUndoIndex = undoIndexRef.current - 1
+    const snapshot = undoStackRef.current[nextUndoIndex]
+
+    if (!snapshot) {
+      return
+    }
+
+    if (historyTimerRef.current) {
+      clearTimeout(historyTimerRef.current)
+      historyTimerRef.current = null
+    }
+
+    isApplyingUndoRef.current = true
+    form.reset(cloneFormValues(snapshot), { keepDefaultValues: true })
+    undoIndexRef.current = nextUndoIndex
+    lastRecordedHistorySignatureRef.current = createFormSignature(snapshot)
+    setCanUndo(nextUndoIndex > 0)
+
+    queueMicrotask(() => {
+      isApplyingUndoRef.current = false
+    })
+  }, [cloneFormValues, draftStatus, form])
 
   const handlePreviewValidationFailure = React.useCallback((issues: ZodIssue[], values: ReportFormValues) => {
     const formattedIssues = mapValidationIssues(issues, values)
@@ -456,6 +567,17 @@ export function ProductionDailyReportDashboard({
 
         {activeTab === "report" ? (
           <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+1rem)] right-4 z-50 flex flex-col items-end gap-2 sm:right-6">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-10 rounded-full px-4 shadow-lg"
+              onClick={handleUndo}
+              disabled={!canUndo || draftStatus === "saving"}
+            >
+              <RotateCcw className="mr-2 h-4 w-4" />
+              Undo
+            </Button>
             <Button
               type="button"
               size="sm"

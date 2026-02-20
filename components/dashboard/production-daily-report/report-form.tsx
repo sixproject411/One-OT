@@ -2,7 +2,24 @@
 
 import * as React from "react"
 import { format } from "date-fns"
-import { CalendarIcon, ChevronsUpDown, Pencil, Plus, Trash2 } from "lucide-react"
+import { CalendarIcon, ChevronsUpDown, GripVertical, Pencil, Plus, Trash2 } from "lucide-react"
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  type DragEndEvent,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core"
+import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers"
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable"
+import { CSS } from "@dnd-kit/utilities"
 import { useFieldArray, useFormContext, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
@@ -62,6 +79,38 @@ interface LineEditorProps {
   lineId: string
   availableMpCodes: string[]
   onRemove: () => void
+}
+
+interface SortableIssueItemProps {
+  id: string
+  disabled?: boolean
+  children: (props: {
+    attributes: ReturnType<typeof useSortable>["attributes"]
+    listeners: ReturnType<typeof useSortable>["listeners"]
+    isDragging: boolean
+  }) => React.ReactNode
+}
+
+function SortableIssueItem({ id, disabled = false, children }: SortableIssueItemProps) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled,
+  })
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={cn("rounded-md border p-3", isDragging ? "opacity-70 ring-1 ring-border" : "")}
+    >
+      {children({ attributes, listeners, isDragging })}
+    </div>
+  )
 }
 
 function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEditorProps) {
@@ -227,11 +276,42 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
     fields: issueFields,
     append: appendIssue,
     remove: removeIssue,
+    move: moveIssue,
   } = useFieldArray({
     control: form.control,
     name: `lines.${lineIndex}.issues` as const,
     keyName: "fieldId",
   })
+
+  const issueSensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: {
+        distance: 8,
+      },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  )
+
+  const handleIssueDragEnd = React.useCallback(
+    (event: DragEndEvent) => {
+      const { active, over } = event
+      if (!over || active.id === over.id) {
+        return
+      }
+
+      const oldIndex = issueFields.findIndex((issueField) => issueField.id === active.id)
+      const newIndex = issueFields.findIndex((issueField) => issueField.id === over.id)
+
+      if (oldIndex < 0 || newIndex < 0) {
+        return
+      }
+
+      moveIssue(oldIndex, newIndex)
+    },
+    [issueFields, moveIssue]
+  )
 
   React.useEffect(() => {
     if (!editingIssueId) {
@@ -568,6 +648,15 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
               </Button>
             </div>
 
+            {issueFields.length > 0 ? (
+              <DndContext
+                sensors={issueSensors}
+                collisionDetection={closestCenter}
+                modifiers={[restrictToVerticalAxis, restrictToParentElement]}
+                onDragEnd={handleIssueDragEnd}
+              >
+                <SortableContext items={issueFields.map((issueField) => issueField.id)} strategy={verticalListSortingStrategy}>
+                  <div className="space-y-2">
             {issueFields.map((issueField, issueIndex) => {
               const issue = lineIssues[issueIndex]
               const ovenStartText = issue?.ovenTextStart?.trim() ?? ""
@@ -1001,11 +1090,29 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
               )
 
               return (
-                <div key={issueField.id} className="rounded-md border p-3">
+                <SortableIssueItem
+                  key={issueField.id}
+                  id={issueField.id}
+                  disabled={Boolean(isOff || editingIssueId)}
+                >
+                  {({ attributes, listeners }) => (
+                <>
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
                     <div className="min-w-0 text-sm">
-                      <p className="break-words pr-1 leading-5">
-                        <span className="mr-2 text-muted-foreground">{issueIndex + 1}.</span>
+                      <p className="flex items-start break-words pr-1 leading-5">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="-ml-1 mr-1 h-8 w-8 shrink-0 cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
+                          aria-label={`Reorder issue ${issueIndex + 1}`}
+                          disabled={Boolean(isOff || editingIssueId)}
+                          {...attributes}
+                          {...listeners}
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </Button>
+                        <span className="mr-2 mt-1 shrink-0 text-muted-foreground">{issueIndex + 1}.</span>
                         <span>{summaryText || "(Empty issue)"}</span>
                       </p>
                     </div>
@@ -1073,9 +1180,15 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, onRemove }: LineEdito
                       </DialogContent>
                     </Dialog>
                   )}
-                </div>
+                </>
+                  )}
+                </SortableIssueItem>
               )
             })}
+                  </div>
+                </SortableContext>
+              </DndContext>
+            ) : null}
 
             {issueFields.length === 0 ? (
               <div className="rounded-md border border-dashed py-3 text-center text-sm text-muted-foreground">

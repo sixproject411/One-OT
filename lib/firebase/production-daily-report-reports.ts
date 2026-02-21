@@ -1,13 +1,16 @@
 import {
   Timestamp,
   collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  writeBatch,
   type DocumentData,
   type Unsubscribe,
 } from "firebase/firestore"
@@ -158,5 +161,46 @@ export async function getProductionDailyReportReportByDate(
     data: mappedData,
     updatedAt: rawData.updatedAt instanceof Timestamp ? rawData.updatedAt.toDate() : null,
     updatedBy: parseUpdatedBy(rawData.updatedBy),
+  }
+}
+
+export async function deleteProductionDailyReportReportByDate(
+  projectId: string,
+  dateKey: string
+): Promise<{ error: string | null }> {
+  try {
+    await deleteDoc(reportDocRef(projectId, dateKey))
+    return { error: null }
+  } catch (error) {
+    console.error("Error deleting production daily report by date:", error)
+    return { error: "Failed to delete saved report" }
+  }
+}
+
+export async function deleteAllProductionDailyReportReports(
+  projectId: string
+): Promise<{ error: string | null; deletedCount: number }> {
+  try {
+    const reportsSnapshot = await getDocs(reportsCollectionRef(projectId))
+    if (reportsSnapshot.empty) {
+      return { error: null, deletedCount: 0 }
+    }
+
+    const refs = reportsSnapshot.docs.map((item) => item.ref)
+    const chunkSize = 450
+    let deletedCount = 0
+
+    for (let index = 0; index < refs.length; index += chunkSize) {
+      const chunk = refs.slice(index, index + chunkSize)
+      const batch = writeBatch(db)
+      chunk.forEach((ref) => batch.delete(ref))
+      await batch.commit()
+      deletedCount += chunk.length
+    }
+
+    return { error: null, deletedCount }
+  } catch (error) {
+    console.error("Error deleting all saved production daily reports:", error)
+    return { error: "Failed to delete all saved reports", deletedCount: 0 }
   }
 }

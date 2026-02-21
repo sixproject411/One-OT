@@ -4,7 +4,7 @@ import * as React from "react"
 import { format } from "date-fns"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ArrowDown, ArrowUp, Loader2, RotateCcw, Save } from "lucide-react"
-import { useForm } from "react-hook-form"
+import { useForm, useFormState } from "react-hook-form"
 import { toast } from "sonner"
 import { type ZodIssue } from "zod"
 
@@ -226,6 +226,7 @@ export function ProductionDailyReportDashboard({
     defaultValues: createDefaultReportValues(),
     mode: "onChange",
   })
+  const { isDirty } = useFormState({ control: form.control })
   const accent = getAccentClasses(accentColor)
   const iconElement = React.useMemo(
     () => React.createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) }),
@@ -317,6 +318,23 @@ export function ProductionDailyReportDashboard({
     observer.observe(previewSection)
     return () => observer.disconnect()
   }, [])
+
+  React.useEffect(() => {
+    if (!isDirty) {
+      return
+    }
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ""
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload)
+
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload)
+    }
+  }, [isDirty])
 
   React.useEffect(() => {
     if (authLoading || !user) {

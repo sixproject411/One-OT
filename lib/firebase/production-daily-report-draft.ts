@@ -75,6 +75,7 @@ interface SerializedReportFormValues {
     wasteAllu: number | null
     wasteKarton: number | null
   }
+  additionalNotes?: string
 }
 
 export interface SharedProductionDailyReportDraft {
@@ -215,6 +216,7 @@ export function serializeReportFormValues(values: ReportFormValues): SerializedR
       wasteAllu: toNullableNumber(values.summaryOverrides?.wasteAllu),
       wasteKarton: toNullableNumber(values.summaryOverrides?.wasteKarton),
     },
+    additionalNotes: values.additionalNotes ?? "",
   }
 }
 
@@ -360,6 +362,7 @@ export function deserializeReportFormValues(data: unknown): ReportFormValues | n
       wasteAllu: toNullableWastePercent(summaryOverridesRecord.wasteAllu),
       wasteKarton: toNullableWastePercent(summaryOverridesRecord.wasteKarton),
     },
+    additionalNotes: typeof data.additionalNotes === "string" ? data.additionalNotes : "",
   }
 }
 

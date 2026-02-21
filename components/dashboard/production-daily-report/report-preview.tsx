@@ -32,7 +32,7 @@ function sortLinesAscending(lines: DailyReportLine[]): DailyReportLine[] {
   return [...lines].sort((first, second) => first.lineNumber - second.lineNumber)
 }
 
-export function buildReportText(values: Pick<ReportFormValues, "meta" | "lines" | "summaryOverrides">): string {
+export function buildReportText(values: Pick<ReportFormValues, "meta" | "lines" | "summaryOverrides" | "additionalNotes">): string {
   const sortedLines = sortLinesAscending(values.lines)
   const offLines = sortedLines.filter((line) => line.isOff)
   const activeLines = sortedLines.filter((line) => !line.isOff)
@@ -170,6 +170,12 @@ export function buildReportText(values: Pick<ReportFormValues, "meta" | "lines" 
   reportLines.push(`BS allu : ${effectiveWasteAllu === null ? "- %" : `${formatPercent(effectiveWasteAllu)}%`}`)
   reportLines.push(`BS Karton : ${effectiveWasteKarton === null ? "- %" : `${formatPercent(effectiveWasteKarton)}%`}`)
 
+  const trimmedAdditionalNotes = values.additionalNotes.trim()
+  if (trimmedAdditionalNotes) {
+    reportLines.push("")
+    reportLines.push(trimmedAdditionalNotes)
+  }
+
   return reportLines.join("\n")
 }
 
@@ -180,6 +186,7 @@ export function ReportPreview({ onValidationFailed }: ReportPreviewProps) {
   const meta = useWatch({ control, name: "meta" })
   const lines = useWatch({ control, name: "lines" })
   const summaryOverrides = useWatch({ control, name: "summaryOverrides" })
+  const additionalNotes = useWatch({ control, name: "additionalNotes" })
   const deferredLines = React.useDeferredValue(lines)
 
   const previewValues = React.useMemo(
@@ -195,8 +202,9 @@ export function ReportPreview({ onValidationFailed }: ReportPreviewProps) {
           wasteAllu: Number.NaN,
           wasteKarton: Number.NaN,
         },
+      additionalNotes: additionalNotes ?? "",
     }),
-    [deferredLines, meta, summaryOverrides]
+    [additionalNotes, deferredLines, meta, summaryOverrides]
   )
 
   const previewText = React.useMemo(() => buildReportText(previewValues), [previewValues])

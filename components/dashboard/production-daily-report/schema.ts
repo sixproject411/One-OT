@@ -99,6 +99,7 @@ export const reportFormSchema = z
     }),
     lines: z.array(lineSchema).min(1, "Add at least one line"),
     summaryOverrides: summaryOverridesSchema,
+    additionalNotes: z.string().max(3000, "Additional notes must be 3000 characters or less"),
   })
   .superRefine((value, ctx) => {
     const seen = new Map<number, number>()
@@ -326,6 +327,7 @@ export function createDefaultReportValues(): ReportFormValues {
       wasteAllu: Number.NaN,
       wasteKarton: Number.NaN,
     },
+    additionalNotes: "",
   }
 }
 

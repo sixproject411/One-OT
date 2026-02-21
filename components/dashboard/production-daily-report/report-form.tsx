@@ -2687,6 +2687,38 @@ export function ProductionReportForm({ availableMpCodes, availableProducts }: Pr
         </div>
       </div>
 
+      <div className="space-y-3 rounded-lg border p-4">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <Label className="text-base">Additional Notes</Label>
+          <span className="text-xs text-muted-foreground">Optional note shown below daily totals in preview.</span>
+        </div>
+
+        <FormField
+          control={form.control}
+          name="additionalNotes"
+          render={({ field }) => (
+            <FormItem>
+              <FormControl>
+                <Textarea
+                  {...field}
+                  value={field.value ?? ""}
+                  placeholder="Add additional notes for today's report..."
+                  className="min-h-[120px] resize-y"
+                  maxLength={3000}
+                />
+              </FormControl>
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>Character limit: 3000</span>
+                <span>{(field.value ?? "").length}/3000</span>
+              </div>
+              <div className="min-h-4">
+                <FormMessage />
+              </div>
+            </FormItem>
+          )}
+        />
+      </div>
+
       <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <Label className="text-base">Line Workspace</Label>

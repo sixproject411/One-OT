@@ -254,20 +254,27 @@ export function SavedReports({ projectId, onLoadToDraft }: SavedReportsProps) {
                   {buildReportText(selectedReport.data)}
                 </pre>
               </ScrollArea>
-              <Button type="button" className="w-full sm:w-auto" onClick={() => void handleLoadToDraft()} disabled={isLoadingToDraft}>
-                {isLoadingToDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                {isLoadingToDraft ? "Loading..." : "Load to Daily Report"}
-              </Button>
-              <Button
-                type="button"
-                variant="destructive"
-                className="w-full sm:w-auto"
-                onClick={() => setDeleteSingleOpen(true)}
-                disabled={isDeletingSingle || isDeletingAll}
-              >
-                {isDeletingSingle ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
-                Delete Saved Report
-              </Button>
+              <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
+                <Button
+                  type="button"
+                  className="h-9 w-full sm:w-auto sm:min-w-[190px]"
+                  onClick={() => void handleLoadToDraft()}
+                  disabled={isLoadingToDraft}
+                >
+                  {isLoadingToDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {isLoadingToDraft ? "Loading..." : "Load to Daily Report"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="h-9 w-full sm:w-auto sm:min-w-[190px]"
+                  onClick={() => setDeleteSingleOpen(true)}
+                  disabled={isDeletingSingle || isDeletingAll}
+                >
+                  {isDeletingSingle ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Trash2 className="mr-2 h-4 w-4" />}
+                  Delete Saved Report
+                </Button>
+              </div>
             </>
           ) : (
             <div className="rounded-md border border-dashed py-12 text-center text-sm text-muted-foreground">

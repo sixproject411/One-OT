@@ -17,8 +17,11 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useAuth } from "@/lib/firebase/auth-context"
 import {
   normalizeProductCatalog,
@@ -58,6 +61,7 @@ function hasNameConflict(products: ProductCatalogItem[], candidateName: string, 
 
 export function ProductManagement({ projectId }: ProductManagementProps) {
   const { user, userProfile, loading: authLoading } = useAuth()
+  const isMobile = useIsMobile()
 
   const [draftStatus, setDraftStatus] = React.useState<"idle" | "syncing" | "saving" | "saved" | "error">("idle")
   const [searchValue, setSearchValue] = React.useState("")
@@ -73,6 +77,8 @@ export function ProductManagement({ projectId }: ProductManagementProps) {
   const [editingAlias, setEditingAlias] = React.useState<EditingAliasState | null>(null)
 
   const [deletingProductId, setDeletingProductId] = React.useState<string | null>(null)
+  const [editorOpen, setEditorOpen] = React.useState(false)
+  const [selectedProductId, setSelectedProductId] = React.useState<string | null>(null)
 
   React.useEffect(() => {
     if (authLoading || !user) {
@@ -103,17 +109,69 @@ export function ProductManagement({ projectId }: ProductManagementProps) {
   const filteredProducts = React.useMemo(() => {
     const normalizedSearch = searchValue.trim().toLocaleLowerCase()
     if (!normalizedSearch) {
-      return localProducts
+      return localProducts.map((product) => ({
+        product,
+        matchedAlias: null as string | null,
+      }))
     }
 
-    return localProducts.filter((product) => {
-      if (product.canonicalName.toLocaleLowerCase().includes(normalizedSearch)) {
-        return true
+    return localProducts
+      .map((product) => {
+        if (product.canonicalName.toLocaleLowerCase().includes(normalizedSearch)) {
+          return {
+            product,
+            matchedAlias: null,
+          }
+        }
+
+        const matchedAlias = product.aliases.find((alias) => alias.toLocaleLowerCase().includes(normalizedSearch))
+        if (!matchedAlias) {
+          return null
+        }
+
+        return {
+          product,
+          matchedAlias,
+        }
+      })
+      .filter((item): item is { product: ProductCatalogItem; matchedAlias: string | null } => item !== null)
+  }, [localProducts, searchValue])
+
+  const selectedProduct = React.useMemo(() => {
+    if (!selectedProductId) {
+      return null
+    }
+
+    return localProducts.find((product) => product.id === selectedProductId) ?? null
+  }, [localProducts, selectedProductId])
+
+  const closeEditor = React.useCallback(() => {
+    setEditorOpen(false)
+    setSelectedProductId(null)
+    setEditingProductId(null)
+    setEditingCanonicalValue("")
+    setEditingAlias(null)
+  }, [])
+
+  const openEditor = React.useCallback((product: ProductCatalogItem) => {
+    setSelectedProductId(product.id)
+    setEditorOpen(true)
+    setEditingProductId(null)
+    setEditingCanonicalValue("")
+    setEditingAlias(null)
+  }, [])
+
+  const handleEditorOpenChange = React.useCallback(
+    (open: boolean) => {
+      if (!open) {
+        closeEditor()
+        return
       }
 
-      return product.aliases.some((alias) => alias.toLocaleLowerCase().includes(normalizedSearch))
-    })
-  }, [localProducts, searchValue])
+      setEditorOpen(true)
+    },
+    [closeEditor]
+  )
 
   const handleAddProduct = React.useCallback(() => {
     const normalizedInput = normalizeProductLabel(newCanonicalInput)
@@ -191,8 +249,11 @@ export function ProductManagement({ projectId }: ProductManagementProps) {
       setEditingProductId(null)
       setEditingCanonicalValue("")
     }
+    if (selectedProductId === deletingProductId) {
+      closeEditor()
+    }
     setDeletingProductId(null)
-  }, [deletingProductId, editingProductId])
+  }, [closeEditor, deletingProductId, editingProductId, selectedProductId])
 
   const handleAddAlias = React.useCallback(
     (productId: string) => {
@@ -333,6 +394,169 @@ export function ProductManagement({ projectId }: ProductManagementProps) {
     toast.success("Product catalog saved")
   }, [localProducts, projectId, user, userProfile?.fullName])
 
+  const editorBody = selectedProduct ? (
+    <div className="space-y-4 py-1">
+      <div className="space-y-2">
+        <Label className="text-xs text-muted-foreground">Canonical Name</Label>
+        {editingProductId === selectedProduct.id ? (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <Input
+              value={editingCanonicalValue}
+              onChange={(event) => setEditingCanonicalValue(event.target.value)}
+              className="h-9"
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault()
+                  handleSaveEditProduct()
+                }
+
+                if (event.key === "Escape") {
+                  event.preventDefault()
+                  handleCancelEditProduct()
+                }
+              }}
+            />
+            <div className="flex items-center gap-2">
+              <Button type="button" size="icon" variant="secondary" className="h-9 w-9" onClick={handleSaveEditProduct}>
+                <Check className="h-4 w-4" />
+              </Button>
+              <Button type="button" size="icon" variant="ghost" className="h-9 w-9" onClick={handleCancelEditProduct}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="min-w-0 break-words text-sm font-medium">{selectedProduct.canonicalName}</p>
+            <Button type="button" variant="outline" size="sm" onClick={() => handleStartEditProduct(selectedProduct)}>
+              <Pencil className="mr-2 h-4 w-4" />
+              Edit Canonical
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <Label className="text-xs text-muted-foreground">Alias Names</Label>
+        <div className="max-h-[40svh] space-y-2 overflow-auto rounded-md border p-2">
+          {selectedProduct.aliases.length > 0 ? (
+            selectedProduct.aliases.map((alias, aliasIndex) => {
+              const isEditingAlias =
+                editingAlias?.productId === selectedProduct.id && editingAlias.aliasIndex === aliasIndex
+
+              if (isEditingAlias) {
+                return (
+                  <div key={`${selectedProduct.id}-${alias}`} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <Input
+                      value={editingAlias.value}
+                      onChange={(event) =>
+                        setEditingAlias((current) =>
+                          current
+                            ? {
+                                ...current,
+                                value: event.target.value,
+                              }
+                            : current
+                        )
+                      }
+                      className="h-9"
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault()
+                          handleSaveEditAlias()
+                        }
+
+                        if (event.key === "Escape") {
+                          event.preventDefault()
+                          handleCancelEditAlias()
+                        }
+                      }}
+                    />
+                    <div className="flex items-center gap-2">
+                      <Button type="button" size="icon" variant="secondary" className="h-8 w-8" onClick={handleSaveEditAlias}>
+                        <Check className="h-4 w-4" />
+                      </Button>
+                      <Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={handleCancelEditAlias}>
+                        <X className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )
+              }
+
+              return (
+                <div
+                  key={`${selectedProduct.id}-${alias}`}
+                  className="flex flex-col gap-2 rounded-md border bg-background p-2 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <p className="min-w-0 break-words text-sm">{alias}</p>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7"
+                      onClick={() => handleStartEditAlias(selectedProduct.id, aliasIndex, alias)}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-7 w-7 text-destructive hover:bg-destructive/10"
+                      onClick={() => handleDeleteAlias(selectedProduct.id, aliasIndex)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              )
+            })
+          ) : (
+            <p className="px-1 py-2 text-xs text-muted-foreground">No aliases yet.</p>
+          )}
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <Input
+            value={aliasInputByProductId[selectedProduct.id] ?? ""}
+            onChange={(event) =>
+              setAliasInputByProductId((current) => ({
+                ...current,
+                [selectedProduct.id]: event.target.value,
+              }))
+            }
+            placeholder="Add alias for this product"
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault()
+                handleAddAlias(selectedProduct.id)
+              }
+            }}
+          />
+          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => handleAddAlias(selectedProduct.id)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Add Alias
+          </Button>
+        </div>
+      </div>
+
+      <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3">
+        <p className="mb-2 text-xs text-muted-foreground">Danger Zone</p>
+        <Button
+          type="button"
+          variant="destructive"
+          className="w-full sm:w-auto"
+          onClick={() => setDeletingProductId(selectedProduct.id)}
+        >
+          <Trash2 className="mr-2 h-4 w-4" />
+          Delete Product
+        </Button>
+      </div>
+    </div>
+  ) : null
+
   return (
     <Card>
       <CardHeader>
@@ -354,7 +578,7 @@ export function ProductManagement({ projectId }: ProductManagementProps) {
           </div>
         </CardTitle>
         <CardDescription>
-          Manage canonical product names and site aliases. Search by alias or canonical name always returns canonical product.
+          Manage canonical product names and site aliases. Click a product to edit details.
         </CardDescription>
       </CardHeader>
 
@@ -386,170 +610,30 @@ export function ProductManagement({ projectId }: ProductManagementProps) {
             onChange={(event) => setSearchValue(event.target.value)}
             placeholder="Search by canonical name or alias..."
           />
-          <p className="text-xs text-muted-foreground">Contains search, case-insensitive.</p>
+          <p className="text-xs text-muted-foreground">Contains search, case-insensitive. Matching aliases still show canonical product names.</p>
         </div>
 
         <div className="max-h-[65svh] overflow-auto rounded-md border p-3">
           {filteredProducts.length > 0 ? (
-            <div className="space-y-3">
-              {filteredProducts.map((product) => {
-                const aliasInputValue = aliasInputByProductId[product.id] ?? ""
-                const isEditingProduct = editingProductId === product.id
-
-                return (
-                  <div key={product.id} className="space-y-3 rounded-md border bg-muted/30 p-3">
-                    {isEditingProduct ? (
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                        <Input
-                          value={editingCanonicalValue}
-                          onChange={(event) => setEditingCanonicalValue(event.target.value)}
-                          className="h-9"
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                              event.preventDefault()
-                              handleSaveEditProduct()
-                            }
-
-                            if (event.key === "Escape") {
-                              event.preventDefault()
-                              handleCancelEditProduct()
-                            }
-                          }}
-                        />
-                        <div className="flex items-center gap-2">
-                          <Button type="button" size="icon" variant="secondary" className="h-9 w-9" onClick={handleSaveEditProduct}>
-                            <Check className="h-4 w-4" />
-                          </Button>
-                          <Button type="button" size="icon" variant="ghost" className="h-9 w-9" onClick={handleCancelEditProduct}>
-                            <X className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                        <p className="min-w-0 break-words text-sm font-medium">{product.canonicalName}</p>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={() => handleStartEditProduct(product)}>
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                            onClick={() => setDeletingProductId(product.id)}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="space-y-2">
-                      <Label className="text-xs text-muted-foreground">Alias Names</Label>
-                      <div className="space-y-2">
-                        {product.aliases.length > 0 ? (
-                          product.aliases.map((alias, aliasIndex) => {
-                            const isEditingAlias =
-                              editingAlias?.productId === product.id && editingAlias.aliasIndex === aliasIndex
-
-                            if (isEditingAlias) {
-                              return (
-                                <div key={`${product.id}-${alias}`} className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                                  <Input
-                                    value={editingAlias.value}
-                                    onChange={(event) =>
-                                      setEditingAlias((current) =>
-                                        current
-                                          ? {
-                                              ...current,
-                                              value: event.target.value,
-                                            }
-                                          : current
-                                      )
-                                    }
-                                    className="h-9"
-                                    onKeyDown={(event) => {
-                                      if (event.key === "Enter") {
-                                        event.preventDefault()
-                                        handleSaveEditAlias()
-                                      }
-
-                                      if (event.key === "Escape") {
-                                        event.preventDefault()
-                                        handleCancelEditAlias()
-                                      }
-                                    }}
-                                  />
-                                  <div className="flex items-center gap-2">
-                                    <Button type="button" size="icon" variant="secondary" className="h-8 w-8" onClick={handleSaveEditAlias}>
-                                      <Check className="h-4 w-4" />
-                                    </Button>
-                                    <Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={handleCancelEditAlias}>
-                                      <X className="h-4 w-4" />
-                                    </Button>
-                                  </div>
-                                </div>
-                              )
-                            }
-
-                            return (
-                              <div key={`${product.id}-${alias}`} className="flex flex-col gap-2 rounded-md border bg-background p-2 sm:flex-row sm:items-center sm:justify-between">
-                                <p className="min-w-0 break-words text-sm">{alias}</p>
-                                <div className="flex shrink-0 items-center gap-2">
-                                  <Button
-                                    type="button"
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-7 w-7"
-                                    onClick={() => handleStartEditAlias(product.id, aliasIndex, alias)}
-                                  >
-                                    <Pencil className="h-3.5 w-3.5" />
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-7 w-7 text-destructive hover:bg-destructive/10"
-                                    onClick={() => handleDeleteAlias(product.id, aliasIndex)}
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                </div>
-                              </div>
-                            )
-                          })
-                        ) : (
-                          <p className="text-xs text-muted-foreground">No aliases yet.</p>
-                        )}
-                      </div>
-
-                      <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                        <Input
-                          value={aliasInputValue}
-                          onChange={(event) =>
-                            setAliasInputByProductId((current) => ({
-                              ...current,
-                              [product.id]: event.target.value,
-                            }))
-                          }
-                          placeholder="Add alias for this product"
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter") {
-                              event.preventDefault()
-                              handleAddAlias(product.id)
-                            }
-                          }}
-                        />
-                        <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => handleAddAlias(product.id)}>
-                          <Plus className="mr-2 h-4 w-4" />
-                          Add Alias
-                        </Button>
-                      </div>
+            <div className="space-y-2">
+              {filteredProducts.map(({ product, matchedAlias }) => (
+                <button
+                  key={product.id}
+                  type="button"
+                  className="w-full rounded-md border bg-muted/30 p-3 text-left transition-colors hover:bg-muted/50"
+                  onClick={() => openEditor(product)}
+                >
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="space-y-1">
+                      <p className="min-w-0 break-words text-sm font-medium">{product.canonicalName}</p>
+                      {matchedAlias ? (
+                        <p className="text-xs text-muted-foreground">Matched alias: {matchedAlias}</p>
+                      ) : null}
                     </div>
+                    <Badge variant="outline" className="w-fit">{product.aliases.length} alias</Badge>
                   </div>
-                )
-              })}
+                </button>
+              ))}
             </div>
           ) : (
             <div className="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground">
@@ -558,6 +642,28 @@ export function ProductManagement({ projectId }: ProductManagementProps) {
           )}
         </div>
       </CardContent>
+
+      {isMobile ? (
+        <Sheet open={editorOpen} onOpenChange={handleEditorOpenChange}>
+          <SheetContent side="bottom" className="h-[88svh] overflow-y-auto">
+            <SheetHeader>
+              <SheetTitle>Edit Product</SheetTitle>
+              <SheetDescription>Manage canonical name and aliases for selected product.</SheetDescription>
+            </SheetHeader>
+            {editorBody}
+          </SheetContent>
+        </Sheet>
+      ) : (
+        <Dialog open={editorOpen} onOpenChange={handleEditorOpenChange}>
+          <DialogContent className="max-h-[85svh] max-w-3xl overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Edit Product</DialogTitle>
+              <DialogDescription>Manage canonical name and aliases for selected product.</DialogDescription>
+            </DialogHeader>
+            {editorBody}
+          </DialogContent>
+        </Dialog>
+      )}
 
       <AlertDialog
         open={deletingProductId !== null}

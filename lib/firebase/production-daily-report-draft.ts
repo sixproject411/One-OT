@@ -67,6 +67,14 @@ interface SerializedReportFormValues {
       text: string
     }>
   }>
+  summaryOverrides?: {
+    totalEnabled: boolean
+    totalPlan: number | null
+    totalActual: number | null
+    wasteBb: number | null
+    wasteAllu: number | null
+    wasteKarton: number | null
+  }
 }
 
 export interface SharedProductionDailyReportDraft {
@@ -199,6 +207,14 @@ export function serializeReportFormValues(values: ReportFormValues): SerializedR
         text: issue.text,
       })),
     })),
+    summaryOverrides: {
+      totalEnabled: Boolean(values.summaryOverrides?.totalEnabled),
+      totalPlan: toNullableNumber(values.summaryOverrides?.totalPlan),
+      totalActual: toNullableNumber(values.summaryOverrides?.totalActual),
+      wasteBb: toNullableNumber(values.summaryOverrides?.wasteBb),
+      wasteAllu: toNullableNumber(values.summaryOverrides?.wasteAllu),
+      wasteKarton: toNullableNumber(values.summaryOverrides?.wasteKarton),
+    },
   }
 }
 
@@ -328,12 +344,22 @@ export function deserializeReportFormValues(data: unknown): ReportFormValues | n
       }
     })
 
+  const summaryOverridesRecord = isRecord(data.summaryOverrides) ? data.summaryOverrides : {}
+
   return {
     meta: {
       siteTitle,
       date,
     },
     lines,
+    summaryOverrides: {
+      totalEnabled: Boolean(summaryOverridesRecord.totalEnabled),
+      totalPlan: typeof summaryOverridesRecord.totalPlan === "number" ? summaryOverridesRecord.totalPlan : Number.NaN,
+      totalActual: typeof summaryOverridesRecord.totalActual === "number" ? summaryOverridesRecord.totalActual : Number.NaN,
+      wasteBb: toNullableWastePercent(summaryOverridesRecord.wasteBb),
+      wasteAllu: toNullableWastePercent(summaryOverridesRecord.wasteAllu),
+      wasteKarton: toNullableWastePercent(summaryOverridesRecord.wasteKarton),
+    },
   }
 }
 

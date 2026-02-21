@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   computeDailyTotals,
-  computeDailyWasteTotals,
+  computeDailyWasteTotalsNumeric,
   computeEntryAchievement,
   computeLossOutputCtn,
   computeOvenStopMinutes,
@@ -32,7 +32,7 @@ function sortLinesAscending(lines: DailyReportLine[]): DailyReportLine[] {
   return [...lines].sort((first, second) => first.lineNumber - second.lineNumber)
 }
 
-export function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): string {
+export function buildReportText(values: Pick<ReportFormValues, "meta" | "lines" | "summaryOverrides">): string {
   const sortedLines = sortLinesAscending(values.lines)
   const offLines = sortedLines.filter((line) => line.isOff)
   const activeLines = sortedLines.filter((line) => !line.isOff)
@@ -136,11 +136,39 @@ export function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">
   })
 
   const totals = computeDailyTotals(values.lines)
-  const wasteTotals = computeDailyWasteTotals(values.lines)
-  reportLines.push(`Total Harian : ${totals.totalPlan}/${totals.totalActual} (${totals.totalPercent})`)
-  reportLines.push(`BS BB : ${wasteTotals.bb}`)
-  reportLines.push(`BS allu : ${wasteTotals.allu}`)
-  reportLines.push(`BS Karton : ${wasteTotals.karton}`)
+  const wasteTotals = computeDailyWasteTotalsNumeric(values.lines)
+  const summaryOverrides = values.summaryOverrides
+
+  const hasManualTotal = Boolean(summaryOverrides?.totalEnabled)
+  const effectiveTotalPlan =
+    hasManualTotal && typeof summaryOverrides?.totalPlan === "number" && !Number.isNaN(summaryOverrides.totalPlan)
+      ? Math.max(0, summaryOverrides.totalPlan)
+      : totals.totalPlan
+  const effectiveTotalActual =
+    hasManualTotal && typeof summaryOverrides?.totalActual === "number" && !Number.isNaN(summaryOverrides.totalActual)
+      ? Math.max(0, summaryOverrides.totalActual)
+      : totals.totalActual
+
+  const effectiveTotalPercent =
+    effectiveTotalPlan > 0 ? `${formatPercent((effectiveTotalActual / effectiveTotalPlan) * 100)}%` : "- %"
+
+  const effectiveWasteBb =
+    typeof summaryOverrides?.wasteBb === "number" && !Number.isNaN(summaryOverrides.wasteBb)
+      ? Math.max(0, Math.min(100, summaryOverrides.wasteBb))
+      : wasteTotals.bb
+  const effectiveWasteAllu =
+    typeof summaryOverrides?.wasteAllu === "number" && !Number.isNaN(summaryOverrides.wasteAllu)
+      ? Math.max(0, Math.min(100, summaryOverrides.wasteAllu))
+      : wasteTotals.allu
+  const effectiveWasteKarton =
+    typeof summaryOverrides?.wasteKarton === "number" && !Number.isNaN(summaryOverrides.wasteKarton)
+      ? Math.max(0, Math.min(100, summaryOverrides.wasteKarton))
+      : wasteTotals.karton
+
+  reportLines.push(`Total Harian : ${effectiveTotalPlan}/${effectiveTotalActual} (${effectiveTotalPercent})`)
+  reportLines.push(`BS BB : ${effectiveWasteBb === null ? "- %" : `${formatPercent(effectiveWasteBb)}%`}`)
+  reportLines.push(`BS allu : ${effectiveWasteAllu === null ? "- %" : `${formatPercent(effectiveWasteAllu)}%`}`)
+  reportLines.push(`BS Karton : ${effectiveWasteKarton === null ? "- %" : `${formatPercent(effectiveWasteKarton)}%`}`)
 
   return reportLines.join("\n")
 }
@@ -151,14 +179,24 @@ export function ReportPreview({ onValidationFailed }: ReportPreviewProps) {
 
   const meta = useWatch({ control, name: "meta" })
   const lines = useWatch({ control, name: "lines" })
+  const summaryOverrides = useWatch({ control, name: "summaryOverrides" })
   const deferredLines = React.useDeferredValue(lines)
 
   const previewValues = React.useMemo(
     () => ({
       meta: meta ?? { siteTitle: "Hasil Produksi Wafer UPA Pandaan", date: new Date() },
       lines: deferredLines ?? [],
+      summaryOverrides:
+        summaryOverrides ?? {
+          totalEnabled: false,
+          totalPlan: Number.NaN,
+          totalActual: Number.NaN,
+          wasteBb: Number.NaN,
+          wasteAllu: Number.NaN,
+          wasteKarton: Number.NaN,
+        },
     }),
-    [deferredLines, meta]
+    [deferredLines, meta, summaryOverrides]
   )
 
   const previewText = React.useMemo(() => buildReportText(previewValues), [previewValues])

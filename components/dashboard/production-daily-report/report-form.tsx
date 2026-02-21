@@ -62,6 +62,9 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { type ProductCatalogItem, normalizeProductLabel } from "@/lib/firebase/production-daily-report-config"
 import { cn } from "@/lib/utils"
 import {
+  computeDailyTotals,
+  computeDailyWasteTotalsNumeric,
+  formatPercent,
   computeLossOutputCtn,
   computeOvenStopMinutes,
   createIssueEntry,
@@ -1833,6 +1836,17 @@ export function ProductionReportForm({ availableMpCodes, availableProducts }: Pr
     control: form.control,
     name: "meta.date",
   })
+  const linesForSummary = useWatch({
+    control: form.control,
+    name: "lines",
+  })
+  const summaryOverrides = useWatch({
+    control: form.control,
+    name: "summaryOverrides",
+  })
+
+  const autoDailyTotals = React.useMemo(() => computeDailyTotals(linesForSummary ?? []), [linesForSummary])
+  const autoWasteTotals = React.useMemo(() => computeDailyWasteTotalsNumeric(linesForSummary ?? []), [linesForSummary])
 
   const {
     fields: lineFields,
@@ -2206,6 +2220,10 @@ export function ProductionReportForm({ availableMpCodes, availableProducts }: Pr
     [handleImportFiles, isImporting]
   )
 
+  const autoWasteBbText = autoWasteTotals.bb === null ? "- %" : `${formatPercent(autoWasteTotals.bb)}%`
+  const autoWasteAlluText = autoWasteTotals.allu === null ? "- %" : `${formatPercent(autoWasteTotals.allu)}%`
+  const autoWasteKartonText = autoWasteTotals.karton === null ? "- %" : `${formatPercent(autoWasteTotals.karton)}%`
+
   return (
     <form className="space-y-6">
       <FormField
@@ -2483,6 +2501,188 @@ export function ProductionReportForm({ availableMpCodes, availableProducts }: Pr
               void handleImportFiles(files)
               event.currentTarget.value = ""
             }}
+          />
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded-lg border p-4">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <Label className="text-base">Daily Summary Override</Label>
+          <span className="text-xs text-muted-foreground">Set empty value to keep auto calculation.</span>
+        </div>
+
+        <FormField
+          control={form.control}
+          name="summaryOverrides.totalEnabled"
+          render={({ field }) => (
+            <FormItem className="flex items-center justify-between rounded-md border p-3">
+              <div className="space-y-1">
+                <FormLabel>Override Total Harian</FormLabel>
+                <p className="text-xs text-muted-foreground">
+                  Auto: {autoDailyTotals.totalPlan}/{autoDailyTotals.totalActual} ({autoDailyTotals.totalPercent})
+                </p>
+              </div>
+              <FormControl>
+                <Switch checked={field.value} onCheckedChange={field.onChange} />
+              </FormControl>
+            </FormItem>
+          )}
+        />
+
+        {summaryOverrides?.totalEnabled ? (
+          <div className="grid gap-3 md:grid-cols-2">
+            <FormField
+              control={form.control}
+              name="summaryOverrides.totalPlan"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Total Plan (Override)</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      min={0}
+                      className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                      onChange={(event) => {
+                        if (event.target.value === "") {
+                          field.onChange(Number.NaN)
+                          return
+                        }
+                        field.onChange(event.target.valueAsNumber)
+                      }}
+                      placeholder={`${autoDailyTotals.totalPlan}`}
+                    />
+                  </FormControl>
+                  <div className="min-h-4">
+                    <FormMessage />
+                  </div>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="summaryOverrides.totalActual"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Total Actual (Override)</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      min={0}
+                      className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                      onChange={(event) => {
+                        if (event.target.value === "") {
+                          field.onChange(Number.NaN)
+                          return
+                        }
+                        field.onChange(event.target.valueAsNumber)
+                      }}
+                      placeholder={`${autoDailyTotals.totalActual}`}
+                    />
+                  </FormControl>
+                  <div className="min-h-4">
+                    <FormMessage />
+                  </div>
+                </FormItem>
+              )}
+            />
+          </div>
+        ) : null}
+
+        <div className="grid gap-3 md:grid-cols-3">
+          <FormField
+            control={form.control}
+            name="summaryOverrides.wasteBb"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>BS BB Override (%)</FormLabel>
+                <FormControl>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                    onChange={(event) => {
+                      if (event.target.value === "") {
+                        field.onChange(Number.NaN)
+                        return
+                      }
+                      field.onChange(event.target.valueAsNumber)
+                    }}
+                    placeholder={autoWasteBbText.replace("%", "").trim()}
+                  />
+                </FormControl>
+                <p className="text-xs text-muted-foreground">Auto: {autoWasteBbText}</p>
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="summaryOverrides.wasteAllu"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>BS allu Override (%)</FormLabel>
+                <FormControl>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                    onChange={(event) => {
+                      if (event.target.value === "") {
+                        field.onChange(Number.NaN)
+                        return
+                      }
+                      field.onChange(event.target.valueAsNumber)
+                    }}
+                    placeholder={autoWasteAlluText.replace("%", "").trim()}
+                  />
+                </FormControl>
+                <p className="text-xs text-muted-foreground">Auto: {autoWasteAlluText}</p>
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="summaryOverrides.wasteKarton"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>BS Karton Override (%)</FormLabel>
+                <FormControl>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    className="[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                    value={typeof field.value === "number" && !Number.isNaN(field.value) ? field.value : ""}
+                    onChange={(event) => {
+                      if (event.target.value === "") {
+                        field.onChange(Number.NaN)
+                        return
+                      }
+                      field.onChange(event.target.valueAsNumber)
+                    }}
+                    placeholder={autoWasteKartonText.replace("%", "").trim()}
+                  />
+                </FormControl>
+                <p className="text-xs text-muted-foreground">Auto: {autoWasteKartonText}</p>
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
+              </FormItem>
+            )}
           />
         </div>
       </div>

@@ -82,6 +82,15 @@ const lineSchema = z.object({
   issues: z.array(issueSchema),
 })
 
+const summaryOverridesSchema = z.object({
+  totalEnabled: z.boolean(),
+  totalPlan: quantitySchema,
+  totalActual: quantitySchema,
+  wasteBb: wastePercentSchema,
+  wasteAllu: wastePercentSchema,
+  wasteKarton: wastePercentSchema,
+})
+
 export const reportFormSchema = z
   .object({
     meta: z.object({
@@ -89,6 +98,7 @@ export const reportFormSchema = z
       date: z.date({ message: "Date is required" }),
     }),
     lines: z.array(lineSchema).min(1, "Add at least one line"),
+    summaryOverrides: summaryOverridesSchema,
   })
   .superRefine((value, ctx) => {
     const seen = new Map<number, number>()
@@ -212,6 +222,29 @@ export const reportFormSchema = z
         }
       })
     })
+
+    if (value.summaryOverrides.totalEnabled) {
+      const hasPlan =
+        typeof value.summaryOverrides.totalPlan === "number" && !Number.isNaN(value.summaryOverrides.totalPlan)
+      const hasActual =
+        typeof value.summaryOverrides.totalActual === "number" && !Number.isNaN(value.summaryOverrides.totalActual)
+
+      if (!hasPlan) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["summaryOverrides", "totalPlan"],
+          message: "Total plan is required when total override is enabled",
+        })
+      }
+
+      if (!hasActual) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["summaryOverrides", "totalActual"],
+          message: "Total actual is required when total override is enabled",
+        })
+      }
+    }
   })
 
 export type ReportFormValues = z.infer<typeof reportFormSchema>
@@ -285,6 +318,14 @@ export function createDefaultReportValues(): ReportFormValues {
       date: new Date(),
     },
     lines: [createLine(19)],
+    summaryOverrides: {
+      totalEnabled: false,
+      totalPlan: Number.NaN,
+      totalActual: Number.NaN,
+      wasteBb: Number.NaN,
+      wasteAllu: Number.NaN,
+      wasteKarton: Number.NaN,
+    },
   }
 }
 
@@ -365,15 +406,17 @@ function clampWastePercent(value: number | null | undefined): number {
   return Math.max(0, Math.min(100, normalized))
 }
 
-function formatWeightedPercent(totalWeightedPercent: number, totalWeight: number): string {
-  if (totalWeight <= 0) {
-    return "- %"
-  }
+export function computeDailyWasteTotals(lines: DailyReportLine[]) {
+  const numericTotals = computeDailyWasteTotalsNumeric(lines)
 
-  return `${formatPercent(totalWeightedPercent / totalWeight)}%`
+  return {
+    bb: numericTotals.bb === null ? "- %" : `${formatPercent(numericTotals.bb)}%`,
+    allu: numericTotals.allu === null ? "- %" : `${formatPercent(numericTotals.allu)}%`,
+    karton: numericTotals.karton === null ? "- %" : `${formatPercent(numericTotals.karton)}%`,
+  }
 }
 
-export function computeDailyWasteTotals(lines: DailyReportLine[]) {
+export function computeDailyWasteTotalsNumeric(lines: DailyReportLine[]) {
   let totalActualWeight = 0
   let weightedBb = 0
   let weightedAllu = 0
@@ -402,10 +445,18 @@ export function computeDailyWasteTotals(lines: DailyReportLine[]) {
     weightedKarton += lineActual * clampWastePercent(line.waste.karton)
   })
 
+  if (totalActualWeight <= 0) {
+    return {
+      bb: null,
+      allu: null,
+      karton: null,
+    }
+  }
+
   return {
-    bb: formatWeightedPercent(weightedBb, totalActualWeight),
-    allu: formatWeightedPercent(weightedAllu, totalActualWeight),
-    karton: formatWeightedPercent(weightedKarton, totalActualWeight),
+    bb: weightedBb / totalActualWeight,
+    allu: weightedAllu / totalActualWeight,
+    karton: weightedKarton / totalActualWeight,
   }
 }
 

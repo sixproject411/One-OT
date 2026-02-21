@@ -2505,6 +2505,110 @@ export function ProductionReportForm({ availableMpCodes, availableProducts }: Pr
         </div>
       </div>
 
+      <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <Label className="text-base">Line Workspace</Label>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={isDirty ? "secondary" : "outline"}
+              onClick={() => setChangesOpen(true)}
+              disabled={!isDirty}
+            >
+              Changes
+              {isDirty ? <span className="ml-2 inline-block h-2 w-2 rounded-full bg-amber-500" /> : null}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={isFocusMode ? "default" : "outline"}
+              onClick={() => setIsFocusMode(true)}
+            >
+              Focus Mode
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={isFocusMode ? "outline" : "default"}
+              onClick={() => setIsFocusMode(false)}
+            >
+              All Lines
+            </Button>
+          </div>
+        </div>
+
+        {isFocusMode ? (
+          <div className="space-y-3 rounded-md border bg-background p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="font-mono">{activeLine ? `LINE ${padLineNumber(activeLine.lineField.lineNumber)}` : "NO LINE"}</Badge>
+                <span className="text-xs text-muted-foreground">
+                  {sortedLines.length} line{sortedLines.length > 1 ? "s" : ""} total
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSelectPreviousLine}
+                  disabled={activeLineIndex <= 0}
+                >
+                  Prev
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleSelectNextLine}
+                  disabled={activeLineIndex < 0 || activeLineIndex >= sortedLines.length - 1}
+                >
+                  Next
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setLineSwitcherOpen(true)}
+                >
+                  Switch Line
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      <Accordion
+        type="multiple"
+        value={accordionValue}
+        onValueChange={(nextValue) => {
+          if (isFocusMode) {
+            const nextActiveLineId = nextValue.at(0)
+            if (nextActiveLineId) {
+              handleSelectActiveLine(nextActiveLineId)
+            }
+            return
+          }
+
+          setOpenLineItems(nextValue)
+        }}
+        className="space-y-3"
+      >
+        {visibleSortedLines.map(({ lineField, index }) => (
+          <LineEditor
+            key={`${lineField.fieldId}-${lineRenderVersion}`}
+            lineIndex={index}
+            lineId={lineField.id}
+            availableMpCodes={availableMpCodes}
+            availableProducts={availableProducts}
+            onRemove={() => handleRemoveLine(index)}
+          />
+        ))}
+      </Accordion>
+
       <div className="space-y-3 rounded-lg border p-4">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
           <Label className="text-base">Daily Summary Override</Label>
@@ -2718,110 +2822,6 @@ export function ProductionReportForm({ availableMpCodes, availableProducts }: Pr
           )}
         />
       </div>
-
-      <div className="space-y-3 rounded-lg border bg-muted/20 p-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <Label className="text-base">Line Workspace</Label>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={isDirty ? "secondary" : "outline"}
-              onClick={() => setChangesOpen(true)}
-              disabled={!isDirty}
-            >
-              Changes
-              {isDirty ? <span className="ml-2 inline-block h-2 w-2 rounded-full bg-amber-500" /> : null}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={isFocusMode ? "default" : "outline"}
-              onClick={() => setIsFocusMode(true)}
-            >
-              Focus Mode
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={isFocusMode ? "outline" : "default"}
-              onClick={() => setIsFocusMode(false)}
-            >
-              All Lines
-            </Button>
-          </div>
-        </div>
-
-        {isFocusMode ? (
-          <div className="space-y-3 rounded-md border bg-background p-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="outline" className="font-mono">{activeLine ? `LINE ${padLineNumber(activeLine.lineField.lineNumber)}` : "NO LINE"}</Badge>
-                <span className="text-xs text-muted-foreground">
-                  {sortedLines.length} line{sortedLines.length > 1 ? "s" : ""} total
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={handleSelectPreviousLine}
-                  disabled={activeLineIndex <= 0}
-                >
-                  Prev
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={handleSelectNextLine}
-                  disabled={activeLineIndex < 0 || activeLineIndex >= sortedLines.length - 1}
-                >
-                  Next
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => setLineSwitcherOpen(true)}
-                >
-                  Switch Line
-                </Button>
-              </div>
-            </div>
-          </div>
-        ) : null}
-      </div>
-
-      <Accordion
-        type="multiple"
-        value={accordionValue}
-        onValueChange={(nextValue) => {
-          if (isFocusMode) {
-            const nextActiveLineId = nextValue.at(0)
-            if (nextActiveLineId) {
-              handleSelectActiveLine(nextActiveLineId)
-            }
-            return
-          }
-
-          setOpenLineItems(nextValue)
-        }}
-        className="space-y-3"
-      >
-        {visibleSortedLines.map(({ lineField, index }) => (
-          <LineEditor
-            key={`${lineField.fieldId}-${lineRenderVersion}`}
-            lineIndex={index}
-            lineId={lineField.id}
-            availableMpCodes={availableMpCodes}
-            availableProducts={availableProducts}
-            onRemove={() => handleRemoveLine(index)}
-          />
-        ))}
-      </Accordion>
 
       {isMobile ? (
         <Sheet open={changesOpen} onOpenChange={setChangesOpen}>

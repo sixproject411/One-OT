@@ -137,7 +137,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
 }
 
-function serializeReportFormValues(values: ReportFormValues): SerializedReportFormValues {
+export function serializeReportFormValues(values: ReportFormValues): SerializedReportFormValues {
   return {
     meta: {
       siteTitle: values.meta.siteTitle,
@@ -202,7 +202,7 @@ function serializeReportFormValues(values: ReportFormValues): SerializedReportFo
   }
 }
 
-function deserializeReportFormValues(data: unknown): ReportFormValues | null {
+export function deserializeReportFormValues(data: unknown): ReportFormValues | null {
   if (!isRecord(data) || !isRecord(data.meta) || !Array.isArray(data.lines)) {
     return null
   }

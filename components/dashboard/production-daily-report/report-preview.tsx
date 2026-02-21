@@ -32,7 +32,7 @@ function sortLinesAscending(lines: DailyReportLine[]): DailyReportLine[] {
   return [...lines].sort((first, second) => first.lineNumber - second.lineNumber)
 }
 
-function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): string {
+export function buildReportText(values: Pick<ReportFormValues, "meta" | "lines">): string {
   const sortedLines = sortLinesAscending(values.lines)
   const offLines = sortedLines.filter((line) => line.isOff)
   const activeLines = sortedLines.filter((line) => !line.isOff)

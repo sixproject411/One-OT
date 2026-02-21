@@ -1,0 +1,202 @@
+"use client"
+
+import * as React from "react"
+import { format, parseISO } from "date-fns"
+import { Loader2 } from "lucide-react"
+import { toast } from "sonner"
+
+import { buildReportText } from "./report-preview"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import {
+  getProductionDailyReportReportByDate,
+  subscribeProductionDailyReportReports,
+  type ProductionDailyReportSavedItem,
+  type ProductionDailyReportSavedListItem,
+} from "@/lib/firebase/production-daily-report-reports"
+
+interface SavedReportsProps {
+  projectId: string
+  onLoadToDraft: (values: ProductionDailyReportSavedItem["data"]) => Promise<void>
+}
+
+export function SavedReports({ projectId, onLoadToDraft }: SavedReportsProps) {
+  const [searchValue, setSearchValue] = React.useState("")
+  const [listStatus, setListStatus] = React.useState<"syncing" | "idle" | "error">("syncing")
+  const [reports, setReports] = React.useState<ProductionDailyReportSavedListItem[]>([])
+  const [selectedDateKey, setSelectedDateKey] = React.useState<string | null>(null)
+  const [selectedReport, setSelectedReport] = React.useState<ProductionDailyReportSavedItem | null>(null)
+  const [isLoadingDetail, setIsLoadingDetail] = React.useState(false)
+  const [isLoadingToDraft, setIsLoadingToDraft] = React.useState(false)
+
+  React.useEffect(() => {
+    setListStatus("syncing")
+
+    const unsubscribe = subscribeProductionDailyReportReports(
+      projectId,
+      (nextReports) => {
+        setReports(nextReports)
+        setListStatus("idle")
+      },
+      () => {
+        setListStatus("error")
+      }
+    )
+
+    return () => {
+      unsubscribe()
+    }
+  }, [projectId])
+
+  const filteredReports = React.useMemo(() => {
+    const normalizedSearch = searchValue.trim().toLocaleLowerCase()
+    if (!normalizedSearch) {
+      return reports
+    }
+
+    return reports.filter((report) => {
+      const formattedDate = format(parseISO(report.dateKey), "PP").toLocaleLowerCase()
+      const updatedBy = report.updatedBy?.fullName?.toLocaleLowerCase() ?? report.updatedBy?.uid.toLocaleLowerCase() ?? ""
+      return report.dateKey.toLocaleLowerCase().includes(normalizedSearch) || formattedDate.includes(normalizedSearch) || updatedBy.includes(normalizedSearch)
+    })
+  }, [reports, searchValue])
+
+  const loadReportDetail = React.useCallback(
+    async (dateKey: string) => {
+      setSelectedDateKey(dateKey)
+      setIsLoadingDetail(true)
+
+      try {
+        const report = await getProductionDailyReportReportByDate(projectId, dateKey)
+        if (!report) {
+          toast.error("Report data not found")
+          setSelectedReport(null)
+          return
+        }
+
+        setSelectedReport(report)
+      } catch (error) {
+        void error
+        toast.error("Failed to load report")
+        setSelectedReport(null)
+      } finally {
+        setIsLoadingDetail(false)
+      }
+    },
+    [projectId]
+  )
+
+  const handleLoadToDraft = React.useCallback(async () => {
+    if (!selectedReport) {
+      return
+    }
+
+    setIsLoadingToDraft(true)
+    try {
+      await onLoadToDraft(selectedReport.data)
+      toast.success(`Loaded report ${format(parseISO(selectedReport.dateKey), "PP")} to Daily Report`)
+    } finally {
+      setIsLoadingToDraft(false)
+    }
+  }, [onLoadToDraft, selectedReport])
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+      <Card>
+        <CardHeader className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <CardTitle>Saved Reports</CardTitle>
+            <span className="text-xs text-muted-foreground">{filteredReports.length} items</span>
+          </div>
+          <CardDescription>
+            One report is stored per date. Saving the same date overwrites that date record.
+          </CardDescription>
+          <Input
+            value={searchValue}
+            onChange={(event) => setSearchValue(event.target.value)}
+            placeholder="Search by date or user..."
+          />
+        </CardHeader>
+        <CardContent>
+          <ScrollArea className="h-[45svh] min-h-[280px] pr-2 lg:h-[60svh]">
+            <div className="space-y-2">
+              {filteredReports.map((report) => {
+                const isSelected = selectedDateKey === report.dateKey
+                return (
+                  <button
+                    key={report.dateKey}
+                    type="button"
+                    className={`w-full rounded-md border p-3 text-left transition-colors ${
+                      isSelected ? "border-primary bg-primary/5" : "hover:bg-muted/40"
+                    }`}
+                    onClick={() => {
+                      void loadReportDetail(report.dateKey)
+                    }}
+                  >
+                    <p className="text-sm font-medium">{format(parseISO(report.dateKey), "PP")}</p>
+                    <p className="text-xs text-muted-foreground">{report.dateKey}</p>
+                    {report.updatedBy ? (
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        By {report.updatedBy.fullName ?? report.updatedBy.uid}
+                      </p>
+                    ) : null}
+                  </button>
+                )
+              })}
+
+              {filteredReports.length === 0 ? (
+                <div className="rounded-md border border-dashed py-8 text-center text-sm text-muted-foreground">
+                  {listStatus === "syncing" ? "Loading saved reports..." : "No saved reports found."}
+                </div>
+              ) : null}
+
+              {listStatus === "error" ? (
+                <div className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+                  Failed to sync saved reports list.
+                </div>
+              ) : null}
+            </div>
+          </ScrollArea>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Saved Report Preview</CardTitle>
+          <CardDescription>
+            Open a date from the left panel to preview and load it to Daily Report form.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {isLoadingDetail ? (
+            <div className="flex min-h-[200px] items-center justify-center text-sm text-muted-foreground">
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Loading report...
+            </div>
+          ) : selectedReport ? (
+            <>
+              <div className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
+                {format(parseISO(selectedReport.dateKey), "PP")}
+              </div>
+              <ScrollArea className="h-[45svh] min-h-[280px] rounded-md border bg-muted/30 p-3 font-mono text-xs sm:text-sm lg:h-[55svh]">
+                <pre className="max-w-full whitespace-pre-wrap break-words">
+                  {buildReportText(selectedReport.data)}
+                </pre>
+              </ScrollArea>
+              <Button type="button" className="w-full sm:w-auto" onClick={() => void handleLoadToDraft()} disabled={isLoadingToDraft}>
+                {isLoadingToDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                {isLoadingToDraft ? "Loading..." : "Load to Daily Report"}
+              </Button>
+            </>
+          ) : (
+            <div className="rounded-md border border-dashed py-12 text-center text-sm text-muted-foreground">
+              Select a saved report date to preview.
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

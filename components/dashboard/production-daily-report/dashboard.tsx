@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { format } from "date-fns"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ArrowDown, ArrowUp, Loader2, RotateCcw, Save } from "lucide-react"
 import { useForm } from "react-hook-form"
@@ -10,6 +11,7 @@ import { type ZodIssue } from "zod"
 import { ProductionReportForm } from "./report-form"
 import { MpManagement } from "./mp-management"
 import { ProductManagement } from "./product-management"
+import { SavedReports } from "./saved-reports"
 import { ReportPreview } from "./report-preview"
 import {
   createDefaultReportValues,
@@ -34,6 +36,10 @@ import {
   upsertProductNamesToCatalog,
   type ProductCatalogItem,
 } from "@/lib/firebase/production-daily-report-config"
+import {
+  saveProductionDailyReportReportByDate,
+  type ProductionDailyReportSavedItem,
+} from "@/lib/firebase/production-daily-report-reports"
 import {
   saveProductionDailyReportDraftLatest,
   subscribeProductionDailyReportDraftLatest,
@@ -444,6 +450,21 @@ export function ProductionDailyReportDashboard({
     const savedSignature = createFormSignature(normalizedValues)
     lastAppliedSignatureRef.current = savedSignature
 
+    const dateKey = format(normalizedValues.meta.date, "yyyy-MM-dd")
+    const reportByDateResult = await saveProductionDailyReportReportByDate({
+      projectId,
+      dateKey,
+      values: normalizedValues,
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
+      },
+    })
+
+    if (reportByDateResult.error) {
+      toast.warning("Draft saved, but failed to archive report by date")
+    }
+
     const productNamesFromOnLines = normalizeProductNames(
       normalizedValues.lines
         .filter((line) => !line.isOff)
@@ -487,6 +508,41 @@ export function ProductionDailyReportDashboard({
 
     toast.success("Draft saved")
   }, [availableProducts, form, projectId, resetUndoHistory, user, userProfile?.fullName])
+
+  const handleLoadSavedReportToDraft = React.useCallback(
+    async (values: ProductionDailyReportSavedItem["data"]) => {
+      form.reset(values)
+      resetUndoHistory(values)
+      lastAppliedSignatureRef.current = createFormSignature(values)
+      setActiveTab("report")
+
+      if (!user) {
+        return
+      }
+
+      setDraftStatus("saving")
+      skipOwnDraftApplyRef.current = true
+
+      const result = await saveProductionDailyReportDraftLatest({
+        projectId,
+        values,
+        updatedBy: {
+          uid: user.uid,
+          fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
+        },
+      })
+
+      if (result.error) {
+        skipOwnDraftApplyRef.current = false
+        setDraftStatus("error")
+        toast.warning("Loaded report locally, but failed to sync shared draft")
+        return
+      }
+
+      setDraftStatus("saved")
+    },
+    [form, projectId, resetUndoHistory, user, userProfile?.fullName]
+  )
 
   const handleUndo = React.useCallback(() => {
     if (draftStatus === "saving") {
@@ -593,6 +649,7 @@ export function ProductionDailyReportDashboard({
             <TabsTrigger value="report" className="sm:flex-none">Daily Report</TabsTrigger>
             <TabsTrigger value="mp-management" className="sm:flex-none">MP Management</TabsTrigger>
             <TabsTrigger value="product-management" className="sm:flex-none">Product Management</TabsTrigger>
+            <TabsTrigger value="saved-reports" className="sm:flex-none">Saved Reports</TabsTrigger>
           </TabsList>
 
           <TabsContent value="report" className="space-y-6">
@@ -641,6 +698,10 @@ export function ProductionDailyReportDashboard({
 
           <TabsContent value="product-management">
             <ProductManagement projectId={projectId} />
+          </TabsContent>
+
+          <TabsContent value="saved-reports">
+            <SavedReports projectId={projectId} onLoadToDraft={handleLoadSavedReportToDraft} />
           </TabsContent>
         </Tabs>
 

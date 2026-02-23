@@ -50,28 +50,34 @@ def _is_hidden_col(ws: Any, col_idx: int) -> bool:
     return bool(dim and dim.hidden)
 
 
-def _normalize_value(value: Any) -> tuple[Any, bool]:
+def _normalize_value(value: Any) -> tuple[Any, str | None]:
     if value is None:
-        return None, False
+        return None, None
 
     if isinstance(value, (datetime, date)):
-        return value, False
+        return value, None
 
     if isinstance(value, str):
         text = value.strip()
         if text.startswith("#"):
-            return None, True
+            return None, "error"
         if text.upper() in EMPTY_TOKENS:
-            return None, False
-        return text, False
+            return None, "empty_token"
+        return text, None
 
-    return value, False
+    return value, None
 
 
 def _sanitize_sheet(
     source_ws: Any,
     target_ws: Any,
     csv_path: Path,
+    file_label: str,
+    verbose: bool = False,
+    debug_rows: bool = False,
+    debug_cells: bool = False,
+    progress_every: int = 500,
+    max_cell_logs: int = 2000,
 ) -> SheetReport:
     max_row = source_ws.max_row
     max_col = source_ws.max_column
@@ -89,6 +95,22 @@ def _sanitize_sheet(
     empty_rows_dropped = 0
     error_cells_blank = 0
     non_empty_cells = 0
+    cell_logs_emitted = 0
+
+    if verbose:
+        print(
+            f"[{file_label}] sheet={source_ws.title} max_row={max_row} max_col={max_col} "
+            f"hidden_rows={len(hidden_rows)} hidden_cols={len(hidden_cols)} visible_cols={len(visible_cols)}"
+        )
+
+    def log_cell(message: str) -> None:
+        nonlocal cell_logs_emitted
+        if not debug_cells:
+            return
+        if cell_logs_emitted >= max_cell_logs:
+            return
+        print(message)
+        cell_logs_emitted += 1
 
     csv_path.parent.mkdir(parents=True, exist_ok=True)
     with csv_path.open("w", newline="", encoding="utf-8") as csv_file:
@@ -96,6 +118,10 @@ def _sanitize_sheet(
 
         for source_row in range(1, max_row + 1):
             if source_row in hidden_rows:
+                if debug_rows:
+                    print(
+                        f"[{file_label}] skip hidden row {source_ws.title}!{source_row}"
+                    )
                 continue
 
             row_values: list[Any] = []
@@ -103,9 +129,19 @@ def _sanitize_sheet(
 
             for source_col in visible_cols:
                 value = source_ws.cell(row=source_row, column=source_col).value
-                normalized, is_error = _normalize_value(value)
-                if is_error:
+                normalized, reason = _normalize_value(value)
+                cell_address = (
+                    f"{source_ws.title}!{get_column_letter(source_col)}{source_row}"
+                )
+                if reason == "error":
                     error_cells_blank += 1
+                    log_cell(
+                        f"[{file_label}] blank error cell {cell_address} raw={value!r}"
+                    )
+                elif reason == "empty_token":
+                    log_cell(
+                        f"[{file_label}] blank token cell {cell_address} raw={value!r}"
+                    )
 
                 row_values.append(normalized)
                 if normalized is not None:
@@ -113,6 +149,11 @@ def _sanitize_sheet(
 
             if not row_has_data:
                 empty_rows_dropped += 1
+                if debug_rows:
+                    print(
+                        f"[{file_label}] drop empty row {source_ws.title}!{source_row} "
+                        "after sanitize"
+                    )
                 continue
 
             for target_col, value in enumerate(row_values, start=1):
@@ -124,6 +165,19 @@ def _sanitize_sheet(
 
             target_row += 1
             rows_written += 1
+
+            if verbose and progress_every > 0 and rows_written % progress_every == 0:
+                print(
+                    f"[{file_label}] progress sheet={source_ws.title} source_row={source_row}/{max_row} "
+                    f"rows_written={rows_written} dropped_empty={empty_rows_dropped} errors={error_cells_blank}"
+                )
+
+    if verbose:
+        print(
+            f"[{file_label}] done sheet={source_ws.title} rows_written={rows_written} "
+            f"empty_rows_dropped={empty_rows_dropped} error_cells_blank={error_cells_blank} "
+            f"cell_logs={cell_logs_emitted}/{max_cell_logs if debug_cells else 0}"
+        )
 
     return SheetReport(
         sheet_name=source_ws.title,
@@ -163,6 +217,11 @@ def sanitize_workbook(
     output_excel_path: Path,
     output_csv_dir: Path,
     selected_sheets: set[str] | None = None,
+    verbose: bool = False,
+    debug_rows: bool = False,
+    debug_cells: bool = False,
+    progress_every: int = 500,
+    max_cell_logs: int = 2000,
 ) -> FileReport:
     workbook = openpyxl.load_workbook(input_path, data_only=True, read_only=False)
     sanitized_workbook = openpyxl.Workbook()
@@ -185,7 +244,17 @@ def sanitize_workbook(
         existing_titles.add(output_sheet_title)
         target_ws = sanitized_workbook.create_sheet(title=output_sheet_title)
         csv_path = output_csv_dir / f"{_safe_file_name(sheet_name)}.csv"
-        report = _sanitize_sheet(source_ws, target_ws, csv_path)
+        report = _sanitize_sheet(
+            source_ws=source_ws,
+            target_ws=target_ws,
+            csv_path=csv_path,
+            file_label=input_path.name,
+            verbose=verbose,
+            debug_rows=debug_rows,
+            debug_cells=debug_cells,
+            progress_every=progress_every,
+            max_cell_logs=max_cell_logs,
+        )
         sheet_reports.append(report)
 
     if not sheet_reports:

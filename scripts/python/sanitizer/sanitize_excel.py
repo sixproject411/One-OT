@@ -29,6 +29,33 @@ def parse_args() -> argparse.Namespace:
         default="",
         help="Comma-separated sheet names to sanitize. Empty means all sheets.",
     )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Show per-sheet progress logs.",
+    )
+    parser.add_argument(
+        "--debug-rows",
+        action="store_true",
+        help="Show row-level debug logs (hidden rows and dropped rows).",
+    )
+    parser.add_argument(
+        "--debug-cells",
+        action="store_true",
+        help="Show cell-level debug logs for sanitized cells.",
+    )
+    parser.add_argument(
+        "--progress-every",
+        type=int,
+        default=500,
+        help="Print progress every N written rows when --verbose is enabled.",
+    )
+    parser.add_argument(
+        "--max-cell-logs",
+        type=int,
+        default=2000,
+        help="Maximum number of cell-level debug logs when --debug-cells is enabled.",
+    )
 
     return parser.parse_args()
 
@@ -75,6 +102,11 @@ def main() -> int:
             output_excel_path=excel_out,
             output_csv_dir=csv_out_dir,
             selected_sheets=selected_sheets,
+            verbose=args.verbose,
+            debug_rows=args.debug_rows,
+            debug_cells=args.debug_cells,
+            progress_every=args.progress_every,
+            max_cell_logs=args.max_cell_logs,
         )
         reports.append(report)
 

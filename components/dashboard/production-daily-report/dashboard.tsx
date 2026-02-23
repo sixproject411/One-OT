@@ -14,6 +14,7 @@ import { ProductManagement } from "./product-management"
 import { SavedReports } from "./saved-reports"
 import { ReportPreview } from "./report-preview"
 import {
+  createEmptyAccumulation,
   createDefaultReportValues,
   reportFormSchema,
   type ReportFormValues,
@@ -469,10 +470,14 @@ export function ProductionDailyReportDashboard({
     lastAppliedSignatureRef.current = savedSignature
 
     const dateKey = format(normalizedValues.meta.date, "yyyy-MM-dd")
+    const valuesForArchive: ReportFormValues = {
+      ...normalizedValues,
+      accumulation: createEmptyAccumulation(normalizedValues.meta.date),
+    }
     const reportByDateResult = await saveProductionDailyReportReportByDate({
       projectId,
       dateKey,
-      values: normalizedValues,
+      values: valuesForArchive,
       updatedBy: {
         uid: user.uid,
         fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
@@ -684,6 +689,7 @@ export function ProductionDailyReportDashboard({
                   </CardHeader>
                   <CardContent>
                     <ProductionReportForm
+                      projectId={projectId}
                       availableMpCodes={availableMpCodes}
                       availableProducts={availableProducts}
                     />

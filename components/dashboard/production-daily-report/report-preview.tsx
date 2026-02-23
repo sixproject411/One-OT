@@ -32,7 +32,9 @@ function sortLinesAscending(lines: DailyReportLine[]): DailyReportLine[] {
   return [...lines].sort((first, second) => first.lineNumber - second.lineNumber)
 }
 
-export function buildReportText(values: Pick<ReportFormValues, "meta" | "lines" | "summaryOverrides" | "additionalNotes">): string {
+export function buildReportText(
+  values: Pick<ReportFormValues, "meta" | "lines" | "summaryOverrides" | "additionalNotes" | "accumulation">
+): string {
   const sortedLines = sortLinesAscending(values.lines)
   const offLines = sortedLines.filter((line) => line.isOff)
   const activeLines = sortedLines.filter((line) => !line.isOff)
@@ -170,6 +172,25 @@ export function buildReportText(values: Pick<ReportFormValues, "meta" | "lines" 
   reportLines.push(`BS allu : ${effectiveWasteAllu === null ? "- %" : `${formatPercent(effectiveWasteAllu)}%`}`)
   reportLines.push(`BS Karton : ${effectiveWasteKarton === null ? "- %" : `${formatPercent(effectiveWasteKarton)}%`}`)
 
+  const accumulation = values.accumulation
+  if (accumulation.enabled && accumulation.generatedAt) {
+    reportLines.push("")
+    reportLines.push(`Akumulasi ${formatReportDate(accumulation.startDate)} - ${formatReportDate(accumulation.endDate)}`)
+
+    accumulation.lines.forEach((line) => {
+      reportLines.push(`[LINE ${padLineNumber(line.lineNumber)}] :`)
+
+      line.products.forEach((product) => {
+        const percent = product.plan > 0 ? `${formatPercent((product.actual / product.plan) * 100)}%` : "0%"
+        reportLines.push(`${product.name} ${product.plan}/${product.actual} (${percent})`)
+      })
+    })
+
+    const totalPercent = accumulation.totalPlan > 0 ? `${formatPercent((accumulation.totalActual / accumulation.totalPlan) * 100)}%` : "0%"
+    reportLines.push("")
+    reportLines.push(`Total Akumulasi : ${accumulation.totalPlan}/${accumulation.totalActual} (${totalPercent})`)
+  }
+
   const trimmedAdditionalNotes = values.additionalNotes.trim()
   if (trimmedAdditionalNotes) {
     reportLines.push("")
@@ -187,6 +208,7 @@ export function ReportPreview({ onValidationFailed }: ReportPreviewProps) {
   const lines = useWatch({ control, name: "lines" })
   const summaryOverrides = useWatch({ control, name: "summaryOverrides" })
   const additionalNotes = useWatch({ control, name: "additionalNotes" })
+  const accumulation = useWatch({ control, name: "accumulation" })
   const deferredLines = React.useDeferredValue(lines)
 
   const previewValues = React.useMemo(
@@ -203,8 +225,19 @@ export function ReportPreview({ onValidationFailed }: ReportPreviewProps) {
           wasteKarton: Number.NaN,
         },
       additionalNotes: additionalNotes ?? "",
+      accumulation:
+        accumulation ?? {
+          enabled: false,
+          startDate: new Date(),
+          endDate: new Date(),
+          generatedAt: null,
+          sourceCount: 0,
+          totalPlan: 0,
+          totalActual: 0,
+          lines: [],
+        },
     }),
-    [additionalNotes, deferredLines, meta, summaryOverrides]
+    [accumulation, additionalNotes, deferredLines, meta, summaryOverrides]
   )
 
   const previewText = React.useMemo(() => buildReportText(previewValues), [previewValues])

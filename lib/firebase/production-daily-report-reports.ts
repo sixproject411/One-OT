@@ -10,6 +10,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  where,
   writeBatch,
   type DocumentData,
   type Unsubscribe,
@@ -41,6 +42,11 @@ export interface ProductionDailyReportSavedItem {
     uid: string
     fullName?: string
   } | null
+}
+
+export interface ProductionDailyReportSavedRangeResult {
+  reports: ProductionDailyReportSavedItem[]
+  error: string | null
 }
 
 interface SaveReportByDateInput {
@@ -202,5 +208,49 @@ export async function deleteAllProductionDailyReportReports(
   } catch (error) {
     console.error("Error deleting all saved production daily reports:", error)
     return { error: "Failed to delete all saved reports", deletedCount: 0 }
+  }
+}
+
+export async function getProductionDailyReportReportsInRange(
+  projectId: string,
+  startDateKey: string,
+  endDateKey: string
+): Promise<ProductionDailyReportSavedRangeResult> {
+  try {
+    const rangeQuery = query(
+      reportsCollectionRef(projectId),
+      where("dateKey", ">=", startDateKey),
+      where("dateKey", "<=", endDateKey),
+      orderBy("dateKey", "asc")
+    )
+
+    const snapshot = await getDocs(rangeQuery)
+    const reports: ProductionDailyReportSavedItem[] = []
+
+    snapshot.docs.forEach((docSnapshot) => {
+      const rawData = docSnapshot.data() as DocumentData
+      const mappedData = deserializeReportFormValues(rawData.data)
+      if (!mappedData) {
+        return
+      }
+
+      reports.push({
+        dateKey: typeof rawData.dateKey === "string" ? rawData.dateKey : docSnapshot.id,
+        data: mappedData,
+        updatedAt: rawData.updatedAt instanceof Timestamp ? rawData.updatedAt.toDate() : null,
+        updatedBy: parseUpdatedBy(rawData.updatedBy),
+      })
+    })
+
+    return {
+      reports,
+      error: null,
+    }
+  } catch (error) {
+    console.error("Error fetching saved production daily reports in range:", error)
+    return {
+      reports: [],
+      error: "Failed to fetch saved reports for accumulation",
+    }
   }
 }

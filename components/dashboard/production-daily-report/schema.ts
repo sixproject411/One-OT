@@ -1,4 +1,4 @@
-import { format } from "date-fns"
+import { format, startOfMonth } from "date-fns"
 import { id as idLocale } from "date-fns/locale"
 import * as z from "zod"
 
@@ -91,6 +91,32 @@ const summaryOverridesSchema = z.object({
   wasteKarton: wastePercentSchema,
 })
 
+const accumulationProductSchema = z.object({
+  name: z.string(),
+  plan: z.number().min(0),
+  actual: z.number().min(0),
+})
+
+const accumulationLineSchema = z.object({
+  lineNumber: z
+    .number({ message: "Line number is required" })
+    .int("Line number must be a whole number")
+    .min(LINE_MIN, `Line number must be ${LINE_MIN} or more`)
+    .max(LINE_MAX, `Line number must be ${LINE_MAX} or less`),
+  products: z.array(accumulationProductSchema),
+})
+
+const accumulationSchema = z.object({
+  enabled: z.boolean(),
+  startDate: z.date(),
+  endDate: z.date(),
+  generatedAt: z.date().nullable(),
+  sourceCount: z.number().int().min(0),
+  totalPlan: z.number().min(0),
+  totalActual: z.number().min(0),
+  lines: z.array(accumulationLineSchema),
+})
+
 export const reportFormSchema = z
   .object({
     meta: z.object({
@@ -100,6 +126,7 @@ export const reportFormSchema = z
     lines: z.array(lineSchema).min(1, "Add at least one line"),
     summaryOverrides: summaryOverridesSchema,
     additionalNotes: z.string().max(3000, "Additional notes must be 3000 characters or less"),
+    accumulation: accumulationSchema,
   })
   .superRefine((value, ctx) => {
     const seen = new Map<number, number>()
@@ -246,6 +273,14 @@ export const reportFormSchema = z
         })
       }
     }
+
+    if (value.accumulation.startDate > value.accumulation.endDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["accumulation", "startDate"],
+        message: "Start date must be before or equal to end date",
+      })
+    }
   })
 
 export type ReportFormValues = z.infer<typeof reportFormSchema>
@@ -254,6 +289,8 @@ export type DailyReportEntry = DailyReportLine["entries"][number]
 export type DailyReportIssue = DailyReportLine["issues"][number]
 export type DailyReportOvenStop = DailyReportIssue["ovenStops"][number]
 export type IssueCategory = DailyReportIssue["category"]
+export type AccumulationLine = ReportFormValues["accumulation"]["lines"][number]
+export type AccumulationProduct = AccumulationLine["products"][number]
 
 export function createProductEntry(): DailyReportEntry {
   return {
@@ -313,10 +350,12 @@ export function createLine(lineNumber: number): DailyReportLine {
 }
 
 export function createDefaultReportValues(): ReportFormValues {
+  const now = new Date()
+
   return {
     meta: {
       siteTitle: "Hasil Produksi Wafer UPA Pandaan",
-      date: new Date(),
+      date: now,
     },
     lines: [createLine(19)],
     summaryOverrides: {
@@ -328,6 +367,29 @@ export function createDefaultReportValues(): ReportFormValues {
       wasteKarton: Number.NaN,
     },
     additionalNotes: "",
+    accumulation: {
+      enabled: false,
+      startDate: startOfMonth(now),
+      endDate: now,
+      generatedAt: null,
+      sourceCount: 0,
+      totalPlan: 0,
+      totalActual: 0,
+      lines: [],
+    },
+  }
+}
+
+export function createEmptyAccumulation(metaDate: Date): ReportFormValues["accumulation"] {
+  return {
+    enabled: false,
+    startDate: startOfMonth(metaDate),
+    endDate: metaDate,
+    generatedAt: null,
+    sourceCount: 0,
+    totalPlan: 0,
+    totalActual: 0,
+    lines: [],
   }
 }
 

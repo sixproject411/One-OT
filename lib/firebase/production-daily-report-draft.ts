@@ -9,7 +9,7 @@ import {
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
-import { MP_CODE_REGEX } from "@/components/dashboard/production-daily-report/schema"
+import { createEmptyAccumulation, MP_CODE_REGEX } from "@/components/dashboard/production-daily-report/schema"
 import type {
   IssueCategory,
   ReportFormValues,
@@ -76,6 +76,23 @@ interface SerializedReportFormValues {
     wasteKarton: number | null
   }
   additionalNotes?: string
+  accumulation?: {
+    enabled: boolean
+    startDate: Timestamp
+    endDate: Timestamp
+    generatedAt: Timestamp | null
+    sourceCount: number
+    totalPlan: number
+    totalActual: number
+    lines: Array<{
+      lineNumber: number
+      products: Array<{
+        name: string
+        plan: number
+        actual: number
+      }>
+    }>
+  }
 }
 
 export interface SharedProductionDailyReportDraft {
@@ -217,6 +234,29 @@ export function serializeReportFormValues(values: ReportFormValues): SerializedR
       wasteKarton: toNullableNumber(values.summaryOverrides?.wasteKarton),
     },
     additionalNotes: values.additionalNotes ?? "",
+    accumulation: {
+      enabled: Boolean(values.accumulation?.enabled),
+      startDate: Timestamp.fromDate(values.accumulation?.startDate ?? values.meta.date),
+      endDate: Timestamp.fromDate(values.accumulation?.endDate ?? values.meta.date),
+      generatedAt: values.accumulation?.generatedAt ? Timestamp.fromDate(values.accumulation.generatedAt) : null,
+      sourceCount: typeof values.accumulation?.sourceCount === "number" ? Math.max(0, Math.trunc(values.accumulation.sourceCount)) : 0,
+      totalPlan: typeof values.accumulation?.totalPlan === "number" && Number.isFinite(values.accumulation.totalPlan)
+        ? Math.max(0, values.accumulation.totalPlan)
+        : 0,
+      totalActual: typeof values.accumulation?.totalActual === "number" && Number.isFinite(values.accumulation.totalActual)
+        ? Math.max(0, values.accumulation.totalActual)
+        : 0,
+      lines: Array.isArray(values.accumulation?.lines)
+        ? values.accumulation.lines.map((line) => ({
+            lineNumber: line.lineNumber,
+            products: line.products.map((product) => ({
+              name: product.name,
+              plan: Number.isFinite(product.plan) ? Math.max(0, product.plan) : 0,
+              actual: Number.isFinite(product.actual) ? Math.max(0, product.actual) : 0,
+            })),
+          }))
+        : [],
+    },
   }
 }
 
@@ -347,6 +387,25 @@ export function deserializeReportFormValues(data: unknown): ReportFormValues | n
     })
 
   const summaryOverridesRecord = isRecord(data.summaryOverrides) ? data.summaryOverrides : {}
+  const accumulationRecord = isRecord(data.accumulation) ? data.accumulation : null
+
+  const defaultAccumulation = createEmptyAccumulation(date)
+  const accumulationLines = Array.isArray(accumulationRecord?.lines)
+    ? accumulationRecord.lines
+        .filter((line): line is Record<string, unknown> => isRecord(line))
+        .map((line) => ({
+          lineNumber: typeof line.lineNumber === "number" ? line.lineNumber : 0,
+          products: Array.isArray(line.products)
+            ? line.products
+                .filter((product): product is Record<string, unknown> => isRecord(product))
+                .map((product) => ({
+                  name: typeof product.name === "string" ? product.name : "",
+                  plan: typeof product.plan === "number" && Number.isFinite(product.plan) ? Math.max(0, product.plan) : 0,
+                  actual: typeof product.actual === "number" && Number.isFinite(product.actual) ? Math.max(0, product.actual) : 0,
+                }))
+            : [],
+        }))
+    : []
 
   return {
     meta: {
@@ -363,6 +422,27 @@ export function deserializeReportFormValues(data: unknown): ReportFormValues | n
       wasteKarton: toNullableWastePercent(summaryOverridesRecord.wasteKarton),
     },
     additionalNotes: typeof data.additionalNotes === "string" ? data.additionalNotes : "",
+    accumulation: accumulationRecord
+      ? {
+          enabled: Boolean(accumulationRecord.enabled),
+          startDate: toDate(accumulationRecord.startDate),
+          endDate: toDate(accumulationRecord.endDate),
+          generatedAt: accumulationRecord.generatedAt instanceof Timestamp ? accumulationRecord.generatedAt.toDate() : null,
+          sourceCount:
+            typeof accumulationRecord.sourceCount === "number" && Number.isFinite(accumulationRecord.sourceCount)
+              ? Math.max(0, Math.trunc(accumulationRecord.sourceCount))
+              : 0,
+          totalPlan:
+            typeof accumulationRecord.totalPlan === "number" && Number.isFinite(accumulationRecord.totalPlan)
+              ? Math.max(0, accumulationRecord.totalPlan)
+              : 0,
+          totalActual:
+            typeof accumulationRecord.totalActual === "number" && Number.isFinite(accumulationRecord.totalActual)
+              ? Math.max(0, accumulationRecord.totalActual)
+              : 0,
+          lines: accumulationLines,
+        }
+      : defaultAccumulation,
   }
 }
 

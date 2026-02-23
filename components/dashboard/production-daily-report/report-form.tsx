@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { format } from "date-fns"
+import { format, startOfMonth } from "date-fns"
 import { CalendarIcon, ChevronsUpDown, GripVertical, Pencil, Plus, Trash2, Upload } from "lucide-react"
 import * as XLSX from "xlsx"
 import {
@@ -60,6 +60,7 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { type ProductCatalogItem, normalizeProductLabel } from "@/lib/firebase/production-daily-report-config"
+import { getProductionDailyReportReportsInRange } from "@/lib/firebase/production-daily-report-reports"
 import { cn } from "@/lib/utils"
 import {
   computeDailyTotals,
@@ -108,6 +109,17 @@ interface ImportedLineRow {
   name: string
   plan: number
   actual: number
+}
+
+interface AccumulatedProductRow {
+  name: string
+  plan: number
+  actual: number
+}
+
+interface AccumulatedLineRow {
+  lineNumber: number
+  products: AccumulatedProductRow[]
 }
 
 function hasAnyDirty(value: unknown): boolean {
@@ -298,6 +310,78 @@ function parseInputFgSheetByDate(sheet: XLSX.WorkSheet, targetDateKey: string, d
     matchedDateRows,
     skippedRows,
     fallbackPlanCount,
+  }
+}
+
+function parseDateFromInput(value: string): Date | null {
+  if (!value) {
+    return null
+  }
+
+  const parsed = new Date(`${value}T00:00:00`)
+  return Number.isNaN(parsed.getTime()) ? null : parsed
+}
+
+function aggregateReportsForAccumulation(reports: Array<ReportFormValues>): {
+  lines: AccumulatedLineRow[]
+  totalPlan: number
+  totalActual: number
+} {
+  const byLine = new Map<number, Map<string, { plan: number; actual: number }>>()
+  let totalPlan = 0
+  let totalActual = 0
+
+  reports.forEach((report) => {
+    report.lines.forEach((line) => {
+      if (line.isOff) {
+        return
+      }
+
+      const byProduct = byLine.get(line.lineNumber) ?? new Map<string, { plan: number; actual: number }>()
+
+      line.entries.forEach((entry) => {
+        if (entry.kind !== "product") {
+          return
+        }
+
+        const productName = entry.name.trim()
+        if (!productName) {
+          return
+        }
+
+        const plan = typeof entry.plan === "number" && Number.isFinite(entry.plan) ? Math.max(0, entry.plan) : 0
+        const actual = typeof entry.actual === "number" && Number.isFinite(entry.actual) ? Math.max(0, entry.actual) : 0
+
+        const current = byProduct.get(productName) ?? { plan: 0, actual: 0 }
+        current.plan += plan
+        current.actual += actual
+        byProduct.set(productName, current)
+
+        totalPlan += plan
+        totalActual += actual
+      })
+
+      byLine.set(line.lineNumber, byProduct)
+    })
+  })
+
+  const lines = Array.from(byLine.entries())
+    .sort((first, second) => first[0] - second[0])
+    .map(([lineNumber, productsMap]) => ({
+      lineNumber,
+      products: Array.from(productsMap.entries())
+        .map(([name, totals]) => ({
+          name,
+          plan: totals.plan,
+          actual: totals.actual,
+        }))
+        .sort((first, second) => first.name.localeCompare(second.name, undefined, { sensitivity: "base" })),
+    }))
+
+  return {
+    lines,
+    totalPlan,
+    totalActual,
   }
 }
 
@@ -1811,11 +1895,12 @@ function LineEditor({ lineIndex, lineId, availableMpCodes, availableProducts, on
 }
 
 interface ProductionReportFormProps {
+  projectId: string
   availableMpCodes: string[]
   availableProducts: ProductCatalogItem[]
 }
 
-export function ProductionReportForm({ availableMpCodes, availableProducts }: ProductionReportFormProps) {
+export function ProductionReportForm({ projectId, availableMpCodes, availableProducts }: ProductionReportFormProps) {
   const form = useFormContext<ReportFormValues>()
   const { isDirty } = useFormState({ control: form.control })
   const isMobile = useIsMobile()
@@ -1830,6 +1915,7 @@ export function ProductionReportForm({ availableMpCodes, availableProducts }: Pr
   const [lineRenderVersion, setLineRenderVersion] = React.useState(0)
   const [importDragActive, setImportDragActive] = React.useState(false)
   const [isImporting, setIsImporting] = React.useState(false)
+  const [isGeneratingAccumulation, setIsGeneratingAccumulation] = React.useState(false)
   const [lastImportedFileName, setLastImportedFileName] = React.useState<string | null>(null)
   const importInputRef = React.useRef<HTMLInputElement | null>(null)
   const selectedReportDate = useWatch({
@@ -1843,6 +1929,10 @@ export function ProductionReportForm({ availableMpCodes, availableProducts }: Pr
   const summaryOverrides = useWatch({
     control: form.control,
     name: "summaryOverrides",
+  })
+  const accumulation = useWatch({
+    control: form.control,
+    name: "accumulation",
   })
 
   const autoDailyTotals = React.useMemo(() => computeDailyTotals(linesForSummary ?? []), [linesForSummary])
@@ -2223,6 +2313,85 @@ export function ProductionReportForm({ availableMpCodes, availableProducts }: Pr
   const autoWasteBbText = autoWasteTotals.bb === null ? "- %" : `${formatPercent(autoWasteTotals.bb)}%`
   const autoWasteAlluText = autoWasteTotals.allu === null ? "- %" : `${formatPercent(autoWasteTotals.allu)}%`
   const autoWasteKartonText = autoWasteTotals.karton === null ? "- %" : `${formatPercent(autoWasteTotals.karton)}%`
+
+  const accumulationStartDate = accumulation?.startDate instanceof Date ? accumulation.startDate : startOfMonth(selectedReportDate ?? new Date())
+  const accumulationEndDate = accumulation?.endDate instanceof Date ? accumulation.endDate : (selectedReportDate ?? new Date())
+
+  const handleGenerateAccumulation = React.useCallback(async () => {
+    const startDate = form.getValues("accumulation.startDate")
+    const endDate = form.getValues("accumulation.endDate")
+
+    if (!(startDate instanceof Date) || Number.isNaN(startDate.getTime()) || !(endDate instanceof Date) || Number.isNaN(endDate.getTime())) {
+      toast.error("Please select a valid accumulation date range")
+      return
+    }
+
+    if (startDate > endDate) {
+      toast.error("Accumulation start date must be before end date")
+      return
+    }
+
+    setIsGeneratingAccumulation(true)
+
+    try {
+      const startKey = format(startDate, "yyyy-MM-dd")
+      const endKey = format(endDate, "yyyy-MM-dd")
+      const result = await getProductionDailyReportReportsInRange(projectId, startKey, endKey)
+
+      if (result.error) {
+        toast.error(result.error)
+        return
+      }
+
+      const aggregated = aggregateReportsForAccumulation(result.reports.map((report) => report.data))
+
+      form.setValue(
+        "accumulation",
+        {
+          enabled: form.getValues("accumulation.enabled"),
+          startDate,
+          endDate,
+          generatedAt: new Date(),
+          sourceCount: result.reports.length,
+          totalPlan: aggregated.totalPlan,
+          totalActual: aggregated.totalActual,
+          lines: aggregated.lines,
+        },
+        {
+          shouldDirty: true,
+          shouldTouch: true,
+          shouldValidate: true,
+        }
+      )
+
+      toast.success(`Accumulation generated from ${result.reports.length} saved report${result.reports.length === 1 ? "" : "s"}`)
+    } catch (error) {
+      void error
+      toast.error("Failed to generate accumulation")
+    } finally {
+      setIsGeneratingAccumulation(false)
+    }
+  }, [form, projectId])
+
+  const handleClearAccumulation = React.useCallback(() => {
+    const current = form.getValues("accumulation")
+    form.setValue(
+      "accumulation",
+      {
+        ...current,
+        generatedAt: null,
+        sourceCount: 0,
+        totalPlan: 0,
+        totalActual: 0,
+        lines: [],
+      },
+      {
+        shouldDirty: true,
+        shouldTouch: true,
+        shouldValidate: true,
+      }
+    )
+  }, [form])
 
   return (
     <form className="space-y-6">
@@ -2788,6 +2957,99 @@ export function ProductionReportForm({ availableMpCodes, availableProducts }: Pr
               </FormItem>
             )}
           />
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded-lg border p-4">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <Label className="text-base">Akumulasi (Saved Reports)</Label>
+          <span className="text-xs text-muted-foreground">Month-to-date by default. Generates full line and product accumulation.</span>
+        </div>
+
+        <FormField
+          control={form.control}
+          name="accumulation.enabled"
+          render={({ field }) => (
+            <FormItem className="flex items-center justify-between rounded-md border p-3">
+              <div className="space-y-1">
+                <FormLabel>Enable Akumulasi in Preview</FormLabel>
+                <p className="text-xs text-muted-foreground">When enabled, accumulated breakdown appears below daily totals.</p>
+              </div>
+              <FormControl>
+                <Switch checked={field.value} onCheckedChange={field.onChange} />
+              </FormControl>
+            </FormItem>
+          )}
+        />
+
+        <div className="grid gap-3 md:grid-cols-2">
+          <FormField
+            control={form.control}
+            name="accumulation.startDate"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Start Date</FormLabel>
+                <FormControl>
+                  <Input
+                    type="date"
+                    value={field.value instanceof Date && !Number.isNaN(field.value.getTime()) ? format(field.value, "yyyy-MM-dd") : ""}
+                    onChange={(event) => {
+                      const parsed = parseDateFromInput(event.target.value)
+                      field.onChange(parsed ?? field.value)
+                    }}
+                    max={format(accumulationEndDate, "yyyy-MM-dd")}
+                  />
+                </FormControl>
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="accumulation.endDate"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>End Date</FormLabel>
+                <FormControl>
+                  <Input
+                    type="date"
+                    value={field.value instanceof Date && !Number.isNaN(field.value.getTime()) ? format(field.value, "yyyy-MM-dd") : ""}
+                    onChange={(event) => {
+                      const parsed = parseDateFromInput(event.target.value)
+                      field.onChange(parsed ?? field.value)
+                    }}
+                    min={format(accumulationStartDate, "yyyy-MM-dd")}
+                  />
+                </FormControl>
+                <div className="min-h-4">
+                  <FormMessage />
+                </div>
+              </FormItem>
+            )}
+          />
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <Button type="button" onClick={() => void handleGenerateAccumulation()} disabled={isGeneratingAccumulation} className="w-full sm:w-auto">
+            {isGeneratingAccumulation ? "Generating..." : "Generate Akumulasi"}
+          </Button>
+          <Button type="button" variant="outline" onClick={handleClearAccumulation} className="w-full sm:w-auto">
+            Clear Akumulasi
+          </Button>
+        </div>
+
+        <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+          <p>Loaded saved reports: {accumulation?.sourceCount ?? 0}</p>
+          <p>
+            Total Akumulasi: {accumulation?.totalPlan ?? 0}/{accumulation?.totalActual ?? 0} (
+            {(accumulation?.totalPlan ?? 0) > 0
+              ? `${formatPercent(((accumulation?.totalActual ?? 0) / (accumulation?.totalPlan ?? 1)) * 100)}%`
+              : "0%"}
+            )
+          </p>
         </div>
       </div>
 

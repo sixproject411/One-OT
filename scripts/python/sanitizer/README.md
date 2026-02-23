@@ -1,0 +1,68 @@
+# Excel Sanitizer (Python)
+
+Sanitizer ini dirancang untuk:
+
+- mengambil **nilai akhir** dari workbook (`data_only=True`), bukan rumus
+- menghapus semua data dari **hidden rows** dan **hidden columns**
+- mengganti semua nilai error Excel (teks diawali `#`, contoh `#REF!`, `#DIV/0!`) menjadi **blank**
+- membuang baris yang kosong total setelah disanitize
+- menghasilkan output **Excel + CSV + report JSON**
+
+## Lokasi file
+
+- Entry point CLI: `scripts/python/sanitizer/sanitize_excel.py`
+- Core sanitizer: `scripts/python/sanitizer/sanitizer_core.py`
+
+## Prasyarat
+
+Gunakan virtual environment yang sudah ada di repo:
+
+`scripts/python/venv/bin/python`
+
+Pastikan `openpyxl` tersedia di venv.
+
+## Cara jalanin
+
+### 1) Satu file
+
+```bash
+/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
+  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
+  --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/EEPE PND 21 FEBRUARI 2026.xlsx" \
+  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output"
+```
+
+### 2) Batch satu folder
+
+```bash
+/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
+  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
+  --input-dir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input" \
+  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output"
+```
+
+### 3) Hanya sheet tertentu
+
+```bash
+/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
+  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
+  --input-dir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input" \
+  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+  --sheets "Input FG,PERSHIFT,PERIODICALLY,REKAP_BS"
+```
+
+## Bentuk output
+
+Untuk setiap file input `<nama>.xlsx`:
+
+- Excel sanitasi: `<outdir>/<nama>.sanitized.xlsx`
+- CSV per sheet: `<outdir>/<nama>.csv/<sheet>.csv`
+
+Dan report gabungan:
+
+- `<outdir>/report.json`
+
+## Catatan penting
+
+- `openpyxl` **tidak menghitung ulang rumus**. Nilai yang dipakai adalah cached result yang tersimpan di file Excel.
+- Jika formula tidak punya cached result, nilainya bisa kosong (`None`) di output sanitizer.

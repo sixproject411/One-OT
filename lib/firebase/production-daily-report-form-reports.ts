@@ -16,12 +16,12 @@ import {
   type Unsubscribe,
 } from "firebase/firestore"
 
-import type { ReportFormValues } from "@/components/dashboard/production-daily-report/schema"
+import type { ReportFormValues } from "@/components/dashboard/production-daily-report-form/schema"
 import { db } from "@/lib/firebase/config"
 import {
   deserializeReportFormValues,
   serializeReportFormValues,
-} from "@/lib/firebase/production-daily-report-draft"
+} from "@/lib/firebase/production-daily-report-form-draft"
 
 const REPORTS_COLLECTION = "productionDailyReportReports"
 

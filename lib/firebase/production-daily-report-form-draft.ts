@@ -9,11 +9,11 @@ import {
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
-import { createEmptyAccumulation, MP_CODE_REGEX } from "@/components/dashboard/production-daily-report/schema"
+import { createEmptyAccumulation, MP_CODE_REGEX } from "@/components/dashboard/production-daily-report-form/schema"
 import type {
   IssueCategory,
   ReportFormValues,
-} from "@/components/dashboard/production-daily-report/schema"
+} from "@/components/dashboard/production-daily-report-form/schema"
 
 const DRAFT_COLLECTION = "productionDailyReportDraft"
 const DRAFT_DOC_ID = "latest"

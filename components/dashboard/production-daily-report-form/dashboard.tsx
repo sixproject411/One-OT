@@ -36,15 +36,15 @@ import {
   subscribeProductionDailyReportConfigLatest,
   upsertProductNamesToCatalog,
   type ProductCatalogItem,
-} from "@/lib/firebase/production-daily-report-config"
+} from "@/lib/firebase/production-daily-report-form-config"
 import {
   saveProductionDailyReportReportByDate,
   type ProductionDailyReportSavedItem,
-} from "@/lib/firebase/production-daily-report-reports"
+} from "@/lib/firebase/production-daily-report-form-reports"
 import {
   saveProductionDailyReportDraftLatest,
   subscribeProductionDailyReportDraftLatest,
-} from "@/lib/firebase/production-daily-report-draft"
+} from "@/lib/firebase/production-daily-report-form-draft"
 import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"

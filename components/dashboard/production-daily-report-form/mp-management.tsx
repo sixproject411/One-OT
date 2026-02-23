@@ -14,7 +14,7 @@ import {
   normalizeMpCodes,
   saveProductionDailyReportConfigLatest,
   subscribeProductionDailyReportConfigLatest,
-} from "@/lib/firebase/production-daily-report-config"
+} from "@/lib/firebase/production-daily-report-form-config"
 import { MP_CODE_REGEX } from "./schema"
 
 interface MpManagementProps {

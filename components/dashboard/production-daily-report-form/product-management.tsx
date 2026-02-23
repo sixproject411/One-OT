@@ -30,7 +30,7 @@ import {
   saveProductionDailyReportConfigLatest,
   subscribeProductionDailyReportConfigLatest,
   type ProductCatalogItem,
-} from "@/lib/firebase/production-daily-report-config"
+} from "@/lib/firebase/production-daily-report-form-config"
 
 interface ProductManagementProps {
   projectId: string

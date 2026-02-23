@@ -59,8 +59,8 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { type ProductCatalogItem, normalizeProductLabel } from "@/lib/firebase/production-daily-report-config"
-import { getProductionDailyReportReportsInRange } from "@/lib/firebase/production-daily-report-reports"
+import { type ProductCatalogItem, normalizeProductLabel } from "@/lib/firebase/production-daily-report-form-config"
+import { getProductionDailyReportReportsInRange } from "@/lib/firebase/production-daily-report-form-reports"
 import { cn } from "@/lib/utils"
 import {
   computeDailyTotals,

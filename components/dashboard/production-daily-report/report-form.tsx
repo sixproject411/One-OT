@@ -313,15 +313,6 @@ function parseInputFgSheetByDate(sheet: XLSX.WorkSheet, targetDateKey: string, d
   }
 }
 
-function parseDateFromInput(value: string): Date | null {
-  if (!value) {
-    return null
-  }
-
-  const parsed = new Date(`${value}T00:00:00`)
-  return Number.isNaN(parsed.getTime()) ? null : parsed
-}
-
 function aggregateReportsForAccumulation(reports: Array<ReportFormValues>): {
   lines: AccumulatedLineRow[]
   totalPlan: number
@@ -1905,6 +1896,8 @@ export function ProductionReportForm({ projectId, availableMpCodes, availablePro
   const { isDirty } = useFormState({ control: form.control })
   const isMobile = useIsMobile()
   const [datePickerOpen, setDatePickerOpen] = React.useState(false)
+  const [accumulationStartPickerOpen, setAccumulationStartPickerOpen] = React.useState(false)
+  const [accumulationEndPickerOpen, setAccumulationEndPickerOpen] = React.useState(false)
   const [linePickerOpen, setLinePickerOpen] = React.useState(false)
   const [changesOpen, setChangesOpen] = React.useState(false)
   const [openLineItems, setOpenLineItems] = React.useState<string[]>([])
@@ -2989,17 +2982,83 @@ export function ProductionReportForm({ projectId, availableMpCodes, availablePro
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Start Date</FormLabel>
-                <FormControl>
-                  <Input
-                    type="date"
-                    value={field.value instanceof Date && !Number.isNaN(field.value.getTime()) ? format(field.value, "yyyy-MM-dd") : ""}
-                    onChange={(event) => {
-                      const parsed = parseDateFromInput(event.target.value)
-                      field.onChange(parsed ?? field.value)
-                    }}
-                    max={format(accumulationEndDate, "yyyy-MM-dd")}
-                  />
-                </FormControl>
+                {isMobile ? (
+                  <>
+                    <FormControl>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-9 w-full justify-between px-3 text-left font-normal"
+                        onClick={() => setAccumulationStartPickerOpen(true)}
+                      >
+                        {field.value ? format(field.value, "PP") : <span>Pick start date</span>}
+                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                      </Button>
+                    </FormControl>
+
+                    <Sheet open={accumulationStartPickerOpen} onOpenChange={setAccumulationStartPickerOpen}>
+                      <SheetContent side="bottom" className="h-[88svh] p-0">
+                        <SheetHeader className="border-b px-4 py-3 text-left">
+                          <SheetTitle>Select Start Date</SheetTitle>
+                          <SheetDescription>Pick accumulation start date.</SheetDescription>
+                        </SheetHeader>
+
+                        <div className="flex h-[calc(88svh-124px)] flex-col gap-3 px-4 py-3">
+                          <div className="min-h-0 flex-1 overflow-auto rounded-md border p-2">
+                            <Calendar
+                              mode="single"
+                              selected={field.value}
+                              onSelect={(date) => {
+                                if (!date) {
+                                  return
+                                }
+                                field.onChange(date)
+                                setAccumulationStartPickerOpen(false)
+                              }}
+                              disabled={(date) => date > accumulationEndDate || date < new Date("1900-01-01")}
+                              initialFocus
+                            />
+                          </div>
+
+                          <div className="flex justify-end">
+                            <Button type="button" onClick={() => setAccumulationStartPickerOpen(false)}>
+                              Done
+                            </Button>
+                          </div>
+                        </div>
+                      </SheetContent>
+                    </Sheet>
+                  </>
+                ) : (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <FormControl>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9 w-full justify-between px-3 text-left font-normal"
+                        >
+                          {field.value ? format(field.value, "PP") : <span>Pick start date</span>}
+                          <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                        </Button>
+                      </FormControl>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={field.value}
+                        onSelect={(date) => {
+                          if (!date) {
+                            return
+                          }
+                          field.onChange(date)
+                        }}
+                        disabled={(date) => date > accumulationEndDate || date < new Date("1900-01-01")}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                )}
                 <div className="min-h-4">
                   <FormMessage />
                 </div>
@@ -3013,17 +3072,83 @@ export function ProductionReportForm({ projectId, availableMpCodes, availablePro
             render={({ field }) => (
               <FormItem>
                 <FormLabel>End Date</FormLabel>
-                <FormControl>
-                  <Input
-                    type="date"
-                    value={field.value instanceof Date && !Number.isNaN(field.value.getTime()) ? format(field.value, "yyyy-MM-dd") : ""}
-                    onChange={(event) => {
-                      const parsed = parseDateFromInput(event.target.value)
-                      field.onChange(parsed ?? field.value)
-                    }}
-                    min={format(accumulationStartDate, "yyyy-MM-dd")}
-                  />
-                </FormControl>
+                {isMobile ? (
+                  <>
+                    <FormControl>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-9 w-full justify-between px-3 text-left font-normal"
+                        onClick={() => setAccumulationEndPickerOpen(true)}
+                      >
+                        {field.value ? format(field.value, "PP") : <span>Pick end date</span>}
+                        <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                      </Button>
+                    </FormControl>
+
+                    <Sheet open={accumulationEndPickerOpen} onOpenChange={setAccumulationEndPickerOpen}>
+                      <SheetContent side="bottom" className="h-[88svh] p-0">
+                        <SheetHeader className="border-b px-4 py-3 text-left">
+                          <SheetTitle>Select End Date</SheetTitle>
+                          <SheetDescription>Pick accumulation end date.</SheetDescription>
+                        </SheetHeader>
+
+                        <div className="flex h-[calc(88svh-124px)] flex-col gap-3 px-4 py-3">
+                          <div className="min-h-0 flex-1 overflow-auto rounded-md border p-2">
+                            <Calendar
+                              mode="single"
+                              selected={field.value}
+                              onSelect={(date) => {
+                                if (!date) {
+                                  return
+                                }
+                                field.onChange(date)
+                                setAccumulationEndPickerOpen(false)
+                              }}
+                              disabled={(date) => date < accumulationStartDate || date > new Date()}
+                              initialFocus
+                            />
+                          </div>
+
+                          <div className="flex justify-end">
+                            <Button type="button" onClick={() => setAccumulationEndPickerOpen(false)}>
+                              Done
+                            </Button>
+                          </div>
+                        </div>
+                      </SheetContent>
+                    </Sheet>
+                  </>
+                ) : (
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <FormControl>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9 w-full justify-between px-3 text-left font-normal"
+                        >
+                          {field.value ? format(field.value, "PP") : <span>Pick end date</span>}
+                          <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                        </Button>
+                      </FormControl>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={field.value}
+                        onSelect={(date) => {
+                          if (!date) {
+                            return
+                          }
+                          field.onChange(date)
+                        }}
+                        disabled={(date) => date < accumulationStartDate || date > new Date()}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                )}
                 <div className="min-h-4">
                   <FormMessage />
                 </div>

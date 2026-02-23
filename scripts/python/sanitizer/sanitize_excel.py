@@ -56,6 +56,30 @@ def parse_args() -> argparse.Namespace:
         default=2000,
         help="Maximum number of cell-level debug logs when --debug-cells is enabled.",
     )
+    parser.add_argument(
+        "--row-scan-col",
+        type=int,
+        default=1,
+        help="Primary column index for effective row scan (default: 1/A).",
+    )
+    parser.add_argument(
+        "--row-empty-streak-stop",
+        type=int,
+        default=500,
+        help="Stop row scan after N consecutive empty rows (default: 500).",
+    )
+    parser.add_argument(
+        "--row-buffer",
+        type=int,
+        default=50,
+        help="Additional rows after last non-empty row (default: 50).",
+    )
+    parser.add_argument(
+        "--max-source-rows",
+        type=int,
+        default=0,
+        help="Optional hard cap for scanned source rows (0 disables cap).",
+    )
 
     return parser.parse_args()
 
@@ -107,6 +131,10 @@ def main() -> int:
             debug_cells=args.debug_cells,
             progress_every=args.progress_every,
             max_cell_logs=args.max_cell_logs,
+            row_scan_col=args.row_scan_col,
+            row_empty_streak_stop=args.row_empty_streak_stop,
+            row_buffer=args.row_buffer,
+            max_source_rows=args.max_source_rows,
         )
         reports.append(report)
 

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import openpyxl
-from openpyxl.utils import get_column_letter
+from openpyxl.utils import column_index_from_string, get_column_letter
 
 
 EMPTY_TOKENS = {"", "-", "KOSONG"}
@@ -20,6 +20,7 @@ INVALID_FILE_CHARS = re.compile(r"[\\/:*?\"<>|]+")
 class SheetReport:
     sheet_name: str
     source_max_row: int
+    effective_max_row: int
     source_max_col: int
     hidden_rows_skipped: int
     hidden_cols_skipped: int
@@ -78,17 +79,62 @@ def _sanitize_sheet(
     debug_cells: bool = False,
     progress_every: int = 500,
     max_cell_logs: int = 2000,
+    row_scan_col: int = 1,
+    row_empty_streak_stop: int = 500,
+    row_buffer: int = 50,
+    max_source_rows: int = 0,
 ) -> SheetReport:
     max_row = source_ws.max_row
     max_col = source_ws.max_column
 
     hidden_rows = {
-        row for row in range(1, max_row + 1) if _is_hidden_row(source_ws, row)
+        int(row_idx)
+        for row_idx, dim in source_ws.row_dimensions.items()
+        if getattr(dim, "hidden", False)
     }
     hidden_cols = {
-        col for col in range(1, max_col + 1) if _is_hidden_col(source_ws, col)
+        column_index_from_string(col_key)
+        for col_key, dim in source_ws.column_dimensions.items()
+        if getattr(dim, "hidden", False)
     }
     visible_cols = [col for col in range(1, max_col + 1) if col not in hidden_cols]
+
+    upper_row_limit = max_row if max_source_rows <= 0 else min(max_row, max_source_rows)
+
+    probe_cols = [
+        col for col in range(1, min(max_col, 10) + 1) if col not in hidden_cols
+    ]
+    if row_scan_col not in hidden_cols and row_scan_col <= max_col and row_scan_col > 0:
+        if row_scan_col not in probe_cols:
+            probe_cols.insert(0, row_scan_col)
+
+    last_non_empty_row = 0
+    empty_streak = 0
+    for scan_row in range(1, upper_row_limit + 1):
+        if scan_row in hidden_rows:
+            continue
+
+        row_has_data = False
+        for probe_col in probe_cols:
+            probe_value = source_ws.cell(row=scan_row, column=probe_col).value
+            normalized_probe, _ = _normalize_value(probe_value)
+            if normalized_probe is not None:
+                row_has_data = True
+                break
+
+        if row_has_data:
+            last_non_empty_row = scan_row
+            empty_streak = 0
+        else:
+            empty_streak += 1
+            if last_non_empty_row > 0 and empty_streak >= row_empty_streak_stop:
+                break
+
+    effective_max_row = upper_row_limit
+    if last_non_empty_row > 0:
+        effective_max_row = min(
+            upper_row_limit, last_non_empty_row + max(0, row_buffer)
+        )
 
     target_row = 1
     rows_written = 0
@@ -100,7 +146,8 @@ def _sanitize_sheet(
     if verbose:
         print(
             f"[{file_label}] sheet={source_ws.title} max_row={max_row} max_col={max_col} "
-            f"hidden_rows={len(hidden_rows)} hidden_cols={len(hidden_cols)} visible_cols={len(visible_cols)}"
+            f"effective_max_row={effective_max_row} hidden_rows={len(hidden_rows)} "
+            f"hidden_cols={len(hidden_cols)} visible_cols={len(visible_cols)}"
         )
 
     def log_cell(message: str) -> None:
@@ -116,7 +163,7 @@ def _sanitize_sheet(
     with csv_path.open("w", newline="", encoding="utf-8") as csv_file:
         writer = csv.writer(csv_file)
 
-        for source_row in range(1, max_row + 1):
+        for source_row in range(1, effective_max_row + 1):
             if source_row in hidden_rows:
                 if debug_rows:
                     print(
@@ -166,9 +213,9 @@ def _sanitize_sheet(
             target_row += 1
             rows_written += 1
 
-            if verbose and progress_every > 0 and rows_written % progress_every == 0:
+            if verbose and progress_every > 0 and source_row % progress_every == 0:
                 print(
-                    f"[{file_label}] progress sheet={source_ws.title} source_row={source_row}/{max_row} "
+                    f"[{file_label}] progress sheet={source_ws.title} source_row={source_row}/{effective_max_row} "
                     f"rows_written={rows_written} dropped_empty={empty_rows_dropped} errors={error_cells_blank}"
                 )
 
@@ -182,6 +229,7 @@ def _sanitize_sheet(
     return SheetReport(
         sheet_name=source_ws.title,
         source_max_row=max_row,
+        effective_max_row=effective_max_row,
         source_max_col=max_col,
         hidden_rows_skipped=len(hidden_rows),
         hidden_cols_skipped=len(hidden_cols),
@@ -222,6 +270,10 @@ def sanitize_workbook(
     debug_cells: bool = False,
     progress_every: int = 500,
     max_cell_logs: int = 2000,
+    row_scan_col: int = 1,
+    row_empty_streak_stop: int = 500,
+    row_buffer: int = 50,
+    max_source_rows: int = 0,
 ) -> FileReport:
     workbook = openpyxl.load_workbook(input_path, data_only=True, read_only=False)
     sanitized_workbook = openpyxl.Workbook()
@@ -254,6 +306,10 @@ def sanitize_workbook(
             debug_cells=debug_cells,
             progress_every=progress_every,
             max_cell_logs=max_cell_logs,
+            row_scan_col=row_scan_col,
+            row_empty_streak_stop=row_empty_streak_stop,
+            row_buffer=row_buffer,
+            max_source_rows=max_source_rows,
         )
         sheet_reports.append(report)
 

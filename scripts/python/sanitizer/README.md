@@ -63,6 +63,8 @@ Gunakan `--sheets` supaya proses lebih cepat dan kamu bebas pilih target sheet.
   --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/2. LHP Oracle All - Pandaan Februari 21 Februari 2026.xlsx" \
   --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
   --sheets "Input FG" \
+  --row-empty-streak-stop 500 \
+  --row-buffer 50 \
   --verbose
 ```
 
@@ -123,6 +125,29 @@ Keterangan flag debug:
 - `--debug-cells`: log saat cell di-blank-kan (error `#...` atau token kosong ter-normalisasi).
 - `--progress-every`: interval progress saat `--verbose`.
 - `--max-cell-logs`: batas maksimum log cell agar terminal tidak terlalu besar.
+
+## Opsi performa (disarankan untuk file besar)
+
+Sanitizer memakai pembatas baris efektif untuk menghindari iterasi jutaan baris kosong.
+
+- `--row-scan-col` (default `1`): kolom acuan scan data (`1 = A`).
+- `--row-empty-streak-stop` (default `500`): stop scan saat ketemu N baris kosong beruntun.
+- `--row-buffer` (default `50`): tambah buffer setelah baris non-kosong terakhir.
+- `--max-source-rows` (default `0`): hard cap scan baris sumber (`0` = nonaktif).
+
+Contoh aman untuk workbook sangat besar:
+
+```bash
+/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
+  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
+  --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/2. LHP Oracle All - Pandaan Februari 21 Februari 2026.xlsx" \
+  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+  --sheets "Input FG" \
+  --row-scan-col 1 \
+  --row-empty-streak-stop 500 \
+  --row-buffer 50 \
+  --verbose
+```
 
 ## Bentuk output
 

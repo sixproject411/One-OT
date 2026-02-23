@@ -51,6 +51,28 @@ Pastikan `openpyxl` tersedia di venv.
   --sheets "Input FG,PERSHIFT,PERIODICALLY,REKAP_BS"
 ```
 
+### 4) Verbose + debug progress
+
+```bash
+/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
+  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
+  --input-dir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input" \
+  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+  --verbose \
+  --debug-rows \
+  --debug-cells \
+  --progress-every 200 \
+  --max-cell-logs 3000
+```
+
+Keterangan flag debug:
+
+- `--verbose`: progress per sheet + checkpoint setiap N row.
+- `--debug-rows`: log saat row di-skip (hidden) dan saat row dibuang karena kosong.
+- `--debug-cells`: log saat cell di-blank-kan (error `#...` atau token kosong ter-normalisasi).
+- `--progress-every`: interval progress saat `--verbose`.
+- `--max-cell-logs`: batas maksimum log cell agar terminal tidak terlalu besar.
+
 ## Bentuk output
 
 Untuk setiap file input `<nama>.xlsx`:

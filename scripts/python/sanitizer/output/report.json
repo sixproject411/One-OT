@@ -1,0 +1,33 @@
+{
+  "files": [
+    {
+      "input_file": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/2. LHP Oracle All - Pandaan Februari 21 Februari 2026.xlsx",
+      "output_excel": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output/2. LHP Oracle All - Pandaan Februari 21 Februari 2026.sanitized.xlsx",
+      "output_csv_dir": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output/2. LHP Oracle All - Pandaan Februari 21 Februari 2026.csv",
+      "sheets_processed": 1,
+      "totals": {
+        "hidden_rows_skipped": 2197,
+        "hidden_cols_skipped": 0,
+        "rows_written": 136,
+        "empty_rows_dropped": 0,
+        "error_cells_blank": 0,
+        "cells_written_non_empty": 3267
+      },
+      "sheet_reports": [
+        {
+          "sheet_name": "Input FG",
+          "source_max_row": 1048413,
+          "effective_max_row": 188,
+          "source_max_col": 37,
+          "hidden_rows_skipped": 2197,
+          "hidden_cols_skipped": 0,
+          "rows_written": 136,
+          "cols_written": 37,
+          "empty_rows_dropped": 0,
+          "error_cells_blank": 0,
+          "cells_written_non_empty": 3267
+        }
+      ]
+    }
+  ]
+}

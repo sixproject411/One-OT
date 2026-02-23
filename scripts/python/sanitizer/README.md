@@ -51,6 +51,57 @@ Pastikan `openpyxl` tersedia di venv.
   --sheets "Input FG,PERSHIFT,PERIODICALLY,REKAP_BS"
 ```
 
+### 3a) Contoh pilih sheet per file (recommended)
+
+Gunakan `--sheets` supaya proses lebih cepat dan kamu bebas pilih target sheet.
+
+#### A. File LHP Oracle (fokus `Input FG` saja)
+
+```bash
+/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
+  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
+  --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/2. LHP Oracle All - Pandaan Februari 21 Februari 2026.xlsx" \
+  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+  --sheets "Input FG" \
+  --verbose
+```
+
+#### B. File EEPE (fokus `PERSHIFT` dan `PERIODICALLY`)
+
+```bash
+/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
+  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
+  --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/EEPE PND 21 FEBRUARI 2026.xlsx" \
+  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+  --sheets "PERSHIFT,PERIODICALLY" \
+  --verbose
+```
+
+#### C. File BP Pandaan (fokus `REKAP_BS`)
+
+```bash
+/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
+  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
+  --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/BP Pandaan Februari 2026 21 Februari 2026.xlsx" \
+  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+  --sheets "REKAP_BS" \
+  --verbose
+```
+
+#### D. Kombinasi bebas (contoh)
+
+```bash
+--sheets "Input FG,PERSHIFT"
+--sheets "REKAP_BS,TRM_SPL"
+--sheets "PERIODICALLY"
+```
+
+Catatan:
+
+- Nama sheet harus sama persis dengan nama di workbook.
+- Pisahkan pakai koma tanpa perlu spasi tambahan.
+- Untuk file besar, mulai dari 1-2 sheet dulu.
+
 ### 4) Verbose + debug progress
 
 ```bash

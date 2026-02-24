@@ -105,22 +105,7 @@ export function buildPreviewFromInputFgRows(rows: LhpInputFgRow[]): SanitizedShe
     ]),
   ]
 
-  const worksheet = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true })
-
-  // Force TGL row to stay as Date cells so CSV/preview formats match RP style
-  // and do not fall back to Excel serial numbers (e.g. 46054).
-  const TGL_ROW_INDEX = 0
-  const DATE_START_COL_INDEX = 3
-  for (let index = 0; index < dateValues.length; index += 1) {
-    const colIndex = DATE_START_COL_INDEX + index
-    const address = XLSX.utils.encode_cell({ r: TGL_ROW_INDEX, c: colIndex })
-    worksheet[address] = {
-      ...(worksheet[address] ?? {}),
-      t: "d",
-      v: dateValues[index],
-      z: "d/m/yyyy",
-    }
-  }
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa)
   const visibleRows = Array.from({ length: aoa.length }, (_, index) => index)
   const visibleCols = Array.from({ length: header.length }, (_, index) => index)
 
@@ -229,7 +214,22 @@ export function buildPivotPreviewFromInputFgRows(
   })
 
   const aoa = [headerRow, dayRow, itemHeaderRow, ...dataRows]
-  const worksheet = XLSX.utils.aoa_to_sheet(aoa)
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true })
+
+  // Force TGL row date cells to be real Date values (not Excel serial numbers)
+  // so preview + CSV export display like RP style.
+  const TGL_ROW_INDEX = 0
+  const DATE_START_COL_INDEX = 3
+  for (let index = 0; index < dateValues.length; index += 1) {
+    const colIndex = DATE_START_COL_INDEX + index
+    const address = XLSX.utils.encode_cell({ r: TGL_ROW_INDEX, c: colIndex })
+    worksheet[address] = {
+      ...(worksheet[address] ?? {}),
+      t: "d",
+      v: dateValues[index],
+      z: "d/m/yyyy",
+    }
+  }
   const visibleRows = Array.from({ length: aoa.length }, (_, index) => index)
   const visibleCols = Array.from({ length: headerRow.length }, (_, index) => index)
 

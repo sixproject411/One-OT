@@ -7,7 +7,12 @@ import {
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import { isEepeWorkbook } from "@/features/production-flow/model/presets/eepe-preset"
 import { isLhpInputFgWorkbook } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
-import { applyRpWaferPreset, isRpWaferWorkbook } from "@/features/production-flow/model/presets/rp-wafer-preset"
+import {
+  applyRpWaferPreset,
+  DEFAULT_RP_WAFER_WEEKLY_OPTIONS,
+  isRpWaferWorkbook,
+  type RpWaferWeeklyOptions,
+} from "@/features/production-flow/model/presets/rp-wafer-preset"
 
 export type MonthlyPlanPresetMode =
   | "auto"
@@ -23,6 +28,7 @@ interface ApplyPresetParams {
   previewsBySheet: Record<string, SanitizedSheetPreview>
   defaultSheetName: string
   mode: MonthlyPlanPresetMode
+  rpWaferWeeklyOptions?: RpWaferWeeklyOptions
 }
 
 interface ApplyPresetResult {
@@ -36,11 +42,17 @@ export function applyPresetPostFilter({
   previewsBySheet,
   defaultSheetName,
   mode,
+  rpWaferWeeklyOptions,
 }: ApplyPresetParams): ApplyPresetResult {
   const detectedPreset: MonthlyPlanPresetId = mode === "auto" ? detectPreset(workbook) : mode
 
   if (detectedPreset === "rp-wafer") {
-    const rpWaferResult = applyRpWaferPreset(workbook, previewsBySheet, defaultSheetName)
+    const rpWaferResult = applyRpWaferPreset(
+      workbook,
+      previewsBySheet,
+      defaultSheetName,
+      rpWaferWeeklyOptions ?? DEFAULT_RP_WAFER_WEEKLY_OPTIONS
+    )
     return {
       previewsBySheet: rpWaferResult.previewsBySheet,
       defaultSheetName: rpWaferResult.defaultSheetName,

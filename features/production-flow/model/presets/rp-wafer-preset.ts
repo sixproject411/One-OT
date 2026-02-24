@@ -12,6 +12,18 @@ export interface RpWaferApplyResult {
   defaultSheetName: string
 }
 
+export type RpWaferWeekMode = "auto" | "custom"
+
+export interface RpWaferWeeklyOptions {
+  mode: RpWaferWeekMode
+  customEndDays?: number[]
+}
+
+export const DEFAULT_RP_WAFER_WEEKLY_OPTIONS: RpWaferWeeklyOptions = {
+  mode: "auto",
+  customEndDays: [],
+}
+
 export function isRpWaferWorkbook(workbook: XLSX.WorkBook) {
   const sheetName = pickRpWaferSheetName(workbook)
   if (!sheetName) {
@@ -30,7 +42,8 @@ export function isRpWaferWorkbook(workbook: XLSX.WorkBook) {
 export function applyRpWaferPreset(
   workbook: XLSX.WorkBook,
   previewsBySheet: Record<string, SanitizedSheetPreview>,
-  defaultSheetName: string
+  defaultSheetName: string,
+  weeklyOptions: RpWaferWeeklyOptions = DEFAULT_RP_WAFER_WEEKLY_OPTIONS
 ): RpWaferApplyResult {
   const targetSheet = pickRpWaferSheetName(workbook) ?? defaultSheetName
   const targetPreview = previewsBySheet[targetSheet]
@@ -43,7 +56,7 @@ export function applyRpWaferPreset(
   }
 
   const filtered = applyRpWaferFilter(targetPreview)
-  const weeklyPivoted = buildRpWaferWeeklyPeriodPreview(filtered)
+  const weeklyPivoted = buildRpWaferWeeklyPeriodPreview(filtered, weeklyOptions)
 
   return {
     previewsBySheet: {
@@ -61,7 +74,10 @@ type RpWeeklyColDef =
   | { kind: "ytd"; periodIndex: number }
   | { kind: "grand"; sourceCol: number }
 
-function buildRpWaferWeeklyPeriodPreview(preview: SanitizedSheetPreview): SanitizedSheetPreview {
+function buildRpWaferWeeklyPeriodPreview(
+  preview: SanitizedSheetPreview,
+  weeklyOptions: RpWaferWeeklyOptions
+): SanitizedSheetPreview {
   const markerRows = findRpMarkerRows(preview)
   if (markerRows.tglRow === null || markerRows.hariRow === null || markerRows.itemRow === null) {
     return preview
@@ -86,7 +102,7 @@ function buildRpWaferWeeklyPeriodPreview(preview: SanitizedSheetPreview): Saniti
   }
 
   const metaCols = preview.visibleCols.filter((colIndex) => colIndex <= itemCol)
-  const dateGroups = buildWeeklyDateGroups(preview, hariRow, dateCols)
+  const dateGroups = buildWeeklyDateGroups(preview, tglRow, hariRow, dateCols, weeklyOptions)
   if (dateGroups.length === 0) {
     return preview
   }
@@ -252,7 +268,18 @@ function findRpMarkerRows(preview: SanitizedSheetPreview) {
   return { tglRow, hariRow, itemRow }
 }
 
-function buildWeeklyDateGroups(preview: SanitizedSheetPreview, hariRow: number, dateCols: number[]) {
+function buildWeeklyDateGroups(
+  preview: SanitizedSheetPreview,
+  tglRow: number,
+  hariRow: number,
+  dateCols: number[],
+  weeklyOptions: RpWaferWeeklyOptions
+) {
+  const normalizedOptions = normalizeWeeklyOptions(weeklyOptions)
+  if (normalizedOptions.mode === "custom") {
+    return buildCustomDateGroups(preview, tglRow, dateCols, normalizedOptions.customEndDays ?? [])
+  }
+
   const groups: number[][] = []
   let current: number[] = []
 
@@ -267,6 +294,62 @@ function buildWeeklyDateGroups(preview: SanitizedSheetPreview, hariRow: number, 
     }
   })
 
+  return ensureMaxFivePeriods(groups)
+}
+
+function buildCustomDateGroups(
+  preview: SanitizedSheetPreview,
+  tglRow: number,
+  dateCols: number[],
+  customEndDays: number[]
+) {
+  if (dateCols.length === 0) {
+    return []
+  }
+
+  const dayColPairs = dateCols
+    .map((colIndex) => {
+      const value = getSanitizedCellValue(preview.worksheet, tglRow, colIndex)
+      if (!(value instanceof Date)) {
+        return null
+      }
+
+      return {
+        day: value.getUTCDate(),
+        colIndex,
+      }
+    })
+    .filter((entry): entry is { day: number; colIndex: number } => entry !== null)
+
+  if (dayColPairs.length === 0) {
+    return []
+  }
+
+  const maxDay = dayColPairs.reduce((acc, entry) => Math.max(acc, entry.day), 1)
+  const cutoffs = [...customEndDays.filter((day) => day >= 1 && day < maxDay), maxDay]
+  const groups: number[][] = []
+
+  let startDay = 1
+  for (const endDay of cutoffs) {
+    if (endDay < startDay) {
+      continue
+    }
+
+    const cols = dayColPairs
+      .filter((entry) => entry.day >= startDay && entry.day <= endDay)
+      .map((entry) => entry.colIndex)
+
+    if (cols.length > 0) {
+      groups.push(cols)
+    }
+
+    startDay = endDay + 1
+  }
+
+  return ensureMaxFivePeriods(groups)
+}
+
+function ensureMaxFivePeriods(groups: number[][]) {
   if (groups.length <= 5) {
     return groups
   }
@@ -275,6 +358,28 @@ function buildWeeklyDateGroups(preview: SanitizedSheetPreview, hariRow: number, 
   const mergedLast = groups.slice(4).flat()
   compact.push(mergedLast)
   return compact
+}
+
+function normalizeWeeklyOptions(options: RpWaferWeeklyOptions): RpWaferWeeklyOptions {
+  if (options.mode !== "custom") {
+    return {
+      mode: "auto",
+      customEndDays: [],
+    }
+  }
+
+  const normalizedDays = Array.from(
+    new Set(
+      (options.customEndDays ?? [])
+        .filter((value) => Number.isFinite(value) && Number.isInteger(value))
+        .map((value) => Math.min(31, Math.max(1, value)))
+    )
+  ).sort((a, b) => a - b)
+
+  return {
+    mode: "custom",
+    customEndDays: normalizedDays.slice(0, 4),
+  }
 }
 
 function findGrandColumn(

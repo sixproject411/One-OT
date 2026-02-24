@@ -44,6 +44,11 @@ import {
   buildPivotPreviewFromBpRekapBs,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import { buildEepePreviewTableModel, normalizeEepeWorkbookStrict } from "@/features/production-flow/model/presets/eepe-preset"
+import {
+  DEFAULT_RP_WAFER_WEEKLY_OPTIONS,
+  type RpWaferWeekMode,
+  type RpWaferWeeklyOptions,
+} from "@/features/production-flow/model/presets/rp-wafer-preset"
 
 interface ProductionFlowDashboardProps {
   projectId: string
@@ -128,10 +133,25 @@ function RencanaProduksiTab() {
   const [lhpSelectedMonth, setLhpSelectedMonth] = useState("")
   const [bpMonthOptions, setBpMonthOptions] = useState<string[]>([])
   const [bpSelectedMonth, setBpSelectedMonth] = useState("")
+  const [rpWeekMode, setRpWeekMode] = useState<RpWaferWeekMode>(DEFAULT_RP_WAFER_WEEKLY_OPTIONS.mode)
+  const [rpCustomEndDaysInput, setRpCustomEndDaysInput] = useState("8,15,22")
 
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
   const activePreset = presetMode === "auto" ? detectedPreset : presetMode
+  const rpWaferWeeklyOptions = useMemo<RpWaferWeeklyOptions>(() => {
+    if (rpWeekMode === "custom") {
+      return {
+        mode: "custom",
+        customEndDays: parseRpCustomEndDaysInput(rpCustomEndDaysInput),
+      }
+    }
+
+    return {
+      mode: "auto",
+      customEndDays: [],
+    }
+  }, [rpWeekMode, rpCustomEndDaysInput])
   const tablePreviewModel = useMemo(() => {
     if (!active) {
       return null
@@ -256,6 +276,7 @@ function RencanaProduksiTab() {
         previewsBySheet: sanitized.previewsBySheet,
         defaultSheetName: sanitized.defaultSheetName,
         mode: presetMode,
+        rpWaferWeeklyOptions,
       })
       setWorkbook(wb)
 
@@ -325,6 +346,7 @@ function RencanaProduksiTab() {
         previewsBySheet: sanitized.previewsBySheet,
         defaultSheetName: sanitized.defaultSheetName,
         mode: presetMode,
+        rpWaferWeeklyOptions,
       })
       setWorkbook(workbookForRun)
       setOrder(workbookForRun.SheetNames.filter((name) => Boolean(postFiltered.previewsBySheet[name])))
@@ -557,6 +579,33 @@ function RencanaProduksiTab() {
             ) : (
               <div className="space-y-3 rounded-lg border p-3">
                 <p className="text-sm font-medium">Sanitizer Controls</p>
+                {activePreset === "rp-wafer" ? (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label>RP Week Grouping</Label>
+                      <Select value={rpWeekMode} onValueChange={(value) => setRpWeekMode(value as RpWaferWeekMode)}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
+                          <SelectItem value="custom">Custom (End Days)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="rp-custom-end-days">Custom End Days</Label>
+                      <Input
+                        id="rp-custom-end-days"
+                        value={rpCustomEndDaysInput}
+                        onChange={(event) => setRpCustomEndDaysInput(event.target.value)}
+                        placeholder="8,15,22"
+                        disabled={rpWeekMode !== "custom"}
+                      />
+                      <p className="text-[11px] text-muted-foreground">
+                        Format: comma separated (contoh 8,15,22). Sisa otomatis akhir bulan.
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <ControlInput id="scan-col" label="Row Scan Col" value={options.rowScanCol} min={0} onChange={(v) => setOptions((p) => ({ ...p, rowScanCol: v }))} />
                   <ControlInput id="streak" label="Empty Streak Stop" value={options.rowEmptyStreakStop} min={1} onChange={(v) => setOptions((p) => ({ ...p, rowEmptyStreakStop: Math.max(1, v) }))} />
@@ -594,9 +643,14 @@ function RencanaProduksiTab() {
                     <div className="space-y-1"><Label>Month</Label><Select value={lhpSelectedMonth || undefined} onValueChange={setLhpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{lhpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                   ) : activePreset === "bp-rekap-bs" ? (
                     <div className="space-y-1"><Label>Month</Label><Select value={bpSelectedMonth || undefined} onValueChange={setBpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{bpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                  ) : activePreset === "rp-wafer" ? (
+                    <div className="space-y-1"><Label>RP Week</Label><Select value={rpWeekMode} onValueChange={(value) => setRpWeekMode(value as RpWaferWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
                   ) : (
                     <div className="space-y-1"><Label>Header Mode</Label><Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sequential">Sequential</SelectItem><SelectItem value="excel">Excel</SelectItem></SelectContent></Select></div>
                   )}
+                  {activePreset === "rp-wafer" ? (
+                    <div className="space-y-1"><Label htmlFor="rp-custom-end-days-preview">Custom End Days</Label><Input id="rp-custom-end-days-preview" value={rpCustomEndDaysInput} onChange={(event) => setRpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={rpWeekMode !== "custom"} /></div>
+                  ) : null}
                   <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>
                   <div className="space-y-1"><Label htmlFor="jump-col">Jump Col (visible)</Label><Input id="jump-col" inputMode="numeric" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} /></div>
                 </div>
@@ -944,6 +998,17 @@ function buildYearMonthOptionsFromMonthKey(monthKey: string) {
   return Array.from({ length: 12 }, (_, index) => {
     return `${year}-${String(index + 1).padStart(2, "0")}`
   })
+}
+
+function parseRpCustomEndDaysInput(raw: string) {
+  const values = raw
+    .split(",")
+    .map((part) => Number(part.trim()))
+    .filter((value) => Number.isFinite(value) && Number.isInteger(value))
+    .map((value) => Math.min(31, Math.max(1, value)))
+
+  const unique = Array.from(new Set(values)).sort((a, b) => a - b)
+  return unique.slice(0, 4)
 }
 
 function buildSanitizedCsv(aoa: CellValue[][]) {

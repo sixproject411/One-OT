@@ -105,7 +105,22 @@ export function buildPreviewFromInputFgRows(rows: LhpInputFgRow[]): SanitizedShe
     ]),
   ]
 
-  const worksheet = XLSX.utils.aoa_to_sheet(aoa)
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true })
+
+  // Force TGL row to stay as Date cells so CSV/preview formats match RP style
+  // and do not fall back to Excel serial numbers (e.g. 46054).
+  const TGL_ROW_INDEX = 0
+  const DATE_START_COL_INDEX = 3
+  for (let index = 0; index < dateValues.length; index += 1) {
+    const colIndex = DATE_START_COL_INDEX + index
+    const address = XLSX.utils.encode_cell({ r: TGL_ROW_INDEX, c: colIndex })
+    worksheet[address] = {
+      ...(worksheet[address] ?? {}),
+      t: "d",
+      v: dateValues[index],
+      z: "d/m/yyyy",
+    }
+  }
   const visibleRows = Array.from({ length: aoa.length }, (_, index) => index)
   const visibleCols = Array.from({ length: header.length }, (_, index) => index)
 
@@ -121,6 +136,115 @@ export function buildPreviewFromInputFgRows(rows: LhpInputFgRow[]): SanitizedShe
     emptyRowsDropped: 0,
     errorCellsBlanked: 0,
     cellsWrittenNonEmpty: rows.length * header.length,
+    formulaCellsWithoutCachedValue: 0,
+  }
+
+  return {
+    sheetName: INPUT_FG_SHEET_NAME,
+    worksheet,
+    visibleRows,
+    visibleCols,
+    report,
+  }
+}
+
+export function buildPivotPreviewFromInputFgRows(
+  rows: LhpInputFgRow[],
+  monthKey: string
+): SanitizedSheetPreview {
+  const { year, monthOneBased } = parseMonthKey(monthKey)
+  const monthIndex = monthOneBased - 1
+  const dayCount = new Date(Date.UTC(year, monthOneBased, 0)).getUTCDate()
+
+  const dateKeys: string[] = []
+  const dateValues: Date[] = []
+  for (let day = 1; day <= dayCount; day += 1) {
+    dateKeys.push(`${year}-${String(monthOneBased).padStart(2, "0")}-${String(day).padStart(2, "0")}`)
+    dateValues.push(new Date(Date.UTC(year, monthIndex, day)))
+  }
+
+  const grouped = new Map<string, {
+    lineLabel: string
+    itemNo: string
+    description: string
+    perDate: Map<string, number>
+  }>()
+
+  for (const row of rows) {
+    if (!row.dateKey.startsWith(`${monthKey}-`)) {
+      continue
+    }
+
+    const key = `${row.lineLabel}||${row.itemNo}||${row.description}`
+    const entry = grouped.get(key) ?? {
+      lineLabel: row.lineLabel,
+      itemNo: row.itemNo,
+      description: row.description,
+      perDate: new Map<string, number>(),
+    }
+
+    if (row.actualQty !== null) {
+      entry.perDate.set(row.dateKey, (entry.perDate.get(row.dateKey) ?? 0) + row.actualQty)
+    }
+
+    grouped.set(key, entry)
+  }
+
+  const sortedRows = Array.from(grouped.values()).sort((a, b) => {
+    const lineDiff = extractLineNumber(a.lineLabel) - extractLineNumber(b.lineLabel)
+    if (lineDiff !== 0) {
+      return lineDiff
+    }
+
+    const itemNoDiff = a.itemNo.localeCompare(b.itemNo)
+    if (itemNoDiff !== 0) {
+      return itemNoDiff
+    }
+
+    return a.description.localeCompare(b.description)
+  })
+
+  const headerRow = ["TGL", "", "", ...dateValues, "GRAND"]
+  const dayRow = ["HARI", "", "", ...dateValues.map((date) => mapDayCode(date)), "TOTAL"]
+  const itemHeaderRow = ["LINE", "ITEM NO", "ITEM", ...Array.from({ length: dateValues.length + 1 }, () => "")]
+
+  const dataRows: Array<Array<string | number | Date | null>> = sortedRows.map((entry) => {
+    const values = dateKeys.map((dateKey) => {
+      const qty = entry.perDate.get(dateKey)
+      if (qty === undefined) {
+        return null
+      }
+
+      return Number.isInteger(qty) ? qty : Math.round(qty)
+    })
+
+    const grand = values.reduce<number>((acc, value) => {
+      if (typeof value === "number") {
+        return acc + value
+      }
+      return acc
+    }, 0)
+
+    return [entry.lineLabel, entry.itemNo, entry.description, ...values, grand]
+  })
+
+  const aoa = [headerRow, dayRow, itemHeaderRow, ...dataRows]
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa)
+  const visibleRows = Array.from({ length: aoa.length }, (_, index) => index)
+  const visibleCols = Array.from({ length: headerRow.length }, (_, index) => index)
+
+  const report: SanitizedSheetReport = {
+    sheetName: INPUT_FG_SHEET_NAME,
+    sourceMaxRow: aoa.length,
+    sourceMaxCol: headerRow.length,
+    effectiveMaxRow: aoa.length,
+    hiddenRowsSkipped: 0,
+    hiddenColsSkipped: 0,
+    rowsWritten: aoa.length,
+    colsWritten: headerRow.length,
+    emptyRowsDropped: 0,
+    errorCellsBlanked: 0,
+    cellsWrittenNonEmpty: dataRows.length * headerRow.length,
     formulaCellsWithoutCachedValue: 0,
   }
 
@@ -257,4 +381,44 @@ async function waitForYield() {
   await new Promise<void>((resolve) => {
     window.setTimeout(resolve, 0)
   })
+}
+
+function parseMonthKey(monthKey: string) {
+  const match = monthKey.match(/^(\d{4})-(\d{2})$/)
+  if (!match) {
+    const now = new Date()
+    return {
+      year: now.getUTCFullYear(),
+      monthOneBased: now.getUTCMonth() + 1,
+    }
+  }
+
+  const year = Number(match[1])
+  const monthOneBased = Number(match[2])
+
+  if (!Number.isFinite(year) || !Number.isFinite(monthOneBased) || monthOneBased < 1 || monthOneBased > 12) {
+    const now = new Date()
+    return {
+      year: now.getUTCFullYear(),
+      monthOneBased: now.getUTCMonth() + 1,
+    }
+  }
+
+  return { year, monthOneBased }
+}
+
+function mapDayCode(date: Date) {
+  const day = date.getUTCDay()
+  const map = ["MG", "SN", "SL", "RB", "KM", "JM", "SB"]
+  return map[day] ?? ""
+}
+
+function extractLineNumber(lineLabel: string) {
+  const match = lineLabel.toUpperCase().match(/LINE\s*0*(\d{1,2})/)
+  if (!match) {
+    return Number.MAX_SAFE_INTEGER
+  }
+
+  const parsed = Number(match[1])
+  return Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER
 }

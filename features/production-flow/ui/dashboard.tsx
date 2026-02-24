@@ -33,7 +33,7 @@ import {
   type MonthlyPlanPresetId,
 } from "@/features/production-flow/model/monthly-plan-post-filter"
 import {
-  buildPreviewFromInputFgRows,
+  buildPivotPreviewFromInputFgRows,
   extractInputFgRows,
   listMonthOptions,
   pickDominantMonth,
@@ -134,10 +134,7 @@ function RencanaProduksiTab() {
   }, [active])
 
   const applyLhpPreview = (rows: LhpInputFgRow[], monthKey: string) => {
-    const filteredRows = monthKey
-      ? rows.filter((row) => row.dateKey.startsWith(`${monthKey}-`))
-      : rows
-    const preview = buildPreviewFromInputFgRows(filteredRows)
+    const preview = buildPivotPreviewFromInputFgRows(rows, monthKey)
     setPreviews({ [preview.sheetName]: preview })
     setOrder([preview.sheetName])
     setSheet(preview.sheetName)

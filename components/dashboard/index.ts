@@ -1,7 +1,7 @@
 export { CoolerMonitorDashboard } from "@/components/dashboard/cooler-monitor/dashboard"
 export { EnergyMonitoringDashboard } from "@/features/energy-monitoring"
 export { MixerDashboard } from "@/features/mixer-automation"
-export { TrayWatcherDashboard } from "@/components/dashboard/tray-watcher/dashboard"
+export { TrayWatcherDashboard } from "@/features/tray-watcher"
 export { YieldManagementSystemDashboard } from "@/features/yield-management-system"
 export { TechnicalWarehouseDashboard } from "@/features/technical-warehouse"
 export { DashboardPlaceholder } from "@/components/dashboard/shared/dashboard-placeholder"

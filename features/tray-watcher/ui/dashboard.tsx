@@ -88,15 +88,15 @@ import {
   subscribeTrayWatcherHistory,
   updateTrayWatcherHistoryEvent,
   type TrayWatcherHistoryEvent,
-} from "@/lib/firebase/tray-watcher-history"
-import { subscribeTrayWatcherDevices } from "@/lib/firebase/tray-watcher"
+} from "@/features/tray-watcher/data/history"
+import { subscribeTrayWatcherDevices } from "@/features/tray-watcher/data/realtime"
 import { useRole } from "@/lib/hooks/use-role"
 import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
 import { exportToExcel } from "@/lib/utils/excel"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { cn } from "@/lib/utils"
 import type { AccentColor } from "@/lib/constants/project-config"
-import type { TrayWatcherDeviceSnapshot } from "@/lib/firebase/tray-watcher"
+import type { TrayWatcherDeviceSnapshot } from "@/features/tray-watcher/data/realtime"
 
 interface TrayWatcherDashboardProps {
   projectName: string

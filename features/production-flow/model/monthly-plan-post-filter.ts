@@ -168,15 +168,25 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
 
   const filteredCols = preview.visibleCols.filter((colIndex) => selectedCols.has(colIndex))
   const collapsed = collapseRepeatedItemRows(preview, filteredRows, filteredCols)
+  const cleanedRows = removeZeroOrEmptyItemRows(
+    {
+      ...preview,
+      worksheet: collapsed.worksheet,
+      visibleRows: collapsed.rows,
+      visibleCols: filteredCols,
+    },
+    collapsed.rows,
+    filteredCols
+  )
 
   return {
     ...preview,
     worksheet: collapsed.worksheet,
-    visibleRows: collapsed.rows,
+    visibleRows: cleanedRows,
     visibleCols: filteredCols,
     report: {
       ...preview.report,
-      rowsWritten: collapsed.rows.length,
+      rowsWritten: cleanedRows.length,
       colsWritten: filteredCols.length,
     },
   }
@@ -326,6 +336,57 @@ function mergeStringValues(values: string[]) {
   }
 
   return result.join(" | ")
+}
+
+function removeZeroOrEmptyItemRows(
+  preview: SanitizedSheetPreview,
+  rows: number[],
+  cols: number[]
+) {
+  const tglRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "TGL"))
+  const hariRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "HARI"))
+  const itemRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "ITEM"))
+
+  if (itemRow === undefined) {
+    return rows
+  }
+
+  const itemNameCol = cols.find((colIndex) => {
+    const value = getSanitizedCellValue(preview.worksheet, itemRow, colIndex)
+    return typeof value === "string" && value.trim().toUpperCase() === "ITEM"
+  })
+
+  if (itemNameCol === undefined) {
+    return rows
+  }
+
+  return rows.filter((rowIndex) => {
+    if (rowIndex === tglRow || rowIndex === hariRow || rowIndex === itemRow) {
+      return true
+    }
+
+    const value = getSanitizedCellValue(preview.worksheet, rowIndex, itemNameCol)
+    if (value === null || value === undefined) {
+      return false
+    }
+
+    const itemText = String(value).trim()
+    return itemText !== "" && itemText !== "0"
+  })
+}
+
+function hasMarkerInRow(
+  preview: SanitizedSheetPreview,
+  rowIndex: number,
+  cols: number[],
+  marker: string
+) {
+  const target = marker.trim().toUpperCase()
+
+  return cols.slice(0, Math.min(cols.length, 8)).some((colIndex) => {
+    const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
+    return typeof value === "string" && value.trim().toUpperCase() === target
+  })
 }
 
 function readString(worksheet: XLSX.WorkSheet, address: string) {

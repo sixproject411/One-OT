@@ -7,6 +7,11 @@ export interface SanitizerOptions {
   rowEmptyStreakStop: number
   rowBuffer: number
   maxSourceRows: number
+  maxSourceCols: number
+  trimTrailingEmptyCols: boolean
+  colSampleRowsMax: number
+  colBuffer: number
+  colMinNonEmptyCells: number
 }
 
 export interface SanitizedSheetReport {
@@ -54,6 +59,11 @@ export const DEFAULT_SANITIZER_OPTIONS: SanitizerOptions = {
   rowEmptyStreakStop: 200,
   rowBuffer: 50,
   maxSourceRows: 0,
+  maxSourceCols: 0,
+  trimTrailingEmptyCols: true,
+  colSampleRowsMax: 200,
+  colBuffer: 1,
+  colMinNonEmptyCells: 2,
 }
 
 export function sanitizeWorkbookForPreview(
@@ -96,6 +106,10 @@ function sanitizeSheetForPreview(
     options.maxSourceRows > 0
       ? Math.min(range.e.r, options.maxSourceRows - 1)
       : range.e.r
+  const upperColLimit =
+    options.maxSourceCols > 0
+      ? Math.min(range.e.c, options.maxSourceCols - 1)
+      : range.e.c
 
   const { visibleRows, hiddenRowsSkipped } = collectVisibleRows(
     worksheet,
@@ -105,7 +119,7 @@ function sanitizeSheetForPreview(
   const { visibleCols, hiddenColsSkipped } = collectVisibleCols(
     worksheet,
     range.s.c,
-    range.e.c
+    upperColLimit
   )
 
   if (visibleRows.length === 0 || visibleCols.length === 0) {
@@ -139,6 +153,39 @@ function sanitizeSheetForPreview(
     options.rowEmptyStreakStop,
     options.rowBuffer
   )
+  const effectiveCols = options.trimTrailingEmptyCols
+    ? computeEffectiveCols(
+        worksheet,
+        visibleCols,
+        effectiveRows,
+        options.colSampleRowsMax,
+        options.colBuffer,
+        options.colMinNonEmptyCells
+      )
+    : visibleCols
+
+  if (effectiveCols.length === 0) {
+    return {
+      sheetName,
+      worksheet,
+      visibleRows: [],
+      visibleCols: [],
+      report: {
+        sheetName,
+        sourceMaxRow,
+        sourceMaxCol,
+        effectiveMaxRow: 0,
+        hiddenRowsSkipped,
+        hiddenColsSkipped,
+        rowsWritten: 0,
+        colsWritten: 0,
+        emptyRowsDropped: 0,
+        errorCellsBlanked: 0,
+        cellsWrittenNonEmpty: 0,
+        formulaCellsWithoutCachedValue: 0,
+      },
+    }
+  }
 
   let errorCellsBlanked = 0
   let emptyRowsDropped = 0
@@ -149,7 +196,7 @@ function sanitizeSheetForPreview(
   for (const rowIndex of effectiveRows) {
     let rowHasValue = false
 
-    for (const colIndex of visibleCols) {
+    for (const colIndex of effectiveCols) {
       const cell = getCell(worksheet, rowIndex, colIndex)
       const normalized = normalizeCellValue(cell?.v)
 
@@ -180,7 +227,7 @@ function sanitizeSheetForPreview(
     sheetName,
     worksheet,
     visibleRows: sanitizedRows,
-    visibleCols,
+    visibleCols: effectiveCols,
     report: {
       sheetName,
       sourceMaxRow,
@@ -189,7 +236,7 @@ function sanitizeSheetForPreview(
       hiddenRowsSkipped,
       hiddenColsSkipped,
       rowsWritten: sanitizedRows.length,
-      colsWritten: visibleCols.length,
+      colsWritten: effectiveCols.length,
       emptyRowsDropped,
       errorCellsBlanked,
       cellsWrittenNonEmpty,
@@ -326,6 +373,99 @@ function computeEffectiveRows(
 
   const endIndex = Math.min(visibleRows.length - 1, lastNonEmptyIndex + Math.max(0, rowBuffer))
   return visibleRows.slice(0, endIndex + 1)
+}
+
+function computeEffectiveCols(
+  worksheet: XLSX.WorkSheet,
+  visibleCols: number[],
+  effectiveRows: number[],
+  colSampleRowsMax: number,
+  colBuffer: number,
+  colMinNonEmptyCells: number
+): number[] {
+  if (visibleCols.length === 0) {
+    return []
+  }
+
+  if (effectiveRows.length === 0) {
+    return visibleCols.slice(0, Math.min(visibleCols.length, 10))
+  }
+
+  const sampleLimit = Math.max(1, colSampleRowsMax)
+  const sampleRows = buildColumnSampleRows(effectiveRows, sampleLimit)
+  const minNonEmpty = Math.max(1, colMinNonEmptyCells)
+  let lastNonEmptyPos = -1
+
+  for (let colPos = visibleCols.length - 1; colPos >= 0; colPos -= 1) {
+    const colIndex = visibleCols[colPos]
+    let nonEmptyCount = 0
+    for (const rowIndex of sampleRows) {
+      if (!hasMeaningfulCell(worksheet, rowIndex, colIndex)) {
+        continue
+      }
+
+      nonEmptyCount += 1
+      if (nonEmptyCount >= minNonEmpty) {
+        break
+      }
+    }
+
+    const hasData = nonEmptyCount >= minNonEmpty
+    if (hasData) {
+      lastNonEmptyPos = colPos
+      break
+    }
+  }
+
+  if (lastNonEmptyPos < 0) {
+    return visibleCols.slice(0, Math.min(visibleCols.length, 10))
+  }
+
+  const bufferedEnd = Math.min(
+    visibleCols.length - 1,
+    lastNonEmptyPos + Math.max(0, colBuffer)
+  )
+  return visibleCols.slice(0, bufferedEnd + 1)
+}
+
+function buildColumnSampleRows(effectiveRows: number[], sampleLimit: number): number[] {
+  const sampled = new Set<number>()
+
+  const headerRows = Math.min(20, sampleLimit)
+  for (let index = 0; index < headerRows; index += 1) {
+    sampled.add(index)
+  }
+
+  const fromEffectiveRows = effectiveRows.slice(0, Math.min(effectiveRows.length, sampleLimit))
+  for (const rowIndex of fromEffectiveRows) {
+    sampled.add(rowIndex)
+    if (sampled.size >= sampleLimit) {
+      break
+    }
+  }
+
+  return Array.from(sampled)
+}
+
+function hasMeaningfulCell(worksheet: XLSX.WorkSheet, row: number, col: number): boolean {
+  const cell = getCell(worksheet, row, col)
+  if (!cell) {
+    return false
+  }
+
+  if (cell.t === "e") {
+    return false
+  }
+
+  const display = typeof cell.w === "string" ? cell.w.trim() : ""
+  if (display.startsWith("#")) {
+    return false
+  }
+  if (display !== "") {
+    return true
+  }
+
+  return normalizeCellValue(cell.v).value !== null
 }
 
 function getCell(worksheet: XLSX.WorkSheet, row: number, col: number) {

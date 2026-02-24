@@ -22,6 +22,7 @@ import {
   DEFAULT_SANITIZER_OPTIONS,
   formatDateJakarta,
   getPreviewCellDisplay,
+  getSanitizedCellValue,
   sanitizeWorkbookForPreview,
   type SanitizedSheetPreview,
   type SanitizerOptions,
@@ -39,6 +40,7 @@ import {
   pickDominantMonth,
   type LhpInputFgRow,
 } from "@/features/production-flow/model/lhp-input-fg-extractor"
+import { normalizeEepeWorkbookStrict } from "@/features/production-flow/model/eepe-workbook-normalizer"
 
 interface ProductionFlowDashboardProps {
   projectId: string
@@ -54,7 +56,7 @@ type Density = "compact" | "comfortable"
 type HeaderMode = "excel" | "sequential"
 type CellValue = string | number | boolean | Date | null
 
-interface RoundedPreviewModel {
+interface PreviewTableModel {
   aoa: CellValue[][]
   rowPosByActual: Map<number, number>
   colPosByActual: Map<number, number>
@@ -125,13 +127,17 @@ function RencanaProduksiTab() {
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
   const activePreset = presetMode === "auto" ? detectedPreset : presetMode
-  const roundedPreviewModel = useMemo(() => {
+  const tablePreviewModel = useMemo(() => {
     if (!active) {
       return null
     }
 
+    if (activePreset === "eepe") {
+      return buildEepeTableModel(active)
+    }
+
     return buildRoundedAoAWithDateSum(active)
-  }, [active])
+  }, [active, activePreset])
 
   const applyLhpPreview = (rows: LhpInputFgRow[], monthKey: string) => {
     const preview = buildPivotPreviewFromInputFgRows(rows, monthKey)
@@ -179,15 +185,18 @@ function RencanaProduksiTab() {
     setStatus("reading"); setError(null); setFileName(file.name)
     try {
       const buffer = await file.arrayBuffer()
-      const wb = XLSX.read(buffer, { type: "array", cellDates: true, cellStyles: true })
-
-      const autoPreset = detectPreset(wb)
+      const rawWorkbook = XLSX.read(buffer, { type: "array", cellDates: true, cellStyles: true })
+      const rawDetectedPreset = detectPreset(rawWorkbook)
       const resolvedPreset: MonthlyPlanPresetId =
         presetMode === "auto"
-          ? autoPreset
+          ? rawDetectedPreset
           : presetMode === "none"
             ? "none"
             : presetMode
+
+      const normalizedEepe = resolvedPreset === "eepe" ? normalizeEepeWorkbookStrict(rawWorkbook) : null
+      const wb = normalizedEepe?.workbook ?? rawWorkbook
+      const autoPreset = detectPreset(wb)
 
       const sanitized = sanitizeWorkbookForPreview(wb, options)
       const postFiltered = applyPresetPostFilter({
@@ -207,7 +216,7 @@ function RencanaProduksiTab() {
       setLhpRows([])
       setLhpMonthOptions([])
       setLhpSelectedMonth("")
-      setOrder(wb.SheetNames)
+      setOrder(wb.SheetNames.filter((name) => Boolean(postFiltered.previewsBySheet[name])))
       setPreviews(postFiltered.previewsBySheet)
       setSheet(postFiltered.defaultSheetName || wb.SheetNames[0] || "")
       setDetectedPreset(postFiltered.detectedPreset)
@@ -225,30 +234,36 @@ function RencanaProduksiTab() {
   const resanitize = () => {
     if (!workbook) return
 
-    const autoPreset = detectPreset(workbook)
+    const autoPresetFromSource = detectPreset(workbook)
     const resolvedPreset: MonthlyPlanPresetId =
       presetMode === "auto"
-        ? autoPreset
+        ? autoPresetFromSource
         : presetMode === "none"
           ? "none"
           : presetMode
 
+    const normalizedEepe = resolvedPreset === "eepe" ? normalizeEepeWorkbookStrict(workbook) : null
+    const workbookForRun = normalizedEepe?.workbook ?? workbook
+    const autoPreset = detectPreset(workbookForRun)
+
     if (resolvedPreset === "lhp-input-fg") {
-      void runLhpExtraction(workbook)
+      void runLhpExtraction(workbookForRun)
       return
     }
 
     setStatus("reading"); setError(null)
     try {
-      const sanitized = sanitizeWorkbookForPreview(workbook, options)
+      const sanitized = sanitizeWorkbookForPreview(workbookForRun, options)
       const postFiltered = applyPresetPostFilter({
-        workbook,
+        workbook: workbookForRun,
         previewsBySheet: sanitized.previewsBySheet,
         defaultSheetName: sanitized.defaultSheetName,
         mode: presetMode,
       })
+      setWorkbook(workbookForRun)
+      setOrder(workbookForRun.SheetNames.filter((name) => Boolean(postFiltered.previewsBySheet[name])))
       setPreviews(postFiltered.previewsBySheet)
-      setSheet((prev) => (prev && postFiltered.previewsBySheet[prev] ? prev : postFiltered.defaultSheetName || workbook.SheetNames[0] || ""))
+      setSheet((prev) => (prev && postFiltered.previewsBySheet[prev] ? prev : postFiltered.defaultSheetName || workbookForRun.SheetNames[0] || ""))
       setDetectedPreset(postFiltered.detectedPreset)
       setColumnWidthsByKey({})
       setJumpRowInput("1")
@@ -286,7 +301,7 @@ function RencanaProduksiTab() {
     setAutoFitProgress({ processed: 0, total: active.visibleRows.length })
 
     try {
-      const widths = await computeAutoFitColumnWidths(active, density, (processed, total) => {
+      const widths = await computeAutoFitColumnWidths(active, tablePreviewModel, density, (processed, total) => {
         setAutoFitProgress({ processed, total })
       }, headerMode)
 
@@ -312,13 +327,13 @@ function RencanaProduksiTab() {
   }
 
   const handleExportCsv = async () => {
-    if (!active || !sheet || isExportingCsv || !roundedPreviewModel) {
+    if (!active || !sheet || isExportingCsv || !tablePreviewModel) {
       return
     }
 
     setIsExportingCsv(true)
     try {
-      const csv = buildSanitizedCsv(roundedPreviewModel.aoa)
+      const csv = buildSanitizedCsv(tablePreviewModel.aoa)
       const filename = buildExportBaseFilename(fileName, sheet)
       downloadTextFile(`${filename}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
     } finally {
@@ -327,13 +342,13 @@ function RencanaProduksiTab() {
   }
 
   const handleExportExcel = async () => {
-    if (!active || !sheet || isExportingExcel || !roundedPreviewModel) {
+    if (!active || !sheet || isExportingExcel || !tablePreviewModel) {
       return
     }
 
     setIsExportingExcel(true)
     try {
-      const worksheet = XLSX.utils.aoa_to_sheet(roundedPreviewModel.aoa)
+      const worksheet = XLSX.utils.aoa_to_sheet(tablePreviewModel.aoa)
 
       const widths = columnWidthsByKey[widthKey]
       if (widths && widths.length > 0) {
@@ -396,6 +411,7 @@ function RencanaProduksiTab() {
                     <SelectItem value="auto">Auto (Recommended)</SelectItem>
                     <SelectItem value="rp-wafer">RP Wafer</SelectItem>
                     <SelectItem value="lhp-input-fg">LHP Oracle - Input FG</SelectItem>
+                    <SelectItem value="eepe">EEPE</SelectItem>
                     <SelectItem value="none">None (Raw Sanitized)</SelectItem>
                   </SelectContent>
                 </Select>
@@ -536,7 +552,7 @@ function RencanaProduksiTab() {
                   jumpColInput={jumpColInput}
                   headerMode={headerMode}
                   columnWidths={columnWidthsByKey[widthKey]}
-                  roundedModel={roundedPreviewModel}
+                  tableModel={tablePreviewModel}
                 />
               </>
             )}
@@ -554,7 +570,7 @@ function VirtualizedGrid({
   jumpColInput,
   headerMode,
   columnWidths,
-  roundedModel,
+  tableModel,
 }: {
   preview: SanitizedSheetPreview
   density: Density
@@ -562,7 +578,7 @@ function VirtualizedGrid({
   jumpColInput: string
   headerMode: HeaderMode
   columnWidths?: number[]
-  roundedModel: RoundedPreviewModel | null
+  tableModel: PreviewTableModel | null
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const dims = DIM[density]
@@ -635,7 +651,7 @@ function VirtualizedGrid({
                 const actualRow = preview.visibleRows[row.index]
                 return virtualCols.map((col) => {
                   const actualCol = preview.visibleCols[col.index]
-                  const value = getDisplayValue(preview, roundedModel, actualRow, actualCol)
+                  const value = getDisplayValue(preview, tableModel, actualRow, actualCol)
                   return (
                   <div key={`c-${row.key}-${col.key}`} className="absolute border-b border-r px-2 text-xs sm:text-sm" style={{ transform: `translate(${col.start}px, ${row.start}px)`, width: col.size, height: row.size, lineHeight: `${row.size}px` }}>
                     <span className="block truncate">{value}</span>
@@ -686,6 +702,7 @@ function toExcelColumn(index: number) {
 
 async function computeAutoFitColumnWidths(
   preview: SanitizedSheetPreview,
+  tableModel: PreviewTableModel | null,
   density: Density,
   onProgress: (processed: number, total: number) => void,
   headerMode: HeaderMode
@@ -716,7 +733,7 @@ async function computeAutoFitColumnWidths(
 
       for (let colIndex = 0; colIndex < preview.visibleCols.length; colIndex += 1) {
         const actualCol = preview.visibleCols[colIndex]
-        const value = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
+        const value = getDisplayValue(preview, tableModel, actualRow, actualCol)
         if (!value) {
           continue
         }
@@ -766,6 +783,10 @@ function getPresetLabel(preset: MonthlyPlanPresetId) {
     return "LHP Oracle - Input FG"
   }
 
+  if (preset === "eepe") {
+    return "EEPE"
+  }
+
   return "None"
 }
 
@@ -802,7 +823,7 @@ function roundToNearestIntegerIfDecimal(value: string | number | boolean | Date 
   return value
 }
 
-function buildRoundedAoAWithDateSum(preview: SanitizedSheetPreview): RoundedPreviewModel {
+function buildRoundedAoAWithDateSum(preview: SanitizedSheetPreview): PreviewTableModel {
   const aoa = buildSanitizedSheetAoA(preview).map((row) =>
     row.map((cell) => roundToNearestIntegerIfDecimal(cell) as CellValue)
   )
@@ -848,23 +869,69 @@ function buildRoundedAoAWithDateSum(preview: SanitizedSheetPreview): RoundedPrev
   }
 }
 
+function buildEepeTableModel(preview: SanitizedSheetPreview): PreviewTableModel {
+  const rowPosByActual = new Map<number, number>()
+  const colPosByActual = new Map<number, number>()
+
+  preview.visibleRows.forEach((actual, pos) => rowPosByActual.set(actual, pos))
+  preview.visibleCols.forEach((actual, pos) => colPosByActual.set(actual, pos))
+
+  const aoa = preview.visibleRows.map((actualRow) => {
+    return preview.visibleCols.map((actualCol) => getEepeCellValue(preview, actualRow, actualCol))
+  })
+
+  return {
+    aoa,
+    rowPosByActual,
+    colPosByActual,
+  }
+}
+
+function getEepeCellValue(preview: SanitizedSheetPreview, actualRow: number, actualCol: number): CellValue {
+  const address = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
+  const cell = preview.worksheet[address]
+
+  if (!cell) {
+    return null
+  }
+
+  if (cell.t === "e") {
+    return null
+  }
+
+  const display = typeof cell.w === "string" ? cell.w.trim() : ""
+  if (display.startsWith("#")) {
+    return null
+  }
+
+  if (display.includes("%")) {
+    return display
+  }
+
+  if (typeof cell.v === "string" && cell.v.trim().startsWith("#")) {
+    return null
+  }
+
+  return getSanitizedCellValue(preview.worksheet, actualRow, actualCol)
+}
+
 function getDisplayValue(
   preview: SanitizedSheetPreview,
-  roundedModel: RoundedPreviewModel | null,
+  tableModel: PreviewTableModel | null,
   actualRow: number,
   actualCol: number
 ) {
-  if (!roundedModel) {
+  if (!tableModel) {
     return getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
   }
 
-  const rowPos = roundedModel.rowPosByActual.get(actualRow)
-  const colPos = roundedModel.colPosByActual.get(actualCol)
+  const rowPos = tableModel.rowPosByActual.get(actualRow)
+  const colPos = tableModel.colPosByActual.get(actualCol)
   if (rowPos === undefined || colPos === undefined) {
     return getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
   }
 
-  const value = roundedModel.aoa[rowPos]?.[colPos] ?? null
+  const value = tableModel.aoa[rowPos]?.[colPos] ?? null
   return formatCsvCellValue(value)
 }
 

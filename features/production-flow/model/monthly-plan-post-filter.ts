@@ -7,8 +7,8 @@ import {
 
 const RP_WAFER_ALLOWED_LINES = new Set([9, 17, 18, 19, 20, 21, 22, 23, 24])
 
-export type MonthlyPlanPresetMode = "auto" | "none" | "rp-wafer" | "lhp-input-fg"
-export type MonthlyPlanPresetId = "none" | "rp-wafer" | "lhp-input-fg"
+export type MonthlyPlanPresetMode = "auto" | "none" | "rp-wafer" | "lhp-input-fg" | "eepe"
+export type MonthlyPlanPresetId = "none" | "rp-wafer" | "lhp-input-fg" | "eepe"
 
 interface ApplyPresetParams {
   workbook: XLSX.WorkBook
@@ -29,8 +29,7 @@ export function applyPresetPostFilter({
   defaultSheetName,
   mode,
 }: ApplyPresetParams): ApplyPresetResult {
-  const detectedPreset: MonthlyPlanPresetId =
-    mode === "auto" ? detectPreset(workbook) : mode === "rp-wafer" ? "rp-wafer" : "none"
+  const detectedPreset: MonthlyPlanPresetId = mode === "auto" ? detectPreset(workbook) : mode
 
   if (detectedPreset !== "rp-wafer") {
     return {
@@ -68,6 +67,10 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
     return "lhp-input-fg"
   }
 
+  if (hasEepeSignature(workbook)) {
+    return "eepe"
+  }
+
   const sheetName = pickRpWaferSheetName(workbook)
   if (!sheetName) {
     return "none"
@@ -84,6 +87,30 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
   }
 
   return "rp-wafer"
+}
+
+function hasEepeSignature(workbook: XLSX.WorkBook) {
+  const hasPershift = Boolean(findSheetName(workbook, "PERSHIFT"))
+
+  const periodicallySheetName = findSheetName(workbook, "PERIODICALLY")
+  if (hasPershift && periodicallySheetName) {
+    return true
+  }
+
+  if (periodicallySheetName) {
+    const periodicallySheet = workbook.Sheets[periodicallySheetName]
+    if (periodicallySheet && hasEepePeriodicHeader(periodicallySheet)) {
+      return true
+    }
+  }
+
+  const sheet1Name = findSheetName(workbook, "Sheet1")
+  if (!sheet1Name) {
+    return false
+  }
+
+  const sheet1 = workbook.Sheets[sheet1Name]
+  return Boolean(sheet1 && hasEepePeriodicHeader(sheet1))
 }
 
 function hasInputFgSignature(workbook: XLSX.WorkBook) {
@@ -114,6 +141,31 @@ function pickRpWaferSheetName(workbook: XLSX.WorkBook): string | null {
   }
 
   return workbook.SheetNames.find((sheet) => /^rp\s+/i.test(sheet)) ?? null
+}
+
+function hasEepePeriodicHeader(worksheet: XLSX.WorkSheet) {
+  const rangeRef = worksheet["!ref"]
+  if (!rangeRef) {
+    return false
+  }
+
+  const range = XLSX.utils.decode_range(rangeRef)
+  const maxRow = Math.min(range.e.r, 40)
+
+  for (let row = range.s.r; row <= maxRow; row += 1) {
+    const no = readString(worksheet, XLSX.utils.encode_cell({ r: row, c: 0 }))
+    const sat = readString(worksheet, XLSX.utils.encode_cell({ r: row, c: 1 }))
+    if (no === "NO" && sat.includes("SAT")) {
+      return true
+    }
+  }
+
+  return false
+}
+
+function findSheetName(workbook: XLSX.WorkBook, expectedName: string) {
+  const target = expectedName.trim().toUpperCase()
+  return workbook.SheetNames.find((sheetName) => sheetName.trim().toUpperCase() === target) ?? null
 }
 
 function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPreview {

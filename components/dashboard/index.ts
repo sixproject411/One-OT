@@ -1,4 +1,4 @@
-export { CoolerMonitorDashboard } from "@/components/dashboard/cooler-monitor/dashboard"
+export { CoolerMonitorDashboard } from "@/features/cooler-monitor"
 export { EnergyMonitoringDashboard } from "@/features/energy-monitoring"
 export { MixerDashboard } from "@/features/mixer-automation"
 export { TrayWatcherDashboard } from "@/features/tray-watcher"

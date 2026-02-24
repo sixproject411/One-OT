@@ -39,6 +39,7 @@ import {
   pickDominantMonth,
   type LhpInputFgRow,
 } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
+import { buildBpRekapBsPreviewTableModel } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import { buildEepePreviewTableModel, normalizeEepeWorkbookStrict } from "@/features/production-flow/model/presets/eepe-preset"
 
 interface ProductionFlowDashboardProps {
@@ -133,6 +134,10 @@ function RencanaProduksiTab() {
 
     if (activePreset === "eepe") {
       return buildEepePreviewTableModel(active)
+    }
+
+    if (activePreset === "bp-rekap-bs") {
+      return buildBpRekapBsPreviewTableModel(active)
     }
 
     return buildRoundedAoAWithDateSum(active)
@@ -243,8 +248,6 @@ function RencanaProduksiTab() {
 
     const normalizedEepe = resolvedPreset === "eepe" ? normalizeEepeWorkbookStrict(workbook) : null
     const workbookForRun = normalizedEepe?.workbook ?? workbook
-    const autoPreset = detectPreset(workbookForRun)
-
     if (resolvedPreset === "lhp-input-fg") {
       void runLhpExtraction(workbookForRun)
       return
@@ -411,6 +414,7 @@ function RencanaProduksiTab() {
                     <SelectItem value="rp-wafer">RP Wafer</SelectItem>
                     <SelectItem value="lhp-input-fg">LHP Oracle - Input FG</SelectItem>
                     <SelectItem value="eepe">EEPE</SelectItem>
+                    <SelectItem value="bp-rekap-bs">BP Packing - REKAP_BS</SelectItem>
                     <SelectItem value="none">None (Raw Sanitized)</SelectItem>
                   </SelectContent>
                 </Select>
@@ -784,6 +788,10 @@ function getPresetLabel(preset: MonthlyPlanPresetId) {
 
   if (preset === "eepe") {
     return "EEPE"
+  }
+
+  if (preset === "bp-rekap-bs") {
+    return "BP Packing - REKAP_BS"
   }
 
   return "None"

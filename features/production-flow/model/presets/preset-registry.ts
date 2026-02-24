@@ -1,12 +1,22 @@
 import * as XLSX from "xlsx"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import {
+  applyBpRekapBsPreset,
+  isBpRekapBsWorkbook,
+} from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import { isEepeWorkbook } from "@/features/production-flow/model/presets/eepe-preset"
 import { isLhpInputFgWorkbook } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
 import { applyRpWaferPreset, isRpWaferWorkbook } from "@/features/production-flow/model/presets/rp-wafer-preset"
 
-export type MonthlyPlanPresetMode = "auto" | "none" | "rp-wafer" | "lhp-input-fg" | "eepe"
-export type MonthlyPlanPresetId = "none" | "rp-wafer" | "lhp-input-fg" | "eepe"
+export type MonthlyPlanPresetMode =
+  | "auto"
+  | "none"
+  | "rp-wafer"
+  | "lhp-input-fg"
+  | "eepe"
+  | "bp-rekap-bs"
+export type MonthlyPlanPresetId = "none" | "rp-wafer" | "lhp-input-fg" | "eepe" | "bp-rekap-bs"
 
 interface ApplyPresetParams {
   workbook: XLSX.WorkBook
@@ -38,6 +48,15 @@ export function applyPresetPostFilter({
     }
   }
 
+  if (detectedPreset === "bp-rekap-bs") {
+    const bpRekapBsResult = applyBpRekapBsPreset(workbook, previewsBySheet, defaultSheetName)
+    return {
+      previewsBySheet: bpRekapBsResult.previewsBySheet,
+      defaultSheetName: bpRekapBsResult.defaultSheetName,
+      detectedPreset,
+    }
+  }
+
   return {
     previewsBySheet,
     defaultSheetName,
@@ -48,6 +67,10 @@ export function applyPresetPostFilter({
 export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
   if (isLhpInputFgWorkbook(workbook)) {
     return "lhp-input-fg"
+  }
+
+  if (isBpRekapBsWorkbook(workbook)) {
+    return "bp-rekap-bs"
   }
 
   if (isEepeWorkbook(workbook)) {

@@ -261,8 +261,6 @@ function VirtualizedGrid({ preview, density, jumpRowInput, jumpColInput }: { pre
 
   const virtualRows = rowVirtualizer.getVirtualItems()
   const virtualCols = colVirtualizer.getVirtualItems()
-  const scrollTop = rowVirtualizer.scrollOffset ?? 0
-  const scrollLeft = colVirtualizer.scrollOffset ?? 0
 
   const totalHeight = rowVirtualizer.getTotalSize() + dims.header
   const totalWidth = colVirtualizer.getTotalSize() + dims.rowHeader
@@ -291,18 +289,18 @@ function VirtualizedGrid({ preview, density, jumpRowInput, jumpColInput }: { pre
             {virtualCols.map((col) => {
               const actualCol = preview.visibleCols[col.index]
               return (
-                <div key={`h-${col.key}`} className="absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground" style={{ left: dims.rowHeader + col.start - scrollLeft, width: col.size, height: dims.header, lineHeight: `${dims.header}px` }}>
+                <div key={`h-${col.key}`} className="absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground" style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header, lineHeight: `${dims.header}px` }}>
                   {toExcelColumn(actualCol)} ({actualCol + 1})
                 </div>
               )
             })}
           </div>
 
-          <div className="sticky left-0 z-20" style={{ top: dims.header, width: dims.rowHeader }}>
+          <div className="sticky left-0 z-20" style={{ width: dims.rowHeader }}>
             {virtualRows.map((row) => {
               const actualRow = preview.visibleRows[row.index]
               return (
-                <div key={`r-${row.key}`} className="absolute left-0 border-b border-r bg-muted/50 px-2 text-xs font-medium text-muted-foreground" style={{ top: row.start - scrollTop, width: dims.rowHeader, height: row.size, lineHeight: `${row.size}px` }}>
+                <div key={`r-${row.key}`} className="absolute left-0 border-b border-r bg-muted/50 px-2 text-xs font-medium text-muted-foreground" style={{ top: dims.header + row.start, width: dims.rowHeader, height: row.size, lineHeight: `${row.size}px` }}>
                   {actualRow + 1}
                 </div>
               )

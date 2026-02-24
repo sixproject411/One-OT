@@ -22,7 +22,7 @@ import {
   toNumberOrZero,
   type DailyReportLine,
   type ReportFormValues,
-} from "./schema"
+} from "../model/schema"
 
 interface ReportPreviewProps {
   onValidationFailed?: (issues: ZodIssue[], values: ReportFormValues) => void

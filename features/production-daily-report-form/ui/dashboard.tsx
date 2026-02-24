@@ -18,7 +18,7 @@ import {
   createDefaultReportValues,
   reportFormSchema,
   type ReportFormValues,
-} from "./schema"
+} from "../model/schema"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -36,15 +36,15 @@ import {
   subscribeProductionDailyReportConfigLatest,
   upsertProductNamesToCatalog,
   type ProductCatalogItem,
-} from "@/lib/firebase/production-daily-report-form-config"
+} from "@/features/production-daily-report-form/data/config"
 import {
   saveProductionDailyReportReportByDate,
   type ProductionDailyReportSavedItem,
-} from "@/lib/firebase/production-daily-report-form-reports"
+} from "@/features/production-daily-report-form/data/reports"
 import {
   saveProductionDailyReportDraftLatest,
   subscribeProductionDailyReportDraftLatest,
-} from "@/lib/firebase/production-daily-report-form-draft"
+} from "@/features/production-daily-report-form/data/draft"
 import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"

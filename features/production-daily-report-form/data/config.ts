@@ -7,7 +7,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore"
 
-import { MP_CODE_REGEX } from "@/components/dashboard/production-daily-report-form/schema"
+import { MP_CODE_REGEX } from "@/features/production-daily-report-form/model/schema"
 import { db } from "@/lib/firebase/config"
 
 const CONFIG_COLLECTION = "productionDailyReportConfig"

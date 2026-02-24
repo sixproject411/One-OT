@@ -28,7 +28,7 @@ import {
   subscribeProductionDailyReportReports,
   type ProductionDailyReportSavedItem,
   type ProductionDailyReportSavedListItem,
-} from "@/lib/firebase/production-daily-report-form-reports"
+} from "@/features/production-daily-report-form/data/reports"
 
 interface SavedReportsProps {
   projectId: string

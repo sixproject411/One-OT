@@ -59,8 +59,8 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { useIsMobile } from "@/hooks/use-mobile"
-import { type ProductCatalogItem, normalizeProductLabel } from "@/lib/firebase/production-daily-report-form-config"
-import { getProductionDailyReportReportsInRange } from "@/lib/firebase/production-daily-report-form-reports"
+import { type ProductCatalogItem, normalizeProductLabel } from "@/features/production-daily-report-form/data/config"
+import { getProductionDailyReportReportsInRange } from "@/features/production-daily-report-form/data/reports"
 import { cn } from "@/lib/utils"
 import {
   computeDailyTotals,
@@ -80,7 +80,7 @@ import {
   LINE_MIN,
   padLineNumber,
   type ReportFormValues,
-} from "./schema"
+} from "../model/schema"
 
 interface LineEditorProps {
   lineIndex: number

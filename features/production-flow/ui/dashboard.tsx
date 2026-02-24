@@ -88,6 +88,7 @@ function RencanaProduksiTab() {
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const [status, setStatus] = useState<LoadStatus>("idle")
+  const [activeSubTab, setActiveSubTab] = useState<"upload" | "preview">("upload")
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [fileName, setFileName] = useState<string>("")
 
@@ -162,6 +163,7 @@ function RencanaProduksiTab() {
       setStartRow(1)
       setStartCol(1)
       setStatus("ready")
+      setActiveSubTab("preview")
     } catch (error) {
       setStatus("error")
       setErrorMessage(error instanceof Error ? error.message : "Gagal membaca file Excel")
@@ -199,6 +201,7 @@ function RencanaProduksiTab() {
       setStartRow(1)
       setStartCol(1)
       setStatus("ready")
+      setActiveSubTab("preview")
     } catch (error) {
       setStatus("error")
       setErrorMessage(error instanceof Error ? error.message : "Gagal sanitize data")
@@ -223,8 +226,13 @@ function RencanaProduksiTab() {
   const report = activePreview?.report
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-      <div className="space-y-4">
+    <Tabs value={activeSubTab} onValueChange={(value) => setActiveSubTab(value as "upload" | "preview")} className="space-y-4">
+      <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
+        <TabsTrigger value="upload">Upload</TabsTrigger>
+        <TabsTrigger value="preview">Preview</TabsTrigger>
+      </TabsList>
+
+      <TabsContent value="upload" className="space-y-4">
         <Card>
           <CardHeader className="space-y-2">
             <CardTitle className="text-base sm:text-lg">Upload Rencana Produksi</CardTitle>
@@ -273,6 +281,14 @@ function RencanaProduksiTab() {
               <Button type="button" variant="ghost" onClick={handleClear} disabled={status === "reading"}>
                 Clear
               </Button>
+              <Button
+                type="button"
+                onClick={() => setActiveSubTab("preview")}
+                disabled={status !== "ready"}
+                className="sm:ml-auto"
+              >
+                Lihat Preview
+              </Button>
             </div>
 
             <div className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">
@@ -282,9 +298,17 @@ function RencanaProduksiTab() {
               </p>
             </div>
 
+            {status === "error" && errorMessage ? (
+              <Alert variant="destructive">
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>Sanitizer Error</AlertTitle>
+                <AlertDescription>{errorMessage}</AlertDescription>
+              </Alert>
+            ) : null}
+
             <div className="space-y-3 rounded-lg border p-3">
               <p className="text-sm font-medium">Sanitizer Controls</p>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
                   <Label htmlFor="row-scan-col">Row Scan Col</Label>
                   <Input
@@ -347,187 +371,189 @@ function RencanaProduksiTab() {
                 </div>
               </div>
               <Button type="button" onClick={handleResanitize} disabled={!workbook || status === "reading"} className="w-full">
-                Apply Sanitizer
+                {status === "reading" ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Processing...
+                  </span>
+                ) : (
+                  "Apply Sanitizer"
+                )}
               </Button>
             </div>
           </CardContent>
         </Card>
+      </TabsContent>
 
-        {report ? (
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Sanitizer Report</CardTitle>
-              <CardDescription>{report.sheetName}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:text-sm">
-                <Stat label="Rows Written" value={report.rowsWritten} />
-                <Stat label="Cols Written" value={report.colsWritten} />
-                <Stat label="Hidden Rows" value={report.hiddenRowsSkipped} />
-                <Stat label="Hidden Cols" value={report.hiddenColsSkipped} />
-                <Stat label="Empty Dropped" value={report.emptyRowsDropped} />
-                <Stat label="Error Blanked" value={report.errorCellsBlanked} />
-              </dl>
-            </CardContent>
-          </Card>
-        ) : null}
-      </div>
-
-      <Card>
-        <CardHeader className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
-            <CardTitle className="text-base sm:text-lg">Preview Table</CardTitle>
-            {status === "reading" ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
-          </div>
-          <CardDescription>
-            Preview sanitized data (hidden rows/cols removed, final cached values only).
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <div className="space-y-1">
-              <Label>Sheet</Label>
-              <Select
-                value={activeSheet || undefined}
-                onValueChange={(value) => {
-                  setActiveSheet(value)
-                  setStartRow(1)
-                  setStartCol(1)
-                }}
-                disabled={sheetOrder.length === 0}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Pilih sheet" />
-                </SelectTrigger>
-                <SelectContent>
-                  {sheetOrder.map((sheetName) => (
-                    <SelectItem key={sheetName} value={sheetName}>
-                      {sheetName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+      <TabsContent value="preview" className="space-y-4">
+        <Card>
+          <CardHeader className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
+              <CardTitle className="text-base sm:text-lg">Preview Table</CardTitle>
+              {status === "reading" ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
             </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="start-row">Start Row (visible)</Label>
-              <Input
-                id="start-row"
-                type="number"
-                min={1}
-                max={maxStartRow}
-                value={normalizedStartRow}
-                onChange={(event) => setStartRow(clamp(toSafeNumber(event.target.value, 1), 1, maxStartRow))}
-                disabled={!activePreview}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="start-col">Start Col (visible)</Label>
-              <Input
-                id="start-col"
-                type="number"
-                min={1}
-                max={maxStartCol}
-                value={normalizedStartCol}
-                onChange={(event) => setStartCol(clamp(toSafeNumber(event.target.value, 1), 1, maxStartCol))}
-                disabled={!activePreview}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="rows-count">Rows to Render</Label>
-              <Input
-                id="rows-count"
-                type="number"
-                min={10}
-                max={200}
-                value={rowCount}
-                onChange={(event) => setRowCount(clamp(toSafeNumber(event.target.value, 80), 10, 200))}
-                disabled={!activePreview}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor="cols-count">Cols to Render</Label>
-              <Input
-                id="cols-count"
-                type="number"
-                min={6}
-                max={80}
-                value={colCount}
-                onChange={(event) => setColCount(clamp(toSafeNumber(event.target.value, 40), 6, 80))}
-                disabled={!activePreview}
-              />
-            </div>
-          </div>
-
-          {status === "error" && errorMessage ? (
-            <Alert variant="destructive">
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Sanitizer Error</AlertTitle>
-              <AlertDescription>{errorMessage}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          {report && report.formulaCellsWithoutCachedValue > 0 ? (
-            <Alert>
-              <AlertCircle className="h-4 w-4" />
-              <AlertTitle>Formula cached value missing</AlertTitle>
-              <AlertDescription>
-                Ditemukan {report.formulaCellsWithoutCachedValue.toLocaleString("id-ID")} formula cells tanpa cached value.
-                Nilai bisa kosong jika file belum di-save ulang dari Excel.
-              </AlertDescription>
-            </Alert>
-          ) : null}
-
-          <div className="rounded-lg border">
-            <ScrollArea className="h-[52vh] w-full sm:h-[56vh] lg:h-[58vh]">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="sticky left-0 z-20 bg-background">#</TableHead>
-                    {visibleColSlice.map((colIndex) => (
-                      <TableHead key={colIndex} className="min-w-[120px] bg-background text-xs">
-                        {toExcelColumn(colIndex)} ({colIndex + 1})
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {activePreview && visibleRowSlice.length > 0 && visibleColSlice.length > 0 ? (
-                    visibleRowSlice.map((rowIndex) => (
-                      <TableRow key={rowIndex}>
-                        <TableCell className="sticky left-0 z-10 bg-background font-medium text-xs text-muted-foreground">
-                          {rowIndex + 1}
-                        </TableCell>
-                        {visibleColSlice.map((colIndex) => (
-                          <TableCell key={`${rowIndex}-${colIndex}`} className="max-w-[220px] text-xs sm:text-sm">
-                            {getPreviewCellDisplay(activePreview.worksheet, rowIndex, colIndex)}
-                          </TableCell>
+            <CardDescription>
+              Preview sanitized data (hidden rows/cols removed, final cached values only).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {status !== "ready" || !activePreview ? (
+              <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
+                Upload file pada tab Upload terlebih dahulu untuk melihat preview.
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="space-y-1">
+                    <Label>Sheet</Label>
+                    <Select
+                      value={activeSheet || undefined}
+                      onValueChange={(value) => {
+                        setActiveSheet(value)
+                        setStartRow(1)
+                        setStartCol(1)
+                      }}
+                      disabled={sheetOrder.length === 0}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Pilih sheet" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {sheetOrder.map((sheetName) => (
+                          <SelectItem key={sheetName} value={sheetName}>
+                            {sheetName}
+                          </SelectItem>
                         ))}
-                      </TableRow>
-                    ))
-                  ) : (
-                    <TableRow>
-                      <TableCell
-                        colSpan={Math.max(visibleColSlice.length + 1, 2)}
-                        className="py-10 text-center text-sm text-muted-foreground"
-                      >
-                        {status === "reading"
-                          ? "Membaca dan sanitize workbook..."
-                          : "Upload file .xlsx untuk melihat preview tabel."}
-                      </TableCell>
-                    </TableRow>
-                  )}
-                </TableBody>
-              </Table>
-            </ScrollArea>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="start-row">Start Row (visible)</Label>
+                    <Input
+                      id="start-row"
+                      type="number"
+                      min={1}
+                      max={maxStartRow}
+                      value={normalizedStartRow}
+                      onChange={(event) => setStartRow(clamp(toSafeNumber(event.target.value, 1), 1, maxStartRow))}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="start-col">Start Col (visible)</Label>
+                    <Input
+                      id="start-col"
+                      type="number"
+                      min={1}
+                      max={maxStartCol}
+                      value={normalizedStartCol}
+                      onChange={(event) => setStartCol(clamp(toSafeNumber(event.target.value, 1), 1, maxStartCol))}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="rows-count">Rows to Render</Label>
+                    <Input
+                      id="rows-count"
+                      type="number"
+                      min={10}
+                      max={200}
+                      value={rowCount}
+                      onChange={(event) => setRowCount(clamp(toSafeNumber(event.target.value, 80), 10, 200))}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor="cols-count">Cols to Render</Label>
+                    <Input
+                      id="cols-count"
+                      type="number"
+                      min={6}
+                      max={80}
+                      value={colCount}
+                      onChange={(event) => setColCount(clamp(toSafeNumber(event.target.value, 40), 6, 80))}
+                    />
+                  </div>
+                </div>
+
+                {report && report.formulaCellsWithoutCachedValue > 0 ? (
+                  <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Formula cached value missing</AlertTitle>
+                    <AlertDescription>
+                      Ditemukan {report.formulaCellsWithoutCachedValue.toLocaleString("id-ID")} formula cells tanpa cached value.
+                      Nilai bisa kosong jika file belum di-save ulang dari Excel.
+                    </AlertDescription>
+                  </Alert>
+                ) : null}
+
+                {report ? (
+                  <Card className="bg-muted/20">
+                    <CardHeader className="pb-3">
+                      <CardTitle className="text-sm sm:text-base">Sanitizer Report - {report.sheetName}</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-3 sm:text-sm">
+                        <Stat label="Rows Written" value={report.rowsWritten} />
+                        <Stat label="Cols Written" value={report.colsWritten} />
+                        <Stat label="Hidden Rows" value={report.hiddenRowsSkipped} />
+                        <Stat label="Hidden Cols" value={report.hiddenColsSkipped} />
+                        <Stat label="Empty Dropped" value={report.emptyRowsDropped} />
+                        <Stat label="Error Blanked" value={report.errorCellsBlanked} />
+                      </dl>
+                    </CardContent>
+                  </Card>
+                ) : null}
+
+                <div className="rounded-lg border">
+                  <ScrollArea className="h-[52vh] w-full sm:h-[56vh] lg:h-[58vh]">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="sticky left-0 z-20 bg-background">#</TableHead>
+                          {visibleColSlice.map((colIndex) => (
+                            <TableHead key={colIndex} className="min-w-[120px] bg-background text-xs">
+                              {toExcelColumn(colIndex)} ({colIndex + 1})
+                            </TableHead>
+                          ))}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {visibleRowSlice.length > 0 && visibleColSlice.length > 0 ? (
+                          visibleRowSlice.map((rowIndex) => (
+                            <TableRow key={rowIndex}>
+                              <TableCell className="sticky left-0 z-10 bg-background font-medium text-xs text-muted-foreground">
+                                {rowIndex + 1}
+                              </TableCell>
+                              {visibleColSlice.map((colIndex) => (
+                                <TableCell key={`${rowIndex}-${colIndex}`} className="max-w-[220px] text-xs sm:text-sm">
+                                  {getPreviewCellDisplay(activePreview.worksheet, rowIndex, colIndex)}
+                                </TableCell>
+                              ))}
+                            </TableRow>
+                          ))
+                        ) : (
+                          <TableRow>
+                            <TableCell
+                              colSpan={Math.max(visibleColSlice.length + 1, 2)}
+                              className="py-10 text-center text-sm text-muted-foreground"
+                            >
+                              Tidak ada data yang bisa ditampilkan untuk viewport ini.
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </TableBody>
+                    </Table>
+                  </ScrollArea>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      </TabsContent>
+    </Tabs>
   )
 }
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { type ChangeEvent, type DragEvent, createElement, useEffect, useMemo, useRef, useState } from "react"
+import { type ChangeEvent, type DragEvent, createElement, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { AlertCircle, ArrowRight, FileSpreadsheet, Loader2, UploadCloud } from "lucide-react"
@@ -33,10 +33,13 @@ import {
   type MonthlyPlanPresetId,
 } from "@/features/production-flow/model/presets/preset-registry"
 import {
+  DEFAULT_LHP_WEEKLY_OPTIONS,
   buildPivotPreviewFromInputFgRows,
   extractInputFgRows,
   listMonthOptions,
   pickDominantMonth,
+  type LhpWeekMode,
+  type LhpWeeklyOptions,
   type LhpInputFgRow,
 } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import {
@@ -131,6 +134,8 @@ function RencanaProduksiTab() {
   const [lhpRows, setLhpRows] = useState<LhpInputFgRow[]>([])
   const [lhpMonthOptions, setLhpMonthOptions] = useState<string[]>([])
   const [lhpSelectedMonth, setLhpSelectedMonth] = useState("")
+  const [lhpWeekMode, setLhpWeekMode] = useState<LhpWeekMode>(DEFAULT_LHP_WEEKLY_OPTIONS.mode)
+  const [lhpCustomEndDaysInput, setLhpCustomEndDaysInput] = useState("8,15,22")
   const [bpMonthOptions, setBpMonthOptions] = useState<string[]>([])
   const [bpSelectedMonth, setBpSelectedMonth] = useState("")
   const [rpWeekMode, setRpWeekMode] = useState<RpWaferWeekMode>(DEFAULT_RP_WAFER_WEEKLY_OPTIONS.mode)
@@ -143,7 +148,7 @@ function RencanaProduksiTab() {
     if (rpWeekMode === "custom") {
       return {
         mode: "custom",
-        customEndDays: parseRpCustomEndDaysInput(rpCustomEndDaysInput),
+        customEndDays: parseCustomEndDaysInput(rpCustomEndDaysInput),
       }
     }
 
@@ -152,6 +157,19 @@ function RencanaProduksiTab() {
       customEndDays: [],
     }
   }, [rpWeekMode, rpCustomEndDaysInput])
+  const lhpWeeklyOptions = useMemo<LhpWeeklyOptions>(() => {
+    if (lhpWeekMode === "custom") {
+      return {
+        mode: "custom",
+        customEndDays: parseCustomEndDaysInput(lhpCustomEndDaysInput),
+      }
+    }
+
+    return {
+      mode: "auto",
+      customEndDays: [],
+    }
+  }, [lhpWeekMode, lhpCustomEndDaysInput])
   const tablePreviewModel = useMemo(() => {
     if (!active) {
       return null
@@ -168,14 +186,14 @@ function RencanaProduksiTab() {
     return buildRoundedAoAWithDateSum(active)
   }, [active, activePreset])
 
-  const applyLhpPreview = (rows: LhpInputFgRow[], monthKey: string) => {
-    const preview = buildPivotPreviewFromInputFgRows(rows, monthKey)
+  const applyLhpPreview = useCallback((rows: LhpInputFgRow[], monthKey: string) => {
+    const preview = buildPivotPreviewFromInputFgRows(rows, monthKey, lhpWeeklyOptions)
     setPreviews({ [preview.sheetName]: preview })
     setOrder([preview.sheetName])
     setSheet(preview.sheetName)
     setStatus("ready")
     setTab("preview")
-  }
+  }, [lhpWeeklyOptions])
 
   const runLhpExtraction = async (wb: XLSX.WorkBook) => {
     setIsExtractingLhp(true)
@@ -191,6 +209,8 @@ function RencanaProduksiTab() {
       setLhpRows(rows)
       setLhpMonthOptions(monthOptions)
       setLhpSelectedMonth(selectedMonth)
+      setLhpWeekMode(DEFAULT_LHP_WEEKLY_OPTIONS.mode)
+      setLhpCustomEndDaysInput("8,15,22")
       setBpMonthOptions([])
       setBpSelectedMonth("")
       setColumnWidthsByKey({})
@@ -207,7 +227,7 @@ function RencanaProduksiTab() {
     }
   }
 
-  const applyBpPreview = (wb: XLSX.WorkBook, monthKey: string) => {
+  const applyBpPreview = useCallback((wb: XLSX.WorkBook, monthKey: string) => {
     const preview = buildPivotPreviewFromBpRekapBs(wb, monthKey)
     if (!preview) {
       throw new Error("Gagal membangun preview REKAP_BS")
@@ -218,7 +238,7 @@ function RencanaProduksiTab() {
     setSheet(preview.sheetName)
     setStatus("ready")
     setTab("preview")
-  }
+  }, [])
 
   const runBpRekapBsExtraction = async (wb: XLSX.WorkBook, preferredMonth?: string) => {
     setStatus("reading")
@@ -368,6 +388,7 @@ function RencanaProduksiTab() {
     setWorkbook(null); setOrder([]); setPreviews({}); setSheet(""); setStatus("idle"); setError(null); setFileName(""); setTab("upload")
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
     setLhpRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
+    setLhpWeekMode(DEFAULT_LHP_WEEKLY_OPTIONS.mode); setLhpCustomEndDaysInput("8,15,22")
     setBpMonthOptions([]); setBpSelectedMonth("")
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
@@ -379,7 +400,7 @@ function RencanaProduksiTab() {
     }
 
     applyLhpPreview(lhpRows, lhpSelectedMonth)
-  }, [activePreset, lhpRows, lhpSelectedMonth])
+  }, [activePreset, applyLhpPreview, lhpRows, lhpSelectedMonth])
 
   useEffect(() => {
     if (activePreset !== "bp-rekap-bs" || !workbook || !bpSelectedMonth) {
@@ -387,7 +408,7 @@ function RencanaProduksiTab() {
     }
 
     applyBpPreview(workbook, bpSelectedMonth)
-  }, [activePreset, workbook, bpSelectedMonth])
+  }, [activePreset, applyBpPreview, workbook, bpSelectedMonth])
 
   const handleAutoFitColumns = async () => {
     if (!active || !sheet || isAutoFitting) {
@@ -541,6 +562,29 @@ function RencanaProduksiTab() {
                       </SelectContent>
                     </Select>
                   </div>
+                  <div className="space-y-1">
+                    <Label>LHP Week Grouping</Label>
+                    <Select value={lhpWeekMode} onValueChange={(value) => setLhpWeekMode(value as LhpWeekMode)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
+                        <SelectItem value="custom">Custom (End Days)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <Label htmlFor="lhp-custom-end-days">Custom End Days</Label>
+                    <Input
+                      id="lhp-custom-end-days"
+                      value={lhpCustomEndDaysInput}
+                      onChange={(event) => setLhpCustomEndDaysInput(event.target.value)}
+                      placeholder="8,15,22"
+                      disabled={lhpWeekMode !== "custom"}
+                    />
+                    <p className="text-[11px] text-muted-foreground">
+                      Format: comma separated (contoh 8,15,22). Sisa otomatis akhir bulan.
+                    </p>
+                  </div>
                   <div className="space-y-1 text-xs text-muted-foreground">
                     <Label className="text-xs font-medium text-foreground">Default Line Filter</Label>
                     <p>LINE09, LINE17, LINE18, LINE19, LINE20, LINE21, LINE22, LINE23, LINE24</p>
@@ -650,6 +694,11 @@ function RencanaProduksiTab() {
                   )}
                   {activePreset === "rp-wafer" ? (
                     <div className="space-y-1"><Label htmlFor="rp-custom-end-days-preview">Custom End Days</Label><Input id="rp-custom-end-days-preview" value={rpCustomEndDaysInput} onChange={(event) => setRpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={rpWeekMode !== "custom"} /></div>
+                  ) : activePreset === "lhp-input-fg" ? (
+                    <>
+                      <div className="space-y-1"><Label>LHP Week</Label><Select value={lhpWeekMode} onValueChange={(value) => setLhpWeekMode(value as LhpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
+                      <div className="space-y-1"><Label htmlFor="lhp-custom-end-days-preview">Custom End Days</Label><Input id="lhp-custom-end-days-preview" value={lhpCustomEndDaysInput} onChange={(event) => setLhpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={lhpWeekMode !== "custom"} /></div>
+                    </>
                   ) : null}
                   <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>
                   <div className="space-y-1"><Label htmlFor="jump-col">Jump Col (visible)</Label><Input id="jump-col" inputMode="numeric" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} /></div>
@@ -1000,7 +1049,7 @@ function buildYearMonthOptionsFromMonthKey(monthKey: string) {
   })
 }
 
-function parseRpCustomEndDaysInput(raw: string) {
+function parseCustomEndDaysInput(raw: string) {
   const values = raw
     .split(",")
     .map((part) => Number(part.trim()))

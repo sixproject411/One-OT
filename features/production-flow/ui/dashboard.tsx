@@ -22,25 +22,24 @@ import {
   DEFAULT_SANITIZER_OPTIONS,
   formatDateJakarta,
   getPreviewCellDisplay,
-  getSanitizedCellValue,
   sanitizeWorkbookForPreview,
   type SanitizedSheetPreview,
   type SanitizerOptions,
-} from "@/features/production-flow/model/monthly-plan-sanitizer"
+} from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import {
   applyPresetPostFilter,
   detectPreset,
   type MonthlyPlanPresetMode,
   type MonthlyPlanPresetId,
-} from "@/features/production-flow/model/monthly-plan-post-filter"
+} from "@/features/production-flow/model/presets/preset-registry"
 import {
   buildPivotPreviewFromInputFgRows,
   extractInputFgRows,
   listMonthOptions,
   pickDominantMonth,
   type LhpInputFgRow,
-} from "@/features/production-flow/model/lhp-input-fg-extractor"
-import { normalizeEepeWorkbookStrict } from "@/features/production-flow/model/eepe-workbook-normalizer"
+} from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
+import { buildEepePreviewTableModel, normalizeEepeWorkbookStrict } from "@/features/production-flow/model/presets/eepe-preset"
 
 interface ProductionFlowDashboardProps {
   projectId: string
@@ -133,7 +132,7 @@ function RencanaProduksiTab() {
     }
 
     if (activePreset === "eepe") {
-      return buildEepeTableModel(active)
+      return buildEepePreviewTableModel(active)
     }
 
     return buildRoundedAoAWithDateSum(active)
@@ -867,52 +866,6 @@ function buildRoundedAoAWithDateSum(preview: SanitizedSheetPreview): PreviewTabl
     rowPosByActual,
     colPosByActual,
   }
-}
-
-function buildEepeTableModel(preview: SanitizedSheetPreview): PreviewTableModel {
-  const rowPosByActual = new Map<number, number>()
-  const colPosByActual = new Map<number, number>()
-
-  preview.visibleRows.forEach((actual, pos) => rowPosByActual.set(actual, pos))
-  preview.visibleCols.forEach((actual, pos) => colPosByActual.set(actual, pos))
-
-  const aoa = preview.visibleRows.map((actualRow) => {
-    return preview.visibleCols.map((actualCol) => getEepeCellValue(preview, actualRow, actualCol))
-  })
-
-  return {
-    aoa,
-    rowPosByActual,
-    colPosByActual,
-  }
-}
-
-function getEepeCellValue(preview: SanitizedSheetPreview, actualRow: number, actualCol: number): CellValue {
-  const address = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
-  const cell = preview.worksheet[address]
-
-  if (!cell) {
-    return null
-  }
-
-  if (cell.t === "e") {
-    return null
-  }
-
-  const display = typeof cell.w === "string" ? cell.w.trim() : ""
-  if (display.startsWith("#")) {
-    return null
-  }
-
-  if (display.includes("%")) {
-    return display
-  }
-
-  if (typeof cell.v === "string" && cell.v.trim().startsWith("#")) {
-    return null
-  }
-
-  return getSanitizedCellValue(preview.worksheet, actualRow, actualCol)
 }
 
 function getDisplayValue(

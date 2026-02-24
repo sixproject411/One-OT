@@ -1,6 +1,6 @@
 import * as XLSX from "xlsx"
 
-import { type SanitizedSheetPreview, type SanitizedSheetReport } from "@/features/production-flow/model/monthly-plan-sanitizer"
+import { type SanitizedSheetPreview, type SanitizedSheetReport } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 
 const INPUT_FG_SHEET_NAME = "Input FG"
 const DEFAULT_ALLOWED_LINES = new Set([9, 17, 18, 19, 20, 21, 22, 23, 24])

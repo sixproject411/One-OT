@@ -28,9 +28,17 @@ import {
 } from "@/features/production-flow/model/monthly-plan-sanitizer"
 import {
   applyPresetPostFilter,
+  detectPreset,
   type MonthlyPlanPresetMode,
   type MonthlyPlanPresetId,
 } from "@/features/production-flow/model/monthly-plan-post-filter"
+import {
+  buildPreviewFromInputFgRows,
+  extractInputFgRows,
+  listMonthOptions,
+  pickDominantMonth,
+  type LhpInputFgRow,
+} from "@/features/production-flow/model/lhp-input-fg-extractor"
 
 interface ProductionFlowDashboardProps {
   projectId: string
@@ -109,9 +117,14 @@ function RencanaProduksiTab() {
   const [autoFitProgress, setAutoFitProgress] = useState<{ processed: number; total: number } | null>(null)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [isExtractingLhp, setIsExtractingLhp] = useState(false)
+  const [lhpRows, setLhpRows] = useState<LhpInputFgRow[]>([])
+  const [lhpMonthOptions, setLhpMonthOptions] = useState<string[]>([])
+  const [lhpSelectedMonth, setLhpSelectedMonth] = useState("")
 
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
+  const activePreset = presetMode === "auto" ? detectedPreset : presetMode
   const roundedPreviewModel = useMemo(() => {
     if (!active) {
       return null
@@ -119,6 +132,46 @@ function RencanaProduksiTab() {
 
     return buildRoundedAoAWithDateSum(active)
   }, [active])
+
+  const applyLhpPreview = (rows: LhpInputFgRow[], monthKey: string) => {
+    const filteredRows = monthKey
+      ? rows.filter((row) => row.dateKey.startsWith(`${monthKey}-`))
+      : rows
+    const preview = buildPreviewFromInputFgRows(filteredRows)
+    setPreviews({ [preview.sheetName]: preview })
+    setOrder([preview.sheetName])
+    setSheet(preview.sheetName)
+    setStatus("ready")
+    setTab("preview")
+  }
+
+  const runLhpExtraction = async (wb: XLSX.WorkBook) => {
+    setIsExtractingLhp(true)
+    setStatus("reading")
+    setError(null)
+
+    try {
+      const rows = await extractInputFgRows(wb)
+      const monthOptions = listMonthOptions(rows)
+      const dominantMonth = pickDominantMonth(rows)
+      const selectedMonth = dominantMonth || monthOptions[0] || ""
+
+      setLhpRows(rows)
+      setLhpMonthOptions(monthOptions)
+      setLhpSelectedMonth(selectedMonth)
+      setColumnWidthsByKey({})
+      setJumpRowInput("1")
+      setJumpColInput("1")
+
+      applyLhpPreview(rows, selectedMonth)
+      setDetectedPreset("lhp-input-fg")
+    } catch (extractError) {
+      setStatus("error")
+      setError(extractError instanceof Error ? extractError.message : "Gagal extract Input FG")
+    } finally {
+      setIsExtractingLhp(false)
+    }
+  }
 
   const handleFiles = async (files: FileList | null) => {
     const file = files?.[0]
@@ -130,6 +183,15 @@ function RencanaProduksiTab() {
     try {
       const buffer = await file.arrayBuffer()
       const wb = XLSX.read(buffer, { type: "array", cellDates: true, cellStyles: true })
+
+      const autoPreset = detectPreset(wb)
+      const resolvedPreset: MonthlyPlanPresetId =
+        presetMode === "auto"
+          ? autoPreset
+          : presetMode === "none"
+            ? "none"
+            : presetMode
+
       const sanitized = sanitizeWorkbookForPreview(wb, options)
       const postFiltered = applyPresetPostFilter({
         workbook: wb,
@@ -138,6 +200,16 @@ function RencanaProduksiTab() {
         mode: presetMode,
       })
       setWorkbook(wb)
+
+      if (resolvedPreset === "lhp-input-fg") {
+        setDetectedPreset(autoPreset)
+        await runLhpExtraction(wb)
+        return
+      }
+
+      setLhpRows([])
+      setLhpMonthOptions([])
+      setLhpSelectedMonth("")
       setOrder(wb.SheetNames)
       setPreviews(postFiltered.previewsBySheet)
       setSheet(postFiltered.defaultSheetName || wb.SheetNames[0] || "")
@@ -155,6 +227,20 @@ function RencanaProduksiTab() {
 
   const resanitize = () => {
     if (!workbook) return
+
+    const autoPreset = detectPreset(workbook)
+    const resolvedPreset: MonthlyPlanPresetId =
+      presetMode === "auto"
+        ? autoPreset
+        : presetMode === "none"
+          ? "none"
+          : presetMode
+
+    if (resolvedPreset === "lhp-input-fg") {
+      void runLhpExtraction(workbook)
+      return
+    }
+
     setStatus("reading"); setError(null)
     try {
       const sanitized = sanitizeWorkbookForPreview(workbook, options)
@@ -181,9 +267,18 @@ function RencanaProduksiTab() {
   const clear = () => {
     setWorkbook(null); setOrder([]); setPreviews({}); setSheet(""); setStatus("idle"); setError(null); setFileName(""); setTab("upload")
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
+    setLhpRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
+
+  useEffect(() => {
+    if (activePreset !== "lhp-input-fg" || lhpRows.length === 0) {
+      return
+    }
+
+    applyLhpPreview(lhpRows, lhpSelectedMonth)
+  }, [activePreset, lhpRows, lhpSelectedMonth])
 
   const handleAutoFitColumns = async () => {
     if (!active || !sheet || isAutoFitting) {
@@ -303,12 +398,13 @@ function RencanaProduksiTab() {
                   <SelectContent>
                     <SelectItem value="auto">Auto (Recommended)</SelectItem>
                     <SelectItem value="rp-wafer">RP Wafer</SelectItem>
+                    <SelectItem value="lhp-input-fg">LHP Oracle - Input FG</SelectItem>
                     <SelectItem value="none">None (Raw Sanitized)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div className="text-xs text-muted-foreground">
-                Detected preset: <span className="font-medium text-foreground">{detectedPreset === "rp-wafer" ? "RP Wafer" : "None"}</span>
+                Detected preset: <span className="font-medium text-foreground">{getPresetLabel(detectedPreset)}</span>
               </div>
             </div>
 
@@ -319,18 +415,45 @@ function RencanaProduksiTab() {
 
             {status === "error" && error ? (<Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Sanitizer Error</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>) : null}
 
-            <div className="space-y-3 rounded-lg border p-3">
-              <p className="text-sm font-medium">Sanitizer Controls</p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <ControlInput id="scan-col" label="Row Scan Col" value={options.rowScanCol} min={0} onChange={(v) => setOptions((p) => ({ ...p, rowScanCol: v }))} />
-                <ControlInput id="streak" label="Empty Streak Stop" value={options.rowEmptyStreakStop} min={1} onChange={(v) => setOptions((p) => ({ ...p, rowEmptyStreakStop: Math.max(1, v) }))} />
-                <ControlInput id="buffer" label="Row Buffer" value={options.rowBuffer} min={0} onChange={(v) => setOptions((p) => ({ ...p, rowBuffer: Math.max(0, v) }))} />
-                <ControlInput id="max-source" label="Max Source Rows" value={options.maxSourceRows} min={0} onChange={(v) => setOptions((p) => ({ ...p, maxSourceRows: Math.max(0, v) }))} />
+            {activePreset === "lhp-input-fg" ? (
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="text-sm font-medium">Input FG Extractor</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label>Dominant Month</Label>
+                    <Select value={lhpSelectedMonth || undefined} onValueChange={setLhpSelectedMonth} disabled={lhpMonthOptions.length === 0 || isExtractingLhp}>
+                      <SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger>
+                      <SelectContent>
+                        {lhpMonthOptions.map((month) => (
+                          <SelectItem key={month} value={month}>{month}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1 text-xs text-muted-foreground">
+                    <Label className="text-xs font-medium text-foreground">Default Line Filter</Label>
+                    <p>LINE09, LINE17, LINE18, LINE19, LINE20, LINE21, LINE22, LINE23, LINE24</p>
+                    <p>Actual Qty minus diperlakukan sebagai kosong.</p>
+                  </div>
+                </div>
+                <Button onClick={resanitize} disabled={!workbook || status === "reading" || isExtractingLhp} className="w-full">
+                  {status === "reading" || isExtractingLhp ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Extracting Input FG...</span> : "Run Input FG Extract"}
+                </Button>
               </div>
-              <Button onClick={resanitize} disabled={!workbook || status === "reading"} className="w-full">
-                {status === "reading" ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Processing...</span> : "Apply Sanitizer"}
-              </Button>
-            </div>
+            ) : (
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="text-sm font-medium">Sanitizer Controls</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <ControlInput id="scan-col" label="Row Scan Col" value={options.rowScanCol} min={0} onChange={(v) => setOptions((p) => ({ ...p, rowScanCol: v }))} />
+                  <ControlInput id="streak" label="Empty Streak Stop" value={options.rowEmptyStreakStop} min={1} onChange={(v) => setOptions((p) => ({ ...p, rowEmptyStreakStop: Math.max(1, v) }))} />
+                  <ControlInput id="buffer" label="Row Buffer" value={options.rowBuffer} min={0} onChange={(v) => setOptions((p) => ({ ...p, rowBuffer: Math.max(0, v) }))} />
+                  <ControlInput id="max-source" label="Max Source Rows" value={options.maxSourceRows} min={0} onChange={(v) => setOptions((p) => ({ ...p, maxSourceRows: Math.max(0, v) }))} />
+                </div>
+                <Button onClick={resanitize} disabled={!workbook || status === "reading"} className="w-full">
+                  {status === "reading" ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Processing...</span> : "Apply Sanitizer"}
+                </Button>
+              </div>
+            )}
           </CardContent>
         </Card>
       </TabsContent>
@@ -353,7 +476,11 @@ function RencanaProduksiTab() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="space-y-1"><Label>Sheet</Label><Select value={sheet} onValueChange={(value) => { setSheet(value); setJumpRowInput("1"); setJumpColInput("1") }}><SelectTrigger><SelectValue placeholder="Pilih sheet" /></SelectTrigger><SelectContent>{order.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></div>
                   <div className="space-y-1"><Label>Density</Label><Select value={density} onValueChange={(v) => setDensity(v as Density)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="compact">Compact</SelectItem><SelectItem value="comfortable">Comfortable</SelectItem></SelectContent></Select></div>
-                  <div className="space-y-1"><Label>Header Mode</Label><Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sequential">Sequential</SelectItem><SelectItem value="excel">Excel</SelectItem></SelectContent></Select></div>
+                  {activePreset === "lhp-input-fg" ? (
+                    <div className="space-y-1"><Label>Month</Label><Select value={lhpSelectedMonth || undefined} onValueChange={setLhpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{lhpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                  ) : (
+                    <div className="space-y-1"><Label>Header Mode</Label><Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sequential">Sequential</SelectItem><SelectItem value="excel">Excel</SelectItem></SelectContent></Select></div>
+                  )}
                   <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>
                   <div className="space-y-1"><Label htmlFor="jump-col">Jump Col (visible)</Label><Input id="jump-col" inputMode="numeric" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} /></div>
                 </div>
@@ -631,6 +758,18 @@ function formatRowHeader(visibleRowIndex: number, actualRowIndex: number, mode: 
 
 function buildSheetWidthKey(sheetName: string, headerMode: HeaderMode) {
   return `${sheetName}::${headerMode}`
+}
+
+function getPresetLabel(preset: MonthlyPlanPresetId) {
+  if (preset === "rp-wafer") {
+    return "RP Wafer"
+  }
+
+  if (preset === "lhp-input-fg") {
+    return "LHP Oracle - Input FG"
+  }
+
+  return "None"
 }
 
 function buildSanitizedCsv(aoa: CellValue[][]) {

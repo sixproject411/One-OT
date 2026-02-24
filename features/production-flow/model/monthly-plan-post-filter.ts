@@ -7,8 +7,8 @@ import {
 
 const RP_WAFER_ALLOWED_LINES = new Set([9, 17, 18, 19, 20, 21, 22, 23, 24])
 
-export type MonthlyPlanPresetMode = "auto" | "none" | "rp-wafer"
-export type MonthlyPlanPresetId = "none" | "rp-wafer"
+export type MonthlyPlanPresetMode = "auto" | "none" | "rp-wafer" | "lhp-input-fg"
+export type MonthlyPlanPresetId = "none" | "rp-wafer" | "lhp-input-fg"
 
 interface ApplyPresetParams {
   workbook: XLSX.WorkBook
@@ -64,6 +64,10 @@ export function applyPresetPostFilter({
 }
 
 export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
+  if (hasInputFgSignature(workbook)) {
+    return "lhp-input-fg"
+  }
+
   const sheetName = pickRpWaferSheetName(workbook)
   if (!sheetName) {
     return "none"
@@ -80,6 +84,27 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
   }
 
   return "rp-wafer"
+}
+
+function hasInputFgSignature(workbook: XLSX.WorkBook) {
+  const worksheet = workbook.Sheets["Input FG"]
+  if (!worksheet) {
+    return false
+  }
+
+  const a1 = readString(worksheet, "A1")
+  const b1 = readString(worksheet, "B1")
+  const d1 = readString(worksheet, "D1")
+  const e1 = readString(worksheet, "E1")
+  const g1 = readString(worksheet, "G1")
+
+  return (
+    a1 === "TGL" &&
+    b1 === "LINE" &&
+    d1 === "ITEM NO" &&
+    e1 === "DESCRIPTION" &&
+    g1 === "ACTUAL QTY"
+  )
 }
 
 function pickRpWaferSheetName(workbook: XLSX.WorkBook): string | null {

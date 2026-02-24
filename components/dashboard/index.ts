@@ -1,5 +1,5 @@
 export { CoolerMonitorDashboard } from "@/components/dashboard/cooler-monitor/dashboard"
-export { EnergyMonitoringDashboard } from "@/components/dashboard/energy-monitoring/dashboard"
+export { EnergyMonitoringDashboard } from "@/features/energy-monitoring"
 export { MixerDashboard } from "@/components/dashboard/mixer-automation/dashboard"
 export { TrayWatcherDashboard } from "@/components/dashboard/tray-watcher/dashboard"
 export { YieldManagementSystemDashboard } from "@/features/yield-management-system"

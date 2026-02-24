@@ -88,13 +88,13 @@ import {
   subscribeEnergyMonitoringDevices,
   subscribeEnergyMonitoringStatus,
   type EnergyMonitoringDeviceSnapshot,
-} from "@/lib/firebase/energy-monitoring"
+} from "@/features/energy-monitoring/data/realtime"
 import {
   createEnergyMonitoringHistoryEvent,
   getAllEnergyMonitoringHistory,
   subscribeEnergyMonitoringHistory,
   type EnergyMonitoringHistoryEvent,
-} from "@/lib/firebase/energy-monitoring-history"
+} from "@/features/energy-monitoring/data/history"
 import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
 import { useRole } from "@/lib/hooks/use-role"
 import { exportToExcel } from "@/lib/utils/excel"

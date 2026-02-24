@@ -45,6 +45,9 @@ import {
 import {
   buildBpRekapBsPreviewTableModel,
   buildPivotPreviewFromBpRekapBs,
+  DEFAULT_BP_WEEKLY_OPTIONS,
+  type BpWeekMode,
+  type BpWeeklyOptions,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import { buildEepePreviewTableModel, normalizeEepeWorkbookStrict } from "@/features/production-flow/model/presets/eepe-preset"
 import {
@@ -139,6 +142,8 @@ function RencanaProduksiTab() {
   const [lhpCustomEndDaysInput, setLhpCustomEndDaysInput] = useState("8,15,22")
   const [bpMonthOptions, setBpMonthOptions] = useState<string[]>([])
   const [bpSelectedMonth, setBpSelectedMonth] = useState("")
+  const [bpWeekMode, setBpWeekMode] = useState<BpWeekMode>(DEFAULT_BP_WEEKLY_OPTIONS.mode)
+  const [bpCustomEndDaysInput, setBpCustomEndDaysInput] = useState("8,15,22")
   const [rpMonthOptions, setRpMonthOptions] = useState<string[]>([])
   const [rpSelectedMonth, setRpSelectedMonth] = useState("")
   const [rpWeekMode, setRpWeekMode] = useState<RpWaferWeekMode>(DEFAULT_RP_WAFER_WEEKLY_OPTIONS.mode)
@@ -175,6 +180,19 @@ function RencanaProduksiTab() {
       customEndDays: [],
     }
   }, [lhpWeekMode, lhpCustomEndDaysInput])
+  const bpWeeklyOptions = useMemo<BpWeeklyOptions>(() => {
+    if (bpWeekMode === "custom") {
+      return {
+        mode: "custom",
+        customEndDays: parseCustomEndDaysInput(bpCustomEndDaysInput),
+      }
+    }
+
+    return {
+      mode: "auto",
+      customEndDays: [],
+    }
+  }, [bpWeekMode, bpCustomEndDaysInput])
   const tablePreviewModel = useMemo(() => {
     if (!active) {
       return null
@@ -233,7 +251,7 @@ function RencanaProduksiTab() {
   }
 
   const applyBpPreview = useCallback((wb: XLSX.WorkBook, monthKey: string) => {
-    const preview = buildPivotPreviewFromBpRekapBs(wb, monthKey)
+    const preview = buildPivotPreviewFromBpRekapBs(wb, monthKey, bpWeeklyOptions)
     if (!preview) {
       throw new Error("Gagal membangun preview REKAP_BS")
     }
@@ -243,7 +261,7 @@ function RencanaProduksiTab() {
     setSheet(preview.sheetName)
     setStatus("ready")
     setTab("preview")
-  }, [])
+  }, [bpWeeklyOptions])
 
   const runBpRekapBsExtraction = async (wb: XLSX.WorkBook, preferredMonth?: string) => {
     setStatus("reading")
@@ -261,6 +279,8 @@ function RencanaProduksiTab() {
 
       setBpMonthOptions(monthOptions)
       setBpSelectedMonth(selectedMonth)
+      setBpWeekMode(DEFAULT_BP_WEEKLY_OPTIONS.mode)
+      setBpCustomEndDaysInput("8,15,22")
       setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")
@@ -423,6 +443,7 @@ function RencanaProduksiTab() {
     setLhpRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
     setLhpWeekMode(DEFAULT_LHP_WEEKLY_OPTIONS.mode); setLhpCustomEndDaysInput("8,15,22")
     setBpMonthOptions([]); setBpSelectedMonth("")
+    setBpWeekMode(DEFAULT_BP_WEEKLY_OPTIONS.mode); setBpCustomEndDaysInput("8,15,22")
     setRpMonthOptions([]); setRpSelectedMonth("")
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
@@ -656,6 +677,29 @@ function RencanaProduksiTab() {
                       </SelectContent>
                     </Select>
                   </div>
+                  <div className="space-y-1">
+                    <Label>BP Week Grouping</Label>
+                    <Select value={bpWeekMode} onValueChange={(value) => setBpWeekMode(value as BpWeekMode)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
+                        <SelectItem value="custom">Custom (End Days)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1 sm:col-span-2">
+                    <Label htmlFor="bp-custom-end-days">Custom End Days</Label>
+                    <Input
+                      id="bp-custom-end-days"
+                      value={bpCustomEndDaysInput}
+                      onChange={(event) => setBpCustomEndDaysInput(event.target.value)}
+                      placeholder="8,15,22"
+                      disabled={bpWeekMode !== "custom"}
+                    />
+                    <p className="text-[11px] text-muted-foreground">
+                      Format: comma separated (contoh 8,15,22). Sisa otomatis akhir bulan.
+                    </p>
+                  </div>
                   <div className="space-y-1 text-xs text-muted-foreground">
                     <Label className="text-xs font-medium text-foreground">Mode</Label>
                     <p>Auto detect month dari nama file, bisa override manual.</p>
@@ -755,6 +799,11 @@ function RencanaProduksiTab() {
                     <>
                       <div className="space-y-1"><Label>LHP Week</Label><Select value={lhpWeekMode} onValueChange={(value) => setLhpWeekMode(value as LhpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
                       <div className="space-y-1"><Label htmlFor="lhp-custom-end-days-preview">Custom End Days</Label><Input id="lhp-custom-end-days-preview" value={lhpCustomEndDaysInput} onChange={(event) => setLhpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={lhpWeekMode !== "custom"} /></div>
+                    </>
+                  ) : activePreset === "bp-rekap-bs" ? (
+                    <>
+                      <div className="space-y-1"><Label>BP Week</Label><Select value={bpWeekMode} onValueChange={(value) => setBpWeekMode(value as BpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
+                      <div className="space-y-1"><Label htmlFor="bp-custom-end-days-preview">Custom End Days</Label><Input id="bp-custom-end-days-preview" value={bpCustomEndDaysInput} onChange={(event) => setBpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={bpWeekMode !== "custom"} /></div>
                     </>
                   ) : null}
                   <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>

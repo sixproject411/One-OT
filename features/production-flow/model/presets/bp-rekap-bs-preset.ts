@@ -12,6 +12,18 @@ const BULANAN_TITLE = "LAPORAN BULANAN PEMAKAIAN BAHAN PACKING"
 const LABEL_COL = 1
 const UNIT_COL = 2
 
+export type BpWeekMode = "auto" | "custom"
+
+export interface BpWeeklyOptions {
+  mode: BpWeekMode
+  customEndDays?: number[]
+}
+
+export const DEFAULT_BP_WEEKLY_OPTIONS: BpWeeklyOptions = {
+  mode: "auto",
+  customEndDays: [],
+}
+
 export interface BpRekapBsPreviewTableModel {
   aoa: Array<Array<string | number | boolean | Date | null>>
   rowPosByActual: Map<number, number>
@@ -30,6 +42,17 @@ interface BpLineBlock {
   dataStartRow: number
   dataEndRow: number
 }
+
+interface BpDateGroup {
+  periodIndex: number
+  dateIndexes: number[]
+}
+
+type BpPivotColDef =
+  | { kind: "date"; outCol: number; date: Date; dateIndex: number }
+  | { kind: "period"; outCol: number; periodIndex: number }
+  | { kind: "ytd"; outCol: number; periodIndex: number }
+  | { kind: "grand"; outCol: number }
 
 export function isBpRekapBsWorkbook(workbook: XLSX.WorkBook) {
   const rekapBsSheetName = findSheetName(workbook, REKAP_BS_SHEET)
@@ -82,7 +105,8 @@ export function applyBpRekapBsPreset(
 
 export function buildPivotPreviewFromBpRekapBs(
   workbook: XLSX.WorkBook,
-  monthKey: string
+  monthKey: string,
+  weeklyOptions: BpWeeklyOptions = DEFAULT_BP_WEEKLY_OPTIONS
 ): SanitizedSheetPreview | null {
   const rekapBsSheetName = findSheetName(workbook, REKAP_BS_SHEET)
   if (!rekapBsSheetName) {
@@ -109,9 +133,39 @@ export function buildPivotPreviewFromBpRekapBs(
   }
 
   const dateValues = selectedDayNumbers.map((day) => new Date(Date.UTC(year, monthOneBased - 1, day)))
-  const headerRow: Array<string | Date> = ["TGL", "", "", ...dateValues, "GRAND"]
-  const dayRow: string[] = ["HARI", "", "", ...dateValues.map((date) => mapDayCode(date)), "TOTAL"]
-  const itemHeaderRow: string[] = ["LINE", "SAT", "ITEM", ...Array.from({ length: dateValues.length + 1 }, () => "")]
+  const dateGroups = buildBpDateGroups(dateValues, normalizeWeeklyOptions(weeklyOptions))
+  const columnDefs = buildBpColumnDefs(dateValues, dateGroups)
+
+  const headerRow: Array<string | Date> = ["TGL", "", ""]
+  const dayRow: string[] = ["HARI", "", ""]
+  const itemHeaderRow: string[] = ["LINE", "SAT", "ITEM"]
+
+  for (const colDef of columnDefs) {
+    if (colDef.kind === "date") {
+      headerRow.push(colDef.date)
+      dayRow.push(mapDayCode(colDef.date))
+      itemHeaderRow.push("")
+      continue
+    }
+
+    if (colDef.kind === "period") {
+      headerRow.push(`P${colDef.periodIndex}`)
+      dayRow.push("")
+      itemHeaderRow.push("")
+      continue
+    }
+
+    if (colDef.kind === "ytd") {
+      headerRow.push(`YTD P${colDef.periodIndex}`)
+      dayRow.push("")
+      itemHeaderRow.push("")
+      continue
+    }
+
+    headerRow.push("GRAND")
+    dayRow.push("TOTAL")
+    itemHeaderRow.push("")
+  }
 
   const dataRows: Array<Array<string | number | Date | boolean | null>> = []
 
@@ -119,7 +173,8 @@ export function buildPivotPreviewFromBpRekapBs(
     for (let row = block.dataStartRow; row <= block.dataEndRow; row += 1) {
       const itemLabel = readCellDisplay(worksheet, row, LABEL_COL)
       const sat = readCellDisplay(worksheet, row, UNIT_COL)
-      const perDayValues = selectedDayNumbers.map((day) => {
+
+      const dayValuesByIndex = selectedDayNumbers.map((day) => {
         const sourceCol = block.dayColByNumber.get(day)
         if (sourceCol === undefined) {
           return null
@@ -128,14 +183,79 @@ export function buildPivotPreviewFromBpRekapBs(
         return getBpRekapBsCellValueByAddress(worksheet, row, sourceCol)
       })
 
-      const grand = block.totalCol !== null ? getBpRekapBsCellValueByAddress(worksheet, row, block.totalCol) : null
-      const hasDailyValue = perDayValues.some((value) => value !== null)
-
-      if (!itemLabel && !sat && !hasDailyValue && grand === null) {
+      const grandRaw = block.totalCol !== null ? getBpRekapBsCellValueByAddress(worksheet, row, block.totalCol) : null
+      const hasDailyValue = dayValuesByIndex.some((value) => value !== null)
+      if (!itemLabel && !sat && !hasDailyValue && grandRaw === null) {
         continue
       }
 
-      dataRows.push([block.lineLabel || null, sat || null, itemLabel || null, ...perDayValues, grand])
+      const isPercentRow = isPercentMetricRow(itemLabel, sat)
+      const periodCells = new Map<number, string | number | null>()
+      const ytdCells = new Map<number, string | number | null>()
+
+      if (isPercentRow) {
+        for (const group of dateGroups) {
+          const periodRatios = group.dateIndexes
+            .map((dateIndex) => parsePercentValue(dayValuesByIndex[dateIndex]))
+            .filter((value): value is number => value !== null)
+          const ytdRatios = dateGroups
+            .filter((candidate) => candidate.periodIndex <= group.periodIndex)
+            .flatMap((candidate) => candidate.dateIndexes)
+            .map((dateIndex) => parsePercentValue(dayValuesByIndex[dateIndex]))
+            .filter((value): value is number => value !== null)
+
+          periodCells.set(group.periodIndex, formatAveragePercent(periodRatios))
+          ytdCells.set(group.periodIndex, formatAveragePercent(ytdRatios))
+        }
+      } else {
+        let ytdRunning = 0
+        for (const group of dateGroups) {
+          const periodSum = group.dateIndexes.reduce((acc, dateIndex) => {
+            const numeric = parseNumericValue(dayValuesByIndex[dateIndex])
+            return numeric === null ? acc : acc + numeric
+          }, 0)
+
+          ytdRunning += periodSum
+          periodCells.set(group.periodIndex, toNullableNumber(periodSum))
+          ytdCells.set(group.periodIndex, toNullableNumber(ytdRunning))
+        }
+      }
+
+      const grand = isPercentRow
+        ? formatAveragePercent(
+            dayValuesByIndex
+              .map((value) => parsePercentValue(value))
+              .filter((value): value is number => value !== null)
+          )
+        : toNullableNumber(
+            parseNumericValue(grandRaw) ??
+              dayValuesByIndex.reduce((acc, value) => {
+                const numeric = parseNumericValue(value)
+                return numeric === null ? acc : acc + numeric
+              }, 0)
+          )
+
+      const computedCells: Array<string | number | Date | boolean | null> = []
+      for (const colDef of columnDefs) {
+        if (colDef.kind === "date") {
+          computedCells.push(dayValuesByIndex[colDef.dateIndex] ?? null)
+          continue
+        }
+
+        if (colDef.kind === "period") {
+          computedCells.push(periodCells.get(colDef.periodIndex) ?? null)
+          continue
+        }
+
+        if (colDef.kind === "ytd") {
+          computedCells.push(ytdCells.get(colDef.periodIndex) ?? null)
+          continue
+        }
+
+        computedCells.push(grand)
+      }
+
+      dataRows.push([block.lineLabel || null, sat || null, itemLabel || null, ...computedCells])
     }
   }
 
@@ -143,14 +263,16 @@ export function buildPivotPreviewFromBpRekapBs(
   const pivotWorksheet = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true })
 
   const TGL_ROW_INDEX = 0
-  const DATE_START_COL_INDEX = 3
-  for (let index = 0; index < dateValues.length; index += 1) {
-    const colIndex = DATE_START_COL_INDEX + index
-    const address = XLSX.utils.encode_cell({ r: TGL_ROW_INDEX, c: colIndex })
+  for (const colDef of columnDefs) {
+    if (colDef.kind !== "date") {
+      continue
+    }
+
+    const address = XLSX.utils.encode_cell({ r: TGL_ROW_INDEX, c: colDef.outCol })
     pivotWorksheet[address] = {
       ...(pivotWorksheet[address] ?? {}),
       t: "d",
-      v: dateValues[index],
+      v: colDef.date,
       z: "d/m/yyyy",
     }
   }
@@ -353,6 +475,193 @@ function buildSelectedDayNumbers(blocks: BpLineBlock[], daysInMonth: number) {
   }
 
   return Array.from(allDays).sort((a, b) => a - b)
+}
+
+function buildBpDateGroups(dateValues: Date[], weeklyOptions: BpWeeklyOptions) {
+  if (dateValues.length === 0) {
+    return [] as BpDateGroup[]
+  }
+
+  if (weeklyOptions.mode === "custom") {
+    return buildCustomBpDateGroups(dateValues, weeklyOptions.customEndDays ?? [])
+  }
+
+  const groups: BpDateGroup[] = []
+  let currentIndexes: number[] = []
+
+  dateValues.forEach((date, index) => {
+    currentIndexes.push(index)
+    const isSunday = date.getUTCDay() === 0
+    const isLast = index === dateValues.length - 1
+    if (isSunday || isLast) {
+      groups.push({ periodIndex: groups.length + 1, dateIndexes: currentIndexes })
+      currentIndexes = []
+    }
+  })
+
+  return ensureMaxFiveBpPeriods(groups)
+}
+
+function buildCustomBpDateGroups(dateValues: Date[], customEndDays: number[]) {
+  if (dateValues.length === 0) {
+    return [] as BpDateGroup[]
+  }
+
+  const maxDay = dateValues[dateValues.length - 1]?.getUTCDate() ?? 1
+  const cutoffs = [...customEndDays.filter((day) => day >= 1 && day < maxDay), maxDay]
+  const groups: BpDateGroup[] = []
+  let startDay = 1
+
+  for (const endDay of cutoffs) {
+    if (endDay < startDay) {
+      continue
+    }
+
+    const dateIndexes = dateValues
+      .map((date, index) => ({ day: date.getUTCDate(), index }))
+      .filter((entry) => entry.day >= startDay && entry.day <= endDay)
+      .map((entry) => entry.index)
+
+    if (dateIndexes.length > 0) {
+      groups.push({ periodIndex: groups.length + 1, dateIndexes })
+    }
+
+    startDay = endDay + 1
+  }
+
+  return ensureMaxFiveBpPeriods(groups)
+}
+
+function ensureMaxFiveBpPeriods(groups: BpDateGroup[]) {
+  if (groups.length <= 5) {
+    return groups
+  }
+
+  const compact = groups.slice(0, 4)
+  compact.push({ periodIndex: 5, dateIndexes: groups.slice(4).flatMap((group) => group.dateIndexes) })
+  return compact
+}
+
+function buildBpColumnDefs(dateValues: Date[], dateGroups: BpDateGroup[]) {
+  const defs: BpPivotColDef[] = []
+  let outCol = 3
+
+  for (const group of dateGroups) {
+    for (const dateIndex of group.dateIndexes) {
+      defs.push({
+        kind: "date",
+        outCol,
+        date: dateValues[dateIndex],
+        dateIndex,
+      })
+      outCol += 1
+    }
+
+    defs.push({ kind: "period", outCol, periodIndex: group.periodIndex })
+    outCol += 1
+    defs.push({ kind: "ytd", outCol, periodIndex: group.periodIndex })
+    outCol += 1
+  }
+
+  defs.push({ kind: "grand", outCol })
+  return defs
+}
+
+function normalizeWeeklyOptions(options: BpWeeklyOptions): BpWeeklyOptions {
+  if (options.mode !== "custom") {
+    return {
+      mode: "auto",
+      customEndDays: [],
+    }
+  }
+
+  const normalizedDays = Array.from(
+    new Set(
+      (options.customEndDays ?? [])
+        .filter((value) => Number.isFinite(value) && Number.isInteger(value))
+        .map((value) => Math.min(31, Math.max(1, value)))
+    )
+  ).sort((a, b) => a - b)
+
+  return {
+    mode: "custom",
+    customEndDays: normalizedDays.slice(0, 4),
+  }
+}
+
+function isPercentMetricRow(itemLabel: string, sat: string) {
+  const normalizedSat = sat.trim().toUpperCase()
+  const normalizedLabel = itemLabel.trim().toUpperCase()
+  return normalizedSat.includes("%") || normalizedLabel.includes("PERSENTASE")
+}
+
+function parseNumericValue(value: string | number | boolean | Date | null) {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null
+  }
+
+  if (typeof value !== "string") {
+    return null
+  }
+
+  const compact = value.trim().replace(/\s+/g, "")
+  if (!compact || compact.includes("%")) {
+    return null
+  }
+
+  const normalized = compact.includes(",") && compact.includes(".")
+    ? compact.replace(/,/g, "")
+    : compact.replace(",", ".")
+
+  const parsed = Number(normalized)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function parsePercentValue(value: string | number | boolean | Date | null) {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null
+  }
+
+  if (typeof value !== "string") {
+    return null
+  }
+
+  const compact = value.trim().replace(/\s+/g, "")
+  if (!compact.endsWith("%")) {
+    return null
+  }
+
+  const withoutPercent = compact.slice(0, -1)
+  const normalized = withoutPercent.includes(",") && withoutPercent.includes(".")
+    ? withoutPercent.replace(/,/g, "")
+    : withoutPercent.replace(",", ".")
+  const parsed = Number(normalized)
+  if (!Number.isFinite(parsed)) {
+    return null
+  }
+
+  return parsed / 100
+}
+
+function formatAveragePercent(ratios: number[]) {
+  if (ratios.length === 0) {
+    return null
+  }
+
+  const average = ratios.reduce((acc, value) => acc + value, 0) / ratios.length
+  if (Math.abs(average) < 1e-9) {
+    return null
+  }
+
+  return `${(average * 100).toFixed(2)}%`
+}
+
+function toNullableNumber(value: number) {
+  if (!Number.isFinite(value) || Math.abs(value) < 1e-9) {
+    return null
+  }
+
+  return Math.round(value * 100) / 100
 }
 
 function collectDayColumns(worksheet: XLSX.WorkSheet, tanggalRow: number, maxCol: number) {

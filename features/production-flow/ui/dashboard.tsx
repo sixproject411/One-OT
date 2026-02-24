@@ -39,7 +39,10 @@ import {
   pickDominantMonth,
   type LhpInputFgRow,
 } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
-import { buildBpRekapBsPreviewTableModel } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
+import {
+  buildBpRekapBsPreviewTableModel,
+  buildPivotPreviewFromBpRekapBs,
+} from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import { buildEepePreviewTableModel, normalizeEepeWorkbookStrict } from "@/features/production-flow/model/presets/eepe-preset"
 
 interface ProductionFlowDashboardProps {
@@ -123,6 +126,8 @@ function RencanaProduksiTab() {
   const [lhpRows, setLhpRows] = useState<LhpInputFgRow[]>([])
   const [lhpMonthOptions, setLhpMonthOptions] = useState<string[]>([])
   const [lhpSelectedMonth, setLhpSelectedMonth] = useState("")
+  const [bpMonthOptions, setBpMonthOptions] = useState<string[]>([])
+  const [bpSelectedMonth, setBpSelectedMonth] = useState("")
 
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
@@ -166,6 +171,8 @@ function RencanaProduksiTab() {
       setLhpRows(rows)
       setLhpMonthOptions(monthOptions)
       setLhpSelectedMonth(selectedMonth)
+      setBpMonthOptions([])
+      setBpSelectedMonth("")
       setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")
@@ -177,6 +184,47 @@ function RencanaProduksiTab() {
       setError(extractError instanceof Error ? extractError.message : "Gagal extract Input FG")
     } finally {
       setIsExtractingLhp(false)
+    }
+  }
+
+  const applyBpPreview = (wb: XLSX.WorkBook, monthKey: string) => {
+    const preview = buildPivotPreviewFromBpRekapBs(wb, monthKey)
+    if (!preview) {
+      throw new Error("Gagal membangun preview REKAP_BS")
+    }
+
+    setPreviews({ [preview.sheetName]: preview })
+    setOrder([preview.sheetName])
+    setSheet(preview.sheetName)
+    setStatus("ready")
+    setTab("preview")
+  }
+
+  const runBpRekapBsExtraction = async (wb: XLSX.WorkBook, preferredMonth?: string) => {
+    setStatus("reading")
+    setError(null)
+
+    try {
+      const autoMonth = parseMonthKeyFromFilename(fileName) ?? toMonthKey(new Date())
+      const monthOptions = buildYearMonthOptionsFromMonthKey(autoMonth)
+      const selectedMonth =
+        preferredMonth && monthOptions.includes(preferredMonth)
+          ? preferredMonth
+          : monthOptions.includes(autoMonth)
+            ? autoMonth
+            : monthOptions[0] ?? autoMonth
+
+      setBpMonthOptions(monthOptions)
+      setBpSelectedMonth(selectedMonth)
+      setColumnWidthsByKey({})
+      setJumpRowInput("1")
+      setJumpColInput("1")
+
+      applyBpPreview(wb, selectedMonth)
+      setDetectedPreset("bp-rekap-bs")
+    } catch (extractError) {
+      setStatus("error")
+      setError(extractError instanceof Error ? extractError.message : "Gagal membangun preview BP REKAP_BS")
     }
   }
 
@@ -217,9 +265,20 @@ function RencanaProduksiTab() {
         return
       }
 
+      if (resolvedPreset === "bp-rekap-bs") {
+        setDetectedPreset(autoPreset)
+        setLhpRows([])
+        setLhpMonthOptions([])
+        setLhpSelectedMonth("")
+        await runBpRekapBsExtraction(wb)
+        return
+      }
+
       setLhpRows([])
       setLhpMonthOptions([])
       setLhpSelectedMonth("")
+      setBpMonthOptions([])
+      setBpSelectedMonth("")
       setOrder(wb.SheetNames.filter((name) => Boolean(postFiltered.previewsBySheet[name])))
       setPreviews(postFiltered.previewsBySheet)
       setSheet(postFiltered.defaultSheetName || wb.SheetNames[0] || "")
@@ -253,6 +312,11 @@ function RencanaProduksiTab() {
       return
     }
 
+    if (resolvedPreset === "bp-rekap-bs") {
+      void runBpRekapBsExtraction(workbookForRun, bpSelectedMonth)
+      return
+    }
+
     setStatus("reading"); setError(null)
     try {
       const sanitized = sanitizeWorkbookForPreview(workbookForRun, options)
@@ -282,6 +346,7 @@ function RencanaProduksiTab() {
     setWorkbook(null); setOrder([]); setPreviews({}); setSheet(""); setStatus("idle"); setError(null); setFileName(""); setTab("upload")
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
     setLhpRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
+    setBpMonthOptions([]); setBpSelectedMonth("")
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
@@ -293,6 +358,14 @@ function RencanaProduksiTab() {
 
     applyLhpPreview(lhpRows, lhpSelectedMonth)
   }, [activePreset, lhpRows, lhpSelectedMonth])
+
+  useEffect(() => {
+    if (activePreset !== "bp-rekap-bs" || !workbook || !bpSelectedMonth) {
+      return
+    }
+
+    applyBpPreview(workbook, bpSelectedMonth)
+  }, [activePreset, workbook, bpSelectedMonth])
 
   const handleAutoFitColumns = async () => {
     if (!active || !sheet || isAutoFitting) {
@@ -456,6 +529,31 @@ function RencanaProduksiTab() {
                   {status === "reading" || isExtractingLhp ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Extracting Input FG...</span> : "Run Input FG Extract"}
                 </Button>
               </div>
+            ) : activePreset === "bp-rekap-bs" ? (
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="text-sm font-medium">BP REKAP_BS Pivot</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label>Month Override</Label>
+                    <Select value={bpSelectedMonth || undefined} onValueChange={setBpSelectedMonth} disabled={bpMonthOptions.length === 0 || status === "reading"}>
+                      <SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger>
+                      <SelectContent>
+                        {bpMonthOptions.map((month) => (
+                          <SelectItem key={month} value={month}>{month}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1 text-xs text-muted-foreground">
+                    <Label className="text-xs font-medium text-foreground">Mode</Label>
+                    <p>Auto detect month dari nama file, bisa override manual.</p>
+                    <p>Output mengikuti format pivot RP/LHP (single table).</p>
+                  </div>
+                </div>
+                <Button onClick={resanitize} disabled={!workbook || status === "reading"} className="w-full">
+                  {status === "reading" ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Building BP Pivot...</span> : "Build BP REKAP_BS Pivot"}
+                </Button>
+              </div>
             ) : (
               <div className="space-y-3 rounded-lg border p-3">
                 <p className="text-sm font-medium">Sanitizer Controls</p>
@@ -494,6 +592,8 @@ function RencanaProduksiTab() {
                   <div className="space-y-1"><Label>Density</Label><Select value={density} onValueChange={(v) => setDensity(v as Density)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="compact">Compact</SelectItem><SelectItem value="comfortable">Comfortable</SelectItem></SelectContent></Select></div>
                   {activePreset === "lhp-input-fg" ? (
                     <div className="space-y-1"><Label>Month</Label><Select value={lhpSelectedMonth || undefined} onValueChange={setLhpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{lhpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                  ) : activePreset === "bp-rekap-bs" ? (
+                    <div className="space-y-1"><Label>Month</Label><Select value={bpSelectedMonth || undefined} onValueChange={setBpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{bpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                   ) : (
                     <div className="space-y-1"><Label>Header Mode</Label><Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sequential">Sequential</SelectItem><SelectItem value="excel">Excel</SelectItem></SelectContent></Select></div>
                   )}
@@ -795,6 +895,55 @@ function getPresetLabel(preset: MonthlyPlanPresetId) {
   }
 
   return "None"
+}
+
+function parseMonthKeyFromFilename(fileName: string) {
+  const normalized = fileName.toUpperCase()
+  const monthPattern = /(JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\s+(20\d{2})/
+  const match = normalized.match(monthPattern)
+  if (!match) {
+    return null
+  }
+
+  const month = mapIndonesianMonthToNumber(match[1])
+  const year = Number(match[2])
+  if (!month || !Number.isFinite(year)) {
+    return null
+  }
+
+  return `${year}-${String(month).padStart(2, "0")}`
+}
+
+function mapIndonesianMonthToNumber(monthName: string) {
+  const map: Record<string, number> = {
+    JANUARI: 1,
+    FEBRUARI: 2,
+    MARET: 3,
+    APRIL: 4,
+    MEI: 5,
+    JUNI: 6,
+    JULI: 7,
+    AGUSTUS: 8,
+    SEPTEMBER: 9,
+    OKTOBER: 10,
+    NOVEMBER: 11,
+    DESEMBER: 12,
+  }
+
+  return map[monthName] ?? null
+}
+
+function toMonthKey(date: Date) {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`
+}
+
+function buildYearMonthOptionsFromMonthKey(monthKey: string) {
+  const match = monthKey.match(/^(\d{4})-(\d{2})$/)
+  const year = match ? Number(match[1]) : new Date().getUTCFullYear()
+
+  return Array.from({ length: 12 }, (_, index) => {
+    return `${year}-${String(index + 1).padStart(2, "0")}`
+  })
 }
 
 function buildSanitizedCsv(aoa: CellValue[][]) {

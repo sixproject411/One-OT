@@ -86,6 +86,9 @@ function RencanaProduksiTab() {
   const [density, setDensity] = useState<Density>("comfortable")
   const [jumpRowInput, setJumpRowInput] = useState("1")
   const [jumpColInput, setJumpColInput] = useState("1")
+  const [columnWidthsBySheet, setColumnWidthsBySheet] = useState<Record<string, number[]>>({})
+  const [isAutoFitting, setIsAutoFitting] = useState(false)
+  const [autoFitProgress, setAutoFitProgress] = useState<{ processed: number; total: number } | null>(null)
 
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
@@ -105,6 +108,7 @@ function RencanaProduksiTab() {
       setOrder(wb.SheetNames)
       setPreviews(sanitized.previewsBySheet)
       setSheet(sanitized.defaultSheetName || wb.SheetNames[0] || "")
+      setColumnWidthsBySheet({})
       setJumpRowInput("1")
       setJumpColInput("1")
       setStatus("ready")
@@ -122,6 +126,7 @@ function RencanaProduksiTab() {
       const sanitized = sanitizeWorkbookForPreview(workbook, options)
       setPreviews(sanitized.previewsBySheet)
       setSheet((prev) => (prev && sanitized.previewsBySheet[prev] ? prev : sanitized.defaultSheetName || workbook.SheetNames[0] || ""))
+      setColumnWidthsBySheet({})
       setJumpRowInput("1")
       setJumpColInput("1")
       setStatus("ready")
@@ -134,7 +139,42 @@ function RencanaProduksiTab() {
 
   const clear = () => {
     setWorkbook(null); setOrder([]); setPreviews({}); setSheet(""); setStatus("idle"); setError(null); setFileName(""); setTab("upload")
+    setColumnWidthsBySheet({}); setIsAutoFitting(false); setAutoFitProgress(null)
     if (inputRef.current) inputRef.current.value = ""
+  }
+
+  const handleAutoFitColumns = async () => {
+    if (!active || !sheet || isAutoFitting) {
+      return
+    }
+
+    setIsAutoFitting(true)
+    setAutoFitProgress({ processed: 0, total: active.visibleRows.length })
+
+    try {
+      const widths = await computeAutoFitColumnWidths(active, density, (processed, total) => {
+        setAutoFitProgress({ processed, total })
+      })
+
+      setColumnWidthsBySheet((prev) => ({
+        ...prev,
+        [sheet]: widths,
+      }))
+    } finally {
+      setIsAutoFitting(false)
+    }
+  }
+
+  const handleResetColumnWidths = () => {
+    if (!sheet) {
+      return
+    }
+
+    setColumnWidthsBySheet((prev) => {
+      const next = { ...prev }
+      delete next[sheet]
+      return next
+    })
   }
 
   const report = active?.report
@@ -217,6 +257,27 @@ function RencanaProduksiTab() {
                   <div className="space-y-1"><Label htmlFor="jump-col">Jump Col (visible)</Label><Input id="jump-col" inputMode="numeric" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} /></div>
                 </div>
 
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" onClick={handleAutoFitColumns} disabled={isAutoFitting}>
+                    {isAutoFitting ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Auto-fitting...
+                      </span>
+                    ) : (
+                      "Auto-fit Columns (All Sanitized)"
+                    )}
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={handleResetColumnWidths} disabled={isAutoFitting || !columnWidthsBySheet[sheet]}>
+                    Reset Widths
+                  </Button>
+                </div>
+
+                {autoFitProgress ? (
+                  <p className="text-xs text-muted-foreground">
+                    Auto-fit progress: {autoFitProgress.processed.toLocaleString("id-ID")} / {autoFitProgress.total.toLocaleString("id-ID")} rows
+                  </p>
+                ) : null}
+
                 {report && report.formulaCellsWithoutCachedValue > 0 ? (
                   <Alert><AlertCircle className="h-4 w-4" /><AlertTitle>Formula cached value missing</AlertTitle><AlertDescription>Ditemukan {report.formulaCellsWithoutCachedValue.toLocaleString("id-ID")} formula cells tanpa cached value.</AlertDescription></Alert>
                 ) : null}
@@ -230,6 +291,7 @@ function RencanaProduksiTab() {
                   density={density}
                   jumpRowInput={jumpRowInput}
                   jumpColInput={jumpColInput}
+                  columnWidths={columnWidthsBySheet[sheet]}
                 />
               </>
             )}
@@ -240,7 +302,19 @@ function RencanaProduksiTab() {
   )
 }
 
-function VirtualizedGrid({ preview, density, jumpRowInput, jumpColInput }: { preview: SanitizedSheetPreview; density: Density; jumpRowInput: string; jumpColInput: string }) {
+function VirtualizedGrid({
+  preview,
+  density,
+  jumpRowInput,
+  jumpColInput,
+  columnWidths,
+}: {
+  preview: SanitizedSheetPreview
+  density: Density
+  jumpRowInput: string
+  jumpColInput: string
+  columnWidths?: number[]
+}) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const dims = DIM[density]
 
@@ -255,7 +329,7 @@ function VirtualizedGrid({ preview, density, jumpRowInput, jumpColInput }: { pre
     horizontal: true,
     count: preview.visibleCols.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => dims.col,
+    estimateSize: (index) => columnWidths?.[index] ?? dims.col,
     overscan: 6,
   })
 
@@ -268,7 +342,7 @@ function VirtualizedGrid({ preview, density, jumpRowInput, jumpColInput }: { pre
   useEffect(() => {
     rowVirtualizer.measure()
     colVirtualizer.measure()
-  }, [density, rowVirtualizer, colVirtualizer])
+  }, [density, rowVirtualizer, colVirtualizer, columnWidths])
 
   useEffect(() => {
     const target = Math.max(0, toSafeNumber(jumpRowInput, 1) - 1)
@@ -359,4 +433,56 @@ function toExcelColumn(index: number) {
     current = Math.floor((current - 1) / 26)
   }
   return label
+}
+
+async function computeAutoFitColumnWidths(
+  preview: SanitizedSheetPreview,
+  density: Density,
+  onProgress: (processed: number, total: number) => void
+) {
+  const dims = DIM[density]
+  const canvas = document.createElement("canvas")
+  const context = canvas.getContext("2d")
+
+  if (!context) {
+    return preview.visibleCols.map(() => dims.col)
+  }
+
+  context.font = density === "compact" ? "500 12px ui-sans-serif" : "500 14px ui-sans-serif"
+
+  const widths = preview.visibleCols.map((col) => {
+    const header = `${toExcelColumn(col)} (${col + 1})`
+    return Math.max(dims.col, Math.ceil(context.measureText(header).width) + 24)
+  })
+
+  const totalRows = preview.visibleRows.length
+  const chunkSize = 80
+
+  for (let rowCursor = 0; rowCursor < totalRows; rowCursor += chunkSize) {
+    const rowEnd = Math.min(totalRows, rowCursor + chunkSize)
+
+    for (let rowIndex = rowCursor; rowIndex < rowEnd; rowIndex += 1) {
+      const actualRow = preview.visibleRows[rowIndex]
+
+      for (let colIndex = 0; colIndex < preview.visibleCols.length; colIndex += 1) {
+        const actualCol = preview.visibleCols[colIndex]
+        const value = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
+        if (!value) {
+          continue
+        }
+
+        const width = Math.ceil(context.measureText(value).width) + 24
+        if (width > widths[colIndex]) {
+          widths[colIndex] = width
+        }
+      }
+    }
+
+    onProgress(rowEnd, totalRows)
+    await new Promise<void>((resolve) => {
+      window.setTimeout(resolve, 0)
+    })
+  }
+
+  return widths
 }

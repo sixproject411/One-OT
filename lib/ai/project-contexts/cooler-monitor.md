@@ -101,7 +101,7 @@ Collection: `projects/cooler-monitor/history`
 
 ## Referensi File
 **Frontend**:
-- `@components/dashboard/cooler-monitor/dashboard.tsx`: UI Utama
+- `features/cooler-monitor/ui/dashboard.tsx`: UI Utama
 
 **Firmware (V4)**:
 - `@firmware/UPACoolerMonitor/UPACoolerMonitorV4/Bridge/`: Gateway logic

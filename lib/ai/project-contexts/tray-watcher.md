@@ -77,7 +77,7 @@ Q: Apa arti sensor status pressed/released?
 A: Pressed berarti tray sedang terdeteksi, released berarti tray tidak terdeteksi.
 
 ## Referensi UI
-- components/dashboard/tray-watcher/dashboard.tsx
+- features/tray-watcher/ui/dashboard.tsx
 
 ## Referensi Firmware
 - firmware/UPATrayWatcher/UPATrayWatcherV1/UPATrayWatcherV1.ino

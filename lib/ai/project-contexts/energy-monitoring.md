@@ -68,7 +68,7 @@ Energy Monitoring memantau konsumsi listrik per device secara realtime (RTDB) da
 - Model device bisa diisi (contoh placeholder di UI: `PZEM-004T`).
 
 ## Referensi UI
-- components/dashboard/energy-monitoring/dashboard.tsx
+- features/energy-monitoring/ui/dashboard.tsx
 
 ## Referensi Firmware
 - Belum tersedia (firmware belum selesai).

@@ -43,14 +43,278 @@ export function applyRpWaferPreset(
   }
 
   const filtered = applyRpWaferFilter(targetPreview)
+  const weeklyPivoted = buildRpWaferWeeklyPeriodPreview(filtered)
 
   return {
     previewsBySheet: {
       ...previewsBySheet,
-      [targetSheet]: filtered,
+      [targetSheet]: weeklyPivoted,
     },
     defaultSheetName: targetSheet,
   }
+}
+
+type RpWeeklyColDef =
+  | { kind: "meta"; sourceCol: number }
+  | { kind: "date"; sourceCol: number; periodIndex: number }
+  | { kind: "period"; periodIndex: number }
+  | { kind: "ytd"; periodIndex: number }
+  | { kind: "grand"; sourceCol: number }
+
+function buildRpWaferWeeklyPeriodPreview(preview: SanitizedSheetPreview): SanitizedSheetPreview {
+  const markerRows = findRpMarkerRows(preview)
+  if (markerRows.tglRow === null || markerRows.hariRow === null || markerRows.itemRow === null) {
+    return preview
+  }
+
+  const tglRow = markerRows.tglRow
+  const hariRow = markerRows.hariRow
+  const itemRow = markerRows.itemRow
+
+  const dateCols = findDateColumnsFromTglRow(preview, preview.visibleRows, preview.visibleCols)
+  if (dateCols.length === 0) {
+    return preview
+  }
+
+  const itemCol = preview.visibleCols.find((colIndex) => {
+    const value = getSanitizedCellValue(preview.worksheet, itemRow, colIndex)
+    return typeof value === "string" && value.trim().toUpperCase() === "ITEM"
+  })
+
+  if (itemCol === undefined) {
+    return preview
+  }
+
+  const metaCols = preview.visibleCols.filter((colIndex) => colIndex <= itemCol)
+  const dateGroups = buildWeeklyDateGroups(preview, hariRow, dateCols)
+  if (dateGroups.length === 0) {
+    return preview
+  }
+
+  const groupedDateCols = dateGroups.flat()
+  const grandCol = findGrandColumn(
+    preview,
+    { tglRow, hariRow, itemRow },
+    preview.visibleCols,
+    groupedDateCols
+  )
+
+  const colDefs: RpWeeklyColDef[] = []
+  for (const sourceCol of metaCols) {
+    colDefs.push({ kind: "meta", sourceCol })
+  }
+
+  dateGroups.forEach((group, index) => {
+    const periodIndex = index + 1
+    group.forEach((sourceCol) => {
+      colDefs.push({ kind: "date", sourceCol, periodIndex })
+    })
+    colDefs.push({ kind: "period", periodIndex })
+    colDefs.push({ kind: "ytd", periodIndex })
+  })
+
+  if (grandCol !== null) {
+    colDefs.push({ kind: "grand", sourceCol: grandCol })
+  }
+
+  const rowPosByActual = new Map<number, number>()
+  preview.visibleRows.forEach((rowIndex, rowPos) => rowPosByActual.set(rowIndex, rowPos))
+  const tglOutRow = rowPosByActual.get(tglRow)
+
+  const periodColPositions = new Map<number, number>()
+  const ytdColPositions = new Map<number, number>()
+  const dateColPositions: Array<{ outCol: number; value: Date }> = []
+
+  const aoa = preview.visibleRows.map((rowIndex) => {
+    const rowValues: Array<string | number | boolean | Date | null> = []
+    const isTglRow = rowIndex === tglRow
+    const isHariRow = rowIndex === hariRow
+    const isItemRow = rowIndex === itemRow
+    const periodSumMap = new Map<number, number>()
+    const ytdSumMap = new Map<number, number>()
+
+    let ytdRunning = 0
+    dateGroups.forEach((group, index) => {
+      const periodIndex = index + 1
+      let periodTotal = 0
+      for (const sourceCol of group) {
+        const value = getRpCellValue(preview.worksheet, rowIndex, sourceCol)
+        const numeric = toRoundedNumber(value)
+        if (numeric !== null) {
+          periodTotal += numeric
+        }
+      }
+      ytdRunning += periodTotal
+      periodSumMap.set(periodIndex, periodTotal)
+      ytdSumMap.set(periodIndex, ytdRunning)
+    })
+
+    colDefs.forEach((colDef, outCol) => {
+      let cellValue: string | number | boolean | Date | null = null
+
+      if (colDef.kind === "meta" || colDef.kind === "date" || colDef.kind === "grand") {
+        cellValue = getRpCellValue(preview.worksheet, rowIndex, colDef.sourceCol)
+
+        if (colDef.kind === "date" && isTglRow && cellValue instanceof Date) {
+          dateColPositions.push({ outCol, value: cellValue })
+        }
+      } else if (colDef.kind === "period") {
+        periodColPositions.set(colDef.periodIndex, outCol)
+        if (isTglRow) {
+          cellValue = `P${colDef.periodIndex}`
+        } else if (!isHariRow && !isItemRow) {
+          const total = periodSumMap.get(colDef.periodIndex) ?? 0
+          cellValue = Math.abs(total) < 1e-9 ? null : total
+        }
+      } else if (colDef.kind === "ytd") {
+        ytdColPositions.set(colDef.periodIndex, outCol)
+        if (isTglRow) {
+          cellValue = `YTD P${colDef.periodIndex}`
+        } else if (!isHariRow && !isItemRow) {
+          const total = ytdSumMap.get(colDef.periodIndex) ?? 0
+          cellValue = Math.abs(total) < 1e-9 ? null : total
+        }
+      }
+
+      rowValues.push(cellValue)
+    })
+
+    return rowValues
+  })
+
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa)
+
+  if (tglOutRow !== undefined) {
+    for (const dateCol of dateColPositions) {
+      const address = XLSX.utils.encode_cell({ r: tglOutRow, c: dateCol.outCol })
+      worksheet[address] = {
+        ...(worksheet[address] ?? {}),
+        t: "d",
+        v: dateCol.value,
+        z: "d/m/yyyy",
+      }
+    }
+
+    for (const [periodIndex, outCol] of periodColPositions) {
+      const address = XLSX.utils.encode_cell({ r: tglOutRow, c: outCol })
+      worksheet[address] = { t: "s", v: `P${periodIndex}` }
+    }
+
+    for (const [periodIndex, outCol] of ytdColPositions) {
+      const address = XLSX.utils.encode_cell({ r: tglOutRow, c: outCol })
+      worksheet[address] = { t: "s", v: `YTD P${periodIndex}` }
+    }
+  }
+
+  const visibleRows = Array.from({ length: aoa.length }, (_, index) => index)
+  const visibleCols = Array.from({ length: colDefs.length }, (_, index) => index)
+
+  return {
+    ...preview,
+    worksheet,
+    visibleRows,
+    visibleCols,
+    report: {
+      ...preview.report,
+      rowsWritten: visibleRows.length,
+      colsWritten: visibleCols.length,
+      sourceMaxRow: visibleRows.length,
+      sourceMaxCol: visibleCols.length,
+      effectiveMaxRow: visibleRows.length,
+    },
+  }
+}
+
+function findRpMarkerRows(preview: SanitizedSheetPreview) {
+  const markerCols = preview.visibleCols.slice(0, Math.min(preview.visibleCols.length, 8))
+  let tglRow: number | null = null
+  let hariRow: number | null = null
+  let itemRow: number | null = null
+
+  for (const rowIndex of preview.visibleRows) {
+    for (const colIndex of markerCols) {
+      const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
+      if (typeof value !== "string") {
+        continue
+      }
+
+      const marker = value.trim().toUpperCase()
+      if (marker === "TGL") {
+        tglRow = rowIndex
+      } else if (marker === "HARI") {
+        hariRow = rowIndex
+      } else if (marker === "ITEM") {
+        itemRow = rowIndex
+      }
+    }
+  }
+
+  return { tglRow, hariRow, itemRow }
+}
+
+function buildWeeklyDateGroups(preview: SanitizedSheetPreview, hariRow: number, dateCols: number[]) {
+  const groups: number[][] = []
+  let current: number[] = []
+
+  dateCols.forEach((colIndex, idx) => {
+    current.push(colIndex)
+    const value = getSanitizedCellValue(preview.worksheet, hariRow, colIndex)
+    const hariCode = typeof value === "string" ? value.trim().toUpperCase() : ""
+    const isLast = idx === dateCols.length - 1
+    if (hariCode === "MG" || isLast) {
+      groups.push(current)
+      current = []
+    }
+  })
+
+  if (groups.length <= 5) {
+    return groups
+  }
+
+  const compact = groups.slice(0, 4)
+  const mergedLast = groups.slice(4).flat()
+  compact.push(mergedLast)
+  return compact
+}
+
+function findGrandColumn(
+  preview: SanitizedSheetPreview,
+  markerRows: { tglRow: number; hariRow: number; itemRow: number },
+  cols: number[],
+  dateCols: number[]
+) {
+  for (const colIndex of cols) {
+    if (dateCols.includes(colIndex)) {
+      continue
+    }
+
+    const tglValue = getSanitizedCellValue(preview.worksheet, markerRows.tglRow, colIndex)
+    const hariValue = getSanitizedCellValue(preview.worksheet, markerRows.hariRow, colIndex)
+    const tglText = typeof tglValue === "string" ? tglValue.trim().toUpperCase() : ""
+    const hariText = typeof hariValue === "string" ? hariValue.trim().toUpperCase() : ""
+    if (tglText === "GRAND" || hariText === "TOTAL") {
+      return colIndex
+    }
+  }
+
+  return null
+}
+
+function getRpCellValue(worksheet: XLSX.WorkSheet, rowIndex: number, colIndex: number) {
+  const cell = getWorksheetCell(worksheet, rowIndex, colIndex)
+  if (!cell) {
+    return null
+  }
+
+  if (cell.t === "e") {
+    return null
+  }
+
+  if (typeof cell.w === "string" && cell.w.trim().startsWith("#")) {
+    return null
+  }
+
+  return getSanitizedCellValue(worksheet, rowIndex, colIndex)
 }
 
 function pickRpWaferSheetName(workbook: XLSX.WorkBook): string | null {

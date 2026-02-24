@@ -18,6 +18,7 @@ import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import {
+  buildSanitizedSheetAoA,
   DEFAULT_SANITIZER_OPTIONS,
   getPreviewCellDisplay,
   sanitizeWorkbookForPreview,
@@ -36,6 +37,7 @@ interface ProductionFlowDashboardProps {
 type LoadStatus = "idle" | "reading" | "ready" | "error"
 type SubTab = "upload" | "preview"
 type Density = "compact" | "comfortable"
+type HeaderMode = "excel" | "sequential"
 
 const DIM = {
   compact: { row: 30, col: 128, header: 30, rowHeader: 56 },
@@ -84,11 +86,14 @@ function RencanaProduksiTab() {
   const [options, setOptions] = useState<SanitizerOptions>(DEFAULT_SANITIZER_OPTIONS)
   const [dragActive, setDragActive] = useState(false)
   const [density, setDensity] = useState<Density>("comfortable")
+  const [headerMode, setHeaderMode] = useState<HeaderMode>("sequential")
   const [jumpRowInput, setJumpRowInput] = useState("1")
   const [jumpColInput, setJumpColInput] = useState("1")
-  const [columnWidthsBySheet, setColumnWidthsBySheet] = useState<Record<string, number[]>>({})
+  const [columnWidthsByKey, setColumnWidthsByKey] = useState<Record<string, number[]>>({})
   const [isAutoFitting, setIsAutoFitting] = useState(false)
   const [autoFitProgress, setAutoFitProgress] = useState<{ processed: number; total: number } | null>(null)
+  const [isExportingCsv, setIsExportingCsv] = useState(false)
+  const [isExportingExcel, setIsExportingExcel] = useState(false)
 
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
@@ -108,7 +113,7 @@ function RencanaProduksiTab() {
       setOrder(wb.SheetNames)
       setPreviews(sanitized.previewsBySheet)
       setSheet(sanitized.defaultSheetName || wb.SheetNames[0] || "")
-      setColumnWidthsBySheet({})
+      setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")
       setStatus("ready")
@@ -126,7 +131,7 @@ function RencanaProduksiTab() {
       const sanitized = sanitizeWorkbookForPreview(workbook, options)
       setPreviews(sanitized.previewsBySheet)
       setSheet((prev) => (prev && sanitized.previewsBySheet[prev] ? prev : sanitized.defaultSheetName || workbook.SheetNames[0] || ""))
-      setColumnWidthsBySheet({})
+      setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")
       setStatus("ready")
@@ -139,7 +144,7 @@ function RencanaProduksiTab() {
 
   const clear = () => {
     setWorkbook(null); setOrder([]); setPreviews({}); setSheet(""); setStatus("idle"); setError(null); setFileName(""); setTab("upload")
-    setColumnWidthsBySheet({}); setIsAutoFitting(false); setAutoFitProgress(null)
+    setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
     if (inputRef.current) inputRef.current.value = ""
   }
 
@@ -154,11 +159,11 @@ function RencanaProduksiTab() {
     try {
       const widths = await computeAutoFitColumnWidths(active, density, (processed, total) => {
         setAutoFitProgress({ processed, total })
-      })
+      }, headerMode)
 
-      setColumnWidthsBySheet((prev) => ({
+      setColumnWidthsByKey((prev) => ({
         ...prev,
-        [sheet]: widths,
+        [buildSheetWidthKey(sheet, headerMode)]: widths,
       }))
     } finally {
       setIsAutoFitting(false)
@@ -170,12 +175,54 @@ function RencanaProduksiTab() {
       return
     }
 
-    setColumnWidthsBySheet((prev) => {
+    setColumnWidthsByKey((prev) => {
       const next = { ...prev }
-      delete next[sheet]
+      delete next[buildSheetWidthKey(sheet, headerMode)]
       return next
     })
   }
+
+  const handleExportCsv = async () => {
+    if (!active || !sheet || isExportingCsv) {
+      return
+    }
+
+    setIsExportingCsv(true)
+    try {
+      const csv = buildSanitizedCsv(active)
+      const filename = buildExportBaseFilename(fileName, sheet)
+      downloadTextFile(`${filename}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
+    } finally {
+      setIsExportingCsv(false)
+    }
+  }
+
+  const handleExportExcel = async () => {
+    if (!active || !sheet || isExportingExcel) {
+      return
+    }
+
+    setIsExportingExcel(true)
+    try {
+      const aoa = buildSanitizedSheetAoA(active)
+      const worksheet = XLSX.utils.aoa_to_sheet(aoa)
+
+      const widths = columnWidthsByKey[widthKey]
+      if (widths && widths.length > 0) {
+        worksheet["!cols"] = widths.map((widthPx) => ({ wch: pxToWch(widthPx) }))
+      }
+
+      const workbook = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(workbook, worksheet, sanitizeSheetNameForExcel(sheet))
+
+      const filename = buildExportBaseFilename(fileName, sheet)
+      XLSX.writeFile(workbook, `${filename}.xlsx`)
+    } finally {
+      setIsExportingExcel(false)
+    }
+  }
+
+  const widthKey = buildSheetWidthKey(sheet, headerMode)
 
   const report = active?.report
 
@@ -253,6 +300,7 @@ function RencanaProduksiTab() {
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="space-y-1"><Label>Sheet</Label><Select value={sheet} onValueChange={(value) => { setSheet(value); setJumpRowInput("1"); setJumpColInput("1") }}><SelectTrigger><SelectValue placeholder="Pilih sheet" /></SelectTrigger><SelectContent>{order.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></div>
                   <div className="space-y-1"><Label>Density</Label><Select value={density} onValueChange={(v) => setDensity(v as Density)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="compact">Compact</SelectItem><SelectItem value="comfortable">Comfortable</SelectItem></SelectContent></Select></div>
+                  <div className="space-y-1"><Label>Header Mode</Label><Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sequential">Sequential</SelectItem><SelectItem value="excel">Excel</SelectItem></SelectContent></Select></div>
                   <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>
                   <div className="space-y-1"><Label htmlFor="jump-col">Jump Col (visible)</Label><Input id="jump-col" inputMode="numeric" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} /></div>
                 </div>
@@ -267,8 +315,26 @@ function RencanaProduksiTab() {
                       "Auto-fit Columns (All Sanitized)"
                     )}
                   </Button>
-                  <Button type="button" variant="ghost" onClick={handleResetColumnWidths} disabled={isAutoFitting || !columnWidthsBySheet[sheet]}>
+                  <Button type="button" variant="ghost" onClick={handleResetColumnWidths} disabled={isAutoFitting || !columnWidthsByKey[widthKey]}>
                     Reset Widths
+                  </Button>
+                  <Button type="button" variant="outline" onClick={handleExportCsv} disabled={isExportingCsv || isAutoFitting}>
+                    {isExportingCsv ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Exporting CSV...
+                      </span>
+                    ) : (
+                      "Export CSV"
+                    )}
+                  </Button>
+                  <Button type="button" variant="outline" onClick={handleExportExcel} disabled={isExportingExcel || isAutoFitting}>
+                    {isExportingExcel ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Exporting Excel...
+                      </span>
+                    ) : (
+                      "Export Excel"
+                    )}
                   </Button>
                 </div>
 
@@ -291,7 +357,8 @@ function RencanaProduksiTab() {
                   density={density}
                   jumpRowInput={jumpRowInput}
                   jumpColInput={jumpColInput}
-                  columnWidths={columnWidthsBySheet[sheet]}
+                  headerMode={headerMode}
+                  columnWidths={columnWidthsByKey[widthKey]}
                 />
               </>
             )}
@@ -307,12 +374,14 @@ function VirtualizedGrid({
   density,
   jumpRowInput,
   jumpColInput,
+  headerMode,
   columnWidths,
 }: {
   preview: SanitizedSheetPreview
   density: Density
   jumpRowInput: string
   jumpColInput: string
+  headerMode: HeaderMode
   columnWidths?: number[]
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -364,7 +433,7 @@ function VirtualizedGrid({
               const actualCol = preview.visibleCols[col.index]
               return (
                 <div key={`h-${col.key}`} className="absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground" style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header, lineHeight: `${dims.header}px` }}>
-                  {toExcelColumn(actualCol)} ({actualCol + 1})
+                  {formatColumnHeader(col.index, actualCol, headerMode)}
                 </div>
               )
             })}
@@ -375,7 +444,7 @@ function VirtualizedGrid({
               const actualRow = preview.visibleRows[row.index]
               return (
                 <div key={`r-${row.key}`} className="absolute left-0 border-b border-r bg-muted/50 px-2 text-xs font-medium text-muted-foreground" style={{ top: dims.header + row.start, width: dims.rowHeader, height: row.size, lineHeight: `${row.size}px` }}>
-                  {actualRow + 1}
+                  {formatRowHeader(row.index, actualRow, headerMode)}
                 </div>
               )
             })}
@@ -438,7 +507,8 @@ function toExcelColumn(index: number) {
 async function computeAutoFitColumnWidths(
   preview: SanitizedSheetPreview,
   density: Density,
-  onProgress: (processed: number, total: number) => void
+  onProgress: (processed: number, total: number) => void,
+  headerMode: HeaderMode
 ) {
   const dims = DIM[density]
   const canvas = document.createElement("canvas")
@@ -450,8 +520,8 @@ async function computeAutoFitColumnWidths(
 
   context.font = density === "compact" ? "500 12px ui-sans-serif" : "500 14px ui-sans-serif"
 
-  const widths = preview.visibleCols.map((col) => {
-    const header = `${toExcelColumn(col)} (${col + 1})`
+  const widths = preview.visibleCols.map((actualCol, visibleColIndex) => {
+    const header = formatColumnHeader(visibleColIndex, actualCol, headerMode)
     return Math.max(dims.col, Math.ceil(context.measureText(header).width) + 24)
   })
 
@@ -485,4 +555,81 @@ async function computeAutoFitColumnWidths(
   }
 
   return widths
+}
+
+function formatColumnHeader(visibleColIndex: number, actualColIndex: number, mode: HeaderMode) {
+  if (mode === "sequential") {
+    return `${toExcelColumn(visibleColIndex)} (${visibleColIndex + 1})`
+  }
+
+  return `${toExcelColumn(actualColIndex)} (${actualColIndex + 1})`
+}
+
+function formatRowHeader(visibleRowIndex: number, actualRowIndex: number, mode: HeaderMode) {
+  if (mode === "sequential") {
+    return visibleRowIndex + 1
+  }
+
+  return actualRowIndex + 1
+}
+
+function buildSheetWidthKey(sheetName: string, headerMode: HeaderMode) {
+  return `${sheetName}::${headerMode}`
+}
+
+function buildSanitizedCsv(preview: SanitizedSheetPreview) {
+  const aoa = buildSanitizedSheetAoA(preview)
+  return aoa
+    .map((row) => {
+      return row
+        .map((cell) => {
+          const value = formatCsvCellValue(cell)
+          return `"${value.replaceAll("\"", "\"\"")}"`
+        })
+        .join(",")
+    })
+    .join("\n")
+}
+
+function formatCsvCellValue(value: string | number | boolean | Date | null) {
+  if (value === null || value === undefined) {
+    return ""
+  }
+
+  if (value instanceof Date) {
+    return value.toLocaleDateString("id-ID")
+  }
+
+  return String(value)
+}
+
+function downloadTextFile(filename: string, payload: string, mimeType: string) {
+  const blob = new Blob([payload], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement("a")
+
+  anchor.href = url
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  document.body.removeChild(anchor)
+  URL.revokeObjectURL(url)
+}
+
+function buildExportBaseFilename(originalFileName: string, sheetName: string) {
+  const sourceName = originalFileName.replace(/\.xlsx$/i, "") || "rencana-produksi"
+  return sanitizeFileName(`${sourceName}__${sheetName}__sanitized`)
+}
+
+function sanitizeFileName(value: string) {
+  return value.replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim()
+}
+
+function sanitizeSheetNameForExcel(sheetName: string) {
+  const safe = sheetName.replace(/[\[\]:*?/\\]/g, "-").trim() || "Sheet1"
+  return safe.length <= 31 ? safe : safe.slice(0, 31)
+}
+
+function pxToWch(px: number) {
+  return Math.max(6, Math.ceil(px / 7))
 }

@@ -376,8 +376,7 @@ export function getPreviewCellDisplay(
   row: number,
   col: number
 ): string {
-  const cell = getCell(worksheet, row, col)
-  const normalized = normalizeCellValue(cell?.v).value
+  const normalized = getSanitizedCellValue(worksheet, row, col)
 
   if (normalized === null) {
     return ""
@@ -388,4 +387,23 @@ export function getPreviewCellDisplay(
   }
 
   return String(normalized)
+}
+
+export function getSanitizedCellValue(
+  worksheet: XLSX.WorkSheet,
+  row: number,
+  col: number
+): string | number | boolean | Date | null {
+  const cell = getCell(worksheet, row, col)
+  return normalizeCellValue(cell?.v).value
+}
+
+export function buildSanitizedSheetAoA(
+  preview: SanitizedSheetPreview
+): Array<Array<string | number | boolean | Date | null>> {
+  return preview.visibleRows.map((rowIndex) => {
+    return preview.visibleCols.map((colIndex) => {
+      return getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
+    })
+  })
 }

@@ -510,11 +510,18 @@ function normalizeItemHeaderRow(
 
   const worksheetCopy: XLSX.WorkSheet = { ...preview.worksheet }
   const lineCol = cols[0]
+  const metaCols = cols.filter((colIndex) => colIndex <= itemCol)
+  const itemNoCol = metaCols.length >= 2 ? metaCols[1] : undefined
 
   for (const colIndex of cols) {
     const address = XLSX.utils.encode_cell({ r: itemRow, c: colIndex })
     if (colIndex === lineCol) {
       worksheetCopy[address] = { t: "s", v: "LINE" }
+      continue
+    }
+
+    if (itemNoCol !== undefined && colIndex === itemNoCol) {
+      worksheetCopy[address] = { t: "s", v: "ITEM NO" }
       continue
     }
 

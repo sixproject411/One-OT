@@ -99,7 +99,6 @@ import {
   subscribeCoolerMonitorHistory,
   updateCoolerMonitorHistoryEvent,
   type CoolerMonitorHistoryEvent,
-} from "@/lib/firebase/cooler-monitor-history"
 } from "@/features/cooler-monitor/data/history"
 import {
   CoolerMonitorControlState,
@@ -111,7 +110,6 @@ import {
   setCoolerMonitorTimeoutMs,
   subscribeCoolerMonitorControl,
   subscribeCoolerMonitorDevices,
-} from "@/lib/firebase/cooler-monitor"
 } from "@/features/cooler-monitor/data/realtime"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { useRole } from "@/lib/hooks/use-role"

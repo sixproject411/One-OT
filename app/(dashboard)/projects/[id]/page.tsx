@@ -7,6 +7,7 @@ import {
   EnergyMonitoringDashboard,
   MixerDashboard,
   ProductionDailyReportDashboard,
+  ProductionFlowDashboard,
   TrayWatcherDashboard,
   YieldManagementSystemDashboard,
   TechnicalWarehouseDashboard,
@@ -51,6 +52,16 @@ export default async function ProjectDetailPage({
   } else if (project.id === "production-daily-report-form") {
     dashboard = (
       <ProductionDailyReportDashboard
+        projectId={id}
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
+  } else if (project.id === "production-flow") {
+    dashboard = (
+      <ProductionFlowDashboard
         projectId={id}
         projectName={project.name}
         projectDescription={project.description}

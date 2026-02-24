@@ -251,7 +251,6 @@ function VirtualizedGrid({ preview, density, jumpRowInput, jumpColInput }: { pre
     estimateSize: () => dims.row,
     overscan: 8,
   })
-  // eslint-disable-next-line react-hooks/incompatible-library
   const colVirtualizer = useVirtualizer({
     horizontal: true,
     count: preview.visibleCols.length,

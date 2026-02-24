@@ -167,16 +167,90 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
   ])
 
   const filteredCols = preview.visibleCols.filter((colIndex) => selectedCols.has(colIndex))
+  const collapsed = collapseRepeatedItemRows(preview, filteredRows, filteredCols)
 
   return {
     ...preview,
-    visibleRows: filteredRows,
+    worksheet: collapsed.worksheet,
+    visibleRows: collapsed.rows,
     visibleCols: filteredCols,
     report: {
       ...preview.report,
-      rowsWritten: filteredRows.length,
+      rowsWritten: collapsed.rows.length,
       colsWritten: filteredCols.length,
     },
+  }
+}
+
+function collapseRepeatedItemRows(
+  preview: SanitizedSheetPreview,
+  rows: number[],
+  cols: number[]
+) {
+  const itemRows = rows.filter((rowIndex) => isItemRow(preview, rowIndex, cols))
+
+  if (itemRows.length <= 1) {
+    return {
+      rows,
+      worksheet: preview.worksheet,
+    }
+  }
+
+  const primaryItemRow = itemRows[0]
+  const redundantRows = new Set(itemRows.slice(1))
+  const mergedNotesByCol = new Map<number, string[]>()
+
+  for (const rowIndex of itemRows.slice(1)) {
+    for (const colIndex of cols) {
+      const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
+      if (typeof value !== "string") {
+        continue
+      }
+
+      const text = value.trim()
+      if (!text || text.toUpperCase() === "ITEM") {
+        continue
+      }
+
+      const existing = mergedNotesByCol.get(colIndex) ?? []
+      if (!existing.some((entry) => entry.toLowerCase() === text.toLowerCase())) {
+        existing.push(text)
+      }
+      mergedNotesByCol.set(colIndex, existing)
+    }
+  }
+
+  if (mergedNotesByCol.size === 0) {
+    return {
+      rows: rows.filter((rowIndex) => !redundantRows.has(rowIndex)),
+      worksheet: preview.worksheet,
+    }
+  }
+
+  const worksheetCopy: XLSX.WorkSheet = { ...preview.worksheet }
+
+  for (const [colIndex, mergedValues] of mergedNotesByCol) {
+    const current = getSanitizedCellValue(preview.worksheet, primaryItemRow, colIndex)
+    const merged = mergeStringValues(
+      typeof current === "string" && current.trim().toUpperCase() !== "ITEM"
+        ? [current.trim(), ...mergedValues]
+        : mergedValues
+    )
+
+    if (!merged) {
+      continue
+    }
+
+    const address = XLSX.utils.encode_cell({ r: primaryItemRow, c: colIndex })
+    worksheetCopy[address] = {
+      t: "s",
+      v: merged,
+    }
+  }
+
+  return {
+    rows: rows.filter((rowIndex) => !redundantRows.has(rowIndex)),
+    worksheet: worksheetCopy,
   }
 }
 
@@ -228,6 +302,30 @@ function findVisibleRowIndexByMarker(preview: SanitizedSheetPreview, marker: str
   }
 
   return -1
+}
+
+function isItemRow(preview: SanitizedSheetPreview, rowIndex: number, cols: number[]) {
+  return cols.slice(0, Math.min(cols.length, 8)).some((colIndex) => {
+    const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
+    return typeof value === "string" && value.trim().toUpperCase() === "ITEM"
+  })
+}
+
+function mergeStringValues(values: string[]) {
+  const result: string[] = []
+
+  for (const value of values) {
+    const trimmed = value.trim()
+    if (!trimmed) {
+      continue
+    }
+
+    if (!result.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())) {
+      result.push(trimmed)
+    }
+  }
+
+  return result.join(" | ")
 }
 
 function readString(worksheet: XLSX.WorkSheet, address: string) {

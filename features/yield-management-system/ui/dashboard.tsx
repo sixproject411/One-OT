@@ -40,7 +40,7 @@ import {
   type PeriodConfig,
   type PeriodMode,
   type PeriodMonthConfig,
-} from "@/lib/yield-management-system/consolidate-daily-weekly"
+} from "@/features/yield-management-system/lib/consolidate-daily-weekly"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { useLocalStorage } from "@/hooks/use-local-storage"
@@ -51,12 +51,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { HelpGuide } from "@/components/dashboard/yield-management-system/help-guide"
+import { HelpGuide } from "./help-guide"
 import { useAuth } from "@/lib/firebase/auth-context"
 import {
   saveYieldPeriodMapConfigLatest,
   subscribeYieldPeriodMapConfigLatest,
-} from "@/lib/firebase/yield-period-map-config"
+} from "@/features/yield-management-system/data/period-map-config"
 
 interface YieldManagementSystemDashboardProps {
   projectId: string

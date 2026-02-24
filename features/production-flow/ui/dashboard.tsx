@@ -25,6 +25,11 @@ import {
   type SanitizedSheetPreview,
   type SanitizerOptions,
 } from "@/features/production-flow/model/monthly-plan-sanitizer"
+import {
+  applyPresetPostFilter,
+  type MonthlyPlanPresetMode,
+  type MonthlyPlanPresetId,
+} from "@/features/production-flow/model/monthly-plan-post-filter"
 
 interface ProductionFlowDashboardProps {
   projectId: string
@@ -84,6 +89,8 @@ function RencanaProduksiTab() {
   const [previews, setPreviews] = useState<Record<string, SanitizedSheetPreview>>({})
   const [sheet, setSheet] = useState("")
   const [options, setOptions] = useState<SanitizerOptions>(DEFAULT_SANITIZER_OPTIONS)
+  const [presetMode, setPresetMode] = useState<MonthlyPlanPresetMode>("auto")
+  const [detectedPreset, setDetectedPreset] = useState<MonthlyPlanPresetId>("none")
   const [dragActive, setDragActive] = useState(false)
   const [density, setDensity] = useState<Density>("comfortable")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("sequential")
@@ -109,10 +116,17 @@ function RencanaProduksiTab() {
       const buffer = await file.arrayBuffer()
       const wb = XLSX.read(buffer, { type: "array", cellDates: true, cellStyles: true })
       const sanitized = sanitizeWorkbookForPreview(wb, options)
+      const postFiltered = applyPresetPostFilter({
+        workbook: wb,
+        previewsBySheet: sanitized.previewsBySheet,
+        defaultSheetName: sanitized.defaultSheetName,
+        mode: presetMode,
+      })
       setWorkbook(wb)
       setOrder(wb.SheetNames)
-      setPreviews(sanitized.previewsBySheet)
-      setSheet(sanitized.defaultSheetName || wb.SheetNames[0] || "")
+      setPreviews(postFiltered.previewsBySheet)
+      setSheet(postFiltered.defaultSheetName || wb.SheetNames[0] || "")
+      setDetectedPreset(postFiltered.detectedPreset)
       setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")
@@ -129,8 +143,15 @@ function RencanaProduksiTab() {
     setStatus("reading"); setError(null)
     try {
       const sanitized = sanitizeWorkbookForPreview(workbook, options)
-      setPreviews(sanitized.previewsBySheet)
-      setSheet((prev) => (prev && sanitized.previewsBySheet[prev] ? prev : sanitized.defaultSheetName || workbook.SheetNames[0] || ""))
+      const postFiltered = applyPresetPostFilter({
+        workbook,
+        previewsBySheet: sanitized.previewsBySheet,
+        defaultSheetName: sanitized.defaultSheetName,
+        mode: presetMode,
+      })
+      setPreviews(postFiltered.previewsBySheet)
+      setSheet((prev) => (prev && postFiltered.previewsBySheet[prev] ? prev : postFiltered.defaultSheetName || workbook.SheetNames[0] || ""))
+      setDetectedPreset(postFiltered.detectedPreset)
       setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")
@@ -145,6 +166,7 @@ function RencanaProduksiTab() {
   const clear = () => {
     setWorkbook(null); setOrder([]); setPreviews({}); setSheet(""); setStatus("idle"); setError(null); setFileName(""); setTab("upload")
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
+    setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
 
@@ -257,6 +279,23 @@ function RencanaProduksiTab() {
               <Button variant="outline" onClick={() => inputRef.current?.click()}>Browse .xlsx</Button>
               <Button variant="ghost" onClick={clear} disabled={status === "reading"}>Clear</Button>
               <Button onClick={() => setTab("preview")} disabled={!canPreview} className="sm:ml-auto">Lihat Preview <ArrowRight className="ml-2 h-4 w-4" /></Button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[220px_1fr] sm:items-end">
+              <div className="space-y-1">
+                <Label>Preset</Label>
+                <Select value={presetMode} onValueChange={(value) => setPresetMode(value as MonthlyPlanPresetMode)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="auto">Auto (Recommended)</SelectItem>
+                    <SelectItem value="rp-wafer">RP Wafer</SelectItem>
+                    <SelectItem value="none">None (Raw Sanitized)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="text-xs text-muted-foreground">
+                Detected preset: <span className="font-medium text-foreground">{detectedPreset === "rp-wafer" ? "RP Wafer" : "None"}</span>
+              </div>
             </div>
 
             <div className="rounded-md border bg-muted/30 p-3 text-xs text-muted-foreground">

@@ -338,7 +338,7 @@ function parseLine(cell: XLSX.CellObject | undefined) {
 
   return {
     lineNumber,
-    lineLabel: `LINE${String(lineNumber).padStart(2, "0")}`,
+    lineLabel: String(lineNumber).padStart(2, "0"),
   }
 }
 
@@ -414,7 +414,8 @@ function mapDayCode(date: Date) {
 }
 
 function extractLineNumber(lineLabel: string) {
-  const match = lineLabel.toUpperCase().match(/LINE\s*0*(\d{1,2})/)
+  const normalized = lineLabel.trim().toUpperCase()
+  const match = normalized.match(/^LINE\s*0*(\d{1,2})$/) ?? normalized.match(/^0*(\d{1,2})$/)
   if (!match) {
     return Number.MAX_SAFE_INTEGER
   }

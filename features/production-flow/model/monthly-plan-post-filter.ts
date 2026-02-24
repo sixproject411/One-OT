@@ -239,17 +239,28 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
     visibleCols: filteredCols,
   }
 
-  const lineFilteredRows = filterRowsByAllowedRpWaferLines(
+  const lineNormalizedWorksheet = normalizeLineValuesToTwoDigits(
     previewAfterHeader,
     cleanedRows,
     filteredCols
   )
 
-  const dateColIndexes = findDateColumnsFromTglRow(previewAfterHeader, lineFilteredRows, filteredCols)
+  const previewAfterLineNormalization: SanitizedSheetPreview = {
+    ...previewAfterHeader,
+    worksheet: lineNormalizedWorksheet,
+  }
+
+  const lineFilteredRows = filterRowsByAllowedRpWaferLines(
+    previewAfterLineNormalization,
+    cleanedRows,
+    filteredCols
+  )
+
+  const dateColIndexes = findDateColumnsFromTglRow(previewAfterLineNormalization, lineFilteredRows, filteredCols)
   const finalRows =
     dateColIndexes.length > 0
       ? removeRowsWithZeroOrEmptyDateSum(
-          previewAfterHeader,
+          previewAfterLineNormalization,
           lineFilteredRows,
           filteredCols,
           dateColIndexes
@@ -258,7 +269,7 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
 
   return {
     ...preview,
-    worksheet: normalizedHeader,
+    worksheet: lineNormalizedWorksheet,
     visibleRows: finalRows,
     visibleCols: filteredCols,
     report: {
@@ -267,6 +278,44 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
       colsWritten: filteredCols.length,
     },
   }
+}
+
+function normalizeLineValuesToTwoDigits(
+  preview: SanitizedSheetPreview,
+  rows: number[],
+  cols: number[]
+) {
+  if (cols.length === 0) {
+    return preview.worksheet
+  }
+
+  const lineCol = cols[0]
+  const worksheetCopy: XLSX.WorkSheet = { ...preview.worksheet }
+
+  for (const rowIndex of rows) {
+    if (
+      hasMarkerInRow(preview, rowIndex, cols, "TGL") ||
+      hasMarkerInRow(preview, rowIndex, cols, "HARI") ||
+      hasMarkerInRow(preview, rowIndex, cols, "ITEM")
+    ) {
+      continue
+    }
+
+    const lineValue = getSanitizedCellValue(preview.worksheet, rowIndex, lineCol)
+    const lineNumber = parseLineNumber(lineValue)
+    if (lineNumber === null) {
+      continue
+    }
+
+    const address = XLSX.utils.encode_cell({ r: rowIndex, c: lineCol })
+    worksheetCopy[address] = {
+      ...(worksheetCopy[address] ?? {}),
+      t: "s",
+      v: String(lineNumber).padStart(2, "0"),
+    }
+  }
+
+  return worksheetCopy
 }
 
 function normalizeTglAndHariRows(

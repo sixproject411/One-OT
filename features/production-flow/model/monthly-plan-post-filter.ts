@@ -190,14 +190,32 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
     filteredCols
   )
 
-  return {
+  const previewAfterHeader: SanitizedSheetPreview = {
     ...preview,
     worksheet: normalizedHeader,
     visibleRows: cleanedRows,
     visibleCols: filteredCols,
+  }
+
+  const grandColIndex = findGrandColIndex(previewAfterHeader, cleanedRows, filteredCols)
+  const finalRows =
+    grandColIndex !== null
+      ? removeRowsWithZeroOrEmptyGrandTotal(
+          previewAfterHeader,
+          cleanedRows,
+          filteredCols,
+          grandColIndex
+        )
+      : cleanedRows
+
+  return {
+    ...preview,
+    worksheet: normalizedHeader,
+    visibleRows: finalRows,
+    visibleCols: filteredCols,
     report: {
       ...preview.report,
-      rowsWritten: cleanedRows.length,
+      rowsWritten: finalRows.length,
       colsWritten: filteredCols.length,
     },
   }
@@ -371,6 +389,81 @@ function normalizeItemHeaderRow(
   }
 
   return worksheetCopy
+}
+
+function findGrandColIndex(
+  preview: SanitizedSheetPreview,
+  rows: number[],
+  cols: number[]
+) {
+  const tglRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "TGL"))
+  const hariRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "HARI"))
+
+  if (tglRow !== undefined) {
+    const grandCol = cols.find((colIndex) => {
+      const value = getSanitizedCellValue(preview.worksheet, tglRow, colIndex)
+      return typeof value === "string" && value.trim().toUpperCase() === "GRAND"
+    })
+
+    if (grandCol !== undefined) {
+      return grandCol
+    }
+  }
+
+  if (hariRow !== undefined) {
+    const totalCol = cols.find((colIndex) => {
+      const value = getSanitizedCellValue(preview.worksheet, hariRow, colIndex)
+      return typeof value === "string" && value.trim().toUpperCase() === "TOTAL"
+    })
+
+    if (totalCol !== undefined) {
+      return totalCol
+    }
+  }
+
+  return null
+}
+
+function removeRowsWithZeroOrEmptyGrandTotal(
+  preview: SanitizedSheetPreview,
+  rows: number[],
+  cols: number[],
+  grandColIndex: number
+) {
+  return rows.filter((rowIndex) => {
+    if (
+      hasMarkerInRow(preview, rowIndex, cols, "TGL") ||
+      hasMarkerInRow(preview, rowIndex, cols, "HARI") ||
+      hasMarkerInRow(preview, rowIndex, cols, "ITEM")
+    ) {
+      return true
+    }
+
+    const grandValue = getSanitizedCellValue(preview.worksheet, rowIndex, grandColIndex)
+    return !isZeroOrEmptyValue(grandValue)
+  })
+}
+
+function isZeroOrEmptyValue(value: string | number | boolean | Date | null) {
+  if (value === null || value === undefined) {
+    return true
+  }
+
+  if (typeof value === "number") {
+    return Math.abs(value) < 1e-9
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim()
+    if (normalized === "") {
+      return true
+    }
+
+    const parsed = Number(normalized.replaceAll(",", ""))
+    return Number.isFinite(parsed) && Math.abs(parsed) < 1e-9
+  }
+
+  return false
 }
 
 function readString(worksheet: XLSX.WorkSheet, address: string) {

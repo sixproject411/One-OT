@@ -3,7 +3,7 @@ export { EnergyMonitoringDashboard } from "@/components/dashboard/energy-monitor
 export { MixerDashboard } from "@/components/dashboard/mixer-automation/dashboard"
 export { TrayWatcherDashboard } from "@/components/dashboard/tray-watcher/dashboard"
 export { YieldManagementSystemDashboard } from "@/features/yield-management-system"
-export { TechnicalWarehouseDashboard } from "@/components/dashboard/technical-warehouse/dashboard"
+export { TechnicalWarehouseDashboard } from "@/features/technical-warehouse"
 export { DashboardPlaceholder } from "@/components/dashboard/shared/dashboard-placeholder"
 export { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 export { ProductionDailyReportDashboard } from "@/features/production-daily-report-form"

@@ -37,7 +37,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import type { ItemStatus, WarehouseItem } from "@/lib/types/technical-warehouse"
+import type { ItemStatus, WarehouseItem } from "@/features/technical-warehouse/model/types"
 import { cn } from "@/lib/utils"
 
 interface InventoryTableProps {

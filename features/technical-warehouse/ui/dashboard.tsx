@@ -26,7 +26,7 @@ import {
   subscribeToInventory,
   subscribeToWarehouseTransactions,
   updateWarehouseItem,
-} from "@/lib/firebase/technical-warehouse"
+} from "@/features/technical-warehouse/data/warehouse"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,7 +43,7 @@ import {
   type StockTransactionType,
   type Transaction,
   type WarehouseItem,
-} from "@/lib/types/technical-warehouse"
+} from "@/features/technical-warehouse/model/types"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { getIconComponent } from "@/lib/utils/icon-mapper"

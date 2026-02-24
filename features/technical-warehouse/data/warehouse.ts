@@ -17,8 +17,8 @@ import {
   type Unsubscribe,
   updateDoc,
 } from "firebase/firestore"
-import { db } from "./config"
-import type { Transaction, WarehouseItem } from "@/lib/types/technical-warehouse"
+import { db } from "@/lib/firebase/config"
+import type { Transaction, WarehouseItem } from "@/features/technical-warehouse/model/types"
 
 const PROJECT_COLLECTION = "projects"
 const TECHNICAL_WAREHOUSE_PROJECT_ID = "technical-warehouse"

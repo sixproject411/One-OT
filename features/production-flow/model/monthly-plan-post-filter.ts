@@ -141,11 +141,17 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
     : dateCols.map((col) => col.colIndex)
 
   const firstDateVisibleIndex = colInfo.findIndex((col) => dateColsInMonth.includes(col.colIndex))
+  const itemMarkerCol = colInfo.find((col) => {
+    return typeof col.itemValue === "string" && col.itemValue.trim().toUpperCase() === "ITEM"
+  })
 
-  const leftMetaCols =
-    firstDateVisibleIndex > 0
+  const leftMetaCols = itemMarkerCol
+    ? colInfo
+        .filter((col) => col.visibleIndex <= itemMarkerCol.visibleIndex)
+        .map((col) => col.colIndex)
+    : firstDateVisibleIndex > 0
       ? colInfo.slice(0, firstDateVisibleIndex).map((col) => col.colIndex)
-      : colInfo.slice(0, Math.min(3, colInfo.length)).map((col) => col.colIndex)
+      : colInfo.slice(0, Math.min(2, colInfo.length)).map((col) => col.colIndex)
 
   const aggregateCols = colInfo
     .filter((col) => {
@@ -155,15 +161,10 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
     })
     .map((col) => col.colIndex)
 
-  const itemLabelCols = colInfo
-    .filter((col) => typeof col.itemValue === "string" && col.itemValue.trim() !== "")
-    .map((col) => col.colIndex)
-
   const selectedCols = new Set<number>([
     ...leftMetaCols,
     ...dateColsInMonth,
     ...aggregateCols,
-    ...itemLabelCols,
   ])
 
   const filteredCols = preview.visibleCols.filter((colIndex) => selectedCols.has(colIndex))
@@ -178,10 +179,20 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
     collapsed.rows,
     filteredCols
   )
+  const normalizedHeader = normalizeItemHeaderRow(
+    {
+      ...preview,
+      worksheet: collapsed.worksheet,
+      visibleRows: cleanedRows,
+      visibleCols: filteredCols,
+    },
+    cleanedRows,
+    filteredCols
+  )
 
   return {
     ...preview,
-    worksheet: collapsed.worksheet,
+    worksheet: normalizedHeader,
     visibleRows: cleanedRows,
     visibleCols: filteredCols,
     report: {
@@ -206,61 +217,11 @@ function collapseRepeatedItemRows(
     }
   }
 
-  const primaryItemRow = itemRows[0]
   const redundantRows = new Set(itemRows.slice(1))
-  const mergedNotesByCol = new Map<number, string[]>()
-
-  for (const rowIndex of itemRows.slice(1)) {
-    for (const colIndex of cols) {
-      const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
-      if (typeof value !== "string") {
-        continue
-      }
-
-      const text = value.trim()
-      if (!text || text.toUpperCase() === "ITEM") {
-        continue
-      }
-
-      const existing = mergedNotesByCol.get(colIndex) ?? []
-      if (!existing.some((entry) => entry.toLowerCase() === text.toLowerCase())) {
-        existing.push(text)
-      }
-      mergedNotesByCol.set(colIndex, existing)
-    }
-  }
-
-  if (mergedNotesByCol.size === 0) {
-    return {
-      rows: rows.filter((rowIndex) => !redundantRows.has(rowIndex)),
-      worksheet: preview.worksheet,
-    }
-  }
-
-  const worksheetCopy: XLSX.WorkSheet = { ...preview.worksheet }
-
-  for (const [colIndex, mergedValues] of mergedNotesByCol) {
-    const current = getSanitizedCellValue(preview.worksheet, primaryItemRow, colIndex)
-    const merged = mergeStringValues(
-      typeof current === "string" && current.trim().toUpperCase() !== "ITEM"
-        ? [current.trim(), ...mergedValues]
-        : mergedValues
-    )
-
-    if (!merged) {
-      continue
-    }
-
-    const address = XLSX.utils.encode_cell({ r: primaryItemRow, c: colIndex })
-    worksheetCopy[address] = {
-      t: "s",
-      v: merged,
-    }
-  }
 
   return {
     rows: rows.filter((rowIndex) => !redundantRows.has(rowIndex)),
-    worksheet: worksheetCopy,
+    worksheet: preview.worksheet,
   }
 }
 
@@ -321,23 +282,6 @@ function isItemRow(preview: SanitizedSheetPreview, rowIndex: number, cols: numbe
   })
 }
 
-function mergeStringValues(values: string[]) {
-  const result: string[] = []
-
-  for (const value of values) {
-    const trimmed = value.trim()
-    if (!trimmed) {
-      continue
-    }
-
-    if (!result.some((entry) => entry.toLowerCase() === trimmed.toLowerCase())) {
-      result.push(trimmed)
-    }
-  }
-
-  return result.join(" | ")
-}
-
 function removeZeroOrEmptyItemRows(
   preview: SanitizedSheetPreview,
   rows: number[],
@@ -387,6 +331,46 @@ function hasMarkerInRow(
     const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
     return typeof value === "string" && value.trim().toUpperCase() === target
   })
+}
+
+function normalizeItemHeaderRow(
+  preview: SanitizedSheetPreview,
+  rows: number[],
+  cols: number[]
+) {
+  const itemRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "ITEM"))
+  if (itemRow === undefined || cols.length === 0) {
+    return preview.worksheet
+  }
+
+  const itemCol = cols.find((colIndex) => {
+    const value = getSanitizedCellValue(preview.worksheet, itemRow, colIndex)
+    return typeof value === "string" && value.trim().toUpperCase() === "ITEM"
+  })
+
+  if (itemCol === undefined) {
+    return preview.worksheet
+  }
+
+  const worksheetCopy: XLSX.WorkSheet = { ...preview.worksheet }
+  const lineCol = cols[0]
+
+  for (const colIndex of cols) {
+    const address = XLSX.utils.encode_cell({ r: itemRow, c: colIndex })
+    if (colIndex === lineCol) {
+      worksheetCopy[address] = { t: "s", v: "LINE" }
+      continue
+    }
+
+    if (colIndex === itemCol) {
+      worksheetCopy[address] = { t: "s", v: "ITEM" }
+      continue
+    }
+
+    delete worksheetCopy[address]
+  }
+
+  return worksheetCopy
 }
 
 function readString(worksheet: XLSX.WorkSheet, address: string) {

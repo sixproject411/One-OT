@@ -30,7 +30,7 @@ import {
   MixerDeviceSnapshot,
   sendMixerCommand,
   subscribeMixerDevices,
-} from "@/lib/firebase/mixer"
+} from "@/features/mixer-automation/data/realtime"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 

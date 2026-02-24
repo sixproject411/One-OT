@@ -5,6 +5,8 @@ import {
   type SanitizedSheetPreview,
 } from "@/features/production-flow/model/monthly-plan-sanitizer"
 
+const RP_WAFER_ALLOWED_LINES = new Set([9, 17, 18, 19, 20, 21, 22, 23, 24])
+
 export type MonthlyPlanPresetMode = "auto" | "none" | "rp-wafer"
 export type MonthlyPlanPresetId = "none" | "rp-wafer"
 
@@ -212,16 +214,22 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
     visibleCols: filteredCols,
   }
 
-  const dateColIndexes = findDateColumnsFromTglRow(previewAfterHeader, cleanedRows, filteredCols)
+  const lineFilteredRows = filterRowsByAllowedRpWaferLines(
+    previewAfterHeader,
+    cleanedRows,
+    filteredCols
+  )
+
+  const dateColIndexes = findDateColumnsFromTglRow(previewAfterHeader, lineFilteredRows, filteredCols)
   const finalRows =
     dateColIndexes.length > 0
       ? removeRowsWithZeroOrEmptyDateSum(
           previewAfterHeader,
-          cleanedRows,
+          lineFilteredRows,
           filteredCols,
           dateColIndexes
         )
-      : cleanedRows
+      : lineFilteredRows
 
   return {
     ...preview,
@@ -531,6 +539,91 @@ function removeRowsWithZeroOrEmptyDateSum(
     const dateSum = sumRoundedDateValues(preview, rowIndex, dateColIndexes)
     return Math.abs(dateSum) >= 1e-9
   })
+}
+
+function filterRowsByAllowedRpWaferLines(
+  preview: SanitizedSheetPreview,
+  rows: number[],
+  cols: number[]
+) {
+  if (cols.length === 0) {
+    return rows
+  }
+
+  const lineCol = cols[0]
+
+  return rows.filter((rowIndex) => {
+    if (
+      hasMarkerInRow(preview, rowIndex, cols, "TGL") ||
+      hasMarkerInRow(preview, rowIndex, cols, "HARI") ||
+      hasMarkerInRow(preview, rowIndex, cols, "ITEM")
+    ) {
+      return true
+    }
+
+    const lineValue = getSanitizedCellValue(preview.worksheet, rowIndex, lineCol)
+    const lineNumber = parseLineNumber(lineValue)
+    if (lineNumber === null) {
+      return false
+    }
+
+    return RP_WAFER_ALLOWED_LINES.has(lineNumber)
+  })
+}
+
+function parseLineNumber(value: string | number | boolean | Date | null) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const rounded = Math.round(value)
+    return rounded > 0 ? rounded : null
+  }
+
+  if (typeof value !== "string") {
+    return null
+  }
+
+  const text = value.trim().toUpperCase()
+  if (!text) {
+    return null
+  }
+
+  const numeric = Number(text)
+  if (Number.isFinite(numeric) && numeric > 0) {
+    return Math.round(numeric)
+  }
+
+  return romanToNumber(text)
+}
+
+function romanToNumber(value: string) {
+  const romanValues: Record<string, number> = {
+    I: 1,
+    V: 5,
+    X: 10,
+    L: 50,
+    C: 100,
+    D: 500,
+    M: 1000,
+  }
+
+  let total = 0
+  let previous = 0
+
+  for (let index = value.length - 1; index >= 0; index -= 1) {
+    const symbol = value[index]
+    const current = romanValues[symbol]
+    if (!current) {
+      return null
+    }
+
+    if (current < previous) {
+      total -= current
+    } else {
+      total += current
+      previous = current
+    }
+  }
+
+  return total > 0 ? total : null
 }
 
 function sumRoundedDateValues(

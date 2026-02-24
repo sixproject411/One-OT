@@ -1,6 +1,6 @@
 "use client"
 
-import { type ChangeEvent, type DragEvent, createElement, useEffect, useRef, useState } from "react"
+import { type ChangeEvent, type DragEvent, createElement, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { AlertCircle, ArrowRight, FileSpreadsheet, Loader2, UploadCloud } from "lucide-react"
@@ -20,6 +20,7 @@ import { getIconComponent } from "@/lib/utils/icon-mapper"
 import {
   buildSanitizedSheetAoA,
   DEFAULT_SANITIZER_OPTIONS,
+  formatDateJakarta,
   getPreviewCellDisplay,
   sanitizeWorkbookForPreview,
   type SanitizedSheetPreview,
@@ -43,6 +44,13 @@ type LoadStatus = "idle" | "reading" | "ready" | "error"
 type SubTab = "upload" | "preview"
 type Density = "compact" | "comfortable"
 type HeaderMode = "excel" | "sequential"
+type CellValue = string | number | boolean | Date | null
+
+interface RoundedPreviewModel {
+  aoa: CellValue[][]
+  rowPosByActual: Map<number, number>
+  colPosByActual: Map<number, number>
+}
 
 const DIM = {
   compact: { row: 30, col: 128, header: 30, rowHeader: 56 },
@@ -104,6 +112,13 @@ function RencanaProduksiTab() {
 
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
+  const roundedPreviewModel = useMemo(() => {
+    if (!active) {
+      return null
+    }
+
+    return buildRoundedAoAWithDateSum(active)
+  }, [active])
 
   const handleFiles = async (files: FileList | null) => {
     const file = files?.[0]
@@ -205,13 +220,13 @@ function RencanaProduksiTab() {
   }
 
   const handleExportCsv = async () => {
-    if (!active || !sheet || isExportingCsv) {
+    if (!active || !sheet || isExportingCsv || !roundedPreviewModel) {
       return
     }
 
     setIsExportingCsv(true)
     try {
-      const csv = buildSanitizedCsv(active)
+      const csv = buildSanitizedCsv(roundedPreviewModel.aoa)
       const filename = buildExportBaseFilename(fileName, sheet)
       downloadTextFile(`${filename}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
     } finally {
@@ -220,14 +235,13 @@ function RencanaProduksiTab() {
   }
 
   const handleExportExcel = async () => {
-    if (!active || !sheet || isExportingExcel) {
+    if (!active || !sheet || isExportingExcel || !roundedPreviewModel) {
       return
     }
 
     setIsExportingExcel(true)
     try {
-      const aoa = buildSanitizedSheetAoA(active)
-      const worksheet = XLSX.utils.aoa_to_sheet(aoa)
+      const worksheet = XLSX.utils.aoa_to_sheet(roundedPreviewModel.aoa)
 
       const widths = columnWidthsByKey[widthKey]
       if (widths && widths.length > 0) {
@@ -398,6 +412,7 @@ function RencanaProduksiTab() {
                   jumpColInput={jumpColInput}
                   headerMode={headerMode}
                   columnWidths={columnWidthsByKey[widthKey]}
+                  roundedModel={roundedPreviewModel}
                 />
               </>
             )}
@@ -415,6 +430,7 @@ function VirtualizedGrid({
   jumpColInput,
   headerMode,
   columnWidths,
+  roundedModel,
 }: {
   preview: SanitizedSheetPreview
   density: Density
@@ -422,6 +438,7 @@ function VirtualizedGrid({
   jumpColInput: string
   headerMode: HeaderMode
   columnWidths?: number[]
+  roundedModel: RoundedPreviewModel | null
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const dims = DIM[density]
@@ -491,11 +508,11 @@ function VirtualizedGrid({
 
           <div style={{ position: "absolute", left: dims.rowHeader, top: dims.header }}>
             {virtualRows.map((row) => {
-              const actualRow = preview.visibleRows[row.index]
-              return virtualCols.map((col) => {
-                const actualCol = preview.visibleCols[col.index]
-                const value = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
-                return (
+                const actualRow = preview.visibleRows[row.index]
+                return virtualCols.map((col) => {
+                  const actualCol = preview.visibleCols[col.index]
+                  const value = getDisplayValue(preview, roundedModel, actualRow, actualCol)
+                  return (
                   <div key={`c-${row.key}-${col.key}`} className="absolute border-b border-r px-2 text-xs sm:text-sm" style={{ transform: `translate(${col.start}px, ${row.start}px)`, width: col.size, height: row.size, lineHeight: `${row.size}px` }}>
                     <span className="block truncate">{value}</span>
                   </div>
@@ -616,8 +633,7 @@ function buildSheetWidthKey(sheetName: string, headerMode: HeaderMode) {
   return `${sheetName}::${headerMode}`
 }
 
-function buildSanitizedCsv(preview: SanitizedSheetPreview) {
-  const aoa = buildSanitizedSheetAoA(preview)
+function buildSanitizedCsv(aoa: CellValue[][]) {
   return aoa
     .map((row) => {
       return row
@@ -630,13 +646,158 @@ function buildSanitizedCsv(preview: SanitizedSheetPreview) {
     .join("\n")
 }
 
+function roundToNearestIntegerIfDecimal(value: string | number | boolean | Date | null) {
+  if (typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value)) {
+    return Math.round(value)
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim().replaceAll(",", "")
+    if (normalized === "") {
+      return value
+    }
+
+    const parsed = Number(normalized)
+    if (Number.isFinite(parsed) && !Number.isInteger(parsed)) {
+      return Math.round(parsed)
+    }
+  }
+
+  return value
+}
+
+function buildRoundedAoAWithDateSum(preview: SanitizedSheetPreview): RoundedPreviewModel {
+  const aoa = buildSanitizedSheetAoA(preview).map((row) =>
+    row.map((cell) => roundToNearestIntegerIfDecimal(cell) as CellValue)
+  )
+
+  const rowPosByActual = new Map<number, number>()
+  const colPosByActual = new Map<number, number>()
+
+  preview.visibleRows.forEach((actual, pos) => rowPosByActual.set(actual, pos))
+  preview.visibleCols.forEach((actual, pos) => colPosByActual.set(actual, pos))
+
+  const tglRowPos = findMarkerRowPosition(aoa, "TGL")
+  const hariRowPos = findMarkerRowPosition(aoa, "HARI")
+  const itemRowPos = findMarkerRowPosition(aoa, "ITEM")
+
+  if (tglRowPos !== null) {
+    const dateColPositions = aoa[tglRowPos]
+      .map((value, index) => ({ value, index }))
+      .filter((entry) => entry.value instanceof Date)
+      .map((entry) => entry.index)
+
+    const grandColPos = findAggregateColumnPosition(aoa, tglRowPos, hariRowPos)
+
+    if (grandColPos !== null && dateColPositions.length > 0) {
+      for (let rowPos = 0; rowPos < aoa.length; rowPos += 1) {
+        if (rowPos === tglRowPos || rowPos === hariRowPos || rowPos === itemRowPos) {
+          continue
+        }
+
+        const sum = dateColPositions.reduce((acc, colPos) => {
+          const numeric = toRoundedNumeric(aoa[rowPos]?.[colPos] ?? null)
+          return acc + (numeric ?? 0)
+        }, 0)
+
+        aoa[rowPos][grandColPos] = sum
+      }
+    }
+  }
+
+  return {
+    aoa,
+    rowPosByActual,
+    colPosByActual,
+  }
+}
+
+function getDisplayValue(
+  preview: SanitizedSheetPreview,
+  roundedModel: RoundedPreviewModel | null,
+  actualRow: number,
+  actualCol: number
+) {
+  if (!roundedModel) {
+    return getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
+  }
+
+  const rowPos = roundedModel.rowPosByActual.get(actualRow)
+  const colPos = roundedModel.colPosByActual.get(actualCol)
+  if (rowPos === undefined || colPos === undefined) {
+    return getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
+  }
+
+  const value = roundedModel.aoa[rowPos]?.[colPos] ?? null
+  return formatCsvCellValue(value)
+}
+
+function findMarkerRowPosition(aoa: CellValue[][], marker: string) {
+  const target = marker.trim().toUpperCase()
+  for (let rowPos = 0; rowPos < aoa.length; rowPos += 1) {
+    const row = aoa[rowPos] ?? []
+    const found = row.slice(0, Math.min(8, row.length)).some((value) => {
+      return typeof value === "string" && value.trim().toUpperCase() === target
+    })
+    if (found) {
+      return rowPos
+    }
+  }
+  return null
+}
+
+function findAggregateColumnPosition(
+  aoa: CellValue[][],
+  tglRowPos: number,
+  hariRowPos: number | null
+) {
+  const tglRow = aoa[tglRowPos] ?? []
+  const grandPos = tglRow.findIndex(
+    (value) => typeof value === "string" && value.trim().toUpperCase() === "GRAND"
+  )
+  if (grandPos >= 0) {
+    return grandPos
+  }
+
+  if (hariRowPos !== null) {
+    const hariRow = aoa[hariRowPos] ?? []
+    const totalPos = hariRow.findIndex(
+      (value) => typeof value === "string" && value.trim().toUpperCase() === "TOTAL"
+    )
+    if (totalPos >= 0) {
+      return totalPos
+    }
+  }
+
+  return null
+}
+
+function toRoundedNumeric(value: CellValue) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Number.isInteger(value) ? value : Math.round(value)
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim().replaceAll(",", "")
+    if (!normalized) {
+      return null
+    }
+    const parsed = Number(normalized)
+    if (Number.isFinite(parsed)) {
+      return Number.isInteger(parsed) ? parsed : Math.round(parsed)
+    }
+  }
+
+  return null
+}
+
 function formatCsvCellValue(value: string | number | boolean | Date | null) {
   if (value === null || value === undefined) {
     return ""
   }
 
   if (value instanceof Date) {
-    return value.toLocaleDateString("id-ID")
+    return formatDateJakarta(value)
   }
 
   return String(value)

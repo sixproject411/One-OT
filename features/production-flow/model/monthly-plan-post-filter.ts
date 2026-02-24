@@ -116,7 +116,9 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
   )
 
   const colInfo = preview.visibleCols.map((colIndex, visibleIndex) => {
-    const tglValue = getSanitizedCellValue(preview.worksheet, tglRow, colIndex)
+    const tglRawCell = getWorksheetCell(preview.worksheet, tglRow, colIndex)
+    const correctedTglDate = normalizeRpWaferHeaderDate(tglRawCell)
+    const tglValue = correctedTglDate ?? getSanitizedCellValue(preview.worksheet, tglRow, colIndex)
     const hariValue = hariRow !== undefined ? getSanitizedCellValue(preview.worksheet, hariRow, colIndex) : null
     const itemValue = itemRow !== undefined ? getSanitizedCellValue(preview.worksheet, itemRow, colIndex) : null
     return {
@@ -135,7 +137,8 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
     ? dateCols
         .filter((col) => {
           const date = col.tglValue as Date
-          return date.getFullYear() === dominantMonthYear.year && date.getMonth() === dominantMonthYear.month
+          const parts = getDatePartsInJakarta(date)
+          return parts.year === dominantMonthYear.year && parts.month === dominantMonthYear.month
         })
         .map((col) => col.colIndex)
     : dateCols.map((col) => col.colIndex)
@@ -168,10 +171,22 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
   ])
 
   const filteredCols = preview.visibleCols.filter((colIndex) => selectedCols.has(colIndex))
-  const collapsed = collapseRepeatedItemRows(preview, filteredRows, filteredCols)
+  const normalizedHeaderWorksheet = normalizeTglAndHariRows(
+    preview.worksheet,
+    tglRow,
+    hariRow,
+    dateColsInMonth
+  )
+
+  const previewWithNormalizedHeader: SanitizedSheetPreview = {
+    ...preview,
+    worksheet: normalizedHeaderWorksheet,
+  }
+
+  const collapsed = collapseRepeatedItemRows(previewWithNormalizedHeader, filteredRows, filteredCols)
   const cleanedRows = removeZeroOrEmptyItemRows(
     {
-      ...preview,
+      ...previewWithNormalizedHeader,
       worksheet: collapsed.worksheet,
       visibleRows: collapsed.rows,
       visibleCols: filteredCols,
@@ -181,7 +196,7 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
   )
   const normalizedHeader = normalizeItemHeaderRow(
     {
-      ...preview,
+      ...previewWithNormalizedHeader,
       worksheet: collapsed.worksheet,
       visibleRows: cleanedRows,
       visibleCols: filteredCols,
@@ -191,20 +206,20 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
   )
 
   const previewAfterHeader: SanitizedSheetPreview = {
-    ...preview,
+    ...previewWithNormalizedHeader,
     worksheet: normalizedHeader,
     visibleRows: cleanedRows,
     visibleCols: filteredCols,
   }
 
-  const grandColIndex = findGrandColIndex(previewAfterHeader, cleanedRows, filteredCols)
+  const dateColIndexes = findDateColumnsFromTglRow(previewAfterHeader, cleanedRows, filteredCols)
   const finalRows =
-    grandColIndex !== null
-      ? removeRowsWithZeroOrEmptyGrandTotal(
+    dateColIndexes.length > 0
+      ? removeRowsWithZeroOrEmptyDateSum(
           previewAfterHeader,
           cleanedRows,
           filteredCols,
-          grandColIndex
+          dateColIndexes
         )
       : cleanedRows
 
@@ -219,6 +234,95 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
       colsWritten: filteredCols.length,
     },
   }
+}
+
+function normalizeTglAndHariRows(
+  worksheet: XLSX.WorkSheet,
+  tglRow: number,
+  hariRow: number | undefined,
+  dateColsInMonth: number[]
+) {
+  if (dateColsInMonth.length === 0) {
+    return worksheet
+  }
+
+  const worksheetCopy: XLSX.WorkSheet = { ...worksheet }
+
+  for (const colIndex of dateColsInMonth) {
+    const address = XLSX.utils.encode_cell({ r: tglRow, c: colIndex })
+    const correctedDate = normalizeRpWaferHeaderDate(worksheet[address])
+    if (!correctedDate) {
+      continue
+    }
+
+    worksheetCopy[address] = {
+      ...worksheetCopy[address],
+      t: "d",
+      v: correctedDate,
+    }
+
+    if (hariRow !== undefined) {
+      const hariAddress = XLSX.utils.encode_cell({ r: hariRow, c: colIndex })
+      worksheetCopy[hariAddress] = {
+        t: "s",
+        v: mapDayCode(correctedDate),
+      }
+    }
+  }
+
+  return worksheetCopy
+}
+
+function normalizeRpWaferHeaderDate(cell: XLSX.CellObject | undefined) {
+  if (!cell || !(cell.v instanceof Date)) {
+    return null
+  }
+
+  const shiftedDate = new Date(cell.v.getTime() + 24 * 60 * 60 * 1000)
+  const dayFromDisplay = extractDayFromCellText(cell.w)
+
+  if (dayFromDisplay === null) {
+    return shiftedDate
+  }
+
+  return new Date(Date.UTC(
+    shiftedDate.getUTCFullYear(),
+    shiftedDate.getUTCMonth(),
+    dayFromDisplay
+  ))
+}
+
+function extractDayFromCellText(text: string | undefined) {
+  if (!text) {
+    return null
+  }
+
+  const trimmed = text.trim()
+  if (!/^\d{1,2}$/.test(trimmed)) {
+    return null
+  }
+
+  const day = Number(trimmed)
+  if (!Number.isFinite(day) || day < 1 || day > 31) {
+    return null
+  }
+
+  return day
+}
+
+function mapDayCode(dateValue: Date) {
+  const dayOfWeek = dateValue.getUTCDay()
+  const codes = ["MG", "SN", "SL", "RB", "KM", "JM", "SB"]
+  return codes[dayOfWeek] ?? ""
+}
+
+function getWorksheetCell(
+  worksheet: XLSX.WorkSheet,
+  rowIndex: number,
+  colIndex: number
+) {
+  const address = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })
+  return worksheet[address]
 }
 
 function collapseRepeatedItemRows(
@@ -250,7 +354,8 @@ function pickDominantMonthYear(dates: Date[]) {
 
   const counts = new Map<string, number>()
   for (const date of dates) {
-    const key = `${date.getFullYear()}-${date.getMonth()}`
+    const parts = getDatePartsInJakarta(date)
+    const key = `${parts.year}-${parts.month}`
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
 
@@ -391,44 +496,28 @@ function normalizeItemHeaderRow(
   return worksheetCopy
 }
 
-function findGrandColIndex(
+function findDateColumnsFromTglRow(
   preview: SanitizedSheetPreview,
   rows: number[],
   cols: number[]
 ) {
   const tglRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "TGL"))
-  const hariRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "HARI"))
 
-  if (tglRow !== undefined) {
-    const grandCol = cols.find((colIndex) => {
-      const value = getSanitizedCellValue(preview.worksheet, tglRow, colIndex)
-      return typeof value === "string" && value.trim().toUpperCase() === "GRAND"
-    })
-
-    if (grandCol !== undefined) {
-      return grandCol
-    }
+  if (tglRow === undefined) {
+    return []
   }
 
-  if (hariRow !== undefined) {
-    const totalCol = cols.find((colIndex) => {
-      const value = getSanitizedCellValue(preview.worksheet, hariRow, colIndex)
-      return typeof value === "string" && value.trim().toUpperCase() === "TOTAL"
-    })
-
-    if (totalCol !== undefined) {
-      return totalCol
-    }
-  }
-
-  return null
+  return cols.filter((colIndex) => {
+    const value = getSanitizedCellValue(preview.worksheet, tglRow, colIndex)
+    return value instanceof Date
+  })
 }
 
-function removeRowsWithZeroOrEmptyGrandTotal(
+function removeRowsWithZeroOrEmptyDateSum(
   preview: SanitizedSheetPreview,
   rows: number[],
   cols: number[],
-  grandColIndex: number
+  dateColIndexes: number[]
 ) {
   return rows.filter((rowIndex) => {
     if (
@@ -439,31 +528,47 @@ function removeRowsWithZeroOrEmptyGrandTotal(
       return true
     }
 
-    const grandValue = getSanitizedCellValue(preview.worksheet, rowIndex, grandColIndex)
-    return !isZeroOrEmptyValue(grandValue)
+    const dateSum = sumRoundedDateValues(preview, rowIndex, dateColIndexes)
+    return Math.abs(dateSum) >= 1e-9
   })
 }
 
-function isZeroOrEmptyValue(value: string | number | boolean | Date | null) {
-  if (value === null || value === undefined) {
-    return true
+function sumRoundedDateValues(
+  preview: SanitizedSheetPreview,
+  rowIndex: number,
+  dateColIndexes: number[]
+) {
+  let total = 0
+
+  for (const colIndex of dateColIndexes) {
+    const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
+    const numeric = toRoundedNumber(value)
+    if (numeric !== null) {
+      total += numeric
+    }
   }
 
-  if (typeof value === "number") {
-    return Math.abs(value) < 1e-9
+  return total
+}
+
+function toRoundedNumber(value: string | number | boolean | Date | null) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return Number.isInteger(value) ? value : Math.round(value)
   }
 
   if (typeof value === "string") {
-    const normalized = value.trim()
-    if (normalized === "") {
-      return true
+    const normalized = value.trim().replaceAll(",", "")
+    if (!normalized) {
+      return null
     }
 
-    const parsed = Number(normalized.replaceAll(",", ""))
-    return Number.isFinite(parsed) && Math.abs(parsed) < 1e-9
+    const parsed = Number(normalized)
+    if (Number.isFinite(parsed)) {
+      return Number.isInteger(parsed) ? parsed : Math.round(parsed)
+    }
   }
 
-  return false
+  return null
 }
 
 function readString(worksheet: XLSX.WorkSheet, address: string) {
@@ -472,4 +577,24 @@ function readString(worksheet: XLSX.WorkSheet, address: string) {
     return ""
   }
   return String(raw).trim().toUpperCase()
+}
+
+function getDatePartsInJakarta(value: Date) {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+
+  const parts = formatter.formatToParts(value)
+  const year = Number(parts.find((part) => part.type === "year")?.value ?? "0")
+  const monthOneBased = Number(parts.find((part) => part.type === "month")?.value ?? "1")
+  const day = Number(parts.find((part) => part.type === "day")?.value ?? "1")
+
+  return {
+    year,
+    month: monthOneBased - 1,
+    day,
+  }
 }

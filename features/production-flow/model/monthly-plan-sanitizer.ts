@@ -383,7 +383,7 @@ export function getPreviewCellDisplay(
   }
 
   if (normalized instanceof Date) {
-    return normalized.toLocaleDateString("id-ID")
+    return formatDateJakarta(normalized)
   }
 
   return String(normalized)
@@ -406,4 +406,8 @@ export function buildSanitizedSheetAoA(
       return getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
     })
   })
+}
+
+export function formatDateJakarta(value: Date) {
+  return value.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" })
 }

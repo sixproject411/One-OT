@@ -49,6 +49,7 @@ import {
 import { buildEepePreviewTableModel, normalizeEepeWorkbookStrict } from "@/features/production-flow/model/presets/eepe-preset"
 import {
   DEFAULT_RP_WAFER_WEEKLY_OPTIONS,
+  getRpWaferMonthSelection,
   type RpWaferWeekMode,
   type RpWaferWeeklyOptions,
 } from "@/features/production-flow/model/presets/rp-wafer-preset"
@@ -138,6 +139,8 @@ function RencanaProduksiTab() {
   const [lhpCustomEndDaysInput, setLhpCustomEndDaysInput] = useState("8,15,22")
   const [bpMonthOptions, setBpMonthOptions] = useState<string[]>([])
   const [bpSelectedMonth, setBpSelectedMonth] = useState("")
+  const [rpMonthOptions, setRpMonthOptions] = useState<string[]>([])
+  const [rpSelectedMonth, setRpSelectedMonth] = useState("")
   const [rpWeekMode, setRpWeekMode] = useState<RpWaferWeekMode>(DEFAULT_RP_WAFER_WEEKLY_OPTIONS.mode)
   const [rpCustomEndDaysInput, setRpCustomEndDaysInput] = useState("8,15,22")
 
@@ -149,14 +152,16 @@ function RencanaProduksiTab() {
       return {
         mode: "custom",
         customEndDays: parseCustomEndDaysInput(rpCustomEndDaysInput),
+        monthKey: rpSelectedMonth || undefined,
       }
     }
 
     return {
       mode: "auto",
       customEndDays: [],
+      monthKey: rpSelectedMonth || undefined,
     }
-  }, [rpWeekMode, rpCustomEndDaysInput])
+  }, [rpWeekMode, rpCustomEndDaysInput, rpSelectedMonth])
   const lhpWeeklyOptions = useMemo<LhpWeeklyOptions>(() => {
     if (lhpWeekMode === "custom") {
       return {
@@ -291,12 +296,24 @@ function RencanaProduksiTab() {
       const autoPreset = detectPreset(wb)
 
       const sanitized = sanitizeWorkbookForPreview(wb, options)
+      const rpMonthSelection = getRpWaferMonthSelection(wb, sanitized.previewsBySheet, sanitized.defaultSheetName)
+      const nextRpSelectedMonth =
+        rpMonthSelection.monthOptions.includes(rpSelectedMonth)
+          ? rpSelectedMonth
+          : rpMonthSelection.dominantMonth ?? rpMonthSelection.monthOptions[0] ?? ""
+
+      setRpMonthOptions(rpMonthSelection.monthOptions)
+      setRpSelectedMonth(nextRpSelectedMonth)
+
       const postFiltered = applyPresetPostFilter({
         workbook: wb,
         previewsBySheet: sanitized.previewsBySheet,
         defaultSheetName: sanitized.defaultSheetName,
         mode: presetMode,
-        rpWaferWeeklyOptions,
+        rpWaferWeeklyOptions: {
+          ...rpWaferWeeklyOptions,
+          monthKey: nextRpSelectedMonth || undefined,
+        },
       })
       setWorkbook(wb)
 
@@ -361,12 +378,28 @@ function RencanaProduksiTab() {
     setStatus("reading"); setError(null)
     try {
       const sanitized = sanitizeWorkbookForPreview(workbookForRun, options)
+      const rpMonthSelection = getRpWaferMonthSelection(
+        workbookForRun,
+        sanitized.previewsBySheet,
+        sanitized.defaultSheetName
+      )
+      const nextRpSelectedMonth =
+        rpMonthSelection.monthOptions.includes(rpSelectedMonth)
+          ? rpSelectedMonth
+          : rpMonthSelection.dominantMonth ?? rpMonthSelection.monthOptions[0] ?? ""
+
+      setRpMonthOptions(rpMonthSelection.monthOptions)
+      setRpSelectedMonth(nextRpSelectedMonth)
+
       const postFiltered = applyPresetPostFilter({
         workbook: workbookForRun,
         previewsBySheet: sanitized.previewsBySheet,
         defaultSheetName: sanitized.defaultSheetName,
         mode: presetMode,
-        rpWaferWeeklyOptions,
+        rpWaferWeeklyOptions: {
+          ...rpWaferWeeklyOptions,
+          monthKey: nextRpSelectedMonth || undefined,
+        },
       })
       setWorkbook(workbookForRun)
       setOrder(workbookForRun.SheetNames.filter((name) => Boolean(postFiltered.previewsBySheet[name])))
@@ -390,6 +423,7 @@ function RencanaProduksiTab() {
     setLhpRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
     setLhpWeekMode(DEFAULT_LHP_WEEKLY_OPTIONS.mode); setLhpCustomEndDaysInput("8,15,22")
     setBpMonthOptions([]); setBpSelectedMonth("")
+    setRpMonthOptions([]); setRpSelectedMonth("")
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
@@ -410,7 +444,7 @@ function RencanaProduksiTab() {
     applyBpPreview(workbook, bpSelectedMonth)
   }, [activePreset, applyBpPreview, workbook, bpSelectedMonth])
 
-  const handleAutoFitColumns = async () => {
+  const handleAutoFitColumns = useCallback(async () => {
     if (!active || !sheet || isAutoFitting) {
       return
     }
@@ -430,7 +464,7 @@ function RencanaProduksiTab() {
     } finally {
       setIsAutoFitting(false)
     }
-  }
+  }, [active, density, headerMode, isAutoFitting, sheet, tablePreviewModel])
 
   const handleResetColumnWidths = () => {
     if (!sheet) {
@@ -484,6 +518,18 @@ function RencanaProduksiTab() {
   }
 
   const widthKey = buildSheetWidthKey(sheet, headerMode)
+
+  useEffect(() => {
+    if (!canPreview || !active || !sheet || isAutoFitting) {
+      return
+    }
+
+    if (columnWidthsByKey[widthKey]) {
+      return
+    }
+
+    void handleAutoFitColumns()
+  }, [active, canPreview, columnWidthsByKey, handleAutoFitColumns, isAutoFitting, sheet, widthKey])
 
   const report = active?.report
 
@@ -625,9 +671,20 @@ function RencanaProduksiTab() {
                 <p className="text-sm font-medium">Sanitizer Controls</p>
                 {activePreset === "rp-wafer" ? (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="space-y-1">
-                      <Label>RP Week Grouping</Label>
-                      <Select value={rpWeekMode} onValueChange={(value) => setRpWeekMode(value as RpWaferWeekMode)}>
+                  <div className="space-y-1">
+                    <Label>Dominant Month</Label>
+                    <Select value={rpSelectedMonth || undefined} onValueChange={setRpSelectedMonth}>
+                      <SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger>
+                      <SelectContent>
+                        {rpMonthOptions.map((month) => (
+                          <SelectItem key={month} value={month}>{month}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1">
+                    <Label>RP Week Grouping</Label>
+                    <Select value={rpWeekMode} onValueChange={(value) => setRpWeekMode(value as RpWaferWeekMode)}>
                         <SelectTrigger><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
@@ -688,7 +745,7 @@ function RencanaProduksiTab() {
                   ) : activePreset === "bp-rekap-bs" ? (
                     <div className="space-y-1"><Label>Month</Label><Select value={bpSelectedMonth || undefined} onValueChange={setBpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{bpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                   ) : activePreset === "rp-wafer" ? (
-                    <div className="space-y-1"><Label>RP Week</Label><Select value={rpWeekMode} onValueChange={(value) => setRpWeekMode(value as RpWaferWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
+                    <div className="space-y-1"><Label>Month</Label><Select value={rpSelectedMonth || undefined} onValueChange={setRpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{rpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                   ) : (
                     <div className="space-y-1"><Label>Header Mode</Label><Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sequential">Sequential</SelectItem><SelectItem value="excel">Excel</SelectItem></SelectContent></Select></div>
                   )}

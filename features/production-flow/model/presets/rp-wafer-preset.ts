@@ -17,11 +17,18 @@ export type RpWaferWeekMode = "auto" | "custom"
 export interface RpWaferWeeklyOptions {
   mode: RpWaferWeekMode
   customEndDays?: number[]
+  monthKey?: string
 }
 
 export const DEFAULT_RP_WAFER_WEEKLY_OPTIONS: RpWaferWeeklyOptions = {
   mode: "auto",
   customEndDays: [],
+  monthKey: undefined,
+}
+
+export interface RpWaferMonthSelection {
+  monthOptions: string[]
+  dominantMonth: string | null
 }
 
 export function isRpWaferWorkbook(workbook: XLSX.WorkBook) {
@@ -55,7 +62,7 @@ export function applyRpWaferPreset(
     }
   }
 
-  const filtered = applyRpWaferFilter(targetPreview)
+  const filtered = applyRpWaferFilter(targetPreview, weeklyOptions.monthKey)
   const weeklyPivoted = buildRpWaferWeeklyPeriodPreview(filtered, weeklyOptions)
 
   return {
@@ -64,6 +71,52 @@ export function applyRpWaferPreset(
       [targetSheet]: weeklyPivoted,
     },
     defaultSheetName: targetSheet,
+  }
+}
+
+export function getRpWaferMonthSelection(
+  workbook: XLSX.WorkBook,
+  previewsBySheet: Record<string, SanitizedSheetPreview>,
+  defaultSheetName: string
+): RpWaferMonthSelection {
+  const targetSheet = pickRpWaferSheetName(workbook) ?? defaultSheetName
+  const preview = previewsBySheet[targetSheet]
+  if (!preview) {
+    return { monthOptions: [], dominantMonth: null }
+  }
+
+  const tglIndex = findVisibleRowIndexByMarker(preview, "TGL")
+  if (tglIndex < 0) {
+    return { monthOptions: [], dominantMonth: null }
+  }
+
+  const tglRow = preview.visibleRows[tglIndex]
+  const colInfo = preview.visibleCols.map((colIndex) => {
+    const corrected = normalizeRpWaferHeaderDate(getWorksheetCell(preview.worksheet, tglRow, colIndex))
+    const value = corrected ?? getSanitizedCellValue(preview.worksheet, tglRow, colIndex)
+    return { colIndex, tglValue: value }
+  })
+
+  const dateValues = colInfo
+    .map((col) => col.tglValue)
+    .filter((value): value is Date => value instanceof Date)
+
+  if (dateValues.length === 0) {
+    return { monthOptions: [], dominantMonth: null }
+  }
+
+  const monthOptions = Array.from(
+    new Set(dateValues.map((date) => formatDateToMonthKey(date)))
+  ).sort()
+
+  const dominant = pickDominantMonthYear(dateValues)
+  const dominantMonth = dominant
+    ? `${dominant.year}-${String(dominant.month + 1).padStart(2, "0")}`
+    : monthOptions[0] ?? null
+
+  return {
+    monthOptions,
+    dominantMonth,
   }
 }
 
@@ -365,6 +418,7 @@ function normalizeWeeklyOptions(options: RpWaferWeeklyOptions): RpWaferWeeklyOpt
     return {
       mode: "auto",
       customEndDays: [],
+      monthKey: options.monthKey,
     }
   }
 
@@ -379,6 +433,7 @@ function normalizeWeeklyOptions(options: RpWaferWeeklyOptions): RpWaferWeeklyOpt
   return {
     mode: "custom",
     customEndDays: normalizedDays.slice(0, 4),
+    monthKey: options.monthKey,
   }
 }
 
@@ -431,7 +486,7 @@ function pickRpWaferSheetName(workbook: XLSX.WorkBook): string | null {
   return workbook.SheetNames.find((sheet) => /^rp\s+/i.test(sheet)) ?? null
 }
 
-function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPreview {
+function applyRpWaferFilter(preview: SanitizedSheetPreview, monthKey?: string): SanitizedSheetPreview {
   const tglIndex = findVisibleRowIndexByMarker(preview, "TGL")
   if (tglIndex < 0) {
     return preview
@@ -474,18 +529,23 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
 
   const dateCols = colInfo.filter((col) => col.tglValue instanceof Date)
   const dominantMonthYear = pickDominantMonthYear(dateCols.map((col) => col.tglValue as Date))
+  const overrideMonthYear = parseMonthKey(monthKey)
 
-  const dateColsInMonth = dominantMonthYear
+  const monthTarget = overrideMonthYear ?? dominantMonthYear
+
+  const dateColsInMonth = monthTarget
     ? dateCols
         .filter((col) => {
           const date = col.tglValue as Date
           const parts = getDatePartsInJakarta(date)
-          return parts.year === dominantMonthYear.year && parts.month === dominantMonthYear.month
+          return parts.year === monthTarget.year && parts.month === monthTarget.month
         })
         .map((col) => col.colIndex)
     : dateCols.map((col) => col.colIndex)
 
-  const firstDateVisibleIndex = colInfo.findIndex((col) => dateColsInMonth.includes(col.colIndex))
+  const selectedDateCols = dateColsInMonth.length > 0 ? dateColsInMonth : dateCols.map((col) => col.colIndex)
+
+  const firstDateVisibleIndex = colInfo.findIndex((col) => selectedDateCols.includes(col.colIndex))
   const itemMarkerCol = colInfo.find((col) => {
     return typeof col.itemValue === "string" && col.itemValue.trim().toUpperCase() === "ITEM"
   })
@@ -508,7 +568,7 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
 
   const selectedCols = new Set<number>([
     ...leftMetaCols,
-    ...dateColsInMonth,
+    ...selectedDateCols,
     ...aggregateCols,
   ])
 
@@ -517,7 +577,7 @@ function applyRpWaferFilter(preview: SanitizedSheetPreview): SanitizedSheetPrevi
     preview.worksheet,
     tglRow,
     hariRow,
-    dateColsInMonth
+    selectedDateCols
   )
 
   const previewWithNormalizedHeader: SanitizedSheetPreview = {
@@ -1085,5 +1145,32 @@ function getDatePartsInJakarta(value: Date) {
     year,
     month: monthOneBased - 1,
     day,
+  }
+}
+
+function formatDateToMonthKey(value: Date) {
+  const parts = getDatePartsInJakarta(value)
+  return `${parts.year}-${String(parts.month + 1).padStart(2, "0")}`
+}
+
+function parseMonthKey(monthKey?: string) {
+  if (!monthKey) {
+    return null
+  }
+
+  const match = monthKey.match(/^(\d{4})-(\d{2})$/)
+  if (!match) {
+    return null
+  }
+
+  const year = Number(match[1])
+  const monthOneBased = Number(match[2])
+  if (!Number.isFinite(year) || !Number.isFinite(monthOneBased) || monthOneBased < 1 || monthOneBased > 12) {
+    return null
+  }
+
+  return {
+    year,
+    month: monthOneBased - 1,
   }
 }

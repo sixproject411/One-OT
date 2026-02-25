@@ -257,7 +257,7 @@ function buildHeaders(rpAoa: CellValue[][], descriptors: ColDescriptor[]): CellV
     if (desc.type !== 'daily') {
       // 3 sub-cols: Plan, Actual, %
       data0.push(tglVal, tglVal, tglVal)
-      data1.push(hariVal, hariVal, '')
+      data1.push(hariVal, hariVal, hariVal)
       data2.push('Plan', 'Actual', '%')
     } else {
       // 2 sub-cols: Plan, Actual

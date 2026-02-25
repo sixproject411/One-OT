@@ -48,6 +48,20 @@ interface BpDateGroup {
   dateIndexes: number[]
 }
 
+interface BpBlockRowData {
+  rowIndex: number
+  itemLabel: string
+  sat: string
+  isPercentRow: boolean
+  metricKey: string | null
+  metricKind: "pakai" | "bs" | "persentase" | null
+  dayValuesByIndex: Array<string | number | boolean | Date | null>
+  periodNumericTotals: Map<number, number>
+  ytdNumericTotals: Map<number, number>
+  grandNumericTotal: number
+  grandRaw: string | number | boolean | Date | null
+}
+
 type BpPivotColDef =
   | { kind: "date"; outCol: number; date: Date; dateIndex: number }
   | { kind: "period"; outCol: number; periodIndex: number }
@@ -170,9 +184,14 @@ export function buildPivotPreviewFromBpRekapBs(
   const dataRows: Array<Array<string | number | Date | boolean | null>> = []
 
   for (const block of lineBlocks) {
+    const blockRows: BpBlockRowData[] = []
+    const pakaiByKey = new Map<string, BpBlockRowData>()
+    const bsByKey = new Map<string, BpBlockRowData>()
+
     for (let row = block.dataStartRow; row <= block.dataEndRow; row += 1) {
       const itemLabel = readCellDisplay(worksheet, row, LABEL_COL)
       const sat = readCellDisplay(worksheet, row, UNIT_COL)
+      const metricMeta = parseMetricLabel(itemLabel)
 
       const dayValuesByIndex = selectedDayNumbers.map((day) => {
         const sourceCol = block.dayColByNumber.get(day)
@@ -190,55 +209,98 @@ export function buildPivotPreviewFromBpRekapBs(
       }
 
       const isPercentRow = isPercentMetricRow(itemLabel, sat)
-      const periodCells = new Map<number, string | number | null>()
-      const ytdCells = new Map<number, string | number | null>()
+      const periodNumericTotals = new Map<number, number>()
+      const ytdNumericTotals = new Map<number, number>()
+      let ytdRunning = 0
+      for (const group of dateGroups) {
+        const periodSum = group.dateIndexes.reduce((acc, dateIndex) => {
+          const numeric = parseNumericValue(dayValuesByIndex[dateIndex])
+          return numeric === null ? acc : acc + numeric
+        }, 0)
 
-      if (isPercentRow) {
-        for (const group of dateGroups) {
-          const periodRatios = group.dateIndexes
-            .map((dateIndex) => parsePercentValue(dayValuesByIndex[dateIndex]))
-            .filter((value): value is number => value !== null)
-          const ytdRatios = dateGroups
-            .filter((candidate) => candidate.periodIndex <= group.periodIndex)
-            .flatMap((candidate) => candidate.dateIndexes)
-            .map((dateIndex) => parsePercentValue(dayValuesByIndex[dateIndex]))
-            .filter((value): value is number => value !== null)
-
-          periodCells.set(group.periodIndex, formatAveragePercent(periodRatios))
-          ytdCells.set(group.periodIndex, formatAveragePercent(ytdRatios))
-        }
-      } else {
-        let ytdRunning = 0
-        for (const group of dateGroups) {
-          const periodSum = group.dateIndexes.reduce((acc, dateIndex) => {
-            const numeric = parseNumericValue(dayValuesByIndex[dateIndex])
-            return numeric === null ? acc : acc + numeric
-          }, 0)
-
-          ytdRunning += periodSum
-          periodCells.set(group.periodIndex, toNullableNumber(periodSum))
-          ytdCells.set(group.periodIndex, toNullableNumber(ytdRunning))
-        }
+        ytdRunning += periodSum
+        periodNumericTotals.set(group.periodIndex, periodSum)
+        ytdNumericTotals.set(group.periodIndex, ytdRunning)
       }
 
-      const grand = isPercentRow
-        ? formatAveragePercent(
-            dayValuesByIndex
-              .map((value) => parsePercentValue(value))
-              .filter((value): value is number => value !== null)
+      const grandNumericTotal =
+        parseNumericValue(grandRaw) ??
+        dayValuesByIndex.reduce((acc, value) => {
+          const numeric = parseNumericValue(value)
+          return numeric === null ? acc : acc + numeric
+        }, 0)
+
+      const rowData: BpBlockRowData = {
+        rowIndex: row,
+        itemLabel,
+        sat,
+        isPercentRow,
+        metricKey: metricMeta?.key ?? null,
+        metricKind: metricMeta?.kind ?? null,
+        dayValuesByIndex,
+        periodNumericTotals,
+        ytdNumericTotals,
+        grandNumericTotal,
+        grandRaw,
+      }
+
+      if (rowData.metricKey && rowData.metricKind === "pakai") {
+        pakaiByKey.set(rowData.metricKey, rowData)
+      }
+
+      if (rowData.metricKey && rowData.metricKind === "bs") {
+        bsByKey.set(rowData.metricKey, rowData)
+      }
+
+      blockRows.push(rowData)
+    }
+
+    for (const rowData of blockRows) {
+      const periodCells = new Map<number, string | number | null>()
+      const ytdCells = new Map<number, string | number | null>()
+      let grand: string | number | null = null
+
+      if (rowData.isPercentRow && rowData.metricKey) {
+        const pairedPakai = pakaiByKey.get(rowData.metricKey)
+        const pairedBs = bsByKey.get(rowData.metricKey)
+
+        if (pairedPakai && pairedBs) {
+          for (const group of dateGroups) {
+            const bsPeriod = pairedBs.periodNumericTotals.get(group.periodIndex) ?? 0
+            const pakaiPeriod = pairedPakai.periodNumericTotals.get(group.periodIndex) ?? 0
+            const bsYtd = pairedBs.ytdNumericTotals.get(group.periodIndex) ?? 0
+            const pakaiYtd = pairedPakai.ytdNumericTotals.get(group.periodIndex) ?? 0
+
+            periodCells.set(group.periodIndex, formatRatioPercent(bsPeriod, pakaiPeriod + bsPeriod))
+            ytdCells.set(group.periodIndex, formatRatioPercent(bsYtd, pakaiYtd + bsYtd))
+          }
+
+          grand = formatRatioPercent(
+            pairedBs.grandNumericTotal,
+            pairedPakai.grandNumericTotal + pairedBs.grandNumericTotal
           )
-        : toNullableNumber(
-            parseNumericValue(grandRaw) ??
-              dayValuesByIndex.reduce((acc, value) => {
-                const numeric = parseNumericValue(value)
-                return numeric === null ? acc : acc + numeric
-              }, 0)
-          )
+        } else {
+          for (const group of dateGroups) {
+            periodCells.set(group.periodIndex, null)
+            ytdCells.set(group.periodIndex, null)
+          }
+          grand = null
+        }
+      } else {
+        for (const group of dateGroups) {
+          const periodSum = rowData.periodNumericTotals.get(group.periodIndex) ?? 0
+          const ytdSum = rowData.ytdNumericTotals.get(group.periodIndex) ?? 0
+          periodCells.set(group.periodIndex, toNullableNumber(periodSum))
+          ytdCells.set(group.periodIndex, toNullableNumber(ytdSum))
+        }
+
+        grand = toNullableNumber(rowData.grandNumericTotal)
+      }
 
       const computedCells: Array<string | number | Date | boolean | null> = []
       for (const colDef of columnDefs) {
         if (colDef.kind === "date") {
-          computedCells.push(dayValuesByIndex[colDef.dateIndex] ?? null)
+          computedCells.push(rowData.dayValuesByIndex[colDef.dateIndex] ?? null)
           continue
         }
 
@@ -255,7 +317,7 @@ export function buildPivotPreviewFromBpRekapBs(
         computedCells.push(grand)
       }
 
-      dataRows.push([block.lineLabel || null, sat || null, itemLabel || null, ...computedCells])
+      dataRows.push([block.lineLabel || null, rowData.sat || null, rowData.itemLabel || null, ...computedCells])
     }
   }
 
@@ -595,6 +657,39 @@ function isPercentMetricRow(itemLabel: string, sat: string) {
   return normalizedSat.includes("%") || normalizedLabel.includes("PERSENTASE")
 }
 
+function parseMetricLabel(itemLabel: string) {
+  const normalized = itemLabel.trim().replace(/\s+/g, " ").toUpperCase()
+  if (!normalized) {
+    return null
+  }
+
+  const percentMatch = normalized.match(/^PERSENTASE\s+(.+)$/)
+  if (percentMatch) {
+    return {
+      kind: "persentase" as const,
+      key: percentMatch[1].trim(),
+    }
+  }
+
+  const bsMatch = normalized.match(/^BS\s+(.+)$/)
+  if (bsMatch) {
+    return {
+      kind: "bs" as const,
+      key: bsMatch[1].trim(),
+    }
+  }
+
+  const pakaiMatch = normalized.match(/^PAKAI\s+(.+)$/)
+  if (pakaiMatch) {
+    return {
+      kind: "pakai" as const,
+      key: pakaiMatch[1].trim(),
+    }
+  }
+
+  return null
+}
+
 function parseNumericValue(value: string | number | boolean | Date | null) {
   if (typeof value === "number") {
     return Number.isFinite(value) ? value : null
@@ -617,43 +712,17 @@ function parseNumericValue(value: string | number | boolean | Date | null) {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function parsePercentValue(value: string | number | boolean | Date | null) {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : null
-  }
-
-  if (typeof value !== "string") {
+function formatRatioPercent(numerator: number, denominator: number) {
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator) || Math.abs(denominator) < 1e-9) {
     return null
   }
 
-  const compact = value.trim().replace(/\s+/g, "")
-  if (!compact.endsWith("%")) {
+  const ratio = numerator / denominator
+  if (!Number.isFinite(ratio) || Math.abs(ratio) < 1e-9) {
     return null
   }
 
-  const withoutPercent = compact.slice(0, -1)
-  const normalized = withoutPercent.includes(",") && withoutPercent.includes(".")
-    ? withoutPercent.replace(/,/g, "")
-    : withoutPercent.replace(",", ".")
-  const parsed = Number(normalized)
-  if (!Number.isFinite(parsed)) {
-    return null
-  }
-
-  return parsed / 100
-}
-
-function formatAveragePercent(ratios: number[]) {
-  if (ratios.length === 0) {
-    return null
-  }
-
-  const average = ratios.reduce((acc, value) => acc + value, 0) / ratios.length
-  if (Math.abs(average) < 1e-9) {
-    return null
-  }
-
-  return `${(average * 100).toFixed(2)}%`
+  return `${(ratio * 100).toFixed(2)}%`
 }
 
 function toNullableNumber(value: number) {

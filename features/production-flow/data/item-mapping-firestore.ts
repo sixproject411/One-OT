@@ -16,16 +16,20 @@ export interface ItemMapping {
   id: string
   rpItemNo: string
   rpItemName: string
+  rpLines: string[]
   lhpItemNo: string
   lhpItemName: string
+  lhpLines: string[]
   createdAt: string
 }
 
 interface ItemMappingFirestore {
   rpItemNo: string
   rpItemName: string
+  rpLines: string[]
   lhpItemNo: string
   lhpItemName: string
+  lhpLines: string[]
   createdAt: string
 }
 
@@ -38,8 +42,10 @@ function fromFirestore(id: string, data: ItemMappingFirestore): ItemMapping {
     id,
     rpItemNo: data.rpItemNo ?? '',
     rpItemName: data.rpItemName ?? '',
+    rpLines: Array.isArray(data.rpLines) ? data.rpLines : [],
     lhpItemNo: data.lhpItemNo ?? '',
     lhpItemName: data.lhpItemName ?? '',
+    lhpLines: Array.isArray(data.lhpLines) ? data.lhpLines : [],
     createdAt: data.createdAt ?? '',
   }
 }

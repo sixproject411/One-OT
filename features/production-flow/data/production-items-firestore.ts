@@ -28,6 +28,7 @@ const DOC_ID = "latest"
 export interface ProductionItem {
   itemNo: string
   item: string
+  lines: string[]
 }
 
 export interface ProductionItemsMetadata {
@@ -72,19 +73,33 @@ export interface SaveProductionItemsPayload {
  */
 export function extractUniqueItems(aoa: (string | number | null)[][]): ProductionItem[] {
   const seen = new Set<string>()
-  const items: ProductionItem[] = []
+  const itemMap = new Map<string, ProductionItem>()
   for (let i = 3; i < aoa.length; i++) {
     const row = aoa[i]
     if (!row) continue
+    const lineVal = String(row[0] ?? "").trim()
     const itemNo = String(row[1] ?? "").trim()
     const item = String(row[2] ?? "").trim()
     if (!itemNo && !item) continue
     const key = `${itemNo}||${item}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    items.push({ itemNo, item })
+    if (seen.has(key)) {
+      // merge LINE into existing entry
+      const existing = itemMap.get(key)!
+      if (lineVal && !existing.lines.includes(lineVal)) {
+        existing.lines.push(lineVal)
+      }
+    } else {
+      seen.add(key)
+      const entry: ProductionItem = { itemNo, item, lines: lineVal ? [lineVal] : [] }
+      itemMap.set(key, entry)
+    }
   }
-  return items.sort((a, b) => a.itemNo.localeCompare(b.itemNo))
+  return Array.from(itemMap.values()).sort((a, b) => {
+    const lineA = a.lines[0] ?? "zzz"
+    const lineB = b.lines[0] ?? "zzz"
+    const cmp = lineA.localeCompare(lineB, undefined, { numeric: true })
+    return cmp !== 0 ? cmp : a.itemNo.localeCompare(b.itemNo)
+  })
 }
 
 // ---------------------------------------------------------------------------
@@ -132,6 +147,10 @@ function parseItems(raw: unknown): ProductionItem[] {
     .map((entry) => ({
       itemNo: typeof entry.itemNo === "string" ? entry.itemNo : "",
       item: typeof entry.item === "string" ? entry.item : "",
+      // backward-compat: old data won't have lines field
+      lines: Array.isArray(entry.lines)
+        ? entry.lines.filter((l: unknown) => typeof l === "string")
+        : [],
     }))
     .filter((entry) => entry.itemNo || entry.item)
 }

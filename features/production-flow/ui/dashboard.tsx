@@ -1526,7 +1526,7 @@ function ItemDatabaseTab({ projectId }: { projectId: string }) {
 // Mapping Editor
 // ---------------------------------------------------------------------------
 
-interface ProductionItem { itemNo: string; item: string }
+interface ProductionItem { itemNo: string; item: string; lines: string[] }
 
 function ItemCombobox({
   items,
@@ -1561,6 +1561,9 @@ function ItemCombobox({
               <span className="flex flex-col gap-0.5">
                 <span className="font-mono text-[11px] text-muted-foreground">{selected.itemNo}</span>
                 <span className="truncate text-xs">{selected.item}</span>
+                {selected.lines.length > 0 && (
+                  <span className="text-[10px] text-muted-foreground/70">LINE {selected.lines.join(", ")}</span>
+                )}
               </span>
             ) : (
               <span className="text-muted-foreground">{placeholder}</span>
@@ -1591,6 +1594,9 @@ function ItemCombobox({
                   <span className="flex min-w-0 flex-col gap-0.5">
                     <span className="font-mono text-[11px] text-muted-foreground">{item.itemNo}</span>
                     <span className="break-words text-xs leading-snug">{item.item}</span>
+                    {item.lines.length > 0 && (
+                      <span className="text-[10px] text-muted-foreground/60">LINE {item.lines.join(", ")}</span>
+                    )}
                   </span>
                 </CommandItem>
               ))}
@@ -1632,6 +1638,17 @@ function MappingEditor({
     [lhpItems, mappedLhpNos],
   )
 
+  // Sort mappings by LINE RP (smallest first), fallback to rpItemNo
+  const sortedMappings = useMemo(
+    () => [...mappings].sort((a, b) => {
+      const lineA = a.rpLines?.[0] ?? "zzz"
+      const lineB = b.rpLines?.[0] ?? "zzz"
+      const cmp = lineA.localeCompare(lineB, undefined, { numeric: true })
+      return cmp !== 0 ? cmp : a.rpItemNo.localeCompare(b.rpItemNo)
+    }),
+    [mappings],
+  )
+
   async function handleAdd() {
     if ((!selectedRp && !selectedLhp) || !user) return
     const rpItem = rpItems.find((i) => i.itemNo === selectedRp)
@@ -1642,8 +1659,10 @@ function MappingEditor({
       await addItemMapping(projectId, {
         rpItemNo: rpItem?.itemNo ?? "",
         rpItemName: rpItem?.item ?? "",
+        rpLines: rpItem?.lines ?? [],
         lhpItemNo: lhpItem?.itemNo ?? "",
         lhpItemName: lhpItem?.item ?? "",
+        lhpLines: lhpItem?.lines ?? [],
       })
       setSelectedRp("")
       setSelectedLhp("")
@@ -1756,58 +1775,153 @@ function MappingEditor({
               <p className="text-xs text-muted-foreground">Belum ada mapping. Tambahkan pasangan item di atas.</p>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-8 text-xs">#</TableHead>
-                    <TableHead className="min-w-[120px] text-xs">RP Item No</TableHead>
-                    <TableHead className="min-w-[160px] text-xs">Nama RP</TableHead>
-                    <TableHead className="min-w-[120px] text-xs">LHP Item No</TableHead>
-                    <TableHead className="min-w-[160px] text-xs">Nama LHP</TableHead>
-                    <TableHead className="w-10 text-xs" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {mappings.map((m, idx) => (
-                    <TableRow key={m.id}>
-                      <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
-                      <TableCell className="font-mono text-[11px]">
-                        {m.rpItemNo || <span className="text-muted-foreground/50">—</span>}
-                      </TableCell>
-                      <TableCell className="max-w-[180px] break-words text-xs leading-snug">
-                        {m.rpItemName || (
-                          <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="font-mono text-[11px]">
-                        {m.lhpItemNo || <span className="text-muted-foreground/50">—</span>}
-                      </TableCell>
-                      <TableCell className="max-w-[180px] break-words text-xs leading-snug">
-                        {m.lhpItemName || (
-                          <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                          disabled={deletingId === m.id}
-                          onClick={() => handleDelete(m.id)}
-                        >
-                          {deletingId === m.id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="h-3.5 w-3.5" />
-                          )}
-                        </Button>
-                      </TableCell>
+            <>
+              {/* Desktop (≥ 1024px): horizontal table */}
+              <div className="hidden overflow-x-auto rounded-md border lg:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="whitespace-nowrap text-xs">#</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs">RP Item No</TableHead>
+                      <TableHead className="text-xs">Nama RP</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs">LINE RP</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs">LHP Item No</TableHead>
+                      <TableHead className="text-xs">Nama LHP</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs">LINE LHP</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs" />
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {sortedMappings.map((m, idx) => (
+                      <TableRow key={m.id}>
+                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{idx + 1}</TableCell>
+                        <TableCell className="whitespace-nowrap font-mono text-[11px]">
+                          {m.rpItemNo || <span className="text-muted-foreground/50">—</span>}
+                        </TableCell>
+                        <TableCell className="text-xs leading-snug">
+                          {m.rpItemName || (
+                            <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
+                          {m.rpLines && m.rpLines.length > 0
+                            ? m.rpLines.map((l) => (
+                                <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
+                              ))
+                            : <span className="text-muted-foreground/40">—</span>
+                          }
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap font-mono text-[11px]">
+                          {m.lhpItemNo || <span className="text-muted-foreground/50">—</span>}
+                        </TableCell>
+                        <TableCell className="text-xs leading-snug">
+                          {m.lhpItemName || (
+                            <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
+                          {m.lhpLines && m.lhpLines.length > 0
+                            ? m.lhpLines.map((l) => (
+                                <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
+                              ))
+                            : <span className="text-muted-foreground/40">—</span>
+                          }
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                            disabled={deletingId === m.id}
+                            onClick={() => handleDelete(m.id)}
+                          >
+                            {deletingId === m.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5" />
+                            )}
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {/* Mobile & Tablet (< 1024px): card layout */}
+              <div className="space-y-3 lg:hidden">
+                {sortedMappings.map((m, idx) => (
+                  <div key={m.id} className="rounded-lg border bg-card p-3 sm:p-4">
+                    {/* Header: number + delete */}
+                    <div className="mb-3 flex items-center justify-between">
+                      <Badge variant="secondary" className="text-[10px]">#{idx + 1}</Badge>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                        disabled={deletingId === m.id}
+                        onClick={() => handleDelete(m.id)}
+                      >
+                        {deletingId === m.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        )}
+                      </Button>
+                    </div>
+
+                    {/* RP section */}
+                    <div className="space-y-1 rounded-md bg-muted/40 p-2.5">
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">RP (Rencana)</p>
+                      {m.rpItemNo ? (
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[11px]">{m.rpItemNo}</span>
+                            {m.rpLines && m.rpLines.length > 0 && (
+                              <span className="flex flex-wrap gap-0.5">
+                                {m.rpLines.map((l) => (
+                                  <Badge key={l} variant="secondary" className="px-1 py-0 text-[10px]">{l}</Badge>
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                          <p className="break-words text-xs leading-snug">{m.rpItemName}</p>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
+                      )}
+                    </div>
+
+                    {/* Arrow divider */}
+                    <div className="flex justify-center py-1.5">
+                      <ArrowRight className="h-3.5 w-3.5 rotate-90 text-muted-foreground/50" />
+                    </div>
+
+                    {/* LHP section */}
+                    <div className="space-y-1 rounded-md bg-muted/40 p-2.5">
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">LHP (Aktual Oracle)</p>
+                      {m.lhpItemNo ? (
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[11px]">{m.lhpItemNo}</span>
+                            {m.lhpLines && m.lhpLines.length > 0 && (
+                              <span className="flex flex-wrap gap-0.5">
+                                {m.lhpLines.map((l) => (
+                                  <Badge key={l} variant="secondary" className="px-1 py-0 text-[10px]">{l}</Badge>
+                                ))}
+                              </span>
+                            )}
+                          </div>
+                          <p className="break-words text-xs leading-snug">{m.lhpItemName}</p>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -1872,10 +1986,11 @@ function ItemPresetCard({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-10 text-xs sm:w-12">#</TableHead>
-                <TableHead className="min-w-[120px] text-xs sm:min-w-[160px]">ITEM NO</TableHead>
+                <TableHead className="whitespace-nowrap text-xs">#</TableHead>
+                <TableHead className="whitespace-nowrap text-xs">ITEM NO</TableHead>
+                <TableHead className="whitespace-nowrap text-xs">LINE</TableHead>
                 <TableHead className="text-xs">ITEM</TableHead>
-                <TableHead className="w-20 text-xs sm:w-24">Status</TableHead>
+                <TableHead className="whitespace-nowrap text-xs">Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -1884,9 +1999,17 @@ function ItemPresetCard({
                 const isRegistered = registeredNos.has(item.itemNo)
                 return (
                   <TableRow key={`${item.itemNo}-${idx}`}>
-                    <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
-                    <TableCell className="font-mono text-xs">{item.itemNo}</TableCell>
-                    <TableCell className="max-w-[200px] break-words text-xs sm:max-w-none">{item.item}</TableCell>
+                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{idx + 1}</TableCell>
+                    <TableCell className="whitespace-nowrap font-mono text-xs">{item.itemNo}</TableCell>
+                    <TableCell className="whitespace-nowrap text-[11px]">
+                      {item.lines.length > 0
+                        ? item.lines.map((l) => (
+                            <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
+                          ))
+                        : <span className="text-muted-foreground/40">—</span>
+                      }
+                    </TableCell>
+                    <TableCell className="text-xs leading-snug">{item.item}</TableCell>
                     <TableCell>
                       {isMatched ? (
                         <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400">
@@ -1907,7 +2030,7 @@ function ItemPresetCard({
               })}
               {data.items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4} className="py-8 text-center text-xs text-muted-foreground">
+                  <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
                     Tidak ada item
                   </TableCell>
                 </TableRow>

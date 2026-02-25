@@ -1447,7 +1447,7 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
     )
   }, [mergedAoa, hideRpMeta, hideLhpMeta])
 
-  // Build displayAoa: filteredAoa + TOTAL row at the bottom
+  // Build displayAoa: filteredAoa + subtotal rows per LINE + TOTAL row
   const displayAoa = useMemo(() => {
     if (!filteredAoa || filteredAoa.length <= 3) return filteredAoa
 
@@ -1457,46 +1457,72 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
 
     // Determine meta col count (LINE + visible item cols)
     const metaCount = hideRpMeta && hideLhpMeta ? 1 : hideRpMeta || hideLhpMeta ? 3 : 5
-    const totalRow: CellValue[] = new Array(colCount).fill(null)
-    totalRow[0] = 'TOTAL'
-    for (let i = 1; i < metaCount; i++) totalRow[i] = ''
 
-    // Sum data columns
-    const sums: number[] = new Array(colCount).fill(0)
-    const hasValue: boolean[] = new Array(colCount).fill(false)
+    // Helper: build a summary row (subtotal or grand total)
+    function buildSummaryRow(label: string, rows: CellValue[][]): CellValue[] {
+      const row: CellValue[] = new Array(colCount).fill(null)
+      row[0] = label
+      for (let i = 1; i < metaCount; i++) row[i] = ''
+
+      const sums: number[] = new Array(colCount).fill(0)
+      const hasVal: boolean[] = new Array(colCount).fill(false)
+
+      for (const r of rows) {
+        for (let c = metaCount; c < colCount; c++) {
+          const lbl = String(headerRow2[c] ?? '')
+          if (lbl === '%') continue
+          const val = r[c]
+          if (val == null || val === '') continue
+          const n = typeof val === 'number' ? val : Number(val)
+          if (!isNaN(n)) { sums[c] += n; hasVal[c] = true }
+        }
+      }
+
+      for (let c = metaCount; c < colCount; c++) {
+        const lbl = String(headerRow2[c] ?? '')
+        if (lbl === '%') {
+          const totalPlan = sums[c - 2] ?? 0
+          const totalActual = sums[c - 1] ?? 0
+          if (totalPlan === 0 || (!hasVal[c - 2] && !hasVal[c - 1])) {
+            row[c] = ''
+          } else {
+            row[c] = `${Math.round((totalActual / totalPlan) * 100)}%`
+          }
+        } else {
+          row[c] = hasVal[c] ? sums[c] : null
+        }
+      }
+
+      return row
+    }
+
+    // Group data rows by LINE (col 0), preserving order
+    const result: CellValue[][] = [...filteredAoa.slice(0, 3)]
+    let currentLine = ''
+    let currentGroup: CellValue[][] = []
 
     for (const row of dataRows) {
-      for (let c = metaCount; c < colCount; c++) {
-        const label = String(headerRow2[c] ?? '')
-        if (label === '%') continue // skip % cols, recalculate later
-        const val = row[c]
-        if (val == null || val === '') continue
-        const n = typeof val === 'number' ? val : Number(val)
-        if (!isNaN(n)) {
-          sums[c] += n
-          hasValue[c] = true
-        }
+      const line = String(row[0] ?? '').trim()
+      if (line !== currentLine && currentGroup.length > 0) {
+        // Flush previous group: data rows + subtotal
+        result.push(...currentGroup)
+        result.push(buildSummaryRow(`TOTAL LINE ${currentLine}`, currentGroup))
+        currentGroup = []
       }
+      currentLine = line
+      currentGroup.push(row)
     }
 
-    // Fill data cols: Plan/Actual get sum, % gets recalculated
-    for (let c = metaCount; c < colCount; c++) {
-      const label = String(headerRow2[c] ?? '')
-      if (label === '%') {
-        // % col: Plan is at c-2, Actual is at c-1
-        const totalPlan = sums[c - 2] ?? 0
-        const totalActual = sums[c - 1] ?? 0
-        if (totalPlan === 0 || (!hasValue[c - 2] && !hasValue[c - 1])) {
-          totalRow[c] = ''
-        } else {
-          totalRow[c] = `${Math.round((totalActual / totalPlan) * 100)}%`
-        }
-      } else {
-        totalRow[c] = hasValue[c] ? sums[c] : null
-      }
+    // Flush last group
+    if (currentGroup.length > 0) {
+      result.push(...currentGroup)
+      result.push(buildSummaryRow(`TOTAL LINE ${currentLine}`, currentGroup))
     }
 
-    return [...filteredAoa, totalRow]
+    // Grand total from all data rows
+    result.push(buildSummaryRow('TOTAL', dataRows))
+
+    return result
   }, [filteredAoa, hideRpMeta, hideLhpMeta])
 
   // Reset column widths when hide-meta toggles or cutoff change
@@ -1798,8 +1824,9 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
           getRowClassName={(rowIndex) => {
             if (rowIndex <= 1) return 'bg-primary/5'
             if (rowIndex === 2) return 'bg-primary/10 font-medium'
-            const totalRowIdx = (displayAoa?.length ?? 0) - 1
-            if (rowIndex === totalRowIdx) return 'bg-muted/60 font-semibold'
+            const val = String(displayAoa?.[rowIndex]?.[0] ?? '')
+            if (val === 'TOTAL') return 'bg-muted/60 font-semibold'
+            if (val.startsWith('TOTAL LINE')) return 'bg-muted/40 font-medium'
             return ''
           }}
           getCellClassName={(_rowIndex, colIndex) => {

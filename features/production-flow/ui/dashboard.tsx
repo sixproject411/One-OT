@@ -1793,12 +1793,12 @@ function MappingEditor({
                   <TableHeader>
                     <TableRow>
                       <TableHead className="whitespace-nowrap text-xs">#</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs">LINE RP</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">RP Item No</TableHead>
                       <TableHead className="text-xs">Nama RP</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">LINE RP</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs">LINE LHP</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">LHP Item No</TableHead>
                       <TableHead className="text-xs">Nama LHP</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">LINE LHP</TableHead>
                       <TableHead className="whitespace-nowrap text-xs" />
                     </TableRow>
                   </TableHeader>
@@ -1806,6 +1806,14 @@ function MappingEditor({
                     {sortedMappings.map((m, idx) => (
                       <TableRow key={m.id}>
                         <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{idx + 1}</TableCell>
+                        <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
+                          {m.rpLines && m.rpLines.length > 0
+                            ? m.rpLines.map((l) => (
+                                <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
+                              ))
+                            : <span className="text-muted-foreground/40">—</span>
+                          }
+                        </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-[11px]">
                           {m.rpItemNo || <span className="text-muted-foreground/50">—</span>}
                         </TableCell>
@@ -1815,8 +1823,8 @@ function MappingEditor({
                           )}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
-                          {m.rpLines && m.rpLines.length > 0
-                            ? m.rpLines.map((l) => (
+                          {m.lhpLines && m.lhpLines.length > 0
+                            ? m.lhpLines.map((l) => (
                                 <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
                               ))
                             : <span className="text-muted-foreground/40">—</span>
@@ -1829,14 +1837,6 @@ function MappingEditor({
                           {m.lhpItemName || (
                             <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
                           )}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
-                          {m.lhpLines && m.lhpLines.length > 0
-                            ? m.lhpLines.map((l) => (
-                                <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
-                              ))
-                            : <span className="text-muted-foreground/40">—</span>
-                          }
                         </TableCell>
                         <TableCell>
                           <Button
@@ -1998,8 +1998,8 @@ function ItemPresetCard({
             <TableHeader>
               <TableRow>
                 <TableHead className="whitespace-nowrap text-xs">#</TableHead>
-                <TableHead className="whitespace-nowrap text-xs">ITEM NO</TableHead>
                 <TableHead className="whitespace-nowrap text-xs">LINE</TableHead>
+                <TableHead className="whitespace-nowrap text-xs">ITEM NO</TableHead>
                 <TableHead className="text-xs">ITEM</TableHead>
                 <TableHead className="whitespace-nowrap text-xs">Status</TableHead>
               </TableRow>
@@ -2011,7 +2011,6 @@ function ItemPresetCard({
                 return (
                   <TableRow key={`${item.itemNo}-${idx}`}>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{idx + 1}</TableCell>
-                    <TableCell className="whitespace-nowrap font-mono text-xs">{item.itemNo}</TableCell>
                     <TableCell className="whitespace-nowrap text-[11px]">
                       {item.lines.length > 0
                         ? item.lines.map((l) => (
@@ -2020,6 +2019,7 @@ function ItemPresetCard({
                         : <span className="text-muted-foreground/40">—</span>
                       }
                     </TableCell>
+                    <TableCell className="whitespace-nowrap font-mono text-xs">{item.itemNo}</TableCell>
                     <TableCell className="text-xs leading-snug">{item.item}</TableCell>
                     <TableCell>
                       {isMatched ? (

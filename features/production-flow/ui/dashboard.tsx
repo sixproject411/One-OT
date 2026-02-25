@@ -1798,8 +1798,28 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
           getRowClassName={(rowIndex) => {
             if (rowIndex <= 1) return 'bg-primary/5'
             if (rowIndex === 2) return 'bg-primary/10 font-medium'
-            const totalRowIdx = (displayAoa?.length ?? 0) - 4
+            const totalRowIdx = (displayAoa?.length ?? 0) - 1
             if (rowIndex === totalRowIdx) return 'bg-muted/60 font-semibold'
+            return ''
+          }}
+          getCellClassName={(_rowIndex, colIndex) => {
+            if (!displayAoa || colIndex < 5) return ''
+            if (_rowIndex <= 2) {
+              const tgl = String(displayAoa[0]?.[colIndex] ?? '').trim()
+              if (tgl === 'P1' || tgl === 'P2' || tgl === 'P3' || tgl === 'P4') return 'bg-blue-50/70 dark:bg-blue-950/20'
+              if (tgl.startsWith('YTD')) return 'bg-green-50/70 dark:bg-green-950/20'
+              if (tgl === 'GRAND') return 'bg-amber-50/70 dark:bg-amber-950/20'
+              return ''
+            }
+            const label = String(displayAoa[2]?.[colIndex] ?? '')
+            if (label === '%') {
+              const val = String(displayAoa[_rowIndex]?.[colIndex] ?? '')
+              if (!val || val === '—') return ''
+              const num = parseInt(val, 10)
+              if (isNaN(num)) return ''
+              if (num >= 100) return 'bg-red-100/70 text-red-700 dark:bg-red-950/30 dark:text-red-400'
+              return 'bg-green-100/70 text-green-700 dark:bg-green-950/30 dark:text-green-400'
+            }
             return ''
           }}
         />
@@ -2554,6 +2574,7 @@ function VirtualizedGrid({
   columnWidths,
   tableModel,
   getRowClassName,
+  getCellClassName,
 }: {
   preview: SanitizedSheetPreview
   density: Density
@@ -2563,6 +2584,7 @@ function VirtualizedGrid({
   columnWidths?: number[]
   tableModel: PreviewTableModel | null
   getRowClassName?: (rowIndex: number) => string
+  getCellClassName?: (rowIndex: number, colIndex: number) => string
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const dims = DIM[density]
@@ -2623,7 +2645,7 @@ function VirtualizedGrid({
             {virtualRows.map((row) => {
               const actualRow = preview.visibleRows[row.index]
               return (
-                <div key={`r-${row.key}`} className={cn("absolute left-0 border-b border-r bg-muted/50 px-2 text-xs font-medium text-muted-foreground", getRowClassName?.(row.index))} style={{ top: dims.header + row.start, width: dims.rowHeader, height: row.size, lineHeight: `${row.size}px` }}>
+                <div key={`r-${row.key}`} className={cn("absolute left-0 border-b border-r bg-muted/50 px-2 text-xs font-medium text-muted-foreground", getRowClassName?.(row.index))} style={{ top: row.start, width: dims.rowHeader, height: row.size, lineHeight: `${row.size}px` }}>
                   {formatRowHeader(row.index, actualRow, headerMode)}
                 </div>
               )
@@ -2637,7 +2659,7 @@ function VirtualizedGrid({
                   const actualCol = preview.visibleCols[col.index]
                   const value = getDisplayValue(preview, tableModel, actualRow, actualCol)
                   return (
-                  <div key={`c-${row.key}-${col.key}`} className={cn("absolute border-b border-r px-2 text-xs sm:text-sm", getRowClassName?.(row.index))} style={{ transform: `translate(${col.start}px, ${row.start}px)`, width: col.size, height: row.size, lineHeight: `${row.size}px` }}>
+                  <div key={`c-${row.key}-${col.key}`} className={cn("absolute border-b border-r px-2 text-xs sm:text-sm", getRowClassName?.(row.index), getCellClassName?.(row.index, col.index))} style={{ transform: `translate(${col.start}px, ${row.start}px)`, width: col.size, height: row.size, lineHeight: `${row.size}px` }}>
                     <span className="block truncate">{value}</span>
                   </div>
                 )

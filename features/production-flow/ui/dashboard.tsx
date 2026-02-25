@@ -1811,7 +1811,11 @@ function MappingEditor({
                             ? m.rpLines.map((l) => (
                                 <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
                               ))
-                            : <span className="text-muted-foreground/40">—</span>
+                            : m.lhpLines && m.lhpLines.length > 0
+                              ? m.lhpLines.map((l) => (
+                                  <Badge key={l} variant="outline" className="mr-0.5 px-1 py-0 text-[10px] opacity-50">{l}</Badge>
+                                ))
+                              : <span className="text-muted-foreground/40">—</span>
                           }
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-[11px]">
@@ -1827,7 +1831,11 @@ function MappingEditor({
                             ? m.lhpLines.map((l) => (
                                 <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
                               ))
-                            : <span className="text-muted-foreground/40">—</span>
+                            : m.rpLines && m.rpLines.length > 0
+                              ? m.rpLines.map((l) => (
+                                  <Badge key={l} variant="outline" className="mr-0.5 px-1 py-0 text-[10px] opacity-50">{l}</Badge>
+                                ))
+                              : <span className="text-muted-foreground/40">—</span>
                           }
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-[11px]">
@@ -1888,18 +1896,33 @@ function MappingEditor({
                         <div className="space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-[11px]">{m.rpItemNo}</span>
-                            {m.rpLines && m.rpLines.length > 0 && (
+                            {m.rpLines && m.rpLines.length > 0 ? (
                               <span className="flex flex-wrap gap-0.5">
                                 {m.rpLines.map((l) => (
                                   <Badge key={l} variant="secondary" className="px-1 py-0 text-[10px]">{l}</Badge>
                                 ))}
                               </span>
-                            )}
+                            ) : m.lhpLines && m.lhpLines.length > 0 ? (
+                              <span className="flex flex-wrap gap-0.5">
+                                {m.lhpLines.map((l) => (
+                                  <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
+                                ))}
+                              </span>
+                            ) : null}
                           </div>
                           <p className="break-words text-xs leading-snug">{m.rpItemName}</p>
                         </div>
                       ) : (
-                        <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
+                        <div className="space-y-0.5">
+                          {m.lhpLines && m.lhpLines.length > 0 && (
+                            <div className="flex flex-wrap gap-0.5">
+                              {m.lhpLines.map((l) => (
+                                <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
+                              ))}
+                            </div>
+                          )}
+                          <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
+                        </div>
                       )}
                     </div>
 
@@ -1915,18 +1938,33 @@ function MappingEditor({
                         <div className="space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-[11px]">{m.lhpItemNo}</span>
-                            {m.lhpLines && m.lhpLines.length > 0 && (
+                            {m.lhpLines && m.lhpLines.length > 0 ? (
                               <span className="flex flex-wrap gap-0.5">
                                 {m.lhpLines.map((l) => (
                                   <Badge key={l} variant="secondary" className="px-1 py-0 text-[10px]">{l}</Badge>
                                 ))}
                               </span>
-                            )}
+                            ) : m.rpLines && m.rpLines.length > 0 ? (
+                              <span className="flex flex-wrap gap-0.5">
+                                {m.rpLines.map((l) => (
+                                  <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
+                                ))}
+                              </span>
+                            ) : null}
                           </div>
                           <p className="break-words text-xs leading-snug">{m.lhpItemName}</p>
                         </div>
                       ) : (
-                        <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
+                        <div className="space-y-0.5">
+                          {m.rpLines && m.rpLines.length > 0 && (
+                            <div className="flex flex-wrap gap-0.5">
+                              {m.rpLines.map((l) => (
+                                <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
+                              ))}
+                            </div>
+                          )}
+                          <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
+                        </div>
                       )}
                     </div>
                   </div>

@@ -25,6 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAuth } from "@/lib/firebase/auth-context"
@@ -1381,6 +1382,8 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
   const [isAutoFitting, setIsAutoFitting] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [hideRpMeta, setHideRpMeta] = useState(false)
+  const [hideLhpMeta, setHideLhpMeta] = useState(false)
 
   useEffect(() => {
     const unsub = subscribeRpWaferLatest(
@@ -1414,11 +1417,45 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
     return result.length > 0 ? result : null
   }, [rpData, lhpData, mappings])
 
-  const pvaPreview = useMemo((): SanitizedSheetPreview | null => {
+  // Apply hide-meta filters: remove rows (unpaired items) and columns (meta cols)
+  const filteredAoa = useMemo(() => {
     if (!mergedAoa || mergedAoa.length === 0) return null
-    const maxRow = mergedAoa.length
-    const maxCol = mergedAoa[0]?.length ?? 0
-    const ws = XLSX.utils.aoa_to_sheet(mergedAoa)
+
+    // Step 1: Filter rows — keep headers (first 3), filter data rows
+    const headers = mergedAoa.slice(0, 3)
+    const dataRows = mergedAoa.slice(3).filter((row) => {
+      // hideRpMeta → focus on LHP side → hide rows where LHP has no data (col[3] === '—')
+      if (hideRpMeta && String(row[3] ?? '') === '—') return false
+      // hideLhpMeta → focus on RP side → hide rows where RP has no data (col[1] === '—')
+      if (hideLhpMeta && String(row[1] ?? '') === '—') return false
+      return true
+    })
+
+    const rowFiltered = [...headers, ...dataRows]
+
+    // Step 2: Determine which columns to hide
+    const hideCols = new Set<number>()
+    if (hideRpMeta) { hideCols.add(1); hideCols.add(2) }
+    if (hideLhpMeta) { hideCols.add(3); hideCols.add(4) }
+
+    if (hideCols.size === 0) return rowFiltered
+
+    // Remove hidden columns from every row
+    return rowFiltered.map((row) =>
+      row.filter((_, colIdx) => !hideCols.has(colIdx))
+    )
+  }, [mergedAoa, hideRpMeta, hideLhpMeta])
+
+  // Reset column widths when hide-meta toggles change
+  useEffect(() => {
+    setColumnWidths([])
+  }, [hideRpMeta, hideLhpMeta])
+
+  const pvaPreview = useMemo((): SanitizedSheetPreview | null => {
+    if (!filteredAoa || filteredAoa.length === 0) return null
+    const maxRow = filteredAoa.length
+    const maxCol = filteredAoa[0]?.length ?? 0
+    const ws = XLSX.utils.aoa_to_sheet(filteredAoa)
     return {
       sheetName: "Plan vs Actual",
       worksheet: ws,
@@ -1435,20 +1472,20 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
         colsWritten: maxCol,
         emptyRowsDropped: 0,
         errorCellsBlanked: 0,
-        cellsWrittenNonEmpty: mergedAoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
+        cellsWrittenNonEmpty: filteredAoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
         formulaCellsWithoutCachedValue: 0,
       },
     }
-  }, [mergedAoa])
+  }, [filteredAoa])
 
   const pvaTableModel = useMemo((): PreviewTableModel | null => {
-    if (!mergedAoa || mergedAoa.length === 0) return null
+    if (!filteredAoa || filteredAoa.length === 0) return null
     return {
-      aoa: mergedAoa as CellValue[][],
-      rowPosByActual: new Map(mergedAoa.map((_, i) => [i, i])),
-      colPosByActual: new Map(mergedAoa[0].map((_, i) => [i, i])),
+      aoa: filteredAoa as CellValue[][],
+      rowPosByActual: new Map(filteredAoa.map((_, i) => [i, i])),
+      colPosByActual: new Map(filteredAoa[0].map((_, i) => [i, i])),
     }
-  }, [mergedAoa])
+  }, [filteredAoa])
 
   // Auto-fit on mount
   useEffect(() => {
@@ -1490,11 +1527,11 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
   }
 
   async function handleExportExcel() {
-    if (!mergedAoa) return
+    if (!filteredAoa) return
     setIsExportingExcel(true)
     try {
       const wb = XLSX.utils.book_new()
-      const ws = XLSX.utils.aoa_to_sheet(mergedAoa)
+      const ws = XLSX.utils.aoa_to_sheet(filteredAoa)
       XLSX.utils.book_append_sheet(wb, ws, "Plan vs Actual")
       XLSX.writeFile(wb, "plan-vs-actual.xlsx")
     } finally {
@@ -1576,7 +1613,7 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
             <Link2 className="h-2.5 w-2.5" />{matchedCount} matched
           </Badge>
           <Badge variant="outline" className="text-[10px] sm:text-xs">
-            {(mergedAoa?.length ?? 0) - 3} baris total
+            {(filteredAoa?.length ?? 0) - 3} baris total
           </Badge>
         </div>
       </CardHeader>
@@ -1610,6 +1647,34 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
             {isAutoFitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowLeftRight className="h-3 w-3" />}
             <span className="hidden sm:inline">Auto-Fit</span>
           </Button>
+
+          {/* Hide meta toggles */}
+          <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-rp-meta"
+                checked={hideRpMeta}
+                onCheckedChange={setHideRpMeta}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-rp-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">RP</span>
+                <span className="hidden sm:inline">Hide RP</span>
+              </Label>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-lhp-meta"
+                checked={hideLhpMeta}
+                onCheckedChange={setHideLhpMeta}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-lhp-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">LHP</span>
+                <span className="hidden sm:inline">Hide LHP</span>
+              </Label>
+            </div>
+          </div>
 
           {/* Spacer */}
           <div className="flex-1" />

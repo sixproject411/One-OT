@@ -1795,6 +1795,13 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
           headerMode={headerMode}
           columnWidths={columnWidths}
           tableModel={pvaTableModel}
+          getRowClassName={(rowIndex) => {
+            if (rowIndex <= 1) return 'bg-primary/5'
+            if (rowIndex === 2) return 'bg-primary/10 font-medium'
+            const totalRowIdx = (displayAoa?.length ?? 0) - 4
+            if (rowIndex === totalRowIdx) return 'bg-muted/60 font-semibold'
+            return ''
+          }}
         />
       </CardContent>
     </Card>
@@ -2546,6 +2553,7 @@ function VirtualizedGrid({
   headerMode,
   columnWidths,
   tableModel,
+  getRowClassName,
 }: {
   preview: SanitizedSheetPreview
   density: Density
@@ -2554,6 +2562,7 @@ function VirtualizedGrid({
   headerMode: HeaderMode
   columnWidths?: number[]
   tableModel: PreviewTableModel | null
+  getRowClassName?: (rowIndex: number) => string
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const dims = DIM[density]
@@ -2614,7 +2623,7 @@ function VirtualizedGrid({
             {virtualRows.map((row) => {
               const actualRow = preview.visibleRows[row.index]
               return (
-                <div key={`r-${row.key}`} className="absolute left-0 border-b border-r bg-muted/50 px-2 text-xs font-medium text-muted-foreground" style={{ top: dims.header + row.start, width: dims.rowHeader, height: row.size, lineHeight: `${row.size}px` }}>
+                <div key={`r-${row.key}`} className={cn("absolute left-0 border-b border-r bg-muted/50 px-2 text-xs font-medium text-muted-foreground", getRowClassName?.(row.index))} style={{ top: dims.header + row.start, width: dims.rowHeader, height: row.size, lineHeight: `${row.size}px` }}>
                   {formatRowHeader(row.index, actualRow, headerMode)}
                 </div>
               )
@@ -2628,7 +2637,7 @@ function VirtualizedGrid({
                   const actualCol = preview.visibleCols[col.index]
                   const value = getDisplayValue(preview, tableModel, actualRow, actualCol)
                   return (
-                  <div key={`c-${row.key}-${col.key}`} className="absolute border-b border-r px-2 text-xs sm:text-sm" style={{ transform: `translate(${col.start}px, ${row.start}px)`, width: col.size, height: row.size, lineHeight: `${row.size}px` }}>
+                  <div key={`c-${row.key}-${col.key}`} className={cn("absolute border-b border-r px-2 text-xs sm:text-sm", getRowClassName?.(row.index))} style={{ transform: `translate(${col.start}px, ${row.start}px)`, width: col.size, height: row.size, lineHeight: `${row.size}px` }}>
                     <span className="block truncate">{value}</span>
                   </div>
                 )

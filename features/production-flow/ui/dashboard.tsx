@@ -34,6 +34,12 @@ import {
   subscribeRpWaferLatest,
   type RpWaferSavedDocument,
 } from "@/features/production-flow/data/rp-wafer-firestore"
+import {
+  deleteLhpInputFgLatest,
+  saveLhpInputFgLatest,
+  subscribeLhpInputFgLatest,
+  type LhpInputFgSavedDocument,
+} from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
@@ -908,6 +914,50 @@ function RencanaProduksiTab({ projectId }: { projectId: string }) {
                       )}
                     </Button>
                   ) : null}
+                  {activePreset === "lhp-input-fg" && tablePreviewModel ? (
+                    <Button
+                      type="button"
+                      variant="default"
+                      onClick={async () => {
+                        if (!user || !tablePreviewModel) return
+                        setIsSavingToDb(true)
+                        const { error } = await saveLhpInputFgLatest(projectId, {
+                          aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                          metadata: {
+                            fileName: fileName,
+                            presetId: activePreset,
+                            monthKey: lhpSelectedMonth || null,
+                            weekMode: lhpWeekMode,
+                            customEndDays: lhpWeekMode === "custom" ? parseCustomEndDaysInput(lhpCustomEndDaysInput) : [],
+                            sheetName: sheet,
+                            rowCount: tablePreviewModel.aoa.length,
+                            colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                          },
+                          savedBy: {
+                            uid: user.uid,
+                            fullName: userProfile?.fullName ?? undefined,
+                          },
+                        })
+                        setIsSavingToDb(false)
+                        if (error) {
+                          toast.error("Gagal menyimpan ke database", { description: error })
+                        } else {
+                          toast.success("Data LHP berhasil disimpan ke database")
+                        }
+                      }}
+                      disabled={isSavingToDb || !user}
+                    >
+                      {isSavingToDb ? (
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-2">
+                          <Database className="h-4 w-4" /> Simpan ke Database
+                        </span>
+                      )}
+                    </Button>
+                  ) : null}
                 </div>
 
                 {autoFitProgress ? (
@@ -947,122 +997,34 @@ function RencanaProduksiTab({ projectId }: { projectId: string }) {
 // ---------------------------------------------------------------------------
 
 function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
-  const [savedData, setSavedData] = useState<RpWaferSavedDocument | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [isDeleting, setIsDeleting] = useState(false)
+  // RP Wafer subscription
+  const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
+  const [rpLoading, setRpLoading] = useState(true)
 
-  // Display settings (independent from preview tab)
-  const [density, setDensity] = useState<Density>("compact")
-  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
-  const [jumpRowInput, setJumpRowInput] = useState("")
-  const [jumpColInput, setJumpColInput] = useState("")
-  const [columnWidths, setColumnWidths] = useState<number[]>([])
-  const [isAutoFitting, setIsAutoFitting] = useState(false)
-  const [isExportingCsv, setIsExportingCsv] = useState(false)
-  const [isExportingExcel, setIsExportingExcel] = useState(false)
+  // LHP Input FG subscription
+  const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
+  const [lhpLoading, setLhpLoading] = useState(true)
 
-  // Subscribe to Firestore data
   useEffect(() => {
     const unsub = subscribeRpWaferLatest(
       projectId,
-      (data) => {
-        setSavedData(data)
-        setIsLoading(false)
-      },
-      () => {
-        toast.error("Gagal memuat data dari database")
-        setIsLoading(false)
-      },
+      (data) => { setRpData(data); setRpLoading(false) },
+      () => { setRpLoading(false) },
     )
     return unsub
   }, [projectId])
 
-  // Reset column widths when data changes
   useEffect(() => {
-    setColumnWidths([])
-  }, [savedData?.metadata.sheetName])
+    const unsub = subscribeLhpInputFgLatest(
+      projectId,
+      (data) => { setLhpData(data); setLhpLoading(false) },
+      () => { setLhpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
 
-  // Build a minimal SanitizedSheetPreview from saved AoA for VirtualizedGrid
-  const dbPreview = useMemo((): SanitizedSheetPreview | null => {
-    if (!savedData || savedData.aoa.length === 0) return null
-    const maxRow = savedData.aoa.length
-    const maxCol = savedData.aoa.length > 0 ? savedData.aoa[0].length : 0
-    const ws = XLSX.utils.aoa_to_sheet(savedData.aoa)
-    return {
-      sheetName: savedData.metadata.sheetName || "Database",
-      worksheet: ws,
-      visibleRows: Array.from({ length: maxRow }, (_, i) => i),
-      visibleCols: Array.from({ length: maxCol }, (_, i) => i),
-      report: {
-        sheetName: savedData.metadata.sheetName || "Database",
-        sourceMaxRow: maxRow,
-        sourceMaxCol: maxCol,
-        effectiveMaxRow: maxRow,
-        hiddenRowsSkipped: 0,
-        hiddenColsSkipped: 0,
-        rowsWritten: maxRow,
-        colsWritten: maxCol,
-        emptyRowsDropped: 0,
-        errorCellsBlanked: 0,
-        cellsWrittenNonEmpty: savedData.aoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
-        formulaCellsWithoutCachedValue: 0,
-      },
-    }
-  }, [savedData])
+  const isLoading = rpLoading || lhpLoading
 
-  // Build a simple table model from saved AoA
-  const dbTableModel = useMemo((): PreviewTableModel | null => {
-    if (!savedData || savedData.aoa.length === 0) return null
-    return {
-      aoa: savedData.aoa as CellValue[][],
-      rowPosByActual: new Map(savedData.aoa.map((_, i) => [i, i])),
-      colPosByActual: new Map(savedData.aoa.length > 0 ? savedData.aoa[0].map((_, i) => [i, i]) : []),
-    }
-  }, [savedData])
-
-  async function handleAutoFit() {
-    if (!dbPreview || !savedData) return
-    setIsAutoFitting(true)
-    await new Promise((r) => setTimeout(r, 50))
-    const widths = await computeAutoFitColumnWidths(dbPreview, dbTableModel, density, () => {}, headerMode)
-    setColumnWidths(widths)
-    setIsAutoFitting(false)
-  }
-
-  async function handleExportCsv() {
-    if (!dbTableModel || !savedData) return
-    setIsExportingCsv(true)
-    await new Promise((r) => setTimeout(r, 50))
-    const csv = buildSanitizedCsv(dbTableModel.aoa)
-    downloadTextFile(csv, buildExportBaseFilename(savedData.metadata.fileName, savedData.metadata.sheetName) + ".csv", "text/csv;charset=utf-8;")
-    setIsExportingCsv(false)
-    toast.success("CSV berhasil di-export")
-  }
-
-  async function handleExportExcel() {
-    if (!dbTableModel || !savedData) return
-    setIsExportingExcel(true)
-    await new Promise((r) => setTimeout(r, 50))
-    const wb = XLSX.utils.book_new()
-    const ws = XLSX.utils.aoa_to_sheet(dbTableModel.aoa)
-    XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel(savedData.metadata.sheetName))
-    XLSX.writeFile(wb, buildExportBaseFilename(savedData.metadata.fileName, savedData.metadata.sheetName) + ".xlsx")
-    setIsExportingExcel(false)
-    toast.success("Excel berhasil di-export")
-  }
-
-  async function handleDelete() {
-    setIsDeleting(true)
-    const { error } = await deleteRpWaferLatest(projectId)
-    setIsDeleting(false)
-    if (error) {
-      toast.error("Gagal menghapus data", { description: error })
-    } else {
-      toast.success("Data berhasil dihapus dari database")
-    }
-  }
-
-  // Loading state
   if (isLoading) {
     return (
       <Card>
@@ -1076,8 +1038,7 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
     )
   }
 
-  // Empty state
-  if (!savedData || !dbPreview || !dbTableModel) {
+  if (!rpData && !lhpData) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
@@ -1086,7 +1047,7 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
             <div className="space-y-1.5">
               <p className="text-base font-medium text-muted-foreground">Belum ada data tersimpan</p>
               <p className="max-w-xs text-sm text-muted-foreground/70">
-                Upload file Rencana Produksi di tab &ldquo;Rencana Produksi&rdquo;, lalu simpan ke database dari preview.
+                Upload file Rencana Produksi atau LHP di tab &ldquo;Rencana Produksi&rdquo;, lalu simpan ke database dari preview.
               </p>
             </div>
           </div>
@@ -1095,32 +1056,175 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
     )
   }
 
+  return (
+    <div className="space-y-6">
+      {rpData ? (
+        <DatabasePresetCard
+          label="Rencana Produksi (RP Wafer)"
+          savedData={rpData}
+          onDelete={() => deleteRpWaferLatest(projectId)}
+          deleteTitle="Hapus Data Rencana Produksi?"
+        />
+      ) : null}
+      {lhpData ? (
+        <DatabasePresetCard
+          label="LHP Input FG"
+          savedData={lhpData}
+          onDelete={() => deleteLhpInputFgLatest(projectId)}
+          deleteTitle="Hapus Data LHP Input FG?"
+        />
+      ) : null}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Shared Card for displaying saved preset data from Firestore
+// ---------------------------------------------------------------------------
+
+interface DatabasePresetCardData {
+  aoa: (string | number | null)[][]
+  metadata: {
+    fileName: string
+    monthKey: string | null
+    weekMode: string
+    rowCount: number
+    colCount: number
+    sheetName: string
+  }
+  savedAt: Date | null
+  savedBy: { uid: string; fullName?: string } | null
+}
+
+interface DatabasePresetCardProps {
+  label: string
+  savedData: DatabasePresetCardData
+  onDelete: () => Promise<{ error: string | null }>
+  deleteTitle: string
+}
+
+function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: DatabasePresetCardProps) {
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [density, setDensity] = useState<Density>("compact")
+  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
+  const [jumpRowInput, setJumpRowInput] = useState("")
+  const [jumpColInput, setJumpColInput] = useState("")
+  const [columnWidths, setColumnWidths] = useState<number[]>([])
+  const [isAutoFitting, setIsAutoFitting] = useState(false)
+  const [isExportingCsv, setIsExportingCsv] = useState(false)
+  const [isExportingExcel, setIsExportingExcel] = useState(false)
+
   const meta = savedData.metadata
+
+  // Reset column widths when data changes
+  useEffect(() => {
+    setColumnWidths([])
+  }, [meta.sheetName, meta.monthKey])
+
+  const dbPreview = useMemo((): SanitizedSheetPreview | null => {
+    if (savedData.aoa.length === 0) return null
+    const maxRow = savedData.aoa.length
+    const maxCol = savedData.aoa[0].length
+    const ws = XLSX.utils.aoa_to_sheet(savedData.aoa)
+    return {
+      sheetName: meta.sheetName || "Database",
+      worksheet: ws,
+      visibleRows: Array.from({ length: maxRow }, (_, i) => i),
+      visibleCols: Array.from({ length: maxCol }, (_, i) => i),
+      report: {
+        sheetName: meta.sheetName || "Database",
+        sourceMaxRow: maxRow,
+        sourceMaxCol: maxCol,
+        effectiveMaxRow: maxRow,
+        hiddenRowsSkipped: 0,
+        hiddenColsSkipped: 0,
+        rowsWritten: maxRow,
+        colsWritten: maxCol,
+        emptyRowsDropped: 0,
+        errorCellsBlanked: 0,
+        cellsWrittenNonEmpty: savedData.aoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
+        formulaCellsWithoutCachedValue: 0,
+      },
+    }
+  }, [savedData, meta.sheetName])
+
+  const dbTableModel = useMemo((): PreviewTableModel | null => {
+    if (savedData.aoa.length === 0) return null
+    return {
+      aoa: savedData.aoa as CellValue[][],
+      rowPosByActual: new Map(savedData.aoa.map((_, i) => [i, i])),
+      colPosByActual: new Map(savedData.aoa[0].map((_, i) => [i, i])),
+    }
+  }, [savedData])
+
+  if (!dbPreview || !dbTableModel) return null
+
   const savedAtLabel = savedData.savedAt
     ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(savedData.savedAt)
     : "-"
   const savedByLabel = savedData.savedBy?.fullName ?? savedData.savedBy?.uid ?? "-"
+
+  async function handleAutoFit() {
+    setIsAutoFitting(true)
+    await new Promise((r) => setTimeout(r, 50))
+    const widths = await computeAutoFitColumnWidths(dbPreview!, dbTableModel, density, () => {}, headerMode)
+    setColumnWidths(widths)
+    setIsAutoFitting(false)
+  }
+
+  async function handleExportCsv() {
+    if (!dbTableModel) return
+    setIsExportingCsv(true)
+    await new Promise((r) => setTimeout(r, 50))
+    const csv = buildSanitizedCsv(dbTableModel.aoa)
+    downloadTextFile(csv, buildExportBaseFilename(meta.fileName, meta.sheetName) + ".csv", "text/csv;charset=utf-8;")
+    setIsExportingCsv(false)
+    toast.success("CSV berhasil di-export")
+  }
+
+  async function handleExportExcel() {
+    if (!dbTableModel) return
+    setIsExportingExcel(true)
+    await new Promise((r) => setTimeout(r, 50))
+    const wb = XLSX.utils.book_new()
+    const ws = XLSX.utils.aoa_to_sheet(dbTableModel.aoa)
+    XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel(meta.sheetName))
+    XLSX.writeFile(wb, buildExportBaseFilename(meta.fileName, meta.sheetName) + ".xlsx")
+    setIsExportingExcel(false)
+    toast.success("Excel berhasil di-export")
+  }
+
+  async function handleDelete() {
+    setIsDeleting(true)
+    const { error } = await onDelete()
+    setIsDeleting(false)
+    if (error) {
+      toast.error("Gagal menghapus data", { description: error })
+    } else {
+      toast.success("Data berhasil dihapus dari database")
+    }
+  }
 
   return (
     <Card>
       <CardHeader className="space-y-3 pb-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
           <div className="min-w-0 flex-1 space-y-1">
-            <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">{meta.fileName || "Data Tersimpan"}</CardTitle>
+            <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">{label}</CardTitle>
             <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
-              Disimpan {savedAtLabel} oleh {savedByLabel}
+              {meta.fileName ? <>{meta.fileName} &mdash; </> : null}Disimpan {savedAtLabel} oleh {savedByLabel}
             </CardDescription>
           </div>
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="destructive" size="sm" disabled={isDeleting} className="h-8 w-full shrink-0 gap-1.5 text-xs sm:w-auto">
                 {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                Hapus Data
+                Hapus
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent className="mx-4 max-w-[calc(100vw-2rem)] sm:mx-auto sm:max-w-lg">
               <AlertDialogHeader>
-                <AlertDialogTitle>Hapus Data Rencana Produksi?</AlertDialogTitle>
+                <AlertDialogTitle>{deleteTitle}</AlertDialogTitle>
                 <AlertDialogDescription>
                   Data yang tersimpan di database akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.
                 </AlertDialogDescription>
@@ -1135,7 +1239,6 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
           </AlertDialog>
         </div>
 
-        {/* Metadata badges - responsive wrap */}
         <div className="flex flex-wrap gap-1 sm:gap-1.5">
           {meta.monthKey ? <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.monthKey}</Badge> : null}
           <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.weekMode === "auto" ? "Auto" : "Custom"}</Badge>
@@ -1145,7 +1248,6 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {/* Controls - responsive grid */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1">
             <Label className="text-xs">Density</Label>
@@ -1177,7 +1279,6 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
           </div>
         </div>
 
-        {/* Toolbar - responsive: icon-only on mobile, icon+text on sm+ */}
         <div className="flex flex-wrap gap-1.5 sm:gap-2">
           <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-8 gap-1.5 px-2 sm:px-3">
             {isAutoFitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
@@ -1196,7 +1297,6 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
           </Button>
         </div>
 
-        {/* VirtualizedGrid */}
         <VirtualizedGrid
           preview={dbPreview}
           density={density}

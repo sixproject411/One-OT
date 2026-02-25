@@ -3,7 +3,7 @@
 import { type ChangeEvent, type DragEvent, createElement, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertCircle, ArrowRight, Database, FileSpreadsheet, Loader2, Package, Trash2, UploadCloud } from "lucide-react"
+import { AlertCircle, ArrowRight, Database, FileSpreadsheet, Loader2, Package, RefreshCw, Trash2, UploadCloud } from "lucide-react"
 import { toast } from "sonner"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
@@ -30,6 +30,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAuth } from "@/lib/firebase/auth-context"
 import {
   deleteRpWaferLatest,
+  getRpWaferLatest,
   saveRpWaferLatest,
   serializeAoa,
   subscribeRpWaferLatest,
@@ -37,6 +38,7 @@ import {
 } from "@/features/production-flow/data/rp-wafer-firestore"
 import {
   deleteLhpInputFgLatest,
+  getLhpInputFgLatest,
   saveLhpInputFgLatest,
   subscribeLhpInputFgLatest,
   type LhpInputFgSavedDocument,
@@ -134,14 +136,14 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
 
       <Tabs defaultValue="rencana-produksi" className="mt-6 gap-4">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
-          <TabsTrigger value="rencana-produksi">Rencana Produksi</TabsTrigger>
+          <TabsTrigger value="rencana-produksi">Input</TabsTrigger>
           <TabsTrigger value="database" className="gap-1.5">
             <Database className="hidden h-3.5 w-3.5 sm:block" />
-            Database
+            Rekap Data
           </TabsTrigger>
           <TabsTrigger value="item-database" className="gap-1.5">
             <Package className="hidden h-3.5 w-3.5 sm:block" />
-            Item Database
+            Item
           </TabsTrigger>
         </TabsList>
         <TabsContent value="rencana-produksi"><RencanaProduksiTab projectId={projectId} /></TabsContent>
@@ -600,13 +602,13 @@ function RencanaProduksiTab({ projectId }: { projectId: string }) {
   return (
     <Tabs value={tab} onValueChange={(v) => setTab(v as SubTab)} className="space-y-4">
       <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
-        <TabsTrigger value="upload">Upload</TabsTrigger>
+        <TabsTrigger value="upload">Input</TabsTrigger>
         <TabsTrigger value="preview">Preview</TabsTrigger>
       </TabsList>
 
       <TabsContent value="upload" className="space-y-4">
         <Card>
-          <CardHeader><CardTitle className="text-base sm:text-lg">Upload Rencana Produksi</CardTitle><CardDescription>Drag & drop .xlsx, sanitizer akan pakai nilai final dan skip hidden rows/cols.</CardDescription></CardHeader>
+          <CardHeader><CardTitle className="text-base sm:text-lg">Upload File</CardTitle><CardDescription>Drag &amp; drop file .xlsx. Data akan diproses otomatis — hanya nilai final yang diambil, baris dan kolom tersembunyi dilewati.</CardDescription></CardHeader>
           <CardContent className="space-y-4">
             <div
               role="button"
@@ -821,7 +823,7 @@ function RencanaProduksiTab({ projectId }: { projectId: string }) {
           </CardHeader>
           <CardContent className="space-y-4">
             {!canPreview || !active ? (
-              <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">Upload file pada tab Upload terlebih dahulu untuk melihat preview.</div>
+              <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">Upload file pada tab Input terlebih dahulu untuk melihat preview.</div>
             ) : (
               <>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1075,7 +1077,7 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
             <div className="space-y-1.5">
               <p className="text-base font-medium text-muted-foreground">Belum ada data tersimpan</p>
               <p className="max-w-xs text-sm text-muted-foreground/70">
-                Upload file Rencana Produksi atau LHP di tab &ldquo;Rencana Produksi&rdquo;, lalu simpan ke database dari preview.
+                Upload file di tab &ldquo;Input&rdquo;, lalu simpan ke database dari preview.
               </p>
             </div>
           </div>
@@ -1350,10 +1352,12 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: Databas
 // ---------------------------------------------------------------------------
 
 function ItemDatabaseTab({ projectId }: { projectId: string }) {
+  const { user, userProfile } = useAuth()
   const [rpItems, setRpItems] = useState<ProductionItemsDocument | null>(null)
   const [lhpItems, setLhpItems] = useState<ProductionItemsDocument | null>(null)
   const [rpLoading, setRpLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
+  const [isSyncing, setIsSyncing] = useState(false)
 
   useEffect(() => {
     const unsub = subscribeRpWaferItems(
@@ -1373,6 +1377,52 @@ function ItemDatabaseTab({ projectId }: { projectId: string }) {
     return unsub
   }, [projectId])
 
+  async function handleSync() {
+    if (!user) return
+    setIsSyncing(true)
+    let rpCount = 0
+    let lhpCount = 0
+
+    try {
+      const rpData = await getRpWaferLatest(projectId)
+      if (rpData) {
+        const items = extractUniqueItems(rpData.aoa)
+        rpCount = items.length
+        await saveRpWaferItems(projectId, {
+          items,
+          metadata: { presetId: "rp-wafer", fileName: rpData.metadata.fileName, monthKey: rpData.metadata.monthKey, itemCount: items.length },
+          savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
+        })
+      }
+
+      const lhpData = await getLhpInputFgLatest(projectId)
+      if (lhpData) {
+        const items = extractUniqueItems(lhpData.aoa)
+        lhpCount = items.length
+        await saveLhpInputFgItems(projectId, {
+          items,
+          metadata: { presetId: "lhp-input-fg", fileName: lhpData.metadata.fileName, monthKey: lhpData.metadata.monthKey, itemCount: items.length },
+          savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
+        })
+      }
+    } catch {
+      toast.error("Gagal sync item dari database")
+      setIsSyncing(false)
+      return
+    }
+
+    setIsSyncing(false)
+
+    if (rpCount === 0 && lhpCount === 0) {
+      toast.error("Tidak ada data pivot di database untuk di-sync")
+    } else {
+      const parts: string[] = []
+      if (rpCount > 0) parts.push(`${rpCount} item RP`)
+      if (lhpCount > 0) parts.push(`${lhpCount} item LHP`)
+      toast.success("Sync berhasil", { description: parts.join(", ") })
+    }
+  }
+
   const isLoading = rpLoading || lhpLoading
 
   if (isLoading) {
@@ -1388,28 +1438,40 @@ function ItemDatabaseTab({ projectId }: { projectId: string }) {
     )
   }
 
-  if (!rpItems && !lhpItems) {
-    return (
-      <Card>
-        <CardContent className="flex items-center justify-center py-16 sm:py-20">
-          <div className="flex flex-col items-center gap-4 text-center">
-            <Package className="h-12 w-12 text-muted-foreground/50" />
-            <div className="space-y-1.5">
-              <p className="text-base font-medium text-muted-foreground">Belum ada item tersimpan</p>
-              <p className="max-w-xs text-sm text-muted-foreground/70">
-                Item akan otomatis tersimpan saat data Rencana Produksi atau LHP disimpan ke database.
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    )
-  }
-
   return (
-    <div className="space-y-6">
-      {rpItems ? <ItemPresetCard label="Item RP Wafer" data={rpItems} /> : null}
-      {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} /> : null}
+    <div className="space-y-4 sm:space-y-6">
+      {/* Sync toolbar */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+        <Button variant="outline" size="sm" onClick={handleSync} disabled={isSyncing || !user} className="h-8 w-full gap-1.5 sm:w-auto">
+          {isSyncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+          <span className="text-xs">Sync dari Database</span>
+        </Button>
+        <p className="text-[11px] text-muted-foreground sm:text-xs">
+          Sinkronkan item dari data pivot RP &amp; LHP yang tersimpan
+        </p>
+      </div>
+
+      {/* Content */}
+      {!rpItems && !lhpItems ? (
+        <Card>
+          <CardContent className="flex items-center justify-center py-16 sm:py-20">
+            <div className="flex flex-col items-center gap-4 text-center">
+              <Package className="h-12 w-12 text-muted-foreground/50" />
+              <div className="space-y-1.5">
+                <p className="text-base font-medium text-muted-foreground">Belum ada item tersimpan</p>
+                <p className="max-w-xs text-sm text-muted-foreground/70">
+                  Klik &ldquo;Sync dari Database&rdquo; untuk mengambil item dari data pivot, atau simpan data dari tab &ldquo;Input&rdquo;.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          {rpItems ? <ItemPresetCard label="Item RP Wafer" data={rpItems} /> : null}
+          {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} /> : null}
+        </>
+      )}
     </div>
   )
 }

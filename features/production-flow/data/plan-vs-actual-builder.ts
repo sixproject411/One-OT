@@ -5,13 +5,15 @@ type CellValue = string | number | null
 /**
  * Merge RP (plan) and LHP (actual) AoA into a unified horizontal Plan vs Actual view.
  *
- * Output columns (5 + 37×2 = 79 total):
+ * Output columns (5 + 28×2 + 9×3 = 88 total):
  *   [0] LINE
- *   [1] RP ITEM NO  [2] RP ITEM
- *   [3] LHP ITEM NO [4] LHP ITEM
- *   [5..78] interleaved data: RP val, LHP val for each of the 37 original data columns
+ *   [1] Plan ITEM NO  [2] Plan ITEM
+ *   [3] Actual ITEM NO [4] Actual ITEM
+ *   [5..] interleaved data:
+ *     - Daily cols: Plan, Actual (2 sub-cols)
+ *     - Period cols (P1-P4, YTD P1-P4, GRAND): Plan, Actual, % (3 sub-cols)
  *
- * Each mapped pair produces 1 row with RP and LHP data side by side.
+ * Each mapped pair produces 1 row with Plan and Actual data side by side.
  * Unmatched items show '—' and '(Tanpa pasangan)' on the missing side.
  */
 export function buildPlanVsActualAoa(
@@ -23,6 +25,7 @@ export function buildPlanVsActualAoa(
 
   // ── 1. Build header rows (3 rows) ──────────────────────────────────────
   const dataColCount = (rpAoa[0]?.length ?? 40) - 3 // cols 3..end from original
+  const tglRow = rpAoa[0] ?? []
   const headers = buildHeaders(rpAoa, dataColCount)
 
   // ── 2. Index data rows by itemNo ───────────────────────────────────────
@@ -64,7 +67,7 @@ export function buildPlanVsActualAoa(
           line,
           m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)',
           m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)',
-          undefined, undefined, dataColCount,
+          undefined, undefined, dataColCount, tglRow,
         ),
       })
     } else {
@@ -87,7 +90,7 @@ export function buildPlanVsActualAoa(
             m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)',
             hasRp ? rpDataRow : undefined,
             hasLhp ? lhpDataRow : undefined,
-            dataColCount,
+            dataColCount, tglRow,
           ),
         })
       }
@@ -105,7 +108,7 @@ export function buildPlanVsActualAoa(
       const itemName = String(row[2] ?? '').trim()
       groups.push({
         line, rank: 1, sortCode: itemNo,
-        row: buildHorizontalRow(line, itemNo, itemName, '—', '(Tanpa pasangan)', row, undefined, dataColCount),
+        row: buildHorizontalRow(line, itemNo, itemName, '—', '(Tanpa pasangan)', row, undefined, dataColCount, tglRow),
       })
     }
   }
@@ -118,7 +121,7 @@ export function buildPlanVsActualAoa(
       const itemName = String(row[2] ?? '').trim()
       groups.push({
         line, rank: 2, sortCode: itemNo,
-        row: buildHorizontalRow(line, '—', '(Tanpa pasangan)', itemNo, itemName, undefined, row, dataColCount),
+        row: buildHorizontalRow(line, '—', '(Tanpa pasangan)', itemNo, itemName, undefined, row, dataColCount, tglRow),
       })
     }
   }
@@ -162,10 +165,17 @@ function buildHeaders(rpAoa: CellValue[][], dataColCount: number): CellValue[][]
     const tglVal = rpAoa[0]?.[3 + i] ?? null
     const hariVal = rpAoa[1]?.[3 + i] ?? null
 
-    // Each original data col becomes 2 sub-cols: RP, LHP
-    data0.push(tglVal, tglVal)
-    data1.push(hariVal, hariVal)
-    data2.push('RP', 'LHP')
+    if (isPeriodColumn(tglVal)) {
+      // 3 sub-cols: Plan, Actual, %
+      data0.push(tglVal, tglVal, tglVal)
+      data1.push(hariVal, hariVal, '')
+      data2.push('Plan', 'Actual', '%')
+    } else {
+      // 2 sub-cols: Plan, Actual
+      data0.push(tglVal, tglVal)
+      data1.push(hariVal, hariVal)
+      data2.push('Plan', 'Actual')
+    }
   }
 
   return [
@@ -194,8 +204,7 @@ function indexRowsByItemNo(aoa: CellValue[][]): Map<string, CellValue[][]> {
 
 /**
  * Build a single horizontal row with RP and LHP data interleaved.
- *
- * Layout: [LINE, rpItemNo, rpItemName, lhpItemNo, lhpItemName, rpD1, lhpD1, rpD2, lhpD2, ...]
+ * Daily cols: [Plan, Actual]. Period cols (P/YTD/GRAND): [Plan, Actual, %].
  */
 function buildHorizontalRow(
   line: string,
@@ -206,6 +215,7 @@ function buildHorizontalRow(
   rpSourceRow: CellValue[] | undefined,
   lhpSourceRow: CellValue[] | undefined,
   dataColCount: number,
+  tglRow: CellValue[],
 ): CellValue[] {
   const row: CellValue[] = [line, rpItemNo, rpItemName, lhpItemNo, lhpItemName]
 
@@ -213,6 +223,10 @@ function buildHorizontalRow(
     const rpVal = rpSourceRow ? (rpSourceRow[3 + i] ?? null) : null
     const lhpVal = lhpSourceRow ? (lhpSourceRow[3 + i] ?? null) : null
     row.push(rpVal, lhpVal)
+
+    if (isPeriodColumn(tglRow[3 + i])) {
+      row.push(calcPercentage(rpVal, lhpVal))
+    }
   }
 
   return row
@@ -232,4 +246,17 @@ function resolveGroupLine(m: ItemMapping): string {
   if (m.rpLines && m.rpLines.length > 0) return m.rpLines[0]
   if (m.lhpLines && m.lhpLines.length > 0) return m.lhpLines[0]
   return 'zzz'
+}
+
+const PERIOD_LABELS = new Set(['P1', 'P2', 'P3', 'P4', 'YTD P1', 'YTD P2', 'YTD P3', 'YTD P4', 'GRAND'])
+
+function isPeriodColumn(tglLabel: CellValue): boolean {
+  return PERIOD_LABELS.has(String(tglLabel ?? '').trim())
+}
+
+function calcPercentage(plan: CellValue, actual: CellValue): CellValue {
+  const p = typeof plan === 'number' ? plan : Number(plan)
+  const a = typeof actual === 'number' ? actual : Number(actual)
+  if (isNaN(p) || isNaN(a) || p === 0) return ''
+  return Math.round((a / p) * 100)
 }

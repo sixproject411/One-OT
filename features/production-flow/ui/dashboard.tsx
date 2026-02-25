@@ -3,7 +3,7 @@
 import { type ChangeEvent, type DragEvent, createElement, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertCircle, ArrowRight, Check, ChevronsUpDown, Database, FileSpreadsheet, Link2, Loader2, Package, RefreshCw, Trash2, Unlink2, UploadCloud } from "lucide-react"
+import { AlertCircle, ArrowLeftRight, ArrowRight, Check, ChevronsUpDown, Database, FileSpreadsheet, Link2, Loader2, Package, RefreshCw, Trash2, Unlink2, UploadCloud } from "lucide-react"
 import { toast } from "sonner"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
@@ -60,6 +60,7 @@ import {
   subscribeItemMappings,
   type ItemMapping,
 } from "@/features/production-flow/data/item-mapping-firestore"
+import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-actual-builder"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import {
@@ -153,10 +154,15 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
             <Package className="hidden h-3.5 w-3.5 sm:block" />
             Item
           </TabsTrigger>
+          <TabsTrigger value="plan-vs-actual" className="gap-1.5">
+            <ArrowLeftRight className="hidden h-3.5 w-3.5 sm:block" />
+            Plan vs Actual
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="rencana-produksi"><RencanaProduksiTab projectId={projectId} /></TabsContent>
         <TabsContent value="database"><RencanaProduksiDatabaseTab projectId={projectId} /></TabsContent>
         <TabsContent value="item-database"><ItemDatabaseTab projectId={projectId} /></TabsContent>
+        <TabsContent value="plan-vs-actual"><PlanVsActualTab projectId={projectId} /></TabsContent>
       </Tabs>
     </div>
   )
@@ -1349,6 +1355,306 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: Databas
           headerMode={headerMode}
           columnWidths={columnWidths}
           tableModel={dbTableModel}
+        />
+      </CardContent>
+    </Card>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Tab: Plan vs Actual
+// ---------------------------------------------------------------------------
+
+function PlanVsActualTab({ projectId }: { projectId: string }) {
+  const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
+  const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
+  const [mappings, setMappings] = useState<ItemMapping[]>([])
+  const [rpLoading, setRpLoading] = useState(true)
+  const [lhpLoading, setLhpLoading] = useState(true)
+  const [mappingsLoading, setMappingsLoading] = useState(true)
+
+  const [density, setDensity] = useState<Density>("compact")
+  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
+  const [jumpRowInput, setJumpRowInput] = useState("")
+  const [jumpColInput, setJumpColInput] = useState("")
+  const [columnWidths, setColumnWidths] = useState<number[]>([])
+  const [isAutoFitting, setIsAutoFitting] = useState(false)
+  const [isExportingCsv, setIsExportingCsv] = useState(false)
+  const [isExportingExcel, setIsExportingExcel] = useState(false)
+
+  useEffect(() => {
+    const unsub = subscribeRpWaferLatest(
+      projectId,
+      (data) => { setRpData(data); setRpLoading(false) },
+      () => { setRpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeLhpInputFgLatest(
+      projectId,
+      (data) => { setLhpData(data); setLhpLoading(false) },
+      () => { setLhpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeItemMappings(projectId, (data) => {
+      setMappings(data)
+      setMappingsLoading(false)
+    })
+    return unsub
+  }, [projectId])
+
+  const mergedAoa = useMemo(() => {
+    if (!rpData || !lhpData) return null
+    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, mappings)
+    return result.length > 0 ? result : null
+  }, [rpData, lhpData, mappings])
+
+  const pvaPreview = useMemo((): SanitizedSheetPreview | null => {
+    if (!mergedAoa || mergedAoa.length === 0) return null
+    const maxRow = mergedAoa.length
+    const maxCol = mergedAoa[0]?.length ?? 0
+    const ws = XLSX.utils.aoa_to_sheet(mergedAoa)
+    return {
+      sheetName: "Plan vs Actual",
+      worksheet: ws,
+      visibleRows: Array.from({ length: maxRow }, (_, i) => i),
+      visibleCols: Array.from({ length: maxCol }, (_, i) => i),
+      report: {
+        sheetName: "Plan vs Actual",
+        sourceMaxRow: maxRow,
+        sourceMaxCol: maxCol,
+        effectiveMaxRow: maxRow,
+        hiddenRowsSkipped: 0,
+        hiddenColsSkipped: 0,
+        rowsWritten: maxRow,
+        colsWritten: maxCol,
+        emptyRowsDropped: 0,
+        errorCellsBlanked: 0,
+        cellsWrittenNonEmpty: mergedAoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
+        formulaCellsWithoutCachedValue: 0,
+      },
+    }
+  }, [mergedAoa])
+
+  const pvaTableModel = useMemo((): PreviewTableModel | null => {
+    if (!mergedAoa || mergedAoa.length === 0) return null
+    return {
+      aoa: mergedAoa as CellValue[][],
+      rowPosByActual: new Map(mergedAoa.map((_, i) => [i, i])),
+      colPosByActual: new Map(mergedAoa[0].map((_, i) => [i, i])),
+    }
+  }, [mergedAoa])
+
+  // Auto-fit on mount
+  useEffect(() => {
+    if (!pvaTableModel || !pvaPreview || columnWidths.length > 0) return
+    let cancelled = false
+    setIsAutoFitting(true)
+    computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode).then((widths) => {
+      if (!cancelled) {
+        setColumnWidths(widths)
+        setIsAutoFitting(false)
+      }
+    })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pvaTableModel, pvaPreview])
+
+  // Stats
+  const rpItemCount = rpData ? rpData.aoa.length - 3 : 0
+  const lhpItemCount = lhpData ? lhpData.aoa.length - 3 : 0
+  const matchedCount = mappings.filter((m) => m.rpItemNo && m.lhpItemNo).length
+
+  async function handleAutoFit() {
+    if (!pvaTableModel || !pvaPreview) return
+    setIsAutoFitting(true)
+    const widths = await computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode)
+    setColumnWidths(widths)
+    setIsAutoFitting(false)
+  }
+
+  async function handleExportCsv() {
+    if (!pvaTableModel) return
+    setIsExportingCsv(true)
+    try {
+      const csv = buildSanitizedCsv(pvaTableModel.aoa)
+      downloadTextFile("plan-vs-actual.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
+    } finally {
+      setIsExportingCsv(false)
+    }
+  }
+
+  async function handleExportExcel() {
+    if (!mergedAoa) return
+    setIsExportingExcel(true)
+    try {
+      const wb = XLSX.utils.book_new()
+      const ws = XLSX.utils.aoa_to_sheet(mergedAoa)
+      XLSX.utils.book_append_sheet(wb, ws, "Plan vs Actual")
+      XLSX.writeFile(wb, "plan-vs-actual.xlsx")
+    } finally {
+      setIsExportingExcel(false)
+    }
+  }
+
+  const isLoading = rpLoading || lhpLoading || mappingsLoading
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Memuat data Plan vs Actual...</p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (!rpData || !lhpData) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <ArrowLeftRight className="h-12 w-12 text-muted-foreground/50" />
+            <div className="space-y-1.5">
+              <p className="text-base font-medium text-muted-foreground">Data belum lengkap</p>
+              <p className="max-w-sm text-sm text-muted-foreground/70">
+                Simpan data <strong>RP Wafer</strong> dan <strong>LHP Input FG</strong> di tab &ldquo;Input&rdquo; → &ldquo;Rekap Data&rdquo; terlebih dahulu untuk melihat perbandingan Plan vs Actual.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-2">
+                {rpData ? (
+                  <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />RP Wafer</Badge>
+                ) : (
+                  <Badge variant="outline" className="gap-1 text-xs text-muted-foreground"><AlertCircle className="h-3 w-3" />RP Wafer belum ada</Badge>
+                )}
+                {lhpData ? (
+                  <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />LHP Input FG</Badge>
+                ) : (
+                  <Badge variant="outline" className="gap-1 text-xs text-muted-foreground"><AlertCircle className="h-3 w-3" />LHP Input FG belum ada</Badge>
+                )}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (!pvaPreview || !pvaTableModel) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <AlertCircle className="h-10 w-10 text-muted-foreground/50" />
+            <p className="text-sm text-muted-foreground">Gagal membangun data gabungan.</p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <Card>
+      <CardHeader className="space-y-2 pb-4">
+        <div className="min-w-0 space-y-1">
+          <CardTitle className="text-sm sm:text-base lg:text-lg">Plan vs Actual</CardTitle>
+          <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
+            Perbandingan rencana produksi (RP) dan aktual (LHP) per item &mdash; digabungkan berdasarkan mapping item.
+          </CardDescription>
+        </div>
+        <div className="flex flex-wrap gap-1 sm:gap-1.5">
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">{rpItemCount} item RP</Badge>
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">{lhpItemCount} item LHP</Badge>
+          <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-[10px] text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 sm:text-xs">
+            <Link2 className="h-2.5 w-2.5" />{matchedCount} matched
+          </Badge>
+          <Badge variant="outline" className="text-[10px] sm:text-xs">
+            {(mergedAoa?.length ?? 0) - 3} baris total
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3 sm:space-y-4">
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* Density */}
+          <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
+            <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="compact">Compact</SelectItem>
+              <SelectItem value="normal">Normal</SelectItem>
+              <SelectItem value="spacious">Spacious</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* Header mode */}
+          <Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}>
+            <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="excel">Excel Header</SelectItem>
+              <SelectItem value="actual">Actual Header</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* Auto-fit */}
+          <Button variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+            {isAutoFitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowLeftRight className="h-3 w-3" />}
+            <span className="hidden sm:inline">Auto-Fit</span>
+          </Button>
+
+          {/* Spacer */}
+          <div className="flex-1" />
+
+          {/* Jump to */}
+          <Input
+            type="number"
+            min={1}
+            placeholder="Row"
+            value={jumpRowInput}
+            onChange={(e) => setJumpRowInput(e.target.value)}
+            className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs"
+          />
+          <Input
+            type="number"
+            min={1}
+            placeholder="Col"
+            value={jumpColInput}
+            onChange={(e) => setJumpColInput(e.target.value)}
+            className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs"
+          />
+
+          {/* Export CSV */}
+          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+            {isExportingCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+            <span className="hidden sm:inline">CSV</span>
+          </Button>
+
+          {/* Export Excel */}
+          <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+            {isExportingExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+            <span className="hidden sm:inline">Excel</span>
+          </Button>
+        </div>
+
+        {/* Grid */}
+        <VirtualizedGrid
+          preview={pvaPreview}
+          density={density}
+          jumpRowInput={jumpRowInput}
+          jumpColInput={jumpColInput}
+          headerMode={headerMode}
+          columnWidths={columnWidths}
+          tableModel={pvaTableModel}
         />
       </CardContent>
     </Card>

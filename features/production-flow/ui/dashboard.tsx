@@ -1456,8 +1456,10 @@ function ItemDatabaseTab({ projectId }: { projectId: string }) {
     )
   }
 
-  const mappedRpNos = new Set(mappings.map((m) => m.rpItemNo))
-  const mappedLhpNos = new Set(mappings.map((m) => m.lhpItemNo))
+  const matchedRpNos = new Set(mappings.filter((m) => m.rpItemNo && m.lhpItemNo).map((m) => m.rpItemNo))
+  const registeredRpNos = new Set(mappings.filter((m) => m.rpItemNo && !m.lhpItemNo).map((m) => m.rpItemNo))
+  const matchedLhpNos = new Set(mappings.filter((m) => m.rpItemNo && m.lhpItemNo).map((m) => m.lhpItemNo))
+  const registeredLhpNos = new Set(mappings.filter((m) => !m.rpItemNo && m.lhpItemNo).map((m) => m.lhpItemNo))
 
   return (
     <Tabs defaultValue="item-list" className="space-y-4">
@@ -1501,8 +1503,8 @@ function ItemDatabaseTab({ projectId }: { projectId: string }) {
           </Card>
         ) : (
           <>
-            {rpItems ? <ItemPresetCard label="Item RP Wafer" data={rpItems} mappedNos={mappedRpNos} /> : null}
-            {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} mappedNos={mappedLhpNos} /> : null}
+            {rpItems ? <ItemPresetCard label="Item RP Wafer" data={rpItems} matchedNos={matchedRpNos} registeredNos={registeredRpNos} /> : null}
+            {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} matchedNos={matchedLhpNos} registeredNos={registeredLhpNos} /> : null}
           </>
         )}
       </TabsContent>
@@ -1631,18 +1633,17 @@ function MappingEditor({
   )
 
   async function handleAdd() {
-    if (!selectedRp || !selectedLhp || !user) return
+    if ((!selectedRp && !selectedLhp) || !user) return
     const rpItem = rpItems.find((i) => i.itemNo === selectedRp)
     const lhpItem = lhpItems.find((i) => i.itemNo === selectedLhp)
-    if (!rpItem || !lhpItem) return
 
     setIsAdding(true)
     try {
       await addItemMapping(projectId, {
-        rpItemNo: rpItem.itemNo,
-        rpItemName: rpItem.item,
-        lhpItemNo: lhpItem.itemNo,
-        lhpItemName: lhpItem.item,
+        rpItemNo: rpItem?.itemNo ?? "",
+        rpItemName: rpItem?.item ?? "",
+        lhpItemNo: lhpItem?.itemNo ?? "",
+        lhpItemName: lhpItem?.item ?? "",
       })
       setSelectedRp("")
       setSelectedLhp("")
@@ -1666,7 +1667,7 @@ function MappingEditor({
     }
   }
 
-  const canAdd = !!selectedRp && !!selectedLhp && !isAdding
+  const canAdd = (!!selectedRp || !!selectedLhp) && !isAdding
 
   const noItemsAtAll = rpItems.length === 0 && lhpItems.length === 0
 
@@ -1771,10 +1772,22 @@ function MappingEditor({
                   {mappings.map((m, idx) => (
                     <TableRow key={m.id}>
                       <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
-                      <TableCell className="font-mono text-[11px]">{m.rpItemNo}</TableCell>
-                      <TableCell className="max-w-[180px] break-words text-xs leading-snug">{m.rpItemName}</TableCell>
-                      <TableCell className="font-mono text-[11px]">{m.lhpItemNo}</TableCell>
-                      <TableCell className="max-w-[180px] break-words text-xs leading-snug">{m.lhpItemName}</TableCell>
+                      <TableCell className="font-mono text-[11px]">
+                        {m.rpItemNo || <span className="text-muted-foreground/50">—</span>}
+                      </TableCell>
+                      <TableCell className="max-w-[180px] break-words text-xs leading-snug">
+                        {m.rpItemName || (
+                          <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="font-mono text-[11px]">
+                        {m.lhpItemNo || <span className="text-muted-foreground/50">—</span>}
+                      </TableCell>
+                      <TableCell className="max-w-[180px] break-words text-xs leading-snug">
+                        {m.lhpItemName || (
+                          <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
+                        )}
+                      </TableCell>
                       <TableCell>
                         <Button
                           variant="ghost"
@@ -1809,18 +1822,21 @@ function MappingEditor({
 function ItemPresetCard({
   label,
   data,
-  mappedNos,
+  matchedNos,
+  registeredNos,
 }: {
   label: string
   data: ProductionItemsDocument
-  mappedNos: Set<string>
+  matchedNos: Set<string>
+  registeredNos: Set<string>
 }) {
   const meta = data.metadata
   const savedAtLabel = data.savedAt
     ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(data.savedAt)
     : "-"
 
-  const matchedCount = data.items.filter((i) => mappedNos.has(i.itemNo)).length
+  const matchedCount = data.items.filter((i) => matchedNos.has(i.itemNo)).length
+  const registeredCount = data.items.filter((i) => registeredNos.has(i.itemNo)).length
 
   return (
     <Card>
@@ -1839,9 +1855,14 @@ function ItemPresetCard({
               <Check className="h-2.5 w-2.5" />{matchedCount} matched
             </Badge>
           )}
-          {meta.itemCount - matchedCount > 0 && (
+          {registeredCount > 0 && (
+            <Badge variant="outline" className="gap-1 border-amber-500/40 bg-amber-50 text-[10px] text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 sm:text-xs">
+              {registeredCount} terdaftar
+            </Badge>
+          )}
+          {meta.itemCount - matchedCount - registeredCount > 0 && (
             <Badge variant="outline" className="text-[10px] text-muted-foreground sm:text-xs">
-              {meta.itemCount - matchedCount} unmatched
+              {meta.itemCount - matchedCount - registeredCount} unmatched
             </Badge>
           )}
         </div>
@@ -1859,7 +1880,8 @@ function ItemPresetCard({
             </TableHeader>
             <TableBody>
               {data.items.map((item, idx) => {
-                const isMatched = mappedNos.has(item.itemNo)
+                const isMatched = matchedNos.has(item.itemNo)
+                const isRegistered = registeredNos.has(item.itemNo)
                 return (
                   <TableRow key={`${item.itemNo}-${idx}`}>
                     <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
@@ -1869,6 +1891,10 @@ function ItemPresetCard({
                       {isMatched ? (
                         <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400">
                           <Check className="h-2.5 w-2.5" />Matched
+                        </Badge>
+                      ) : isRegistered ? (
+                        <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-amber-700 border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 dark:text-amber-400">
+                          Terdaftar
                         </Badge>
                       ) : (
                         <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">

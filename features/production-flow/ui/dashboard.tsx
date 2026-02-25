@@ -3,10 +3,22 @@
 import { type ChangeEvent, type DragEvent, createElement, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertCircle, ArrowRight, FileSpreadsheet, Loader2, UploadCloud } from "lucide-react"
+import { AlertCircle, ArrowRight, Database, FileSpreadsheet, Loader2, Trash2, UploadCloud } from "lucide-react"
+import { toast } from "sonner"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -14,6 +26,14 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAuth } from "@/lib/firebase/auth-context"
+import {
+  deleteRpWaferLatest,
+  saveRpWaferLatest,
+  serializeAoa,
+  subscribeRpWaferLatest,
+  type RpWaferSavedDocument,
+} from "@/features/production-flow/data/rp-wafer-firestore"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
@@ -100,18 +120,20 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       <Tabs defaultValue="rencana-produksi" className="mt-6 gap-4">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
           <TabsTrigger value="rencana-produksi">Rencana Produksi</TabsTrigger>
-          <TabsTrigger value="placeholder">Next Step</TabsTrigger>
+          <TabsTrigger value="database" className="gap-1.5">
+            <Database className="hidden h-3.5 w-3.5 sm:block" />
+            Database
+          </TabsTrigger>
         </TabsList>
-        <TabsContent value="rencana-produksi"><RencanaProduksiTab /></TabsContent>
-        <TabsContent value="placeholder">
-          <Card><CardHeader><CardTitle>Next Milestone</CardTitle><CardDescription>Lanjutkan mapping master data setelah preview stabil.</CardDescription></CardHeader></Card>
-        </TabsContent>
+        <TabsContent value="rencana-produksi"><RencanaProduksiTab projectId={projectId} /></TabsContent>
+        <TabsContent value="database"><RencanaProduksiDatabaseTab projectId={projectId} /></TabsContent>
       </Tabs>
     </div>
   )
 }
 
-function RencanaProduksiTab() {
+function RencanaProduksiTab({ projectId }: { projectId: string }) {
+  const { user, userProfile } = useAuth()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [status, setStatus] = useState<LoadStatus>("idle")
   const [tab, setTab] = useState<SubTab>("upload")
@@ -134,6 +156,7 @@ function RencanaProduksiTab() {
   const [autoFitProgress, setAutoFitProgress] = useState<{ processed: number; total: number } | null>(null)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [isSavingToDb, setIsSavingToDb] = useState(false)
   const [isExtractingLhp, setIsExtractingLhp] = useState(false)
   const [lhpRows, setLhpRows] = useState<LhpInputFgRow[]>([])
   const [lhpMonthOptions, setLhpMonthOptions] = useState<string[]>([])
@@ -841,6 +864,50 @@ function RencanaProduksiTab() {
                       "Export Excel"
                     )}
                   </Button>
+                  {activePreset === "rp-wafer" && tablePreviewModel ? (
+                    <Button
+                      type="button"
+                      variant="default"
+                      onClick={async () => {
+                        if (!user || !tablePreviewModel) return
+                        setIsSavingToDb(true)
+                         const { error } = await saveRpWaferLatest(projectId, {
+                          aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                          metadata: {
+                            fileName: fileName,
+                            presetId: activePreset,
+                            monthKey: rpSelectedMonth || null,
+                            weekMode: rpWeekMode,
+                            customEndDays: rpWeekMode === "custom" ? parseCustomEndDaysInput(rpCustomEndDaysInput) : [],
+                            sheetName: sheet,
+                            rowCount: tablePreviewModel.aoa.length,
+                            colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                          },
+                          savedBy: {
+                            uid: user.uid,
+                            fullName: userProfile?.fullName ?? undefined,
+                          },
+                        })
+                        setIsSavingToDb(false)
+                        if (error) {
+                          toast.error("Gagal menyimpan ke database", { description: error })
+                        } else {
+                          toast.success("Data berhasil disimpan ke database")
+                        }
+                      }}
+                      disabled={isSavingToDb || !user}
+                    >
+                      {isSavingToDb ? (
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-2">
+                          <Database className="h-4 w-4" /> Simpan ke Database
+                        </span>
+                      )}
+                    </Button>
+                  ) : null}
                 </div>
 
                 {autoFitProgress ? (
@@ -872,6 +939,275 @@ function RencanaProduksiTab() {
         </Card>
       </TabsContent>
     </Tabs>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Tab: Rencana Produksi Database
+// ---------------------------------------------------------------------------
+
+function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
+  const [savedData, setSavedData] = useState<RpWaferSavedDocument | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isDeleting, setIsDeleting] = useState(false)
+
+  // Display settings (independent from preview tab)
+  const [density, setDensity] = useState<Density>("compact")
+  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
+  const [jumpRowInput, setJumpRowInput] = useState("")
+  const [jumpColInput, setJumpColInput] = useState("")
+  const [columnWidths, setColumnWidths] = useState<number[]>([])
+  const [isAutoFitting, setIsAutoFitting] = useState(false)
+  const [isExportingCsv, setIsExportingCsv] = useState(false)
+  const [isExportingExcel, setIsExportingExcel] = useState(false)
+
+  // Subscribe to Firestore data
+  useEffect(() => {
+    const unsub = subscribeRpWaferLatest(
+      projectId,
+      (data) => {
+        setSavedData(data)
+        setIsLoading(false)
+      },
+      () => {
+        toast.error("Gagal memuat data dari database")
+        setIsLoading(false)
+      },
+    )
+    return unsub
+  }, [projectId])
+
+  // Reset column widths when data changes
+  useEffect(() => {
+    setColumnWidths([])
+  }, [savedData?.metadata.sheetName])
+
+  // Build a minimal SanitizedSheetPreview from saved AoA for VirtualizedGrid
+  const dbPreview = useMemo((): SanitizedSheetPreview | null => {
+    if (!savedData || savedData.aoa.length === 0) return null
+    const maxRow = savedData.aoa.length
+    const maxCol = savedData.aoa.length > 0 ? savedData.aoa[0].length : 0
+    const ws = XLSX.utils.aoa_to_sheet(savedData.aoa)
+    return {
+      sheetName: savedData.metadata.sheetName || "Database",
+      worksheet: ws,
+      visibleRows: Array.from({ length: maxRow }, (_, i) => i),
+      visibleCols: Array.from({ length: maxCol }, (_, i) => i),
+      report: {
+        sheetName: savedData.metadata.sheetName || "Database",
+        sourceMaxRow: maxRow,
+        sourceMaxCol: maxCol,
+        effectiveMaxRow: maxRow,
+        hiddenRowsSkipped: 0,
+        hiddenColsSkipped: 0,
+        rowsWritten: maxRow,
+        colsWritten: maxCol,
+        emptyRowsDropped: 0,
+        errorCellsBlanked: 0,
+        cellsWrittenNonEmpty: savedData.aoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
+        formulaCellsWithoutCachedValue: 0,
+      },
+    }
+  }, [savedData])
+
+  // Build a simple table model from saved AoA
+  const dbTableModel = useMemo((): PreviewTableModel | null => {
+    if (!savedData || savedData.aoa.length === 0) return null
+    return {
+      aoa: savedData.aoa as CellValue[][],
+      rowPosByActual: new Map(savedData.aoa.map((_, i) => [i, i])),
+      colPosByActual: new Map(savedData.aoa.length > 0 ? savedData.aoa[0].map((_, i) => [i, i]) : []),
+    }
+  }, [savedData])
+
+  async function handleAutoFit() {
+    if (!dbPreview || !savedData) return
+    setIsAutoFitting(true)
+    await new Promise((r) => setTimeout(r, 50))
+    const widths = await computeAutoFitColumnWidths(dbPreview, dbTableModel, density, () => {}, headerMode)
+    setColumnWidths(widths)
+    setIsAutoFitting(false)
+  }
+
+  async function handleExportCsv() {
+    if (!dbTableModel || !savedData) return
+    setIsExportingCsv(true)
+    await new Promise((r) => setTimeout(r, 50))
+    const csv = buildSanitizedCsv(dbTableModel.aoa)
+    downloadTextFile(csv, buildExportBaseFilename(savedData.metadata.fileName, savedData.metadata.sheetName) + ".csv", "text/csv;charset=utf-8;")
+    setIsExportingCsv(false)
+    toast.success("CSV berhasil di-export")
+  }
+
+  async function handleExportExcel() {
+    if (!dbTableModel || !savedData) return
+    setIsExportingExcel(true)
+    await new Promise((r) => setTimeout(r, 50))
+    const wb = XLSX.utils.book_new()
+    const ws = XLSX.utils.aoa_to_sheet(dbTableModel.aoa)
+    XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel(savedData.metadata.sheetName))
+    XLSX.writeFile(wb, buildExportBaseFilename(savedData.metadata.fileName, savedData.metadata.sheetName) + ".xlsx")
+    setIsExportingExcel(false)
+    toast.success("Excel berhasil di-export")
+  }
+
+  async function handleDelete() {
+    setIsDeleting(true)
+    const { error } = await deleteRpWaferLatest(projectId)
+    setIsDeleting(false)
+    if (error) {
+      toast.error("Gagal menghapus data", { description: error })
+    } else {
+      toast.success("Data berhasil dihapus dari database")
+    }
+  }
+
+  // Loading state
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Memuat data dari database...</p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  // Empty state
+  if (!savedData || !dbPreview || !dbTableModel) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <Database className="h-12 w-12 text-muted-foreground/50" />
+            <div className="space-y-1.5">
+              <p className="text-base font-medium text-muted-foreground">Belum ada data tersimpan</p>
+              <p className="max-w-xs text-sm text-muted-foreground/70">
+                Upload file Rencana Produksi di tab &ldquo;Rencana Produksi&rdquo;, lalu simpan ke database dari preview.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  const meta = savedData.metadata
+  const savedAtLabel = savedData.savedAt
+    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(savedData.savedAt)
+    : "-"
+  const savedByLabel = savedData.savedBy?.fullName ?? savedData.savedBy?.uid ?? "-"
+
+  return (
+    <Card>
+      <CardHeader className="space-y-3 pb-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <CardTitle className="truncate text-base sm:text-lg">{meta.fileName || "Data Tersimpan"}</CardTitle>
+            <CardDescription className="text-xs sm:text-sm">
+              Disimpan {savedAtLabel} oleh {savedByLabel}
+            </CardDescription>
+          </div>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive" size="sm" disabled={isDeleting} className="w-full shrink-0 sm:w-auto">
+                {isDeleting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Trash2 className="mr-1.5 h-3.5 w-3.5" />}
+                Hapus Data
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Hapus Data Rencana Produksi?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Data yang tersimpan di database akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Batal</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                  Ya, Hapus
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+
+        {/* Metadata badges - responsive wrap */}
+        <div className="flex flex-wrap gap-1.5 sm:gap-2">
+          {meta.monthKey ? <Badge variant="secondary" className="text-xs">Bulan: {meta.monthKey}</Badge> : null}
+          <Badge variant="secondary" className="text-xs">Mode: {meta.weekMode === "auto" ? "Auto" : "Custom"}</Badge>
+          <Badge variant="outline" className="text-xs">{meta.rowCount} baris &times; {meta.colCount} kolom</Badge>
+          {meta.sheetName ? <Badge variant="outline" className="text-xs">Sheet: {meta.sheetName}</Badge> : null}
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        {/* Controls - responsive grid */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+          <div className="space-y-1">
+            <Label className="text-xs">Density</Label>
+            <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="compact">Compact</SelectItem>
+                <SelectItem value="comfortable">Comfortable</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Header</Label>
+            <Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="excel">Excel (A,B,C...)</SelectItem>
+                <SelectItem value="sequential">Sequential (1,2,3...)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Jump Row</Label>
+            <Input className="h-8 text-xs" type="text" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} placeholder="e.g. 10" />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Jump Col</Label>
+            <Input className="h-8 text-xs" type="text" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} placeholder="e.g. 5" />
+          </div>
+        </div>
+
+        {/* Toolbar - responsive */}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting}>
+            {isAutoFitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+            Auto-fit
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setColumnWidths([])}>
+            Reset
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv}>
+            {isExportingCsv ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+            Export CSV
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel}>
+            {isExportingExcel ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+            Export Excel
+          </Button>
+        </div>
+
+        {/* VirtualizedGrid */}
+        <VirtualizedGrid
+          preview={dbPreview}
+          density={density}
+          jumpRowInput={jumpRowInput}
+          jumpColInput={jumpColInput}
+          headerMode={headerMode}
+          columnWidths={columnWidths}
+          tableModel={dbTableModel}
+        />
+      </CardContent>
+    </Card>
   )
 }
 

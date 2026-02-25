@@ -1590,8 +1590,7 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="compact">Compact</SelectItem>
-              <SelectItem value="normal">Normal</SelectItem>
-              <SelectItem value="spacious">Spacious</SelectItem>
+              <SelectItem value="comfortable">Comfortable</SelectItem>
             </SelectContent>
           </Select>
 
@@ -1602,7 +1601,7 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="excel">Excel Header</SelectItem>
-              <SelectItem value="actual">Actual Header</SelectItem>
+              <SelectItem value="sequential">Sequential</SelectItem>
             </SelectContent>
           </Select>
 

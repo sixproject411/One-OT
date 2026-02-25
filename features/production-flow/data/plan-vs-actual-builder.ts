@@ -3,13 +3,16 @@ import type { ItemMapping } from './item-mapping-firestore'
 type CellValue = string | number | null
 
 /**
- * Merge RP (plan) and LHP (actual) AoA into a unified Plan vs Actual view.
+ * Merge RP (plan) and LHP (actual) AoA into a unified horizontal Plan vs Actual view.
  *
- * Output columns (41 total):
- *   [0] LINE  [1] TYPE  [2] ITEM NO  [3] ITEM  [4..40] date/P/YTD/GRAND values (from original cols 3-39)
+ * Output columns (5 + 37×2 = 79 total):
+ *   [0] LINE
+ *   [1] RP ITEM NO  [2] RP ITEM
+ *   [3] LHP ITEM NO [4] LHP ITEM
+ *   [5..78] interleaved data: RP val, LHP val for each of the 37 original data columns
  *
- * Each mapped pair produces 2 rows: RP row + LHP row.
- * Unmatched items also appear with their counterpart row filled with nulls.
+ * Each mapped pair produces 1 row with RP and LHP data side by side.
+ * Unmatched items show '—' and '(Tanpa pasangan)' on the missing side.
  */
 export function buildPlanVsActualAoa(
   rpAoa: CellValue[][],
@@ -34,8 +37,7 @@ export function buildPlanVsActualAoa(
     line: string
     rank: number // 0=matched, 1=rp-only, 2=lhp-only
     sortCode: string
-    rpRow: CellValue[]
-    lhpRow: CellValue[]
+    row: CellValue[]
   }
 
   const groups: ItemGroup[] = []
@@ -45,11 +47,9 @@ export function buildPlanVsActualAoa(
     const rpRows = m.rpItemNo ? rpRowMap.get(m.rpItemNo) ?? [] : []
     const lhpRows = m.lhpItemNo ? lhpRowMap.get(m.lhpItemNo) ?? [] : []
 
-    // Group source rows by LINE
     const rpByLine = groupRowsByLine(rpRows)
     const lhpByLine = groupRowsByLine(lhpRows)
 
-    // Union all LINEs from both sides
     const allLines = new Set([...rpByLine.keys(), ...lhpByLine.keys()])
 
     if (allLines.size === 0) {
@@ -60,8 +60,12 @@ export function buildPlanVsActualAoa(
         line,
         rank,
         sortCode: m.rpItemNo || m.lhpItemNo || '',
-        rpRow: buildOutputRow(line, 'RP', m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)', undefined, dataColCount),
-        lhpRow: buildOutputRow(line, 'LHP', m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)', undefined, dataColCount),
+        row: buildHorizontalRow(
+          line,
+          m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)',
+          m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)',
+          undefined, undefined, dataColCount,
+        ),
       })
     } else {
       // Create a group per LINE
@@ -73,14 +77,19 @@ export function buildPlanVsActualAoa(
         const hasLhp = !!lhpDataRow
         const rank = (hasRp && hasLhp) ? 0 : hasRp ? 1 : 2
 
-        const rpRow = hasRp
-          ? buildOutputRow(line, 'RP', m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)', rpDataRow, dataColCount)
-          : buildOutputRow(line, 'RP', m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)', undefined, dataColCount)
-        const lhpRow = hasLhp
-          ? buildOutputRow(line, 'LHP', m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)', lhpDataRow, dataColCount)
-          : buildOutputRow(line, 'LHP', m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)', undefined, dataColCount)
-
-        groups.push({ line, rank, sortCode: m.rpItemNo || m.lhpItemNo || '', rpRow, lhpRow })
+        groups.push({
+          line,
+          rank,
+          sortCode: m.rpItemNo || m.lhpItemNo || '',
+          row: buildHorizontalRow(
+            line,
+            m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)',
+            m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)',
+            hasRp ? rpDataRow : undefined,
+            hasLhp ? lhpDataRow : undefined,
+            dataColCount,
+          ),
+        })
       }
     }
 
@@ -94,9 +103,10 @@ export function buildPlanVsActualAoa(
     for (const row of rows) {
       const line = String(row[0] ?? '').trim() || 'zzz'
       const itemName = String(row[2] ?? '').trim()
-      const rpRow = buildOutputRow(line, 'RP', itemNo, itemName, row, dataColCount)
-      const lhpRow = buildEmptyRow(line, 'LHP', dataColCount)
-      groups.push({ line, rank: 1, sortCode: itemNo, rpRow, lhpRow })
+      groups.push({
+        line, rank: 1, sortCode: itemNo,
+        row: buildHorizontalRow(line, itemNo, itemName, '—', '(Tanpa pasangan)', row, undefined, dataColCount),
+      })
     }
   }
 
@@ -106,28 +116,25 @@ export function buildPlanVsActualAoa(
     for (const row of rows) {
       const line = String(row[0] ?? '').trim() || 'zzz'
       const itemName = String(row[2] ?? '').trim()
-      const rpRow = buildEmptyRow(line, 'RP', dataColCount)
-      const lhpRow = buildOutputRow(line, 'LHP', itemNo, itemName, row, dataColCount)
-      groups.push({ line, rank: 2, sortCode: itemNo, rpRow, lhpRow })
+      groups.push({
+        line, rank: 2, sortCode: itemNo,
+        row: buildHorizontalRow(line, '—', '(Tanpa pasangan)', itemNo, itemName, undefined, row, dataColCount),
+      })
     }
   }
 
   // ── 4. Sort groups ─────────────────────────────────────────────────────
   groups.sort((a, b) => {
-    // Primary: LINE terkecil
     const lineCmp = a.line.localeCompare(b.line, undefined, { numeric: true })
     if (lineCmp !== 0) return lineCmp
-    // Secondary: matched → rp-only → lhp-only
     if (a.rank !== b.rank) return a.rank - b.rank
-    // Tertiary: by item code
     return a.sortCode.localeCompare(b.sortCode)
   })
 
-  // ── 5. Flatten ─────────────────────────────────────────────────────────
+  // ── 5. Flatten (1 row per group) ───────────────────────────────────────
   const result: CellValue[][] = [...headers]
   for (const g of groups) {
-    result.push(g.rpRow)
-    result.push(g.lhpRow)
+    result.push(g.row)
   }
 
   return result
@@ -135,18 +142,37 @@ export function buildPlanVsActualAoa(
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
+/**
+ * Build 3 header rows for horizontal interleaved layout.
+ *
+ * Row 0 (TGL):  "", "", "", "", "", date1, date1, date2, date2, ...
+ * Row 1 (HARI): "", "", "", "", "", day1,  day1,  day2,  day2,  ...
+ * Row 2 (Labels): LINE, RP ITEM NO, RP ITEM, LHP ITEM NO, LHP ITEM, RP, LHP, RP, LHP, ...
+ */
 function buildHeaders(rpAoa: CellValue[][], dataColCount: number): CellValue[][] {
-  const dataCols = (startCol: number) =>
-    Array.from({ length: dataColCount }, (_, i) => rpAoa[0]?.[startCol + i] ?? null)
+  const meta0: CellValue[] = ['', '', '', '', '']
+  const meta1: CellValue[] = ['', '', '', '', '']
+  const meta2: CellValue[] = ['LINE', 'RP ITEM NO', 'RP ITEM', 'LHP ITEM NO', 'LHP ITEM']
 
-  // Row 0: TGL row
-  const row0: CellValue[] = ['TGL', '', '', '', ...dataCols(3)]
-  // Row 1: HARI row
-  const row1: CellValue[] = ['HARI', '', '', '', ...(rpAoa[1]?.slice(3, 3 + dataColCount) ?? Array(dataColCount).fill(null))]
-  // Row 2: Labels
-  const row2: CellValue[] = ['LINE', 'TYPE', 'ITEM NO', 'ITEM', ...Array(dataColCount).fill('')]
+  const data0: CellValue[] = []
+  const data1: CellValue[] = []
+  const data2: CellValue[] = []
 
-  return [row0, row1, row2]
+  for (let i = 0; i < dataColCount; i++) {
+    const tglVal = rpAoa[0]?.[3 + i] ?? null
+    const hariVal = rpAoa[1]?.[3 + i] ?? null
+
+    // Each original data col becomes 2 sub-cols: RP, LHP
+    data0.push(tglVal, tglVal)
+    data1.push(hariVal, hariVal)
+    data2.push('RP', 'LHP')
+  }
+
+  return [
+    [...meta0, ...data0],
+    [...meta1, ...data1],
+    [...meta2, ...data2],
+  ]
 }
 
 function indexRowsByItemNo(aoa: CellValue[][]): Map<string, CellValue[][]> {
@@ -166,29 +192,30 @@ function indexRowsByItemNo(aoa: CellValue[][]): Map<string, CellValue[][]> {
   return map
 }
 
-function buildOutputRow(
+/**
+ * Build a single horizontal row with RP and LHP data interleaved.
+ *
+ * Layout: [LINE, rpItemNo, rpItemName, lhpItemNo, lhpItemName, rpD1, lhpD1, rpD2, lhpD2, ...]
+ */
+function buildHorizontalRow(
   line: string,
-  type: 'RP' | 'LHP',
-  itemNo: string,
-  itemName: string,
-  sourceRow: CellValue[] | undefined,
+  rpItemNo: string,
+  rpItemName: string,
+  lhpItemNo: string,
+  lhpItemName: string,
+  rpSourceRow: CellValue[] | undefined,
+  lhpSourceRow: CellValue[] | undefined,
   dataColCount: number,
 ): CellValue[] {
-  const row: CellValue[] = [line, type, itemNo, itemName]
-  if (sourceRow) {
-    for (let i = 3; i < 3 + dataColCount; i++) {
-      row.push(sourceRow[i] ?? null)
-    }
-  } else {
-    for (let i = 0; i < dataColCount; i++) {
-      row.push(null)
-    }
-  }
-  return row
-}
+  const row: CellValue[] = [line, rpItemNo, rpItemName, lhpItemNo, lhpItemName]
 
-function buildEmptyRow(line: string, type: 'RP' | 'LHP', dataColCount: number): CellValue[] {
-  return [line, type, '—', '(Tanpa pasangan)', ...Array(dataColCount).fill(null)]
+  for (let i = 0; i < dataColCount; i++) {
+    const rpVal = rpSourceRow ? (rpSourceRow[3 + i] ?? null) : null
+    const lhpVal = lhpSourceRow ? (lhpSourceRow[3 + i] ?? null) : null
+    row.push(rpVal, lhpVal)
+  }
+
+  return row
 }
 
 /** Group an array of source rows by their LINE value (col 0). */

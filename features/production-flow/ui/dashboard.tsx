@@ -1638,13 +1638,24 @@ function MappingEditor({
     [lhpItems, mappedLhpNos],
   )
 
-  // Sort mappings by LINE RP (smallest first), fallback to rpItemNo
+  // Sort mappings: group by LINE, RP matched first, then RP-only, then LHP-only
   const sortedMappings = useMemo(
     () => [...mappings].sort((a, b) => {
-      const lineA = a.rpLines?.[0] ?? "zzz"
-      const lineB = b.rpLines?.[0] ?? "zzz"
-      const cmp = lineA.localeCompare(lineB, undefined, { numeric: true })
-      return cmp !== 0 ? cmp : a.rpItemNo.localeCompare(b.rpItemNo)
+      // Primary: LINE terkecil (rpLines first, fallback lhpLines)
+      const lineA = a.rpLines?.[0] ?? a.lhpLines?.[0] ?? "zzz"
+      const lineB = b.rpLines?.[0] ?? b.lhpLines?.[0] ?? "zzz"
+      const lineCmp = lineA.localeCompare(lineB, undefined, { numeric: true })
+      if (lineCmp !== 0) return lineCmp
+
+      // Secondary: matched (both sides) → RP-only → LHP-only
+      const rankA = (a.rpItemNo && a.lhpItemNo) ? 0 : a.rpItemNo ? 1 : 2
+      const rankB = (b.rpItemNo && b.lhpItemNo) ? 0 : b.rpItemNo ? 1 : 2
+      if (rankA !== rankB) return rankA - rankB
+
+      // Tertiary: by item code
+      const codeA = a.rpItemNo || a.lhpItemNo
+      const codeB = b.rpItemNo || b.lhpItemNo
+      return codeA.localeCompare(codeB)
     }),
     [mappings],
   )

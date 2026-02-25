@@ -1116,11 +1116,6 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: Databas
 
   const meta = savedData.metadata
 
-  // Reset column widths when data changes
-  useEffect(() => {
-    setColumnWidths([])
-  }, [meta.sheetName, meta.monthKey])
-
   const dbPreview = useMemo((): SanitizedSheetPreview | null => {
     if (savedData.aoa.length === 0) return null
     const maxRow = savedData.aoa.length
@@ -1156,6 +1151,17 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: Databas
       colPosByActual: new Map(savedData.aoa[0].map((_, i) => [i, i])),
     }
   }, [savedData])
+
+  // Auto-fit column widths when data loads or changes
+  useEffect(() => {
+    if (!dbPreview || !dbTableModel) return
+    let cancelled = false
+    computeAutoFitColumnWidths(dbPreview, dbTableModel, density, () => {}, headerMode).then((widths) => {
+      if (!cancelled) setColumnWidths(widths)
+    })
+    return () => { cancelled = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dbPreview, dbTableModel])
 
   if (!dbPreview || !dbTableModel) return null
 

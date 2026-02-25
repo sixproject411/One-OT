@@ -1177,7 +1177,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: Databas
     setIsExportingCsv(true)
     await new Promise((r) => setTimeout(r, 50))
     const csv = buildSanitizedCsv(dbTableModel.aoa)
-    downloadTextFile(csv, buildExportBaseFilename(meta.fileName, meta.sheetName) + ".csv", "text/csv;charset=utf-8;")
+    downloadTextFile(buildExportBaseFilename(meta.fileName, meta.sheetName) + ".csv", `\uFEFF${csv}`, "text/csv;charset=utf-8")
     setIsExportingCsv(false)
     toast.success("CSV berhasil di-export")
   }

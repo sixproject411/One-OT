@@ -3,7 +3,7 @@
 import { type ChangeEvent, type DragEvent, createElement, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertCircle, ArrowRight, Database, FileSpreadsheet, Loader2, Package, RefreshCw, Trash2, UploadCloud } from "lucide-react"
+import { AlertCircle, ArrowRight, Check, ChevronsUpDown, Database, FileSpreadsheet, Link2, Loader2, Package, RefreshCw, Trash2, Unlink2, UploadCloud } from "lucide-react"
 import { toast } from "sonner"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
@@ -52,6 +52,14 @@ import {
   type ProductionItemsDocument,
 } from "@/features/production-flow/data/production-items-firestore"
 import { getAccentClasses } from "@/lib/constants/project-config"
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import {
+  addItemMapping,
+  deleteItemMapping,
+  subscribeItemMappings,
+  type ItemMapping,
+} from "@/features/production-flow/data/item-mapping-firestore"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import {
@@ -1355,8 +1363,10 @@ function ItemDatabaseTab({ projectId }: { projectId: string }) {
   const { user, userProfile } = useAuth()
   const [rpItems, setRpItems] = useState<ProductionItemsDocument | null>(null)
   const [lhpItems, setLhpItems] = useState<ProductionItemsDocument | null>(null)
+  const [mappings, setMappings] = useState<ItemMapping[]>([])
   const [rpLoading, setRpLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
+  const [mappingsLoading, setMappingsLoading] = useState(true)
   const [isSyncing, setIsSyncing] = useState(false)
 
   useEffect(() => {
@@ -1374,6 +1384,14 @@ function ItemDatabaseTab({ projectId }: { projectId: string }) {
       (data) => { setLhpItems(data); setLhpLoading(false) },
       () => { setLhpLoading(false) },
     )
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeItemMappings(projectId, (data) => {
+      setMappings(data)
+      setMappingsLoading(false)
+    })
     return unsub
   }, [projectId])
 
@@ -1423,7 +1441,7 @@ function ItemDatabaseTab({ projectId }: { projectId: string }) {
     }
   }
 
-  const isLoading = rpLoading || lhpLoading
+  const isLoading = rpLoading || lhpLoading || mappingsLoading
 
   if (isLoading) {
     return (
@@ -1438,40 +1456,348 @@ function ItemDatabaseTab({ projectId }: { projectId: string }) {
     )
   }
 
+  const mappedRpNos = new Set(mappings.map((m) => m.rpItemNo))
+  const mappedLhpNos = new Set(mappings.map((m) => m.lhpItemNo))
+
   return (
-    <div className="space-y-4 sm:space-y-6">
-      {/* Sync toolbar */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+    <Tabs defaultValue="item-list" className="space-y-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <TabsList className="h-8 w-full sm:w-auto">
+          <TabsTrigger value="item-list" className="h-7 flex-1 gap-1.5 text-xs sm:flex-none">
+            <Package className="hidden h-3.5 w-3.5 sm:block" />
+            Daftar Item
+          </TabsTrigger>
+          <TabsTrigger value="item-mapping" className="h-7 flex-1 gap-1.5 text-xs sm:flex-none">
+            <Link2 className="hidden h-3.5 w-3.5 sm:block" />
+            Mapping
+            {mappings.length > 0 && (
+              <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">{mappings.length}</Badge>
+            )}
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Sync button — shown on Daftar Item only context */}
         <Button variant="outline" size="sm" onClick={handleSync} disabled={isSyncing || !user} className="h-8 w-full gap-1.5 sm:w-auto">
           {isSyncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
           <span className="text-xs">Sync dari Database</span>
         </Button>
-        <p className="text-[11px] text-muted-foreground sm:text-xs">
-          Sinkronkan item dari data pivot RP &amp; LHP yang tersimpan
-        </p>
       </div>
 
-      {/* Content */}
-      {!rpItems && !lhpItems ? (
-        <Card>
-          <CardContent className="flex items-center justify-center py-16 sm:py-20">
-            <div className="flex flex-col items-center gap-4 text-center">
-              <Package className="h-12 w-12 text-muted-foreground/50" />
-              <div className="space-y-1.5">
-                <p className="text-base font-medium text-muted-foreground">Belum ada item tersimpan</p>
-                <p className="max-w-xs text-sm text-muted-foreground/70">
-                  Klik &ldquo;Sync dari Database&rdquo; untuk mengambil item dari data pivot, atau simpan data dari tab &ldquo;Input&rdquo;.
-                </p>
+      {/* Sub-tab: Daftar Item */}
+      <TabsContent value="item-list" className="mt-0 space-y-4">
+        {!rpItems && !lhpItems ? (
+          <Card>
+            <CardContent className="flex items-center justify-center py-16 sm:py-20">
+              <div className="flex flex-col items-center gap-4 text-center">
+                <Package className="h-12 w-12 text-muted-foreground/50" />
+                <div className="space-y-1.5">
+                  <p className="text-base font-medium text-muted-foreground">Belum ada item tersimpan</p>
+                  <p className="max-w-xs text-sm text-muted-foreground/70">
+                    Klik &ldquo;Sync dari Database&rdquo; untuk mengambil item dari data pivot, atau simpan data dari tab &ldquo;Input&rdquo;.
+                  </p>
+                </div>
               </div>
+            </CardContent>
+          </Card>
+        ) : (
+          <>
+            {rpItems ? <ItemPresetCard label="Item RP Wafer" data={rpItems} mappedNos={mappedRpNos} /> : null}
+            {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} mappedNos={mappedLhpNos} /> : null}
+          </>
+        )}
+      </TabsContent>
+
+      {/* Sub-tab: Mapping */}
+      <TabsContent value="item-mapping" className="mt-0">
+        <MappingEditor
+          projectId={projectId}
+          rpItems={rpItems?.items ?? []}
+          lhpItems={lhpItems?.items ?? []}
+          mappings={mappings}
+        />
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Mapping Editor
+// ---------------------------------------------------------------------------
+
+interface ProductionItem { itemNo: string; item: string }
+
+function ItemCombobox({
+  items,
+  value,
+  onChange,
+  placeholder,
+  emptyLabel,
+  disabled,
+}: {
+  items: ProductionItem[]
+  value: string
+  onChange: (val: string) => void
+  placeholder: string
+  emptyLabel: string
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const selected = items.find((i) => i.itemNo === value)
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          role="combobox"
+          aria-expanded={open}
+          disabled={disabled}
+          className="h-auto min-h-9 w-full justify-between gap-2 px-3 py-2 text-left font-normal"
+        >
+          <span className="min-w-0 flex-1 truncate text-xs">
+            {selected ? (
+              <span className="flex flex-col gap-0.5">
+                <span className="font-mono text-[11px] text-muted-foreground">{selected.itemNo}</span>
+                <span className="truncate text-xs">{selected.item}</span>
+              </span>
+            ) : (
+              <span className="text-muted-foreground">{placeholder}</span>
+            )}
+          </span>
+          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-[min(420px,_90vw)] p-0" align="start">
+        <Command>
+          <CommandInput placeholder="Cari kode atau nama item..." className="h-9 text-xs" />
+          <CommandList className="max-h-64">
+            <CommandEmpty>
+              <span className="text-xs text-muted-foreground">{emptyLabel}</span>
+            </CommandEmpty>
+            <CommandGroup>
+              {items.map((item) => (
+                <CommandItem
+                  key={item.itemNo}
+                  value={`${item.itemNo} ${item.item}`}
+                  onSelect={() => {
+                    onChange(item.itemNo === value ? "" : item.itemNo)
+                    setOpen(false)
+                  }}
+                  className="flex items-start gap-2 py-2"
+                >
+                  <Check className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", value === item.itemNo ? "opacity-100" : "opacity-0")} />
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="font-mono text-[11px] text-muted-foreground">{item.itemNo}</span>
+                    <span className="break-words text-xs leading-snug">{item.item}</span>
+                  </span>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function MappingEditor({
+  projectId,
+  rpItems,
+  lhpItems,
+  mappings,
+}: {
+  projectId: string
+  rpItems: ProductionItem[]
+  lhpItems: ProductionItem[]
+  mappings: ItemMapping[]
+}) {
+  const { user } = useAuth()
+  const [selectedRp, setSelectedRp] = useState("")
+  const [selectedLhp, setSelectedLhp] = useState("")
+  const [isAdding, setIsAdding] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  const mappedRpNos = useMemo(() => new Set(mappings.map((m) => m.rpItemNo)), [mappings])
+  const mappedLhpNos = useMemo(() => new Set(mappings.map((m) => m.lhpItemNo)), [mappings])
+
+  // Available items = not yet mapped (exclude currently selected in other box)
+  const availableRp = useMemo(
+    () => rpItems.filter((i) => !mappedRpNos.has(i.itemNo)),
+    [rpItems, mappedRpNos],
+  )
+  const availableLhp = useMemo(
+    () => lhpItems.filter((i) => !mappedLhpNos.has(i.itemNo)),
+    [lhpItems, mappedLhpNos],
+  )
+
+  async function handleAdd() {
+    if (!selectedRp || !selectedLhp || !user) return
+    const rpItem = rpItems.find((i) => i.itemNo === selectedRp)
+    const lhpItem = lhpItems.find((i) => i.itemNo === selectedLhp)
+    if (!rpItem || !lhpItem) return
+
+    setIsAdding(true)
+    try {
+      await addItemMapping(projectId, {
+        rpItemNo: rpItem.itemNo,
+        rpItemName: rpItem.item,
+        lhpItemNo: lhpItem.itemNo,
+        lhpItemName: lhpItem.item,
+      })
+      setSelectedRp("")
+      setSelectedLhp("")
+      toast.success("Mapping berhasil ditambahkan")
+    } catch {
+      toast.error("Gagal menambahkan mapping")
+    } finally {
+      setIsAdding(false)
+    }
+  }
+
+  async function handleDelete(id: string) {
+    setDeletingId(id)
+    try {
+      await deleteItemMapping(projectId, id)
+      toast.success("Mapping dihapus")
+    } catch {
+      toast.error("Gagal menghapus mapping")
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const canAdd = !!selectedRp && !!selectedLhp && !isAdding
+
+  const noItemsAtAll = rpItems.length === 0 && lhpItems.length === 0
+
+  return (
+    <div className="space-y-4 sm:space-y-5">
+      {/* Editor card */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm sm:text-base">Tambah Mapping</CardTitle>
+          <CardDescription className="text-xs">
+            Cocokkan item RP (rencana) dengan item LHP (aktual Oracle). Item yang sudah dipasangkan tidak akan muncul di pilihan.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {noItemsAtAll ? (
+            <div className="rounded-lg border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">
+              Belum ada item. Sync item terlebih dahulu dari tab ini atau simpan data dari tab &ldquo;Input&rdquo;.
             </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          {rpItems ? <ItemPresetCard label="Item RP Wafer" data={rpItems} /> : null}
-          {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} /> : null}
-        </>
-      )}
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_1fr]">
+                {/* RP Combobox */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-muted-foreground">Item RP (Rencana)</Label>
+                  <ItemCombobox
+                    items={availableRp}
+                    value={selectedRp}
+                    onChange={setSelectedRp}
+                    placeholder="Pilih item RP..."
+                    emptyLabel="Semua item RP sudah dipasangkan"
+                    disabled={isAdding}
+                  />
+                </div>
+
+                {/* Arrow */}
+                <div className="flex items-end justify-center pb-1 sm:items-center sm:pb-0">
+                  <ArrowRight className="h-4 w-4 text-muted-foreground" />
+                </div>
+
+                {/* LHP Combobox */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-muted-foreground">Item LHP (Aktual Oracle)</Label>
+                  <ItemCombobox
+                    items={availableLhp}
+                    value={selectedLhp}
+                    onChange={setSelectedLhp}
+                    placeholder="Pilih item LHP..."
+                    emptyLabel="Semua item LHP sudah dipasangkan"
+                    disabled={isAdding}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <Button size="sm" onClick={handleAdd} disabled={!canAdd} className="h-8 gap-1.5 text-xs">
+                  {isAdding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
+                  Tambah Mapping
+                </Button>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Mapping list card */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="space-y-0.5">
+              <CardTitle className="text-sm sm:text-base">
+                Daftar Mapping
+                {mappings.length > 0 && (
+                  <Badge variant="secondary" className="ml-2 text-[10px]">{mappings.length} pasangan</Badge>
+                )}
+              </CardTitle>
+              <CardDescription className="text-xs">
+                Pasangan item RP ↔ LHP yang sudah dikonfigurasi
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {mappings.length === 0 ? (
+            <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-10 text-center">
+              <Unlink2 className="h-8 w-8 text-muted-foreground/40" />
+              <p className="text-xs text-muted-foreground">Belum ada mapping. Tambahkan pasangan item di atas.</p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-8 text-xs">#</TableHead>
+                    <TableHead className="min-w-[120px] text-xs">RP Item No</TableHead>
+                    <TableHead className="min-w-[160px] text-xs">Nama RP</TableHead>
+                    <TableHead className="min-w-[120px] text-xs">LHP Item No</TableHead>
+                    <TableHead className="min-w-[160px] text-xs">Nama LHP</TableHead>
+                    <TableHead className="w-10 text-xs" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {mappings.map((m, idx) => (
+                    <TableRow key={m.id}>
+                      <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
+                      <TableCell className="font-mono text-[11px]">{m.rpItemNo}</TableCell>
+                      <TableCell className="max-w-[180px] break-words text-xs leading-snug">{m.rpItemName}</TableCell>
+                      <TableCell className="font-mono text-[11px]">{m.lhpItemNo}</TableCell>
+                      <TableCell className="max-w-[180px] break-words text-xs leading-snug">{m.lhpItemName}</TableCell>
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                          disabled={deletingId === m.id}
+                          onClick={() => handleDelete(m.id)}
+                        >
+                          {deletingId === m.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3.5 w-3.5" />
+                          )}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }
@@ -1480,11 +1806,21 @@ function ItemDatabaseTab({ projectId }: { projectId: string }) {
 // Shared Card for displaying item list
 // ---------------------------------------------------------------------------
 
-function ItemPresetCard({ label, data }: { label: string; data: ProductionItemsDocument }) {
+function ItemPresetCard({
+  label,
+  data,
+  mappedNos,
+}: {
+  label: string
+  data: ProductionItemsDocument
+  mappedNos: Set<string>
+}) {
   const meta = data.metadata
   const savedAtLabel = data.savedAt
     ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(data.savedAt)
     : "-"
+
+  const matchedCount = data.items.filter((i) => mappedNos.has(i.itemNo)).length
 
   return (
     <Card>
@@ -1498,6 +1834,16 @@ function ItemPresetCard({ label, data }: { label: string; data: ProductionItemsD
         <div className="flex flex-wrap gap-1 sm:gap-1.5">
           {meta.monthKey ? <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.monthKey}</Badge> : null}
           <Badge variant="outline" className="text-[10px] sm:text-xs">{meta.itemCount} item</Badge>
+          {matchedCount > 0 && (
+            <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-[10px] text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 sm:text-xs">
+              <Check className="h-2.5 w-2.5" />{matchedCount} matched
+            </Badge>
+          )}
+          {meta.itemCount - matchedCount > 0 && (
+            <Badge variant="outline" className="text-[10px] text-muted-foreground sm:text-xs">
+              {meta.itemCount - matchedCount} unmatched
+            </Badge>
+          )}
         </div>
       </CardHeader>
       <CardContent>
@@ -1508,19 +1854,34 @@ function ItemPresetCard({ label, data }: { label: string; data: ProductionItemsD
                 <TableHead className="w-10 text-xs sm:w-12">#</TableHead>
                 <TableHead className="min-w-[120px] text-xs sm:min-w-[160px]">ITEM NO</TableHead>
                 <TableHead className="text-xs">ITEM</TableHead>
+                <TableHead className="w-20 text-xs sm:w-24">Status</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map((item, idx) => (
-                <TableRow key={`${item.itemNo}-${idx}`}>
-                  <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
-                  <TableCell className="font-mono text-xs">{item.itemNo}</TableCell>
-                  <TableCell className="max-w-[200px] break-words text-xs sm:max-w-none">{item.item}</TableCell>
-                </TableRow>
-              ))}
+              {data.items.map((item, idx) => {
+                const isMatched = mappedNos.has(item.itemNo)
+                return (
+                  <TableRow key={`${item.itemNo}-${idx}`}>
+                    <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
+                    <TableCell className="font-mono text-xs">{item.itemNo}</TableCell>
+                    <TableCell className="max-w-[200px] break-words text-xs sm:max-w-none">{item.item}</TableCell>
+                    <TableCell>
+                      {isMatched ? (
+                        <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400">
+                          <Check className="h-2.5 w-2.5" />Matched
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">
+                          Unmatched
+                        </Badge>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })}
               {data.items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={3} className="py-8 text-center text-xs text-muted-foreground">
+                  <TableCell colSpan={4} className="py-8 text-center text-xs text-muted-foreground">
                     Tidak ada item
                   </TableCell>
                 </TableRow>

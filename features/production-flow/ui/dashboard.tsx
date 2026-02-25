@@ -1384,6 +1384,7 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [hideRpMeta, setHideRpMeta] = useState(false)
   const [hideLhpMeta, setHideLhpMeta] = useState(false)
+  const [cutoffDay, setCutoffDay] = useState<number | null>(null)
 
   useEffect(() => {
     const unsub = subscribeRpWaferLatest(
@@ -1413,9 +1414,9 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
 
   const mergedAoa = useMemo(() => {
     if (!rpData || !lhpData) return null
-    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, mappings)
+    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, mappings, cutoffDay ?? undefined)
     return result.length > 0 ? result : null
-  }, [rpData, lhpData, mappings])
+  }, [rpData, lhpData, mappings, cutoffDay])
 
   // Apply hide-meta filters: remove rows (unpaired items) and columns (meta cols)
   const filteredAoa = useMemo(() => {
@@ -1446,16 +1447,68 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
     )
   }, [mergedAoa, hideRpMeta, hideLhpMeta])
 
-  // Reset column widths when hide-meta toggles change
+  // Build displayAoa: filteredAoa + TOTAL row at the bottom
+  const displayAoa = useMemo(() => {
+    if (!filteredAoa || filteredAoa.length <= 3) return filteredAoa
+
+    const colCount = filteredAoa[0]?.length ?? 0
+    const headerRow2 = filteredAoa[2] ?? []
+    const dataRows = filteredAoa.slice(3)
+
+    // Determine meta col count (LINE + visible item cols)
+    const metaCount = hideRpMeta && hideLhpMeta ? 1 : hideRpMeta || hideLhpMeta ? 3 : 5
+    const totalRow: CellValue[] = new Array(colCount).fill(null)
+    totalRow[0] = 'TOTAL'
+    for (let i = 1; i < metaCount; i++) totalRow[i] = ''
+
+    // Sum data columns
+    const sums: number[] = new Array(colCount).fill(0)
+    const hasValue: boolean[] = new Array(colCount).fill(false)
+
+    for (const row of dataRows) {
+      for (let c = metaCount; c < colCount; c++) {
+        const label = String(headerRow2[c] ?? '')
+        if (label === '%') continue // skip % cols, recalculate later
+        const val = row[c]
+        if (val == null || val === '') continue
+        const n = typeof val === 'number' ? val : Number(val)
+        if (!isNaN(n)) {
+          sums[c] += n
+          hasValue[c] = true
+        }
+      }
+    }
+
+    // Fill data cols: Plan/Actual get sum, % gets recalculated
+    for (let c = metaCount; c < colCount; c++) {
+      const label = String(headerRow2[c] ?? '')
+      if (label === '%') {
+        // % col: Plan is at c-2, Actual is at c-1
+        const totalPlan = sums[c - 2] ?? 0
+        const totalActual = sums[c - 1] ?? 0
+        if (totalPlan === 0 || (!hasValue[c - 2] && !hasValue[c - 1])) {
+          totalRow[c] = ''
+        } else {
+          totalRow[c] = `${Math.round((totalActual / totalPlan) * 100)}%`
+        }
+      } else {
+        totalRow[c] = hasValue[c] ? sums[c] : null
+      }
+    }
+
+    return [...filteredAoa, totalRow]
+  }, [filteredAoa, hideRpMeta, hideLhpMeta])
+
+  // Reset column widths when hide-meta toggles or cutoff change
   useEffect(() => {
     setColumnWidths([])
-  }, [hideRpMeta, hideLhpMeta])
+  }, [hideRpMeta, hideLhpMeta, cutoffDay])
 
   const pvaPreview = useMemo((): SanitizedSheetPreview | null => {
-    if (!filteredAoa || filteredAoa.length === 0) return null
-    const maxRow = filteredAoa.length
-    const maxCol = filteredAoa[0]?.length ?? 0
-    const ws = XLSX.utils.aoa_to_sheet(filteredAoa)
+    if (!displayAoa || displayAoa.length === 0) return null
+    const maxRow = displayAoa.length
+    const maxCol = displayAoa[0]?.length ?? 0
+    const ws = XLSX.utils.aoa_to_sheet(displayAoa)
     return {
       sheetName: "Plan vs Actual",
       worksheet: ws,
@@ -1472,20 +1525,20 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
         colsWritten: maxCol,
         emptyRowsDropped: 0,
         errorCellsBlanked: 0,
-        cellsWrittenNonEmpty: filteredAoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
+        cellsWrittenNonEmpty: displayAoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
         formulaCellsWithoutCachedValue: 0,
       },
     }
-  }, [filteredAoa])
+  }, [displayAoa])
 
   const pvaTableModel = useMemo((): PreviewTableModel | null => {
-    if (!filteredAoa || filteredAoa.length === 0) return null
+    if (!displayAoa || displayAoa.length === 0) return null
     return {
-      aoa: filteredAoa as CellValue[][],
-      rowPosByActual: new Map(filteredAoa.map((_, i) => [i, i])),
-      colPosByActual: new Map(filteredAoa[0].map((_, i) => [i, i])),
+      aoa: displayAoa as CellValue[][],
+      rowPosByActual: new Map(displayAoa.map((_, i) => [i, i])),
+      colPosByActual: new Map(displayAoa[0].map((_, i) => [i, i])),
     }
-  }, [filteredAoa])
+  }, [displayAoa])
 
   // Auto-fit on mount
   useEffect(() => {
@@ -1527,11 +1580,11 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
   }
 
   async function handleExportExcel() {
-    if (!filteredAoa) return
+    if (!displayAoa) return
     setIsExportingExcel(true)
     try {
       const wb = XLSX.utils.book_new()
-      const ws = XLSX.utils.aoa_to_sheet(filteredAoa)
+      const ws = XLSX.utils.aoa_to_sheet(displayAoa)
       XLSX.utils.book_append_sheet(wb, ws, "Plan vs Actual")
       XLSX.writeFile(wb, "plan-vs-actual.xlsx")
     } finally {
@@ -1613,7 +1666,7 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
             <Link2 className="h-2.5 w-2.5" />{matchedCount} matched
           </Badge>
           <Badge variant="outline" className="text-[10px] sm:text-xs">
-            {(filteredAoa?.length ?? 0) - 3} baris total
+            {(displayAoa?.length ?? 0) - 4} baris + total
           </Badge>
         </div>
       </CardHeader>
@@ -1674,6 +1727,29 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
                 <span className="hidden sm:inline">Hide LHP</span>
               </Label>
             </div>
+          </div>
+
+          {/* Cut-off day */}
+          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+            <Label htmlFor="cutoff-day" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
+              <span className="sm:hidden">s/d</span>
+              <span className="hidden sm:inline">Cut-Off s/d tgl</span>
+            </Label>
+            <Input
+              id="cutoff-day"
+              type="number"
+              min={1}
+              max={31}
+              placeholder="—"
+              value={cutoffDay ?? ''}
+              onChange={(e) => {
+                const val = e.target.value
+                if (val === '') { setCutoffDay(null); return }
+                const n = parseInt(val, 10)
+                if (!isNaN(n) && n >= 1 && n <= 31) setCutoffDay(n)
+              }}
+              className="h-6 w-10 px-1 text-center text-[10px] sm:h-7 sm:w-12 sm:px-2 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
           </div>
 
           {/* Spacer */}

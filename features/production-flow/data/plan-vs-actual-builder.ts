@@ -5,13 +5,18 @@ type CellValue = string | number | null
 /**
  * Merge RP (plan) and LHP (actual) AoA into a unified horizontal Plan vs Actual view.
  *
- * Output columns (5 + 28×2 + 9×3 = 88 total):
+ * Output columns:
  *   [0] LINE
  *   [1] Plan ITEM NO  [2] Plan ITEM
  *   [3] Actual ITEM NO [4] Actual ITEM
  *   [5..] interleaved data:
  *     - Daily cols: Plan, Actual (2 sub-cols)
  *     - Period cols (P1-P4, YTD P1-P4, GRAND): Plan, Actual, % (3 sub-cols)
+ *
+ * When cutoffDay is set, daily cols beyond the cutoff are removed.
+ * Period subtotals (P/YTD) are recalculated from included dailies (partial periods kept).
+ * Periods with zero included dailies are hidden entirely.
+ * GRAND is always recalculated as sum of all included dailies.
  *
  * Each mapped pair produces 1 row with Plan and Actual data side by side.
  * Unmatched items show '—' and '(Tanpa pasangan)' on the missing side.
@@ -20,19 +25,21 @@ export function buildPlanVsActualAoa(
   rpAoa: CellValue[][],
   lhpAoa: CellValue[][],
   mappings: ItemMapping[],
+  cutoffDay?: number,
 ): CellValue[][] {
   if (rpAoa.length < 3 || lhpAoa.length < 3) return []
 
-  // ── 1. Build header rows (3 rows) ──────────────────────────────────────
-  const dataColCount = (rpAoa[0]?.length ?? 40) - 3 // cols 3..end from original
+  // ── 1. Build column descriptors & headers ─────────────────────────────
+  const dataColCount = (rpAoa[0]?.length ?? 40) - 3
   const tglRow = rpAoa[0] ?? []
-  const headers = buildHeaders(rpAoa, dataColCount)
+  const descriptors = buildColDescriptors(tglRow, dataColCount, cutoffDay)
+  const headers = buildHeaders(rpAoa, descriptors)
 
-  // ── 2. Index data rows by itemNo ───────────────────────────────────────
+  // ── 2. Index data rows by itemNo ──────────────────────────────────────
   const rpRowMap = indexRowsByItemNo(rpAoa)
   const lhpRowMap = indexRowsByItemNo(lhpAoa)
 
-  // ── 3. Build item groups ───────────────────────────────────────────────
+  // ── 3. Build item groups ──────────────────────────────────────────────
   const usedRpNos = new Set<string>()
   const usedLhpNos = new Set<string>()
 
@@ -56,33 +63,28 @@ export function buildPlanVsActualAoa(
     const allLines = new Set([...rpByLine.keys(), ...lhpByLine.keys()])
 
     if (allLines.size === 0) {
-      // Both sides empty (mapping exists but no data) — use resolved line
       const line = resolveGroupLine(m)
       const rank = (m.rpItemNo && m.lhpItemNo) ? 0 : m.rpItemNo ? 1 : 2
       groups.push({
-        line,
-        rank,
+        line, rank,
         sortCode: m.rpItemNo || m.lhpItemNo || '',
         row: buildHorizontalRow(
           line,
           m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)',
           m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)',
-          undefined, undefined, dataColCount, tglRow,
+          undefined, undefined, descriptors,
         ),
       })
     } else {
-      // Create a group per LINE
       for (const line of allLines) {
         const rpDataRow = rpByLine.get(line)
         const lhpDataRow = lhpByLine.get(line)
-
         const hasRp = !!rpDataRow
         const hasLhp = !!lhpDataRow
         const rank = (hasRp && hasLhp) ? 0 : hasRp ? 1 : 2
 
         groups.push({
-          line,
-          rank,
+          line, rank,
           sortCode: m.rpItemNo || m.lhpItemNo || '',
           row: buildHorizontalRow(
             line,
@@ -90,7 +92,7 @@ export function buildPlanVsActualAoa(
             m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)',
             hasRp ? rpDataRow : undefined,
             hasLhp ? lhpDataRow : undefined,
-            dataColCount, tglRow,
+            descriptors,
           ),
         })
       }
@@ -100,7 +102,7 @@ export function buildPlanVsActualAoa(
     if (m.lhpItemNo) usedLhpNos.add(m.lhpItemNo)
   }
 
-  // 3b. Unmatched RP items (not in any mapping) — expand per row
+  // 3b. Unmatched RP items
   for (const [itemNo, rows] of rpRowMap) {
     if (usedRpNos.has(itemNo)) continue
     for (const row of rows) {
@@ -108,12 +110,12 @@ export function buildPlanVsActualAoa(
       const itemName = String(row[2] ?? '').trim()
       groups.push({
         line, rank: 1, sortCode: itemNo,
-        row: buildHorizontalRow(line, itemNo, itemName, '—', '(Tanpa pasangan)', row, undefined, dataColCount, tglRow),
+        row: buildHorizontalRow(line, itemNo, itemName, '—', '(Tanpa pasangan)', row, undefined, descriptors),
       })
     }
   }
 
-  // 3c. Unmatched LHP items (not in any mapping) — expand per row
+  // 3c. Unmatched LHP items
   for (const [itemNo, rows] of lhpRowMap) {
     if (usedLhpNos.has(itemNo)) continue
     for (const row of rows) {
@@ -121,12 +123,12 @@ export function buildPlanVsActualAoa(
       const itemName = String(row[2] ?? '').trim()
       groups.push({
         line, rank: 2, sortCode: itemNo,
-        row: buildHorizontalRow(line, '—', '(Tanpa pasangan)', itemNo, itemName, undefined, row, dataColCount, tglRow),
+        row: buildHorizontalRow(line, '—', '(Tanpa pasangan)', itemNo, itemName, undefined, row, descriptors),
       })
     }
   }
 
-  // ── 4. Sort groups ─────────────────────────────────────────────────────
+  // ── 4. Sort groups ────────────────────────────────────────────────────
   groups.sort((a, b) => {
     const lineCmp = a.line.localeCompare(b.line, undefined, { numeric: true })
     if (lineCmp !== 0) return lineCmp
@@ -134,7 +136,7 @@ export function buildPlanVsActualAoa(
     return a.sortCode.localeCompare(b.sortCode)
   })
 
-  // ── 5. Flatten (1 row per group) ───────────────────────────────────────
+  // ── 5. Flatten ────────────────────────────────────────────────────────
   const result: CellValue[][] = [...headers]
   for (const g of groups) {
     result.push(g.row)
@@ -143,16 +145,102 @@ export function buildPlanVsActualAoa(
   return result
 }
 
+// ── Types & Constants ──────────────────────────────────────────────────────
+
+interface ColDescriptor {
+  originalIndex: number
+  type: 'daily' | 'period' | 'ytd' | 'grand'
+  day?: number
+  include: boolean
+  /** Original data-col indices of dailies to sum (only populated when cutoff is active). */
+  recalcDailyIndices: number[]
+}
+
+const PERIOD_ONLY_LABELS = new Set(['P1', 'P2', 'P3', 'P4'])
+
 // ── Helpers ────────────────────────────────────────────────────────────────
 
+/** Parse day number from TGL header value like "22/2/2026" → 22. Returns null for non-date labels. */
+function parseDayFromTgl(tglVal: CellValue): number | null {
+  if (tglVal == null) return null
+  const s = String(tglVal).trim()
+  const match = s.match(/^(\d{1,2})\//)
+  if (!match) return null
+  return parseInt(match[1], 10)
+}
+
 /**
- * Build 3 header rows for horizontal interleaved layout.
+ * Build column descriptors that determine which data columns to include and
+ * whether period/ytd/grand values need recalculation.
  *
- * Row 0 (TGL):  "", "", "", "", "", date1, date1, date2, date2, ...
- * Row 1 (HARI): "", "", "", "", "", day1,  day1,  day2,  day2,  ...
-  * Row 2 (Labels): LINE, Plan ITEM NO, Plan ITEM, Actual ITEM NO, Actual ITEM, Plan, Actual, Plan, Actual, ...
-  */
-function buildHeaders(rpAoa: CellValue[][], dataColCount: number): CellValue[][] {
+ * When cutoffDay is null/undefined: all cols included, P/YTD/GRAND use original values.
+ * When cutoffDay is set: dailies > cutoff excluded, P/YTD/GRAND recalculated from included dailies.
+ */
+function buildColDescriptors(tglRow: CellValue[], dataColCount: number, cutoffDay?: number): ColDescriptor[] {
+  const hasCutoff = cutoffDay != null
+  const descriptors: ColDescriptor[] = []
+  const currentPeriodDailies: number[] = []
+  const allIncludedDailies: number[] = []
+
+  for (let i = 0; i < dataColCount; i++) {
+    const label = String(tglRow[3 + i] ?? '').trim()
+
+    if (label === 'GRAND') {
+      descriptors.push({
+        originalIndex: i,
+        type: 'grand',
+        include: !hasCutoff || allIncludedDailies.length > 0,
+        recalcDailyIndices: hasCutoff ? [...allIncludedDailies] : [],
+      })
+    } else if (label.startsWith('YTD')) {
+      // YTD follows its P — include if the preceding P was included
+      const lastDesc = descriptors[descriptors.length - 1]
+      const include = !hasCutoff || (lastDesc?.type === 'period' ? lastDesc.include : false)
+      descriptors.push({
+        originalIndex: i,
+        type: 'ytd',
+        include,
+        recalcDailyIndices: hasCutoff ? [...allIncludedDailies] : [],
+      })
+      currentPeriodDailies.length = 0
+    } else if (PERIOD_ONLY_LABELS.has(label)) {
+      if (hasCutoff) {
+        const includedInPeriod = currentPeriodDailies.filter(idx => descriptors[idx].include)
+        descriptors.push({
+          originalIndex: i,
+          type: 'period',
+          include: includedInPeriod.length > 0,
+          recalcDailyIndices: includedInPeriod,
+        })
+      } else {
+        descriptors.push({
+          originalIndex: i,
+          type: 'period',
+          include: true,
+          recalcDailyIndices: [],
+        })
+      }
+    } else {
+      // Daily column
+      const day = parseDayFromTgl(tglRow[3 + i])
+      const include = !hasCutoff || (day != null && day <= cutoffDay)
+      descriptors.push({
+        originalIndex: i,
+        type: 'daily',
+        day: day ?? undefined,
+        include,
+        recalcDailyIndices: [],
+      })
+      currentPeriodDailies.push(i)
+      if (include) allIncludedDailies.push(i)
+    }
+  }
+
+  return descriptors
+}
+
+/** Build 3 header rows based on included column descriptors. */
+function buildHeaders(rpAoa: CellValue[][], descriptors: ColDescriptor[]): CellValue[][] {
   const meta0: CellValue[] = ['TGL', '', '', '', '']
   const meta1: CellValue[] = ['HARI', '', '', '', '']
   const meta2: CellValue[] = ['LINE', 'Plan ITEM NO', 'Plan ITEM', 'Actual ITEM NO', 'Actual ITEM']
@@ -161,11 +249,12 @@ function buildHeaders(rpAoa: CellValue[][], dataColCount: number): CellValue[][]
   const data1: CellValue[] = []
   const data2: CellValue[] = []
 
-  for (let i = 0; i < dataColCount; i++) {
-    const tglVal = rpAoa[0]?.[3 + i] ?? null
-    const hariVal = rpAoa[1]?.[3 + i] ?? null
+  for (const desc of descriptors) {
+    if (!desc.include) continue
+    const tglVal = rpAoa[0]?.[3 + desc.originalIndex] ?? null
+    const hariVal = rpAoa[1]?.[3 + desc.originalIndex] ?? null
 
-    if (isPeriodColumn(tglVal)) {
+    if (desc.type !== 'daily') {
       // 3 sub-cols: Plan, Actual, %
       data0.push(tglVal, tglVal, tglVal)
       data1.push(hariVal, hariVal, '')
@@ -204,7 +293,9 @@ function indexRowsByItemNo(aoa: CellValue[][]): Map<string, CellValue[][]> {
 
 /**
  * Build a single horizontal row with RP and LHP data interleaved.
- * Daily cols: [Plan, Actual]. Period cols (P/YTD/GRAND): [Plan, Actual, %].
+ * Daily cols: [Plan, Actual]. Period cols: [Plan, Actual, %].
+ * When cutoff is active (recalcDailyIndices populated), recalculate P/YTD/GRAND.
+ * When no cutoff (recalcDailyIndices empty), use original values from source row.
  */
 function buildHorizontalRow(
   line: string,
@@ -214,17 +305,29 @@ function buildHorizontalRow(
   lhpItemName: string,
   rpSourceRow: CellValue[] | undefined,
   lhpSourceRow: CellValue[] | undefined,
-  dataColCount: number,
-  tglRow: CellValue[],
+  descriptors: ColDescriptor[],
 ): CellValue[] {
   const row: CellValue[] = [line, rpItemNo, rpItemName, lhpItemNo, lhpItemName]
 
-  for (let i = 0; i < dataColCount; i++) {
-    const rpVal = rpSourceRow ? (rpSourceRow[3 + i] ?? null) : null
-    const lhpVal = lhpSourceRow ? (lhpSourceRow[3 + i] ?? null) : null
+  for (const desc of descriptors) {
+    if (!desc.include) continue
+
+    let rpVal: CellValue
+    let lhpVal: CellValue
+
+    if (desc.type === 'daily' || desc.recalcDailyIndices.length === 0) {
+      // Daily col or no-cutoff period/ytd/grand: use original value
+      rpVal = rpSourceRow ? (rpSourceRow[3 + desc.originalIndex] ?? null) : null
+      lhpVal = lhpSourceRow ? (lhpSourceRow[3 + desc.originalIndex] ?? null) : null
+    } else {
+      // Cutoff active: recalculate from included dailies
+      rpVal = sumDailies(rpSourceRow, desc.recalcDailyIndices)
+      lhpVal = sumDailies(lhpSourceRow, desc.recalcDailyIndices)
+    }
+
     row.push(rpVal, lhpVal)
 
-    if (isPeriodColumn(tglRow[3 + i])) {
+    if (desc.type !== 'daily') {
       row.push(calcPercentage(rpVal, lhpVal))
     }
   }
@@ -248,10 +351,21 @@ function resolveGroupLine(m: ItemMapping): string {
   return 'zzz'
 }
 
-const PERIOD_LABELS = new Set(['P1', 'P2', 'P3', 'P4', 'YTD P1', 'YTD P2', 'YTD P3', 'YTD P4', 'GRAND'])
-
-function isPeriodColumn(tglLabel: CellValue): boolean {
-  return PERIOD_LABELS.has(String(tglLabel ?? '').trim())
+/** Sum daily values at specified original data-col indices from a source row. */
+function sumDailies(sourceRow: CellValue[] | undefined, dailyIndices: number[]): CellValue {
+  if (!sourceRow || dailyIndices.length === 0) return null
+  let sum = 0
+  let hasAnyValue = false
+  for (const idx of dailyIndices) {
+    const val = sourceRow[3 + idx]
+    if (val == null || val === '') continue
+    const n = typeof val === 'number' ? val : Number(val)
+    if (!isNaN(n)) {
+      sum += n
+      hasAnyValue = true
+    }
+  }
+  return hasAnyValue ? sum : null
 }
 
 function calcPercentage(plan: CellValue, actual: CellValue): CellValue {

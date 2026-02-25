@@ -3,7 +3,7 @@
 import { type ChangeEvent, type DragEvent, createElement, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertCircle, ArrowRight, Database, FileSpreadsheet, Loader2, Trash2, UploadCloud } from "lucide-react"
+import { AlertCircle, ArrowRight, Database, FileSpreadsheet, Loader2, Package, Trash2, UploadCloud } from "lucide-react"
 import { toast } from "sonner"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
@@ -25,6 +25,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAuth } from "@/lib/firebase/auth-context"
 import {
@@ -40,6 +41,14 @@ import {
   subscribeLhpInputFgLatest,
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import {
+  extractUniqueItems,
+  saveLhpInputFgItems,
+  saveRpWaferItems,
+  subscribeLhpInputFgItems,
+  subscribeRpWaferItems,
+  type ProductionItemsDocument,
+} from "@/features/production-flow/data/production-items-firestore"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
@@ -130,9 +139,14 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
             <Database className="hidden h-3.5 w-3.5 sm:block" />
             Database
           </TabsTrigger>
+          <TabsTrigger value="item-database" className="gap-1.5">
+            <Package className="hidden h-3.5 w-3.5 sm:block" />
+            Item Database
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="rencana-produksi"><RencanaProduksiTab projectId={projectId} /></TabsContent>
         <TabsContent value="database"><RencanaProduksiDatabaseTab projectId={projectId} /></TabsContent>
+        <TabsContent value="item-database"><ItemDatabaseTab projectId={projectId} /></TabsContent>
       </Tabs>
     </div>
   )
@@ -899,6 +913,13 @@ function RencanaProduksiTab({ projectId }: { projectId: string }) {
                           toast.error("Gagal menyimpan ke database", { description: error })
                         } else {
                           toast.success("Data berhasil disimpan ke database")
+                          const serializedAoaData = serializeAoa(tablePreviewModel.aoa as unknown[][])
+                          const items = extractUniqueItems(serializedAoaData)
+                          saveRpWaferItems(projectId, {
+                            items,
+                            metadata: { presetId: activePreset, fileName, monthKey: rpSelectedMonth || null, itemCount: items.length },
+                            savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
+                          }).catch(() => toast.error("Gagal menyimpan item database"))
                         }
                       }}
                       disabled={isSavingToDb || !user}
@@ -943,6 +964,13 @@ function RencanaProduksiTab({ projectId }: { projectId: string }) {
                           toast.error("Gagal menyimpan ke database", { description: error })
                         } else {
                           toast.success("Data LHP berhasil disimpan ke database")
+                          const serializedAoaData = serializeAoa(tablePreviewModel.aoa as unknown[][])
+                          const items = extractUniqueItems(serializedAoaData)
+                          saveLhpInputFgItems(projectId, {
+                            items,
+                            metadata: { presetId: activePreset, fileName, monthKey: lhpSelectedMonth || null, itemCount: items.length },
+                            savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
+                          }).catch(() => toast.error("Gagal menyimpan item database"))
                         }
                       }}
                       disabled={isSavingToDb || !user}
@@ -1312,6 +1340,132 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: Databas
           columnWidths={columnWidths}
           tableModel={dbTableModel}
         />
+      </CardContent>
+    </Card>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Tab: Item Database
+// ---------------------------------------------------------------------------
+
+function ItemDatabaseTab({ projectId }: { projectId: string }) {
+  const [rpItems, setRpItems] = useState<ProductionItemsDocument | null>(null)
+  const [lhpItems, setLhpItems] = useState<ProductionItemsDocument | null>(null)
+  const [rpLoading, setRpLoading] = useState(true)
+  const [lhpLoading, setLhpLoading] = useState(true)
+
+  useEffect(() => {
+    const unsub = subscribeRpWaferItems(
+      projectId,
+      (data) => { setRpItems(data); setRpLoading(false) },
+      () => { setRpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeLhpInputFgItems(
+      projectId,
+      (data) => { setLhpItems(data); setLhpLoading(false) },
+      () => { setLhpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  const isLoading = rpLoading || lhpLoading
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Memuat item database...</p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (!rpItems && !lhpItems) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <Package className="h-12 w-12 text-muted-foreground/50" />
+            <div className="space-y-1.5">
+              <p className="text-base font-medium text-muted-foreground">Belum ada item tersimpan</p>
+              <p className="max-w-xs text-sm text-muted-foreground/70">
+                Item akan otomatis tersimpan saat data Rencana Produksi atau LHP disimpan ke database.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      {rpItems ? <ItemPresetCard label="Item RP Wafer" data={rpItems} /> : null}
+      {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} /> : null}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Shared Card for displaying item list
+// ---------------------------------------------------------------------------
+
+function ItemPresetCard({ label, data }: { label: string; data: ProductionItemsDocument }) {
+  const meta = data.metadata
+  const savedAtLabel = data.savedAt
+    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(data.savedAt)
+    : "-"
+
+  return (
+    <Card>
+      <CardHeader className="space-y-2 pb-4">
+        <div className="min-w-0 space-y-1">
+          <CardTitle className="text-sm sm:text-base lg:text-lg">{label}</CardTitle>
+          <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
+            {meta.fileName ? <>{meta.fileName} &mdash; </> : null}{meta.itemCount} item &mdash; Disimpan {savedAtLabel}
+          </CardDescription>
+        </div>
+        <div className="flex flex-wrap gap-1 sm:gap-1.5">
+          {meta.monthKey ? <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.monthKey}</Badge> : null}
+          <Badge variant="outline" className="text-[10px] sm:text-xs">{meta.itemCount} item</Badge>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="overflow-x-auto rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-10 text-xs sm:w-12">#</TableHead>
+                <TableHead className="min-w-[120px] text-xs sm:min-w-[160px]">ITEM NO</TableHead>
+                <TableHead className="text-xs">ITEM</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.items.map((item, idx) => (
+                <TableRow key={`${item.itemNo}-${idx}`}>
+                  <TableCell className="text-xs text-muted-foreground">{idx + 1}</TableCell>
+                  <TableCell className="font-mono text-xs">{item.itemNo}</TableCell>
+                  <TableCell className="max-w-[200px] break-words text-xs sm:max-w-none">{item.item}</TableCell>
+                </TableRow>
+              ))}
+              {data.items.length === 0 ? (
+                <TableRow>
+                  <TableCell colSpan={3} className="py-8 text-center text-xs text-muted-foreground">
+                    Tidak ada item
+                  </TableCell>
+                </TableRow>
+              ) : null}
+            </TableBody>
+          </Table>
+        </div>
       </CardContent>
     </Card>
   )

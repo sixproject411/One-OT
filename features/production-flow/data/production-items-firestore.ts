@@ -1,0 +1,265 @@
+import {
+  type DocumentData,
+  type Unsubscribe,
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+} from "firebase/firestore"
+
+import { db } from "@/lib/firebase/config"
+import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const RP_ITEMS_COLLECTION = "productionFlowRpWaferItems"
+const LHP_ITEMS_COLLECTION = "productionFlowLhpInputFgItems"
+const DOC_ID = "latest"
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+export interface ProductionItem {
+  itemNo: string
+  item: string
+}
+
+export interface ProductionItemsMetadata {
+  presetId: MonthlyPlanPresetId
+  fileName: string
+  monthKey: string | null
+  itemCount: number
+}
+
+interface SavedBy {
+  uid: string
+  fullName?: string
+}
+
+export interface ProductionItemsDocument {
+  items: ProductionItem[]
+  metadata: ProductionItemsMetadata
+  savedAt: Date | null
+  savedBy: SavedBy | null
+}
+
+export interface SaveProductionItemsPayload {
+  items: ProductionItem[]
+  metadata: ProductionItemsMetadata
+  savedBy: SavedBy
+}
+
+// ---------------------------------------------------------------------------
+// Extraction helper
+// ---------------------------------------------------------------------------
+
+/**
+ * Extract unique (ITEM NO, ITEM) pairs from a serialized AoA pivot table.
+ *
+ * Expected AoA layout:
+ *   Row 0: TGL header row
+ *   Row 1: HARI header row
+ *   Row 2: LINE | ITEM NO | ITEM | ... (column headers)
+ *   Row 3+: data rows
+ *
+ * Returns items sorted by ITEM NO ascending.
+ */
+export function extractUniqueItems(aoa: (string | number | null)[][]): ProductionItem[] {
+  const seen = new Set<string>()
+  const items: ProductionItem[] = []
+  for (let i = 3; i < aoa.length; i++) {
+    const row = aoa[i]
+    if (!row) continue
+    const itemNo = String(row[1] ?? "").trim()
+    const item = String(row[2] ?? "").trim()
+    if (!itemNo && !item) continue
+    const key = `${itemNo}||${item}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    items.push({ itemNo, item })
+  }
+  return items.sort((a, b) => a.itemNo.localeCompare(b.itemNo))
+}
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+function rpItemsDocRef(projectId: string) {
+  return doc(db, "projects", projectId, RP_ITEMS_COLLECTION, DOC_ID)
+}
+
+function lhpItemsDocRef(projectId: string) {
+  return doc(db, "projects", projectId, LHP_ITEMS_COLLECTION, DOC_ID)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function parseSavedBy(raw: unknown): SavedBy | null {
+  if (!isRecord(raw)) return null
+  const uid = typeof raw.uid === "string" ? raw.uid : ""
+  if (!uid) return null
+  const fullName = typeof raw.fullName === "string" ? raw.fullName : undefined
+  return { uid, fullName }
+}
+
+function parseMetadata(raw: unknown): ProductionItemsMetadata {
+  if (!isRecord(raw)) {
+    return { presetId: "none", fileName: "", monthKey: null, itemCount: 0 }
+  }
+  return {
+    presetId: (typeof raw.presetId === "string" ? raw.presetId : "none") as MonthlyPlanPresetId,
+    fileName: typeof raw.fileName === "string" ? raw.fileName : "",
+    monthKey: typeof raw.monthKey === "string" ? raw.monthKey : null,
+    itemCount: typeof raw.itemCount === "number" ? raw.itemCount : 0,
+  }
+}
+
+function parseItems(raw: unknown): ProductionItem[] {
+  // Items are stored as JSON string (same pattern as AoA)
+  const parsed: unknown = typeof raw === "string" ? JSON.parse(raw) : raw
+  if (!Array.isArray(parsed)) return []
+  return parsed
+    .filter(isRecord)
+    .map((entry) => ({
+      itemNo: typeof entry.itemNo === "string" ? entry.itemNo : "",
+      item: typeof entry.item === "string" ? entry.item : "",
+    }))
+    .filter((entry) => entry.itemNo || entry.item)
+}
+
+function parseDocument(data: DocumentData): ProductionItemsDocument {
+  const items = parseItems(data.items)
+  const metadata = parseMetadata(data.metadata)
+  const savedAt = data.savedAt instanceof Timestamp ? data.savedAt.toDate() : null
+  const savedBy = parseSavedBy(data.savedBy)
+  return { items, metadata, savedAt, savedBy }
+}
+
+// ---------------------------------------------------------------------------
+// Generic CRUD (used by both RP and LHP)
+// ---------------------------------------------------------------------------
+
+async function saveItems(
+  projectId: string,
+  collectionName: string,
+  payload: SaveProductionItemsPayload,
+): Promise<{ error: string | null }> {
+  try {
+    const ref = doc(db, "projects", projectId, collectionName, DOC_ID)
+    await setDoc(
+      ref,
+      {
+        items: JSON.stringify(payload.items),
+        metadata: {
+          presetId: payload.metadata.presetId,
+          fileName: payload.metadata.fileName,
+          monthKey: payload.metadata.monthKey ?? null,
+          itemCount: payload.metadata.itemCount,
+        },
+        savedAt: serverTimestamp(),
+        savedBy: {
+          uid: payload.savedBy.uid,
+          ...(payload.savedBy.fullName ? { fullName: payload.savedBy.fullName } : {}),
+        },
+      },
+      { merge: true },
+    )
+    return { error: null }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Unknown error" }
+  }
+}
+
+function subscribeItems(
+  projectId: string,
+  collectionName: string,
+  onData: (data: ProductionItemsDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const ref = doc(db, "projects", projectId, collectionName, DOC_ID)
+  return onSnapshot(
+    ref,
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData(null)
+        return
+      }
+      onData(parseDocument(snapshot.data()))
+    },
+    (error) => onError?.(error),
+  )
+}
+
+async function deleteItems(projectId: string, collectionName: string): Promise<{ error: string | null }> {
+  try {
+    const ref = doc(db, "projects", projectId, collectionName, DOC_ID)
+    await deleteDoc(ref)
+    return { error: null }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Unknown error" }
+  }
+}
+
+async function getItems(projectId: string, collectionName: string): Promise<ProductionItemsDocument | null> {
+  const ref = doc(db, "projects", projectId, collectionName, DOC_ID)
+  const snapshot = await getDoc(ref)
+  if (!snapshot.exists()) return null
+  return parseDocument(snapshot.data())
+}
+
+// ---------------------------------------------------------------------------
+// RP Wafer Items — Public API
+// ---------------------------------------------------------------------------
+
+export function saveRpWaferItems(projectId: string, payload: SaveProductionItemsPayload) {
+  return saveItems(projectId, RP_ITEMS_COLLECTION, payload)
+}
+
+export function subscribeRpWaferItems(
+  projectId: string,
+  onData: (data: ProductionItemsDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return subscribeItems(projectId, RP_ITEMS_COLLECTION, onData, onError)
+}
+
+export function deleteRpWaferItems(projectId: string) {
+  return deleteItems(projectId, RP_ITEMS_COLLECTION)
+}
+
+export function getRpWaferItems(projectId: string) {
+  return getItems(projectId, RP_ITEMS_COLLECTION)
+}
+
+// ---------------------------------------------------------------------------
+// LHP Input FG Items — Public API
+// ---------------------------------------------------------------------------
+
+export function saveLhpInputFgItems(projectId: string, payload: SaveProductionItemsPayload) {
+  return saveItems(projectId, LHP_ITEMS_COLLECTION, payload)
+}
+
+export function subscribeLhpInputFgItems(
+  projectId: string,
+  onData: (data: ProductionItemsDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return subscribeItems(projectId, LHP_ITEMS_COLLECTION, onData, onError)
+}
+
+export function deleteLhpInputFgItems(projectId: string) {
+  return deleteItems(projectId, LHP_ITEMS_COLLECTION)
+}
+
+export function getLhpInputFgItems(projectId: string) {
+  return getItems(projectId, LHP_ITEMS_COLLECTION)
+}

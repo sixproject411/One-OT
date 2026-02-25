@@ -1104,21 +1104,21 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
   return (
     <Card>
       <CardHeader className="space-y-3 pb-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0 space-y-1">
-            <CardTitle className="truncate text-base sm:text-lg">{meta.fileName || "Data Tersimpan"}</CardTitle>
-            <CardDescription className="text-xs sm:text-sm">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">{meta.fileName || "Data Tersimpan"}</CardTitle>
+            <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
               Disimpan {savedAtLabel} oleh {savedByLabel}
             </CardDescription>
           </div>
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button variant="destructive" size="sm" disabled={isDeleting} className="w-full shrink-0 sm:w-auto">
-                {isDeleting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Trash2 className="mr-1.5 h-3.5 w-3.5" />}
+              <Button variant="destructive" size="sm" disabled={isDeleting} className="h-8 w-full shrink-0 gap-1.5 text-xs sm:w-auto">
+                {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
                 Hapus Data
               </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent>
+            <AlertDialogContent className="mx-4 max-w-[calc(100vw-2rem)] sm:mx-auto sm:max-w-lg">
               <AlertDialogHeader>
                 <AlertDialogTitle>Hapus Data Rencana Produksi?</AlertDialogTitle>
                 <AlertDialogDescription>
@@ -1136,17 +1136,17 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
         </div>
 
         {/* Metadata badges - responsive wrap */}
-        <div className="flex flex-wrap gap-1.5 sm:gap-2">
-          {meta.monthKey ? <Badge variant="secondary" className="text-xs">Bulan: {meta.monthKey}</Badge> : null}
-          <Badge variant="secondary" className="text-xs">Mode: {meta.weekMode === "auto" ? "Auto" : "Custom"}</Badge>
-          <Badge variant="outline" className="text-xs">{meta.rowCount} baris &times; {meta.colCount} kolom</Badge>
-          {meta.sheetName ? <Badge variant="outline" className="text-xs">Sheet: {meta.sheetName}</Badge> : null}
+        <div className="flex flex-wrap gap-1 sm:gap-1.5">
+          {meta.monthKey ? <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.monthKey}</Badge> : null}
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.weekMode === "auto" ? "Auto" : "Custom"}</Badge>
+          <Badge variant="outline" className="text-[10px] sm:text-xs">{meta.rowCount}&times;{meta.colCount}</Badge>
+          {meta.sheetName ? <Badge variant="outline" className="max-w-[10rem] truncate text-[10px] sm:max-w-none sm:text-xs">{meta.sheetName}</Badge> : null}
         </div>
       </CardHeader>
 
       <CardContent className="space-y-4">
         {/* Controls - responsive grid */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1">
             <Label className="text-xs">Density</Label>
             <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
@@ -1162,37 +1162,37 @@ function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
             <Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}>
               <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="excel">Excel (A,B,C...)</SelectItem>
-                <SelectItem value="sequential">Sequential (1,2,3...)</SelectItem>
+                <SelectItem value="excel">Excel</SelectItem>
+                <SelectItem value="sequential">Sequential</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Jump Row</Label>
-            <Input className="h-8 text-xs" type="text" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} placeholder="e.g. 10" />
+            <Input className="h-8 min-w-0 text-xs" type="text" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} placeholder="e.g. 10" />
           </div>
           <div className="space-y-1">
             <Label className="text-xs">Jump Col</Label>
-            <Input className="h-8 text-xs" type="text" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} placeholder="e.g. 5" />
+            <Input className="h-8 min-w-0 text-xs" type="text" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} placeholder="e.g. 5" />
           </div>
         </div>
 
-        {/* Toolbar - responsive */}
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting}>
-            {isAutoFitting ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-            Auto-fit
+        {/* Toolbar - responsive: icon-only on mobile, icon+text on sm+ */}
+        <div className="flex flex-wrap gap-1.5 sm:gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-8 gap-1.5 px-2 sm:px-3">
+            {isAutoFitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+            <span className="text-xs">Auto-fit</span>
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setColumnWidths([])}>
-            Reset
+          <Button type="button" variant="outline" size="sm" onClick={() => setColumnWidths([])} className="h-8 gap-1.5 px-2 sm:px-3">
+            <span className="text-xs">Reset</span>
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv}>
-            {isExportingCsv ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-            Export CSV
+          <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv} className="h-8 gap-1.5 px-2 sm:px-3">
+            {isExportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+            <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel}>
-            {isExportingExcel ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-            Export Excel
+          <Button type="button" variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel} className="h-8 gap-1.5 px-2 sm:px-3">
+            {isExportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+            <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
           </Button>
         </div>
 

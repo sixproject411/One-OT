@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
+import { formatDateJakarta } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
 import type { RpWaferWeekMode } from "@/features/production-flow/model/presets/rp-wafer-preset"
@@ -78,7 +79,7 @@ function serializeAoa(aoa: unknown[][]): (string | number | null)[][] {
   return aoa.map((row) =>
     row.map((cell) => {
       if (cell === null || cell === undefined) return null
-      if (cell instanceof Date) return cell.toISOString()
+      if (cell instanceof Date) return formatDateJakarta(cell)
       if (typeof cell === "boolean") return cell ? "true" : "false"
       if (typeof cell === "number") return Number.isFinite(cell) ? cell : null
       if (typeof cell === "string") return cell

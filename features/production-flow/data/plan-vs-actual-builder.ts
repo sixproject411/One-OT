@@ -147,12 +147,12 @@ export function buildPlanVsActualAoa(
  *
  * Row 0 (TGL):  "", "", "", "", "", date1, date1, date2, date2, ...
  * Row 1 (HARI): "", "", "", "", "", day1,  day1,  day2,  day2,  ...
- * Row 2 (Labels): LINE, RP ITEM NO, RP ITEM, LHP ITEM NO, LHP ITEM, RP, LHP, RP, LHP, ...
- */
+  * Row 2 (Labels): LINE, Plan ITEM NO, Plan ITEM, Actual ITEM NO, Actual ITEM, Plan, Actual, Plan, Actual, ...
+  */
 function buildHeaders(rpAoa: CellValue[][], dataColCount: number): CellValue[][] {
-  const meta0: CellValue[] = ['', '', '', '', '']
-  const meta1: CellValue[] = ['', '', '', '', '']
-  const meta2: CellValue[] = ['LINE', 'RP ITEM NO', 'RP ITEM', 'LHP ITEM NO', 'LHP ITEM']
+  const meta0: CellValue[] = ['TGL', '', '', '', '']
+  const meta1: CellValue[] = ['HARI', '', '', '', '']
+  const meta2: CellValue[] = ['LINE', 'Plan ITEM NO', 'Plan ITEM', 'Actual ITEM NO', 'Actual ITEM']
 
   const data0: CellValue[] = []
   const data1: CellValue[] = []

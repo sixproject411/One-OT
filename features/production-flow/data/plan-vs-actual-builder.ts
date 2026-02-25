@@ -40,41 +40,76 @@ export function buildPlanVsActualAoa(
 
   const groups: ItemGroup[] = []
 
-  // 3a. From mappings
+  // 3a. From mappings — expand multi-line items per LINE
   for (const m of mappings) {
-    const line = resolveGroupLine(m)
-    const rpDataRow = m.rpItemNo ? rpRowMap.get(m.rpItemNo) : undefined
-    const lhpDataRow = m.lhpItemNo ? lhpRowMap.get(m.lhpItemNo) : undefined
+    const rpRows = m.rpItemNo ? rpRowMap.get(m.rpItemNo) ?? [] : []
+    const lhpRows = m.lhpItemNo ? lhpRowMap.get(m.lhpItemNo) ?? [] : []
 
-    const rpRow = buildOutputRow(line, 'RP', m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)', rpDataRow, dataColCount)
-    const lhpRow = buildOutputRow(line, 'LHP', m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)', lhpDataRow, dataColCount)
+    // Group source rows by LINE
+    const rpByLine = groupRowsByLine(rpRows)
+    const lhpByLine = groupRowsByLine(lhpRows)
 
-    const rank = (m.rpItemNo && m.lhpItemNo) ? 0 : m.rpItemNo ? 1 : 2
+    // Union all LINEs from both sides
+    const allLines = new Set([...rpByLine.keys(), ...lhpByLine.keys()])
 
-    groups.push({ line, rank, sortCode: m.rpItemNo || m.lhpItemNo, rpRow, lhpRow })
+    if (allLines.size === 0) {
+      // Both sides empty (mapping exists but no data) — use resolved line
+      const line = resolveGroupLine(m)
+      const rank = (m.rpItemNo && m.lhpItemNo) ? 0 : m.rpItemNo ? 1 : 2
+      groups.push({
+        line,
+        rank,
+        sortCode: m.rpItemNo || m.lhpItemNo || '',
+        rpRow: buildOutputRow(line, 'RP', m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)', undefined, dataColCount),
+        lhpRow: buildOutputRow(line, 'LHP', m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)', undefined, dataColCount),
+      })
+    } else {
+      // Create a group per LINE
+      for (const line of allLines) {
+        const rpDataRow = rpByLine.get(line)
+        const lhpDataRow = lhpByLine.get(line)
+
+        const hasRp = !!rpDataRow
+        const hasLhp = !!lhpDataRow
+        const rank = (hasRp && hasLhp) ? 0 : hasRp ? 1 : 2
+
+        const rpRow = hasRp
+          ? buildOutputRow(line, 'RP', m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)', rpDataRow, dataColCount)
+          : buildOutputRow(line, 'RP', m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)', undefined, dataColCount)
+        const lhpRow = hasLhp
+          ? buildOutputRow(line, 'LHP', m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)', lhpDataRow, dataColCount)
+          : buildOutputRow(line, 'LHP', m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)', undefined, dataColCount)
+
+        groups.push({ line, rank, sortCode: m.rpItemNo || m.lhpItemNo || '', rpRow, lhpRow })
+      }
+    }
 
     if (m.rpItemNo) usedRpNos.add(m.rpItemNo)
     if (m.lhpItemNo) usedLhpNos.add(m.lhpItemNo)
   }
 
-  // 3b. Unmatched RP items (not in any mapping)
-  for (const [itemNo, row] of rpRowMap) {
+  // 3b. Unmatched RP items (not in any mapping) — expand per row
+  for (const [itemNo, rows] of rpRowMap) {
     if (usedRpNos.has(itemNo)) continue
-    const line = String(row[0] ?? '').trim() || 'zzz'
-    const itemName = String(row[2] ?? '').trim()
-    const rpRow = buildOutputRow(line, 'RP', itemNo, itemName, row, dataColCount)
-    const lhpRow = buildEmptyRow(line, 'LHP', dataColCount)
-    groups.push({ line, rank: 1, sortCode: itemNo, rpRow, lhpRow })
+    for (const row of rows) {
+      const line = String(row[0] ?? '').trim() || 'zzz'
+      const itemName = String(row[2] ?? '').trim()
+      const rpRow = buildOutputRow(line, 'RP', itemNo, itemName, row, dataColCount)
+      const lhpRow = buildEmptyRow(line, 'LHP', dataColCount)
+      groups.push({ line, rank: 1, sortCode: itemNo, rpRow, lhpRow })
+    }
   }
 
-  // 3c. Unmatched LHP items (not in any mapping)
-  for (const [itemNo, row] of lhpRowMap) {
+  // 3c. Unmatched LHP items (not in any mapping) — expand per row
+  for (const [itemNo, rows] of lhpRowMap) {
     if (usedLhpNos.has(itemNo)) continue
-    const line = String(row[0] ?? '').trim() || 'zzz'
-    const itemName = String(row[2] ?? '').trim()
-    const rpRow = buildEmptyRow(line, 'RP', dataColCount)
-    const lhpRow = buildOutputRow(line, 'LHP', itemNo, itemName, row, dataColCount)
-    groups.push({ line, rank: 2, sortCode: itemNo, rpRow, lhpRow })
+    for (const row of rows) {
+      const line = String(row[0] ?? '').trim() || 'zzz'
+      const itemName = String(row[2] ?? '').trim()
+      const rpRow = buildEmptyRow(line, 'RP', dataColCount)
+      const lhpRow = buildOutputRow(line, 'LHP', itemNo, itemName, row, dataColCount)
+      groups.push({ line, rank: 2, sortCode: itemNo, rpRow, lhpRow })
+    }
   }
 
   // ── 4. Sort groups ─────────────────────────────────────────────────────
@@ -114,15 +149,19 @@ function buildHeaders(rpAoa: CellValue[][], dataColCount: number): CellValue[][]
   return [row0, row1, row2]
 }
 
-function indexRowsByItemNo(aoa: CellValue[][]): Map<string, CellValue[]> {
-  const map = new Map<string, CellValue[]>()
+function indexRowsByItemNo(aoa: CellValue[][]): Map<string, CellValue[][]> {
+  const map = new Map<string, CellValue[][]>()
   for (let i = 3; i < aoa.length; i++) {
     const row = aoa[i]
     if (!row) continue
     const itemNo = String(row[1] ?? '').trim()
     if (!itemNo) continue
-    // Keep last occurrence (in case of duplicates — shouldn't happen but safe)
-    map.set(itemNo, row)
+    const existing = map.get(itemNo)
+    if (existing) {
+      existing.push(row)
+    } else {
+      map.set(itemNo, [row])
+    }
   }
   return map
 }
@@ -150,6 +189,16 @@ function buildOutputRow(
 
 function buildEmptyRow(line: string, type: 'RP' | 'LHP', dataColCount: number): CellValue[] {
   return [line, type, '—', '(Tanpa pasangan)', ...Array(dataColCount).fill(null)]
+}
+
+/** Group an array of source rows by their LINE value (col 0). */
+function groupRowsByLine(rows: CellValue[][]): Map<string, CellValue[]> {
+  const map = new Map<string, CellValue[]>()
+  for (const row of rows) {
+    const line = String(row[0] ?? '').trim() || 'zzz'
+    map.set(line, row)
+  }
+  return map
 }
 
 function resolveGroupLine(m: ItemMapping): string {

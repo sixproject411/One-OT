@@ -36,7 +36,15 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { type MasterMesin } from "@/features/production-flow/data/master-mesin-firestore"
-import { type MesinGraphNode, type MesinGraphEdge } from "@/features/production-flow/data/mesin-graph-firestore"
+import {
+  type MesinGraphNode,
+  type MesinGraphEdge,
+  type MesinGraphWaypoint,
+} from "@/features/production-flow/data/mesin-graph-firestore"
+import {
+  EditableMesinEdge,
+  type EditableMesinEdgeData,
+} from "@/features/production-flow/ui/components/editable-mesin-edge"
 import { useMesinGraph } from "@/features/production-flow/hooks/use-mesin-graph"
 import { cn } from "@/lib/utils"
 
@@ -67,7 +75,7 @@ function formatLineNumber(n: number): string {
 }
 
 const DEFAULT_EDGE_OPTIONS = {
-  type: "smoothstep" as const,
+  type: "editable" as const,
   markerEnd: { type: MarkerType.ArrowClosed },
   style: { strokeWidth: 1.5 },
 }
@@ -135,6 +143,18 @@ const MesinNode = memo(function MesinNode({ data }: NodeProps<Node<MesinNodeData
 })
 
 const nodeTypes = { mesin: MesinNode }
+const edgeTypes = { editable: EditableMesinEdge }
+
+type FlowEdge = Edge<EditableMesinEdgeData>
+
+function toGraphEdges(edges: FlowEdge[]): MesinGraphEdge[] {
+  return edges.map((edge) => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    waypoints: edge.data?.waypoints ?? [],
+  }))
+}
 
 // ── Main Component ─────────────────────────────────────────────────────────────
 
@@ -210,13 +230,18 @@ export function MesinFlowVisualization({
           <Button
             variant="outline"
             size="sm"
-            className="shrink-0 h-7 gap-1 px-2 text-xs"
+            className="h-7 gap-1 px-2 text-xs shrink-0"
             onClick={() => onAddToLine(selectedLine)}
           >
             <Plus className="h-3 w-3" />
             <span className="hidden sm:inline">Tambah</span>
           </Button>
         </div>
+
+        <p className="mb-2 text-[11px] text-muted-foreground">
+          Double click garis untuk tambah waypoint. Pilih garis untuk menampilkan titik,
+          lalu drag titik untuk geser jalur atau klik ikon x untuk hapus.
+        </p>
 
         {/* Single canvas */}
         {currentMesins.length === 0 ? (
@@ -285,13 +310,16 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
     })
 
     // Filter out orphan edges (referencing deleted mesins)
-    const edges: Edge[] = graphEdges
+    const edges: FlowEdge[] = graphEdges
       .filter((e) => validIds.has(e.source) && validIds.has(e.target))
       .map((e) => ({
         id: e.id,
         source: e.source,
         target: e.target,
         ...DEFAULT_EDGE_OPTIONS,
+        data: {
+          waypoints: e.waypoints ?? [],
+        },
       }))
 
     return { initialNodes: nodes, initialEdges: edges }
@@ -300,7 +328,50 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
   // ── React Flow state ──────────────────────────────────────────────────────
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes)
-  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges)
+  const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(initialEdges)
+
+  const toGraphNodes = useCallback(
+    (flowNodes: Node<MesinNodeData>[]): MesinGraphNode[] =>
+      flowNodes.map((node) => ({
+        mesinId: node.id,
+        x: node.position.x,
+        y: node.position.y,
+      })),
+    [],
+  )
+
+  const persistGraph = useCallback(
+    (flowNodes: Node<MesinNodeData>[], flowEdges: FlowEdge[]) => {
+      saveRef.current(toGraphNodes(flowNodes), toGraphEdges(flowEdges))
+    },
+    [toGraphNodes],
+  )
+
+  const updateEdgeWaypoints = useCallback(
+    (edgeId: string, nextWaypoints: MesinGraphWaypoint[]) => {
+      setEdges((currentEdges) =>
+        currentEdges.map((edge) =>
+          edge.id === edgeId
+            ? {
+                ...edge,
+                data: {
+                  ...(edge.data ?? {}),
+                  waypoints: nextWaypoints,
+                },
+              }
+            : edge,
+        ),
+      )
+      setNodes((currentNodes) => {
+        setEdges((currentEdges) => {
+          persistGraph(currentNodes, currentEdges)
+          return currentEdges
+        })
+        return currentNodes
+      })
+    },
+    [persistGraph, setEdges, setNodes],
+  )
 
   // Sync when initialNodes/initialEdges change (new mesin added/removed, or graph loaded)
   useEffect(() => {
@@ -324,18 +395,8 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
         // Use setTimeout to read updated nodes state after React batch
         setTimeout(() => {
           setNodes((currentNodes) => {
-            const graphNodeList: MesinGraphNode[] = currentNodes.map((n) => ({
-              mesinId: n.id,
-              x: n.position.x,
-              y: n.position.y,
-            }))
             setEdges((currentEdges) => {
-              const graphEdgeList: MesinGraphEdge[] = currentEdges.map((e) => ({
-                id: e.id,
-                source: e.source,
-                target: e.target,
-              }))
-              saveRef.current(graphNodeList, graphEdgeList)
+              persistGraph(currentNodes, currentEdges)
               return currentEdges
             })
             return currentNodes
@@ -343,10 +404,10 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
         }, 0)
       }
     },
-    [onNodesChange, setNodes, setEdges],
+    [onNodesChange, persistGraph, setEdges, setNodes],
   )
 
-  const handleEdgesChange: OnEdgesChange<Edge> = useCallback(
+  const handleEdgesChange: OnEdgesChange<FlowEdge> = useCallback(
     (changes) => {
       onEdgesChange(changes)
 
@@ -355,18 +416,8 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
       if (hasRemoval) {
         setTimeout(() => {
           setNodes((currentNodes) => {
-            const graphNodeList: MesinGraphNode[] = currentNodes.map((n) => ({
-              mesinId: n.id,
-              x: n.position.x,
-              y: n.position.y,
-            }))
             setEdges((currentEdges) => {
-              const graphEdgeList: MesinGraphEdge[] = currentEdges.map((e) => ({
-                id: e.id,
-                source: e.source,
-                target: e.target,
-              }))
-              saveRef.current(graphNodeList, graphEdgeList)
+              persistGraph(currentNodes, currentEdges)
               return currentEdges
             })
             return currentNodes
@@ -374,7 +425,7 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
         }, 0)
       }
     },
-    [onEdgesChange, setNodes, setEdges],
+    [onEdgesChange, persistGraph, setEdges, setNodes],
   )
 
   const handleConnect: OnConnect = useCallback(
@@ -384,56 +435,49 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
           {
             ...connection,
             ...DEFAULT_EDGE_OPTIONS,
+            data: { waypoints: [] },
           },
           eds,
         )
 
         // Save immediately with new edge
         setNodes((currentNodes) => {
-          const graphNodeList: MesinGraphNode[] = currentNodes.map((n) => ({
-            mesinId: n.id,
-            x: n.position.x,
-            y: n.position.y,
-          }))
-          const graphEdgeList: MesinGraphEdge[] = updated.map((e) => ({
-            id: e.id,
-            source: e.source,
-            target: e.target,
-          }))
-          saveRef.current(graphNodeList, graphEdgeList)
+          persistGraph(currentNodes, updated)
           return currentNodes
         })
 
         return updated
       })
     },
-    [setEdges, setNodes],
+    [persistGraph, setEdges, setNodes],
   )
 
   const handleReconnect = useCallback(
-    (oldEdge: Edge, newConnection: Connection) => {
+    (oldEdge: FlowEdge, newConnection: Connection) => {
       setEdges((eds) => {
         const updated = reconnectEdge(oldEdge, newConnection, eds)
 
         setNodes((currentNodes) => {
-          const graphNodeList: MesinGraphNode[] = currentNodes.map((n) => ({
-            mesinId: n.id,
-            x: n.position.x,
-            y: n.position.y,
-          }))
-          const graphEdgeList: MesinGraphEdge[] = updated.map((e) => ({
-            id: e.id,
-            source: e.source,
-            target: e.target,
-          }))
-          saveRef.current(graphNodeList, graphEdgeList)
+          persistGraph(currentNodes, updated)
           return currentNodes
         })
 
         return updated
       })
     },
-    [setEdges, setNodes],
+    [persistGraph, setEdges, setNodes],
+  )
+
+  const edgesForRender = useMemo(
+    () =>
+      edges.map((edge) => ({
+        ...edge,
+        data: {
+          ...(edge.data ?? {}),
+          onWaypointsChange: updateEdgeWaypoints,
+        },
+      })),
+    [edges, updateEdgeWaypoints],
   )
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -450,13 +494,14 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
     <div className="h-[280px] sm:h-[340px] lg:h-[420px] rounded-lg border overflow-hidden">
       <ReactFlow
         nodes={nodes}
-        edges={edges}
+        edges={edgesForRender}
         onNodesChange={handleNodesChange}
         onEdgesChange={handleEdgesChange}
         onConnect={handleConnect}
         onReconnect={handleReconnect}
         edgesReconnectable
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
         fitView
         fitViewOptions={{ padding: 0.3 }}
@@ -466,6 +511,7 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
         proOptions={{ hideAttribution: true }}
         minZoom={0.3}
         maxZoom={1.5}
+        panOnDrag
         colorMode={resolvedTheme === "dark" ? "dark" : "light"}
         className="bg-muted/20 custom-cursor"
       >

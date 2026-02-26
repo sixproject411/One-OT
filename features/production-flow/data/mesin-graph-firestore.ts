@@ -21,6 +21,12 @@ export interface MesinGraphEdge {
   id: string
   source: string
   target: string
+  waypoints?: MesinGraphWaypoint[]
+}
+
+export interface MesinGraphWaypoint {
+  x: number
+  y: number
 }
 
 export interface MesinGraph {
@@ -53,6 +59,12 @@ function parseGraph(lineNumber: number, data: Record<string, unknown>): MesinGra
       id: String(e.id ?? ''),
       source: String(e.source ?? ''),
       target: String(e.target ?? ''),
+      waypoints: Array.isArray(e.waypoints)
+        ? (e.waypoints as Record<string, unknown>[]).map((w) => ({
+            x: typeof w.x === 'number' ? w.x : 0,
+            y: typeof w.y === 'number' ? w.y : 0,
+          }))
+        : [],
     })),
     updatedAt: String(data.updatedAt ?? ''),
   }
@@ -71,7 +83,12 @@ export async function saveMesinGraph(
     await setDoc(docRef(projectId, lineNumber), {
       lineNumber,
       nodes: nodes.map((n) => ({ mesinId: n.mesinId, x: n.x, y: n.y })),
-      edges: edges.map((e) => ({ id: e.id, source: e.source, target: e.target })),
+      edges: edges.map((e) => ({
+        id: e.id,
+        source: e.source,
+        target: e.target,
+        waypoints: (e.waypoints ?? []).map((w) => ({ x: w.x, y: w.y })),
+      })),
       updatedAt: formatDateJakarta(new Date()),
     }, { merge: true })
     return { error: null }

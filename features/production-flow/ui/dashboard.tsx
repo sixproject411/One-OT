@@ -1486,7 +1486,7 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
           if (totalPlan === 0 || (!hasVal[c - 2] && !hasVal[c - 1])) {
             row[c] = ''
           } else {
-            row[c] = `${Math.round((totalActual / totalPlan) * 100)}%`
+            row[c] = `${((totalActual / totalPlan) * 100).toFixed(2)}%`
           }
         } else {
           row[c] = hasVal[c] ? sums[c] : null
@@ -3147,6 +3147,10 @@ function formatCsvCellValue(value: string | number | boolean | Date | null) {
 
   if (value instanceof Date) {
     return formatDateJakarta(value)
+  }
+
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value.toLocaleString('en-US')
   }
 
   return String(value)

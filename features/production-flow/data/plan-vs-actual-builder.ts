@@ -382,5 +382,5 @@ function calcPercentage(plan: CellValue, actual: CellValue): CellValue {
   const p = typeof plan === 'number' ? plan : Number(plan)
   const a = typeof actual === 'number' ? actual : Number(actual)
   if (isNaN(p) || isNaN(a) || p === 0) return ''
-  return `${Math.round((a / p) * 100)}%`
+  return `${((a / p) * 100).toFixed(2)}%`
 }

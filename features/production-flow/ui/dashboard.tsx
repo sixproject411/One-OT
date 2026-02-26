@@ -1,7 +1,7 @@
 "use client"
 
 import { createElement } from "react"
-import { ArrowLeftRight, Database, FileText, ListChecks, Package, UploadCloud } from "lucide-react"
+import { ArrowLeftRight, Cog, Database, FileText, GitGraph, ListChecks, Package, UploadCloud } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
 import { Badge } from "@/components/ui/badge"
@@ -9,7 +9,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { ItemDatabaseTab } from "@/features/production-flow/ui/components/item-database-tab"
+import { MasterItemTab } from "@/features/production-flow/ui/components/master-item-tab"
 import { MasterLineTab } from "@/features/production-flow/ui/components/master-line-tab"
+import { MasterMesinTab } from "@/features/production-flow/ui/components/master-mesin-tab"
 import { PlanVsActualTab } from "@/features/production-flow/ui/components/plan-vs-actual-tab"
 import { RencanaProduksiDatabaseTab } from "@/features/production-flow/ui/components/rencana-produksi-database-tab"
 import { RencanaProduksiTab } from "@/features/production-flow/ui/components/rencana-produksi-tab"
@@ -88,7 +90,25 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
         </TabsList>
 
         <TabsContent value="master-data">
-          <MasterLineTab projectId={projectId} />
+          <Tabs defaultValue="line" className="gap-4">
+            <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
+              <TabsTrigger value="line" className="gap-1.5">
+                <GitGraph className="hidden h-3.5 w-3.5 sm:block" />
+                LINE
+              </TabsTrigger>
+              <TabsTrigger value="item" className="gap-1.5">
+                <Package className="hidden h-3.5 w-3.5 sm:block" />
+                Item
+              </TabsTrigger>
+              <TabsTrigger value="mesin" className="gap-1.5">
+                <Cog className="hidden h-3.5 w-3.5 sm:block" />
+                Mesin
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="line"><MasterLineTab projectId={projectId} /></TabsContent>
+            <TabsContent value="item"><MasterItemTab projectId={projectId} /></TabsContent>
+            <TabsContent value="mesin"><MasterMesinTab projectId={projectId} /></TabsContent>
+          </Tabs>
         </TabsContent>
 
         <TabsContent value="input">

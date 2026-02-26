@@ -1,0 +1,615 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import * as XLSX from "xlsx-js-style"
+import { AlertCircle, ArrowLeftRight, Check, FileSpreadsheet, Link2, Loader2 } from "lucide-react"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import {
+  subscribeLhpInputFgLatest,
+  type LhpInputFgSavedDocument,
+} from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-actual-builder"
+import { subscribeItemMappings, type ItemMapping } from "@/features/production-flow/data/item-mapping-firestore"
+import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
+import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
+import {
+  buildSanitizedCsv,
+  computeAutoFitColumnWidths,
+  downloadTextFile,
+  type CellValue,
+  type Density,
+  type HeaderMode,
+  type PreviewTableModel,
+} from "@/features/production-flow/ui/lib/dashboard-utils"
+
+export function PlanVsActualTab({ projectId }: { projectId: string }) {
+  const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
+  const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
+  const [mappings, setMappings] = useState<ItemMapping[]>([])
+  const [rpLoading, setRpLoading] = useState(true)
+  const [lhpLoading, setLhpLoading] = useState(true)
+  const [mappingsLoading, setMappingsLoading] = useState(true)
+
+  const [density, setDensity] = useState<Density>("compact")
+  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
+  const [jumpRowInput, setJumpRowInput] = useState("")
+  const [jumpColInput, setJumpColInput] = useState("")
+  const [columnWidths, setColumnWidths] = useState<number[]>([])
+  const [isAutoFitting, setIsAutoFitting] = useState(false)
+  const [isExportingCsv, setIsExportingCsv] = useState(false)
+  const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [hideRpMeta, setHideRpMeta] = useState(false)
+  const [hideLhpMeta, setHideLhpMeta] = useState(false)
+  const [cutoffDay, setCutoffDay] = useState<number | null>(null)
+
+  useEffect(() => {
+    const unsub = subscribeRpWaferLatest(
+      projectId,
+      (data) => { setRpData(data); setRpLoading(false) },
+      () => { setRpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeLhpInputFgLatest(
+      projectId,
+      (data) => { setLhpData(data); setLhpLoading(false) },
+      () => { setLhpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeItemMappings(projectId, (data) => {
+      setMappings(data)
+      setMappingsLoading(false)
+    })
+    return unsub
+  }, [projectId])
+
+  const mergedAoa = useMemo(() => {
+    if (!rpData || !lhpData) return null
+    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, mappings, cutoffDay ?? undefined)
+    return result.length > 0 ? result : null
+  }, [rpData, lhpData, mappings, cutoffDay])
+
+  // Apply hide-meta filters: remove rows (unpaired items) and columns (meta cols)
+  const filteredAoa = useMemo(() => {
+    if (!mergedAoa || mergedAoa.length === 0) return null
+
+    // Step 1: Filter rows — keep headers (first 3), filter data rows
+    const headers = mergedAoa.slice(0, 3)
+    const dataRows = mergedAoa.slice(3).filter((row) => {
+      // hideRpMeta → focus on LHP side → hide rows where LHP has no data (col[3] === '—')
+      if (hideRpMeta && String(row[3] ?? '') === '—') return false
+      // hideLhpMeta → focus on RP side → hide rows where RP has no data (col[1] === '—')
+      if (hideLhpMeta && String(row[1] ?? '') === '—') return false
+      return true
+    })
+
+    const rowFiltered = [...headers, ...dataRows]
+
+    // Step 2: Determine which columns to hide
+    const hideCols = new Set<number>()
+    if (hideRpMeta) { hideCols.add(1); hideCols.add(2) }
+    if (hideLhpMeta) { hideCols.add(3); hideCols.add(4) }
+
+    if (hideCols.size === 0) return rowFiltered
+
+    // Remove hidden columns from every row
+    return rowFiltered.map((row) =>
+      row.filter((_, colIdx) => !hideCols.has(colIdx))
+    )
+  }, [mergedAoa, hideRpMeta, hideLhpMeta])
+
+  // Build displayAoa: filteredAoa + subtotal rows per LINE + TOTAL row
+  const displayAoa = useMemo(() => {
+    if (!filteredAoa || filteredAoa.length <= 3) return filteredAoa
+
+    const colCount = filteredAoa[0]?.length ?? 0
+    const headerRow2 = filteredAoa[2] ?? []
+    const dataRows = filteredAoa.slice(3)
+
+    // Determine meta col count (LINE + visible item cols)
+    const metaCount = hideRpMeta && hideLhpMeta ? 1 : hideRpMeta || hideLhpMeta ? 3 : 5
+
+    // Helper: build a summary row (subtotal or grand total)
+    function buildSummaryRow(label: string, rows: CellValue[][]): CellValue[] {
+      const row: CellValue[] = new Array(colCount).fill(null)
+      row[0] = label
+      for (let i = 1; i < metaCount; i++) row[i] = ''
+
+      const sums: number[] = new Array(colCount).fill(0)
+      const hasVal: boolean[] = new Array(colCount).fill(false)
+
+      for (const r of rows) {
+        for (let c = metaCount; c < colCount; c++) {
+          const lbl = String(headerRow2[c] ?? '')
+          if (lbl === '%') continue
+          const val = r[c]
+          if (val == null || val === '') continue
+          const n = typeof val === 'number' ? val : Number(val)
+          if (!isNaN(n)) { sums[c] += n; hasVal[c] = true }
+        }
+      }
+
+      for (let c = metaCount; c < colCount; c++) {
+        const lbl = String(headerRow2[c] ?? '')
+        if (lbl === '%') {
+          const totalPlan = sums[c - 2] ?? 0
+          const totalActual = sums[c - 1] ?? 0
+          if (totalPlan === 0 || (!hasVal[c - 2] && !hasVal[c - 1])) {
+            row[c] = ''
+          } else {
+            row[c] = `${((totalActual / totalPlan) * 100).toFixed(2)}%`
+          }
+        } else {
+          row[c] = hasVal[c] ? sums[c] : null
+        }
+      }
+
+      return row
+    }
+
+    // Group data rows by LINE (col 0), preserving order
+    const result: CellValue[][] = [...filteredAoa.slice(0, 3)]
+    let currentLine = ''
+    let currentGroup: CellValue[][] = []
+
+    for (const row of dataRows) {
+      const line = String(row[0] ?? '').trim()
+      if (line !== currentLine && currentGroup.length > 0) {
+        // Flush previous group: data rows + subtotal
+        result.push(...currentGroup)
+        result.push(buildSummaryRow(`TOTAL LINE ${currentLine}`, currentGroup))
+        currentGroup = []
+      }
+      currentLine = line
+      currentGroup.push(row)
+    }
+
+    // Flush last group
+    if (currentGroup.length > 0) {
+      result.push(...currentGroup)
+      result.push(buildSummaryRow(`TOTAL LINE ${currentLine}`, currentGroup))
+    }
+
+    // Grand total from all data rows
+    result.push(buildSummaryRow('TOTAL', dataRows))
+
+    return result
+  }, [filteredAoa, hideRpMeta, hideLhpMeta])
+
+  // Reset column widths when hide-meta toggles or cutoff change
+  useEffect(() => {
+    setColumnWidths([])
+  }, [hideRpMeta, hideLhpMeta, cutoffDay])
+
+  const pvaPreview = useMemo((): SanitizedSheetPreview | null => {
+    if (!displayAoa || displayAoa.length === 0) return null
+    const maxRow = displayAoa.length
+    const maxCol = displayAoa[0]?.length ?? 0
+    const ws = XLSX.utils.aoa_to_sheet(displayAoa)
+    return {
+      sheetName: "Plan vs Actual",
+      worksheet: ws,
+      visibleRows: Array.from({ length: maxRow }, (_, i) => i),
+      visibleCols: Array.from({ length: maxCol }, (_, i) => i),
+      report: {
+        sheetName: "Plan vs Actual",
+        sourceMaxRow: maxRow,
+        sourceMaxCol: maxCol,
+        effectiveMaxRow: maxRow,
+        hiddenRowsSkipped: 0,
+        hiddenColsSkipped: 0,
+        rowsWritten: maxRow,
+        colsWritten: maxCol,
+        emptyRowsDropped: 0,
+        errorCellsBlanked: 0,
+        cellsWrittenNonEmpty: displayAoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
+        formulaCellsWithoutCachedValue: 0,
+      },
+    }
+  }, [displayAoa])
+
+  const pvaTableModel = useMemo((): PreviewTableModel | null => {
+    if (!displayAoa || displayAoa.length === 0) return null
+    return {
+      aoa: displayAoa as CellValue[][],
+      rowPosByActual: new Map(displayAoa.map((_, i) => [i, i])),
+      colPosByActual: new Map(displayAoa[0].map((_, i) => [i, i])),
+    }
+  }, [displayAoa])
+
+  // Auto-fit on mount
+  useEffect(() => {
+    if (!pvaTableModel || !pvaPreview || columnWidths.length > 0) return
+    let cancelled = false
+    setIsAutoFitting(true)
+    computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode).then((widths) => {
+      if (!cancelled) {
+        setColumnWidths(widths)
+        setIsAutoFitting(false)
+      }
+    })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pvaTableModel, pvaPreview])
+
+  // Stats
+  const rpItemCount = rpData ? rpData.aoa.length - 3 : 0
+  const lhpItemCount = lhpData ? lhpData.aoa.length - 3 : 0
+  const matchedCount = mappings.filter((m) => m.rpItemNo && m.lhpItemNo).length
+
+  async function handleAutoFit() {
+    if (!pvaTableModel || !pvaPreview) return
+    setIsAutoFitting(true)
+    const widths = await computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode)
+    setColumnWidths(widths)
+    setIsAutoFitting(false)
+  }
+
+  async function handleExportCsv() {
+    if (!pvaTableModel) return
+    setIsExportingCsv(true)
+    try {
+      const csv = buildSanitizedCsv(pvaTableModel.aoa)
+      downloadTextFile("plan-vs-actual.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
+    } finally {
+      setIsExportingCsv(false)
+    }
+  }
+
+  async function handleExportExcel() {
+    if (!displayAoa) return
+    setIsExportingExcel(true)
+    try {
+      const wb = XLSX.utils.book_new()
+      const ws = XLSX.utils.aoa_to_sheet(displayAoa)
+
+      const rows = displayAoa.length
+      const cols = displayAoa[0]?.length ?? 0
+
+      // ── Style constants ──
+      const border = {
+        top:    { style: "thin" as const, color: { rgb: "B0B0B0" } },
+        bottom: { style: "thin" as const, color: { rgb: "B0B0B0" } },
+        left:   { style: "thin" as const, color: { rgb: "B0B0B0" } },
+        right:  { style: "thin" as const, color: { rgb: "B0B0B0" } },
+      }
+      const headerFont   = { bold: true, sz: 10, color: { rgb: "1E3A5F" } }
+      const centerAlign   = { horizontal: "center" as const, vertical: "center" as const, wrapText: true }
+      const fillHeaderL   = { fgColor: { rgb: "EBF5FF" } }   // header row 0-1
+      const fillHeaderM   = { fgColor: { rgb: "DBEAFE" } }   // header row 2
+      const fillSubtotal  = { fgColor: { rgb: "DBEAFE" } }   // blue-100 subtotal
+      const fillTotal     = { fgColor: { rgb: "BFDBFE" } }   // blue-200 grand total
+      const fillPeriod    = { fgColor: { rgb: "EFF6FF" } }   // P1-P4 header
+      const fillYtd       = { fgColor: { rgb: "F0FDF4" } }   // YTD header
+      const fillGrand     = { fgColor: { rgb: "FFFBEB" } }   // GRAND header
+      const fillPctBad    = { fgColor: { rgb: "FEE2E2" } }   // % >= 100
+      const fillPctGood   = { fgColor: { rgb: "DCFCE7" } }   // % < 100
+
+      // ── Apply cell styling ──
+      for (let r = 0; r < rows; r++) {
+        const firstCol = String(displayAoa[r]?.[0] ?? "")
+        const isTotalRow    = firstCol === "TOTAL"
+        const isSubtotalRow = firstCol.startsWith("TOTAL LINE")
+
+        for (let c = 0; c < cols; c++) {
+          const ref = XLSX.utils.encode_cell({ r, c })
+          if (!ws[ref]) ws[ref] = { t: "s", v: "" }
+
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const s: Record<string, any> = { border }
+
+          // ── Row-level styling ──
+          if (r <= 1) {
+            s.fill = fillHeaderL; s.font = headerFont; s.alignment = centerAlign
+          } else if (r === 2) {
+            s.fill = fillHeaderM; s.font = headerFont; s.alignment = centerAlign
+          } else if (isTotalRow) {
+            s.fill = fillTotal; s.font = { bold: true, sz: 10 }
+          } else if (isSubtotalRow) {
+            s.fill = fillSubtotal; s.font = { bold: true, sz: 10 }
+          }
+
+          // ── Cell-level overrides for period/YTD/GRAND column headers ──
+          if (r <= 2 && c >= 5) {
+            const hdr = String(displayAoa[0]?.[c] ?? "").trim()
+            if (/^P\d+$/.test(hdr))     s.fill = fillPeriod
+            else if (hdr.startsWith("YTD")) s.fill = fillYtd
+            else if (hdr === "GRAND")        s.fill = fillGrand
+            s.font = headerFont; s.alignment = centerAlign
+          }
+
+          // ── Cell-level overrides for % achievement columns ──
+          if (r > 2 && c >= 5) {
+            const label = String(displayAoa[2]?.[c] ?? "")
+            if (label === "%") {
+              const raw = String(displayAoa[r]?.[c] ?? "")
+              if (raw && raw !== "—") {
+                const num = parseInt(raw, 10)
+                if (!isNaN(num)) {
+                  if (num >= 100) {
+                    s.fill = fillPctBad
+                    s.font = { ...(s.font ?? {}), color: { rgb: "B91C1C" } }
+                  } else {
+                    s.fill = fillPctGood
+                    s.font = { ...(s.font ?? {}), color: { rgb: "15803D" } }
+                  }
+                }
+              }
+            }
+          }
+
+          ws[ref].s = s
+        }
+      }
+
+      // ── Auto-fit column widths ──
+      const colInfos: XLSX.ColInfo[] = []
+      for (let c = 0; c < cols; c++) {
+        let max = 8
+        for (let r = 0; r < rows; r++) {
+          const len = String(displayAoa[r]?.[c] ?? "").length
+          if (len + 2 > max) max = len + 2
+        }
+        colInfos.push({ wch: Math.min(max, 40) })
+      }
+      ws["!cols"] = colInfos
+
+      // ── Freeze header rows ──
+      ws["!freeze"] = { xSplit: 0, ySplit: 3 }
+
+      XLSX.utils.book_append_sheet(wb, ws, "Plan vs Actual")
+      XLSX.writeFile(wb, "plan-vs-actual.xlsx")
+    } finally {
+      setIsExportingExcel(false)
+    }
+  }
+
+  const isLoading = rpLoading || lhpLoading || mappingsLoading
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Memuat data Plan vs Actual...</p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (!rpData || !lhpData) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <ArrowLeftRight className="h-12 w-12 text-muted-foreground/50" />
+            <div className="space-y-1.5">
+              <p className="text-base font-medium text-muted-foreground">Data belum lengkap</p>
+              <p className="max-w-sm text-sm text-muted-foreground/70">
+                Simpan data <strong>RP Wafer</strong> dan <strong>LHP Input FG</strong> di tab &ldquo;Input&rdquo; → &ldquo;Rekap Data&rdquo; terlebih dahulu untuk melihat perbandingan Plan vs Actual.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-2">
+                {rpData ? (
+                  <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />RP Wafer</Badge>
+                ) : (
+                  <Badge variant="outline" className="gap-1 text-xs text-muted-foreground"><AlertCircle className="h-3 w-3" />RP Wafer belum ada</Badge>
+                )}
+                {lhpData ? (
+                  <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />LHP Input FG</Badge>
+                ) : (
+                  <Badge variant="outline" className="gap-1 text-xs text-muted-foreground"><AlertCircle className="h-3 w-3" />LHP Input FG belum ada</Badge>
+                )}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (!pvaPreview || !pvaTableModel) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <AlertCircle className="h-10 w-10 text-muted-foreground/50" />
+            <p className="text-sm text-muted-foreground">Gagal membangun data gabungan.</p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <Card>
+      <CardHeader className="space-y-2 pb-4">
+        <div className="min-w-0 space-y-1">
+          <CardTitle className="text-sm sm:text-base lg:text-lg">Plan vs Actual</CardTitle>
+          <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
+            Perbandingan rencana produksi (RP) dan aktual (LHP) per item &mdash; digabungkan berdasarkan mapping item.
+          </CardDescription>
+        </div>
+        <div className="flex flex-wrap gap-1 sm:gap-1.5">
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">{rpItemCount} item RP</Badge>
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">{lhpItemCount} item LHP</Badge>
+          <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-[10px] text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 sm:text-xs">
+            <Link2 className="h-2.5 w-2.5" />{matchedCount} matched
+          </Badge>
+          <Badge variant="outline" className="text-[10px] sm:text-xs">
+            {(displayAoa?.length ?? 0) - 4} baris + total
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3 sm:space-y-4">
+        {/* Toolbar */}
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {/* Density */}
+          <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
+            <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="compact">Compact</SelectItem>
+              <SelectItem value="comfortable">Comfortable</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* Header mode */}
+          <Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}>
+            <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="excel">Excel Header</SelectItem>
+              <SelectItem value="sequential">Sequential</SelectItem>
+            </SelectContent>
+          </Select>
+
+          {/* Auto-fit */}
+          <Button variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+            {isAutoFitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowLeftRight className="h-3 w-3" />}
+            <span className="hidden sm:inline">Auto-Fit</span>
+          </Button>
+
+          {/* Hide meta toggles */}
+          <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-rp-meta"
+                checked={hideRpMeta}
+                onCheckedChange={setHideRpMeta}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-rp-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">RP</span>
+                <span className="hidden sm:inline">Hide RP</span>
+              </Label>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-lhp-meta"
+                checked={hideLhpMeta}
+                onCheckedChange={setHideLhpMeta}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-lhp-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">LHP</span>
+                <span className="hidden sm:inline">Hide LHP</span>
+              </Label>
+            </div>
+          </div>
+
+          {/* Cut-off day */}
+          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+            <Label htmlFor="cutoff-day" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
+              <span className="sm:hidden">s/d</span>
+              <span className="hidden sm:inline">Cut-Off s/d tgl</span>
+            </Label>
+            <Input
+              id="cutoff-day"
+              type="number"
+              min={1}
+              max={31}
+              placeholder="—"
+              value={cutoffDay ?? ''}
+              onChange={(e) => {
+                const val = e.target.value
+                if (val === '') { setCutoffDay(null); return }
+                const n = parseInt(val, 10)
+                if (!isNaN(n) && n >= 1 && n <= 31) setCutoffDay(n)
+              }}
+              className="h-6 w-10 px-1 text-center text-[10px] sm:h-7 sm:w-12 sm:px-2 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+          </div>
+
+          {/* Spacer */}
+          <div className="flex-1" />
+
+          {/* Jump to */}
+          <Input
+            type="number"
+            min={1}
+            placeholder="Row"
+            value={jumpRowInput}
+            onChange={(e) => setJumpRowInput(e.target.value)}
+            className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs"
+          />
+          <Input
+            type="number"
+            min={1}
+            placeholder="Col"
+            value={jumpColInput}
+            onChange={(e) => setJumpColInput(e.target.value)}
+            className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs"
+          />
+
+          {/* Export CSV */}
+          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+            {isExportingCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+            <span className="hidden sm:inline">CSV</span>
+          </Button>
+
+          {/* Export Excel */}
+          <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+            {isExportingExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+            <span className="hidden sm:inline">Excel</span>
+          </Button>
+        </div>
+
+        {/* Grid */}
+        <VirtualizedGrid
+          preview={pvaPreview}
+          density={density}
+          jumpRowInput={jumpRowInput}
+          jumpColInput={jumpColInput}
+          headerMode={headerMode}
+          columnWidths={columnWidths}
+          tableModel={pvaTableModel}
+          getRowClassName={(rowIndex) => {
+            if (rowIndex <= 1) return 'bg-primary/5'
+            if (rowIndex === 2) return 'bg-primary/10 font-medium'
+            const val = String(displayAoa?.[rowIndex]?.[0] ?? '')
+            if (val === 'TOTAL') return 'bg-blue-200 dark:bg-blue-900/60 font-semibold'
+            if (val.startsWith('TOTAL LINE')) return 'bg-blue-100 dark:bg-blue-900/40 font-medium'
+            return ''
+          }}
+          getCellClassName={(_rowIndex, colIndex) => {
+            if (!displayAoa || colIndex < 5) return ''
+            if (_rowIndex <= 2) {
+              const tgl = String(displayAoa[0]?.[colIndex] ?? '').trim()
+              if (tgl === 'P1' || tgl === 'P2' || tgl === 'P3' || tgl === 'P4') return 'bg-blue-50/70 dark:bg-blue-950/20'
+              if (tgl.startsWith('YTD')) return 'bg-green-50/70 dark:bg-green-950/20'
+              if (tgl === 'GRAND') return 'bg-amber-50/70 dark:bg-amber-950/20'
+              return ''
+            }
+            const label = String(displayAoa[2]?.[colIndex] ?? '')
+            if (label === '%') {
+              const val = String(displayAoa[_rowIndex]?.[colIndex] ?? '')
+              if (!val || val === '—') return ''
+              const num = parseInt(val, 10)
+              if (isNaN(num)) return ''
+              if (num >= 100) return 'bg-red-100/70 text-red-700 dark:bg-red-950/30 dark:text-red-400'
+              return 'bg-green-100/70 text-green-700 dark:bg-green-950/30 dark:text-green-400'
+            }
+            return ''
+          }}
+        />
+      </CardContent>
+    </Card>
+  )
+}

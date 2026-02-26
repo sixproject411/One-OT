@@ -1,0 +1,368 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import * as XLSX from "xlsx-js-style"
+import { Database, FileSpreadsheet, Loader2, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import {
+  deleteLhpInputFgLatest,
+  subscribeLhpInputFgLatest,
+  type LhpInputFgSavedDocument,
+} from "@/features/production-flow/data/lhp-input-fg-firestore"
+import {
+  deleteRpWaferLatest,
+  subscribeRpWaferLatest,
+  type RpWaferSavedDocument,
+} from "@/features/production-flow/data/rp-wafer-firestore"
+import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
+import {
+  buildExportBaseFilename,
+  buildSanitizedCsv,
+  computeAutoFitColumnWidths,
+  downloadTextFile,
+  sanitizeSheetNameForExcel,
+  type CellValue,
+  type Density,
+  type HeaderMode,
+  type PreviewTableModel,
+} from "@/features/production-flow/ui/lib/dashboard-utils"
+
+export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
+  // RP Wafer subscription
+  const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
+  const [rpLoading, setRpLoading] = useState(true)
+
+  // LHP Input FG subscription
+  const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
+  const [lhpLoading, setLhpLoading] = useState(true)
+
+  useEffect(() => {
+    const unsub = subscribeRpWaferLatest(
+      projectId,
+      (data) => { setRpData(data); setRpLoading(false) },
+      () => { setRpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeLhpInputFgLatest(
+      projectId,
+      (data) => { setLhpData(data); setLhpLoading(false) },
+      () => { setLhpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  const isLoading = rpLoading || lhpLoading
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Memuat data dari database...</p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (!rpData && !lhpData) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <Database className="h-12 w-12 text-muted-foreground/50" />
+            <div className="space-y-1.5">
+              <p className="text-base font-medium text-muted-foreground">Belum ada data tersimpan</p>
+              <p className="max-w-xs text-sm text-muted-foreground/70">
+                Upload file di tab &ldquo;Input&rdquo;, lalu simpan ke database dari preview.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-6">
+      {rpData ? (
+        <DatabasePresetCard
+          label="Rencana Produksi (RP Wafer)"
+          savedData={rpData}
+          onDelete={() => deleteRpWaferLatest(projectId)}
+          deleteTitle="Hapus Data Rencana Produksi?"
+        />
+      ) : null}
+      {lhpData ? (
+        <DatabasePresetCard
+          label="LHP Input FG"
+          savedData={lhpData}
+          onDelete={() => deleteLhpInputFgLatest(projectId)}
+          deleteTitle="Hapus Data LHP Input FG?"
+        />
+      ) : null}
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Shared Card for displaying saved preset data from Firestore
+// ---------------------------------------------------------------------------
+
+interface DatabasePresetCardData {
+  aoa: (string | number | null)[][]
+  metadata: {
+    fileName: string
+    monthKey: string | null
+    weekMode: string
+    rowCount: number
+    colCount: number
+    sheetName: string
+  }
+  savedAt: Date | null
+  savedBy: { uid: string; fullName?: string } | null
+}
+
+interface DatabasePresetCardProps {
+  label: string
+  savedData: DatabasePresetCardData
+  onDelete: () => Promise<{ error: string | null }>
+  deleteTitle: string
+}
+
+function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: DatabasePresetCardProps) {
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [density, setDensity] = useState<Density>("compact")
+  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
+  const [jumpRowInput, setJumpRowInput] = useState("")
+  const [jumpColInput, setJumpColInput] = useState("")
+  const [columnWidths, setColumnWidths] = useState<number[]>([])
+  const [isAutoFitting, setIsAutoFitting] = useState(false)
+  const [isExportingCsv, setIsExportingCsv] = useState(false)
+  const [isExportingExcel, setIsExportingExcel] = useState(false)
+
+  const meta = savedData.metadata
+
+  const dbPreview = useMemo((): SanitizedSheetPreview | null => {
+    if (savedData.aoa.length === 0) return null
+    const maxRow = savedData.aoa.length
+    const maxCol = savedData.aoa[0].length
+    const ws = XLSX.utils.aoa_to_sheet(savedData.aoa)
+    return {
+      sheetName: meta.sheetName || "Database",
+      worksheet: ws,
+      visibleRows: Array.from({ length: maxRow }, (_, i) => i),
+      visibleCols: Array.from({ length: maxCol }, (_, i) => i),
+      report: {
+        sheetName: meta.sheetName || "Database",
+        sourceMaxRow: maxRow,
+        sourceMaxCol: maxCol,
+        effectiveMaxRow: maxRow,
+        hiddenRowsSkipped: 0,
+        hiddenColsSkipped: 0,
+        rowsWritten: maxRow,
+        colsWritten: maxCol,
+        emptyRowsDropped: 0,
+        errorCellsBlanked: 0,
+        cellsWrittenNonEmpty: savedData.aoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
+        formulaCellsWithoutCachedValue: 0,
+      },
+    }
+  }, [savedData, meta.sheetName])
+
+  const dbTableModel = useMemo((): PreviewTableModel | null => {
+    if (savedData.aoa.length === 0) return null
+    return {
+      aoa: savedData.aoa as CellValue[][],
+      rowPosByActual: new Map(savedData.aoa.map((_, i) => [i, i])),
+      colPosByActual: new Map(savedData.aoa[0].map((_, i) => [i, i])),
+    }
+  }, [savedData])
+
+  // Auto-fit column widths when data loads or changes
+  useEffect(() => {
+    if (!dbPreview || !dbTableModel) return
+    let cancelled = false
+    computeAutoFitColumnWidths(dbPreview, dbTableModel, density, () => {}, headerMode).then((widths) => {
+      if (!cancelled) setColumnWidths(widths)
+    })
+    return () => { cancelled = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dbPreview, dbTableModel])
+
+  if (!dbPreview || !dbTableModel) return null
+
+  const savedAtLabel = savedData.savedAt
+    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(savedData.savedAt)
+    : "-"
+  const savedByLabel = savedData.savedBy?.fullName ?? savedData.savedBy?.uid ?? "-"
+
+  async function handleAutoFit() {
+    setIsAutoFitting(true)
+    await new Promise((r) => setTimeout(r, 50))
+    const widths = await computeAutoFitColumnWidths(dbPreview!, dbTableModel, density, () => {}, headerMode)
+    setColumnWidths(widths)
+    setIsAutoFitting(false)
+  }
+
+  async function handleExportCsv() {
+    if (!dbTableModel) return
+    setIsExportingCsv(true)
+    await new Promise((r) => setTimeout(r, 50))
+    const csv = buildSanitizedCsv(dbTableModel.aoa)
+    downloadTextFile(buildExportBaseFilename(meta.fileName, meta.sheetName) + ".csv", `\uFEFF${csv}`, "text/csv;charset=utf-8")
+    setIsExportingCsv(false)
+    toast.success("CSV berhasil di-export")
+  }
+
+  async function handleExportExcel() {
+    if (!dbTableModel) return
+    setIsExportingExcel(true)
+    await new Promise((r) => setTimeout(r, 50))
+    const wb = XLSX.utils.book_new()
+    const ws = XLSX.utils.aoa_to_sheet(dbTableModel.aoa)
+    XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel(meta.sheetName))
+    XLSX.writeFile(wb, buildExportBaseFilename(meta.fileName, meta.sheetName) + ".xlsx")
+    setIsExportingExcel(false)
+    toast.success("Excel berhasil di-export")
+  }
+
+  async function handleDelete() {
+    setIsDeleting(true)
+    const { error } = await onDelete()
+    setIsDeleting(false)
+    if (error) {
+      toast.error("Gagal menghapus data", { description: error })
+    } else {
+      toast.success("Data berhasil dihapus dari database")
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="space-y-3 pb-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">{label}</CardTitle>
+            <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
+              {meta.fileName ? <>{meta.fileName} &mdash; </> : null}Disimpan {savedAtLabel} oleh {savedByLabel}
+            </CardDescription>
+          </div>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive" size="sm" disabled={isDeleting} className="h-8 w-full shrink-0 gap-1.5 text-xs sm:w-auto">
+                {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                Hapus
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="mx-4 max-w-[calc(100vw-2rem)] sm:mx-auto sm:max-w-lg">
+              <AlertDialogHeader>
+                <AlertDialogTitle>{deleteTitle}</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Data yang tersimpan di database akan dihapus secara permanen. Tindakan ini tidak dapat dibatalkan.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Batal</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                  Ya, Hapus
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+
+        <div className="flex flex-wrap gap-1 sm:gap-1.5">
+          {meta.monthKey ? <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.monthKey}</Badge> : null}
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.weekMode === "auto" ? "Auto" : "Custom"}</Badge>
+          <Badge variant="outline" className="text-[10px] sm:text-xs">{meta.rowCount}&times;{meta.colCount}</Badge>
+          {meta.sheetName ? <Badge variant="outline" className="max-w-[10rem] truncate text-[10px] sm:max-w-none sm:text-xs">{meta.sheetName}</Badge> : null}
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1">
+            <Label className="text-xs">Density</Label>
+            <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="compact">Compact</SelectItem>
+                <SelectItem value="comfortable">Comfortable</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Header</Label>
+            <Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="excel">Excel</SelectItem>
+                <SelectItem value="sequential">Sequential</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Jump Row</Label>
+            <Input className="h-8 min-w-0 text-xs" type="text" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} placeholder="e.g. 10" />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Jump Col</Label>
+            <Input className="h-8 min-w-0 text-xs" type="text" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} placeholder="e.g. 5" />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5 sm:gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-8 gap-1.5 px-2 sm:px-3">
+            {isAutoFitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+            <span className="text-xs">Auto-fit</span>
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setColumnWidths([])} className="h-8 gap-1.5 px-2 sm:px-3">
+            <span className="text-xs">Reset</span>
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv} className="h-8 gap-1.5 px-2 sm:px-3">
+            {isExportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+            <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel} className="h-8 gap-1.5 px-2 sm:px-3">
+            {isExportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+            <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+          </Button>
+        </div>
+
+        <VirtualizedGrid
+          preview={dbPreview}
+          density={density}
+          jumpRowInput={jumpRowInput}
+          jumpColInput={jumpColInput}
+          headerMode={headerMode}
+          columnWidths={columnWidths}
+          tableModel={dbTableModel}
+        />
+      </CardContent>
+    </Card>
+  )
+}

@@ -4,10 +4,8 @@ import { useCallback, useMemo, useState } from "react"
 import {
   AlertCircle,
   Cog,
-  Edit,
   Loader2,
   Search,
-  Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -44,14 +42,6 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-import {
   type MasterMesin,
   type MasterMesinFormData,
   addMasterMesin,
@@ -61,6 +51,8 @@ import {
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useMasterMesins } from "@/features/production-flow/hooks/use-master-mesins"
 import { cn } from "@/lib/utils"
+
+import { MesinFlowVisualization } from "./mesin-flow-visualization"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -75,6 +67,7 @@ const INITIAL_FORM: MasterMesinFormData = {
   mesinName: "",
   lineNumber: 0,
   mesinType: "",
+  sortOrder: 0,
   isActive: true,
 }
 
@@ -152,6 +145,21 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
     })
   }, [mesins, searchQuery, statusFilter, typeFilter, lineFilter, lineMap])
 
+  // ── Grouped for visualization ──────────────────────────────────────────────
+
+  const groupedMesins = useMemo(() => {
+    const map = new Map<number, MasterMesin[]>()
+    for (const m of filteredMesins) {
+      const group = map.get(m.lineNumber) ?? []
+      group.push(m)
+      map.set(m.lineNumber, group)
+    }
+    for (const [, group] of map) {
+      group.sort((a, b) => a.sortOrder - b.sortOrder)
+    }
+    return map
+  }, [filteredMesins])
+
   // ── Dialog handlers ────────────────────────────────────────────────────────
 
   const openAddDialog = useCallback(() => {
@@ -161,6 +169,22 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
     setDialogOpen(true)
   }, [])
 
+  /** Pre-fill LINE and auto-assign sortOrder when adding from a lane */
+  const openAddDialogForLine = useCallback(
+    (lineNumber: number) => {
+      const existing = mesins.filter((m) => m.lineNumber === lineNumber)
+      const maxSort =
+        existing.length > 0
+          ? Math.max(...existing.map((m) => m.sortOrder))
+          : -1
+      setEditingMesin(null)
+      setForm({ ...INITIAL_FORM, lineNumber, sortOrder: maxSort + 1 })
+      setFormError(null)
+      setDialogOpen(true)
+    },
+    [mesins],
+  )
+
   const openEditDialog = useCallback((mesin: MasterMesin) => {
     setEditingMesin(mesin)
     setForm({
@@ -168,6 +192,7 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
       mesinName: mesin.mesinName,
       lineNumber: mesin.lineNumber,
       mesinType: mesin.mesinType,
+      sortOrder: mesin.sortOrder,
       isActive: mesin.isActive,
     })
     setFormError(null)
@@ -266,7 +291,7 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
         <div>
           <h3 className="text-base font-semibold">Master Data Mesin</h3>
           <p className="text-xs text-muted-foreground">
-            Kelola data mesin produksi. Setiap mesin dikaitkan dengan satu LINE.
+            Kelola data mesin produksi. Drag node untuk reposisi, hubungkan mesin dengan drag dari titik koneksi.
           </p>
         </div>
         <Button onClick={openAddDialog} size="sm" className="w-full sm:w-auto">
@@ -326,7 +351,7 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
         </div>
       </div>
 
-      {/* Table / Empty state */}
+      {/* Visualization / Empty state */}
       {mesins.length === 0 ? (
         <EmptyState onAdd={openAddDialog} hasLines={activeLines.length > 0} />
       ) : filteredMesins.length === 0 ? (
@@ -340,160 +365,14 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
         </Card>
       ) : (
         <>
-          {/* Desktop table */}
-          <div className="hidden sm:block">
-            <Card>
-              <CardContent className="p-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-[110px]">Kode Mesin</TableHead>
-                      <TableHead>Nama Mesin</TableHead>
-                      <TableHead className="w-[140px]">LINE</TableHead>
-                      <TableHead className="hidden md:table-cell w-[120px]">Tipe</TableHead>
-                      <TableHead className="w-[90px]">Status</TableHead>
-                      <TableHead className="w-[100px] text-right">Aksi</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredMesins.map((mesin) => {
-                      const lineName = lineMap.get(mesin.lineNumber)
-                      return (
-                        <TableRow key={mesin.id}>
-                          <TableCell className="font-mono text-sm font-medium">
-                            {mesin.mesinCode}
-                          </TableCell>
-                          <TableCell>
-                            <div className="min-w-0">
-                              <span className="font-medium">{mesin.mesinName}</span>
-                              {/* Show tipe inline on tablet when column hidden */}
-                              {mesin.mesinType && (
-                                <span className="ml-2 md:hidden">
-                                  <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                                    {mesin.mesinType}
-                                  </Badge>
-                                </span>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-1.5">
-                              <Badge variant="outline" className="font-mono text-xs px-1.5 py-0">
-                                {formatLineNumber(mesin.lineNumber)}
-                              </Badge>
-                              {lineName && (
-                                <span className="hidden lg:inline truncate text-xs text-muted-foreground">
-                                  {lineName}
-                                </span>
-                              )}
-                            </div>
-                          </TableCell>
-                          <TableCell className="hidden md:table-cell">
-                            {mesin.mesinType ? (
-                              <Badge variant="outline" className="text-xs">{mesin.mesinType}</Badge>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={mesin.isActive ? "default" : "secondary"}
-                              className={cn(
-                                "text-xs",
-                                mesin.isActive
-                                  ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-400"
-                                  : "bg-gray-100 text-gray-500 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-400",
-                              )}
-                            >
-                              {mesin.isActive ? "Aktif" : "Nonaktif"}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <div className="flex items-center justify-end gap-1">
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8"
-                                onClick={() => openEditDialog(mesin)}
-                              >
-                                <Edit className="h-3.5 w-3.5" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 text-destructive hover:text-destructive"
-                                onClick={() => setDeleteTarget(mesin)}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Mobile card layout */}
-          <div className="flex flex-col gap-2 sm:hidden">
-            {filteredMesins.map((mesin) => {
-              const lineName = lineMap.get(mesin.lineNumber)
-              return (
-                <Card key={mesin.id}>
-                  <CardContent className="flex items-center justify-between p-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="flex h-9 shrink-0 items-center justify-center rounded-md bg-muted px-2 font-mono text-xs font-semibold">
-                        {mesin.mesinCode}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{mesin.mesinName}</p>
-                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                          <Badge variant="outline" className="font-mono text-[10px] px-1.5 py-0">
-                            LINE {formatLineNumber(mesin.lineNumber)}
-                            {lineName && ` - ${lineName}`}
-                          </Badge>
-                          {mesin.mesinType && (
-                            <Badge variant="outline" className="text-[10px] px-1.5 py-0">
-                              {mesin.mesinType}
-                            </Badge>
-                          )}
-                          <Badge
-                            variant={mesin.isActive ? "default" : "secondary"}
-                            className={cn(
-                              "text-[10px] px-1.5 py-0",
-                              mesin.isActive
-                                ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-900/40 dark:text-emerald-400"
-                                : "bg-gray-100 text-gray-500 hover:bg-gray-100 dark:bg-gray-800 dark:text-gray-400",
-                            )}
-                          >
-                            {mesin.isActive ? "Aktif" : "Nonaktif"}
-                          </Badge>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(mesin)}>
-                        <Edit className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive"
-                        onClick={() => setDeleteTarget(mesin)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              )
-            })}
-          </div>
-
-          {/* Footer count */}
+          <MesinFlowVisualization
+            projectId={projectId}
+            groupedMesins={groupedMesins}
+            lineMap={lineMap}
+            allActiveLines={activeLines}
+            onEdit={openEditDialog}
+            onAddToLine={openAddDialogForLine}
+          />
           <p className="text-xs text-muted-foreground">
             Menampilkan {filteredMesins.length} dari {mesins.length} mesin
           </p>

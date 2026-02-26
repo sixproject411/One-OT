@@ -9,6 +9,7 @@ import {
   query,
   updateDoc,
   where,
+  writeBatch,
   Unsubscribe,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
@@ -22,6 +23,7 @@ export interface MasterMesin {
   mesinName: string
   lineNumber: number
   mesinType: string
+  sortOrder: number
   isActive: boolean
   createdAt: string
   updatedAt: string
@@ -32,6 +34,7 @@ interface MasterMesinFirestore {
   mesinName: string
   lineNumber: number
   mesinType: string
+  sortOrder: number
   isActive: boolean
   createdAt: string
   updatedAt: string
@@ -54,6 +57,7 @@ function fromFirestore(id: string, data: MasterMesinFirestore): MasterMesin {
     mesinName: data.mesinName ?? '',
     lineNumber: typeof data.lineNumber === 'number' ? data.lineNumber : 0,
     mesinType: data.mesinType ?? '',
+    sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
     isActive: typeof data.isActive === 'boolean' ? data.isActive : true,
     createdAt: data.createdAt ?? '',
     updatedAt: data.updatedAt ?? '',
@@ -77,6 +81,7 @@ export async function addMasterMesin(
     mesinName: data.mesinName.trim(),
     lineNumber: data.lineNumber,
     mesinType: data.mesinType.trim(),
+    sortOrder: data.sortOrder,
     isActive: data.isActive,
     createdAt: now,
     updatedAt: now,
@@ -111,6 +116,7 @@ export async function updateMasterMesin(
       mesinName: data.mesinName.trim(),
       lineNumber: data.lineNumber,
       mesinType: data.mesinType.trim(),
+      sortOrder: data.sortOrder,
       isActive: data.isActive,
       updatedAt: formatDateJakarta(new Date()),
     })
@@ -139,7 +145,7 @@ export function subscribeMasterMesins(
   callback: (mesins: MasterMesin[]) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
-  const q = query(collectionRef(projectId), orderBy('mesinCode', 'asc'))
+  const q = query(collectionRef(projectId), orderBy('sortOrder', 'asc'))
   return onSnapshot(q, {
     next: (snap) => {
       const mesins = snap.docs.map((d) =>
@@ -156,7 +162,7 @@ export function subscribeMasterMesins(
 }
 
 export async function getMasterMesins(projectId: string): Promise<MasterMesin[]> {
-  const q = query(collectionRef(projectId), orderBy('mesinCode', 'asc'))
+  const q = query(collectionRef(projectId), orderBy('sortOrder', 'asc'))
   const snap = await getDocs(q)
   return snap.docs.map((d) =>
     fromFirestore(d.id, d.data() as MasterMesinFirestore),
@@ -172,4 +178,28 @@ async function checkDuplicateMesinCode(
   const q = query(collectionRef(projectId), where('mesinCode', '==', mesinCode.trim()))
   const snap = await getDocs(q)
   return !snap.empty
+}
+
+// ── Batch operations ───────────────────────────────────────────────────────────
+
+/** Batch-update sortOrder for multiple mesins (used after drag & drop reorder) */
+export async function batchUpdateSortOrders(
+  projectId: string,
+  updates: { id: string; sortOrder: number }[],
+): Promise<{ error: string | null }> {
+  if (updates.length === 0) return { error: null }
+
+  try {
+    const batch = writeBatch(db)
+    const now = formatDateJakarta(new Date())
+    for (const { id, sortOrder } of updates) {
+      const docRef = doc(collectionRef(projectId), id)
+      batch.update(docRef, { sortOrder, updatedAt: now })
+    }
+    await batch.commit()
+    return { error: null }
+  } catch (error) {
+    console.error('batchUpdateSortOrders error:', error)
+    return { error: 'Gagal menyimpan urutan mesin. Silakan coba lagi.' }
+  }
 }

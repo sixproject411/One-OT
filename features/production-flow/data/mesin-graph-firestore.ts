@@ -1,0 +1,129 @@
+import {
+  deleteDoc,
+  doc,
+  getDoc,
+  onSnapshot,
+  setDoc,
+  Unsubscribe,
+} from 'firebase/firestore'
+import { db } from '@/lib/firebase/config'
+import { formatDateJakarta } from '@/features/production-flow/model/xlsx-preview-sanitizer'
+
+// ── Types ──────────────────────────────────────────────────────────────────────
+
+export interface MesinGraphNode {
+  mesinId: string
+  x: number
+  y: number
+}
+
+export interface MesinGraphEdge {
+  id: string
+  source: string
+  target: string
+}
+
+export interface MesinGraph {
+  lineNumber: number
+  nodes: MesinGraphNode[]
+  edges: MesinGraphEdge[]
+  updatedAt: string
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────────
+
+const COLLECTION_NAME = 'productionFlowMesinGraphs'
+
+function docRef(projectId: string, lineNumber: number) {
+  return doc(db, 'projects', projectId, COLLECTION_NAME, String(lineNumber))
+}
+
+function parseGraph(lineNumber: number, data: Record<string, unknown>): MesinGraph {
+  const rawNodes = Array.isArray(data.nodes) ? data.nodes : []
+  const rawEdges = Array.isArray(data.edges) ? data.edges : []
+
+  return {
+    lineNumber,
+    nodes: rawNodes.map((n: Record<string, unknown>) => ({
+      mesinId: String(n.mesinId ?? ''),
+      x: typeof n.x === 'number' ? n.x : 0,
+      y: typeof n.y === 'number' ? n.y : 0,
+    })),
+    edges: rawEdges.map((e: Record<string, unknown>) => ({
+      id: String(e.id ?? ''),
+      source: String(e.source ?? ''),
+      target: String(e.target ?? ''),
+    })),
+    updatedAt: String(data.updatedAt ?? ''),
+  }
+}
+
+// ── CRUD ───────────────────────────────────────────────────────────────────────
+
+/** Save the entire graph layout for a LINE (atomic single-doc write) */
+export async function saveMesinGraph(
+  projectId: string,
+  lineNumber: number,
+  nodes: MesinGraphNode[],
+  edges: MesinGraphEdge[],
+): Promise<{ error: string | null }> {
+  try {
+    await setDoc(docRef(projectId, lineNumber), {
+      lineNumber,
+      nodes: nodes.map((n) => ({ mesinId: n.mesinId, x: n.x, y: n.y })),
+      edges: edges.map((e) => ({ id: e.id, source: e.source, target: e.target })),
+      updatedAt: formatDateJakarta(new Date()),
+    }, { merge: true })
+    return { error: null }
+  } catch (error) {
+    console.error('saveMesinGraph error:', error)
+    return { error: 'Gagal menyimpan layout mesin.' }
+  }
+}
+
+/** Subscribe to real-time graph updates for a specific LINE */
+export function subscribeMesinGraph(
+  projectId: string,
+  lineNumber: number,
+  callback: (graph: MesinGraph | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(docRef(projectId, lineNumber), {
+    next: (snap) => {
+      if (!snap.exists()) {
+        callback(null)
+        return
+      }
+      callback(parseGraph(lineNumber, snap.data() as Record<string, unknown>))
+    },
+    error: (error) => {
+      console.error('subscribeMesinGraph error:', error)
+      callback(null)
+      onError?.(error)
+    },
+  })
+}
+
+/** One-shot read of graph layout */
+export async function getMesinGraph(
+  projectId: string,
+  lineNumber: number,
+): Promise<MesinGraph | null> {
+  const snap = await getDoc(docRef(projectId, lineNumber))
+  if (!snap.exists()) return null
+  return parseGraph(lineNumber, snap.data() as Record<string, unknown>)
+}
+
+/** Delete graph layout for a LINE */
+export async function deleteMesinGraph(
+  projectId: string,
+  lineNumber: number,
+): Promise<{ error: string | null }> {
+  try {
+    await deleteDoc(docRef(projectId, lineNumber))
+    return { error: null }
+  } catch (error) {
+    console.error('deleteMesinGraph error:', error)
+    return { error: 'Gagal menghapus layout mesin.' }
+  }
+}

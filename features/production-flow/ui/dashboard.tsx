@@ -1,12 +1,15 @@
 "use client"
 
 import { createElement } from "react"
-import { ArrowLeftRight, Database, FileText, Package, UploadCloud } from "lucide-react"
+import { ArrowLeftRight, Database, FileText, ListChecks, Package, UploadCloud } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { ItemDatabaseTab } from "@/features/production-flow/ui/components/item-database-tab"
+import { MasterLineTab } from "@/features/production-flow/ui/components/master-line-tab"
 import { PlanVsActualTab } from "@/features/production-flow/ui/components/plan-vs-actual-tab"
 import { RencanaProduksiDatabaseTab } from "@/features/production-flow/ui/components/rencana-produksi-database-tab"
 import { RencanaProduksiTab } from "@/features/production-flow/ui/components/rencana-produksi-tab"
@@ -25,6 +28,7 @@ interface ProductionFlowDashboardProps {
 export function ProductionFlowDashboard({ projectId, projectName, projectDescription, iconName, accentColor }: ProductionFlowDashboardProps) {
   const accent = getAccentClasses(accentColor)
   const iconElement = createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) })
+  const { hasLines, activeLineNumbers, activeLineLabels, loading: linesLoading } = useMasterLines(projectId)
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 pb-10 pt-6 sm:px-6 lg:px-8">
@@ -37,21 +41,62 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
         rightContent={<Badge variant="secondary">Project: {projectId}</Badge>}
       />
 
-      <Tabs defaultValue="input" className="mt-6 gap-4">
+      <Tabs defaultValue={hasLines ? "input" : "master-data"} className="mt-6 gap-4">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
-          <TabsTrigger value="input" className="gap-1.5">
-            <UploadCloud className="hidden h-3.5 w-3.5 sm:block" />
-            Input
+          <TabsTrigger value="master-data" className="gap-1.5">
+            <ListChecks className="hidden h-3.5 w-3.5 sm:block" />
+            <span className="sm:hidden">Master</span>
+            <span className="hidden sm:inline">Master Data</span>
           </TabsTrigger>
-          <TabsTrigger value="laporan" className="gap-1.5">
-            <FileText className="hidden h-3.5 w-3.5 sm:block" />
-            <span className="sm:hidden">Laporan</span>
-            <span className="hidden sm:inline">Laporan Hasil Produksi</span>
-          </TabsTrigger>
+
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <TabsTrigger value="input" className="gap-1.5" disabled={!hasLines && !linesLoading}>
+                    <UploadCloud className="hidden h-3.5 w-3.5 sm:block" />
+                    Input
+                  </TabsTrigger>
+                </span>
+              </TooltipTrigger>
+              {!hasLines && !linesLoading && (
+                <TooltipContent>
+                  <p>Tambahkan LINE di Master Data terlebih dahulu</p>
+                </TooltipContent>
+              )}
+            </Tooltip>
+          </TooltipProvider>
+
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span>
+                  <TabsTrigger value="laporan" className="gap-1.5" disabled={!hasLines && !linesLoading}>
+                    <FileText className="hidden h-3.5 w-3.5 sm:block" />
+                    <span className="sm:hidden">Laporan</span>
+                    <span className="hidden sm:inline">Laporan Hasil Produksi</span>
+                  </TabsTrigger>
+                </span>
+              </TooltipTrigger>
+              {!hasLines && !linesLoading && (
+                <TooltipContent>
+                  <p>Tambahkan LINE di Master Data terlebih dahulu</p>
+                </TooltipContent>
+              )}
+            </Tooltip>
+          </TooltipProvider>
         </TabsList>
 
+        <TabsContent value="master-data">
+          <MasterLineTab projectId={projectId} />
+        </TabsContent>
+
         <TabsContent value="input">
-          <RencanaProduksiTab projectId={projectId} />
+          <RencanaProduksiTab
+            projectId={projectId}
+            activeLineNumbers={activeLineNumbers}
+            activeLineLabels={activeLineLabels}
+          />
         </TabsContent>
 
         <TabsContent value="laporan">

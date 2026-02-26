@@ -78,7 +78,13 @@ type SubTab = "upload" | "preview"
 type Density = "compact" | "comfortable"
 type HeaderMode = "excel" | "sequential"
 
-export function RencanaProduksiTab({ projectId }: { projectId: string }) {
+interface RencanaProduksiTabProps {
+  projectId: string
+  activeLineNumbers: Set<number>
+  activeLineLabels: string[]
+}
+
+export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLabels }: RencanaProduksiTabProps) {
   const { user, userProfile } = useAuth()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [status, setStatus] = useState<LoadStatus>("idle")
@@ -127,6 +133,7 @@ export function RencanaProduksiTab({ projectId }: { projectId: string }) {
         mode: "custom",
         customEndDays: parseCustomEndDaysInput(rpCustomEndDaysInput),
         monthKey: rpSelectedMonth || undefined,
+        allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
       }
     }
 
@@ -134,8 +141,9 @@ export function RencanaProduksiTab({ projectId }: { projectId: string }) {
       mode: "auto",
       customEndDays: [],
       monthKey: rpSelectedMonth || undefined,
+      allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
     }
-  }, [rpWeekMode, rpCustomEndDaysInput, rpSelectedMonth])
+  }, [rpWeekMode, rpCustomEndDaysInput, rpSelectedMonth, activeLineNumbers])
   const lhpWeeklyOptions = useMemo<LhpWeeklyOptions>(() => {
     if (lhpWeekMode === "custom") {
       return {
@@ -193,7 +201,7 @@ export function RencanaProduksiTab({ projectId }: { projectId: string }) {
     setError(null)
 
     try {
-      const rows = await extractInputFgRows(wb)
+      const rows = await extractInputFgRows(wb, { allowedLines: activeLineNumbers })
       const monthOptions = listMonthOptions(rows)
       const dominantMonth = pickDominantMonth(rows)
       const selectedMonth = dominantMonth || monthOptions[0] || ""
@@ -571,6 +579,7 @@ export function RencanaProduksiTab({ projectId }: { projectId: string }) {
         setOptions={setOptions}
         resanitize={resanitize}
         hasWorkbook={Boolean(workbook)}
+        activeLineLabels={activeLineLabels}
       />
 
       <TabsContent value="preview" className="space-y-4">

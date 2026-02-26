@@ -20,9 +20,7 @@ import {
   sumRoundedDateValues,
 } from "./rp-wafer-utils"
 
-const RP_WAFER_ALLOWED_LINES = new Set([9, 17, 18, 19, 20, 21, 22, 23, 24])
-
-export function applyRpWaferFilter(preview: SanitizedSheetPreview, monthKey?: string): SanitizedSheetPreview {
+export function applyRpWaferFilter(preview: SanitizedSheetPreview, monthKey?: string, allowedLines?: Set<number>): SanitizedSheetPreview {
   const tglIndex = findVisibleRowIndexByMarker(preview, "TGL")
   if (tglIndex < 0) {
     return preview
@@ -162,11 +160,14 @@ export function applyRpWaferFilter(preview: SanitizedSheetPreview, monthKey?: st
     worksheet: lineNormalizedWorksheet,
   }
 
-  const lineFilteredRows = filterRowsByAllowedRpWaferLines(
-    previewAfterLineNormalization,
-    cleanedRows,
-    filteredCols
-  )
+  const lineFilteredRows = allowedLines
+    ? filterRowsByAllowedRpWaferLines(
+        previewAfterLineNormalization,
+        cleanedRows,
+        filteredCols,
+        allowedLines
+      )
+    : cleanedRows
 
   const dateColIndexes = findDateColumnsFromTglRow(previewAfterLineNormalization, lineFilteredRows, filteredCols)
   const finalRows =
@@ -396,7 +397,8 @@ function removeRowsWithZeroOrEmptyDateSum(
 function filterRowsByAllowedRpWaferLines(
   preview: SanitizedSheetPreview,
   rows: number[],
-  cols: number[]
+  cols: number[],
+  allowedLines: Set<number>
 ) {
   if (cols.length === 0) {
     return rows
@@ -419,6 +421,6 @@ function filterRowsByAllowedRpWaferLines(
       return false
     }
 
-    return RP_WAFER_ALLOWED_LINES.has(lineNumber)
+    return allowedLines.has(lineNumber)
   })
 }

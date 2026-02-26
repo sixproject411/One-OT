@@ -62,6 +62,7 @@ interface RencanaProduksiUploadPaneProps {
   setOptions: Dispatch<SetStateAction<SanitizerOptions>>
   resanitize: () => void
   hasWorkbook: boolean
+  activeLineLabels: string[]
 }
 
 export function RencanaProduksiUploadPane({
@@ -105,6 +106,7 @@ export function RencanaProduksiUploadPane({
   setOptions,
   resanitize,
   hasWorkbook,
+  activeLineLabels,
 }: RencanaProduksiUploadPaneProps) {
   return (
       <TabsContent value="upload" className="space-y-4">
@@ -199,8 +201,8 @@ export function RencanaProduksiUploadPane({
                     </p>
                   </div>
                   <div className="space-y-1 text-xs text-muted-foreground">
-                    <Label className="text-xs font-medium text-foreground">Default Line Filter</Label>
-                    <p>LINE09, LINE17, LINE18, LINE19, LINE20, LINE21, LINE22, LINE23, LINE24</p>
+                    <Label className="text-xs font-medium text-foreground">Active Line Filter</Label>
+                    <p>{activeLineLabels.length > 0 ? activeLineLabels.join(", ") : "Belum ada LINE aktif"}</p>
                     <p>Actual Qty minus diperlakukan sebagai kosong.</p>
                   </div>
                 </div>

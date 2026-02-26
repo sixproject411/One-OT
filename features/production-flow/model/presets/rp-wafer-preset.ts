@@ -29,6 +29,7 @@ export interface RpWaferWeeklyOptions {
   mode: RpWaferWeekMode
   customEndDays?: number[]
   monthKey?: string
+  allowedLines?: Set<number>
 }
 
 export const DEFAULT_RP_WAFER_WEEKLY_OPTIONS: RpWaferWeeklyOptions = {
@@ -73,7 +74,7 @@ export function applyRpWaferPreset(
     }
   }
 
-  const filtered = applyRpWaferFilter(targetPreview, weeklyOptions.monthKey)
+  const filtered = applyRpWaferFilter(targetPreview, weeklyOptions.monthKey, weeklyOptions.allowedLines)
   const weeklyPivoted = buildRpWaferWeeklyPeriodPreview(filtered, weeklyOptions)
 
   return {

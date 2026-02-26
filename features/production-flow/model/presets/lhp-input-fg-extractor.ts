@@ -3,8 +3,6 @@ import * as XLSX from "xlsx-js-style"
 import { type SanitizedSheetPreview, type SanitizedSheetReport } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 
 const INPUT_FG_SHEET_NAME = "Input FG"
-const DEFAULT_ALLOWED_LINES = new Set([9, 17, 18, 19, 20, 21, 22, 23, 24])
-
 export interface LhpInputFgRow {
   dateKey: string
   lineLabel: string
@@ -14,7 +12,8 @@ export interface LhpInputFgRow {
   actualQty: number | null
 }
 
-interface ExtractRowsOptions {
+export interface ExtractRowsOptions {
+  /** Active line numbers to keep. `undefined` = skip LINE filtering (keep all rows). */
   allowedLines?: Set<number>
 }
 
@@ -39,7 +38,7 @@ export async function extractInputFgRows(
     return []
   }
 
-  const allowedLines = options.allowedLines ?? DEFAULT_ALLOWED_LINES
+  const allowedLines = options.allowedLines
   const range = XLSX.utils.decode_range(worksheet["!ref"] ?? "A1:A1")
   const result: LhpInputFgRow[] = []
 
@@ -55,7 +54,7 @@ export async function extractInputFgRows(
     const itemNo = normalizeText(itemNoCell)
     const description = normalizeText(descriptionCell)
 
-    if (!dateKey || !lineInfo || !allowedLines.has(lineInfo.lineNumber) || !itemNo || !description) {
+    if (!dateKey || !lineInfo || (allowedLines && !allowedLines.has(lineInfo.lineNumber)) || !itemNo || !description) {
       continue
     }
 

@@ -47,6 +47,7 @@ export function buildPlanVsActualAoa(
     line: string
     rank: number // 0=matched, 1=rp-only, 2=lhp-only
     sortCode: string
+    actualItemName: string
     row: CellValue[]
   }
 
@@ -68,6 +69,7 @@ export function buildPlanVsActualAoa(
       groups.push({
         line, rank,
         sortCode: m.rpItemNo || m.lhpItemNo || '',
+        actualItemName: m.lhpItemName || '',
         row: buildHorizontalRow(
           line,
           m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)',
@@ -86,6 +88,7 @@ export function buildPlanVsActualAoa(
         groups.push({
           line, rank,
           sortCode: m.rpItemNo || m.lhpItemNo || '',
+          actualItemName: m.lhpItemName || '',
           row: buildHorizontalRow(
             line,
             m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)',

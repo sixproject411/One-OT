@@ -112,7 +112,7 @@ export function buildPlanVsActualAoa(
       const line = String(row[0] ?? '').trim() || 'zzz'
       const itemName = String(row[2] ?? '').trim()
       groups.push({
-        line, rank: 1, sortCode: itemNo,
+        line, rank: 1, sortCode: itemNo, actualItemName: '',
         row: buildHorizontalRow(line, itemNo, itemName, '—', '(Tanpa pasangan)', row, undefined, descriptors),
       })
     }
@@ -125,7 +125,7 @@ export function buildPlanVsActualAoa(
       const line = String(row[0] ?? '').trim() || 'zzz'
       const itemName = String(row[2] ?? '').trim()
       groups.push({
-        line, rank: 2, sortCode: itemNo,
+        line, rank: 2, sortCode: itemNo, actualItemName: itemName,
         row: buildHorizontalRow(line, '—', '(Tanpa pasangan)', itemNo, itemName, undefined, row, descriptors),
       })
     }
@@ -135,6 +135,13 @@ export function buildPlanVsActualAoa(
   groups.sort((a, b) => {
     const lineCmp = a.line.localeCompare(b.line, undefined, { numeric: true })
     if (lineCmp !== 0) return lineCmp
+    const aHasActual = a.actualItemName !== ''
+    const bHasActual = b.actualItemName !== ''
+    if (aHasActual !== bHasActual) return aHasActual ? -1 : 1
+    if (aHasActual && bHasActual) {
+      const nameCmp = a.actualItemName.localeCompare(b.actualItemName, undefined, { sensitivity: 'base' })
+      if (nameCmp !== 0) return nameCmp
+    }
     if (a.rank !== b.rank) return a.rank - b.rank
     return a.sortCode.localeCompare(b.sortCode)
   })

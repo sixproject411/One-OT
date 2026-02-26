@@ -46,6 +46,7 @@ interface MesinNodeData extends Record<string, unknown> {
   mesinName: string
   mesinType: string
   isActive: boolean
+  color: string
   onEdit: () => void
 }
 
@@ -65,15 +66,21 @@ const DEFAULT_EDGE_OPTIONS = {
 // MUST be defined outside component for stable reference
 
 const MesinNode = memo(function MesinNode({ data }: NodeProps<Node<MesinNodeData>>) {
+  const hasCustomColor = !!data.color
+
   return (
     <div
       className={cn(
-        "w-[110px] sm:w-[130px] rounded-lg border bg-white p-2 sm:p-2.5 shadow-sm",
+        "w-[110px] sm:w-[130px] rounded-lg border-2 bg-white p-2 sm:p-2.5 shadow-sm",
         "cursor-pointer transition-shadow hover:shadow-md",
-        data.isActive
-          ? "border-emerald-200 dark:border-emerald-800 dark:bg-emerald-950/20"
-          : "border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40",
+        !hasCustomColor && (
+          data.isActive
+            ? "border-emerald-200 dark:border-emerald-800 dark:bg-emerald-950/20"
+            : "border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40"
+        ),
+        hasCustomColor && !data.isActive && "bg-gray-50 dark:bg-gray-900/40",
       )}
+      style={hasCustomColor ? { borderColor: data.color } : undefined}
       onClick={data.onEdit}
     >
       <Handle
@@ -255,6 +262,7 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
           mesinName: mesin.mesinName,
           mesinType: mesin.mesinType,
           isActive: mesin.isActive,
+          color: mesin.color,
           onEdit: () => onEdit(mesin),
         },
       }

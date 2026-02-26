@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from "react"
 import {
   AlertCircle,
+  Check,
   Cog,
   Loader2,
   Search,
@@ -68,6 +69,7 @@ const INITIAL_FORM: MasterMesinFormData = {
   lineNumber: 0,
   mesinType: "",
   sortOrder: 0,
+  color: "",
   isActive: true,
 }
 
@@ -82,6 +84,19 @@ function fuzzyMatch(query: string, ...targets: string[]): boolean {
 function formatLineNumber(n: number): string {
   return String(n).padStart(2, "0")
 }
+
+const MESIN_COLOR_PRESETS = [
+  { value: "", label: "Default" },
+  { value: "#ef4444", label: "Merah" },
+  { value: "#f97316", label: "Oranye" },
+  { value: "#eab308", label: "Kuning" },
+  { value: "#22c55e", label: "Hijau" },
+  { value: "#06b6d4", label: "Cyan" },
+  { value: "#3b82f6", label: "Biru" },
+  { value: "#8b5cf6", label: "Ungu" },
+  { value: "#ec4899", label: "Pink" },
+  { value: "#6b7280", label: "Abu-abu" },
+] as const
 
 // ── Component ──────────────────────────────────────────────────────────────────
 
@@ -193,6 +208,7 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
       lineNumber: mesin.lineNumber,
       mesinType: mesin.mesinType,
       sortOrder: mesin.sortOrder,
+      color: mesin.color,
       isActive: mesin.isActive,
     })
     setFormError(null)
@@ -463,6 +479,40 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
                   ))}
                 </datalist>
               )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>Warna</Label>
+              <div className="flex flex-wrap gap-2">
+                {MESIN_COLOR_PRESETS.map((preset) => (
+                  <button
+                    key={preset.value || "default"}
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, color: preset.value }))}
+                    className={cn(
+                      "flex h-7 w-7 items-center justify-center rounded-full transition-all",
+                      preset.value === ""
+                        ? "border-2 border-dashed border-muted-foreground/30"
+                        : "border-2 border-transparent",
+                      form.color === preset.value && "ring-2 ring-offset-2 ring-primary",
+                    )}
+                    style={preset.value ? { backgroundColor: preset.value } : undefined}
+                    title={preset.label}
+                  >
+                    {form.color === preset.value && (
+                      <Check
+                        className={cn(
+                          "h-3.5 w-3.5",
+                          preset.value ? "text-white" : "text-muted-foreground",
+                        )}
+                      />
+                    )}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Warna outline mesin di visualisasi. Default mengikuti status aktif/nonaktif.
+              </p>
             </div>
 
             <div className="flex items-center justify-between rounded-md border px-3 py-2.5">

@@ -24,6 +24,7 @@ export interface MasterMesin {
   lineNumber: number
   mesinType: string
   sortOrder: number
+  color: string
   isActive: boolean
   createdAt: string
   updatedAt: string
@@ -35,6 +36,7 @@ interface MasterMesinFirestore {
   lineNumber: number
   mesinType: string
   sortOrder: number
+  color: string
   isActive: boolean
   createdAt: string
   updatedAt: string
@@ -58,6 +60,7 @@ function fromFirestore(id: string, data: MasterMesinFirestore): MasterMesin {
     lineNumber: typeof data.lineNumber === 'number' ? data.lineNumber : 0,
     mesinType: data.mesinType ?? '',
     sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
+    color: data.color ?? '',
     isActive: typeof data.isActive === 'boolean' ? data.isActive : true,
     createdAt: data.createdAt ?? '',
     updatedAt: data.updatedAt ?? '',
@@ -82,6 +85,7 @@ export async function addMasterMesin(
     lineNumber: data.lineNumber,
     mesinType: data.mesinType.trim(),
     sortOrder: data.sortOrder,
+    color: data.color,
     isActive: data.isActive,
     createdAt: now,
     updatedAt: now,
@@ -117,6 +121,7 @@ export async function updateMasterMesin(
       lineNumber: data.lineNumber,
       mesinType: data.mesinType.trim(),
       sortOrder: data.sortOrder,
+      color: data.color,
       isActive: data.isActive,
       updatedAt: formatDateJakarta(new Date()),
     })

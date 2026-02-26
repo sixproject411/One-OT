@@ -3,7 +3,7 @@
 import { type ChangeEvent, type DragEvent, createElement, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx-js-style"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertCircle, ArrowLeftRight, ArrowRight, Check, ChevronsUpDown, Database, FileSpreadsheet, Link2, Loader2, Package, RefreshCw, Trash2, Unlink2, UploadCloud } from "lucide-react"
+import { AlertCircle, ArrowLeftRight, ArrowRight, Check, ChevronsUpDown, Database, FileSpreadsheet, FileText, Link2, Loader2, Package, RefreshCw, Trash2, Unlink2, UploadCloud } from "lucide-react"
 import { toast } from "sonner"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
@@ -144,26 +144,44 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
         rightContent={<Badge variant="secondary">Project: {projectId}</Badge>}
       />
 
-      <Tabs defaultValue="rencana-produksi" className="mt-6 gap-4">
+      <Tabs defaultValue="input" className="mt-6 gap-4">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
-          <TabsTrigger value="rencana-produksi">Input</TabsTrigger>
-          <TabsTrigger value="database" className="gap-1.5">
-            <Database className="hidden h-3.5 w-3.5 sm:block" />
-            Rekap Data
+          <TabsTrigger value="input" className="gap-1.5">
+            <UploadCloud className="hidden h-3.5 w-3.5 sm:block" />
+            Input
           </TabsTrigger>
-          <TabsTrigger value="item-database" className="gap-1.5">
-            <Package className="hidden h-3.5 w-3.5 sm:block" />
-            Item
-          </TabsTrigger>
-          <TabsTrigger value="plan-vs-actual" className="gap-1.5">
-            <ArrowLeftRight className="hidden h-3.5 w-3.5 sm:block" />
-            Plan vs Actual
+          <TabsTrigger value="laporan" className="gap-1.5">
+            <FileText className="hidden h-3.5 w-3.5 sm:block" />
+            <span className="sm:hidden">Laporan</span>
+            <span className="hidden sm:inline">Laporan Hasil Produksi</span>
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="rencana-produksi"><RencanaProduksiTab projectId={projectId} /></TabsContent>
-        <TabsContent value="database"><RencanaProduksiDatabaseTab projectId={projectId} /></TabsContent>
-        <TabsContent value="item-database"><ItemDatabaseTab projectId={projectId} /></TabsContent>
-        <TabsContent value="plan-vs-actual"><PlanVsActualTab projectId={projectId} /></TabsContent>
+
+        <TabsContent value="input">
+          <RencanaProduksiTab projectId={projectId} />
+        </TabsContent>
+
+        <TabsContent value="laporan">
+          <Tabs defaultValue="database" className="gap-4">
+            <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
+              <TabsTrigger value="database" className="gap-1.5">
+                <Database className="hidden h-3.5 w-3.5 sm:block" />
+                Rekap Data
+              </TabsTrigger>
+              <TabsTrigger value="item-database" className="gap-1.5">
+                <Package className="hidden h-3.5 w-3.5 sm:block" />
+                Item
+              </TabsTrigger>
+              <TabsTrigger value="plan-vs-actual" className="gap-1.5">
+                <ArrowLeftRight className="hidden h-3.5 w-3.5 sm:block" />
+                Plan vs Actual
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="database"><RencanaProduksiDatabaseTab projectId={projectId} /></TabsContent>
+            <TabsContent value="item-database"><ItemDatabaseTab projectId={projectId} /></TabsContent>
+            <TabsContent value="plan-vs-actual"><PlanVsActualTab projectId={projectId} /></TabsContent>
+          </Tabs>
+        </TabsContent>
       </Tabs>
     </div>
   )

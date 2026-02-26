@@ -20,6 +20,10 @@ import {
   sumRoundedDateValues,
 } from "./rp-wafer-utils"
 
+/**
+ * Apply RP Wafer filtering to a sanitized sheet preview.
+ * @param allowedLines - Active line numbers to keep. `undefined` = skip LINE filtering (keep all rows).
+ */
 export function applyRpWaferFilter(preview: SanitizedSheetPreview, monthKey?: string, allowedLines?: Set<number>): SanitizedSheetPreview {
   const tglIndex = findVisibleRowIndexByMarker(preview, "TGL")
   if (tglIndex < 0) {

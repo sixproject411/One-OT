@@ -22,7 +22,7 @@ interface UseMasterLinesReturn {
   loading: boolean
   /** Error message if subscription fails */
   error: string | null
-  /** True if at least one line exists (for tab disabling) */
+  /** True if at least one ACTIVE line exists (for tab disabling) */
   hasLines: boolean
   /** Force refresh (re-subscribe) */
   refresh: () => void
@@ -85,7 +85,7 @@ export function useMasterLines(projectId: string): UseMasterLinesReturn {
     return Array.from(cats).sort()
   }, [lines])
 
-  const hasLines = lines.length > 0
+  const hasLines = activeLines.length > 0
 
   const refresh = useCallback(() => {
     setRefreshKey((k) => k + 1)

@@ -201,7 +201,9 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setError(null)
 
     try {
-      const rows = await extractInputFgRows(wb, { allowedLines: activeLineNumbers })
+      const rows = await extractInputFgRows(wb, {
+        allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
+      })
       const monthOptions = listMonthOptions(rows)
       const dominantMonth = pickDominantMonth(rows)
       const selectedMonth = dominantMonth || monthOptions[0] || ""

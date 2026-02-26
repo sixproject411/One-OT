@@ -71,16 +71,15 @@ const MesinNode = memo(function MesinNode({ data }: NodeProps<Node<MesinNodeData
   return (
     <div
       className={cn(
-        "w-[110px] sm:w-[130px] rounded-lg border-2 bg-white p-2 sm:p-2.5 shadow-sm",
+        "w-[110px] sm:w-[130px] rounded-lg border-2 bg-white dark:bg-gray-950 p-2 sm:p-2.5 shadow-sm",
         "cursor-pointer transition-shadow hover:shadow-md",
         !hasCustomColor && (
           data.isActive
             ? "border-emerald-200 dark:border-emerald-800 dark:bg-emerald-950/20"
             : "border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40"
         ),
-        hasCustomColor && !data.isActive && "bg-gray-50 dark:bg-gray-900/40",
       )}
-      style={hasCustomColor ? { borderColor: data.color } : undefined}
+      style={hasCustomColor ? { borderColor: data.color, backgroundColor: `${data.color}15` } : undefined}
       onClick={data.onEdit}
     >
       <Handle

@@ -213,6 +213,12 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
     setDialogOpen(true)
   }, [])
 
+  const handleDeleteFromDialog = useCallback(() => {
+    if (!editingMesin) return
+    setDialogOpen(false)
+    setDeleteTarget(editingMesin)
+  }, [editingMesin])
+
   const handleSave = useCallback(async () => {
     if (!form.mesinCode.trim()) {
       setFormError("Kode Mesin tidak boleh kosong.")
@@ -515,6 +521,17 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
           </div>
 
           <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            {editingMesin && (
+              <Button
+                type="button"
+                variant="destructive"
+                className="sm:mr-auto"
+                onClick={handleDeleteFromDialog}
+                disabled={saving}
+              >
+                Hapus Mesin
+              </Button>
+            )}
             <DialogClose asChild>
               <Button variant="outline" disabled={saving}>
                 Batal

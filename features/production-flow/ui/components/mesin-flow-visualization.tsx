@@ -11,10 +11,12 @@ import {
   Position,
   MarkerType,
   addEdge,
+  reconnectEdge,
   useNodesState,
   useEdgesState,
   type Node,
   type Edge,
+  type Connection,
   type OnConnect,
   type OnNodesChange,
   type OnEdgesChange,
@@ -218,7 +220,7 @@ export function MesinFlowVisualization({
 
         {/* Single canvas */}
         {currentMesins.length === 0 ? (
-          <div className="flex items-center justify-center rounded-lg border border-dashed h-[250px] sm:h-[300px] lg:h-[350px]">
+          <div className="flex items-center justify-center rounded-lg border border-dashed h-[280px] sm:h-[340px] lg:h-[420px]">
             <p className="text-xs text-muted-foreground">
               Belum ada mesin di LINE ini
             </p>
@@ -408,28 +410,58 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
     [setEdges, setNodes],
   )
 
+  const handleReconnect = useCallback(
+    (oldEdge: Edge, newConnection: Connection) => {
+      setEdges((eds) => {
+        const updated = reconnectEdge(oldEdge, newConnection, eds)
+
+        setNodes((currentNodes) => {
+          const graphNodeList: MesinGraphNode[] = currentNodes.map((n) => ({
+            mesinId: n.id,
+            x: n.position.x,
+            y: n.position.y,
+          }))
+          const graphEdgeList: MesinGraphEdge[] = updated.map((e) => ({
+            id: e.id,
+            source: e.source,
+            target: e.target,
+          }))
+          saveRef.current(graphNodeList, graphEdgeList)
+          return currentNodes
+        })
+
+        return updated
+      })
+    },
+    [setEdges, setNodes],
+  )
+
   // ── Render ────────────────────────────────────────────────────────────────
 
   if (loading || !isInitialized) {
     return (
-      <div className="flex items-center justify-center rounded-lg border border-dashed h-[250px] sm:h-[300px] lg:h-[350px]">
+      <div className="flex items-center justify-center rounded-lg border border-dashed h-[280px] sm:h-[340px] lg:h-[420px]">
         <p className="text-xs text-muted-foreground animate-pulse">Memuat layout...</p>
       </div>
     )
   }
 
   return (
-    <div className="h-[250px] sm:h-[300px] lg:h-[350px] rounded-lg border overflow-hidden">
+    <div className="h-[280px] sm:h-[340px] lg:h-[420px] rounded-lg border overflow-hidden">
       <ReactFlow
         nodes={nodes}
         edges={edges}
         onNodesChange={handleNodesChange}
         onEdgesChange={handleEdgesChange}
         onConnect={handleConnect}
+        onReconnect={handleReconnect}
+        edgesReconnectable
         nodeTypes={nodeTypes}
         defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
         fitView
         fitViewOptions={{ padding: 0.3 }}
+        snapToGrid
+        snapGrid={[16, 16]}
         deleteKeyCode={["Backspace", "Delete"]}
         proOptions={{ hideAttribution: true }}
         minZoom={0.3}

@@ -1,6 +1,7 @@
 "use client"
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useTheme } from "next-themes"
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -25,6 +26,13 @@ import { Plus } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { type MasterMesin } from "@/features/production-flow/data/master-mesin-firestore"
 import { type MesinGraphNode, type MesinGraphEdge } from "@/features/production-flow/data/mesin-graph-firestore"
 import { useMesinGraph } from "@/features/production-flow/hooks/use-mesin-graph"
@@ -141,53 +149,59 @@ export function MesinFlowVisualization({
     [allActiveLines],
   )
 
-  return (
-    <div className="space-y-3">
-      {sortedLines.map((line) => {
-        const mesins = groupedMesins.get(line.lineNumber) ?? []
-        return (
-          <LineFlowCanvas
-            key={line.lineNumber}
-            projectId={projectId}
-            lineNumber={line.lineNumber}
-            lineName={line.lineName}
-            mesins={mesins}
-            onEdit={onEdit}
-            onAddToLine={onAddToLine}
-          />
-        )
-      })}
-    </div>
+  const [selectedLine, setSelectedLine] = useState<number>(
+    sortedLines[0]?.lineNumber ?? 0,
   )
-}
 
-// ── Lane per LINE ──────────────────────────────────────────────────────────────
+  // Reset selection if selected line no longer exists
+  useEffect(() => {
+    if (sortedLines.length > 0 && !sortedLines.some((l) => l.lineNumber === selectedLine)) {
+      setSelectedLine(sortedLines[0].lineNumber)
+    }
+  }, [sortedLines, selectedLine])
 
-interface LineFlowCanvasProps {
-  projectId: string
-  lineNumber: number
-  lineName: string
-  mesins: MasterMesin[]
-  onEdit: (mesin: MasterMesin) => void
-  onAddToLine: (lineNumber: number) => void
-}
+  const currentMesins = groupedMesins.get(selectedLine) ?? []
 
-function LineFlowCanvas(props: LineFlowCanvasProps) {
+  if (sortedLines.length === 0) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-12">
+          <p className="text-sm text-muted-foreground">
+            Belum ada LINE aktif. Tambahkan LINE di tab Master Data &gt; LINE.
+          </p>
+        </CardContent>
+      </Card>
+    )
+  }
+
   return (
     <Card>
       <CardContent className="p-3 sm:p-4">
-        {/* Lane header */}
+        {/* Header: LINE selector + count + Add button */}
         <div className="mb-3 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Badge variant="outline" className="shrink-0 font-mono text-xs px-2 py-0.5">
-              LINE {formatLineNumber(props.lineNumber)}
-            </Badge>
-            <span className="truncate text-sm font-medium text-muted-foreground">
-              {props.lineName}
-            </span>
-            {props.mesins.length > 0 && (
+            <Select
+              value={String(selectedLine)}
+              onValueChange={(v) => setSelectedLine(Number(v))}
+            >
+              <SelectTrigger className="w-[180px] sm:w-[250px] text-sm">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {sortedLines.map((line) => {
+                  const count = groupedMesins.get(line.lineNumber)?.length ?? 0
+                  return (
+                    <SelectItem key={line.lineNumber} value={String(line.lineNumber)}>
+                      LINE {formatLineNumber(line.lineNumber)} — {line.lineName}
+                      {count > 0 && ` (${count})`}
+                    </SelectItem>
+                  )
+                })}
+              </SelectContent>
+            </Select>
+            {currentMesins.length > 0 && (
               <span className="hidden shrink-0 text-xs text-muted-foreground/60 sm:inline">
-                ({props.mesins.length} mesin)
+                {currentMesins.length} mesin
               </span>
             )}
           </div>
@@ -195,27 +209,27 @@ function LineFlowCanvas(props: LineFlowCanvasProps) {
             variant="outline"
             size="sm"
             className="shrink-0 h-7 gap-1 px-2 text-xs"
-            onClick={() => props.onAddToLine(props.lineNumber)}
+            onClick={() => onAddToLine(selectedLine)}
           >
             <Plus className="h-3 w-3" />
             <span className="hidden sm:inline">Tambah</span>
           </Button>
         </div>
 
-        {/* Lane body */}
-        {props.mesins.length === 0 ? (
-          <div className="flex items-center justify-center rounded-lg border border-dashed py-8">
+        {/* Single canvas */}
+        {currentMesins.length === 0 ? (
+          <div className="flex items-center justify-center rounded-lg border border-dashed h-[250px] sm:h-[300px] lg:h-[350px]">
             <p className="text-xs text-muted-foreground">
               Belum ada mesin di LINE ini
             </p>
           </div>
         ) : (
-          <ReactFlowProvider>
+          <ReactFlowProvider key={selectedLine}>
             <LineFlowInner
-              projectId={props.projectId}
-              lineNumber={props.lineNumber}
-              mesins={props.mesins}
-              onEdit={props.onEdit}
+              projectId={projectId}
+              lineNumber={selectedLine}
+              mesins={currentMesins}
+              onEdit={onEdit}
             />
           </ReactFlowProvider>
         )}
@@ -234,6 +248,7 @@ interface LineFlowInnerProps {
 }
 
 function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerProps) {
+  const { resolvedTheme } = useTheme()
   const { graphNodes, graphEdges, loading, saveGraph } = useMesinGraph(projectId, lineNumber)
   const [isInitialized, setIsInitialized] = useState(false)
   const saveRef = useRef(saveGraph)
@@ -397,14 +412,14 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
 
   if (loading || !isInitialized) {
     return (
-      <div className="flex items-center justify-center rounded-lg border border-dashed h-[200px] sm:h-[250px]">
+      <div className="flex items-center justify-center rounded-lg border border-dashed h-[250px] sm:h-[300px] lg:h-[350px]">
         <p className="text-xs text-muted-foreground animate-pulse">Memuat layout...</p>
       </div>
     )
   }
 
   return (
-    <div className="h-[200px] sm:h-[220px] lg:h-[250px] rounded-lg border overflow-hidden">
+    <div className="h-[250px] sm:h-[300px] lg:h-[350px] rounded-lg border overflow-hidden">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -419,7 +434,8 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
         proOptions={{ hideAttribution: true }}
         minZoom={0.3}
         maxZoom={1.5}
-        className="bg-muted/20"
+        colorMode={resolvedTheme === "dark" ? "dark" : "light"}
+        className="bg-muted/20 custom-cursor"
       >
         <Controls
           showInteractive={false}

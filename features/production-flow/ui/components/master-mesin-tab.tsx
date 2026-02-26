@@ -108,7 +108,6 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all")
   const [typeFilter, setTypeFilter] = useState("all")
-  const [lineFilter, setLineFilter] = useState("all")
 
   // Dialog state
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -131,7 +130,7 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
     return map
   }, [activeLines])
 
-  /** Unique LINE numbers that appear in mesins data, for filter dropdown */
+  /** Unique LINE numbers that appear in mesins data */
   const usedLineNumbers = useMemo(() => {
     const nums = new Set<number>()
     for (const m of mesins) {
@@ -147,7 +146,6 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
       if (statusFilter === "active" && !m.isActive) return false
       if (statusFilter === "inactive" && m.isActive) return false
       if (typeFilter !== "all" && m.mesinType !== typeFilter) return false
-      if (lineFilter !== "all" && String(m.lineNumber) !== lineFilter) return false
       const lineName = lineMap.get(m.lineNumber) ?? ""
       return fuzzyMatch(
         searchQuery,
@@ -158,7 +156,7 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
         lineName,
       )
     })
-  }, [mesins, searchQuery, statusFilter, typeFilter, lineFilter, lineMap])
+  }, [mesins, searchQuery, statusFilter, typeFilter, lineMap])
 
   // ── Grouped for visualization ──────────────────────────────────────────────
 
@@ -340,27 +338,13 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
           </Select>
 
           <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="w-[calc(50%-4px)] sm:w-[130px] text-sm">
+            <SelectTrigger className="w-full sm:w-[130px] text-sm">
               <SelectValue placeholder="Tipe" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Semua Tipe</SelectItem>
               {mesinTypes.map((t) => (
                 <SelectItem key={t} value={t}>{t}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select value={lineFilter} onValueChange={setLineFilter}>
-            <SelectTrigger className="w-[calc(50%-4px)] sm:w-[130px] text-sm">
-              <SelectValue placeholder="LINE" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Semua LINE</SelectItem>
-              {usedLineNumbers.map((n) => (
-                <SelectItem key={n} value={String(n)}>
-                  LINE {formatLineNumber(n)}
-                </SelectItem>
               ))}
             </SelectContent>
           </Select>

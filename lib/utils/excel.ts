@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx"
+import * as XLSX from "xlsx-js-style"
 
 export function exportToExcel<T>(data: T[], filename: string, sheetName: string = "Sheet1") {
   const worksheet = XLSX.utils.json_to_sheet(data)

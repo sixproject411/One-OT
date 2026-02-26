@@ -1,7 +1,7 @@
 "use client"
 
 import { type ChangeEvent, type DragEvent, createElement, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import * as XLSX from "xlsx"
+import * as XLSX from "xlsx-js-style"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { AlertCircle, ArrowLeftRight, ArrowRight, Check, ChevronsUpDown, Database, FileSpreadsheet, Link2, Loader2, Package, RefreshCw, Trash2, Unlink2, UploadCloud } from "lucide-react"
 import { toast } from "sonner"
@@ -1611,6 +1611,101 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
     try {
       const wb = XLSX.utils.book_new()
       const ws = XLSX.utils.aoa_to_sheet(displayAoa)
+
+      const rows = displayAoa.length
+      const cols = displayAoa[0]?.length ?? 0
+
+      // ── Style constants ──
+      const border = {
+        top:    { style: "thin" as const, color: { rgb: "B0B0B0" } },
+        bottom: { style: "thin" as const, color: { rgb: "B0B0B0" } },
+        left:   { style: "thin" as const, color: { rgb: "B0B0B0" } },
+        right:  { style: "thin" as const, color: { rgb: "B0B0B0" } },
+      }
+      const headerFont   = { bold: true, sz: 10, color: { rgb: "1E3A5F" } }
+      const centerAlign   = { horizontal: "center" as const, vertical: "center" as const, wrapText: true }
+      const fillHeaderL   = { fgColor: { rgb: "EBF5FF" } }   // header row 0-1
+      const fillHeaderM   = { fgColor: { rgb: "DBEAFE" } }   // header row 2
+      const fillSubtotal  = { fgColor: { rgb: "DBEAFE" } }   // blue-100 subtotal
+      const fillTotal     = { fgColor: { rgb: "BFDBFE" } }   // blue-200 grand total
+      const fillPeriod    = { fgColor: { rgb: "EFF6FF" } }   // P1-P4 header
+      const fillYtd       = { fgColor: { rgb: "F0FDF4" } }   // YTD header
+      const fillGrand     = { fgColor: { rgb: "FFFBEB" } }   // GRAND header
+      const fillPctBad    = { fgColor: { rgb: "FEE2E2" } }   // % >= 100
+      const fillPctGood   = { fgColor: { rgb: "DCFCE7" } }   // % < 100
+
+      // ── Apply cell styling ──
+      for (let r = 0; r < rows; r++) {
+        const firstCol = String(displayAoa[r]?.[0] ?? "")
+        const isTotalRow    = firstCol === "TOTAL"
+        const isSubtotalRow = firstCol.startsWith("TOTAL LINE")
+
+        for (let c = 0; c < cols; c++) {
+          const ref = XLSX.utils.encode_cell({ r, c })
+          if (!ws[ref]) ws[ref] = { t: "s", v: "" }
+
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const s: Record<string, any> = { border }
+
+          // ── Row-level styling ──
+          if (r <= 1) {
+            s.fill = fillHeaderL; s.font = headerFont; s.alignment = centerAlign
+          } else if (r === 2) {
+            s.fill = fillHeaderM; s.font = headerFont; s.alignment = centerAlign
+          } else if (isTotalRow) {
+            s.fill = fillTotal; s.font = { bold: true, sz: 10 }
+          } else if (isSubtotalRow) {
+            s.fill = fillSubtotal; s.font = { bold: true, sz: 10 }
+          }
+
+          // ── Cell-level overrides for period/YTD/GRAND column headers ──
+          if (r <= 2 && c >= 5) {
+            const hdr = String(displayAoa[0]?.[c] ?? "").trim()
+            if (/^P\d+$/.test(hdr))     s.fill = fillPeriod
+            else if (hdr.startsWith("YTD")) s.fill = fillYtd
+            else if (hdr === "GRAND")        s.fill = fillGrand
+            s.font = headerFont; s.alignment = centerAlign
+          }
+
+          // ── Cell-level overrides for % achievement columns ──
+          if (r > 2 && c >= 5) {
+            const label = String(displayAoa[2]?.[c] ?? "")
+            if (label === "%") {
+              const raw = String(displayAoa[r]?.[c] ?? "")
+              if (raw && raw !== "—") {
+                const num = parseInt(raw, 10)
+                if (!isNaN(num)) {
+                  if (num >= 100) {
+                    s.fill = fillPctBad
+                    s.font = { ...(s.font ?? {}), color: { rgb: "B91C1C" } }
+                  } else {
+                    s.fill = fillPctGood
+                    s.font = { ...(s.font ?? {}), color: { rgb: "15803D" } }
+                  }
+                }
+              }
+            }
+          }
+
+          ws[ref].s = s
+        }
+      }
+
+      // ── Auto-fit column widths ──
+      const colInfos: XLSX.ColInfo[] = []
+      for (let c = 0; c < cols; c++) {
+        let max = 8
+        for (let r = 0; r < rows; r++) {
+          const len = String(displayAoa[r]?.[c] ?? "").length
+          if (len + 2 > max) max = len + 2
+        }
+        colInfos.push({ wch: Math.min(max, 40) })
+      }
+      ws["!cols"] = colInfos
+
+      // ── Freeze header rows ──
+      ws["!freeze"] = { xSplit: 0, ySplit: 3 }
+
       XLSX.utils.book_append_sheet(wb, ws, "Plan vs Actual")
       XLSX.writeFile(wb, "plan-vs-actual.xlsx")
     } finally {
@@ -1825,8 +1920,8 @@ function PlanVsActualTab({ projectId }: { projectId: string }) {
             if (rowIndex <= 1) return 'bg-primary/5'
             if (rowIndex === 2) return 'bg-primary/10 font-medium'
             const val = String(displayAoa?.[rowIndex]?.[0] ?? '')
-            if (val === 'TOTAL') return 'bg-muted/60 font-semibold'
-            if (val.startsWith('TOTAL LINE')) return 'bg-muted/40 font-medium'
+            if (val === 'TOTAL') return 'bg-blue-200 dark:bg-blue-900/60 font-semibold'
+            if (val.startsWith('TOTAL LINE')) return 'bg-blue-100 dark:bg-blue-900/40 font-medium'
             return ''
           }}
           getCellClassName={(_rowIndex, colIndex) => {

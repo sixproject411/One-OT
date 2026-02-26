@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx"
+import * as XLSX from "xlsx-js-style"
 
 export function isLhpInputFgWorkbook(workbook: XLSX.WorkBook) {
   const worksheet = workbook.Sheets["Input FG"]

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { format, startOfMonth } from "date-fns"
 import { CalendarIcon, ChevronsUpDown, GripVertical, Pencil, Plus, Trash2, Upload } from "lucide-react"
-import * as XLSX from "xlsx"
+import * as XLSX from "xlsx-js-style"
 import {
   DndContext,
   KeyboardSensor,

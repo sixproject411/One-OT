@@ -1,4 +1,4 @@
-import * as XLSX from "xlsx"
+import * as XLSX from "xlsx-js-style"
 
 import { getSanitizedCellValue, type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 

@@ -283,7 +283,7 @@ export default function ActivityPage() {
 
     try {
       setIsExporting(true)
-      const { utils, writeFileXLSX } = await import("xlsx")
+      const { utils, writeFileXLSX } = await import("xlsx-js-style")
       const rows = filteredActivity.map((entry) => ({
         Time: formatActivityTime(entry),
         Project: entry.projectName ?? entry.projectId,

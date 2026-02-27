@@ -29,6 +29,8 @@ interface ProductOption {
   label: string
 }
 
+type ProductSource = "rp" | "lhp"
+
 interface PlanVsActualChartsProps {
   displayAoa: CellValue[][]
   mergedAoa: CellValue[][]
@@ -141,27 +143,24 @@ function rowPassesMetaFilter(row: CellValue[], hideRpMeta: boolean, hideLhpMeta:
   return true
 }
 
-function buildProductKey(row: CellValue[]) {
-  const rpItemNo = String(row[1] ?? "").trim()
-  const lhpItemNo = String(row[3] ?? "").trim()
-  return `${rpItemNo}__${lhpItemNo}`
+function getProductFields(row: CellValue[], source: ProductSource) {
+  if (source === "rp") {
+    return {
+      itemNo: String(row[1] ?? "").trim(),
+      itemName: String(row[2] ?? "").trim(),
+    }
+  }
+
+  return {
+    itemNo: String(row[3] ?? "").trim(),
+    itemName: String(row[4] ?? "").trim(),
+  }
 }
 
-function buildProductLabel(row: CellValue[]) {
-  const rpItemNo = String(row[1] ?? "").trim()
-  const rpItemName = String(row[2] ?? "").trim()
-  const lhpItemNo = String(row[3] ?? "").trim()
-  const lhpItemName = String(row[4] ?? "").trim()
-
-  if (rpItemNo && rpItemNo !== "—") {
-    return `${rpItemNo} - ${rpItemName || "(Tanpa nama)"}`
-  }
-
-  if (lhpItemNo && lhpItemNo !== "—") {
-    return `${lhpItemNo} - ${lhpItemName || "(Tanpa nama)"}`
-  }
-
-  return "Produk tidak diketahui"
+function buildProductLabel(row: CellValue[], source: ProductSource) {
+  const { itemNo, itemName } = getProductFields(row, source)
+  if (!itemNo || itemNo === "—") return "Produk tidak diketahui"
+  return `${itemNo} - ${itemName || "(Tanpa nama)"}`
 }
 
 function formatSeriesValue(value: unknown) {
@@ -178,6 +177,7 @@ export function PlanVsActualCharts({
   selectedLine,
   onSelectedLineChange,
 }: PlanVsActualChartsProps) {
+  const [selectedProductSource, setSelectedProductSource] = useState<ProductSource>("lhp")
   const [selectedProductKey, setSelectedProductKey] = useState("")
 
   const displayGroups = useMemo(() => extractColumnGroups(displayAoa), [displayAoa])
@@ -208,14 +208,27 @@ export function PlanVsActualCharts({
   const productOptions = useMemo<ProductOption[]>(() => {
     const map = new Map<string, ProductOption>()
     for (const row of sourceRowsForProduct) {
-      const key = buildProductKey(row)
+      const { itemNo } = getProductFields(row, selectedProductSource)
+      const key = itemNo
+      if (!key || key === "—") continue
       if (!key || map.has(key)) continue
-      map.set(key, { key, label: buildProductLabel(row) })
+      map.set(key, { key, label: buildProductLabel(row, selectedProductSource) })
     }
     return Array.from(map.values()).sort((a, b) =>
       a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" })
     )
-  }, [sourceRowsForProduct])
+  }, [sourceRowsForProduct, selectedProductSource])
+
+  useEffect(() => {
+    if (hideRpMeta && !hideLhpMeta) {
+      setSelectedProductSource("lhp")
+      return
+    }
+
+    if (hideLhpMeta && !hideRpMeta) {
+      setSelectedProductSource("rp")
+    }
+  }, [hideRpMeta, hideLhpMeta])
 
   useEffect(() => {
     if (productOptions.length === 0) {
@@ -230,8 +243,11 @@ export function PlanVsActualCharts({
 
   const rowsForSelectedProduct = useMemo(() => {
     if (!selectedProductKey) return []
-    return sourceRowsForProduct.filter((row) => buildProductKey(row) === selectedProductKey)
-  }, [sourceRowsForProduct, selectedProductKey])
+    return sourceRowsForProduct.filter((row) => {
+      const { itemNo } = getProductFields(row, selectedProductSource)
+      return itemNo === selectedProductKey
+    })
+  }, [sourceRowsForProduct, selectedProductKey, selectedProductSource])
 
   const productSeries = useMemo(
     () => buildSeries(mergedGroups, rowsForSelectedProduct),
@@ -369,7 +385,20 @@ export function PlanVsActualCharts({
         </TabsContent>
 
         <TabsContent value="product" className="mt-3 space-y-3">
-          <div className="grid gap-2 sm:grid-cols-[220px_1fr] sm:items-end">
+          <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-medium text-muted-foreground">Sumber Produk</span>
+              <Select value={selectedProductSource} onValueChange={(value) => setSelectedProductSource(value as ProductSource)}>
+                <SelectTrigger className="h-8 w-full text-xs">
+                  <SelectValue placeholder="Pilih sumber" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="lhp">LHP (Actual)</SelectItem>
+                  <SelectItem value="rp">RP (Plan)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-medium text-muted-foreground">Produk</span>
               <Select value={selectedProductKey} onValueChange={setSelectedProductKey}>

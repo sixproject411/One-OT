@@ -1,7 +1,7 @@
 "use client"
 
 import { createElement } from "react"
-import { ArrowLeftRight, Cog, Database, FileText, GitGraph, ListChecks, Package, UploadCloud } from "lucide-react"
+import { ArrowLeftRight, Cog, Database, FileText, GitGraph, ListChecks, Package, Timer, UploadCloud } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
 import { Badge } from "@/components/ui/badge"
@@ -15,6 +15,7 @@ import { MasterMesinTab } from "@/features/production-flow/ui/components/master-
 import { PlanVsActualTab } from "@/features/production-flow/ui/components/plan-vs-actual-tab"
 import { RencanaProduksiDatabaseTab } from "@/features/production-flow/ui/components/rencana-produksi-database-tab"
 import { RencanaProduksiTab } from "@/features/production-flow/ui/components/rencana-produksi-tab"
+import { SicTab } from "@/features/production-flow/ui/components/sic-tab"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
@@ -134,10 +135,15 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                 <ArrowLeftRight className="hidden h-3.5 w-3.5 sm:block" />
                 Plan vs Actual
               </TabsTrigger>
+              <TabsTrigger value="sic" className="gap-1.5">
+                <Timer className="hidden h-3.5 w-3.5 sm:block" />
+                SIC
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="database"><RencanaProduksiDatabaseTab projectId={projectId} /></TabsContent>
             <TabsContent value="item-database"><ItemDatabaseTab projectId={projectId} /></TabsContent>
             <TabsContent value="plan-vs-actual"><PlanVsActualTab projectId={projectId} /></TabsContent>
+            <TabsContent value="sic"><SicTab projectId={projectId} /></TabsContent>
           </Tabs>
         </TabsContent>
       </Tabs>

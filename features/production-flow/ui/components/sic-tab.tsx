@@ -30,10 +30,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useSicBoard } from "@/features/production-flow/hooks/use-sic-board"
 import { type SicInterval, type SicShiftId } from "@/features/production-flow/data/sic-types"
+import { cn } from "@/lib/utils"
 
 import { SicRecap } from "./sic-recap"
 import { SicIntervalSheet } from "./sic-interval-sheet"
@@ -93,6 +93,16 @@ export function SicTab({ projectId }: SicTabProps) {
   const [selectedShiftId, setSelectedShiftId] = useState<SicShiftId>("S1")
   const [selectedLine, setSelectedLine] = useState<number>(0)
   const [detailIntervalStart, setDetailIntervalStart] = useState<string | null>(null)
+  const [viewMode, setViewMode] = useState<"board" | "recap">("board")
+  const [mountedModes, setMountedModes] = useState({ board: true, recap: false })
+
+  const handleViewModeChange = (mode: "board" | "recap") => {
+    setViewMode(mode)
+    setMountedModes((prev) => ({ ...prev, [mode]: true }))
+    if (mode !== "board") {
+      setDetailIntervalStart(null)
+    }
+  }
 
   useEffect(() => {
     if (selectedLine > 0) return
@@ -244,13 +254,31 @@ export function SicTab({ projectId }: SicTabProps) {
 
   return (
     <div className="space-y-4">
-      <Tabs defaultValue="board" className="gap-3">
-        <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
-          <TabsTrigger value="board">Board SIC</TabsTrigger>
-          <TabsTrigger value="recap">Rekapan SIC</TabsTrigger>
-        </TabsList>
+      <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm font-medium">SIC View</p>
+        <div className="sm:hidden">
+          <Select value={viewMode} onValueChange={(value) => handleViewModeChange(value as "board" | "recap")}>
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="board">Board SIC</SelectItem>
+              <SelectItem value="recap">Rekapan SIC</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="hidden items-center gap-2 sm:flex">
+          <Button type="button" variant={viewMode === "board" ? "default" : "outline"} size="sm" onClick={() => handleViewModeChange("board")}>
+            Board SIC
+          </Button>
+          <Button type="button" variant={viewMode === "recap" ? "default" : "outline"} size="sm" onClick={() => handleViewModeChange("recap")}>
+            Rekapan SIC
+          </Button>
+        </div>
+      </div>
 
-        <TabsContent value="board" className="space-y-4">
+      {mountedModes.board ? (
+        <div className={cn(viewMode === "board" ? "" : "hidden")} aria-hidden={viewMode !== "board"}>
           <Card>
         <CardHeader className="space-y-1 pb-4">
           <CardTitle className="text-base sm:text-lg">Short Interval Control (SIC)</CardTitle>
@@ -536,12 +564,14 @@ export function SicTab({ projectId }: SicTabProps) {
               toast.success("Aksi dihapus")
             }}
           />
-        </TabsContent>
+        </div>
+      ) : null}
 
-        <TabsContent value="recap">
+      {mountedModes.recap ? (
+        <div className={cn(viewMode === "recap" ? "" : "hidden")} aria-hidden={viewMode !== "recap"}>
           <SicRecap projectId={projectId} />
-        </TabsContent>
-      </Tabs>
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -6,7 +6,9 @@ import {
   Check,
   Cog,
   Loader2,
+  Plus,
   Search,
+  Trash2,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -43,6 +45,13 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import {
+  type MasterMesinType,
+  type MasterMesinTypeFormData,
+  addMasterMesinType,
+  deleteMasterMesinType,
+  updateMasterMesinType,
+} from "@/features/production-flow/data/master-mesin-type-firestore"
+import {
   type MasterMesin,
   type MasterMesinFormData,
   addMasterMesin,
@@ -50,6 +59,7 @@ import {
   updateMasterMesin,
 } from "@/features/production-flow/data/master-mesin-firestore"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
+import { useMasterMesinTypes } from "@/features/production-flow/hooks/use-master-mesin-types"
 import { useMasterMesins } from "@/features/production-flow/hooks/use-master-mesins"
 import { cn } from "@/lib/utils"
 
@@ -70,6 +80,11 @@ const INITIAL_FORM: MasterMesinFormData = {
   mesinType: "",
   sortOrder: 0,
   color: "",
+  isActive: true,
+}
+
+const INITIAL_TYPE_FORM: MasterMesinTypeFormData = {
+  typeName: "",
   isActive: true,
 }
 
@@ -101,7 +116,14 @@ const MESIN_COLOR_PRESETS = [
 // ── Component ──────────────────────────────────────────────────────────────────
 
 export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
-  const { mesins, mesinTypes, loading, error } = useMasterMesins(projectId)
+  const { mesins, loading, error } = useMasterMesins(projectId)
+  const {
+    types: mesinTypeMaster,
+    activeTypes: activeMesinTypes,
+    typeNames: activeTypeNames,
+    loading: mesinTypeLoading,
+    error: mesinTypeError,
+  } = useMasterMesinTypes(projectId)
   const { activeLines } = useMasterLines(projectId)
 
   // Filters
@@ -119,6 +141,15 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
   // Delete state
   const [deleteTarget, setDeleteTarget] = useState<MasterMesin | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  // Mesin type dialog state
+  const [typeDialogOpen, setTypeDialogOpen] = useState(false)
+  const [editingType, setEditingType] = useState<MasterMesinType | null>(null)
+  const [typeForm, setTypeForm] = useState<MasterMesinTypeFormData>(INITIAL_TYPE_FORM)
+  const [typeSaving, setTypeSaving] = useState(false)
+  const [typeFormError, setTypeFormError] = useState<string | null>(null)
+  const [deleteTypeTarget, setDeleteTypeTarget] = useState<MasterMesinType | null>(null)
+  const [deletingType, setDeletingType] = useState(false)
 
   // ── Line lookup ────────────────────────────────────────────────────────────
 
@@ -279,6 +310,64 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
     setDeleting(false)
     setDeleteTarget(null)
   }, [projectId, deleteTarget])
+
+  // ── Mesin type handlers ─────────────────────────────────────────────────────
+
+  const resetTypeForm = useCallback(() => {
+    setEditingType(null)
+    setTypeForm(INITIAL_TYPE_FORM)
+    setTypeFormError(null)
+  }, [])
+
+  const handleSaveType = useCallback(async () => {
+    if (!typeForm.typeName.trim()) {
+      setTypeFormError("Nama tipe mesin tidak boleh kosong.")
+      return
+    }
+
+    setTypeSaving(true)
+    setTypeFormError(null)
+
+    if (editingType) {
+      const result = await updateMasterMesinType(projectId, editingType.id, typeForm)
+      if (result.error) {
+        setTypeFormError(result.error)
+        setTypeSaving(false)
+        return
+      }
+      toast.success(`Tipe mesin "${typeForm.typeName}" berhasil diperbarui.`)
+    } else {
+      const result = await addMasterMesinType(projectId, typeForm)
+      if (result.error) {
+        setTypeFormError(result.error)
+        setTypeSaving(false)
+        return
+      }
+      toast.success(`Tipe mesin "${typeForm.typeName}" berhasil ditambahkan.`)
+    }
+
+    setTypeSaving(false)
+    resetTypeForm()
+  }, [editingType, projectId, resetTypeForm, typeForm])
+
+  const handleDeleteType = useCallback(async () => {
+    if (!deleteTypeTarget) return
+    setDeletingType(true)
+
+    const result = await deleteMasterMesinType(projectId, deleteTypeTarget.id)
+    if (result.error) {
+      toast.error(result.error)
+    } else {
+      toast.success(`Tipe mesin "${deleteTypeTarget.typeName}" berhasil dihapus.`)
+    }
+
+    setDeletingType(false)
+    setDeleteTypeTarget(null)
+
+    if (editingType?.id === deleteTypeTarget.id) {
+      resetTypeForm()
+    }
+  }, [deleteTypeTarget, editingType?.id, projectId, resetTypeForm])
 
   // ── Render: Loading / Error ────────────────────────────────────────────────
 

@@ -633,8 +633,23 @@ function LineFlowInner({
       const currentSignature = snapshotSignature(getSnapshot())
       const incomingSignature = snapshotSignature(incomingSnapshot)
 
-      // Remote echo from our own save: keep current state and history (no reset)
+      // Layout is unchanged (same nodes positions + edges/waypoints).
+      // Only refresh node metadata (code/name/type/color/isActive handlers)
+      // so edits from Master Mesin reflect immediately without resetting undo history.
       if (currentSignature === incomingSignature) {
+        const incomingById = new Map(initialNodes.map((node) => [node.id, node]))
+
+        setNodes((currentNodes) =>
+          currentNodes.map((node) => {
+            const incomingNode = incomingById.get(node.id)
+            if (!incomingNode) return node
+            return {
+              ...node,
+              type: incomingNode.type,
+              data: incomingNode.data,
+            }
+          }),
+        )
         return
       }
     }

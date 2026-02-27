@@ -386,12 +386,15 @@ function LineFlowInner({
     saveGridSettings,
   } = useMesinGraph(projectId, lineNumber)
   const [isInitialized, setIsInitialized] = useState(false)
+  const hasHydratedGridFromRemoteRef = useRef(false)
   const saveRef = useRef(saveGraph)
   saveRef.current = saveGraph
 
   useEffect(() => {
     if (loading) return
+    if (hasHydratedGridFromRemoteRef.current) return
     onGridSettingsLoaded(graphGridSettings)
+    hasHydratedGridFromRemoteRef.current = true
   }, [graphGridSettings, loading, onGridSettingsLoaded])
 
   useEffect(() => {
@@ -461,9 +464,9 @@ function LineFlowInner({
 
   const persistGraph = useCallback(
     (flowNodes: Node<MesinNodeData>[], flowEdges: FlowEdge[]) => {
-      saveRef.current(toGraphNodes(flowNodes), toGraphEdges(flowEdges))
+      saveRef.current(toGraphNodes(flowNodes), toGraphEdges(flowEdges), gridSettings)
     },
-    [toGraphNodes],
+    [gridSettings, toGraphNodes],
   )
 
   const updateEdgeWaypoints = useCallback(

@@ -19,6 +19,7 @@ import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-ac
 import { subscribeItemMappings, type ItemMapping } from "@/features/production-flow/data/item-mapping-firestore"
 import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { PlanVsActualCharts } from "@/features/production-flow/ui/components/plan-vs-actual-charts"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
   buildSanitizedCsv,
@@ -49,6 +50,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
   const [hideRpMeta, setHideRpMeta] = useState(false)
   const [hideLhpMeta, setHideLhpMeta] = useState(false)
   const [cutoffDay, setCutoffDay] = useState<number | null>(null)
+  const [selectedChartLine, setSelectedChartLine] = useState("")
 
   useEffect(() => {
     const unsub = subscribeRpWaferLatest(
@@ -229,6 +231,33 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
       colPosByActual: new Map(displayAoa[0].map((_, i) => [i, i])),
     }
   }, [displayAoa])
+
+  const availableChartLines = useMemo(() => {
+    if (!displayAoa || displayAoa.length <= 3) return []
+
+    const lines = new Set<string>()
+    for (const row of displayAoa.slice(3)) {
+      const line = String(row[0] ?? "").trim()
+      if (!line) continue
+      if (line === "TOTAL" || line.startsWith("TOTAL LINE")) continue
+      lines.add(line)
+    }
+
+    return Array.from(lines).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
+    )
+  }, [displayAoa])
+
+  useEffect(() => {
+    if (availableChartLines.length === 0) {
+      if (selectedChartLine !== "") setSelectedChartLine("")
+      return
+    }
+
+    if (!selectedChartLine || !availableChartLines.includes(selectedChartLine)) {
+      setSelectedChartLine(availableChartLines[0])
+    }
+  }, [availableChartLines, selectedChartLine])
 
   // Auto-fit on mount
   useEffect(() => {
@@ -570,6 +599,15 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
             <span className="hidden sm:inline">Excel</span>
           </Button>
         </div>
+
+        {displayAoa && selectedChartLine ? (
+          <PlanVsActualCharts
+            displayAoa={displayAoa}
+            availableLines={availableChartLines}
+            selectedLine={selectedChartLine}
+            onSelectedLineChange={setSelectedChartLine}
+          />
+        ) : null}
 
         {/* Grid */}
         <VirtualizedGrid

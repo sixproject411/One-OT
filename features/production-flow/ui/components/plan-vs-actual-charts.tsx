@@ -1,0 +1,317 @@
+"use client"
+
+import { useMemo } from "react"
+import { Bar, BarChart, CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
+
+import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { type CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
+
+type ColumnGroupKind = "daily" | "period"
+
+interface ColumnGroup {
+  label: string
+  planCol: number
+  actualCol: number
+  kind: ColumnGroupKind
+}
+
+interface ChartPoint {
+  label: string
+  plan: number
+  actual: number
+  pct?: number
+}
+
+interface PlanVsActualChartsProps {
+  displayAoa: CellValue[][]
+  availableLines: string[]
+  selectedLine: string
+  onSelectedLineChange: (line: string) => void
+}
+
+const chartConfig = {
+  plan: {
+    label: "Plan",
+    color: "var(--chart-1)",
+  },
+  actual: {
+    label: "Actual",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+
+function toNumeric(value: CellValue): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  if (!trimmed || trimmed === "—") return null
+  const parsed = Number(trimmed)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function isSummaryLine(line: string) {
+  return line === "TOTAL" || line.startsWith("TOTAL LINE")
+}
+
+function extractColumnGroups(displayAoa: CellValue[][]): ColumnGroup[] {
+  const row0 = displayAoa[0] ?? []
+  const row2 = displayAoa[2] ?? []
+  const maxCol = Math.min(row0.length, row2.length)
+  const groups: ColumnGroup[] = []
+
+  for (let c = 0; c < maxCol - 1; c++) {
+    const current = String(row2[c] ?? "").trim().toLowerCase()
+    const next = String(row2[c + 1] ?? "").trim().toLowerCase()
+    if (current !== "plan" || next !== "actual") continue
+
+    const label = String(row0[c] ?? "").trim()
+    if (!label) continue
+
+    const third = String(row2[c + 2] ?? "").trim()
+    const kind: ColumnGroupKind = third === "%" ? "period" : "daily"
+
+    groups.push({
+      label,
+      planCol: c,
+      actualCol: c + 1,
+      kind,
+    })
+
+    c += kind === "period" ? 2 : 1
+  }
+
+  return groups
+}
+
+export function PlanVsActualCharts({
+  displayAoa,
+  availableLines,
+  selectedLine,
+  onSelectedLineChange,
+}: PlanVsActualChartsProps) {
+  const filteredRows = useMemo(() => {
+    if (!displayAoa || displayAoa.length <= 3 || !selectedLine) return []
+    return displayAoa.slice(3).filter((row) => {
+      const line = String(row[0] ?? "").trim()
+      if (!line || isSummaryLine(line)) return false
+      return line === selectedLine
+    })
+  }, [displayAoa, selectedLine])
+
+  const columnGroups = useMemo(() => extractColumnGroups(displayAoa), [displayAoa])
+
+  const periodSeries = useMemo<ChartPoint[]>(() => {
+    if (filteredRows.length === 0) return []
+
+    return columnGroups
+      .filter((group) => group.kind === "period")
+      .map((group) => {
+        let plan = 0
+        let actual = 0
+
+        for (const row of filteredRows) {
+          const p = toNumeric(row[group.planCol])
+          const a = toNumeric(row[group.actualCol])
+          if (p !== null) plan += p
+          if (a !== null) actual += a
+        }
+
+        const pct = plan > 0 ? (actual / plan) * 100 : undefined
+        return {
+          label: group.label,
+          plan,
+          actual,
+          pct,
+        }
+      })
+  }, [columnGroups, filteredRows])
+
+  const dailySeries = useMemo<ChartPoint[]>(() => {
+    if (filteredRows.length === 0) return []
+
+    const data = columnGroups
+      .filter((group) => group.kind === "daily")
+      .map((group) => {
+        let plan = 0
+        let actual = 0
+
+        for (const row of filteredRows) {
+          const p = toNumeric(row[group.planCol])
+          const a = toNumeric(row[group.actualCol])
+          if (p !== null) plan += p
+          if (a !== null) actual += a
+        }
+
+        return {
+          label: group.label,
+          plan,
+          actual,
+        }
+      })
+
+    return data.sort((a, b) => {
+      const aNum = Number(a.label)
+      const bNum = Number(b.label)
+      if (!Number.isNaN(aNum) && !Number.isNaN(bNum)) return aNum - bNum
+      return a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" })
+    })
+  }, [columnGroups, filteredRows])
+
+  const hasPeriodData = periodSeries.length > 0
+  const hasDailyData = dailySeries.length > 0
+
+  return (
+    <div className="space-y-3 rounded-lg border border-border/60 bg-muted/20 p-3 sm:p-4">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm font-semibold">Grafik Plan vs Actual</p>
+          <p className="text-xs text-muted-foreground">Visual per LINE (bukan gabungan semua line).</p>
+        </div>
+
+        <div className="flex w-full flex-col gap-1.5 sm:w-[220px]">
+          <span className="text-[11px] font-medium text-muted-foreground">LINE</span>
+          <Select value={selectedLine} onValueChange={onSelectedLineChange}>
+            <SelectTrigger className="h-8 w-full text-xs">
+              <SelectValue placeholder="Pilih LINE" />
+            </SelectTrigger>
+            <SelectContent>
+              {availableLines.map((line) => (
+                <SelectItem key={line} value={line}>
+                  {line}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      <Tabs defaultValue="period" className="w-full">
+        <TabsList className="grid w-full grid-cols-2 sm:w-[260px]">
+          <TabsTrigger value="period" className="text-xs">Periode</TabsTrigger>
+          <TabsTrigger value="daily" className="text-xs">Harian</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="period" className="mt-3">
+          {hasPeriodData ? (
+            <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
+              <BarChart data={periodSeries} margin={{ top: 8, right: 12, left: 8, bottom: 0 }}>
+                <CartesianGrid vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={8}
+                  minTickGap={16}
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={8}
+                  width={44}
+                  tickFormatter={(value: number) => value.toLocaleString("id-ID")}
+                />
+                <ChartTooltip
+                  cursor={false}
+                  content={
+                    <ChartTooltipContent
+                      formatter={(value, name, item) => {
+                        const point = item.payload as ChartPoint
+                        const metric = name === "plan" ? "Plan" : "Actual"
+                        return (
+                          <div className="flex w-full min-w-[150px] items-center justify-between gap-3">
+                            <span className="text-muted-foreground">{metric}</span>
+                            <span className="font-mono font-medium tabular-nums">
+                              {Number(value).toLocaleString("id-ID")}
+                            </span>
+                            {name === "actual" && point.pct !== undefined ? (
+                              <span className="text-[11px] text-muted-foreground">
+                                {point.pct.toFixed(1)}%
+                              </span>
+                            ) : null}
+                          </div>
+                        )
+                      }}
+                    />
+                  }
+                />
+                <ChartLegend content={<ChartLegendContent />} />
+                <Bar dataKey="plan" fill="var(--color-plan)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="actual" fill="var(--color-actual)" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ChartContainer>
+          ) : (
+            <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
+              Belum ada data periode untuk LINE ini.
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="daily" className="mt-3">
+          {hasDailyData ? (
+            <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
+              <LineChart data={dailySeries} margin={{ top: 8, right: 12, left: 8, bottom: 0 }}>
+                <CartesianGrid vertical={false} />
+                <XAxis
+                  dataKey="label"
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={8}
+                  minTickGap={16}
+                  interval="preserveStartEnd"
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={8}
+                  width={44}
+                  tickFormatter={(value: number) => value.toLocaleString("id-ID")}
+                />
+                <ChartTooltip
+                  cursor={false}
+                  content={
+                    <ChartTooltipContent
+                      formatter={(value, name) => {
+                        const metric = name === "plan" ? "Plan" : "Actual"
+                        return (
+                          <div className="flex w-full min-w-[150px] items-center justify-between gap-3">
+                            <span className="text-muted-foreground">{metric}</span>
+                            <span className="font-mono font-medium tabular-nums">
+                              {Number(value).toLocaleString("id-ID")}
+                            </span>
+                          </div>
+                        )
+                      }}
+                    />
+                  }
+                />
+                <ChartLegend content={<ChartLegendContent />} />
+                <Line
+                  dataKey="plan"
+                  type="monotone"
+                  stroke="var(--color-plan)"
+                  strokeWidth={2}
+                  dot={false}
+                  activeDot={{ r: 4 }}
+                />
+                <Line
+                  dataKey="actual"
+                  type="monotone"
+                  stroke="var(--color-actual)"
+                  strokeWidth={2}
+                  dot={false}
+                  activeDot={{ r: 4 }}
+                />
+              </LineChart>
+            </ChartContainer>
+          ) : (
+            <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
+              Belum ada data harian untuk LINE ini.
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}

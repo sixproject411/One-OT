@@ -852,7 +852,7 @@ function LineFlowInner({
       >
         <Controls
           showInteractive={false}
-          className="!shadow-sm !border !rounded-lg"
+          className="!shadow-sm !border !rounded-lg [&_.react-flow__controls-button]:text-muted-foreground [&_.react-flow__controls-button:hover]:text-foreground [&_.react-flow__controls-button:focus]:outline-none [&_.react-flow__controls-button:focus-visible]:outline-none [&_.react-flow__controls-button:focus-visible]:ring-2 [&_.react-flow__controls-button:focus-visible]:ring-ring/40 [&_.react-flow__controls-button:focus-visible]:ring-offset-2 [&_.react-flow__controls-button:focus-visible]:ring-offset-background [&_.react-flow__controls-button]:[-webkit-tap-highlight-color:transparent]"
         >
           <ControlButton
             onClick={() => void handleSaveGraph()}
@@ -861,10 +861,18 @@ function LineFlowInner({
           >
             <Save className="h-4 w-4" />
           </ControlButton>
-          <ControlButton onClick={handleUndo} disabled={!history.canUndo} title="Undo (Ctrl/Cmd+Z)">
+          <ControlButton
+            onClick={handleUndo}
+            disabled={!history.canUndo}
+            title="Undo (Ctrl/Cmd+Z)"
+          >
             <Undo2 className="h-4 w-4" />
           </ControlButton>
-          <ControlButton onClick={handleRedo} disabled={!history.canRedo} title="Redo (Ctrl/Cmd+Shift+Z)">
+          <ControlButton
+            onClick={handleRedo}
+            disabled={!history.canRedo}
+            title="Redo (Ctrl/Cmd+Shift+Z)"
+          >
             <Redo2 className="h-4 w-4" />
           </ControlButton>
         </Controls>

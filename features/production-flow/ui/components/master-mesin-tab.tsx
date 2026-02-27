@@ -263,6 +263,14 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
       setFormError("Pilih LINE untuk mesin ini.")
       return
     }
+    if (!form.mesinType.trim()) {
+      setFormError("Pilih Tipe Mesin.")
+      return
+    }
+    if (!activeTypeNames.includes(form.mesinType)) {
+      setFormError("Tipe mesin harus dipilih dari Master Tipe Mesin.")
+      return
+    }
 
     setSaving(true)
     setFormError(null)
@@ -292,7 +300,7 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
 
     setSaving(false)
     setDialogOpen(false)
-  }, [projectId, form, editingMesin])
+  }, [activeTypeNames, projectId, form, editingMesin])
 
   // ── Delete handler ─────────────────────────────────────────────────────────
 
@@ -403,11 +411,26 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
             Kelola data mesin produksi. Drag node untuk reposisi, hubungkan mesin dengan drag dari titik koneksi.
           </p>
         </div>
-        <Button onClick={openAddDialog} size="sm" className="w-full sm:w-auto">
-          <Cog className="mr-1.5 h-4 w-4" />
-          Tambah Mesin
-        </Button>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <Button variant="outline" onClick={() => setTypeDialogOpen(true)} size="sm" className="w-full sm:w-auto">
+            <Plus className="mr-1.5 h-4 w-4" />
+            Kelola Tipe
+          </Button>
+          <Button onClick={openAddDialog} size="sm" className="w-full sm:w-auto">
+            <Cog className="mr-1.5 h-4 w-4" />
+            Tambah Mesin
+          </Button>
+        </div>
       </div>
+
+      {mesinTypeError ? (
+        <Card>
+          <CardContent className="flex items-center gap-3 py-3">
+            <AlertCircle className="h-4 w-4 text-destructive" />
+            <p className="text-xs text-destructive">{mesinTypeError}</p>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Search + Filters */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -438,8 +461,8 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Semua Tipe</SelectItem>
-              {mesinTypes.map((t) => (
-                <SelectItem key={t} value={t}>{t}</SelectItem>
+              {mesinTypeMaster.map((type) => (
+                <SelectItem key={type.id} value={type.typeName}>{type.typeName}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -543,21 +566,30 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="mesinType">Tipe Mesin</Label>
-              <Input
-                id="mesinType"
-                value={form.mesinType}
-                onChange={(e) => setForm((f) => ({ ...f, mesinType: e.target.value }))}
-                placeholder="Contoh: Packing, Oven, ATM, Depositor"
-                list="mesin-type-suggestions"
-              />
-              {mesinTypes.length > 0 && (
-                <datalist id="mesin-type-suggestions">
-                  {mesinTypes.map((t) => (
-                    <option key={t} value={t} />
+              <Label>Tipe Mesin</Label>
+              <Select
+                value={activeTypeNames.includes(form.mesinType) ? form.mesinType : ""}
+                onValueChange={(value) => setForm((f) => ({ ...f, mesinType: value }))}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder={mesinTypeLoading ? "Memuat tipe..." : "Pilih Tipe Mesin..."} />
+                </SelectTrigger>
+                <SelectContent>
+                  {activeMesinTypes.map((type) => (
+                    <SelectItem key={type.id} value={type.typeName}>
+                      {type.typeName}
+                    </SelectItem>
                   ))}
-                </datalist>
-              )}
+                </SelectContent>
+              </Select>
+              {!mesinTypeLoading && activeMesinTypes.length === 0 ? (
+                <p className="text-xs text-amber-600">
+                  Belum ada tipe aktif. Tambahkan dulu di tombol <strong>Kelola Tipe</strong>.
+                </p>
+              ) : null}
+              {form.mesinType && !activeTypeNames.includes(form.mesinType) ? (
+                <p className="text-xs text-amber-600">Tipe lama tidak valid. Pilih ulang dari daftar tipe aktif.</p>
+              ) : null}
             </div>
 
             <div className="space-y-1.5">
@@ -634,6 +666,121 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
         </DialogContent>
       </Dialog>
 
+      <Dialog
+        open={typeDialogOpen}
+        onOpenChange={(open) => {
+          setTypeDialogOpen(open)
+          if (!open) resetTypeForm()
+        }}
+      >
+        <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-[620px]">
+          <DialogHeader>
+            <DialogTitle>Kelola Tipe Mesin</DialogTitle>
+            <DialogDescription>
+              Tambah, ubah, dan atur status tipe mesin. Tipe yang masih dipakai mesin tidak bisa dihapus.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {typeFormError ? (
+              <div className="flex items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                {typeFormError}
+              </div>
+            ) : null}
+
+            <div className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_auto] sm:items-end">
+              <div className="space-y-2">
+                <Label htmlFor="mesinTypeName">Nama Tipe</Label>
+                <Input
+                  id="mesinTypeName"
+                  value={typeForm.typeName}
+                  onChange={(event) => setTypeForm((prev) => ({ ...prev, typeName: event.target.value }))}
+                  placeholder="Contoh: Packing, Oven, Depositor"
+                />
+                <div className="flex items-center justify-between rounded-md border px-3 py-2">
+                  <div>
+                    <Label htmlFor="mesinTypeIsActive" className="cursor-pointer">Status</Label>
+                    <p className="text-xs text-muted-foreground">{typeForm.isActive ? "Aktif" : "Nonaktif"}</p>
+                  </div>
+                  <Switch
+                    id="mesinTypeIsActive"
+                    checked={typeForm.isActive}
+                    onCheckedChange={(checked) => setTypeForm((prev) => ({ ...prev, isActive: checked }))}
+                  />
+                </div>
+              </div>
+
+              <div className="flex gap-2 sm:flex-col">
+                <Button type="button" onClick={() => void handleSaveType()} disabled={typeSaving} className="flex-1 sm:w-[120px]">
+                  {typeSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {editingType ? "Simpan" : "Tambah"}
+                </Button>
+                <Button type="button" variant="outline" onClick={resetTypeForm} disabled={typeSaving} className="flex-1 sm:w-[120px]">
+                  Reset
+                </Button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Daftar Tipe</p>
+              {mesinTypeMaster.length === 0 ? (
+                <p className="text-xs text-muted-foreground">Belum ada tipe mesin. Tambahkan tipe pertama.</p>
+              ) : (
+                <div className="overflow-x-auto rounded-md border">
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted/40 text-left">
+                      <tr>
+                        <th className="px-3 py-2 font-medium">Nama</th>
+                        <th className="px-3 py-2 font-medium">Status</th>
+                        <th className="px-3 py-2 text-right font-medium">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {mesinTypeMaster.map((type) => (
+                        <tr key={type.id} className="border-t">
+                          <td className="px-3 py-2">{type.typeName}</td>
+                          <td className="px-3 py-2">
+                            <Badge variant={type.isActive ? "default" : "secondary"}>
+                              {type.isActive ? "Aktif" : "Nonaktif"}
+                            </Badge>
+                          </td>
+                          <td className="px-3 py-2">
+                            <div className="flex items-center justify-end gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                  setEditingType(type)
+                                  setTypeForm({ typeName: type.typeName, isActive: type.isActive })
+                                  setTypeFormError(null)
+                                }}
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                onClick={() => setDeleteTypeTarget(type)}
+                              >
+                                <Trash2 className="mr-1 h-3.5 w-3.5" />
+                                Hapus
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* ── Delete Confirmation ─────────────────────────────────────────────── */}
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
@@ -653,6 +800,28 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {deleting && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+              Hapus
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!deleteTypeTarget} onOpenChange={(open) => !open && setDeleteTypeTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hapus Tipe "{deleteTypeTarget?.typeName}"?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tipe yang masih dipakai mesin tidak bisa dihapus. Jika tipe ini tidak dipakai, proses hapus bersifat permanen.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingType}>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteType}
+              disabled={deletingType}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deletingType ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : null}
               Hapus
             </AlertDialogAction>
           </AlertDialogFooter>

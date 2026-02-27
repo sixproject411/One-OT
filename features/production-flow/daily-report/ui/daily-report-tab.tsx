@@ -187,6 +187,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
   const totals = useMemo(() => computeDailyReportTotals(values), [values])
   const previewText = useMemo(() => buildPreviewText(values), [values])
+  const todayDate = useMemo(() => dateKeyToDate(toDateKey(new Date())), [])
 
   const setLine = (lineId: string, updater: (line: DailyReportLine) => DailyReportLine) => {
     setValues((prev) => ({
@@ -354,8 +355,10 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                       <Calendar
                         mode="single"
                         selected={dateKeyToDate(values.meta.date)}
+                        disabled={todayDate ? { after: todayDate } : undefined}
                         onSelect={(selectedDate) => {
                           if (!selectedDate) return
+                          if (todayDate && selectedDate > todayDate) return
                           setValues((prev) => ({
                             ...prev,
                             meta: { ...prev.meta, date: toDateKey(selectedDate) },

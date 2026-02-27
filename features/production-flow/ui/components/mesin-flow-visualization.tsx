@@ -23,11 +23,14 @@ import {
   type NodeProps,
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import { Plus } from "lucide-react"
+import { Plus, Settings2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   Select,
   SelectContent,
@@ -67,6 +70,11 @@ interface MesinNodeData extends Record<string, unknown> {
   color: string
   onEdit: () => void
 }
+
+const GRID_OPTIONS = Array.from({ length: 63 }, (_, index) => index + 2)
+const GRID_PRESETS = [2, 4, 8, 12, 16, 24, 32, 48, 64] as const
+const MIN_GRID = 2
+const MAX_GRID = 64
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
@@ -174,6 +182,9 @@ export function MesinFlowVisualization({
   const [selectedLine, setSelectedLine] = useState<number>(
     sortedLines[0]?.lineNumber ?? 0,
   )
+  const [visualGridGap, setVisualGridGap] = useState<number>(16)
+  const [snapNodeGridSize, setSnapNodeGridSize] = useState<number>(16)
+  const [snapWaypointGridSize, setSnapWaypointGridSize] = useState<number>(16)
 
   // Reset selection if selected line no longer exists
   useEffect(() => {
@@ -200,8 +211,8 @@ export function MesinFlowVisualization({
     <Card>
       <CardContent className="p-3 sm:p-4">
         {/* Header: LINE selector + count + Add button */}
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <Select
               value={String(selectedLine)}
               onValueChange={(v) => setSelectedLine(Number(v))}
@@ -227,15 +238,53 @@ export function MesinFlowVisualization({
               </span>
             )}
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1 px-2 text-xs shrink-0"
-            onClick={() => onAddToLine(selectedLine)}
-          >
-            <Plus className="h-3 w-3" />
-            <span className="hidden sm:inline">Tambah</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs">
+                  <Settings2 className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Grid</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[min(92vw,360px)] p-3">
+                <div className="space-y-3">
+                  <div>
+                    <h4 className="text-sm font-medium">Pengaturan Grid</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Preset 2-64, atau masukkan angka manual sesuai kebutuhan.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <GridSettingControl
+                      label="Grid Visual"
+                      value={visualGridGap}
+                      onValueChange={setVisualGridGap}
+                    />
+                    <GridSettingControl
+                      label="Snap Node"
+                      value={snapNodeGridSize}
+                      onValueChange={setSnapNodeGridSize}
+                    />
+                    <GridSettingControl
+                      label="Snap Jalur"
+                      value={snapWaypointGridSize}
+                      onValueChange={setSnapWaypointGridSize}
+                    />
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 shrink-0 gap-1 px-2 text-xs"
+              onClick={() => onAddToLine(selectedLine)}
+            >
+              <Plus className="h-3 w-3" />
+              <span className="hidden sm:inline">Tambah</span>
+            </Button>
+          </div>
         </div>
 
         <p className="mb-2 text-[11px] text-muted-foreground">
@@ -257,6 +306,9 @@ export function MesinFlowVisualization({
               lineNumber={selectedLine}
               mesins={currentMesins}
               onEdit={onEdit}
+              visualGridGap={visualGridGap}
+              snapNodeGridSize={snapNodeGridSize}
+              snapWaypointGridSize={snapWaypointGridSize}
             />
           </ReactFlowProvider>
         )}
@@ -272,9 +324,20 @@ interface LineFlowInnerProps {
   lineNumber: number
   mesins: MasterMesin[]
   onEdit: (mesin: MasterMesin) => void
+  visualGridGap: number
+  snapNodeGridSize: number
+  snapWaypointGridSize: number
 }
 
-function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerProps) {
+function LineFlowInner({
+  projectId,
+  lineNumber,
+  mesins,
+  onEdit,
+  visualGridGap,
+  snapNodeGridSize,
+  snapWaypointGridSize,
+}: LineFlowInnerProps) {
   const { resolvedTheme } = useTheme()
   const { graphNodes, graphEdges, loading, saveGraph } = useMesinGraph(projectId, lineNumber)
   const [isInitialized, setIsInitialized] = useState(false)
@@ -376,8 +439,25 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
   // Sync when initialNodes/initialEdges change (new mesin added/removed, or graph loaded)
   useEffect(() => {
     if (loading) return
-    setNodes(initialNodes)
-    setEdges(initialEdges)
+
+    setNodes((currentNodes) => {
+      if (currentNodes.length === 0) return initialNodes
+      const selectedById = new Map(currentNodes.map((node) => [node.id, !!node.selected]))
+      return initialNodes.map((node) => {
+        const selected = selectedById.get(node.id)
+        return selected ? { ...node, selected: true } : node
+      })
+    })
+
+    setEdges((currentEdges) => {
+      if (currentEdges.length === 0) return initialEdges
+      const selectedById = new Map(currentEdges.map((edge) => [edge.id, !!edge.selected]))
+      return initialEdges.map((edge) => {
+        const selected = selectedById.get(edge.id)
+        return selected ? { ...edge, selected: true } : edge
+      })
+    })
+
     setIsInitialized(true)
   }, [initialNodes, initialEdges, loading, setNodes, setEdges])
 
@@ -474,10 +554,11 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
         ...edge,
         data: {
           ...(edge.data ?? {}),
+          snapWaypointGridSize,
           onWaypointsChange: updateEdgeWaypoints,
         },
       })),
-    [edges, updateEdgeWaypoints],
+    [edges, snapWaypointGridSize, updateEdgeWaypoints],
   )
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -505,8 +586,9 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
         defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
         fitView
         fitViewOptions={{ padding: 0.3 }}
+        zoomOnDoubleClick={false}
         snapToGrid
-        snapGrid={[16, 16]}
+        snapGrid={[snapNodeGridSize, snapNodeGridSize]}
         deleteKeyCode={["Backspace", "Delete"]}
         proOptions={{ hideAttribution: true }}
         minZoom={0.3}
@@ -519,8 +601,75 @@ function LineFlowInner({ projectId, lineNumber, mesins, onEdit }: LineFlowInnerP
           showInteractive={false}
           className="!shadow-sm !border !rounded-lg"
         />
-        <Background gap={16} size={1} />
+        <Background gap={visualGridGap} size={1} />
       </ReactFlow>
+    </div>
+  )
+}
+
+interface GridControlProps {
+  label: string
+  value: number
+  onValueChange: (next: number) => void
+}
+
+function GridSettingControl({ label, value, onValueChange }: GridControlProps) {
+  const [manualValue, setManualValue] = useState(String(value))
+
+  useEffect(() => {
+    setManualValue(String(value))
+  }, [value])
+
+  const applyManualValue = useCallback(() => {
+    const parsed = Number(manualValue)
+    if (Number.isNaN(parsed)) {
+      setManualValue(String(value))
+      return
+    }
+    const clamped = Math.max(MIN_GRID, Math.min(MAX_GRID, Math.round(parsed)))
+    onValueChange(clamped)
+    setManualValue(String(clamped))
+  }, [manualValue, onValueChange, value])
+
+  return (
+    <div className="rounded-md border p-2">
+      <Label className="mb-1.5 block text-xs text-muted-foreground">{label}</Label>
+      <div className="grid grid-cols-2 gap-2">
+        <Select value={String(value)} onValueChange={(v) => onValueChange(Number(v))}>
+          <SelectTrigger className="h-8 text-xs">
+            <SelectValue placeholder="Preset" />
+          </SelectTrigger>
+          <SelectContent>
+            {GRID_PRESETS.map((size) => (
+              <SelectItem key={`${label}-${size}`} value={String(size)}>
+                {size}
+              </SelectItem>
+            ))}
+            {GRID_OPTIONS.filter((size) => !GRID_PRESETS.includes(size as (typeof GRID_PRESETS)[number])).map((size) => (
+              <SelectItem key={`${label}-extra-${size}`} value={String(size)}>
+                {size}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={MIN_GRID}
+          max={MAX_GRID}
+          value={manualValue}
+          onChange={(event) => setManualValue(event.target.value)}
+          onBlur={applyManualValue}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault()
+              applyManualValue()
+            }
+          }}
+          className="h-8 text-xs"
+        />
+      </div>
     </div>
   )
 }

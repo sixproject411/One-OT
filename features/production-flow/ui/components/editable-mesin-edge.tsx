@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 
 export interface EditableMesinEdgeData extends Record<string, unknown> {
   waypoints?: MesinGraphWaypoint[]
+  snapWaypointGridSize?: number
   onWaypointsChange?: (edgeId: string, nextWaypoints: MesinGraphWaypoint[]) => void
 }
 
@@ -88,7 +89,7 @@ export function EditableMesinEdge({
   selected,
   data,
 }: EdgeProps<Edge<EditableMesinEdgeData>>) {
-  const { screenToFlowPosition } = useReactFlow()
+  const { screenToFlowPosition, setEdges } = useReactFlow()
   const draggingIndexRef = useRef<number | null>(null)
 
   const waypoints = data?.waypoints ?? []
@@ -111,11 +112,12 @@ export function EditableMesinEdge({
       const handleMove = (moveEvent: PointerEvent) => {
         const draggingIndex = draggingIndexRef.current
         if (draggingIndex === null) return
+        const gridSize = data.snapWaypointGridSize ?? WAYPOINT_SNAP_GRID
         const flowPos = screenToFlowPosition({
           x: moveEvent.clientX,
           y: moveEvent.clientY,
         })
-        const snappedPoint = snapToGrid({ x: flowPos.x, y: flowPos.y })
+        const snappedPoint = snapToGrid({ x: flowPos.x, y: flowPos.y }, gridSize)
         const next = [...waypoints]
         next[draggingIndex] = snappedPoint
         data.onWaypointsChange?.(id, next)
@@ -143,7 +145,8 @@ export function EditableMesinEdge({
         x: event.clientX,
         y: event.clientY,
       })
-      const snappedPoint = snapToGrid({ x: point.x, y: point.y })
+      const gridSize = data.snapWaypointGridSize ?? WAYPOINT_SNAP_GRID
+      const snappedPoint = snapToGrid({ x: point.x, y: point.y }, gridSize)
 
       const nextWaypoints = insertWaypointAtNearestSegment(
         { x: sourceX, y: sourceY },
@@ -153,8 +156,24 @@ export function EditableMesinEdge({
       )
 
       data.onWaypointsChange(id, nextWaypoints)
+      setEdges((edges) =>
+        edges.map((edge) => ({
+          ...edge,
+          selected: edge.id === id,
+        })),
+      )
     },
-    [data, id, screenToFlowPosition, sourceX, sourceY, targetX, targetY, waypoints],
+    [
+      data,
+      id,
+      screenToFlowPosition,
+      setEdges,
+      sourceX,
+      sourceY,
+      targetX,
+      targetY,
+      waypoints,
+    ],
   )
 
   return (

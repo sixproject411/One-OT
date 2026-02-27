@@ -600,9 +600,12 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
           </Button>
         </div>
 
-        {displayAoa && selectedChartLine ? (
+        {displayAoa && mergedAoa && selectedChartLine ? (
           <PlanVsActualCharts
             displayAoa={displayAoa}
+            mergedAoa={mergedAoa}
+            hideRpMeta={hideRpMeta}
+            hideLhpMeta={hideLhpMeta}
             availableLines={availableChartLines}
             selectedLine={selectedChartLine}
             onSelectedLineChange={setSelectedChartLine}

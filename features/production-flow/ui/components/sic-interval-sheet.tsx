@@ -81,7 +81,7 @@ export function SicIntervalSheet({
         </SheetHeader>
 
         {!interval ? null : (
-          <div className="mt-6 space-y-5">
+          <div className="mt-6 space-y-5 px-4 pb-6 sm:px-6">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor="sic-target">Target Qty</Label>

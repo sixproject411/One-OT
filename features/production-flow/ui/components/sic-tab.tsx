@@ -30,10 +30,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useSicBoard } from "@/features/production-flow/hooks/use-sic-board"
 import { type SicInterval, type SicShiftId } from "@/features/production-flow/data/sic-types"
 
+import { SicRecap } from "./sic-recap"
 import { SicIntervalSheet } from "./sic-interval-sheet"
 
 interface SicTabProps {
@@ -242,7 +244,14 @@ export function SicTab({ projectId }: SicTabProps) {
 
   return (
     <div className="space-y-4">
-      <Card>
+      <Tabs defaultValue="board" className="gap-3">
+        <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
+          <TabsTrigger value="board">Board SIC</TabsTrigger>
+          <TabsTrigger value="recap">Rekapan SIC</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="board" className="space-y-4">
+          <Card>
         <CardHeader className="space-y-1 pb-4">
           <CardTitle className="text-base sm:text-lg">Short Interval Control (SIC)</CardTitle>
           <CardDescription>
@@ -504,29 +513,35 @@ export function SicTab({ projectId }: SicTabProps) {
         </>
       )}
 
-      <SicIntervalSheet
-        open={Boolean(detailIntervalStart)}
-        onOpenChange={(open) => {
-          if (!open) setDetailIntervalStart(null)
-        }}
-        interval={activeInterval}
-        actions={activeActions}
-        reasonCodes={config.reasonCodes}
-        onIntervalChange={(field, value) => {
-          if (!detailIntervalStart) return
-          setIntervalField(detailIntervalStart, field, value)
-        }}
-        onAddAction={(payload) => {
-          if (!detailIntervalStart) return
-          addAction(detailIntervalStart, payload)
-          toast.success("Aksi ditambahkan")
-        }}
-        onUpdateAction={updateAction}
-        onDeleteAction={(actionId) => {
-          deleteAction(actionId)
-          toast.success("Aksi dihapus")
-        }}
-      />
+          <SicIntervalSheet
+            open={Boolean(detailIntervalStart)}
+            onOpenChange={(open) => {
+              if (!open) setDetailIntervalStart(null)
+            }}
+            interval={activeInterval}
+            actions={activeActions}
+            reasonCodes={config.reasonCodes}
+            onIntervalChange={(field, value) => {
+              if (!detailIntervalStart) return
+              setIntervalField(detailIntervalStart, field, value)
+            }}
+            onAddAction={(payload) => {
+              if (!detailIntervalStart) return
+              addAction(detailIntervalStart, payload)
+              toast.success("Aksi ditambahkan")
+            }}
+            onUpdateAction={updateAction}
+            onDeleteAction={(actionId) => {
+              deleteAction(actionId)
+              toast.success("Aksi dihapus")
+            }}
+          />
+        </TabsContent>
+
+        <TabsContent value="recap">
+          <SicRecap projectId={projectId} />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

@@ -1,11 +1,16 @@
 import {
+  collection,
   deleteDoc,
   doc,
+  getDocs,
   getDoc,
   onSnapshot,
+  orderBy,
+  query,
   serverTimestamp,
   setDoc,
   Unsubscribe,
+  where,
 } from 'firebase/firestore'
 
 import {
@@ -180,5 +185,27 @@ export async function deleteSicBoard(projectId: string, boardId: string): Promis
   } catch (error) {
     console.error('deleteSicBoard error:', error)
     return { error: 'Gagal menghapus board SIC.' }
+  }
+}
+
+export async function listSicBoardsByDateRange(
+  projectId: string,
+  fromDateKey: string,
+  toDateKey: string,
+): Promise<SicBoard[]> {
+  try {
+    const ref = collection(db, 'projects', projectId, COLLECTION_NAME)
+    const q = query(
+      ref,
+      where('dateKey', '>=', fromDateKey),
+      where('dateKey', '<=', toDateKey),
+      orderBy('dateKey', 'asc'),
+    )
+
+    const snap = await getDocs(q)
+    return snap.docs.map((item) => parseBoard(item.id, item.data() as Record<string, unknown>))
+  } catch (error) {
+    console.error('listSicBoardsByDateRange error:', error)
+    return []
   }
 }

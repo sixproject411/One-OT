@@ -600,18 +600,6 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
           </Button>
         </div>
 
-        {displayAoa && mergedAoa && selectedChartLine ? (
-          <PlanVsActualCharts
-            displayAoa={displayAoa}
-            mergedAoa={mergedAoa}
-            hideRpMeta={hideRpMeta}
-            hideLhpMeta={hideLhpMeta}
-            availableLines={availableChartLines}
-            selectedLine={selectedChartLine}
-            onSelectedLineChange={setSelectedChartLine}
-          />
-        ) : null}
-
         {/* Grid */}
         <VirtualizedGrid
           preview={pvaPreview}
@@ -650,6 +638,20 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
             return ''
           }}
         />
+
+        <div className="mt-3 sm:mt-4">
+          {displayAoa && mergedAoa && selectedChartLine ? (
+            <PlanVsActualCharts
+              displayAoa={displayAoa}
+              mergedAoa={mergedAoa}
+              hideRpMeta={hideRpMeta}
+              hideLhpMeta={hideLhpMeta}
+              availableLines={availableChartLines}
+              selectedLine={selectedChartLine}
+              onSelectedLineChange={setSelectedChartLine}
+            />
+          ) : null}
+        </div>
       </CardContent>
     </Card>
   )

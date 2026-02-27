@@ -385,14 +385,14 @@ export function PlanVsActualCharts({
         <TabsContent value="period" className="mt-3">
           {hasPeriodData ? (
             <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
-              <BarChart data={summarySeries.periodSeries} margin={{ top: 8, right: 12, left: 8, bottom: 0 }}>
+              <BarChart data={summarySeries.periodSeries} margin={{ top: 8, right: 12, left: 16, bottom: 0 }}>
                 <CartesianGrid vertical={false} />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
                 <YAxis
                   tickLine={false}
                   axisLine={false}
                   tickMargin={8}
-                  width={44}
+                  width={72}
                   tickFormatter={(value: number) => value.toLocaleString("id-ID")}
                 />
                 <ChartTooltip
@@ -430,7 +430,7 @@ export function PlanVsActualCharts({
         <TabsContent value="daily" className="mt-3">
           {hasDailyData ? (
             <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
-              <LineChart data={summarySeries.dailySeries} margin={{ top: 8, right: 12, left: 8, bottom: 0 }}>
+              <LineChart data={summarySeries.dailySeries} margin={{ top: 8, right: 12, left: 16, bottom: 0 }}>
                 <CartesianGrid vertical={false} />
                 <XAxis
                   dataKey="label"
@@ -444,7 +444,7 @@ export function PlanVsActualCharts({
                   tickLine={false}
                   axisLine={false}
                   tickMargin={8}
-                  width={44}
+                  width={72}
                   tickFormatter={(value: number) => value.toLocaleString("id-ID")}
                 />
                 <ChartTooltip
@@ -516,14 +516,14 @@ export function PlanVsActualCharts({
             <TabsContent value="period" className="mt-3">
               {hasProductPeriodData ? (
                 <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
-                  <BarChart data={productSeries.periodSeries} margin={{ top: 8, right: 12, left: 8, bottom: 0 }}>
+                  <BarChart data={productSeries.periodSeries} margin={{ top: 8, right: 12, left: 16, bottom: 0 }}>
                     <CartesianGrid vertical={false} />
                     <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
                     <YAxis
                       tickLine={false}
                       axisLine={false}
                       tickMargin={8}
-                      width={44}
+                      width={72}
                       tickFormatter={(value: number) => value.toLocaleString("id-ID")}
                     />
                     <ChartTooltip
@@ -561,7 +561,7 @@ export function PlanVsActualCharts({
             <TabsContent value="daily" className="mt-3">
               {hasProductDailyData ? (
                 <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
-                  <LineChart data={productSeries.dailySeries} margin={{ top: 8, right: 12, left: 8, bottom: 0 }}>
+                  <LineChart data={productSeries.dailySeries} margin={{ top: 8, right: 12, left: 16, bottom: 0 }}>
                     <CartesianGrid vertical={false} />
                     <XAxis
                       dataKey="label"
@@ -575,7 +575,7 @@ export function PlanVsActualCharts({
                       tickLine={false}
                       axisLine={false}
                       tickMargin={8}
-                      width={44}
+                      width={72}
                       tickFormatter={(value: number) => value.toLocaleString("id-ID")}
                     />
                     <ChartTooltip

@@ -33,7 +33,14 @@ export interface MesinGraph {
   lineNumber: number
   nodes: MesinGraphNode[]
   edges: MesinGraphEdge[]
+  gridSettings: MesinGraphGridSettings
   updatedAt: string
+}
+
+export interface MesinGraphGridSettings {
+  visualGridGap: number
+  snapNodeGridSize: number
+  snapWaypointGridSize: number
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -47,6 +54,10 @@ function docRef(projectId: string, lineNumber: number) {
 function parseGraph(lineNumber: number, data: Record<string, unknown>): MesinGraph {
   const rawNodes = Array.isArray(data.nodes) ? data.nodes : []
   const rawEdges = Array.isArray(data.edges) ? data.edges : []
+  const rawGridSettings =
+    data.gridSettings && typeof data.gridSettings === 'object'
+      ? (data.gridSettings as Record<string, unknown>)
+      : {}
 
   return {
     lineNumber,
@@ -66,6 +77,20 @@ function parseGraph(lineNumber: number, data: Record<string, unknown>): MesinGra
           }))
         : [],
     })),
+    gridSettings: {
+      visualGridGap:
+        typeof rawGridSettings.visualGridGap === 'number'
+          ? rawGridSettings.visualGridGap
+          : 16,
+      snapNodeGridSize:
+        typeof rawGridSettings.snapNodeGridSize === 'number'
+          ? rawGridSettings.snapNodeGridSize
+          : 16,
+      snapWaypointGridSize:
+        typeof rawGridSettings.snapWaypointGridSize === 'number'
+          ? rawGridSettings.snapWaypointGridSize
+          : 16,
+    },
     updatedAt: String(data.updatedAt ?? ''),
   }
 }
@@ -78,6 +103,7 @@ export async function saveMesinGraph(
   lineNumber: number,
   nodes: MesinGraphNode[],
   edges: MesinGraphEdge[],
+  gridSettings?: MesinGraphGridSettings,
 ): Promise<{ error: string | null }> {
   try {
     await setDoc(docRef(projectId, lineNumber), {
@@ -89,6 +115,11 @@ export async function saveMesinGraph(
         target: e.target,
         waypoints: (e.waypoints ?? []).map((w) => ({ x: w.x, y: w.y })),
       })),
+      gridSettings: {
+        visualGridGap: gridSettings?.visualGridGap ?? 16,
+        snapNodeGridSize: gridSettings?.snapNodeGridSize ?? 16,
+        snapWaypointGridSize: gridSettings?.snapWaypointGridSize ?? 16,
+      },
       updatedAt: formatDateJakarta(new Date()),
     }, { merge: true })
     return { error: null }

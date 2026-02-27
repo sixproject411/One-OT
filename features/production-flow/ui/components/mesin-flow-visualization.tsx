@@ -42,6 +42,7 @@ import { type MasterMesin } from "@/features/production-flow/data/master-mesin-f
 import {
   type MesinGraphNode,
   type MesinGraphEdge,
+  type MesinGraphGridSettings,
   type MesinGraphWaypoint,
 } from "@/features/production-flow/data/mesin-graph-firestore"
 import {
@@ -76,10 +77,24 @@ const GRID_PRESETS = [2, 4, 8, 12, 16, 24, 32, 48, 64] as const
 const MIN_GRID = 2
 const MAX_GRID = 64
 
+const DEFAULT_GRID_SETTINGS: MesinGraphGridSettings = {
+  visualGridGap: 16,
+  snapNodeGridSize: 16,
+  snapWaypointGridSize: 16,
+}
+
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
 function formatLineNumber(n: number): string {
   return String(n).padStart(2, "0")
+}
+
+function areGridSettingsEqual(a: MesinGraphGridSettings, b: MesinGraphGridSettings) {
+  return (
+    a.visualGridGap === b.visualGridGap &&
+    a.snapNodeGridSize === b.snapNodeGridSize &&
+    a.snapWaypointGridSize === b.snapWaypointGridSize
+  )
 }
 
 const DEFAULT_EDGE_OPTIONS = {
@@ -182,9 +197,35 @@ export function MesinFlowVisualization({
   const [selectedLine, setSelectedLine] = useState<number>(
     sortedLines[0]?.lineNumber ?? 0,
   )
-  const [visualGridGap, setVisualGridGap] = useState<number>(16)
-  const [snapNodeGridSize, setSnapNodeGridSize] = useState<number>(16)
-  const [snapWaypointGridSize, setSnapWaypointGridSize] = useState<number>(16)
+  const [gridSettings, setGridSettings] =
+    useState<MesinGraphGridSettings>(DEFAULT_GRID_SETTINGS)
+
+  const setVisualGridGap = useCallback(
+    (next: number) =>
+      setGridSettings((prev) => ({
+        ...prev,
+        visualGridGap: next,
+      })),
+    [],
+  )
+
+  const setSnapNodeGridSize = useCallback(
+    (next: number) =>
+      setGridSettings((prev) => ({
+        ...prev,
+        snapNodeGridSize: next,
+      })),
+    [],
+  )
+
+  const setSnapWaypointGridSize = useCallback(
+    (next: number) =>
+      setGridSettings((prev) => ({
+        ...prev,
+        snapWaypointGridSize: next,
+      })),
+    [],
+  )
 
   // Reset selection if selected line no longer exists
   useEffect(() => {
@@ -258,17 +299,17 @@ export function MesinFlowVisualization({
                   <div className="space-y-2">
                     <GridSettingControl
                       label="Grid Visual"
-                      value={visualGridGap}
+                      value={gridSettings.visualGridGap}
                       onValueChange={setVisualGridGap}
                     />
                     <GridSettingControl
                       label="Snap Node"
-                      value={snapNodeGridSize}
+                      value={gridSettings.snapNodeGridSize}
                       onValueChange={setSnapNodeGridSize}
                     />
                     <GridSettingControl
                       label="Snap Jalur"
-                      value={snapWaypointGridSize}
+                      value={gridSettings.snapWaypointGridSize}
                       onValueChange={setSnapWaypointGridSize}
                     />
                   </div>
@@ -306,9 +347,8 @@ export function MesinFlowVisualization({
               lineNumber={selectedLine}
               mesins={currentMesins}
               onEdit={onEdit}
-              visualGridGap={visualGridGap}
-              snapNodeGridSize={snapNodeGridSize}
-              snapWaypointGridSize={snapWaypointGridSize}
+              gridSettings={gridSettings}
+              onGridSettingsLoaded={setGridSettings}
             />
           </ReactFlowProvider>
         )}
@@ -324,9 +364,8 @@ interface LineFlowInnerProps {
   lineNumber: number
   mesins: MasterMesin[]
   onEdit: (mesin: MasterMesin) => void
-  visualGridGap: number
-  snapNodeGridSize: number
-  snapWaypointGridSize: number
+  gridSettings: MesinGraphGridSettings
+  onGridSettingsLoaded: (settings: MesinGraphGridSettings) => void
 }
 
 function LineFlowInner({
@@ -334,15 +373,32 @@ function LineFlowInner({
   lineNumber,
   mesins,
   onEdit,
-  visualGridGap,
-  snapNodeGridSize,
-  snapWaypointGridSize,
+  gridSettings,
+  onGridSettingsLoaded,
 }: LineFlowInnerProps) {
   const { resolvedTheme } = useTheme()
-  const { graphNodes, graphEdges, loading, saveGraph } = useMesinGraph(projectId, lineNumber)
+  const {
+    graphNodes,
+    graphEdges,
+    graphGridSettings,
+    loading,
+    saveGraph,
+    saveGridSettings,
+  } = useMesinGraph(projectId, lineNumber)
   const [isInitialized, setIsInitialized] = useState(false)
   const saveRef = useRef(saveGraph)
   saveRef.current = saveGraph
+
+  useEffect(() => {
+    if (loading) return
+    onGridSettingsLoaded(graphGridSettings)
+  }, [graphGridSettings, loading, onGridSettingsLoaded])
+
+  useEffect(() => {
+    if (loading || !isInitialized) return
+    if (areGridSettingsEqual(gridSettings, graphGridSettings)) return
+    saveGridSettings(gridSettings)
+  }, [graphGridSettings, gridSettings, isInitialized, loading, saveGridSettings])
 
   // ── Build initial nodes by merging MasterMesin data with graph positions ──
 
@@ -554,11 +610,11 @@ function LineFlowInner({
         ...edge,
         data: {
           ...(edge.data ?? {}),
-          snapWaypointGridSize,
+          snapWaypointGridSize: gridSettings.snapWaypointGridSize,
           onWaypointsChange: updateEdgeWaypoints,
         },
       })),
-    [edges, snapWaypointGridSize, updateEdgeWaypoints],
+    [edges, gridSettings.snapWaypointGridSize, updateEdgeWaypoints],
   )
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -588,7 +644,7 @@ function LineFlowInner({
         fitViewOptions={{ padding: 0.3 }}
         zoomOnDoubleClick={false}
         snapToGrid
-        snapGrid={[snapNodeGridSize, snapNodeGridSize]}
+        snapGrid={[gridSettings.snapNodeGridSize, gridSettings.snapNodeGridSize]}
         deleteKeyCode={["Backspace", "Delete"]}
         proOptions={{ hideAttribution: true }}
         minZoom={0.3}
@@ -601,7 +657,7 @@ function LineFlowInner({
           showInteractive={false}
           className="!shadow-sm !border !rounded-lg"
         />
-        <Background gap={visualGridGap} size={1} />
+        <Background gap={gridSettings.visualGridGap} size={1} />
       </ReactFlow>
     </div>
   )

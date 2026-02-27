@@ -1,16 +1,18 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { Download, Loader2, Plus, Save, Trash2 } from "lucide-react"
+import { CalendarIcon, Download, Loader2, Plus, Save, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import * as XLSX from "xlsx-js-style"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
@@ -60,6 +62,25 @@ function toDateLabel(dateKey: string): string {
   const [year, month, day] = dateKey.split("-")
   if (!year || !month || !day) return dateKey
   return `${day}/${month}/${year}`
+}
+
+function dateKeyToDate(dateKey: string): Date | undefined {
+  const [yearText, monthText, dayText] = dateKey.split("-")
+  const year = Number(yearText)
+  const month = Number(monthText)
+  const day = Number(dayText)
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return undefined
+  return new Date(year, month - 1, day)
+}
+
+function toDateKey(date: Date): string {
+  const formatter = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+  return formatter.format(date)
 }
 
 function buildPreviewText(values: DailyReportValues): string {
@@ -322,11 +343,28 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                 </div>
                 <div className="space-y-1.5">
                   <Label>Tanggal</Label>
-                  <Input
-                    type="date"
-                    value={values.meta.date}
-                    onChange={(event) => setValues((prev) => ({ ...prev, meta: { ...prev.meta, date: event.target.value } }))}
-                  />
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" className="w-full justify-start text-left font-normal">
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {toDateLabel(values.meta.date)}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0" align="start">
+                      <Calendar
+                        mode="single"
+                        selected={dateKeyToDate(values.meta.date)}
+                        onSelect={(selectedDate) => {
+                          if (!selectedDate) return
+                          setValues((prev) => ({
+                            ...prev,
+                            meta: { ...prev.meta, date: toDateKey(selectedDate) },
+                          }))
+                        }}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
                 </div>
               </div>
 

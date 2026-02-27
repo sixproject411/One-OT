@@ -1,0 +1,689 @@
+"use client"
+
+import { useEffect, useMemo, useRef, useState } from "react"
+import { Download, Loader2, Plus, Save, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+import * as XLSX from "xlsx-js-style"
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Separator } from "@/components/ui/separator"
+import { Switch } from "@/components/ui/switch"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  normalizeItemList,
+  saveProductionFlowDailyReportConfigLatest,
+  subscribeProductionFlowDailyReportConfigLatest,
+} from "@/features/production-flow/daily-report/data/config"
+import {
+  saveProductionFlowDailyReportDraftLatest,
+  subscribeProductionFlowDailyReportDraftLatest,
+} from "@/features/production-flow/daily-report/data/draft"
+import {
+  deleteProductionFlowDailyReportByDate,
+  getProductionFlowDailyReportByDate,
+  saveProductionFlowDailyReportByDate,
+  subscribeProductionFlowDailyReports,
+  type ProductionFlowSavedReportListItem,
+} from "@/features/production-flow/daily-report/data/reports"
+import {
+  computeDailyReportTotals,
+  createDefaultDailyReportValues,
+  createEmptyLine,
+  createEmptyProductRow,
+  type DailyReportLine,
+  type DailyReportValues,
+  validateDailyReportValues,
+} from "@/features/production-flow/daily-report/model/schema"
+import { useAuth } from "@/lib/firebase/auth-context"
+
+interface DailyReportTabProps {
+  projectId: string
+}
+
+const AUTOSAVE_MS = 700
+
+function parseNumber(value: string): number {
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function toDateLabel(dateKey: string): string {
+  if (!dateKey) return "-"
+  const [year, month, day] = dateKey.split("-")
+  if (!year || !month || !day) return dateKey
+  return `${day}/${month}/${year}`
+}
+
+function buildPreviewText(values: DailyReportValues): string {
+  const totals = computeDailyReportTotals(values)
+  const linesText = values.lines
+    .map((line) => {
+      const products = line.products
+        .filter((item) => item.name.trim())
+        .map((item) => `- ${item.name}: Plan ${item.plan} | Actual ${item.actual}`)
+        .join("\n")
+      return [
+        `LINE ${String(line.lineNumber).padStart(2, "0")} ${line.isOff ? "(OFF)" : ""}`,
+        products || "- Tidak ada produk",
+        `BS BB ${line.badstock.bb.toFixed(2)}% | Allu ${line.badstock.allu.toFixed(2)}% | Karton ${line.badstock.karton.toFixed(2)}%`,
+        line.notes ? `Catatan: ${line.notes}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    })
+    .join("\n\n")
+
+  return [
+    values.meta.siteTitle,
+    `Tanggal: ${toDateLabel(values.meta.date)}`,
+    "",
+    linesText,
+    "",
+    `TOTAL PLAN: ${totals.totalPlan}`,
+    `TOTAL ACTUAL: ${totals.totalActual}`,
+    `ACHIEVEMENT: ${totals.achievementPct.toFixed(2)}%`,
+    `RATA BS BB/ALLU/KARTON: ${totals.avgBadstockBb.toFixed(2)}% / ${totals.avgBadstockAllu.toFixed(2)}% / ${totals.avgBadstockKarton.toFixed(2)}%`,
+    values.additionalNotes ? `\nCatatan Tambahan:\n${values.additionalNotes}` : "",
+  ].join("\n")
+}
+
+export function DailyReportTab({ projectId }: DailyReportTabProps) {
+  const { user, userProfile } = useAuth()
+
+  const [values, setValues] = useState<DailyReportValues>(createDefaultDailyReportValues)
+  const [mpCodes, setMpCodes] = useState<string[]>([])
+  const [productNames, setProductNames] = useState<string[]>([])
+  const [savedReports, setSavedReports] = useState<ProductionFlowSavedReportListItem[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [isSavingDraft, setIsSavingDraft] = useState(false)
+  const [isSavingReport, setIsSavingReport] = useState(false)
+  const [errors, setErrors] = useState<string[]>([])
+  const [configInputMp, setConfigInputMp] = useState("")
+  const [configInputProduct, setConfigInputProduct] = useState("")
+  const [activeTab, setActiveTab] = useState("form")
+
+  const skipAutosaveRef = useRef(false)
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    const unsubConfig = subscribeProductionFlowDailyReportConfigLatest(projectId, (config) => {
+      if (!config) return
+      setMpCodes(config.mpCodes)
+      setProductNames(config.productNames)
+    })
+
+    const unsubDraft = subscribeProductionFlowDailyReportDraftLatest(projectId, (draft) => {
+      if (!draft) {
+        setIsLoading(false)
+        return
+      }
+      skipAutosaveRef.current = true
+      setValues(draft.values)
+      setIsLoading(false)
+      setTimeout(() => {
+        skipAutosaveRef.current = false
+      }, 100)
+    })
+
+    const unsubReports = subscribeProductionFlowDailyReports(projectId, (items) => {
+      setSavedReports(items)
+    })
+
+    return () => {
+      unsubConfig()
+      unsubDraft()
+      unsubReports()
+      if (debounceRef.current) clearTimeout(debounceRef.current)
+    }
+  }, [projectId])
+
+  useEffect(() => {
+    if (skipAutosaveRef.current || !user) return
+    if (debounceRef.current) clearTimeout(debounceRef.current)
+
+    debounceRef.current = setTimeout(async () => {
+      setIsSavingDraft(true)
+      const result = await saveProductionFlowDailyReportDraftLatest({
+        projectId,
+        values,
+        updatedBy: {
+          uid: user.uid,
+          fullName: userProfile?.fullName,
+        },
+      })
+      setIsSavingDraft(false)
+      if (result.error) toast.error(result.error)
+    }, AUTOSAVE_MS)
+  }, [projectId, user, userProfile?.fullName, values])
+
+  const totals = useMemo(() => computeDailyReportTotals(values), [values])
+  const previewText = useMemo(() => buildPreviewText(values), [values])
+
+  const setLine = (lineId: string, updater: (line: DailyReportLine) => DailyReportLine) => {
+    setValues((prev) => ({
+      ...prev,
+      lines: prev.lines.map((line) => (line.id === lineId ? updater(line) : line)),
+    }))
+  }
+
+  const handleSaveReport = async () => {
+    const nextErrors = validateDailyReportValues(values)
+    setErrors(nextErrors)
+    if (nextErrors.length > 0) {
+      toast.error("Periksa data form sebelum simpan report.")
+      return
+    }
+
+    if (!user) {
+      toast.error("Sesi user tidak ditemukan.")
+      return
+    }
+
+    setIsSavingReport(true)
+    const result = await saveProductionFlowDailyReportByDate({
+      projectId,
+      dateKey: values.meta.date,
+      values,
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName,
+      },
+    })
+    setIsSavingReport(false)
+
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+    toast.success("Report harian berhasil disimpan.")
+  }
+
+  const handleLoadSaved = async (dateKey: string) => {
+    const item = await getProductionFlowDailyReportByDate(projectId, dateKey)
+    if (!item) {
+      toast.error("Data report tidak ditemukan.")
+      return
+    }
+    skipAutosaveRef.current = true
+    setValues(item.values)
+    setTimeout(() => {
+      skipAutosaveRef.current = false
+    }, 100)
+    setActiveTab("form")
+    toast.success(`Report ${dateKey} dimuat ke form.`)
+  }
+
+  const handleDeleteSaved = async (dateKey: string) => {
+    const result = await deleteProductionFlowDailyReportByDate(projectId, dateKey)
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+    toast.success(`Report ${dateKey} dihapus.`)
+  }
+
+  const handleSaveConfig = async () => {
+    if (!user) {
+      toast.error("Sesi user tidak ditemukan.")
+      return
+    }
+
+    const result = await saveProductionFlowDailyReportConfigLatest({
+      projectId,
+      mpCodes,
+      productNames,
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName,
+      },
+    })
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+    toast.success("Konfigurasi Daily Report tersimpan.")
+  }
+
+  const exportPreviewXlsx = () => {
+    const workbook = XLSX.utils.book_new()
+    const rows = previewText.split("\n").map((line) => [line])
+    const sheet = XLSX.utils.aoa_to_sheet(rows)
+    XLSX.utils.book_append_sheet(workbook, sheet, "Daily Report")
+    XLSX.writeFile(workbook, `daily-report-${values.meta.date}.xlsx`)
+  }
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex min-h-40 items-center justify-center">
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="pb-4">
+          <CardTitle>Daily Report</CardTitle>
+          <CardDescription>Form ringkasan harian mandiri untuk Production Flow (tanpa import Excel sementara).</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary">Tanggal: {values.meta.date}</Badge>
+          <Badge variant="secondary">Plan: {totals.totalPlan}</Badge>
+          <Badge variant="secondary">Actual: {totals.totalActual}</Badge>
+          <Badge variant={totals.achievementPct >= 100 ? "default" : totals.achievementPct >= 95 ? "secondary" : "destructive"}>
+            {totals.achievementPct.toFixed(2)}%
+          </Badge>
+          <Badge variant="outline">Draft: {isSavingDraft ? "Saving..." : "Synced"}</Badge>
+        </CardContent>
+      </Card>
+
+      {errors.length > 0 ? (
+        <Alert variant="destructive">
+          <AlertTitle>Validasi belum lolos</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc space-y-1 pl-4">
+              {errors.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-4">
+        <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
+          <TabsTrigger value="form">Form</TabsTrigger>
+          <TabsTrigger value="preview">Preview</TabsTrigger>
+          <TabsTrigger value="saved">Saved Reports</TabsTrigger>
+          <TabsTrigger value="config">Config</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="form" className="space-y-4">
+          <Card>
+            <CardContent className="space-y-4 pt-6">
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Judul</Label>
+                  <Input
+                    value={values.meta.siteTitle}
+                    onChange={(event) => setValues((prev) => ({ ...prev, meta: { ...prev.meta, siteTitle: event.target.value } }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Tanggal</Label>
+                  <Input
+                    type="date"
+                    value={values.meta.date}
+                    onChange={(event) => setValues((prev) => ({ ...prev, meta: { ...prev.meta, date: event.target.value } }))}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setValues((prev) => ({ ...prev, lines: [...prev.lines, createEmptyLine(prev.lines.length + 1)] }))}
+                >
+                  <Plus className="mr-2 h-4 w-4" /> Tambah Line
+                </Button>
+                <Button type="button" onClick={handleSaveReport} disabled={isSavingReport}>
+                  <Save className="mr-2 h-4 w-4" /> {isSavingReport ? "Menyimpan..." : "Simpan Report"}
+                </Button>
+              </div>
+
+              <div className="space-y-3">
+                {values.lines.map((line, lineIndex) => (
+                  <Card key={line.id}>
+                    <CardHeader className="pb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <CardTitle className="text-base">LINE {String(line.lineNumber).padStart(2, "0")}</CardTitle>
+                        <div className="flex items-center gap-2">
+                          <Label htmlFor={`line-off-${line.id}`} className="text-sm">OFF</Label>
+                          <Switch
+                            id={`line-off-${line.id}`}
+                            checked={line.isOff}
+                            onCheckedChange={(checked) => setLine(line.id, (item) => ({ ...item, isOff: checked }))}
+                          />
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            disabled={values.lines.length <= 1}
+                            onClick={() =>
+                              setValues((prev) => ({ ...prev, lines: prev.lines.filter((item) => item.id !== line.id) }))
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
+                        <div className="space-y-1">
+                          <Label>Line Number</Label>
+                          <Input
+                            type="number"
+                            value={line.lineNumber}
+                            onChange={(event) => setLine(line.id, (item) => ({ ...item, lineNumber: parseNumber(event.target.value) }))}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label>BS BB (%)</Label>
+                          <Input
+                            type="number"
+                            value={line.badstock.bb}
+                            onChange={(event) =>
+                              setLine(line.id, (item) => ({
+                                ...item,
+                                badstock: { ...item.badstock, bb: parseNumber(event.target.value) },
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label>BS Allu (%)</Label>
+                          <Input
+                            type="number"
+                            value={line.badstock.allu}
+                            onChange={(event) =>
+                              setLine(line.id, (item) => ({
+                                ...item,
+                                badstock: { ...item.badstock, allu: parseNumber(event.target.value) },
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <Label>BS Karton (%)</Label>
+                          <Input
+                            type="number"
+                            value={line.badstock.karton}
+                            onChange={(event) =>
+                              setLine(line.id, (item) => ({
+                                ...item,
+                                badstock: { ...item.badstock, karton: parseNumber(event.target.value) },
+                              }))
+                            }
+                          />
+                        </div>
+                      </div>
+
+                      <Separator />
+
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <Label>Produk (Plan/Actual)</Label>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setLine(line.id, (item) => ({ ...item, products: [...item.products, createEmptyProductRow()] }))}
+                          >
+                            <Plus className="mr-2 h-4 w-4" /> Tambah Produk
+                          </Button>
+                        </div>
+                        <ScrollArea className="w-full">
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead className="min-w-[200px]">Produk</TableHead>
+                                <TableHead className="min-w-[100px] text-right">Plan</TableHead>
+                                <TableHead className="min-w-[100px] text-right">Actual</TableHead>
+                                <TableHead className="w-[80px]">Aksi</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {line.products.map((product) => (
+                                <TableRow key={product.id}>
+                                  <TableCell>
+                                    <Input
+                                      list={`product-list-${line.id}`}
+                                      value={product.name}
+                                      onChange={(event) =>
+                                        setLine(line.id, (item) => ({
+                                          ...item,
+                                          products: item.products.map((row) =>
+                                            row.id === product.id ? { ...row, name: event.target.value } : row,
+                                          ),
+                                        }))
+                                      }
+                                      placeholder="Nama produk"
+                                    />
+                                  </TableCell>
+                                  <TableCell>
+                                    <Input
+                                      type="number"
+                                      className="text-right"
+                                      value={product.plan}
+                                      onChange={(event) =>
+                                        setLine(line.id, (item) => ({
+                                          ...item,
+                                          products: item.products.map((row) =>
+                                            row.id === product.id ? { ...row, plan: parseNumber(event.target.value) } : row,
+                                          ),
+                                        }))
+                                      }
+                                    />
+                                  </TableCell>
+                                  <TableCell>
+                                    <Input
+                                      type="number"
+                                      className="text-right"
+                                      value={product.actual}
+                                      onChange={(event) =>
+                                        setLine(line.id, (item) => ({
+                                          ...item,
+                                          products: item.products.map((row) =>
+                                            row.id === product.id ? { ...row, actual: parseNumber(event.target.value) } : row,
+                                          ),
+                                        }))
+                                      }
+                                    />
+                                  </TableCell>
+                                  <TableCell>
+                                    <Button
+                                      type="button"
+                                      size="icon"
+                                      variant="ghost"
+                                      disabled={line.products.length <= 1}
+                                      onClick={() =>
+                                        setLine(line.id, (item) => ({
+                                          ...item,
+                                          products: item.products.filter((row) => row.id !== product.id),
+                                        }))
+                                      }
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </ScrollArea>
+                        <datalist id={`product-list-${line.id}`}>
+                          {productNames.map((item) => (
+                            <option key={`${lineIndex}-${item}`} value={item} />
+                          ))}
+                        </datalist>
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label>Catatan Line</Label>
+                        <Textarea
+                          value={line.notes}
+                          onChange={(event) => setLine(line.id, (item) => ({ ...item, notes: event.target.value }))}
+                          rows={2}
+                        />
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+
+              <div className="space-y-1">
+                <Label>Catatan Tambahan</Label>
+                <Textarea
+                  value={values.additionalNotes}
+                  onChange={(event) => setValues((prev) => ({ ...prev, additionalNotes: event.target.value }))}
+                  rows={4}
+                />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="preview" className="space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Preview Teks</CardTitle>
+              <CardDescription>Gunakan preview ini untuk copy ke WA/email dan arsip harian.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(previewText)
+                    toast.success("Preview disalin ke clipboard.")
+                  }}
+                >
+                  Copy Text
+                </Button>
+                <Button type="button" variant="outline" onClick={exportPreviewXlsx}>
+                  <Download className="mr-2 h-4 w-4" /> Export XLSX
+                </Button>
+              </div>
+              <Textarea value={previewText} readOnly rows={22} className="font-mono text-xs" />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="saved">
+          <Card>
+            <CardHeader>
+              <CardTitle>Saved Reports</CardTitle>
+              <CardDescription>Pilih laporan yang sudah disimpan lalu muat kembali ke form.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {savedReports.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Belum ada report tersimpan.</p>
+              ) : (
+                <div className="space-y-2">
+                  {savedReports.map((item) => (
+                    <div key={item.dateKey} className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
+                      <div>
+                        <p className="font-medium">{item.dateKey}</p>
+                        <p className="text-xs text-muted-foreground">Updated by {item.updatedBy?.fullName || item.updatedBy?.uid || "-"}</p>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={() => void handleLoadSaved(item.dateKey)}>
+                          Load
+                        </Button>
+                        <Button type="button" variant="destructive" size="sm" onClick={() => void handleDeleteSaved(item.dateKey)}>
+                          Delete
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="config">
+          <Card>
+            <CardHeader>
+              <CardTitle>Config</CardTitle>
+              <CardDescription>Kelola master MP code dan daftar produk untuk Daily Report.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              <div className="space-y-2">
+                <Label>MP Codes</Label>
+                <div className="flex flex-wrap gap-2">
+                  {mpCodes.map((item) => (
+                    <Badge key={item} variant="secondary" className="gap-1">
+                      {item}
+                      <button
+                        type="button"
+                        className="rounded-sm px-1 hover:bg-black/10"
+                        onClick={() => setMpCodes((prev) => prev.filter((code) => code !== item))}
+                      >
+                        x
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <Input value={configInputMp} onChange={(event) => setConfigInputMp(event.target.value)} placeholder="Tambah MP code" />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const next = normalizeItemList([...mpCodes, configInputMp])
+                      setMpCodes(next)
+                      setConfigInputMp("")
+                    }}
+                  >
+                    Tambah
+                  </Button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Product Names</Label>
+                <div className="flex flex-wrap gap-2">
+                  {productNames.map((item) => (
+                    <Badge key={item} variant="outline" className="gap-1">
+                      {item}
+                      <button
+                        type="button"
+                        className="rounded-sm px-1 hover:bg-black/10"
+                        onClick={() => setProductNames((prev) => prev.filter((name) => name !== item))}
+                      >
+                        x
+                      </button>
+                    </Badge>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <Input value={configInputProduct} onChange={(event) => setConfigInputProduct(event.target.value)} placeholder="Tambah nama produk" />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const next = normalizeItemList([...productNames, configInputProduct])
+                      setProductNames(next)
+                      setConfigInputProduct("")
+                    }}
+                  >
+                    Tambah
+                  </Button>
+                </div>
+              </div>
+
+              <Button type="button" onClick={() => void handleSaveConfig()}>
+                Simpan Config
+              </Button>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  )
+}

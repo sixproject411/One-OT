@@ -1,0 +1,97 @@
+import { doc, onSnapshot, serverTimestamp, setDoc, Unsubscribe } from "firebase/firestore"
+
+import { type DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
+import { db } from "@/lib/firebase/config"
+
+const DRAFT_COLLECTION = "productionFlowDailyReportDraft"
+const DRAFT_DOC_ID = "latest"
+
+export interface ProductionFlowDailyReportDraft {
+  values: DailyReportValues
+  updatedAt: Date | null
+  updatedBy: {
+    uid: string
+    fullName?: string
+  } | null
+  metadata: {
+    hasPendingWrites: boolean
+    fromCache: boolean
+  }
+}
+
+interface SaveDraftInput {
+  projectId: string
+  values: DailyReportValues
+  updatedBy: {
+    uid: string
+    fullName?: string
+  }
+}
+
+function draftRef(projectId: string) {
+  return doc(db, "projects", projectId, DRAFT_COLLECTION, DRAFT_DOC_ID)
+}
+
+export function subscribeProductionFlowDailyReportDraftLatest(
+  projectId: string,
+  onData: (draft: ProductionFlowDailyReportDraft | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(draftRef(projectId), {
+    next: (snap) => {
+      if (!snap.exists()) {
+        onData(null)
+        return
+      }
+
+      const raw = snap.data() as Record<string, unknown>
+      const rawValues = raw.values
+      const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
+      if (!rawValues || typeof rawValues !== "object") {
+        onData(null)
+        return
+      }
+
+      onData({
+        values: rawValues as DailyReportValues,
+        updatedAt:
+          raw.updatedAt && typeof raw.updatedAt === "object" && "toDate" in raw.updatedAt
+            ? (raw.updatedAt as { toDate: () => Date }).toDate()
+            : null,
+        updatedBy: updatedByRaw
+          ? {
+              uid: typeof updatedByRaw.uid === "string" ? updatedByRaw.uid : "",
+              fullName: typeof updatedByRaw.fullName === "string" ? updatedByRaw.fullName : undefined,
+            }
+          : null,
+        metadata: {
+          hasPendingWrites: snap.metadata.hasPendingWrites,
+          fromCache: snap.metadata.fromCache,
+        },
+      })
+    },
+    error: (error) => {
+      console.error("subscribeProductionFlowDailyReportDraftLatest error:", error)
+      onData(null)
+      onError?.(error)
+    },
+  })
+}
+
+export async function saveProductionFlowDailyReportDraftLatest(input: SaveDraftInput): Promise<{ error: string | null }> {
+  try {
+    await setDoc(
+      draftRef(input.projectId),
+      {
+        values: input.values,
+        updatedAt: serverTimestamp(),
+        updatedBy: input.updatedBy,
+      },
+      { merge: true },
+    )
+    return { error: null }
+  } catch (error) {
+    console.error("saveProductionFlowDailyReportDraftLatest error:", error)
+    return { error: "Gagal menyimpan draft Daily Report." }
+  }
+}

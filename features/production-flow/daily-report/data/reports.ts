@@ -1,0 +1,186 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Unsubscribe,
+  where,
+} from "firebase/firestore"
+
+import { type DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
+import { db } from "@/lib/firebase/config"
+
+const REPORTS_COLLECTION = "productionFlowDailyReportReports"
+
+export interface ProductionFlowSavedReportListItem {
+  dateKey: string
+  updatedAt: Date | null
+  updatedBy: {
+    uid: string
+    fullName?: string
+  } | null
+}
+
+export interface ProductionFlowSavedReportItem {
+  dateKey: string
+  values: DailyReportValues
+  updatedAt: Date | null
+  updatedBy: {
+    uid: string
+    fullName?: string
+  } | null
+}
+
+interface SaveReportInput {
+  projectId: string
+  dateKey: string
+  values: DailyReportValues
+  updatedBy: {
+    uid: string
+    fullName?: string
+  }
+}
+
+function reportsCol(projectId: string) {
+  return collection(db, "projects", projectId, REPORTS_COLLECTION)
+}
+
+function reportDoc(projectId: string, dateKey: string) {
+  return doc(db, "projects", projectId, REPORTS_COLLECTION, dateKey)
+}
+
+function parseDate(raw: unknown): Date | null {
+  if (raw && typeof raw === "object" && "toDate" in raw) {
+    return (raw as { toDate: () => Date }).toDate()
+  }
+  return null
+}
+
+export async function saveProductionFlowDailyReportByDate(input: SaveReportInput): Promise<{ error: string | null }> {
+  try {
+    await setDoc(
+      reportDoc(input.projectId, input.dateKey),
+      {
+        dateKey: input.dateKey,
+        values: input.values,
+        updatedAt: serverTimestamp(),
+        updatedBy: input.updatedBy,
+      },
+      { merge: true },
+    )
+    return { error: null }
+  } catch (error) {
+    console.error("saveProductionFlowDailyReportByDate error:", error)
+    return { error: "Gagal menyimpan report harian." }
+  }
+}
+
+export function subscribeProductionFlowDailyReports(
+  projectId: string,
+  onData: (items: ProductionFlowSavedReportListItem[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const q = query(reportsCol(projectId), orderBy("dateKey", "desc"))
+  return onSnapshot(q, {
+    next: (snap) => {
+      onData(
+        snap.docs.map((entry) => {
+          const raw = entry.data() as Record<string, unknown>
+          const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
+          return {
+            dateKey: typeof raw.dateKey === "string" ? raw.dateKey : entry.id,
+            updatedAt: parseDate(raw.updatedAt),
+            updatedBy: updatedByRaw
+              ? {
+                  uid: typeof updatedByRaw.uid === "string" ? updatedByRaw.uid : "",
+                  fullName: typeof updatedByRaw.fullName === "string" ? updatedByRaw.fullName : undefined,
+                }
+              : null,
+          }
+        }),
+      )
+    },
+    error: (error) => {
+      console.error("subscribeProductionFlowDailyReports error:", error)
+      onData([])
+      onError?.(error)
+    },
+  })
+}
+
+export async function getProductionFlowDailyReportByDate(
+  projectId: string,
+  dateKey: string,
+): Promise<ProductionFlowSavedReportItem | null> {
+  const snap = await getDoc(reportDoc(projectId, dateKey))
+  if (!snap.exists()) return null
+  const raw = snap.data() as Record<string, unknown>
+  const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
+
+  if (!raw.values || typeof raw.values !== "object") return null
+  return {
+    dateKey,
+    values: raw.values as DailyReportValues,
+    updatedAt: parseDate(raw.updatedAt),
+    updatedBy: updatedByRaw
+      ? {
+          uid: typeof updatedByRaw.uid === "string" ? updatedByRaw.uid : "",
+          fullName: typeof updatedByRaw.fullName === "string" ? updatedByRaw.fullName : undefined,
+        }
+      : null,
+  }
+}
+
+export async function deleteProductionFlowDailyReportByDate(projectId: string, dateKey: string): Promise<{ error: string | null }> {
+  try {
+    await deleteDoc(reportDoc(projectId, dateKey))
+    return { error: null }
+  } catch (error) {
+    console.error("deleteProductionFlowDailyReportByDate error:", error)
+    return { error: "Gagal menghapus report harian." }
+  }
+}
+
+export async function getProductionFlowDailyReportsInRange(
+  projectId: string,
+  startDateKey: string,
+  endDateKey: string,
+): Promise<ProductionFlowSavedReportItem[]> {
+  try {
+    const q = query(
+      reportsCol(projectId),
+      where("dateKey", ">=", startDateKey),
+      where("dateKey", "<=", endDateKey),
+      orderBy("dateKey", "asc"),
+    )
+
+    const snap = await getDocs(q)
+    const items: ProductionFlowSavedReportItem[] = []
+    for (const entry of snap.docs) {
+      const raw = entry.data() as Record<string, unknown>
+      if (!raw.values || typeof raw.values !== "object") continue
+      const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
+      items.push({
+        dateKey: typeof raw.dateKey === "string" ? raw.dateKey : entry.id,
+        values: raw.values as DailyReportValues,
+        updatedAt: parseDate(raw.updatedAt),
+        updatedBy: updatedByRaw
+          ? {
+              uid: typeof updatedByRaw.uid === "string" ? updatedByRaw.uid : "",
+              fullName: typeof updatedByRaw.fullName === "string" ? updatedByRaw.fullName : undefined,
+            }
+          : null,
+      })
+    }
+    return items
+  } catch (error) {
+    console.error("getProductionFlowDailyReportsInRange error:", error)
+    return []
+  }
+}

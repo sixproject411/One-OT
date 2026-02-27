@@ -1,7 +1,7 @@
 "use client"
 
 import { createElement } from "react"
-import { ArrowLeftRight, Cog, Database, FileText, GitGraph, ListChecks, Package, Timer, UploadCloud } from "lucide-react"
+import { ArrowLeftRight, ClipboardList, Cog, Database, FileText, GitGraph, ListChecks, Package, Timer, UploadCloud } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
 import { Badge } from "@/components/ui/badge"
@@ -16,6 +16,7 @@ import { PlanVsActualTab } from "@/features/production-flow/ui/components/plan-v
 import { RencanaProduksiDatabaseTab } from "@/features/production-flow/ui/components/rencana-produksi-database-tab"
 import { RencanaProduksiTab } from "@/features/production-flow/ui/components/rencana-produksi-tab"
 import { SicTab } from "@/features/production-flow/ui/components/sic-tab"
+import { DailyReportTab } from "@/features/production-flow/daily-report/ui/daily-report-tab"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
@@ -139,11 +140,16 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                 <Timer className="hidden h-3.5 w-3.5 sm:block" />
                 SIC
               </TabsTrigger>
+              <TabsTrigger value="daily-report" className="gap-1.5">
+                <ClipboardList className="hidden h-3.5 w-3.5 sm:block" />
+                Daily Report
+              </TabsTrigger>
             </TabsList>
             <TabsContent value="database"><RencanaProduksiDatabaseTab projectId={projectId} /></TabsContent>
             <TabsContent value="item-database"><ItemDatabaseTab projectId={projectId} /></TabsContent>
             <TabsContent value="plan-vs-actual"><PlanVsActualTab projectId={projectId} /></TabsContent>
             <TabsContent value="sic"><SicTab projectId={projectId} /></TabsContent>
+            <TabsContent value="daily-report"><DailyReportTab projectId={projectId} /></TabsContent>
           </Tabs>
         </TabsContent>
       </Tabs>

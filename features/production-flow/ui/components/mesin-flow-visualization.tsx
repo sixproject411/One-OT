@@ -5,6 +5,7 @@ import { useTheme } from "next-themes"
 import {
   ReactFlow,
   ReactFlowProvider,
+  ControlButton,
   Controls,
   Background,
   Handle,
@@ -20,10 +21,12 @@ import {
   type OnConnect,
   type OnNodesChange,
   type OnEdgesChange,
+  type OnNodeDrag,
   type NodeProps,
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import { Plus, Settings2 } from "lucide-react"
+import { Plus, Redo2, Save, Settings2, Undo2 } from "lucide-react"
+import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -50,6 +53,7 @@ import {
   type EditableMesinEdgeData,
 } from "@/features/production-flow/ui/components/editable-mesin-edge"
 import { useMesinGraph } from "@/features/production-flow/hooks/use-mesin-graph"
+import { useUndoRedo } from "@/features/production-flow/hooks/use-undo-redo"
 import { cn } from "@/lib/utils"
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -170,6 +174,11 @@ const edgeTypes = { editable: EditableMesinEdge }
 
 type FlowEdge = Edge<EditableMesinEdgeData>
 
+interface FlowSnapshot {
+  nodes: Node<MesinNodeData>[]
+  edges: FlowEdge[]
+}
+
 function toGraphEdges(edges: FlowEdge[]): MesinGraphEdge[] {
   return edges.map((edge) => ({
     id: edge.id,
@@ -177,6 +186,31 @@ function toGraphEdges(edges: FlowEdge[]): MesinGraphEdge[] {
     target: edge.target,
     waypoints: edge.data?.waypoints ?? [],
   }))
+}
+
+function snapshotSignature(snapshot: FlowSnapshot): string {
+  const nodeSig = snapshot.nodes
+    .map((node) => `${node.id}:${node.position.x},${node.position.y}`)
+    .sort()
+    .join("|")
+
+  const edgeSig = snapshot.edges
+    .map((edge) => {
+      const waypoints = (edge.data?.waypoints ?? [])
+        .map((point) => `${point.x},${point.y}`)
+        .join(";")
+      return `${edge.id}:${edge.source}->${edge.target}:${waypoints}`
+    })
+    .sort()
+    .join("|")
+
+  return `${nodeSig}__${edgeSig}`
+}
+
+function isEditableTarget(element: EventTarget | null): boolean {
+  if (!(element instanceof HTMLElement)) return false
+  const tag = element.tagName.toLowerCase()
+  return tag === "input" || tag === "textarea" || element.isContentEditable
 }
 
 // ── Main Component ─────────────────────────────────────────────────────────────
@@ -383,12 +417,11 @@ function LineFlowInner({
     graphGridSettings,
     loading,
     saveGraph,
-    saveGridSettings,
+    saving,
   } = useMesinGraph(projectId, lineNumber)
   const [isInitialized, setIsInitialized] = useState(false)
+  const [isDirty, setIsDirty] = useState(false)
   const hasHydratedGridFromRemoteRef = useRef(false)
-  const saveRef = useRef(saveGraph)
-  saveRef.current = saveGraph
 
   useEffect(() => {
     if (loading) return
@@ -399,9 +432,10 @@ function LineFlowInner({
 
   useEffect(() => {
     if (loading || !isInitialized) return
-    if (areGridSettingsEqual(gridSettings, graphGridSettings)) return
-    saveGridSettings(gridSettings)
-  }, [graphGridSettings, gridSettings, isInitialized, loading, saveGridSettings])
+    if (!areGridSettingsEqual(gridSettings, graphGridSettings)) {
+      setIsDirty(true)
+    }
+  }, [graphGridSettings, gridSettings, isInitialized, loading])
 
   // ── Build initial nodes by merging MasterMesin data with graph positions ──
 
@@ -451,6 +485,33 @@ function LineFlowInner({
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(initialEdges)
+  const nodesRef = useRef<Node<MesinNodeData>[]>(initialNodes)
+  const edgesRef = useRef<FlowEdge[]>(initialEdges)
+  const dragStartSnapshotRef = useRef<FlowSnapshot | null>(null)
+  const historyInitializedRef = useRef(false)
+  const isApplyingHistoryRef = useRef(false)
+
+  const history = useUndoRedo<FlowSnapshot>({
+    limit: 50,
+    getSignature: snapshotSignature,
+  })
+
+  const getSnapshot = useCallback((): FlowSnapshot => {
+    return {
+      nodes: nodesRef.current.map((node) => ({
+        ...node,
+        position: { ...node.position },
+        data: { ...(node.data ?? {}) },
+      })),
+      edges: edgesRef.current.map((edge) => ({
+        ...edge,
+        data: {
+          ...(edge.data ?? {}),
+          waypoints: (edge.data?.waypoints ?? []).map((point) => ({ x: point.x, y: point.y })),
+        },
+      })),
+    }
+  }, [])
 
   const toGraphNodes = useCallback(
     (flowNodes: Node<MesinNodeData>[]): MesinGraphNode[] =>
@@ -462,14 +523,52 @@ function LineFlowInner({
     [],
   )
 
-  const persistGraph = useCallback(
-    (flowNodes: Node<MesinNodeData>[], flowEdges: FlowEdge[]) => {
-      saveRef.current(toGraphNodes(flowNodes), toGraphEdges(flowEdges), gridSettings)
+  const commitHistory = useCallback(() => {
+    history.commit(getSnapshot())
+  }, [getSnapshot, history])
+
+  const handleSaveGraph = useCallback(async () => {
+    const result = await saveGraph(
+      toGraphNodes(nodesRef.current),
+      toGraphEdges(edgesRef.current),
+      gridSettings,
+    )
+
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+
+    setIsDirty(false)
+    history.reset(getSnapshot())
+    toast.success("Layout mesin berhasil disimpan.")
+  }, [getSnapshot, gridSettings, history, saveGraph, toGraphNodes])
+
+  const applySnapshot = useCallback(
+    (snapshot: FlowSnapshot | null) => {
+      if (!snapshot) return
+      isApplyingHistoryRef.current = true
+      setNodes(snapshot.nodes)
+      setEdges(snapshot.edges)
+      nodesRef.current = snapshot.nodes
+      edgesRef.current = snapshot.edges
+      setIsDirty(true)
+      setTimeout(() => {
+        isApplyingHistoryRef.current = false
+      }, 0)
     },
-    [gridSettings, toGraphNodes],
+    [setEdges, setNodes],
   )
 
-  const updateEdgeWaypoints = useCallback(
+  const handleUndo = useCallback(() => {
+    applySnapshot(history.undo())
+  }, [applySnapshot, history])
+
+  const handleRedo = useCallback(() => {
+    applySnapshot(history.redo())
+  }, [applySnapshot, history])
+
+  const previewEdgeWaypoints = useCallback(
     (edgeId: string, nextWaypoints: MesinGraphWaypoint[]) => {
       setEdges((currentEdges) =>
         currentEdges.map((edge) =>
@@ -484,20 +583,64 @@ function LineFlowInner({
             : edge,
         ),
       )
-      setNodes((currentNodes) => {
-        setEdges((currentEdges) => {
-          persistGraph(currentNodes, currentEdges)
-          return currentEdges
-        })
-        return currentNodes
-      })
     },
-    [persistGraph, setEdges, setNodes],
+    [setEdges],
   )
+
+  const commitEdgeWaypoints = useCallback(
+    (edgeId: string, nextWaypoints: MesinGraphWaypoint[]) => {
+      setEdges((currentEdges) => {
+        const updated = currentEdges.map((edge) =>
+          edge.id === edgeId
+            ? {
+                ...edge,
+                data: {
+                  ...(edge.data ?? {}),
+                  waypoints: nextWaypoints,
+                },
+              }
+            : edge,
+        )
+        edgesRef.current = updated
+        return updated
+      })
+
+      if (isApplyingHistoryRef.current) return
+      commitHistory()
+      setIsDirty(true)
+    },
+    [commitHistory, setEdges],
+  )
+
+  useEffect(() => {
+    nodesRef.current = nodes
+  }, [nodes])
+
+  useEffect(() => {
+    edgesRef.current = edges
+  }, [edges])
 
   // Sync when initialNodes/initialEdges change (new mesin added/removed, or graph loaded)
   useEffect(() => {
     if (loading) return
+
+    const incomingSnapshot: FlowSnapshot = {
+      nodes: initialNodes,
+      edges: initialEdges,
+    }
+
+    if (isInitialized) {
+      const currentSignature = snapshotSignature(getSnapshot())
+      const incomingSignature = snapshotSignature(incomingSnapshot)
+
+      // Remote echo from our own save: keep current state and history (no reset)
+      if (currentSignature === incomingSignature) {
+        return
+      }
+    }
+
+    historyInitializedRef.current = false
+    setIsDirty(false)
 
     setNodes((currentNodes) => {
       if (currentNodes.length === 0) return initialNodes
@@ -518,53 +661,98 @@ function LineFlowInner({
     })
 
     setIsInitialized(true)
-  }, [initialNodes, initialEdges, loading, setNodes, setEdges])
+  }, [getSnapshot, initialNodes, initialEdges, isInitialized, loading, setNodes, setEdges])
+
+  useEffect(() => {
+    if (loading || !isInitialized) return
+    if (historyInitializedRef.current) return
+    history.reset(getSnapshot())
+    historyInitializedRef.current = true
+  }, [getSnapshot, history, isInitialized, loading])
 
   // ── Save on changes ───────────────────────────────────────────────────────
 
   const handleNodesChange: OnNodesChange<Node<MesinNodeData>> = useCallback(
     (changes) => {
       onNodesChange(changes)
-
-      // Only save on position changes (drag end)
-      const hasPositionChange = changes.some(
-        (c) => c.type === "position" && c.dragging === false,
-      )
-      if (hasPositionChange) {
-        // Use setTimeout to read updated nodes state after React batch
-        setTimeout(() => {
-          setNodes((currentNodes) => {
-            setEdges((currentEdges) => {
-              persistGraph(currentNodes, currentEdges)
-              return currentEdges
-            })
-            return currentNodes
-          })
-        }, 0)
-      }
     },
-    [onNodesChange, persistGraph, setEdges, setNodes],
+    [onNodesChange],
   )
+
+  const handleNodeDragStart: OnNodeDrag<Node<MesinNodeData>> = useCallback(() => {
+    dragStartSnapshotRef.current = getSnapshot()
+  }, [getSnapshot])
+
+  const handleNodeDragStop: OnNodeDrag<Node<MesinNodeData>> = useCallback(() => {
+    if (isApplyingHistoryRef.current) return
+
+    const before = dragStartSnapshotRef.current
+    const after = getSnapshot()
+    dragStartSnapshotRef.current = null
+
+    if (!before) return
+    if (snapshotSignature(before) === snapshotSignature(after)) return
+
+    history.commit(after)
+    setIsDirty(true)
+  }, [getSnapshot, history])
+
+  const handleUndoKey = useCallback(() => {
+    handleUndo()
+  }, [handleUndo])
+
+  const handleRedoKey = useCallback(() => {
+    handleRedo()
+  }, [handleRedo])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) return
+
+      const modifier = event.ctrlKey || event.metaKey
+      if (!modifier) return
+
+      if (event.key.toLowerCase() === "z") {
+        event.preventDefault()
+        if (event.shiftKey) {
+          handleRedoKey()
+        } else {
+          handleUndoKey()
+        }
+        return
+      }
+
+      if (event.key.toLowerCase() === "y") {
+        event.preventDefault()
+        handleRedoKey()
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+    }
+  }, [handleRedoKey, handleUndoKey])
+
+  const commitAfterAsyncEdgeChange = useCallback(() => {
+    if (isApplyingHistoryRef.current) return
+    setTimeout(() => {
+      if (isApplyingHistoryRef.current) return
+      commitHistory()
+      setIsDirty(true)
+    }, 0)
+  }, [commitHistory])
 
   const handleEdgesChange: OnEdgesChange<FlowEdge> = useCallback(
     (changes) => {
       onEdgesChange(changes)
 
-      // Save on edge removals
       const hasRemoval = changes.some((c) => c.type === "remove")
       if (hasRemoval) {
-        setTimeout(() => {
-          setNodes((currentNodes) => {
-            setEdges((currentEdges) => {
-              persistGraph(currentNodes, currentEdges)
-              return currentEdges
-            })
-            return currentNodes
-          })
-        }, 0)
+        commitAfterAsyncEdgeChange()
       }
     },
-    [onEdgesChange, persistGraph, setEdges, setNodes],
+    [commitAfterAsyncEdgeChange, onEdgesChange],
   )
 
   const handleConnect: OnConnect = useCallback(
@@ -578,33 +766,36 @@ function LineFlowInner({
           },
           eds,
         )
-
-        // Save immediately with new edge
-        setNodes((currentNodes) => {
-          persistGraph(currentNodes, updated)
-          return currentNodes
-        })
-
+        edgesRef.current = updated
         return updated
       })
+
+      if (!isApplyingHistoryRef.current) {
+        setTimeout(() => {
+          commitHistory()
+          setIsDirty(true)
+        }, 0)
+      }
     },
-    [persistGraph, setEdges, setNodes],
+    [commitHistory, setEdges],
   )
 
   const handleReconnect = useCallback(
     (oldEdge: FlowEdge, newConnection: Connection) => {
       setEdges((eds) => {
         const updated = reconnectEdge(oldEdge, newConnection, eds)
-
-        setNodes((currentNodes) => {
-          persistGraph(currentNodes, updated)
-          return currentNodes
-        })
-
+        edgesRef.current = updated
         return updated
       })
+
+      if (!isApplyingHistoryRef.current) {
+        setTimeout(() => {
+          commitHistory()
+          setIsDirty(true)
+        }, 0)
+      }
     },
-    [persistGraph, setEdges, setNodes],
+    [commitHistory, setEdges],
   )
 
   const edgesForRender = useMemo(
@@ -614,10 +805,11 @@ function LineFlowInner({
         data: {
           ...(edge.data ?? {}),
           snapWaypointGridSize: gridSettings.snapWaypointGridSize,
-          onWaypointsChange: updateEdgeWaypoints,
+          onWaypointsChange: previewEdgeWaypoints,
+          onWaypointsCommit: commitEdgeWaypoints,
         },
       })),
-    [edges, gridSettings.snapWaypointGridSize, updateEdgeWaypoints],
+    [commitEdgeWaypoints, edges, gridSettings.snapWaypointGridSize, previewEdgeWaypoints],
   )
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -636,6 +828,8 @@ function LineFlowInner({
         nodes={nodes}
         edges={edgesForRender}
         onNodesChange={handleNodesChange}
+        onNodeDragStart={handleNodeDragStart}
+        onNodeDragStop={handleNodeDragStop}
         onEdgesChange={handleEdgesChange}
         onConnect={handleConnect}
         onReconnect={handleReconnect}
@@ -659,7 +853,21 @@ function LineFlowInner({
         <Controls
           showInteractive={false}
           className="!shadow-sm !border !rounded-lg"
-        />
+        >
+          <ControlButton
+            onClick={() => void handleSaveGraph()}
+            disabled={!isDirty || saving}
+            title={isDirty ? "Simpan layout" : "Sudah tersimpan"}
+          >
+            <Save className="h-4 w-4" />
+          </ControlButton>
+          <ControlButton onClick={handleUndo} disabled={!history.canUndo} title="Undo (Ctrl/Cmd+Z)">
+            <Undo2 className="h-4 w-4" />
+          </ControlButton>
+          <ControlButton onClick={handleRedo} disabled={!history.canRedo} title="Redo (Ctrl/Cmd+Shift+Z)">
+            <Redo2 className="h-4 w-4" />
+          </ControlButton>
+        </Controls>
         <Background gap={gridSettings.visualGridGap} size={1} />
       </ReactFlow>
     </div>

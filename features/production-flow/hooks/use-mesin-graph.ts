@@ -21,14 +21,16 @@ interface UseMesinGraphReturn {
   loading: boolean
   /** Persisted grid settings for this LINE */
   graphGridSettings: MesinGraphGridSettings
-  /** Debounced save — call after every node/edge change (500ms debounce) */
+  /** Manual save graph */
   saveGraph: (
     nodes: MesinGraphNode[],
     edges: MesinGraphEdge[],
     settings?: MesinGraphGridSettings,
-  ) => void
-  /** Debounced save for grid settings only (nodes/edges preserved) */
-  saveGridSettings: (settings: MesinGraphGridSettings) => void
+  ) => Promise<{ error: string | null }>
+  /** Manual save for grid settings only (nodes/edges preserved) */
+  saveGridSettings: (settings: MesinGraphGridSettings) => Promise<{ error: string | null }>
+  /** True while save is running */
+  saving: boolean
 }
 
 const DEFAULT_GRID_SETTINGS: MesinGraphGridSettings = {
@@ -48,8 +50,8 @@ export function useMesinGraph(
   const [graphGridSettings, setGraphGridSettings] =
     useState<MesinGraphGridSettings>(DEFAULT_GRID_SETTINGS)
   const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isMountedRef = useRef(true)
   const nodesRef = useRef<MesinGraphNode[]>([])
   const edgesRef = useRef<MesinGraphEdge[]>([])
@@ -103,63 +105,46 @@ export function useMesinGraph(
     }
   }, [projectId, lineNumber])
 
-  // ── Debounced save ───────────────────────────────────────────────────────
-
-  const scheduleSave = useCallback(
-    (
-      nodes: MesinGraphNode[],
-      edges: MesinGraphEdge[],
-      settings: MesinGraphGridSettings,
-    ) => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
-
-      debounceRef.current = setTimeout(() => {
-        saveMesinGraph(projectId, lineNumber, nodes, edges, settings).catch((err) => {
-          console.error("useMesinGraph save error:", err)
-        })
-      }, 500)
-    },
-    [projectId, lineNumber],
-  )
-
-  const saveGraphDebounced = useCallback(
+  const saveGraphNow = useCallback(
     (
       nodes: MesinGraphNode[],
       edges: MesinGraphEdge[],
       settings?: MesinGraphGridSettings,
-    ) => {
+    ): Promise<{ error: string | null }> => {
       const nextSettings = settings ?? settingsRef.current
       nodesRef.current = nodes
       edgesRef.current = edges
       settingsRef.current = nextSettings
-      scheduleSave(nodes, edges, nextSettings)
+
+      setSaving(true)
+      return saveMesinGraph(projectId, lineNumber, nodes, edges, nextSettings)
+        .catch((err) => {
+          console.error("useMesinGraph save error:", err)
+          return { error: "Gagal menyimpan layout mesin." }
+        })
+        .finally(() => {
+          if (isMountedRef.current) setSaving(false)
+        })
     },
-    [scheduleSave],
+    [lineNumber, projectId],
   )
 
-  const saveGridSettingsDebounced = useCallback(
-    (settings: MesinGraphGridSettings) => {
+  const saveGridSettingsNow = useCallback(
+    (settings: MesinGraphGridSettings): Promise<{ error: string | null }> => {
       settingsRef.current = settings
       setGraphGridSettings(settings)
-      scheduleSave(nodesRef.current, edgesRef.current, settings)
+      return saveGraphNow(nodesRef.current, edgesRef.current, settings)
     },
-    [scheduleSave],
+    [saveGraphNow],
   )
-
-  // ── Cleanup debounce on unmount ──────────────────────────────────────────
-
-  useEffect(() => {
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current)
-    }
-  }, [])
 
   return {
     graphNodes,
     graphEdges,
     graphGridSettings,
     loading,
-    saveGraph: saveGraphDebounced,
-    saveGridSettings: saveGridSettingsDebounced,
+    saveGraph: saveGraphNow,
+    saveGridSettings: saveGridSettingsNow,
+    saving,
   }
 }

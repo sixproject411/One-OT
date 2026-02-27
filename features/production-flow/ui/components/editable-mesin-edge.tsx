@@ -17,6 +17,7 @@ export interface EditableMesinEdgeData extends Record<string, unknown> {
   waypoints?: MesinGraphWaypoint[]
   snapWaypointGridSize?: number
   onWaypointsChange?: (edgeId: string, nextWaypoints: MesinGraphWaypoint[]) => void
+  onWaypointsCommit?: (edgeId: string, nextWaypoints: MesinGraphWaypoint[]) => void
 }
 
 const WAYPOINT_SNAP_GRID = 16
@@ -91,6 +92,7 @@ export function EditableMesinEdge({
 }: EdgeProps<Edge<EditableMesinEdgeData>>) {
   const { screenToFlowPosition, setEdges } = useReactFlow()
   const draggingIndexRef = useRef<number | null>(null)
+  const dragWaypointsRef = useRef<MesinGraphWaypoint[] | null>(null)
 
   const waypoints = data?.waypoints ?? []
 
@@ -120,11 +122,16 @@ export function EditableMesinEdge({
         const snappedPoint = snapToGrid({ x: flowPos.x, y: flowPos.y }, gridSize)
         const next = [...waypoints]
         next[draggingIndex] = snappedPoint
+        dragWaypointsRef.current = next
         data.onWaypointsChange?.(id, next)
       }
 
       const handleUp = () => {
+        if (dragWaypointsRef.current) {
+          data.onWaypointsCommit?.(id, dragWaypointsRef.current)
+        }
         draggingIndexRef.current = null
+        dragWaypointsRef.current = null
         window.removeEventListener("pointermove", handleMove)
         window.removeEventListener("pointerup", handleUp)
       }
@@ -156,6 +163,7 @@ export function EditableMesinEdge({
       )
 
       data.onWaypointsChange(id, nextWaypoints)
+      data.onWaypointsCommit?.(id, nextWaypoints)
       setEdges((edges) =>
         edges.map((edge) => ({
           ...edge,
@@ -215,6 +223,7 @@ export function EditableMesinEdge({
                   event.stopPropagation()
                   const next = waypoints.filter((_, wpIndex) => wpIndex !== index)
                   data?.onWaypointsChange?.(id, next)
+                  data?.onWaypointsCommit?.(id, next)
                 }}
                 aria-label={`Waypoint ${index + 1}`}
                 title="Drag untuk geser, double click untuk hapus"
@@ -227,6 +236,7 @@ export function EditableMesinEdge({
                   event.stopPropagation()
                   const next = waypoints.filter((_, wpIndex) => wpIndex !== index)
                   data?.onWaypointsChange?.(id, next)
+                  data?.onWaypointsCommit?.(id, next)
                 }}
                 aria-label="Hapus waypoint"
               >

@@ -310,6 +310,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [rpLoading, setRpLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
   const [mappingsLoading, setMappingsLoading] = useState(true)
+  const [isAutofillingHarian, setIsAutofillingHarian] = useState(false)
   const lastAutofillKeyRef = useRef("")
 
   const isMobile = useIsMobile()
@@ -438,6 +439,17 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   }, [dailyColumnPair, lhpData, lhpLoading, mappingsLoading, mergedAoa, rpData, rpLoading])
 
   useEffect(() => {
+    setIsAutofillingHarian(true)
+  }, [productNameSource, values.meta.date])
+
+  useEffect(() => {
+    if (!isAutofillingHarian) return
+    if (rekapStatus === "missing" || rekapStatus === "date-missing") {
+      setIsAutofillingHarian(false)
+    }
+  }, [isAutofillingHarian, rekapStatus])
+
+  useEffect(() => {
     if (!mergedAoa || !dailyColumnPair) return
     if (lastAutofillKeyRef.current === autofillKey) return
     lastAutofillKeyRef.current = autofillKey
@@ -488,6 +500,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
         return { ...line, products: rows }
       }),
     }))
+    setIsAutofillingHarian(false)
   }, [autofillKey, dailyColumnPair, mergedAoa, productNameSource])
 
   const totals = useMemo(() => computeDailyReportTotals(values), [values])
@@ -836,6 +849,18 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                 </Alert>
               ) : null}
 
+              {isAutofillingHarian && rekapStatus === "ready" ? (
+                <Alert>
+                  <AlertTitle className="flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Memuat data harian
+                  </AlertTitle>
+                  <AlertDescription>
+                    Mengisi produk dari Rekap Data untuk tanggal {toDateLabel(values.meta.date)}.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+
               {activeLines.length === 0 ? (
                 <Alert>
                   <AlertTitle>LINE belum tersedia</AlertTitle>
@@ -1042,6 +1067,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                             type="button"
                             variant="outline"
                             size="sm"
+                            disabled={isAutofillingHarian}
                             onClick={() =>
                               setLine(activeLine.id, (item) => ({ ...item, products: [...item.products, createEmptyProductRow()] }))
                             }

@@ -1011,6 +1011,115 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                       </div>
                     </CardHeader>
                     <CardContent className="space-y-3">
+                      <div className="space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <Label>Produk (Plan/Actual)</Label>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isAutofillingHarian}
+                            onClick={() =>
+                              setLine(activeLine.id, (item) => ({ ...item, products: [...item.products, createEmptyProductRow()] }))
+                            }
+                          >
+                            <Plus className="mr-2 h-4 w-4" /> Tambah Produk
+                          </Button>
+                        </div>
+                        <ScrollArea className="w-full">
+                          <Table className="w-full table-fixed">
+                            <colgroup>
+                              <col className="w-[320px] sm:w-[420px] lg:w-[560px]" />
+                              <col className="w-[96px] sm:w-[110px]" />
+                              <col className="w-[96px] sm:w-[110px]" />
+                              <col className="w-[60px]" />
+                            </colgroup>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Produk</TableHead>
+                                <TableHead className="text-right">Plan</TableHead>
+                                <TableHead className="text-right">Actual</TableHead>
+                                <TableHead className="w-[80px]">Aksi</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {activeLine.products.map((product) => (
+                                <TableRow key={product.id}>
+                                  <TableCell>
+                                    <Input
+                                      list={`product-list-${activeLine.id}`}
+                                      value={product.name}
+                                      onChange={(event) =>
+                                        setLine(activeLine.id, (item) => ({
+                                          ...item,
+                                          products: item.products.map((row) =>
+                                            row.id === product.id ? { ...row, name: event.target.value } : row,
+                                          ),
+                                        }))
+                                      }
+                                      placeholder="Nama produk"
+                                    />
+                                  </TableCell>
+                                  <TableCell>
+                                    <Input
+                                      type="number"
+                                      className="text-right tabular-nums"
+                                      value={product.plan}
+                                      onChange={(event) =>
+                                        setLine(activeLine.id, (item) => ({
+                                          ...item,
+                                          products: item.products.map((row) =>
+                                            row.id === product.id ? { ...row, plan: parseNumber(event.target.value) } : row,
+                                          ),
+                                        }))
+                                      }
+                                    />
+                                  </TableCell>
+                                  <TableCell>
+                                    <Input
+                                      type="number"
+                                      className="text-right tabular-nums"
+                                      value={product.actual}
+                                      onChange={(event) =>
+                                        setLine(activeLine.id, (item) => ({
+                                          ...item,
+                                          products: item.products.map((row) =>
+                                            row.id === product.id ? { ...row, actual: parseNumber(event.target.value) } : row,
+                                          ),
+                                        }))
+                                      }
+                                    />
+                                  </TableCell>
+                                  <TableCell>
+                                    <Button
+                                      type="button"
+                                      size="icon"
+                                      variant="ghost"
+                                      disabled={activeLine.products.length <= 1}
+                                      onClick={() =>
+                                        setLine(activeLine.id, (item) => ({
+                                          ...item,
+                                          products: item.products.filter((row) => row.id !== product.id),
+                                        }))
+                                      }
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </ScrollArea>
+                        <datalist id={`product-list-${activeLine.id}`}>
+                          {productNames.map((item) => (
+                            <option key={`${activeLine.id}-${item}`} value={item} />
+                          ))}
+                        </datalist>
+                      </div>
+
+                      <Separator />
+
                       <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
                         <div className="space-y-1">
                           <Label>BS BB (%)</Label>
@@ -1054,107 +1163,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                       </div>
 
                       <Separator />
-
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Label>Produk (Plan/Actual)</Label>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={isAutofillingHarian}
-                            onClick={() =>
-                              setLine(activeLine.id, (item) => ({ ...item, products: [...item.products, createEmptyProductRow()] }))
-                            }
-                          >
-                            <Plus className="mr-2 h-4 w-4" /> Tambah Produk
-                          </Button>
-                        </div>
-                        <ScrollArea className="w-full">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead className="min-w-[200px]">Produk</TableHead>
-                                <TableHead className="min-w-[100px] text-right">Plan</TableHead>
-                                <TableHead className="min-w-[100px] text-right">Actual</TableHead>
-                                <TableHead className="w-[80px]">Aksi</TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {activeLine.products.map((product) => (
-                                <TableRow key={product.id}>
-                                  <TableCell>
-                                    <Input
-                                      list={`product-list-${activeLine.id}`}
-                                      value={product.name}
-                                      onChange={(event) =>
-                                        setLine(activeLine.id, (item) => ({
-                                          ...item,
-                                          products: item.products.map((row) =>
-                                            row.id === product.id ? { ...row, name: event.target.value } : row,
-                                          ),
-                                        }))
-                                      }
-                                      placeholder="Nama produk"
-                                    />
-                                  </TableCell>
-                                  <TableCell>
-                                    <Input
-                                      type="number"
-                                      className="text-right"
-                                      value={product.plan}
-                                      onChange={(event) =>
-                                        setLine(activeLine.id, (item) => ({
-                                          ...item,
-                                          products: item.products.map((row) =>
-                                            row.id === product.id ? { ...row, plan: parseNumber(event.target.value) } : row,
-                                          ),
-                                        }))
-                                      }
-                                    />
-                                  </TableCell>
-                                  <TableCell>
-                                    <Input
-                                      type="number"
-                                      className="text-right"
-                                      value={product.actual}
-                                      onChange={(event) =>
-                                        setLine(activeLine.id, (item) => ({
-                                          ...item,
-                                          products: item.products.map((row) =>
-                                            row.id === product.id ? { ...row, actual: parseNumber(event.target.value) } : row,
-                                          ),
-                                        }))
-                                      }
-                                    />
-                                  </TableCell>
-                                  <TableCell>
-                                    <Button
-                                      type="button"
-                                      size="icon"
-                                      variant="ghost"
-                                      disabled={activeLine.products.length <= 1}
-                                      onClick={() =>
-                                        setLine(activeLine.id, (item) => ({
-                                          ...item,
-                                          products: item.products.filter((row) => row.id !== product.id),
-                                        }))
-                                      }
-                                    >
-                                      <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </ScrollArea>
-                        <datalist id={`product-list-${activeLine.id}`}>
-                          {productNames.map((item) => (
-                            <option key={`${activeLine.id}-${item}`} value={item} />
-                          ))}
-                        </datalist>
-                      </div>
 
                       <div className="space-y-1">
                         <Label>Catatan Line</Label>

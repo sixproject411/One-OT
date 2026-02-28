@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CalendarIcon, Download, Loader2, Plus, Save, Trash2 } from "lucide-react"
+import { CalendarIcon, ChevronLeft, ChevronRight, Download, List, Loader2, Plus, Save, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import * as XLSX from "xlsx-js-style"
 
@@ -10,11 +10,13 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -45,6 +47,7 @@ import {
   validateDailyReportValues,
 } from "@/features/production-flow/daily-report/model/schema"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 interface DailyReportTabProps {
@@ -56,6 +59,10 @@ const AUTOSAVE_MS = 700
 function parseNumber(value: string): number {
   const parsed = Number(value)
   return Number.isFinite(parsed) ? parsed : 0
+}
+
+function padLineNumber(value: number): string {
+  return String(value).padStart(2, "0")
 }
 
 function toDateLabel(dateKey: string): string {
@@ -94,7 +101,7 @@ function buildPreviewText(values: DailyReportValues, lineNameMap: Map<number, st
         .map((item) => `- ${item.name}: Plan ${item.plan} | Actual ${item.actual}`)
         .join("\n")
       return [
-        `LINE ${String(line.lineNumber).padStart(2, "0")}${lineName ? ` - ${lineName}` : ""} ${line.isOff ? "(OFF)" : ""}`,
+        `LINE ${padLineNumber(line.lineNumber)}${lineName ? ` - ${lineName}` : ""} ${line.isOff ? "(OFF)" : ""}`,
         products || "- Tidak ada produk",
         `BS BB ${line.badstock.bb.toFixed(2)}% | Allu ${line.badstock.allu.toFixed(2)}% | Karton ${line.badstock.karton.toFixed(2)}%`,
         line.notes ? `Catatan: ${line.notes}` : "",
@@ -150,6 +157,11 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [configInputMp, setConfigInputMp] = useState("")
   const [configInputProduct, setConfigInputProduct] = useState("")
   const [activeTab, setActiveTab] = useState("form")
+  const [activeLineNumber, setActiveLineNumber] = useState<number | null>(null)
+  const [lineSwitcherOpen, setLineSwitcherOpen] = useState(false)
+  const [lineSearch, setLineSearch] = useState("")
+
+  const isMobile = useIsMobile()
 
   const skipAutosaveRef = useRef(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -222,11 +234,58 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const previewText = useMemo(() => buildPreviewText(values, lineNameMap), [lineNameMap, values])
   const todayDate = useMemo(() => dateKeyToDate(toDateKey(new Date())), [])
 
+  useEffect(() => {
+    if (values.lines.length === 0) {
+      if (activeLineNumber !== null) setActiveLineNumber(null)
+      return
+    }
+    if (activeLineNumber === null) {
+      setActiveLineNumber(values.lines[0].lineNumber)
+      return
+    }
+    const hasLine = values.lines.some((line) => line.lineNumber === activeLineNumber)
+    if (!hasLine) setActiveLineNumber(values.lines[0].lineNumber)
+  }, [activeLineNumber, values.lines])
+
+  const activeLineIndex = useMemo(
+    () => values.lines.findIndex((line) => line.lineNumber === activeLineNumber),
+    [activeLineNumber, values.lines],
+  )
+  const activeLine = activeLineIndex >= 0 ? values.lines[activeLineIndex] : null
+  const filteredLines = useMemo(() => {
+    const query = lineSearch.trim().toLowerCase()
+    if (!query) return values.lines
+    return values.lines.filter((line) => {
+      const lineName = lineNameMap.get(line.lineNumber) ?? ""
+      return padLineNumber(line.lineNumber).includes(query) || lineName.toLowerCase().includes(query)
+    })
+  }, [lineNameMap, lineSearch, values.lines])
+
   const setLine = (lineId: string, updater: (line: DailyReportLine) => DailyReportLine) => {
     setValues((prev) => ({
       ...prev,
       lines: prev.lines.map((line) => (line.id === lineId ? updater(line) : line)),
     }))
+  }
+
+  const handleLineSwitcherOpenChange = (open: boolean) => {
+    setLineSwitcherOpen(open)
+    if (!open) setLineSearch("")
+  }
+
+  const handleSelectLine = (lineNumber: number) => {
+    setActiveLineNumber(lineNumber)
+    handleLineSwitcherOpenChange(false)
+  }
+
+  const handlePrevLine = () => {
+    if (activeLineIndex <= 0) return
+    setActiveLineNumber(values.lines[activeLineIndex - 1].lineNumber)
+  }
+
+  const handleNextLine = () => {
+    if (activeLineIndex < 0 || activeLineIndex >= values.lines.length - 1) return
+    setActiveLineNumber(values.lines[activeLineIndex + 1].lineNumber)
   }
 
   const handleSaveReport = async () => {
@@ -427,35 +486,155 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
               </div>
 
               <div className="space-y-3">
-                {values.lines.map((line, lineIndex) => {
-                  const lineName = lineNameMap.get(line.lineNumber)
-                  return (
-                    <Card key={line.id}>
-                      <CardHeader className="pb-3">
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div className="space-y-0.5">
-                            <CardTitle className="text-base">LINE {String(line.lineNumber).padStart(2, "0")}</CardTitle>
-                            {lineName ? <CardDescription>{lineName}</CardDescription> : null}
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <Label htmlFor={`line-off-${line.id}`} className="text-sm">OFF</Label>
-                            <Switch
-                              id={`line-off-${line.id}`}
-                              checked={line.isOff}
-                              onCheckedChange={(checked) => setLine(line.id, (item) => ({ ...item, isOff: checked }))}
-                            />
-                          </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge variant="secondary">LINE {activeLine ? padLineNumber(activeLine.lineNumber) : "-"}</Badge>
+                    {activeLine ? (
+                      <span className="text-sm text-muted-foreground">{lineNameMap.get(activeLine.lineNumber) || "-"}</span>
+                    ) : null}
+                    <Badge variant="outline">
+                      {activeLineIndex >= 0 ? activeLineIndex + 1 : 0} / {values.lines.length}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={handlePrevLine} disabled={activeLineIndex <= 0}>
+                      <ChevronLeft className="h-4 w-4 sm:mr-2" />
+                      <span className="hidden sm:inline">Prev</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleNextLine}
+                      disabled={activeLineIndex < 0 || activeLineIndex >= values.lines.length - 1}
+                    >
+                      <ChevronRight className="h-4 w-4 sm:mr-2" />
+                      <span className="hidden sm:inline">Next</span>
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => handleLineSwitcherOpenChange(true)}>
+                      <List className="h-4 w-4 sm:mr-2" />
+                      <span className="hidden sm:inline">Pilih LINE</span>
+                    </Button>
+                  </div>
+                </div>
+
+                {isMobile ? (
+                  <Sheet open={lineSwitcherOpen} onOpenChange={handleLineSwitcherOpenChange}>
+                    <SheetContent side="bottom" className="max-h-[85vh]">
+                      <SheetHeader>
+                        <SheetTitle>Pilih LINE</SheetTitle>
+                        <SheetDescription>Pilih line yang ingin diisi.</SheetDescription>
+                      </SheetHeader>
+                      <div className="space-y-3 pt-4">
+                        <Input
+                          placeholder="Cari LINE (contoh: 09 atau Nama Line)"
+                          value={lineSearch}
+                          onChange={(event) => setLineSearch(event.target.value)}
+                        />
+                        {filteredLines.length === 0 ? (
+                          <p className="text-sm text-muted-foreground">LINE tidak ditemukan.</p>
+                        ) : (
+                          <ScrollArea className="max-h-[55vh]">
+                            <div className="space-y-2 pr-2">
+                              {filteredLines.map((line) => {
+                                const lineName = lineNameMap.get(line.lineNumber)
+                                const isActive = line.lineNumber === activeLineNumber
+                                return (
+                                  <Button
+                                    key={line.id}
+                                    type="button"
+                                    variant={isActive ? "default" : "outline"}
+                                    className="w-full justify-between"
+                                    onClick={() => handleSelectLine(line.lineNumber)}
+                                  >
+                                    <span className="flex items-center gap-2">
+                                      <span className="font-mono text-xs">LINE {padLineNumber(line.lineNumber)}</span>
+                                      <span className="text-xs text-muted-foreground">{lineName || "-"}</span>
+                                    </span>
+                                    {line.isOff ? <Badge variant="outline">OFF</Badge> : null}
+                                  </Button>
+                                )
+                              })}
+                            </div>
+                          </ScrollArea>
+                        )}
+                      </div>
+                    </SheetContent>
+                  </Sheet>
+                ) : (
+                  <Dialog open={lineSwitcherOpen} onOpenChange={handleLineSwitcherOpenChange}>
+                    <DialogContent className="sm:max-w-[520px]">
+                      <DialogHeader>
+                        <DialogTitle>Pilih LINE</DialogTitle>
+                        <DialogDescription>Pilih line yang ingin diisi.</DialogDescription>
+                      </DialogHeader>
+                      <div className="space-y-3">
+                        <Input
+                          placeholder="Cari LINE (contoh: 09 atau Nama Line)"
+                          value={lineSearch}
+                          onChange={(event) => setLineSearch(event.target.value)}
+                        />
+                        {filteredLines.length === 0 ? (
+                          <p className="text-sm text-muted-foreground">LINE tidak ditemukan.</p>
+                        ) : (
+                          <ScrollArea className="max-h-[60vh]">
+                            <div className="space-y-2 pr-2">
+                              {filteredLines.map((line) => {
+                                const lineName = lineNameMap.get(line.lineNumber)
+                                const isActive = line.lineNumber === activeLineNumber
+                                return (
+                                  <Button
+                                    key={line.id}
+                                    type="button"
+                                    variant={isActive ? "default" : "outline"}
+                                    className="w-full justify-between"
+                                    onClick={() => handleSelectLine(line.lineNumber)}
+                                  >
+                                    <span className="flex items-center gap-2">
+                                      <span className="font-mono text-xs">LINE {padLineNumber(line.lineNumber)}</span>
+                                      <span className="text-xs text-muted-foreground">{lineName || "-"}</span>
+                                    </span>
+                                    {line.isOff ? <Badge variant="outline">OFF</Badge> : null}
+                                  </Button>
+                                )
+                              })}
+                            </div>
+                          </ScrollArea>
+                        )}
+                      </div>
+                    </DialogContent>
+                  </Dialog>
+                )}
+
+                {activeLine ? (
+                  <Card>
+                    <CardHeader className="pb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="space-y-0.5">
+                          <CardTitle className="text-base">LINE {padLineNumber(activeLine.lineNumber)}</CardTitle>
+                          {lineNameMap.get(activeLine.lineNumber) ? (
+                            <CardDescription>{lineNameMap.get(activeLine.lineNumber)}</CardDescription>
+                          ) : null}
                         </div>
-                      </CardHeader>
-                      <CardContent className="space-y-3">
+                        <div className="flex items-center gap-2">
+                          <Label htmlFor={`line-off-${activeLine.id}`} className="text-sm">OFF</Label>
+                          <Switch
+                            id={`line-off-${activeLine.id}`}
+                            checked={activeLine.isOff}
+                            onCheckedChange={(checked) => setLine(activeLine.id, (item) => ({ ...item, isOff: checked }))}
+                          />
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
                       <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
                         <div className="space-y-1">
                           <Label>BS BB (%)</Label>
                           <Input
                             type="number"
-                            value={line.badstock.bb}
+                            value={activeLine.badstock.bb}
                             onChange={(event) =>
-                              setLine(line.id, (item) => ({
+                              setLine(activeLine.id, (item) => ({
                                 ...item,
                                 badstock: { ...item.badstock, bb: parseNumber(event.target.value) },
                               }))
@@ -466,9 +645,9 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                           <Label>BS Allu (%)</Label>
                           <Input
                             type="number"
-                            value={line.badstock.allu}
+                            value={activeLine.badstock.allu}
                             onChange={(event) =>
-                              setLine(line.id, (item) => ({
+                              setLine(activeLine.id, (item) => ({
                                 ...item,
                                 badstock: { ...item.badstock, allu: parseNumber(event.target.value) },
                               }))
@@ -479,9 +658,9 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                           <Label>BS Karton (%)</Label>
                           <Input
                             type="number"
-                            value={line.badstock.karton}
+                            value={activeLine.badstock.karton}
                             onChange={(event) =>
-                              setLine(line.id, (item) => ({
+                              setLine(activeLine.id, (item) => ({
                                 ...item,
                                 badstock: { ...item.badstock, karton: parseNumber(event.target.value) },
                               }))
@@ -499,7 +678,9 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                             type="button"
                             variant="outline"
                             size="sm"
-                            onClick={() => setLine(line.id, (item) => ({ ...item, products: [...item.products, createEmptyProductRow()] }))}
+                            onClick={() =>
+                              setLine(activeLine.id, (item) => ({ ...item, products: [...item.products, createEmptyProductRow()] }))
+                            }
                           >
                             <Plus className="mr-2 h-4 w-4" /> Tambah Produk
                           </Button>
@@ -515,14 +696,14 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                               </TableRow>
                             </TableHeader>
                             <TableBody>
-                              {line.products.map((product) => (
+                              {activeLine.products.map((product) => (
                                 <TableRow key={product.id}>
                                   <TableCell>
                                     <Input
-                                      list={`product-list-${line.id}`}
+                                      list={`product-list-${activeLine.id}`}
                                       value={product.name}
                                       onChange={(event) =>
-                                        setLine(line.id, (item) => ({
+                                        setLine(activeLine.id, (item) => ({
                                           ...item,
                                           products: item.products.map((row) =>
                                             row.id === product.id ? { ...row, name: event.target.value } : row,
@@ -538,7 +719,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                       className="text-right"
                                       value={product.plan}
                                       onChange={(event) =>
-                                        setLine(line.id, (item) => ({
+                                        setLine(activeLine.id, (item) => ({
                                           ...item,
                                           products: item.products.map((row) =>
                                             row.id === product.id ? { ...row, plan: parseNumber(event.target.value) } : row,
@@ -553,7 +734,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                       className="text-right"
                                       value={product.actual}
                                       onChange={(event) =>
-                                        setLine(line.id, (item) => ({
+                                        setLine(activeLine.id, (item) => ({
                                           ...item,
                                           products: item.products.map((row) =>
                                             row.id === product.id ? { ...row, actual: parseNumber(event.target.value) } : row,
@@ -567,9 +748,9 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                       type="button"
                                       size="icon"
                                       variant="ghost"
-                                      disabled={line.products.length <= 1}
+                                      disabled={activeLine.products.length <= 1}
                                       onClick={() =>
-                                        setLine(line.id, (item) => ({
+                                        setLine(activeLine.id, (item) => ({
                                           ...item,
                                           products: item.products.filter((row) => row.id !== product.id),
                                         }))
@@ -583,9 +764,9 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                             </TableBody>
                           </Table>
                         </ScrollArea>
-                        <datalist id={`product-list-${line.id}`}>
+                        <datalist id={`product-list-${activeLine.id}`}>
                           {productNames.map((item) => (
-                            <option key={`${lineIndex}-${item}`} value={item} />
+                            <option key={`${activeLine.id}-${item}`} value={item} />
                           ))}
                         </datalist>
                       </div>
@@ -593,15 +774,19 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                       <div className="space-y-1">
                         <Label>Catatan Line</Label>
                         <Textarea
-                          value={line.notes}
-                          onChange={(event) => setLine(line.id, (item) => ({ ...item, notes: event.target.value }))}
+                          value={activeLine.notes}
+                          onChange={(event) => setLine(activeLine.id, (item) => ({ ...item, notes: event.target.value }))}
                           rows={2}
                         />
                       </div>
-                      </CardContent>
-                    </Card>
-                  )
-                })}
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <Alert>
+                    <AlertTitle>LINE tidak tersedia</AlertTitle>
+                    <AlertDescription>Aktifkan minimal satu LINE di Master Line.</AlertDescription>
+                  </Alert>
+                )}
               </div>
 
               <div className="space-y-1">

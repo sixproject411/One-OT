@@ -44,6 +44,7 @@ import {
   type DailyReportValues,
   validateDailyReportValues,
 } from "@/features/production-flow/daily-report/model/schema"
+import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 interface DailyReportTabProps {
@@ -83,16 +84,17 @@ function toDateKey(date: Date): string {
   return formatter.format(date)
 }
 
-function buildPreviewText(values: DailyReportValues): string {
+function buildPreviewText(values: DailyReportValues, lineNameMap: Map<number, string>): string {
   const totals = computeDailyReportTotals(values)
   const linesText = values.lines
     .map((line) => {
+      const lineName = lineNameMap.get(line.lineNumber)
       const products = line.products
         .filter((item) => item.name.trim())
         .map((item) => `- ${item.name}: Plan ${item.plan} | Actual ${item.actual}`)
         .join("\n")
       return [
-        `LINE ${String(line.lineNumber).padStart(2, "0")} ${line.isOff ? "(OFF)" : ""}`,
+        `LINE ${String(line.lineNumber).padStart(2, "0")}${lineName ? ` - ${lineName}` : ""} ${line.isOff ? "(OFF)" : ""}`,
         products || "- Tidak ada produk",
         `BS BB ${line.badstock.bb.toFixed(2)}% | Allu ${line.badstock.allu.toFixed(2)}% | Karton ${line.badstock.karton.toFixed(2)}%`,
         line.notes ? `Catatan: ${line.notes}` : "",
@@ -116,8 +118,26 @@ function buildPreviewText(values: DailyReportValues): string {
   ].join("\n")
 }
 
+function mergeLinesWithMaster(
+  masterLines: { lineNumber: number }[],
+  existingLines: DailyReportLine[],
+): DailyReportLine[] {
+  if (masterLines.length === 0) {
+    return existingLines.length === 0 ? existingLines : []
+  }
+
+  const isSameOrder =
+    masterLines.length === existingLines.length &&
+    masterLines.every((line, index) => existingLines[index]?.lineNumber === line.lineNumber)
+  if (isSameOrder) return existingLines
+
+  const lineMap = new Map(existingLines.map((line) => [line.lineNumber, line]))
+  return masterLines.map((line) => lineMap.get(line.lineNumber) ?? createEmptyLine(line.lineNumber))
+}
+
 export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const { user, userProfile } = useAuth()
+  const { activeLines, loading: linesLoading, error: linesError } = useMasterLines(projectId)
 
   const [values, setValues] = useState<DailyReportValues>(createDefaultDailyReportValues)
   const [mpCodes, setMpCodes] = useState<string[]>([])
@@ -185,8 +205,21 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     }, AUTOSAVE_MS)
   }, [projectId, user, userProfile?.fullName, values])
 
+  useEffect(() => {
+    if (linesLoading) return
+    setValues((prev) => {
+      const mergedLines = mergeLinesWithMaster(activeLines, prev.lines)
+      if (mergedLines === prev.lines) return prev
+      return { ...prev, lines: mergedLines }
+    })
+  }, [activeLines, linesLoading])
+
   const totals = useMemo(() => computeDailyReportTotals(values), [values])
-  const previewText = useMemo(() => buildPreviewText(values), [values])
+  const lineNameMap = useMemo(
+    () => new Map(activeLines.map((line) => [line.lineNumber, line.lineName])),
+    [activeLines],
+  )
+  const previewText = useMemo(() => buildPreviewText(values, lineNameMap), [lineNameMap, values])
   const todayDate = useMemo(() => dateKeyToDate(toDateKey(new Date())), [])
 
   const setLine = (lineId: string, updater: (line: DailyReportLine) => DailyReportLine) => {
@@ -282,13 +315,22 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     XLSX.writeFile(workbook, `daily-report-${values.meta.date}.xlsx`)
   }
 
-  if (isLoading) {
+  if (isLoading || linesLoading) {
     return (
       <Card>
         <CardContent className="flex min-h-40 items-center justify-center">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </CardContent>
       </Card>
+    )
+  }
+
+  if (linesError) {
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Gagal memuat LINE</AlertTitle>
+        <AlertDescription>{linesError}</AlertDescription>
+      </Alert>
     )
   }
 
@@ -371,56 +413,42 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                 </div>
               </div>
 
+              {activeLines.length === 0 ? (
+                <Alert>
+                  <AlertTitle>LINE belum tersedia</AlertTitle>
+                  <AlertDescription>Tambahkan LINE aktif di tab Master Line agar form bisa diisi.</AlertDescription>
+                </Alert>
+              ) : null}
+
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setValues((prev) => ({ ...prev, lines: [...prev.lines, createEmptyLine(prev.lines.length + 1)] }))}
-                >
-                  <Plus className="mr-2 h-4 w-4" /> Tambah Line
-                </Button>
-                <Button type="button" onClick={handleSaveReport} disabled={isSavingReport}>
+                <Button type="button" onClick={handleSaveReport} disabled={isSavingReport || activeLines.length === 0}>
                   <Save className="mr-2 h-4 w-4" /> {isSavingReport ? "Menyimpan..." : "Simpan Report"}
                 </Button>
               </div>
 
               <div className="space-y-3">
-                {values.lines.map((line, lineIndex) => (
-                  <Card key={line.id}>
-                    <CardHeader className="pb-3">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <CardTitle className="text-base">LINE {String(line.lineNumber).padStart(2, "0")}</CardTitle>
-                        <div className="flex items-center gap-2">
-                          <Label htmlFor={`line-off-${line.id}`} className="text-sm">OFF</Label>
-                          <Switch
-                            id={`line-off-${line.id}`}
-                            checked={line.isOff}
-                            onCheckedChange={(checked) => setLine(line.id, (item) => ({ ...item, isOff: checked }))}
-                          />
-                          <Button
-                            type="button"
-                            size="icon"
-                            variant="ghost"
-                            disabled={values.lines.length <= 1}
-                            onClick={() =>
-                              setValues((prev) => ({ ...prev, lines: prev.lines.filter((item) => item.id !== line.id) }))
-                            }
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                {values.lines.map((line, lineIndex) => {
+                  const lineName = lineNameMap.get(line.lineNumber)
+                  return (
+                    <Card key={line.id}>
+                      <CardHeader className="pb-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div className="space-y-0.5">
+                            <CardTitle className="text-base">LINE {String(line.lineNumber).padStart(2, "0")}</CardTitle>
+                            {lineName ? <CardDescription>{lineName}</CardDescription> : null}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Label htmlFor={`line-off-${line.id}`} className="text-sm">OFF</Label>
+                            <Switch
+                              id={`line-off-${line.id}`}
+                              checked={line.isOff}
+                              onCheckedChange={(checked) => setLine(line.id, (item) => ({ ...item, isOff: checked }))}
+                            />
+                          </div>
                         </div>
-                      </div>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4">
-                        <div className="space-y-1">
-                          <Label>Line Number</Label>
-                          <Input
-                            type="number"
-                            value={line.lineNumber}
-                            onChange={(event) => setLine(line.id, (item) => ({ ...item, lineNumber: parseNumber(event.target.value) }))}
-                          />
-                        </div>
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                      <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
                         <div className="space-y-1">
                           <Label>BS BB (%)</Label>
                           <Input
@@ -570,9 +598,10 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                           rows={2}
                         />
                       </div>
-                    </CardContent>
-                  </Card>
-                ))}
+                      </CardContent>
+                    </Card>
+                  )
+                })}
               </div>
 
               <div className="space-y-1">

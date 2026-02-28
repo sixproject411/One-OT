@@ -201,17 +201,16 @@ function formatPct(plan: number, actual: number): string {
   return `${pct.toFixed(2)} %`
 }
 
-function buildPreviewText(values: DailyReportValues, lineNameMap: Map<number, string>): string {
+function buildPreviewText(values: DailyReportValues): string {
   const totals = computeDailyReportTotals(values)
   const linesText = values.lines
     .map((line) => {
-      const lineName = lineNameMap.get(line.lineNumber)
       const products = line.products
         .filter((item) => item.name.trim())
         .map((item) => `- ${item.name} ${item.plan} / ${item.actual} (${formatPct(item.plan, item.actual)})`)
         .join("\n")
       return [
-        `LINE ${padLineNumber(line.lineNumber)}${lineName ? ` - ${lineName}` : ""} ${line.isOff ? "(OFF)" : ""}`,
+        `[LINE ${padLineNumber(line.lineNumber)}]${line.isOff ? " (OFF)" : ""}`,
         products || "- Tidak ada produk",
         `BS BB ${line.badstock.bb.toFixed(2)}% | Allu ${line.badstock.allu.toFixed(2)}% | Karton ${line.badstock.karton.toFixed(2)}%`,
         line.notes ? `Catatan: ${line.notes}` : "",
@@ -222,8 +221,8 @@ function buildPreviewText(values: DailyReportValues, lineNameMap: Map<number, st
     .join("\n\n")
 
   return [
-    values.meta.siteTitle,
-    `Tanggal: ${toDateLabel(values.meta.date)}`,
+    values.meta.siteTitle.toUpperCase(),
+    `TANGGAL: ${toDateLabel(values.meta.date)}`,
     "",
     linesText,
     "",
@@ -239,7 +238,6 @@ function buildAccumulationText(
     totalPlan: number
     totalActual: number
   } | null,
-  lineNameMap: Map<number, string>,
   endDateKey: string,
 ): string {
   if (!accumulation || accumulation.lines.length === 0) return ""
@@ -248,10 +246,7 @@ function buildAccumulationText(
 
   const linesText = accumulation.lines
     .map((line) => {
-      const lineName = lineNameMap.get(line.lineNumber)
-      const header = lineName
-        ? `[LINE ${padLineNumber(line.lineNumber)} - ${lineName}] :`
-        : `[LINE ${padLineNumber(line.lineNumber)}] :`
+      const header = `[LINE ${padLineNumber(line.lineNumber)}] :`
       const products = line.items
         .map((item) => `${item.name} ${item.plan} / ${item.actual} (${formatPct(item.plan, item.actual)})`)
         .join("\n")
@@ -570,14 +565,14 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   }, [mergedAoa, productNameSource, values.meta.date])
 
   const accumulationText = useMemo(
-    () => buildAccumulationText(accumulation, lineNameMap, values.meta.date),
-    [accumulation, lineNameMap, values.meta.date],
+    () => buildAccumulationText(accumulation, values.meta.date),
+    [accumulation, values.meta.date],
   )
 
   const previewText = useMemo(() => {
-    const base = buildPreviewText(values, lineNameMap)
+    const base = buildPreviewText(values)
     return accumulationText ? `${base}\n\n${accumulationText}` : base
-  }, [accumulationText, lineNameMap, values])
+  }, [accumulationText, values])
   const todayDate = useMemo(() => dateKeyToDate(toDateKey(new Date())), [])
 
   useEffect(() => {

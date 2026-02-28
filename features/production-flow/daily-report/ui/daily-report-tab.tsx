@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
@@ -46,6 +47,10 @@ import {
   type DailyReportValues,
   validateDailyReportValues,
 } from "@/features/production-flow/daily-report/model/schema"
+import { subscribeItemMappings, type ItemMapping } from "@/features/production-flow/data/item-mapping-firestore"
+import { subscribeLhpInputFgLatest, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-actual-builder"
+import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useAuth } from "@/lib/firebase/auth-context"
@@ -63,6 +68,80 @@ function parseNumber(value: string): number {
 
 function padLineNumber(value: number): string {
   return String(value).padStart(2, "0")
+}
+
+type PlanVsActualCell = string | number | Date | null
+
+function parseDateKeyFromCell(value: PlanVsActualCell, fallbackYear: number): string | null {
+  if (value == null) return null
+  if (value instanceof Date) return toDateKey(value)
+
+  const raw = String(value).trim()
+  if (!raw) return null
+
+  let match = raw.match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/)
+  if (match) {
+    const year = Number(match[1])
+    const month = Number(match[2])
+    const day = Number(match[3])
+    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null
+    return toDateKey(new Date(year, month - 1, day))
+  }
+
+  match = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/)
+  if (match) {
+    const day = Number(match[1])
+    const month = Number(match[2])
+    const year = Number(match[3])
+    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null
+    return toDateKey(new Date(year, month - 1, day))
+  }
+
+  match = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2})$/)
+  if (match) {
+    const day = Number(match[1])
+    const month = Number(match[2])
+    const year = 2000 + Number(match[3])
+    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null
+    return toDateKey(new Date(year, month - 1, day))
+  }
+
+  match = raw.match(/^(\d{1,2})[\/-](\d{1,2})$/)
+  if (match) {
+    const day = Number(match[1])
+    const month = Number(match[2])
+    if (!Number.isFinite(month) || !Number.isFinite(day)) return null
+    return toDateKey(new Date(fallbackYear, month - 1, day))
+  }
+
+  return null
+}
+
+function toNumeric(value: PlanVsActualCell): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0
+  if (value == null) return 0
+  const raw = String(value).replace(/,/g, "").trim()
+  if (!raw || raw === "-" || raw === "—") return 0
+  const parsed = Number(raw)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function findDailyColumnPair(aoa: PlanVsActualCell[][], dateKey: string): { planCol: number; actualCol: number } | null {
+  if (aoa.length < 3) return null
+  const tglRow = aoa[0]
+  const headerRow = aoa[2]
+  const fallbackYear = dateKeyToDate(dateKey)?.getFullYear() ?? new Date().getFullYear()
+
+  for (let col = 0; col < headerRow.length - 1; col += 1) {
+    if (String(headerRow[col] ?? "").trim() !== "Plan") continue
+    if (String(headerRow[col + 1] ?? "").trim() !== "Actual") continue
+
+    const cellDateKey = parseDateKeyFromCell(tglRow[col] ?? null, fallbackYear)
+    if (!cellDateKey) continue
+    if (cellDateKey === dateKey) return { planCol: col, actualCol: col + 1 }
+  }
+
+  return null
 }
 
 function toDateLabel(dateKey: string): string {
@@ -160,6 +239,14 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [activeLineNumber, setActiveLineNumber] = useState<number | null>(null)
   const [lineSwitcherOpen, setLineSwitcherOpen] = useState(false)
   const [lineSearch, setLineSearch] = useState("")
+  const [productNameSource, setProductNameSource] = useState<"lhp" | "rp">("lhp")
+  const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
+  const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
+  const [mappings, setMappings] = useState<ItemMapping[]>([])
+  const [rpLoading, setRpLoading] = useState(true)
+  const [lhpLoading, setLhpLoading] = useState(true)
+  const [mappingsLoading, setMappingsLoading] = useState(true)
+  const lastAutofillKeyRef = useRef("")
 
   const isMobile = useIsMobile()
 
@@ -199,6 +286,41 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   }, [projectId])
 
   useEffect(() => {
+    const unsubRp = subscribeRpWaferLatest(
+      projectId,
+      (data) => {
+        setRpData(data)
+        setRpLoading(false)
+      },
+      () => {
+        setRpLoading(false)
+      },
+    )
+
+    const unsubLhp = subscribeLhpInputFgLatest(
+      projectId,
+      (data) => {
+        setLhpData(data)
+        setLhpLoading(false)
+      },
+      () => {
+        setLhpLoading(false)
+      },
+    )
+
+    const unsubMappings = subscribeItemMappings(projectId, (data) => {
+      setMappings(data)
+      setMappingsLoading(false)
+    })
+
+    return () => {
+      unsubRp()
+      unsubLhp()
+      unsubMappings()
+    }
+  }, [projectId])
+
+  useEffect(() => {
     if (skipAutosaveRef.current || !user) return
     if (debounceRef.current) clearTimeout(debounceRef.current)
 
@@ -225,6 +347,84 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       return { ...prev, lines: mergedLines }
     })
   }, [activeLines, linesLoading])
+
+  const mergedAoa = useMemo<PlanVsActualCell[][] | null>(() => {
+    if (!rpData || !lhpData) return null
+    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, mappings)
+    return result.length > 0 ? (result as PlanVsActualCell[][]) : null
+  }, [lhpData, mappings, rpData])
+
+  const dailyColumnPair = useMemo(
+    () => (mergedAoa ? findDailyColumnPair(mergedAoa, values.meta.date) : null),
+    [mergedAoa, values.meta.date],
+  )
+
+  const autofillKey = useMemo(() => {
+    const rpStamp = rpData?.savedAt ? rpData.savedAt.getTime() : "none"
+    const lhpStamp = lhpData?.savedAt ? lhpData.savedAt.getTime() : "none"
+    return [values.meta.date, productNameSource, rpStamp, lhpStamp, mappings.length].join("|")
+  }, [lhpData?.savedAt, mappings.length, productNameSource, rpData?.savedAt, values.meta.date])
+
+  const rekapStatus = useMemo(() => {
+    if (rpLoading || lhpLoading || mappingsLoading) return "loading"
+    if (!rpData || !lhpData) return "missing"
+    if (!mergedAoa || mergedAoa.length === 0) return "missing"
+    if (!dailyColumnPair) return "date-missing"
+    return "ready"
+  }, [dailyColumnPair, lhpData, lhpLoading, mappingsLoading, mergedAoa, rpData, rpLoading])
+
+  useEffect(() => {
+    if (!mergedAoa || !dailyColumnPair) return
+    if (lastAutofillKeyRef.current === autofillKey) return
+    lastAutofillKeyRef.current = autofillKey
+
+    const { planCol, actualCol } = dailyColumnPair
+    const productsByLine = new Map<number, Map<string, { name: string; plan: number; actual: number }>>()
+
+    for (const row of mergedAoa.slice(3)) {
+      const lineLabel = String(row[0] ?? "").trim()
+      if (!lineLabel || lineLabel.toUpperCase().startsWith("TOTAL")) continue
+      const lineMatch = lineLabel.match(/(\d+)/)
+      if (!lineMatch) continue
+      const lineNumber = Number(lineMatch[1])
+      if (!Number.isFinite(lineNumber)) continue
+
+      const planName = String(row[2] ?? "").trim()
+      const actualName = String(row[4] ?? "").trim()
+      const name = productNameSource === "lhp" ? actualName || planName : planName || actualName
+      if (!name) continue
+
+      const plan = toNumeric(row[planCol] ?? null)
+      const actual = toNumeric(row[actualCol] ?? null)
+
+      const lineMap = productsByLine.get(lineNumber) ?? new Map<string, { name: string; plan: number; actual: number }>()
+      const key = name.toLowerCase()
+      const existing = lineMap.get(key)
+      if (existing) {
+        existing.plan += plan
+        existing.actual += actual
+      } else {
+        lineMap.set(key, { name, plan, actual })
+      }
+      productsByLine.set(lineNumber, lineMap)
+    }
+
+    setValues((prev) => ({
+      ...prev,
+      lines: prev.lines.map((line) => {
+        const items = Array.from(productsByLine.get(line.lineNumber)?.values() ?? []).filter((item) =>
+          productNameSource === "lhp" ? item.actual > 0 : item.plan > 0,
+        )
+        const rows = items.length
+          ? items.map((item) => {
+              const row = createEmptyProductRow()
+              return { ...row, name: item.name, plan: item.plan, actual: item.actual }
+            })
+          : [createEmptyProductRow()]
+        return { ...line, products: rows }
+      }),
+    }))
+  }, [autofillKey, dailyColumnPair, mergedAoa, productNameSource])
 
   const totals = useMemo(() => computeDailyReportTotals(values), [values])
   const lineNameMap = useMemo(
@@ -435,7 +635,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
         <TabsContent value="form" className="space-y-4">
           <Card>
             <CardContent className="space-y-4 pt-6">
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-3 md:grid-cols-3">
                 <div className="space-y-1.5">
                   <Label>Judul</Label>
                   <Input
@@ -470,7 +670,38 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                     </PopoverContent>
                   </Popover>
                 </div>
+                <div className="space-y-1.5">
+                  <Label>Nama Produk</Label>
+                  <Select value={productNameSource} onValueChange={(value) => setProductNameSource(value as "lhp" | "rp")}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Pilih sumber" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="lhp">LHP (Actual)</SelectItem>
+                      <SelectItem value="rp">RP (Plan)</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
+
+              {rekapStatus !== "ready" ? (
+                <Alert variant={rekapStatus === "loading" ? "default" : "destructive"}>
+                  <AlertTitle>
+                    {rekapStatus === "loading"
+                      ? "Memuat Rekap Data"
+                      : rekapStatus === "date-missing"
+                        ? "Tanggal tidak ditemukan"
+                        : "Rekap Data belum tersedia"}
+                  </AlertTitle>
+                  <AlertDescription>
+                    {rekapStatus === "loading"
+                      ? "Menyiapkan data RP Wafer dan LHP Input FG."
+                      : rekapStatus === "date-missing"
+                        ? `Tanggal ${values.meta.date} belum ada di Rekap Data. Pastikan file bulan yang sesuai sudah disimpan.`
+                        : "Simpan RP Wafer dan LHP Input FG di tab Input → Rekap Data terlebih dahulu."}
+                  </AlertDescription>
+                </Alert>
+              ) : null}
 
               {activeLines.length === 0 ? (
                 <Alert>

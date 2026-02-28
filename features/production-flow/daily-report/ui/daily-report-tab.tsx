@@ -203,9 +203,7 @@ function buildPreviewText(values: DailyReportValues, lineNameMap: Map<number, st
     "",
     linesText,
     "",
-    `TOTAL PLAN: ${totals.totalPlan}`,
-    `TOTAL ACTUAL: ${totals.totalActual}`,
-    `ACHIEVEMENT: ${totals.achievementPct.toFixed(2)}%`,
+    `TOTAL HARIAN: ${totals.totalPlan} / ${totals.totalActual} (${formatPct(totals.totalPlan, totals.totalActual)})`,
     `RATA BS BB/ALLU/KARTON: ${totals.avgBadstockBb.toFixed(2)}% / ${totals.avgBadstockAllu.toFixed(2)}% / ${totals.avgBadstockKarton.toFixed(2)}%`,
     values.additionalNotes ? `\nCatatan Tambahan:\n${values.additionalNotes}` : "",
   ].join("\n")

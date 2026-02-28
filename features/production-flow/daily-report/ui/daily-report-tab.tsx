@@ -170,6 +170,13 @@ function toDateKey(date: Date): string {
   return formatter.format(date)
 }
 
+function formatPct(plan: number, actual: number): string {
+  if (plan <= 0 || actual <= 0) return "- %"
+  const pct = (actual / plan) * 100
+  if (!Number.isFinite(pct)) return "- %"
+  return `${pct.toFixed(2)} %`
+}
+
 function buildPreviewText(values: DailyReportValues, lineNameMap: Map<number, string>): string {
   const totals = computeDailyReportTotals(values)
   const linesText = values.lines
@@ -177,7 +184,7 @@ function buildPreviewText(values: DailyReportValues, lineNameMap: Map<number, st
       const lineName = lineNameMap.get(line.lineNumber)
       const products = line.products
         .filter((item) => item.name.trim())
-        .map((item) => `- ${item.name}: Plan ${item.plan} | Actual ${item.actual}`)
+        .map((item) => `- ${item.name} ${item.plan} / ${item.actual} (${formatPct(item.plan, item.actual)})`)
         .join("\n")
       return [
         `LINE ${padLineNumber(line.lineNumber)}${lineName ? ` - ${lineName}` : ""} ${line.isOff ? "(OFF)" : ""}`,

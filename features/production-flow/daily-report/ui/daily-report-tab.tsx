@@ -144,6 +144,30 @@ function findDailyColumnPair(aoa: PlanVsActualCell[][], dateKey: string): { plan
   return null
 }
 
+function listDailyColumnPairsUpToDate(
+  aoa: PlanVsActualCell[][],
+  endDateKey: string,
+): Array<{ dateKey: string; planCol: number; actualCol: number }> {
+  if (aoa.length < 3) return []
+  const tglRow = aoa[0]
+  const headerRow = aoa[2]
+  const fallbackYear = dateKeyToDate(endDateKey)?.getFullYear() ?? new Date().getFullYear()
+  const pairs: Array<{ dateKey: string; planCol: number; actualCol: number }> = []
+
+  for (let col = 0; col < headerRow.length - 1; col += 1) {
+    if (String(headerRow[col] ?? "").trim() !== "Plan") continue
+    if (String(headerRow[col + 1] ?? "").trim() !== "Actual") continue
+
+    const cellDateKey = parseDateKeyFromCell(tglRow[col] ?? null, fallbackYear)
+    if (!cellDateKey) continue
+    if (cellDateKey <= endDateKey) {
+      pairs.push({ dateKey: cellDateKey, planCol: col, actualCol: col + 1 })
+    }
+  }
+
+  return pairs
+}
+
 function toDateLabel(dateKey: string): string {
   if (!dateKey) return "-"
   const [year, month, day] = dateKey.split("-")
@@ -206,6 +230,41 @@ function buildPreviewText(values: DailyReportValues, lineNameMap: Map<number, st
     `TOTAL HARIAN: ${totals.totalPlan} / ${totals.totalActual} (${formatPct(totals.totalPlan, totals.totalActual)})`,
     `RATA BS BB/ALLU/KARTON: ${totals.avgBadstockBb.toFixed(2)}% / ${totals.avgBadstockAllu.toFixed(2)}% / ${totals.avgBadstockKarton.toFixed(2)}%`,
     values.additionalNotes ? `\nCatatan Tambahan:\n${values.additionalNotes}` : "",
+  ].join("\n")
+}
+
+function buildAccumulationText(
+  accumulation: {
+    lines: Array<{ lineNumber: number; items: Array<{ name: string; plan: number; actual: number }> }>
+    totalPlan: number
+    totalActual: number
+  } | null,
+  lineNameMap: Map<number, string>,
+  endDateKey: string,
+): string {
+  if (!accumulation || accumulation.lines.length === 0) return ""
+  const [year, month] = endDateKey.split("-")
+  const startLabel = year && month ? `01/${month}/${year}` : "01/--/----"
+
+  const linesText = accumulation.lines
+    .map((line) => {
+      const lineName = lineNameMap.get(line.lineNumber)
+      const header = lineName
+        ? `[LINE ${padLineNumber(line.lineNumber)} - ${lineName}] :`
+        : `[LINE ${padLineNumber(line.lineNumber)}] :`
+      const products = line.items
+        .map((item) => `${item.name} ${item.plan} / ${item.actual} (${formatPct(item.plan, item.actual)})`)
+        .join("\n")
+      return [header, products].filter(Boolean).join("\n")
+    })
+    .join("\n\n")
+
+  return [
+    `AKUMULASI (${startLabel} - ${toDateLabel(endDateKey)})`,
+    "=================================",
+    linesText,
+    "",
+    `TOTAL AKUMULASI: ${accumulation.totalPlan} / ${accumulation.totalActual} (${formatPct(accumulation.totalPlan, accumulation.totalActual)})`,
   ].join("\n")
 }
 
@@ -436,7 +495,76 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     () => new Map(activeLines.map((line) => [line.lineNumber, line.lineName])),
     [activeLines],
   )
-  const previewText = useMemo(() => buildPreviewText(values, lineNameMap), [lineNameMap, values])
+  const accumulation = useMemo(() => {
+    if (!mergedAoa) return null
+    const pairs = listDailyColumnPairsUpToDate(mergedAoa, values.meta.date)
+    if (pairs.length === 0) return null
+
+    const productsByLine = new Map<number, Map<string, { name: string; plan: number; actual: number }>>()
+
+    for (const row of mergedAoa.slice(3)) {
+      const lineLabel = String(row[0] ?? "").trim()
+      if (!lineLabel || lineLabel.toUpperCase().startsWith("TOTAL")) continue
+      const lineMatch = lineLabel.match(/(\d+)/)
+      if (!lineMatch) continue
+      const lineNumber = Number(lineMatch[1])
+      if (!Number.isFinite(lineNumber)) continue
+
+      const planName = String(row[2] ?? "").trim()
+      const actualName = String(row[4] ?? "").trim()
+      const name = productNameSource === "lhp" ? actualName || planName : planName || actualName
+      if (!name) continue
+
+      let planSum = 0
+      let actualSum = 0
+      for (const pair of pairs) {
+        planSum += toNumeric(row[pair.planCol] ?? null)
+        actualSum += toNumeric(row[pair.actualCol] ?? null)
+      }
+      if (actualSum <= 0) continue
+
+      const lineMap = productsByLine.get(lineNumber) ?? new Map<string, { name: string; plan: number; actual: number }>()
+      const key = name.toLowerCase()
+      const existing = lineMap.get(key)
+      if (existing) {
+        existing.plan += planSum
+        existing.actual += actualSum
+      } else {
+        lineMap.set(key, { name, plan: planSum, actual: actualSum })
+      }
+      productsByLine.set(lineNumber, lineMap)
+    }
+
+    const lines = Array.from(productsByLine.entries())
+      .map(([lineNumber, itemsMap]) => ({
+        lineNumber,
+        items: Array.from(itemsMap.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })),
+      }))
+      .sort((a, b) => a.lineNumber - b.lineNumber)
+
+    if (lines.length === 0) return null
+
+    let totalPlan = 0
+    let totalActual = 0
+    for (const line of lines) {
+      for (const item of line.items) {
+        totalPlan += item.plan
+        totalActual += item.actual
+      }
+    }
+
+    return { lines, totalPlan, totalActual }
+  }, [mergedAoa, productNameSource, values.meta.date])
+
+  const accumulationText = useMemo(
+    () => buildAccumulationText(accumulation, lineNameMap, values.meta.date),
+    [accumulation, lineNameMap, values.meta.date],
+  )
+
+  const previewText = useMemo(() => {
+    const base = buildPreviewText(values, lineNameMap)
+    return accumulationText ? `${base}\n\n${accumulationText}` : base
+  }, [accumulationText, lineNameMap, values])
   const todayDate = useMemo(() => dateKeyToDate(toDateKey(new Date())), [])
 
   useEffect(() => {

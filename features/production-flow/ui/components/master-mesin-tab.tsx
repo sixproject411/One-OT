@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react"
 import {
   AlertCircle,
   Check,
+  Copy,
   Cog,
   Loader2,
   Plus,
@@ -51,6 +52,9 @@ import {
   deleteMasterMesinType,
   updateMasterMesinType,
 } from "@/features/production-flow/data/master-mesin-type-firestore"
+import {
+  copyLineMesinsToLine,
+} from "@/features/production-flow/data/master-mesin-copy-firestore"
 import {
   type MasterMesin,
   type MasterMesinFormData,
@@ -151,6 +155,13 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
   const [deleteTypeTarget, setDeleteTypeTarget] = useState<MasterMesinType | null>(null)
   const [deletingType, setDeletingType] = useState(false)
 
+  // Copy line state
+  const [copyDialogOpen, setCopyDialogOpen] = useState(false)
+  const [copySourceLine, setCopySourceLine] = useState<number>(0)
+  const [copyTargetLine, setCopyTargetLine] = useState<number>(0)
+  const [copying, setCopying] = useState(false)
+  const [copyError, setCopyError] = useState<string | null>(null)
+
   // ── Line lookup ────────────────────────────────────────────────────────────
 
   const lineMap = useMemo(() => {
@@ -169,6 +180,33 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
     }
     return Array.from(nums).sort((a, b) => a - b)
   }, [mesins])
+
+  const mesinCountByLine = useMemo(() => {
+    const map = new Map<number, number>()
+    for (const line of activeLines) {
+      map.set(line.lineNumber, 0)
+    }
+    for (const mesin of mesins) {
+      map.set(mesin.lineNumber, (map.get(mesin.lineNumber) ?? 0) + 1)
+    }
+    return map
+  }, [activeLines, mesins])
+
+  const sourceLineOptions = useMemo(() => {
+    return activeLines
+      .filter((line) => (mesinCountByLine.get(line.lineNumber) ?? 0) > 0)
+      .sort((a, b) => a.lineNumber - b.lineNumber)
+  }, [activeLines, mesinCountByLine])
+
+  const targetLineOptions = useMemo(() => {
+    return activeLines
+      .filter((line) => line.lineNumber !== copySourceLine)
+      .sort((a, b) => a.lineNumber - b.lineNumber)
+  }, [activeLines, copySourceLine])
+
+  const emptyTargetLineOptions = useMemo(() => {
+    return targetLineOptions.filter((line) => (mesinCountByLine.get(line.lineNumber) ?? 0) === 0)
+  }, [mesinCountByLine, targetLineOptions])
 
   // ── Filtered data ──────────────────────────────────────────────────────────
 
@@ -204,6 +242,26 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
     return map
   }, [filteredMesins])
 
+  const copySourceMesins = useMemo(
+    () => mesins.filter((item) => item.lineNumber === copySourceLine),
+    [copySourceLine, mesins],
+  )
+
+  const copyTargetCount = useMemo(
+    () => (copyTargetLine > 0 ? mesinCountByLine.get(copyTargetLine) ?? 0 : 0),
+    [copyTargetLine, mesinCountByLine],
+  )
+
+  const invalidCopyTypeNames = useMemo(() => {
+    return Array.from(
+      new Set(
+        copySourceMesins
+          .map((item) => item.mesinType.trim())
+          .filter((typeName) => !activeTypeNames.includes(typeName)),
+      ),
+    )
+  }, [activeTypeNames, copySourceMesins])
+
   // ── Dialog handlers ────────────────────────────────────────────────────────
 
   const openAddDialog = useCallback(() => {
@@ -228,6 +286,77 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
     },
     [mesins],
   )
+
+  const openCopyDialog = useCallback(() => {
+    const defaultSource = sourceLineOptions[0]?.lineNumber ?? 0
+    const defaultTarget =
+      activeLines.find(
+        (line) => line.lineNumber !== defaultSource && (mesinCountByLine.get(line.lineNumber) ?? 0) === 0,
+      )?.lineNumber ?? 0
+
+    setCopySourceLine(defaultSource)
+    setCopyTargetLine(defaultTarget)
+    setCopyError(null)
+    setCopyDialogOpen(true)
+  }, [activeLines, mesinCountByLine, sourceLineOptions])
+
+  const handleCopyLine = useCallback(async () => {
+    if (copySourceLine <= 0 || copyTargetLine <= 0) {
+      setCopyError("Pilih LINE sumber dan LINE tujuan.")
+      return
+    }
+    if (copySourceLine === copyTargetLine) {
+      setCopyError("LINE sumber dan tujuan tidak boleh sama.")
+      return
+    }
+
+    const sourceMesins = mesins.filter((item) => item.lineNumber === copySourceLine)
+    if (sourceMesins.length === 0) {
+      setCopyError("LINE sumber tidak memiliki data mesin.")
+      return
+    }
+
+    const targetCount = mesinCountByLine.get(copyTargetLine) ?? 0
+    if (targetCount > 0) {
+      setCopyError("LINE tujuan harus kosong sebelum proses copy.")
+      return
+    }
+
+    const invalidTypes = Array.from(
+      new Set(
+        sourceMesins
+          .map((item) => item.mesinType.trim())
+          .filter((typeName) => !activeTypeNames.includes(typeName)),
+      ),
+    )
+    if (invalidTypes.length > 0) {
+      setCopyError(`Tipe mesin belum aktif/terdaftar: ${invalidTypes.join(", ")}.`)
+      return
+    }
+
+    setCopying(true)
+    setCopyError(null)
+
+    const result = await copyLineMesinsToLine(projectId, copySourceLine, copyTargetLine)
+    if (result.error) {
+      setCopyError(result.error)
+      setCopying(false)
+      return
+    }
+
+    setCopying(false)
+    setCopyDialogOpen(false)
+
+    if (result.warning) {
+      toast.warning(result.warning)
+    }
+
+    toast.success(
+      `Berhasil copy ${result.copiedCount} mesin dari LINE ${formatLineNumber(copySourceLine)} ke LINE ${formatLineNumber(copyTargetLine)}${
+        result.layoutCopied ? " beserta layout." : "."
+      }`,
+    )
+  }, [activeTypeNames, copySourceLine, copyTargetLine, mesinCountByLine, mesins, projectId])
 
   const openEditDialog = useCallback((mesin: MasterMesin) => {
     setEditingMesin(mesin)
@@ -412,6 +541,10 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
           </p>
         </div>
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <Button variant="outline" onClick={openCopyDialog} size="sm" className="w-full sm:w-auto">
+            <Copy className="mr-1.5 h-4 w-4" />
+            Copy LINE
+          </Button>
           <Button variant="outline" onClick={() => setTypeDialogOpen(true)} size="sm" className="w-full sm:w-auto">
             <Plus className="mr-1.5 h-4 w-4" />
             Kelola Tipe
@@ -496,6 +629,120 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
           </p>
         </>
       )}
+
+      {/* ── Add/Edit Dialog ─────────────────────────────────────────────────── */}
+      <Dialog
+        open={copyDialogOpen}
+        onOpenChange={(open) => {
+          setCopyDialogOpen(open)
+          if (!open) setCopyError(null)
+        }}
+      >
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>Copy Mesin Antar LINE</DialogTitle>
+            <DialogDescription>
+              Copy semua mesin dari LINE sumber ke LINE tujuan yang masih kosong, termasuk layout kanvas.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {copyError ? (
+              <div className="flex items-center gap-2 rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                {copyError}
+              </div>
+            ) : null}
+
+            <div className="space-y-1.5">
+              <Label>LINE Sumber</Label>
+              <Select
+                value={copySourceLine > 0 ? String(copySourceLine) : ""}
+                onValueChange={(value) => {
+                  const source = Number(value)
+                  setCopySourceLine(source)
+                  const nextTarget = activeLines.find(
+                    (line) => line.lineNumber !== source && (mesinCountByLine.get(line.lineNumber) ?? 0) === 0,
+                  )
+                  setCopyTargetLine(nextTarget?.lineNumber ?? 0)
+                  setCopyError(null)
+                }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Pilih LINE sumber" />
+                </SelectTrigger>
+                <SelectContent>
+                  {sourceLineOptions.map((line) => (
+                    <SelectItem key={line.id} value={String(line.lineNumber)}>
+                      LINE {formatLineNumber(line.lineNumber)} — {line.lineName} ({mesinCountByLine.get(line.lineNumber) ?? 0} mesin)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>LINE Tujuan (harus kosong)</Label>
+              <Select
+                value={copyTargetLine > 0 ? String(copyTargetLine) : ""}
+                onValueChange={(value) => {
+                  setCopyTargetLine(Number(value))
+                  setCopyError(null)
+                }}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Pilih LINE tujuan" />
+                </SelectTrigger>
+                <SelectContent>
+                  {emptyTargetLineOptions.map((line) => (
+                    <SelectItem key={line.id} value={String(line.lineNumber)}>
+                      LINE {formatLineNumber(line.lineNumber)} — {line.lineName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {emptyTargetLineOptions.length === 0 ? (
+                <p className="text-xs text-amber-600">Tidak ada LINE tujuan yang kosong.</p>
+              ) : null}
+            </div>
+
+            <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+              <p>
+                Mesin sumber: <strong>{copySourceMesins.length}</strong>
+              </p>
+              <p>
+                Mesin tujuan saat ini: <strong>{copyTargetCount}</strong>
+              </p>
+              <p>Layout kanvas akan ikut dicopy (posisi + koneksi + waypoints).</p>
+            </div>
+
+            {invalidCopyTypeNames.length > 0 ? (
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700">
+                Tipe mesin sumber belum aktif/terdaftar: {invalidCopyTypeNames.join(", ")}. Aktifkan atau tambah tipe dulu.
+              </div>
+            ) : null}
+          </div>
+
+          <DialogFooter className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <DialogClose asChild>
+              <Button variant="outline" disabled={copying}>Batal</Button>
+            </DialogClose>
+            <Button
+              onClick={() => void handleCopyLine()}
+              disabled={
+                copying ||
+                copySourceLine <= 0 ||
+                copyTargetLine <= 0 ||
+                copyTargetCount > 0 ||
+                invalidCopyTypeNames.length > 0
+              }
+            >
+              {copying ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Copy className="mr-1.5 h-4 w-4" />}
+              Copy Sekarang
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ── Add/Edit Dialog ─────────────────────────────────────────────────── */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

@@ -210,7 +210,7 @@ function buildPreviewText(values: DailyReportValues): string {
         .map((item) => `- ${item.name} ${item.plan} / ${item.actual} (${formatPct(item.plan, item.actual)})`)
         .join("\n")
       return [
-        `[LINE ${padLineNumber(line.lineNumber)}]${line.isOff ? " (OFF)" : ""}`,
+        `[LINE ${padLineNumber(line.lineNumber)}]${line.isOff ? " (OFF)" : ""} :`,
         products || "- Tidak ada produk",
         `BS BB ${line.badstock.bb.toFixed(2)}% | Allu ${line.badstock.allu.toFixed(2)}% | Karton ${line.badstock.karton.toFixed(2)}%`,
         line.notes ? `Catatan: ${line.notes}` : "",

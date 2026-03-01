@@ -51,6 +51,8 @@ import { subscribeItemMappings, type ItemMapping } from "@/features/production-f
 import { subscribeLhpInputFgLatest, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-actual-builder"
 import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
+import { subscribeBpRekapBsLatest, type BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import { subscribeEepePershiftMonthlyLatest, type EepePershiftSavedDocument } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useAuth } from "@/lib/firebase/auth-context"
@@ -124,6 +126,81 @@ function toNumeric(value: PlanVsActualCell): number {
   if (!raw || raw === "-" || raw === "—") return 0
   const parsed = Number(raw)
   return Number.isFinite(parsed) ? parsed : 0
+}
+
+function normalizeCellText(value: PlanVsActualCell): string {
+  if (value == null) return ""
+  return String(value).trim().replace(/\s+/g, " ").toUpperCase()
+}
+
+function findDateColumnIndex(aoa: PlanVsActualCell[][], dateKey: string): number {
+  if (aoa.length === 0) return -1
+  const tglRow = aoa[0]
+  const fallbackYear = dateKeyToDate(dateKey)?.getFullYear() ?? new Date().getFullYear()
+  for (let col = 0; col < tglRow.length; col += 1) {
+    const cellDateKey = parseDateKeyFromCell(tglRow[col] ?? null, fallbackYear)
+    if (cellDateKey === dateKey) return col
+  }
+  return -1
+}
+
+function getBpDailyValue(
+  aoa: PlanVsActualCell[][],
+  dateKey: string,
+  lineNumber: number,
+  info: string,
+  item: string,
+): number | null {
+  if (aoa.length < 4) return null
+  const dateCol = findDateColumnIndex(aoa, dateKey)
+  if (dateCol < 0) return null
+  const targetLine = padLineNumber(lineNumber)
+  const targetInfo = normalizeCellText(info)
+  const targetItem = normalizeCellText(item)
+
+  for (const row of aoa.slice(3)) {
+    const lineCell = normalizeCellText(row[0] ?? null)
+    if (!lineCell || lineCell !== targetLine) continue
+    const infoCell = normalizeCellText(row[2] ?? null)
+    if (infoCell !== targetInfo) continue
+    const itemCell = normalizeCellText(row[3] ?? null)
+    if (itemCell !== targetItem) continue
+    const value = toNumeric(row[dateCol] ?? null)
+    return Number.isFinite(value) ? value : null
+  }
+
+  return null
+}
+
+function getEepeDailyValue(
+  aoa: PlanVsActualCell[][],
+  dateKey: string,
+  lineNumber: number,
+  metric: string,
+): number | null {
+  if (aoa.length < 4) return null
+  const dateCol = findDateColumnIndex(aoa, dateKey)
+  if (dateCol < 0) return null
+  const targetLine = padLineNumber(lineNumber)
+  const targetMetric = normalizeCellText(metric)
+
+  for (const row of aoa.slice(3)) {
+    const lineCell = normalizeCellText(row[0] ?? null)
+    if (!lineCell || lineCell !== targetLine) continue
+    const metricCell = normalizeCellText(row[1] ?? null)
+    if (metricCell !== targetMetric) continue
+    const value = toNumeric(row[dateCol] ?? null)
+    return Number.isFinite(value) ? value : null
+  }
+
+  return null
+}
+
+function computeRatioPercent(numerator: number | null, denominator: number | null): number | null {
+  if (!numerator || !denominator || denominator <= 0) return null
+  const pct = (numerator / denominator) * 100
+  if (!Number.isFinite(pct)) return null
+  return Number(pct.toFixed(2))
 }
 
 function findDailyColumnPair(aoa: PlanVsActualCell[][], dateKey: string): { planCol: number; actualCol: number } | null {
@@ -301,9 +378,13 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [productNameSource, setProductNameSource] = useState<"lhp" | "rp">("lhp")
   const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
+  const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
+  const [eepeData, setEepeData] = useState<EepePershiftSavedDocument | null>(null)
   const [mappings, setMappings] = useState<ItemMapping[]>([])
   const [rpLoading, setRpLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
+  const [bpLoading, setBpLoading] = useState(true)
+  const [eepeLoading, setEepeLoading] = useState(true)
   const [mappingsLoading, setMappingsLoading] = useState(true)
   const [isAutofillingHarian, setIsAutofillingHarian] = useState(false)
   const [autofillRequestId, setAutofillRequestId] = useState(0)
@@ -380,10 +461,34 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       setMappingsLoading(false)
     })
 
+    const unsubBp = subscribeBpRekapBsLatest(
+      projectId,
+      (data) => {
+        setBpData(data)
+        setBpLoading(false)
+      },
+      () => {
+        setBpLoading(false)
+      },
+    )
+
+    const unsubEepe = subscribeEepePershiftMonthlyLatest(
+      projectId,
+      (data) => {
+        setEepeData(data)
+        setEepeLoading(false)
+      },
+      () => {
+        setEepeLoading(false)
+      },
+    )
+
     return () => {
       unsubRp()
       unsubLhp()
       unsubMappings()
+      unsubBp()
+      unsubEepe()
     }
   }, [projectId])
 
@@ -495,6 +600,68 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     setIsAutofillingHarian(false)
     autofillPendingRef.current = false
   }, [autofillRequestId, dailyColumnPair, mergedAoa, productNameSource, rekapStatus])
+
+  useEffect(() => {
+    if (bpLoading || eepeLoading) return
+    if (!bpData && !eepeData) return
+
+    const bpAoa = (bpData?.aoa ?? []) as PlanVsActualCell[][]
+    const eepeAoa = (eepeData?.aoa ?? []) as PlanVsActualCell[][]
+    const dateKey = values.meta.date
+
+    setValues((prev) => {
+      let hasChange = false
+
+      const nextLines = prev.lines.map((line) => {
+        const current = line.badstock
+        let nextBb = current.bb
+        let nextAllu = current.allu
+        let nextKarton = current.karton
+
+        if (eepeAoa.length > 0) {
+          const totalBs = getEepeDailyValue(eepeAoa, dateKey, line.lineNumber, "TOTAL BS")
+          const input = getEepeDailyValue(eepeAoa, dateKey, line.lineNumber, "INPUT")
+          const bb = computeRatioPercent(totalBs, input)
+          if (bb !== null && Math.abs(bb - current.bb) > 0.001) {
+            nextBb = bb
+          }
+        }
+
+        if (bpAoa.length > 0) {
+          const pakaiAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai allu")
+          const bsAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS allu")
+          const allu = computeRatioPercent(bsAllu, pakaiAllu)
+          if (allu !== null && Math.abs(allu - current.allu) > 0.001) {
+            nextAllu = allu
+          }
+
+          const pakaiKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai karton")
+          const bsKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS karton")
+          const karton = computeRatioPercent(bsKarton, pakaiKarton)
+          if (karton !== null && Math.abs(karton - current.karton) > 0.001) {
+            nextKarton = karton
+          }
+        }
+
+        if (nextBb !== current.bb || nextAllu !== current.allu || nextKarton !== current.karton) {
+          hasChange = true
+          return {
+            ...line,
+            badstock: {
+              bb: nextBb,
+              allu: nextAllu,
+              karton: nextKarton,
+            },
+          }
+        }
+
+        return line
+      })
+
+      if (!hasChange) return prev
+      return { ...prev, lines: nextLines }
+    })
+  }, [bpData, bpLoading, eepeData, eepeLoading, values.meta.date])
 
   const totals = useMemo(() => computeDailyReportTotals(values), [values])
   const lineNameMap = useMemo(

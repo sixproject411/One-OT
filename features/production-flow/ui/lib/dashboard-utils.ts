@@ -270,6 +270,22 @@ export function buildRoundedAoAWithDateSum(preview: SanitizedSheetPreview): Prev
   }
 }
 
+export function buildAoAFromPreview(preview: SanitizedSheetPreview): PreviewTableModel {
+  const aoa = buildSanitizedSheetAoA(preview)
+
+  const rowPosByActual = new Map<number, number>()
+  const colPosByActual = new Map<number, number>()
+
+  preview.visibleRows.forEach((actual, pos) => rowPosByActual.set(actual, pos))
+  preview.visibleCols.forEach((actual, pos) => colPosByActual.set(actual, pos))
+
+  return {
+    aoa,
+    rowPosByActual,
+    colPosByActual,
+  }
+}
+
 export function getDisplayValue(
   preview: SanitizedSheetPreview,
   tableModel: PreviewTableModel | null,

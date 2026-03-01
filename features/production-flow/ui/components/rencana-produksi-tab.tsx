@@ -70,6 +70,7 @@ import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtua
 import { RencanaProduksiUploadPane } from "@/features/production-flow/ui/components/rencana-produksi-upload-pane"
 import {
   buildExportBaseFilename,
+  buildAoAFromPreview,
   buildRoundedAoAWithDateSum,
   buildSanitizedCsv,
   buildSheetWidthKey,
@@ -216,7 +217,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     if (activePreset === "eepe") {
-      return isEepeMonthlyPivot ? buildRoundedAoAWithDateSum(active) : buildEepePreviewTableModel(active)
+      return isEepeMonthlyPivot ? buildAoAFromPreview(active) : buildEepePreviewTableModel(active)
     }
 
     if (activePreset === "bp-rekap-bs") {

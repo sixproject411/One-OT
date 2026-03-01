@@ -203,7 +203,56 @@ function normalizeHeaderLabel(value: unknown) {
 }
 
 function normalizeLineLabel(value: string) {
-  return value.replace(/\s+/g, " ").trim().toUpperCase()
+  const normalized = value.replace(/\s+/g, " ").trim().toUpperCase()
+  const numeric = parseLineNumber(normalized)
+  if (numeric) {
+    return String(numeric).padStart(2, "0")
+  }
+  return normalized
+}
+
+function parseLineNumber(value: string) {
+  const match = value.match(/^LINE\s+(.+)$/)
+  if (!match) {
+    return 0
+  }
+
+  const raw = match[1].trim()
+  const numeric = Number(raw)
+  if (Number.isFinite(numeric)) {
+    return numeric
+  }
+
+  return parseRomanNumeral(raw)
+}
+
+function parseRomanNumeral(value: string) {
+  const roman = value.replace(/\s+/g, "").toUpperCase()
+  const map: Record<string, number> = {
+    I: 1,
+    V: 5,
+    X: 10,
+    L: 50,
+    C: 100,
+    D: 500,
+    M: 1000,
+  }
+  let total = 0
+  let prev = 0
+  for (let i = roman.length - 1; i >= 0; i -= 1) {
+    const char = roman[i]
+    const value = map[char]
+    if (!value) {
+      return 0
+    }
+    if (value < prev) {
+      total -= value
+    } else {
+      total += value
+      prev = value
+    }
+  }
+  return total
 }
 
 function normalizeMetric(value: unknown) {

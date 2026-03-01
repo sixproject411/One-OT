@@ -7,6 +7,23 @@ import {
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 
 const REKAP_BS_SHEET = "REKAP_BS"
+const BP_PIVOT_ITEMS = [
+  "Pakai allu",
+  "Pakai kotak",
+  "Pakai karton",
+  "Pakai kaleng",
+  "Pakai bucket",
+  "Pakai sealware",
+  "BS allu",
+  "BS kotak",
+  "BS karton",
+  "BS kaleng",
+  "BS bucket",
+  "BS sealware",
+] as const
+const BP_PIVOT_ITEM_LOOKUP = new Map(
+  BP_PIVOT_ITEMS.map((label) => [normalizeItemLabel(label), label])
+)
 const BULANAN_SHEET = "Bulanan"
 const BULANAN_TITLE = "LAPORAN BULANAN PEMAKAIAN BAHAN PACKING"
 const LABEL_COL = 1
@@ -185,11 +202,17 @@ export function buildPivotPreviewFromBpRekapBs(
 
   for (const block of lineBlocks) {
     const blockRows: BpBlockRowData[] = []
+    const blockRowByLabel = new Map<string, BpBlockRowData>()
     const pakaiByKey = new Map<string, BpBlockRowData>()
     const bsByKey = new Map<string, BpBlockRowData>()
 
     for (let row = block.dataStartRow; row <= block.dataEndRow; row += 1) {
       const itemLabel = readCellDisplay(worksheet, row, LABEL_COL)
+      const normalizedItemLabel = normalizeItemLabel(itemLabel)
+      if (!BP_PIVOT_ITEM_LOOKUP.has(normalizedItemLabel)) {
+        continue
+      }
+
       const sat = readCellDisplay(worksheet, row, UNIT_COL)
       const metricMeta = parseMetricLabel(itemLabel)
 
@@ -253,9 +276,22 @@ export function buildPivotPreviewFromBpRekapBs(
       }
 
       blockRows.push(rowData)
+      if (!blockRowByLabel.has(normalizedItemLabel)) {
+        blockRowByLabel.set(normalizedItemLabel, rowData)
+      }
     }
 
-    for (const rowData of blockRows) {
+    const orderedRowData = BP_PIVOT_ITEMS.map((label) => {
+      const normalized = normalizeItemLabel(label)
+      const existing = blockRowByLabel.get(normalized)
+      if (existing) {
+        return { ...existing, itemLabel: label }
+      }
+
+      return buildBpPlaceholderRowData(label, selectedDayNumbers.length)
+    })
+
+    for (const rowData of orderedRowData) {
       const periodCells = new Map<number, string | number | null>()
       const ytdCells = new Map<number, string | number | null>()
       let grand: string | number | null = null
@@ -688,6 +724,41 @@ function parseMetricLabel(itemLabel: string) {
   }
 
   return null
+}
+
+function normalizeItemLabel(itemLabel: string) {
+  return itemLabel.trim().replace(/\s+/g, " ").toUpperCase()
+}
+
+function defaultSatForItem(label: string) {
+  const normalized = normalizeItemLabel(label)
+  if (normalized.startsWith("PERSENTASE")) {
+    return "%"
+  }
+
+  if (normalized.includes("ALLU")) {
+    return "roll"
+  }
+
+  return "pcs"
+}
+
+function buildBpPlaceholderRowData(itemLabel: string, dayCount: number): BpBlockRowData {
+  const sat = defaultSatForItem(itemLabel)
+  const metricMeta = parseMetricLabel(itemLabel) ?? { kind: null, key: null }
+  return {
+    rowIndex: -1,
+    itemLabel,
+    sat,
+    isPercentRow: isPercentMetricRow(itemLabel, sat),
+    metricKey: metricMeta.key,
+    metricKind: metricMeta.kind,
+    dayValuesByIndex: Array.from({ length: dayCount }, () => null),
+    periodNumericTotals: new Map<number, number>(),
+    ytdNumericTotals: new Map<number, number>(),
+    grandNumericTotal: 0,
+    grandRaw: null,
+  }
 }
 
 function parseNumericValue(value: string | number | boolean | Date | null) {

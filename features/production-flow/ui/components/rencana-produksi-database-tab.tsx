@@ -28,6 +28,11 @@ import {
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import {
+  deleteEepePershiftMonthlyLatest,
+  subscribeEepePershiftMonthlyLatest,
+  type EepePershiftSavedDocument,
+} from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
+import {
   deleteBpRekapBsLatest,
   subscribeBpRekapBsLatest,
   type BpRekapBsSavedDocument,
@@ -60,6 +65,10 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [lhpLoading, setLhpLoading] = useState(true)
 
+  // EEPE Pershift Monthly subscription
+  const [eepeData, setEepeData] = useState<EepePershiftSavedDocument | null>(null)
+  const [eepeLoading, setEepeLoading] = useState(true)
+
   // BP Rekap BS subscription
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [bpLoading, setBpLoading] = useState(true)
@@ -83,6 +92,15 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
   }, [projectId])
 
   useEffect(() => {
+    const unsub = subscribeEepePershiftMonthlyLatest(
+      projectId,
+      (data) => { setEepeData(data); setEepeLoading(false) },
+      () => { setEepeLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
     const unsub = subscribeBpRekapBsLatest(
       projectId,
       (data) => { setBpData(data); setBpLoading(false) },
@@ -91,7 +109,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
     return unsub
   }, [projectId])
 
-  const isLoading = rpLoading || lhpLoading || bpLoading
+  const isLoading = rpLoading || lhpLoading || eepeLoading || bpLoading
 
   if (isLoading) {
     return (
@@ -106,7 +124,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
     )
   }
 
-  if (!rpData && !lhpData && !bpData) {
+  if (!rpData && !lhpData && !eepeData && !bpData) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
@@ -140,6 +158,14 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
           savedData={lhpData}
           onDelete={() => deleteLhpInputFgLatest(projectId)}
           deleteTitle="Hapus Data LHP Input FG?"
+        />
+      ) : null}
+      {eepeData ? (
+        <DatabasePresetCard
+          label="EEPE"
+          savedData={eepeData}
+          onDelete={() => deleteEepePershiftMonthlyLatest(projectId)}
+          deleteTitle="Hapus Data EEPE?"
         />
       ) : null}
       {bpData ? (

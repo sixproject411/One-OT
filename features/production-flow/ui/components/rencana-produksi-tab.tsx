@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { saveLhpInputFgLatest } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { saveEepePershiftMonthlyLatest } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import {
   extractUniqueItems,
   saveLhpInputFgItems,
@@ -931,6 +932,50 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
                             metadata: { presetId: activePreset, fileName, monthKey: lhpSelectedMonth || null, itemCount: items.length },
                             savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
                           }).catch(() => toast.error("Gagal menyimpan item database"))
+                        }
+                      }}
+                      disabled={isSavingToDb || !user}
+                    >
+                      {isSavingToDb ? (
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-2">
+                          <Database className="h-4 w-4" /> Simpan ke Database
+                        </span>
+                      )}
+                    </Button>
+                  ) : null}
+                  {activePreset === "eepe" && isEepeMonthlyPivot && tablePreviewModel ? (
+                    <Button
+                      type="button"
+                      variant="default"
+                      onClick={async () => {
+                        if (!user || !tablePreviewModel) return
+                        setIsSavingToDb(true)
+                        const { error } = await saveEepePershiftMonthlyLatest(projectId, {
+                          aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                          metadata: {
+                            fileName: fileName,
+                            presetId: activePreset,
+                            monthKey: eepeSelectedMonth || null,
+                            weekMode: eepeWeekMode,
+                            customEndDays: eepeWeekMode === "custom" ? parseCustomEndDaysInput(eepeCustomEndDaysInput) : [],
+                            sheetName: sheet,
+                            rowCount: tablePreviewModel.aoa.length,
+                            colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                          },
+                          savedBy: {
+                            uid: user.uid,
+                            fullName: userProfile?.fullName ?? undefined,
+                          },
+                        })
+                        setIsSavingToDb(false)
+                        if (error) {
+                          toast.error("Gagal menyimpan ke database", { description: error })
+                        } else {
+                          toast.success("Data EEPE berhasil disimpan ke database")
                         }
                       }}
                       disabled={isSavingToDb || !user}

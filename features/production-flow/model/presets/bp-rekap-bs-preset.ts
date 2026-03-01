@@ -7,7 +7,7 @@ import {
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 
 const REKAP_BS_SHEET = "REKAP_BS"
-const BP_PIVOT_ITEMS = [
+const BP_TOTAL_ITEMS = [
   "Pakai allu",
   "Pakai kotak",
   "Pakai karton",
@@ -21,8 +21,57 @@ const BP_PIVOT_ITEMS = [
   "BS bucket",
   "BS sealware",
 ] as const
-const BP_PIVOT_ITEM_LOOKUP = new Map(
-  BP_PIVOT_ITEMS.map((label) => [normalizeItemLabel(label), label])
+const BP_GRAMASI_ITEMS = [
+  "Pakai allu 240 g",
+  "Pakai allu 200 g",
+  "Pakai allu 100 g",
+  "Pakai allu 37 g",
+  "Pakai allu 35 g",
+  "Pakai allu 33 g",
+  "Pakai allu 22.5 g",
+  "Pakai allu 15 g",
+  "Pakai allu 4 g",
+  "Pakai kotak",
+  "Pakai karton 240 g",
+  "Pakai karton 200 g",
+  "Pakai karton 100 g",
+  "Pakai karton 37 g",
+  "Pakai karton 35 g",
+  "Pakai karton 33 g",
+  "Pakai karton 22.5 g",
+  "Pakai karton 15 g",
+  "Pakai karton 4 g",
+  "Pakai kaleng",
+  "Pakai bucket",
+  "Pakai sealware",
+  "BS allu 240 g",
+  "BS allu 200 g",
+  "BS allu 100 g",
+  "BS allu 37 g",
+  "BS allu 35 g",
+  "BS allu 33 g",
+  "BS allu 22.5 g",
+  "BS allu 15 g",
+  "BS allu 4 g",
+  "BS kotak",
+  "BS karton 240 g",
+  "BS karton 200 g",
+  "BS karton 100 g",
+  "BS karton 37 g",
+  "BS karton 35 g",
+  "BS karton 33 g",
+  "BS karton 22.5 g",
+  "BS karton 15 g",
+  "BS karton 4 g",
+  "BS kaleng",
+  "BS bucket",
+  "BS sealware",
+] as const
+const BP_TOTAL_ITEM_LOOKUP = new Map(
+  BP_TOTAL_ITEMS.map((label) => [normalizeItemLabel(label), label])
+)
+const BP_GRAMASI_ITEM_LOOKUP = new Map(
+  BP_GRAMASI_ITEMS.map((label) => [normalizeItemLabel(label), label])
 )
 const BULANAN_SHEET = "Bulanan"
 const BULANAN_TITLE = "LAPORAN BULANAN PEMAKAIAN BAHAN PACKING"
@@ -167,9 +216,9 @@ export function buildPivotPreviewFromBpRekapBs(
   const dateGroups = buildBpDateGroups(dateValues, normalizeWeeklyOptions(weeklyOptions))
   const columnDefs = buildBpColumnDefs(dateValues, dateGroups)
 
-  const headerRow: Array<string | Date> = ["TGL", "", ""]
-  const dayRow: string[] = ["HARI", "", ""]
-  const itemHeaderRow: string[] = ["LINE", "SAT", "ITEM"]
+  const headerRow: Array<string | Date> = ["TGL", "", "", ""]
+  const dayRow: string[] = ["HARI", "", "", ""]
+  const itemHeaderRow: string[] = ["LINE", "SAT", "INFO", "ITEM"]
 
   for (const colDef of columnDefs) {
     if (colDef.kind === "date") {
@@ -202,14 +251,30 @@ export function buildPivotPreviewFromBpRekapBs(
 
   for (const block of lineBlocks) {
     const blockRows: BpBlockRowData[] = []
-    const blockRowByLabel = new Map<string, BpBlockRowData>()
+    const totalRowByLabel = new Map<string, BpBlockRowData>()
+    const gramasiRowByLabel = new Map<string, BpBlockRowData>()
     const pakaiByKey = new Map<string, BpBlockRowData>()
     const bsByKey = new Map<string, BpBlockRowData>()
+    let section: "total" | "gramasi" = "total"
 
     for (let row = block.dataStartRow; row <= block.dataEndRow; row += 1) {
       const itemLabel = readCellDisplay(worksheet, row, LABEL_COL)
       const normalizedItemLabel = normalizeItemLabel(itemLabel)
-      if (!BP_PIVOT_ITEM_LOOKUP.has(normalizedItemLabel)) {
+      if (normalizedItemLabel === "PER GRAMASI") {
+        section = "gramasi"
+        continue
+      }
+
+      if (
+        section === "total" &&
+        !BP_TOTAL_ITEM_LOOKUP.has(normalizedItemLabel)
+      ) {
+        continue
+      }
+      if (
+        section === "gramasi" &&
+        !BP_GRAMASI_ITEM_LOOKUP.has(normalizedItemLabel)
+      ) {
         continue
       }
 
@@ -276,22 +341,34 @@ export function buildPivotPreviewFromBpRekapBs(
       }
 
       blockRows.push(rowData)
-      if (!blockRowByLabel.has(normalizedItemLabel)) {
-        blockRowByLabel.set(normalizedItemLabel, rowData)
+      if (section === "total" && !totalRowByLabel.has(normalizedItemLabel)) {
+        totalRowByLabel.set(normalizedItemLabel, rowData)
+      }
+      if (section === "gramasi" && !gramasiRowByLabel.has(normalizedItemLabel)) {
+        gramasiRowByLabel.set(normalizedItemLabel, rowData)
       }
     }
 
-    const orderedRowData = BP_PIVOT_ITEMS.map((label) => {
-      const normalized = normalizeItemLabel(label)
-      const existing = blockRowByLabel.get(normalized)
-      if (existing) {
-        return { ...existing, itemLabel: label }
-      }
+    const orderedRowData = [
+      ...BP_TOTAL_ITEMS.map((label) => {
+        const normalized = normalizeItemLabel(label)
+        const existing = totalRowByLabel.get(normalized)
+        return {
+          info: "Total",
+          rowData: existing ? { ...existing, itemLabel: label } : buildBpPlaceholderRowData(label, selectedDayNumbers.length),
+        }
+      }),
+      ...BP_GRAMASI_ITEMS.map((label) => {
+        const normalized = normalizeItemLabel(label)
+        const existing = gramasiRowByLabel.get(normalized)
+        return {
+          info: "Per Gramasi",
+          rowData: existing ? { ...existing, itemLabel: label } : buildBpPlaceholderRowData(label, selectedDayNumbers.length),
+        }
+      }),
+    ]
 
-      return buildBpPlaceholderRowData(label, selectedDayNumbers.length)
-    })
-
-    for (const rowData of orderedRowData) {
+    for (const { rowData, info } of orderedRowData) {
       const periodCells = new Map<number, string | number | null>()
       const ytdCells = new Map<number, string | number | null>()
       let grand: string | number | null = null
@@ -353,7 +430,13 @@ export function buildPivotPreviewFromBpRekapBs(
         computedCells.push(grand)
       }
 
-      dataRows.push([block.lineLabel || null, rowData.sat || null, rowData.itemLabel || null, ...computedCells])
+      dataRows.push([
+        block.lineLabel || null,
+        rowData.sat || null,
+        info,
+        rowData.itemLabel || null,
+        ...computedCells,
+      ])
     }
   }
 
@@ -642,7 +725,7 @@ function ensureMaxFiveBpPeriods(groups: BpDateGroup[]) {
 
 function buildBpColumnDefs(dateValues: Date[], dateGroups: BpDateGroup[]) {
   const defs: BpPivotColDef[] = []
-  let outCol = 3
+  let outCol = 4
 
   for (const group of dateGroups) {
     for (const dateIndex of group.dateIndexes) {

@@ -19,6 +19,17 @@ import {
   saveRpWaferItems,
 } from "@/features/production-flow/data/production-items-firestore"
 import { saveRpWaferLatest, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
+import {
+  extractEepePershiftActualTotals,
+  parseEepeDateKeyFromFilename,
+  type EepeDayRecord,
+} from "@/features/production-flow/model/presets/eepe-pershift-actual-extractor"
+import {
+  buildEepeMonthlyPivotPreview,
+  DEFAULT_EEPE_WEEKLY_OPTIONS,
+  type EepeWeekMode,
+  type EepeWeeklyOptions,
+} from "@/features/production-flow/model/presets/eepe-monthly-pivot"
 import { buildEepePreviewTableModel, normalizeEepeWorkbookStrict } from "@/features/production-flow/model/presets/eepe-preset"
 import {
   buildBpRekapBsPreviewTableModel,
@@ -78,6 +89,14 @@ type SubTab = "upload" | "preview"
 type Density = "compact" | "comfortable"
 type HeaderMode = "excel" | "sequential"
 
+interface EepeFileSummary {
+  fileName: string
+  dateKey?: string
+  monthKey?: string
+  status: "ok" | "skipped" | "duplicate"
+  reason?: string
+}
+
 interface RencanaProduksiTabProps {
   projectId: string
   activeLineNumbers: Set<number>
@@ -115,6 +134,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [lhpSelectedMonth, setLhpSelectedMonth] = useState("")
   const [lhpWeekMode, setLhpWeekMode] = useState<LhpWeekMode>(DEFAULT_LHP_WEEKLY_OPTIONS.mode)
   const [lhpCustomEndDaysInput, setLhpCustomEndDaysInput] = useState("8,15,22")
+  const [eepeFiles, setEepeFiles] = useState<File[]>([])
+  const [eepeFileSummaries, setEepeFileSummaries] = useState<EepeFileSummary[]>([])
+  const [eepeRecords, setEepeRecords] = useState<EepeDayRecord[]>([])
+  const [eepeMonthOptions, setEepeMonthOptions] = useState<string[]>([])
+  const [eepeSelectedMonth, setEepeSelectedMonth] = useState("")
+  const [eepeWeekMode, setEepeWeekMode] = useState<EepeWeekMode>(DEFAULT_EEPE_WEEKLY_OPTIONS.mode)
+  const [eepeCustomEndDaysInput, setEepeCustomEndDaysInput] = useState("8,15,22")
   const [bpMonthOptions, setBpMonthOptions] = useState<string[]>([])
   const [bpSelectedMonth, setBpSelectedMonth] = useState("")
   const [bpWeekMode, setBpWeekMode] = useState<BpWeekMode>(DEFAULT_BP_WEEKLY_OPTIONS.mode)
@@ -170,13 +196,27 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       customEndDays: [],
     }
   }, [bpWeekMode, bpCustomEndDaysInput])
+  const eepeWeeklyOptions = useMemo<EepeWeeklyOptions>(() => {
+    if (eepeWeekMode === "custom") {
+      return {
+        mode: "custom",
+        customEndDays: parseCustomEndDaysInput(eepeCustomEndDaysInput),
+      }
+    }
+
+    return {
+      mode: "auto",
+      customEndDays: [],
+    }
+  }, [eepeWeekMode, eepeCustomEndDaysInput])
+  const isEepeMonthlyPivot = activePreset === "eepe" && eepeRecords.length > 0
   const tablePreviewModel = useMemo(() => {
     if (!active) {
       return null
     }
 
     if (activePreset === "eepe") {
-      return buildEepePreviewTableModel(active)
+      return isEepeMonthlyPivot ? buildRoundedAoAWithDateSum(active) : buildEepePreviewTableModel(active)
     }
 
     if (activePreset === "bp-rekap-bs") {
@@ -240,6 +280,94 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setTab("preview")
   }, [bpWeeklyOptions])
 
+  const applyEepePreview = useCallback((records: EepeDayRecord[], monthKey: string) => {
+    const preview = buildEepeMonthlyPivotPreview(records, monthKey, eepeWeeklyOptions)
+    setPreviews({ [preview.sheetName]: preview })
+    setOrder([preview.sheetName])
+    setSheet(preview.sheetName)
+    setStatus("ready")
+    setTab("preview")
+    setFileName(`EEPE_${monthKey}`)
+  }, [eepeWeeklyOptions])
+
+  const runEepeExtraction = async (
+    payloads: Array<{ file: File; workbook?: XLSX.WorkBook }>
+  ) => {
+    setStatus("reading")
+    setError(null)
+    setEepeFiles(payloads.map((payload) => payload.file))
+    setWorkbook(null)
+    setLhpRows([])
+    setLhpMonthOptions([])
+    setLhpSelectedMonth("")
+    setBpMonthOptions([])
+    setBpSelectedMonth("")
+    setRpMonthOptions([])
+    setRpSelectedMonth("")
+
+    const summaries: EepeFileSummary[] = []
+    const recordsByDate = new Map<string, EepeDayRecord>()
+    const summaryIndexByDate = new Map<string, number>()
+
+    for (const payload of payloads) {
+      const file = payload.file
+      if (!file.name.toLowerCase().endsWith(".xlsx")) {
+        summaries.push({ fileName: file.name, status: "skipped", reason: "File harus berformat .xlsx" })
+        continue
+      }
+
+      const dateKey = parseEepeDateKeyFromFilename(file.name)
+      if (!dateKey) {
+        summaries.push({ fileName: file.name, status: "skipped", reason: "Tanggal tidak ditemukan di nama file" })
+        continue
+      }
+
+      const workbook = payload.workbook ?? XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true, cellStyles: true })
+      const extracted = extractEepePershiftActualTotals(workbook, dateKey)
+      if (!extracted) {
+        summaries.push({ fileName: file.name, status: "skipped", reason: "Data PERSHIFT actual tidak ditemukan" })
+        continue
+      }
+
+      if (recordsByDate.has(dateKey)) {
+        const prevIndex = summaryIndexByDate.get(dateKey)
+        if (prevIndex !== undefined) {
+          summaries[prevIndex] = {
+            ...summaries[prevIndex],
+            status: "duplicate",
+            reason: "Tanggal duplikat, pakai file terakhir",
+          }
+        }
+      }
+
+      recordsByDate.set(dateKey, extracted.record)
+      summaryIndexByDate.set(dateKey, summaries.length)
+      summaries.push({ fileName: file.name, dateKey, monthKey: dateKey.slice(0, 7), status: "ok" })
+    }
+
+    const records = Array.from(recordsByDate.values()).sort((a, b) => a.dateKey.localeCompare(b.dateKey))
+    const monthOptions = Array.from(new Set(records.map((record) => record.dateKey.slice(0, 7)))).sort()
+    const selectedMonth =
+      monthOptions.includes(eepeSelectedMonth) ? eepeSelectedMonth : monthOptions[0] ?? ""
+
+    setEepeRecords(records)
+    setEepeMonthOptions(monthOptions)
+    setEepeSelectedMonth(selectedMonth)
+    setEepeFileSummaries(summaries)
+    setDetectedPreset("eepe")
+    setColumnWidthsByKey({})
+    setJumpRowInput("1")
+    setJumpColInput("1")
+
+    if (records.length === 0) {
+      setStatus("error")
+      setError("Tidak ada data EEPE PERSHIFT yang valid")
+      return
+    }
+
+    applyEepePreview(records, selectedMonth)
+  }
+
   const runBpRekapBsExtraction = async (wb: XLSX.WorkBook, preferredMonth?: string) => {
     setStatus("reading")
     setError(null)
@@ -271,8 +399,23 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }
 
   const handleFiles = async (files: FileList | null) => {
-    const file = files?.[0]
-    if (!file) return
+    const fileList = files ? Array.from(files) : []
+    if (fileList.length === 0) {
+      return
+    }
+
+    if (fileList.length > 1 && presetMode !== "eepe" && presetMode !== "auto") {
+      setStatus("error")
+      setError("Multi upload hanya tersedia untuk preset EEPE")
+      return
+    }
+
+    if (fileList.length > 1 && (presetMode === "eepe" || presetMode === "auto")) {
+      await runEepeExtraction(fileList.map((file) => ({ file })))
+      return
+    }
+
+    const file = fileList[0]
     if (!file.name.toLowerCase().endsWith(".xlsx")) {
       setStatus("error"); setError("File harus berformat .xlsx"); return
     }
@@ -288,8 +431,18 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
             ? "none"
             : presetMode
 
-      const normalizedEepe = resolvedPreset === "eepe" ? normalizeEepeWorkbookStrict(rawWorkbook) : null
-      const wb = normalizedEepe?.workbook ?? rawWorkbook
+      if (resolvedPreset === "eepe") {
+        await runEepeExtraction([{ file, workbook: rawWorkbook }])
+        return
+      }
+
+      setEepeFiles([])
+      setEepeFileSummaries([])
+      setEepeRecords([])
+      setEepeMonthOptions([])
+      setEepeSelectedMonth("")
+
+      const wb = rawWorkbook
       const autoPreset = detectPreset(wb)
 
       const sanitized = sanitizeWorkbookForPreview(wb, options)
@@ -350,6 +503,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }
 
   const resanitize = () => {
+    if (activePreset === "eepe" && eepeRecords.length > 0) {
+      applyEepePreview(eepeRecords, eepeSelectedMonth)
+      return
+    }
+
     if (!workbook) return
 
     const autoPresetFromSource = detectPreset(workbook)
@@ -362,6 +520,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     const normalizedEepe = resolvedPreset === "eepe" ? normalizeEepeWorkbookStrict(workbook) : null
     const workbookForRun = normalizedEepe?.workbook ?? workbook
+
     if (resolvedPreset === "lhp-input-fg") {
       void runLhpExtraction(workbookForRun)
       return
@@ -419,6 +578,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
     setLhpRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
     setLhpWeekMode(DEFAULT_LHP_WEEKLY_OPTIONS.mode); setLhpCustomEndDaysInput("8,15,22")
+    setEepeFiles([]); setEepeFileSummaries([]); setEepeRecords([]); setEepeMonthOptions([]); setEepeSelectedMonth("")
+    setEepeWeekMode(DEFAULT_EEPE_WEEKLY_OPTIONS.mode); setEepeCustomEndDaysInput("8,15,22")
     setBpMonthOptions([]); setBpSelectedMonth("")
     setBpWeekMode(DEFAULT_BP_WEEKLY_OPTIONS.mode); setBpCustomEndDaysInput("8,15,22")
     setRpMonthOptions([]); setRpSelectedMonth("")
@@ -441,6 +602,14 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     applyBpPreview(workbook, bpSelectedMonth)
   }, [activePreset, applyBpPreview, workbook, bpSelectedMonth])
+
+  useEffect(() => {
+    if (activePreset !== "eepe" || eepeRecords.length === 0 || !eepeSelectedMonth) {
+      return
+    }
+
+    applyEepePreview(eepeRecords, eepeSelectedMonth)
+  }, [activePreset, applyEepePreview, eepeRecords, eepeSelectedMonth])
 
   const handleAutoFitColumns = useCallback(async () => {
     if (!active || !sheet || isAutoFitting) {
@@ -538,7 +707,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         <TabsTrigger value="preview">Preview</TabsTrigger>
       </TabsList>
 
-      <RencanaProduksiUploadPane
+        <RencanaProduksiUploadPane
         inputRef={inputRef}
         dragActive={dragActive}
         setDragActive={setDragActive}
@@ -557,13 +726,22 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         setLhpSelectedMonth={setLhpSelectedMonth}
         lhpMonthOptions={lhpMonthOptions}
         isExtractingLhp={isExtractingLhp}
-        lhpWeekMode={lhpWeekMode}
-        setLhpWeekMode={setLhpWeekMode}
-        lhpCustomEndDaysInput={lhpCustomEndDaysInput}
-        setLhpCustomEndDaysInput={setLhpCustomEndDaysInput}
-        bpSelectedMonth={bpSelectedMonth}
-        setBpSelectedMonth={setBpSelectedMonth}
-        bpMonthOptions={bpMonthOptions}
+          lhpWeekMode={lhpWeekMode}
+          setLhpWeekMode={setLhpWeekMode}
+          lhpCustomEndDaysInput={lhpCustomEndDaysInput}
+          setLhpCustomEndDaysInput={setLhpCustomEndDaysInput}
+          eepeFiles={eepeFiles}
+          eepeFileSummaries={eepeFileSummaries}
+          eepeSelectedMonth={eepeSelectedMonth}
+          setEepeSelectedMonth={setEepeSelectedMonth}
+          eepeMonthOptions={eepeMonthOptions}
+          eepeWeekMode={eepeWeekMode}
+          setEepeWeekMode={setEepeWeekMode}
+          eepeCustomEndDaysInput={eepeCustomEndDaysInput}
+          setEepeCustomEndDaysInput={setEepeCustomEndDaysInput}
+          bpSelectedMonth={bpSelectedMonth}
+          setBpSelectedMonth={setBpSelectedMonth}
+          bpMonthOptions={bpMonthOptions}
         bpWeekMode={bpWeekMode}
         setBpWeekMode={setBpWeekMode}
         bpCustomEndDaysInput={bpCustomEndDaysInput}
@@ -604,6 +782,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
                     <div className="space-y-1"><Label>Month</Label><Select value={lhpSelectedMonth || undefined} onValueChange={setLhpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{lhpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                   ) : activePreset === "bp-rekap-bs" ? (
                     <div className="space-y-1"><Label>Month</Label><Select value={bpSelectedMonth || undefined} onValueChange={setBpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{bpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                  ) : activePreset === "eepe" ? (
+                    <div className="space-y-1"><Label>Month</Label><Select value={eepeSelectedMonth || undefined} onValueChange={setEepeSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{eepeMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                   ) : activePreset === "rp-wafer" ? (
                     <div className="space-y-1"><Label>Month</Label><Select value={rpSelectedMonth || undefined} onValueChange={setRpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{rpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                   ) : (
@@ -620,6 +800,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
                     <>
                       <div className="space-y-1"><Label>BP Week</Label><Select value={bpWeekMode} onValueChange={(value) => setBpWeekMode(value as BpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
                       <div className="space-y-1"><Label htmlFor="bp-custom-end-days-preview">Custom End Days</Label><Input id="bp-custom-end-days-preview" value={bpCustomEndDaysInput} onChange={(event) => setBpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={bpWeekMode !== "custom"} /></div>
+                    </>
+                  ) : activePreset === "eepe" ? (
+                    <>
+                      <div className="space-y-1"><Label>EEPE Week</Label><Select value={eepeWeekMode} onValueChange={(value) => setEepeWeekMode(value as EepeWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
+                      <div className="space-y-1"><Label htmlFor="eepe-custom-end-days-preview">Custom End Days</Label><Input id="eepe-custom-end-days-preview" value={eepeCustomEndDaysInput} onChange={(event) => setEepeCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={eepeWeekMode !== "custom"} /></div>
                     </>
                   ) : null}
                   <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>

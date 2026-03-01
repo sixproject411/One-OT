@@ -211,8 +211,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       setLhpRows(rows)
       setLhpMonthOptions(monthOptions)
       setLhpSelectedMonth(selectedMonth)
-      setLhpWeekMode(DEFAULT_LHP_WEEKLY_OPTIONS.mode)
-      setLhpCustomEndDaysInput("8,15,22")
       setBpMonthOptions([])
       setBpSelectedMonth("")
       setColumnWidthsByKey({})

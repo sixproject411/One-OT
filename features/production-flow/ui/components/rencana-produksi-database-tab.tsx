@@ -28,6 +28,11 @@ import {
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import {
+  deleteBpRekapBsLatest,
+  subscribeBpRekapBsLatest,
+  type BpRekapBsSavedDocument,
+} from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import {
   deleteRpWaferLatest,
   subscribeRpWaferLatest,
   type RpWaferSavedDocument,
@@ -55,6 +60,10 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [lhpLoading, setLhpLoading] = useState(true)
 
+  // BP Rekap BS subscription
+  const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
+  const [bpLoading, setBpLoading] = useState(true)
+
   useEffect(() => {
     const unsub = subscribeRpWaferLatest(
       projectId,
@@ -73,7 +82,16 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
     return unsub
   }, [projectId])
 
-  const isLoading = rpLoading || lhpLoading
+  useEffect(() => {
+    const unsub = subscribeBpRekapBsLatest(
+      projectId,
+      (data) => { setBpData(data); setBpLoading(false) },
+      () => { setBpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  const isLoading = rpLoading || lhpLoading || bpLoading
 
   if (isLoading) {
     return (
@@ -88,7 +106,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
     )
   }
 
-  if (!rpData && !lhpData) {
+  if (!rpData && !lhpData && !bpData) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
@@ -122,6 +140,14 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
           savedData={lhpData}
           onDelete={() => deleteLhpInputFgLatest(projectId)}
           deleteTitle="Hapus Data LHP Input FG?"
+        />
+      ) : null}
+      {bpData ? (
+        <DatabasePresetCard
+          label="BP Rekap BS"
+          savedData={bpData}
+          onDelete={() => deleteBpRekapBsLatest(projectId)}
+          deleteTitle="Hapus Data BP Rekap BS?"
         />
       ) : null}
     </div>

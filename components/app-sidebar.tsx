@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import { useEffect, useState } from "react"
 import { usePathname, useRouter } from "next/navigation"
 
 import {
@@ -88,6 +89,11 @@ export function AppSidebar() {
   const { userProfile } = useAuth()
   const { isAdmin } = useRole()
   const { setTheme } = useTheme()
+  const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   const initials = userProfile?.fullName
     ? userProfile.fullName
@@ -147,7 +153,7 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {isAdmin && (
+        {mounted && isAdmin && (
           <>
             <Separator className="my-2" />
             <SidebarGroup>
@@ -221,6 +227,7 @@ export function AppSidebar() {
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
+          {mounted ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton
@@ -284,6 +291,18 @@ export function AppSidebar() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+          ) : (
+            <SidebarMenuButton size="lg" className="cursor-default">
+              <Avatar className="h-8 w-8 rounded-lg">
+                <AvatarFallback className="rounded-lg">UP</AvatarFallback>
+              </Avatar>
+              <div className="grid flex-1 text-left text-sm leading-tight">
+                <span className="truncate font-medium">User</span>
+                <span className="truncate text-xs text-muted-foreground">Role</span>
+              </div>
+              <ChevronUp className="ml-auto size-4" />
+            </SidebarMenuButton>
+          )}
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

@@ -85,7 +85,7 @@ function parseDateKeyFromCell(value: PlanVsActualCell, fallbackYear: number): st
     const month = Number(match[2])
     const day = Number(match[3])
     if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null
-    return toDateKey(new Date(year, month - 1, day))
+    return toDateKey(new Date(Date.UTC(year, month - 1, day)))
   }
 
   match = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/)
@@ -94,7 +94,7 @@ function parseDateKeyFromCell(value: PlanVsActualCell, fallbackYear: number): st
     const month = Number(match[2])
     const year = Number(match[3])
     if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null
-    return toDateKey(new Date(year, month - 1, day))
+    return toDateKey(new Date(Date.UTC(year, month - 1, day)))
   }
 
   match = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2})$/)
@@ -103,7 +103,7 @@ function parseDateKeyFromCell(value: PlanVsActualCell, fallbackYear: number): st
     const month = Number(match[2])
     const year = 2000 + Number(match[3])
     if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null
-    return toDateKey(new Date(year, month - 1, day))
+    return toDateKey(new Date(Date.UTC(year, month - 1, day)))
   }
 
   match = raw.match(/^(\d{1,2})[\/-](\d{1,2})$/)
@@ -111,7 +111,7 @@ function parseDateKeyFromCell(value: PlanVsActualCell, fallbackYear: number): st
     const day = Number(match[1])
     const month = Number(match[2])
     if (!Number.isFinite(month) || !Number.isFinite(day)) return null
-    return toDateKey(new Date(fallbackYear, month - 1, day))
+    return toDateKey(new Date(Date.UTC(fallbackYear, month - 1, day)))
   }
 
   return null
@@ -306,12 +306,14 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [lhpLoading, setLhpLoading] = useState(true)
   const [mappingsLoading, setMappingsLoading] = useState(true)
   const [isAutofillingHarian, setIsAutofillingHarian] = useState(false)
-  const lastAutofillKeyRef = useRef("")
+  const [autofillRequestId, setAutofillRequestId] = useState(0)
+  const autofillPendingRef = useRef(false)
 
   const isMobile = useIsMobile()
 
   const skipAutosaveRef = useRef(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const hasHydratedDraftRef = useRef(false)
 
   useEffect(() => {
     const unsubConfig = subscribeProductionFlowDailyReportConfigLatest(projectId, (config) => {
@@ -321,6 +323,11 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     })
 
     const unsubDraft = subscribeProductionFlowDailyReportDraftLatest(projectId, (draft) => {
+      if (hasHydratedDraftRef.current) {
+        setIsLoading(false)
+        return
+      }
+      hasHydratedDraftRef.current = true
       if (!draft) {
         setIsLoading(false)
         return
@@ -419,12 +426,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     [mergedAoa, values.meta.date],
   )
 
-  const autofillKey = useMemo(() => {
-    const rpStamp = rpData?.savedAt ? rpData.savedAt.getTime() : "none"
-    const lhpStamp = lhpData?.savedAt ? lhpData.savedAt.getTime() : "none"
-    return [values.meta.date, productNameSource, rpStamp, lhpStamp, mappings.length].join("|")
-  }, [lhpData?.savedAt, mappings.length, productNameSource, rpData?.savedAt, values.meta.date])
-
   const rekapStatus = useMemo(() => {
     if (rpLoading || lhpLoading || mappingsLoading) return "loading"
     if (!rpData || !lhpData) return "missing"
@@ -434,20 +435,16 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   }, [dailyColumnPair, lhpData, lhpLoading, mappingsLoading, mergedAoa, rpData, rpLoading])
 
   useEffect(() => {
-    setIsAutofillingHarian(true)
+    autofillPendingRef.current = true
+    setIsAutofillingHarian(false)
+    setAutofillRequestId((prev) => prev + 1)
   }, [productNameSource, values.meta.date])
 
   useEffect(() => {
-    if (!isAutofillingHarian) return
-    if (rekapStatus === "missing" || rekapStatus === "date-missing") {
-      setIsAutofillingHarian(false)
-    }
-  }, [isAutofillingHarian, rekapStatus])
-
-  useEffect(() => {
+    if (!autofillPendingRef.current) return
+    if (rekapStatus !== "ready") return
     if (!mergedAoa || !dailyColumnPair) return
-    if (lastAutofillKeyRef.current === autofillKey) return
-    lastAutofillKeyRef.current = autofillKey
+    setIsAutofillingHarian(true)
 
     const { planCol, actualCol } = dailyColumnPair
     const productsByLine = new Map<number, Map<string, { name: string; plan: number; actual: number }>>()
@@ -496,7 +493,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       }),
     }))
     setIsAutofillingHarian(false)
-  }, [autofillKey, dailyColumnPair, mergedAoa, productNameSource])
+    autofillPendingRef.current = false
+  }, [autofillRequestId, dailyColumnPair, mergedAoa, productNameSource, rekapStatus])
 
   const totals = useMemo(() => computeDailyReportTotals(values), [values])
   const lineNameMap = useMemo(
@@ -667,6 +665,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       toast.error("Data report tidak ditemukan.")
       return
     }
+    hasHydratedDraftRef.current = true
     skipAutosaveRef.current = true
     setValues(item.values)
     setTimeout(() => {

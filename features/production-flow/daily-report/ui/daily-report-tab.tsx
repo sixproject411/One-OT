@@ -432,6 +432,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [mappingsLoading, setMappingsLoading] = useState(true)
   const [isLoadingProdukFromRekap, setIsLoadingProdukFromRekap] = useState(false)
   const [isLoadingBsFromRekap, setIsLoadingBsFromRekap] = useState(false)
+  const [hasLoadedProdukForDate, setHasLoadedProdukForDate] = useState(false)
+  const [hasLoadedBsForDate, setHasLoadedBsForDate] = useState(false)
 
   const isMobile = useIsMobile()
 
@@ -483,6 +485,14 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
   }, [projectId])
+
+  useEffect(() => {
+    setHasLoadedProdukForDate(false)
+  }, [values.meta.date, productNameSource])
+
+  useEffect(() => {
+    setHasLoadedBsForDate(false)
+  }, [values.meta.date])
 
   useEffect(() => {
     const unsubRp = subscribeRpWaferLatest(
@@ -832,6 +842,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     hasHydratedDraftRef.current = true
     skipAutosaveRef.current = true
     setValues(selectedReport.values)
+    setHasLoadedProdukForDate(true)
+    setHasLoadedBsForDate(true)
     setTimeout(() => {
       skipAutosaveRef.current = false
     }, 100)
@@ -923,6 +935,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       }),
     }))
     setIsLoadingProdukFromRekap(false)
+    setHasLoadedProdukForDate(true)
   }
 
   const handleLoadBsFromRekap = () => {
@@ -997,6 +1010,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     })
 
     setIsLoadingBsFromRekap(false)
+    setHasLoadedBsForDate(true)
   }
 
   const handleSaveConfig = async () => {

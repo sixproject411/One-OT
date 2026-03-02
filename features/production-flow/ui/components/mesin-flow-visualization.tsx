@@ -120,6 +120,8 @@ const DEFAULT_EDGE_OPTIONS = {
   style: { strokeWidth: 1.5 },
 }
 
+const CLOUD_SYNC_PENDING_TOAST_ID = "mesin-flow-cloud-sync-pending"
+
 const PASTE_POSITION_OFFSET = 32
 
 interface CopiedMesinNode {
@@ -1042,6 +1044,20 @@ function LineFlowInner({
     }
   }, [handleCopySelectedNode, handlePasteCopiedNode, handleRedoKey, handleUndoKey])
 
+  useEffect(() => {
+    if (hasPendingCloudSync && isDirty) {
+      toast.warning("Update Cloud Tertunda", {
+        id: CLOUD_SYNC_PENDING_TOAST_ID,
+        description:
+          "Ada perubahan layout terbaru di cloud. Simpan layout lokal dulu agar perubahanmu tidak tertimpa.",
+        duration: 8000,
+      })
+      return
+    }
+
+    toast.dismiss(CLOUD_SYNC_PENDING_TOAST_ID)
+  }, [hasPendingCloudSync, isDirty])
+
   const commitAfterAsyncEdgeChange = useCallback(() => {
     if (isApplyingHistoryRef.current) return
     setTimeout(() => {
@@ -1138,20 +1154,8 @@ function LineFlowInner({
   }
 
   return (
-    <div className="space-y-2">
-      {hasPendingCloudSync && isDirty ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 sm:px-3">
-          <Badge variant="outline" className="border-amber-500/40 text-amber-700">
-            Update Cloud Tertunda
-          </Badge>
-          <p className="text-[11px] leading-relaxed text-amber-700 sm:text-xs">
-            Ada perubahan layout terbaru di cloud. Simpan layout lokal dulu agar perubahanmu tidak tertimpa.
-          </p>
-        </div>
-      ) : null}
-
-      <div className="h-[280px] sm:h-[340px] lg:h-[420px] rounded-lg border overflow-hidden">
-        <ReactFlow
+    <div className="h-[280px] sm:h-[340px] lg:h-[420px] rounded-lg border overflow-hidden">
+      <ReactFlow
         nodes={nodes}
         edges={edgesForRender}
         onNodesChange={handleNodesChange}
@@ -1225,8 +1229,7 @@ function LineFlowInner({
           </ControlButton>
         </Controls>
         <Background gap={gridSettings.visualGridGap} size={1} />
-        </ReactFlow>
-      </div>
+      </ReactFlow>
     </div>
   )
 }

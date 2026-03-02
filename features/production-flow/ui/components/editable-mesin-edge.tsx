@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef, type PointerEvent as ReactPointerEvent } from "react"
+import { useCallback, useMemo, useRef, type PointerEvent as ReactPointerEvent } from "react"
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -18,6 +18,7 @@ export interface EditableMesinEdgeData extends Record<string, unknown> {
   snapWaypointGridSize?: number
   onWaypointsChange?: (edgeId: string, nextWaypoints: MesinGraphWaypoint[]) => void
   onWaypointsCommit?: (edgeId: string, nextWaypoints: MesinGraphWaypoint[]) => void
+  onSelectEdge?: (edgeId: string) => void
 }
 
 const WAYPOINT_SNAP_GRID = 16
@@ -90,11 +91,11 @@ export function EditableMesinEdge({
   selected,
   data,
 }: EdgeProps<Edge<EditableMesinEdgeData>>) {
-  const { screenToFlowPosition, setEdges } = useReactFlow()
+  const { screenToFlowPosition } = useReactFlow()
   const draggingIndexRef = useRef<number | null>(null)
   const dragWaypointsRef = useRef<MesinGraphWaypoint[] | null>(null)
 
-  const waypoints = data?.waypoints ?? []
+  const waypoints = useMemo(() => data?.waypoints ?? [], [data?.waypoints])
 
   const pathPoints: MesinGraphWaypoint[] = [
     { x: sourceX, y: sourceY },
@@ -162,26 +163,11 @@ export function EditableMesinEdge({
         snappedPoint,
       )
 
+      data.onSelectEdge?.(id)
       data.onWaypointsChange(id, nextWaypoints)
       data.onWaypointsCommit?.(id, nextWaypoints)
-      setEdges((edges) =>
-        edges.map((edge) => ({
-          ...edge,
-          selected: edge.id === id,
-        })),
-      )
     },
-    [
-      data,
-      id,
-      screenToFlowPosition,
-      setEdges,
-      sourceX,
-      sourceY,
-      targetX,
-      targetY,
-      waypoints,
-    ],
+    [data, id, screenToFlowPosition, sourceX, sourceY, targetX, targetY, waypoints],
   )
 
   return (
@@ -191,8 +177,9 @@ export function EditableMesinEdge({
       <path
         d={edgePath}
         fill="none"
-        stroke="transparent"
+        stroke="rgba(0, 0, 0, 0)"
         strokeWidth={20}
+        pointerEvents="stroke"
         className="nodrag nopan"
         onDoubleClick={onEdgeDoubleClick}
       />

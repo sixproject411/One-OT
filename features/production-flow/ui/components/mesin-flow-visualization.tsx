@@ -25,7 +25,16 @@ import {
   type NodeProps,
 } from "@xyflow/react"
 import "@xyflow/react/dist/style.css"
-import { Plus, Redo2, Save, Settings2, Undo2 } from "lucide-react"
+import {
+  ClipboardPaste,
+  Copy,
+  Pencil,
+  Plus,
+  Redo2,
+  Save,
+  Settings2,
+  Undo2,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -41,7 +50,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { type MasterMesin } from "@/features/production-flow/data/master-mesin-firestore"
+import {
+  addMasterMesin,
+  type MasterMesin,
+  type MasterMesinFormData,
+} from "@/features/production-flow/data/master-mesin-firestore"
 import {
   type MesinGraphNode,
   type MesinGraphEdge,
@@ -107,6 +120,22 @@ const DEFAULT_EDGE_OPTIONS = {
   style: { strokeWidth: 1.5 },
 }
 
+const PASTE_POSITION_OFFSET = 32
+
+interface CopiedMesinNode {
+  mesinCode: string
+  mesinName: string
+  mesinType: string
+  isActive: boolean
+  color: string
+  position: { x: number; y: number }
+}
+
+function makeCopiedMesinCode(baseCode: string, attempt: number): string {
+  const normalized = baseCode.trim().replace(/\s+/g, "") || "MESIN"
+  return attempt <= 1 ? `${normalized}-COPY` : `${normalized}-COPY-${attempt}`
+}
+
 // ── Custom Mesin Node ──────────────────────────────────────────────────────────
 // MUST be defined outside component for stable reference
 
@@ -125,7 +154,7 @@ const MesinNode = memo(function MesinNode({ data }: NodeProps<Node<MesinNodeData
         ),
       )}
       style={hasCustomColor ? { borderColor: data.color, backgroundColor: `${data.color}15` } : undefined}
-      onClick={data.onEdit}
+      onDoubleClick={data.onEdit}
     >
       <Handle
         type="target"
@@ -218,7 +247,7 @@ function isEditableTarget(element: EventTarget | null): boolean {
 export function MesinFlowVisualization({
   projectId,
   groupedMesins,
-  lineMap,
+  lineMap: _lineMap,
   allActiveLines,
   onEdit,
   onAddToLine,
@@ -261,14 +290,12 @@ export function MesinFlowVisualization({
     [],
   )
 
-  // Reset selection if selected line no longer exists
-  useEffect(() => {
-    if (sortedLines.length > 0 && !sortedLines.some((l) => l.lineNumber === selectedLine)) {
-      setSelectedLine(sortedLines[0].lineNumber)
-    }
-  }, [sortedLines, selectedLine])
+  const effectiveSelectedLine =
+    sortedLines.length > 0 && sortedLines.some((line) => line.lineNumber === selectedLine)
+      ? selectedLine
+      : (sortedLines[0]?.lineNumber ?? 0)
 
-  const currentMesins = groupedMesins.get(selectedLine) ?? []
+  const currentMesins = groupedMesins.get(effectiveSelectedLine) ?? []
 
   if (sortedLines.length === 0) {
     return (
@@ -289,7 +316,7 @@ export function MesinFlowVisualization({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <Select
-              value={String(selectedLine)}
+              value={String(effectiveSelectedLine)}
               onValueChange={(v) => setSelectedLine(Number(v))}
             >
               <SelectTrigger className="w-[180px] sm:w-[250px] text-sm">
@@ -354,7 +381,7 @@ export function MesinFlowVisualization({
               variant="outline"
               size="sm"
               className="h-7 shrink-0 gap-1 px-2 text-xs"
-              onClick={() => onAddToLine(selectedLine)}
+              onClick={() => onAddToLine(effectiveSelectedLine)}
             >
               <Plus className="h-3 w-3" />
               <span className="hidden sm:inline">Tambah</span>
@@ -375,10 +402,10 @@ export function MesinFlowVisualization({
             </p>
           </div>
         ) : (
-          <ReactFlowProvider key={selectedLine}>
+          <ReactFlowProvider key={effectiveSelectedLine}>
             <LineFlowInner
               projectId={projectId}
-              lineNumber={selectedLine}
+              lineNumber={effectiveSelectedLine}
               mesins={currentMesins}
               onEdit={onEdit}
               gridSettings={gridSettings}
@@ -485,9 +512,12 @@ function LineFlowInner({
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes)
   const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(initialEdges)
+  const [copiedNode, setCopiedNode] = useState<CopiedMesinNode | null>(null)
+  const [isPasting, setIsPasting] = useState(false)
   const nodesRef = useRef<Node<MesinNodeData>[]>(initialNodes)
   const edgesRef = useRef<FlowEdge[]>(initialEdges)
   const dragStartSnapshotRef = useRef<FlowSnapshot | null>(null)
+  const pasteCountRef = useRef(0)
   const historyInitializedRef = useRef(false)
   const isApplyingHistoryRef = useRef(false)
 
@@ -526,6 +556,174 @@ function LineFlowInner({
   const commitHistory = useCallback(() => {
     history.commit(getSnapshot())
   }, [getSnapshot, history])
+
+  const selectedNode = useMemo(
+    () => nodes.find((node) => node.selected),
+    [nodes],
+  )
+
+  const selectedNodeId = selectedNode?.id ?? null
+  const canCopy = !!selectedNodeId
+  const canPaste = copiedNode !== null && !isPasting
+
+  const handleEditSelectedNode = useCallback(() => {
+    if (!selectedNodeId) {
+      toast.warning("Pilih node mesin yang ingin diedit.")
+      return
+    }
+    const mesin = mesins.find((item) => item.id === selectedNodeId)
+    if (!mesin) {
+      toast.error("Data mesin terpilih tidak ditemukan.")
+      return
+    }
+    onEdit(mesin)
+  }, [mesins, onEdit, selectedNodeId])
+
+  const handleCopySelectedNode = useCallback(() => {
+    const nodeToCopy = nodesRef.current.find((node) => node.selected)
+    if (!nodeToCopy) {
+      toast.warning("Pilih node mesin yang ingin disalin.")
+      return
+    }
+
+    const sourceMesin = mesins.find((mesin) => mesin.id === nodeToCopy.id)
+    if (!sourceMesin) {
+      toast.error("Data mesin sumber tidak ditemukan.")
+      return
+    }
+
+    setCopiedNode({
+      mesinCode: sourceMesin.mesinCode,
+      mesinName: sourceMesin.mesinName,
+      mesinType: sourceMesin.mesinType,
+      isActive: sourceMesin.isActive,
+      color: sourceMesin.color,
+      position: { ...nodeToCopy.position },
+    })
+    pasteCountRef.current = 0
+
+    toast.success(`Mesin ${sourceMesin.mesinCode} disalin. Tekan Ctrl/Cmd+V untuk paste.`)
+  }, [mesins])
+
+  const handlePasteCopiedNode = useCallback(async () => {
+    if (isPasting) return
+    if (!copiedNode) {
+      toast.warning("Belum ada node mesin yang disalin.")
+      return
+    }
+
+    setIsPasting(true)
+
+    const maxSortOrder = mesins.length > 0 ? Math.max(...mesins.map((mesin) => mesin.sortOrder)) : -1
+    const basePosition = selectedNode ? selectedNode.position : copiedNode.position
+
+    let createdMesinId: string | null = null
+    let usedMesinCode = ""
+
+    try {
+      for (let attempt = 1; attempt <= 50; attempt += 1) {
+        const nextMesinCode = makeCopiedMesinCode(copiedNode.mesinCode, attempt)
+        const payload: MasterMesinFormData = {
+          mesinCode: nextMesinCode,
+          mesinName: copiedNode.mesinName,
+          lineNumber,
+          mesinType: copiedNode.mesinType,
+          sortOrder: maxSortOrder + 1,
+          color: copiedNode.color,
+          isActive: copiedNode.isActive,
+        }
+
+        const result = await addMasterMesin(projectId, payload)
+        if (result.id && !result.error) {
+          createdMesinId = result.id
+          usedMesinCode = nextMesinCode
+          break
+        }
+
+        if (result.error?.includes("sudah ada")) {
+          continue
+        }
+
+        toast.error(result.error ?? "Gagal menambahkan mesin hasil paste.")
+        return
+      }
+
+      if (!createdMesinId) {
+        toast.error("Gagal membuat kode mesin unik untuk hasil paste.")
+        return
+      }
+
+      pasteCountRef.current += 1
+      const offset = pasteCountRef.current * PASTE_POSITION_OFFSET
+      const pastedPosition = {
+        x: basePosition.x + offset,
+        y: basePosition.y + offset,
+      }
+
+      const pastedMesin: MasterMesin = {
+        id: createdMesinId,
+        mesinCode: usedMesinCode,
+        mesinName: copiedNode.mesinName,
+        lineNumber,
+        mesinType: copiedNode.mesinType,
+        sortOrder: maxSortOrder + 1,
+        color: copiedNode.color,
+        isActive: copiedNode.isActive,
+        createdAt: "",
+        updatedAt: "",
+      }
+
+      const nextNode: Node<MesinNodeData> = {
+        id: createdMesinId,
+        type: "mesin",
+        position: pastedPosition,
+        selected: true,
+        data: {
+          mesinCode: pastedMesin.mesinCode,
+          mesinName: pastedMesin.mesinName,
+          mesinType: pastedMesin.mesinType,
+          isActive: pastedMesin.isActive,
+          color: pastedMesin.color,
+          onEdit: () => onEdit(pastedMesin),
+        },
+      }
+
+      setNodes((currentNodes) => {
+        const deselectedNodes = currentNodes.map((node) => ({ ...node, selected: false }))
+        const nextNodes = [...deselectedNodes, nextNode]
+        nodesRef.current = nextNodes
+        return nextNodes
+      })
+
+      setEdges((currentEdges) => {
+        const nextEdges = currentEdges.map((edge) => ({ ...edge, selected: false }))
+        edgesRef.current = nextEdges
+        return nextEdges
+      })
+
+      if (!isApplyingHistoryRef.current) {
+        setTimeout(() => {
+          commitHistory()
+          setIsDirty(true)
+        }, 0)
+      }
+
+      toast.success(`Mesin ${usedMesinCode} berhasil dipaste. Simpan layout untuk menyimpan posisi.`)
+    } finally {
+      setIsPasting(false)
+    }
+  }, [
+    copiedNode,
+    lineNumber,
+    mesins,
+    onEdit,
+    projectId,
+    selectedNode,
+    setEdges,
+    setNodes,
+    commitHistory,
+    isPasting,
+  ])
 
   const handleSaveGraph = useCallback(async () => {
     const result = await saveGraph(
@@ -568,21 +766,41 @@ function LineFlowInner({
     applySnapshot(history.redo())
   }, [applySnapshot, history])
 
+  const selectEdge = useCallback(
+    (edgeId: string) => {
+      setEdges((currentEdges) => {
+        const nextEdges = currentEdges.map((edge) => ({
+          ...edge,
+          selected: edge.id === edgeId,
+        }))
+        edgesRef.current = nextEdges
+        return nextEdges
+      })
+    },
+    [setEdges],
+  )
+
   const previewEdgeWaypoints = useCallback(
     (edgeId: string, nextWaypoints: MesinGraphWaypoint[]) => {
-      setEdges((currentEdges) =>
-        currentEdges.map((edge) =>
+      setEdges((currentEdges) => {
+        const updated = currentEdges.map((edge) =>
           edge.id === edgeId
             ? {
                 ...edge,
+                selected: true,
                 data: {
                   ...(edge.data ?? {}),
                   waypoints: nextWaypoints,
                 },
               }
-            : edge,
-        ),
-      )
+            : {
+                ...edge,
+                selected: false,
+              },
+        )
+        edgesRef.current = updated
+        return updated
+      })
     },
     [setEdges],
   )
@@ -594,12 +812,16 @@ function LineFlowInner({
           edge.id === edgeId
             ? {
                 ...edge,
+                selected: true,
                 data: {
                   ...(edge.data ?? {}),
                   waypoints: nextWaypoints,
                 },
               }
-            : edge,
+            : {
+                ...edge,
+                selected: false,
+              },
         )
         edgesRef.current = updated
         return updated
@@ -659,10 +881,15 @@ function LineFlowInner({
 
     setNodes((currentNodes) => {
       if (currentNodes.length === 0) return initialNodes
-      const selectedById = new Map(currentNodes.map((node) => [node.id, !!node.selected]))
+      const currentById = new Map(currentNodes.map((node) => [node.id, node]))
       return initialNodes.map((node) => {
-        const selected = selectedById.get(node.id)
-        return selected ? { ...node, selected: true } : node
+        const current = currentById.get(node.id)
+        if (!current) return node
+        return {
+          ...node,
+          position: current.position,
+          selected: !!current.selected,
+        }
       })
     })
 
@@ -740,6 +967,18 @@ function LineFlowInner({
       if (event.key.toLowerCase() === "y") {
         event.preventDefault()
         handleRedoKey()
+        return
+      }
+
+      if (event.key.toLowerCase() === "c") {
+        event.preventDefault()
+        handleCopySelectedNode()
+        return
+      }
+
+      if (event.key.toLowerCase() === "v") {
+        event.preventDefault()
+        void handlePasteCopiedNode()
       }
     }
 
@@ -747,7 +986,7 @@ function LineFlowInner({
     return () => {
       window.removeEventListener("keydown", onKeyDown)
     }
-  }, [handleRedoKey, handleUndoKey])
+  }, [handleCopySelectedNode, handlePasteCopiedNode, handleRedoKey, handleUndoKey])
 
   const commitAfterAsyncEdgeChange = useCallback(() => {
     if (isApplyingHistoryRef.current) return
@@ -820,11 +1059,18 @@ function LineFlowInner({
         data: {
           ...(edge.data ?? {}),
           snapWaypointGridSize: gridSettings.snapWaypointGridSize,
+          onSelectEdge: selectEdge,
           onWaypointsChange: previewEdgeWaypoints,
           onWaypointsCommit: commitEdgeWaypoints,
         },
       })),
-    [commitEdgeWaypoints, edges, gridSettings.snapWaypointGridSize, previewEdgeWaypoints],
+    [
+      commitEdgeWaypoints,
+      edges,
+      gridSettings.snapWaypointGridSize,
+      previewEdgeWaypoints,
+      selectEdge,
+    ],
   )
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -869,6 +1115,27 @@ function LineFlowInner({
           showInteractive={false}
           className="!shadow-sm !border !rounded-lg [&_.react-flow__controls-button]:text-muted-foreground [&_.react-flow__controls-button:hover]:text-foreground [&_.react-flow__controls-button:focus]:outline-none [&_.react-flow__controls-button:focus-visible]:outline-none [&_.react-flow__controls-button:focus-visible]:ring-2 [&_.react-flow__controls-button:focus-visible]:ring-ring/40 [&_.react-flow__controls-button:focus-visible]:ring-offset-2 [&_.react-flow__controls-button:focus-visible]:ring-offset-background [&_.react-flow__controls-button]:[-webkit-tap-highlight-color:transparent]"
         >
+          <ControlButton
+            onClick={handleEditSelectedNode}
+            disabled={!selectedNodeId}
+            title={selectedNodeId ? "Edit node terpilih" : "Pilih node untuk edit"}
+          >
+            <Pencil className="h-4 w-4" />
+          </ControlButton>
+          <ControlButton
+            onClick={handleCopySelectedNode}
+            disabled={!canCopy}
+            title={canCopy ? "Copy node (Ctrl/Cmd+C)" : "Pilih node untuk copy"}
+          >
+            <Copy className="h-4 w-4" />
+          </ControlButton>
+          <ControlButton
+            onClick={() => void handlePasteCopiedNode()}
+            disabled={!canPaste}
+            title={canPaste ? "Paste node (Ctrl/Cmd+V)" : "Copy node dulu"}
+          >
+            <ClipboardPaste className="h-4 w-4" />
+          </ControlButton>
           <ControlButton
             onClick={() => void handleSaveGraph()}
             disabled={!isDirty || saving}

@@ -146,7 +146,6 @@ export function subscribeMesinGraph(
     },
     error: (error) => {
       console.error('subscribeMesinGraph error:', error)
-      callback(null)
       onError?.(error)
     },
   })

@@ -344,7 +344,6 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
 
     setCopyConfirmOpen(false)
     setCopying(false)
-    setCopyDialogOpen(false)
 
     if (result.warning) {
       toast.warning(result.warning)

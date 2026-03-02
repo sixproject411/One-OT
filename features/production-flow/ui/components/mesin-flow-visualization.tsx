@@ -510,12 +510,13 @@ function LineFlowInner({
 
   // ── React Flow state ──────────────────────────────────────────────────────
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes)
-  const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>(initialEdges)
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node<MesinNodeData>>([])
+  const [edges, setEdges, onEdgesChange] = useEdgesState<FlowEdge>([])
   const [copiedNode, setCopiedNode] = useState<CopiedMesinNode | null>(null)
   const [isPasting, setIsPasting] = useState(false)
-  const nodesRef = useRef<Node<MesinNodeData>[]>(initialNodes)
-  const edgesRef = useRef<FlowEdge[]>(initialEdges)
+  const [hasPendingCloudSync, setHasPendingCloudSync] = useState(false)
+  const nodesRef = useRef<Node<MesinNodeData>[]>([])
+  const edgesRef = useRef<FlowEdge[]>([])
   const dragStartSnapshotRef = useRef<FlowSnapshot | null>(null)
   const pasteCountRef = useRef(0)
   const historyInitializedRef = useRef(false)
@@ -738,6 +739,7 @@ function LineFlowInner({
     }
 
     setIsDirty(false)
+    setHasPendingCloudSync(false)
     history.reset(getSnapshot())
     toast.success("Layout mesin berhasil disimpan.")
   }, [getSnapshot, gridSettings, history, saveGraph, toGraphNodes])
@@ -851,59 +853,111 @@ function LineFlowInner({
       edges: initialEdges,
     }
 
-    if (isInitialized) {
-      const currentSignature = snapshotSignature(getSnapshot())
-      const incomingSignature = snapshotSignature(incomingSnapshot)
+    if (!isInitialized) {
+      historyInitializedRef.current = false
+      setIsDirty(false)
+      setHasPendingCloudSync(false)
+      setNodes(initialNodes)
+      setEdges(initialEdges)
+      nodesRef.current = initialNodes
+      edgesRef.current = initialEdges
+      setIsInitialized(true)
+      return
+    }
 
-      // Layout is unchanged (same nodes positions + edges/waypoints).
-      // Only refresh node metadata (code/name/type/color/isActive handlers)
-      // so edits from Master Mesin reflect immediately without resetting undo history.
-      if (currentSignature === incomingSignature) {
-        const incomingById = new Map(initialNodes.map((node) => [node.id, node]))
+    const currentSnapshot = getSnapshot()
+    const currentSignature = snapshotSignature(currentSnapshot)
+    const incomingSignature = snapshotSignature(incomingSnapshot)
 
-        setNodes((currentNodes) =>
-          currentNodes.map((node) => {
-            const incomingNode = incomingById.get(node.id)
-            if (!incomingNode) return node
-            return {
-              ...node,
-              type: incomingNode.type,
-              data: incomingNode.data,
-            }
-          }),
+    if (isDirty) {
+      const hasCloudDelta = currentSignature !== incomingSignature
+      setHasPendingCloudSync(hasCloudDelta)
+
+      const incomingById = new Map(initialNodes.map((node) => [node.id, node]))
+      const validNodeIds = new Set(initialNodes.map((node) => node.id))
+
+      setNodes((currentNodes) => {
+        const nextNodes: Node<MesinNodeData>[] = []
+        const seenNodeIds = new Set<string>()
+
+        for (const node of currentNodes) {
+          const incomingNode = incomingById.get(node.id)
+          if (!incomingNode) continue
+          seenNodeIds.add(node.id)
+          nextNodes.push({
+            ...node,
+            type: incomingNode.type,
+            data: incomingNode.data,
+          })
+        }
+
+        for (const incomingNode of initialNodes) {
+          if (seenNodeIds.has(incomingNode.id)) continue
+          nextNodes.push(incomingNode)
+        }
+
+        nodesRef.current = nextNodes
+        return nextNodes
+      })
+
+      setEdges((currentEdges) => {
+        const nextEdges = currentEdges.filter(
+          (edge) => validNodeIds.has(edge.source) && validNodeIds.has(edge.target),
         )
-        return
-      }
+        edgesRef.current = nextEdges
+        return nextEdges
+      })
+
+      return
+    }
+
+    setHasPendingCloudSync(false)
+
+    // Layout is unchanged (same nodes positions + edges/waypoints).
+    // Only refresh node metadata (code/name/type/color/isActive handlers)
+    // so edits from Master Mesin reflect immediately without resetting undo history.
+    if (currentSignature === incomingSignature) {
+      const incomingById = new Map(initialNodes.map((node) => [node.id, node]))
+
+      setNodes((currentNodes) =>
+        currentNodes.map((node) => {
+          const incomingNode = incomingById.get(node.id)
+          if (!incomingNode) return node
+          return {
+            ...node,
+            type: incomingNode.type,
+            data: incomingNode.data,
+          }
+        }),
+      )
+      return
     }
 
     historyInitializedRef.current = false
     setIsDirty(false)
 
     setNodes((currentNodes) => {
-      if (currentNodes.length === 0) return initialNodes
-      const currentById = new Map(currentNodes.map((node) => [node.id, node]))
-      return initialNodes.map((node) => {
-        const current = currentById.get(node.id)
-        if (!current) return node
-        return {
-          ...node,
-          position: current.position,
-          selected: !!current.selected,
-        }
+      const selectedById = new Map(currentNodes.map((node) => [node.id, !!node.selected]))
+      const nextNodes = initialNodes.map((node) => {
+        const selected = selectedById.get(node.id)
+        return selected ? { ...node, selected: true } : node
       })
+      nodesRef.current = nextNodes
+      return nextNodes
     })
 
     setEdges((currentEdges) => {
       if (currentEdges.length === 0) return initialEdges
       const selectedById = new Map(currentEdges.map((edge) => [edge.id, !!edge.selected]))
-      return initialEdges.map((edge) => {
+      const nextEdges = initialEdges.map((edge) => {
         const selected = selectedById.get(edge.id)
         return selected ? { ...edge, selected: true } : edge
       })
+      edgesRef.current = nextEdges
+      return nextEdges
     })
 
-    setIsInitialized(true)
-  }, [getSnapshot, initialNodes, initialEdges, isInitialized, loading, setNodes, setEdges])
+  }, [getSnapshot, initialNodes, initialEdges, isDirty, isInitialized, loading, setNodes, setEdges])
 
   useEffect(() => {
     if (loading || !isInitialized) return
@@ -1084,8 +1138,20 @@ function LineFlowInner({
   }
 
   return (
-    <div className="h-[280px] sm:h-[340px] lg:h-[420px] rounded-lg border overflow-hidden">
-      <ReactFlow
+    <div className="space-y-2">
+      {hasPendingCloudSync && isDirty ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 sm:px-3">
+          <Badge variant="outline" className="border-amber-500/40 text-amber-700">
+            Update Cloud Tertunda
+          </Badge>
+          <p className="text-[11px] leading-relaxed text-amber-700 sm:text-xs">
+            Ada perubahan layout terbaru di cloud. Simpan layout lokal dulu agar perubahanmu tidak tertimpa.
+          </p>
+        </div>
+      ) : null}
+
+      <div className="h-[280px] sm:h-[340px] lg:h-[420px] rounded-lg border overflow-hidden">
+        <ReactFlow
         nodes={nodes}
         edges={edgesForRender}
         onNodesChange={handleNodesChange}
@@ -1110,7 +1176,7 @@ function LineFlowInner({
         panOnDrag
         colorMode={resolvedTheme === "dark" ? "dark" : "light"}
         className="bg-muted/20 custom-cursor"
-      >
+        >
         <Controls
           showInteractive={false}
           className="!shadow-sm !border !rounded-lg [&_.react-flow__controls-button]:text-muted-foreground [&_.react-flow__controls-button:hover]:text-foreground [&_.react-flow__controls-button:focus]:outline-none [&_.react-flow__controls-button:focus-visible]:outline-none [&_.react-flow__controls-button:focus-visible]:ring-2 [&_.react-flow__controls-button:focus-visible]:ring-ring/40 [&_.react-flow__controls-button:focus-visible]:ring-offset-2 [&_.react-flow__controls-button:focus-visible]:ring-offset-background [&_.react-flow__controls-button]:[-webkit-tap-highlight-color:transparent]"
@@ -1159,7 +1225,8 @@ function LineFlowInner({
           </ControlButton>
         </Controls>
         <Background gap={gridSettings.visualGridGap} size={1} />
-      </ReactFlow>
+        </ReactFlow>
+      </div>
     </div>
   )
 }

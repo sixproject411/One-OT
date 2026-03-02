@@ -129,7 +129,6 @@ const AUTOSAVE_MS = 700
 const UNDO_LIMIT = 30
 const UNDO_DEBOUNCE_MS = 500
 const DIRTY_FIELD_CLASS = "ring-1 ring-amber-500/40 bg-amber-500/10"
-const DIRTY_SECTION_CLASS = "border-amber-500/50 bg-amber-500/5"
 
 function cloneDailyReportValues(values: DailyReportValues): DailyReportValues {
   if (typeof structuredClone === "function") {
@@ -2159,7 +2158,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                       key={line.id}
                                       type="button"
                                       variant={isActive ? "default" : "outline"}
-                                      className={cn("w-full justify-between", lineDirty && DIRTY_SECTION_CLASS)}
+                                      className="w-full justify-between"
                                       onClick={() => handleSelectLine(line.lineNumber)}
                                     >
                                       <span className="flex items-center gap-2">
@@ -2204,7 +2203,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                       key={line.id}
                                       type="button"
                                       variant={isActive ? "default" : "outline"}
-                                      className={cn("w-full justify-between", lineDirty && DIRTY_SECTION_CLASS)}
+                                      className="w-full justify-between"
                                       onClick={() => handleSelectLine(line.lineNumber)}
                                     >
                                       <span className="flex items-center gap-2">
@@ -2225,7 +2224,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                 )}
 
                 {activeLine ? (
-                  <Card className={cn(hasDirtyPrefix(`lines.${activeLine.id}`) && DIRTY_SECTION_CLASS)}>
+                  <Card>
                     <CardHeader className="pb-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="space-y-0.5">
@@ -2234,7 +2233,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                             <CardDescription>{lineNameMap.get(activeLine.lineNumber)}</CardDescription>
                           ) : null}
                         </div>
-                        <div className={cn("flex items-center gap-2 rounded-md px-2 py-1", isDirtyPath(`lines.${activeLine.id}.isOff`) && DIRTY_SECTION_CLASS)}>
+                        <div className={cn("flex items-center gap-2 rounded-md px-2 py-1", isDirtyPath(`lines.${activeLine.id}.isOff`) && DIRTY_FIELD_CLASS)}>
                           <Label htmlFor={`line-off-${activeLine.id}`} className="text-sm">OFF</Label>
                           <Switch
                             id={`line-off-${activeLine.id}`}
@@ -2251,9 +2250,12 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                         </div>
                       ) : (
                         <>
-                          <div className={cn("space-y-2 rounded-md p-2", isDirtyPath(`lines.${activeLine.id}.mpCodes`) && DIRTY_SECTION_CLASS)}>
+                          <div className="space-y-2 rounded-md p-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <Label>MP Code LINE</Label>
+                              <div className="flex items-center gap-2">
+                                <Label>MP Code LINE</Label>
+                                {isDirtyPath(`lines.${activeLine.id}.mpCodes`) ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : null}
+                              </div>
                               <div className="flex items-center gap-2">
                                 <Popover>
                                   <PopoverTrigger asChild>
@@ -2311,9 +2313,12 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
                           <Separator />
 
-                          <div className={cn("space-y-2 rounded-md p-2", hasDirtyPrefix(`lines.${activeLine.id}.products` ) && DIRTY_SECTION_CLASS)}>
+                          <div className="space-y-2 rounded-md p-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <Label>Produk (Plan/Actual)</Label>
+                              <div className="flex items-center gap-2">
+                                <Label>Produk (Plan/Actual)</Label>
+                                {hasDirtyPrefix(`lines.${activeLine.id}.products`) ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : null}
+                              </div>
                               <Button
                                 type="button"
                                 variant="outline"
@@ -2421,7 +2426,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
                           <Separator />
 
-                          <div className={cn("grid gap-3 rounded-md p-2 sm:grid-cols-2 md:grid-cols-3", hasDirtyPrefix(`lines.${activeLine.id}.badstock`) && DIRTY_SECTION_CLASS)}>
+                          <div className="grid gap-3 rounded-md p-2 sm:grid-cols-2 md:grid-cols-3">
                             <div className="space-y-1">
                               <Label>BS BB (%)</Label>
                               <Input
@@ -2468,9 +2473,12 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
                           <Separator />
 
-                          <div className={cn("space-y-3 rounded-md p-2", hasDirtyPrefix(`lines.${activeLine.id}.issues`) && DIRTY_SECTION_CLASS)}>
+                          <div className="space-y-3 rounded-md p-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <Label>Kendala</Label>
+                              <div className="flex items-center gap-2">
+                                <Label>Kendala</Label>
+                                {hasDirtyPrefix(`lines.${activeLine.id}.issues`) ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : null}
+                              </div>
                               <Button type="button" variant="outline" size="sm" onClick={handleAddIssue}>
                                 <Plus className="mr-2 h-4 w-4" /> Tambah Kendala
                               </Button>
@@ -2490,12 +2498,15 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                     {activeLine.issues.map((issue, index) => (
                                       <SortableIssueItem key={issue.id} id={issue.id}>
                                         {({ attributes, listeners }) => (
-                                          <div className={cn("rounded-md border p-3", hasDirtyPrefix(`lines.${activeLine.id}.issues.${issue.id}`) && DIRTY_SECTION_CLASS)}>
+                                          <div className="rounded-md border p-3">
                                             <div className="flex flex-wrap items-start justify-between gap-2">
                                               <div className="min-w-0 flex-1 space-y-1">
                                                 <div className="flex items-center gap-2">
                                                   <Badge variant="outline">#{index + 1}</Badge>
-                                                  <Badge>{issue.category}</Badge>
+                                                    <Badge>{issue.category}</Badge>
+                                                    {hasDirtyPrefix(`lines.${activeLine.id}.issues.${issue.id}`) ? (
+                                                      <span className="h-2 w-2 rounded-full bg-amber-500" />
+                                                    ) : null}
                                                 </div>
                                                 <p className="line-clamp-2 text-sm text-muted-foreground">{formatIssueSummary(issue)}</p>
                                               </div>
@@ -2638,7 +2649,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                     const minutes = computeOvenStopMinutes(stop)
                                     const loss = computeLossOutputCtn(minutes, stop.targetPerHourCtn)
                                     return (
-                                      <div key={stop.id} className={cn("space-y-3 rounded-md border p-3", hasDirtyPrefix(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}`) && DIRTY_SECTION_CLASS)}>
+                                      <div key={stop.id} className="space-y-3 rounded-md border p-3">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                           <Badge variant="outline">{stop.mode === "minutes" ? "Input Menit" : "Rentang Jam"}</Badge>
                                           <Button type="button" size="icon" variant="ghost" onClick={() => handleRemoveOvenStop(stop.id)}>
@@ -2682,7 +2693,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                             </SelectContent>
                                           </Select>
                                         </div>
-                                        <div className={cn("flex items-center justify-between rounded-md border px-3 py-2", isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.showStopOvenText`) && DIRTY_SECTION_CLASS)}>
+                                        <div className={cn("flex items-center justify-between rounded-md border px-3 py-2", isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.showStopOvenText`) && DIRTY_FIELD_CLASS)}>
                                           <Label className="text-sm">Tampilkan teks &quot;stop oven&quot;</Label>
                                           <Switch
                                             checked={stop.showStopOvenText}
@@ -2896,7 +2907,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                     const minutes = computeOvenStopMinutes(stop)
                                     const loss = computeLossOutputCtn(minutes, stop.targetPerHourCtn)
                                     return (
-                                      <div key={stop.id} className={cn("space-y-3 rounded-md border p-3", hasDirtyPrefix(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}`) && DIRTY_SECTION_CLASS)}>
+                                      <div key={stop.id} className="space-y-3 rounded-md border p-3">
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                           <Badge variant="outline">{stop.mode === "minutes" ? "Input Menit" : "Rentang Jam"}</Badge>
                                           <Button type="button" size="icon" variant="ghost" onClick={() => handleRemoveOvenStop(stop.id)}>
@@ -2940,7 +2951,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                             </SelectContent>
                                           </Select>
                                         </div>
-                                        <div className={cn("flex items-center justify-between rounded-md border px-3 py-2", isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.showStopOvenText`) && DIRTY_SECTION_CLASS)}>
+                                        <div className={cn("flex items-center justify-between rounded-md border px-3 py-2", isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.showStopOvenText`) && DIRTY_FIELD_CLASS)}>
                                           <Label className="text-sm">Tampilkan teks &quot;stop oven&quot;</Label>
                                           <Switch
                                             checked={stop.showStopOvenText}

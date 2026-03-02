@@ -2501,7 +2501,12 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                     {activeLine.issues.map((issue, index) => (
                                       <SortableIssueItem key={issue.id} id={issue.id}>
                                         {({ attributes, listeners }) => (
-                                          <div className="rounded-md border p-3">
+                                          <div
+                                            className={cn(
+                                              "rounded-md border p-3",
+                                              hasDirtyPrefix(`lines.${activeLine.id}.issues.${issue.id}`) && DIRTY_FIELD_CLASS,
+                                            )}
+                                          >
                                             <div className="flex flex-wrap items-start justify-between gap-2">
                                               <div className="min-w-0 flex-1 space-y-1">
                                                 <div className="flex items-center gap-2">
@@ -3058,6 +3063,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                             <div className="space-y-1">
                               <Label>Deskripsi</Label>
                               <Textarea
+                                className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.text`) && DIRTY_FIELD_CLASS)}
                                 rows={3}
                                 value={activeIssue.text}
                                 onChange={(event) => updateActiveIssue((issue) => ({ ...issue, text: event.target.value }))}

@@ -36,6 +36,16 @@ export interface CopyLineMesinsResult {
   warning: string | null
 }
 
+export interface CopyAllLinesResult {
+  totalTargets: number
+  successTargets: number
+  failedTargets: number
+  copiedMesinTotal: number
+  layoutCopiedTargets: number
+  errors: string[]
+  warnings: string[]
+}
+
 const MESIN_COLLECTION = "productionFlowMasterMesins"
 
 function collectionRef(projectId: string) {
@@ -232,5 +242,83 @@ export async function copyLineMesinsToLine(
       error: "Gagal copy mesin antar LINE.",
       warning: null,
     }
+  }
+}
+
+export async function copyLineMesinsToAllLines(
+  projectId: string,
+  sourceLineNumber: number,
+  targetLineNumbers: number[],
+  options?: { overwrite?: boolean },
+): Promise<CopyAllLinesResult> {
+  const targets = Array.from(
+    new Set(
+      targetLineNumbers.filter(
+        (lineNumber) => lineNumber > 0 && lineNumber !== sourceLineNumber,
+      ),
+    ),
+  )
+
+  if (sourceLineNumber <= 0) {
+    return {
+      totalTargets: 0,
+      successTargets: 0,
+      failedTargets: 0,
+      copiedMesinTotal: 0,
+      layoutCopiedTargets: 0,
+      errors: ["LINE sumber wajib dipilih."],
+      warnings: [],
+    }
+  }
+
+  if (targets.length === 0) {
+    return {
+      totalTargets: 0,
+      successTargets: 0,
+      failedTargets: 0,
+      copiedMesinTotal: 0,
+      layoutCopiedTargets: 0,
+      errors: ["Tidak ada LINE tujuan yang valid."],
+      warnings: [],
+    }
+  }
+
+  const errors: string[] = []
+  const warnings: string[] = []
+  let successTargets = 0
+  let copiedMesinTotal = 0
+  let layoutCopiedTargets = 0
+
+  for (const targetLineNumber of targets) {
+    const result = await copyLineMesinsToLine(
+      projectId,
+      sourceLineNumber,
+      targetLineNumber,
+      options,
+    )
+
+    if (result.error) {
+      errors.push(`LINE ${formatLineNumber(targetLineNumber)}: ${result.error}`)
+      continue
+    }
+
+    successTargets += 1
+    copiedMesinTotal += result.copiedCount
+    if (result.layoutCopied) {
+      layoutCopiedTargets += 1
+    }
+    if (result.warning) {
+      warnings.push(`LINE ${formatLineNumber(targetLineNumber)}: ${result.warning}`)
+    }
+  }
+
+  return {
+    totalTargets: targets.length,
+    successTargets,
+    failedTargets: targets.length - successTargets,
+    copiedMesinTotal,
+    layoutCopiedTargets,
+    errors,
+    warnings,
   }
 }

@@ -53,6 +53,7 @@ import {
   updateMasterMesinType,
 } from "@/features/production-flow/data/master-mesin-type-firestore"
 import {
+  copyLineMesinsToAllLines,
   copyLineMesinsToLine,
 } from "@/features/production-flow/data/master-mesin-copy-firestore"
 import {
@@ -159,6 +160,7 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
   const [copyDialogOpen, setCopyDialogOpen] = useState(false)
   const [copySourceLine, setCopySourceLine] = useState<number>(0)
   const [copyTargetLine, setCopyTargetLine] = useState<number>(0)
+  const [copyAllTargets, setCopyAllTargets] = useState(false)
   const [copyOverwrite, setCopyOverwrite] = useState(false)
   const [copying, setCopying] = useState(false)
   const [copyError, setCopyError] = useState<string | null>(null)
@@ -250,6 +252,20 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
     [copyTargetLine, mesinCountByLine],
   )
 
+  const copyAllTargetLines = useMemo(() => {
+    return targetLineOptions.map((line) => line.lineNumber)
+  }, [targetLineOptions])
+
+  const copyAllTargetNonEmptyCount = useMemo(() => {
+    return copyAllTargetLines.filter((lineNumber) => (mesinCountByLine.get(lineNumber) ?? 0) > 0).length
+  }, [copyAllTargetLines, mesinCountByLine])
+
+  const copyAllTargetExistingMesins = useMemo(() => {
+    return copyAllTargetLines.reduce((total, lineNumber) => {
+      return total + (mesinCountByLine.get(lineNumber) ?? 0)
+    }, 0)
+  }, [copyAllTargetLines, mesinCountByLine])
+
   const invalidCopyTypeNames = useMemo(() => {
     return Array.from(
       new Set(
@@ -291,18 +307,15 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
 
     setCopySourceLine(defaultSource)
     setCopyTargetLine(defaultTarget)
+    setCopyAllTargets(false)
     setCopyOverwrite(false)
     setCopyError(null)
     setCopyDialogOpen(true)
   }, [activeLines, sourceLineOptions])
 
   const handleCopyLine = useCallback(async () => {
-    if (copySourceLine <= 0 || copyTargetLine <= 0) {
-      setCopyError("Pilih LINE sumber dan LINE tujuan.")
-      return
-    }
-    if (copySourceLine === copyTargetLine) {
-      setCopyError("LINE sumber dan tujuan tidak boleh sama.")
+    if (copySourceLine <= 0) {
+      setCopyError("Pilih LINE sumber.")
       return
     }
 
@@ -312,10 +325,33 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
       return
     }
 
-    const targetCount = mesinCountByLine.get(copyTargetLine) ?? 0
-    if (targetCount > 0 && !copyOverwrite) {
-      setCopyError("LINE tujuan berisi mesin. Aktifkan overwrite untuk mengganti seluruh isi LINE tujuan.")
-      return
+    if (!copyAllTargets) {
+      if (copyTargetLine <= 0) {
+        setCopyError("Pilih LINE tujuan.")
+        return
+      }
+      if (copySourceLine === copyTargetLine) {
+        setCopyError("LINE sumber dan tujuan tidak boleh sama.")
+        return
+      }
+
+      const targetCount = mesinCountByLine.get(copyTargetLine) ?? 0
+      if (targetCount > 0 && !copyOverwrite) {
+        setCopyError("LINE tujuan berisi mesin. Aktifkan overwrite untuk mengganti seluruh isi LINE tujuan.")
+        return
+      }
+    } else {
+      if (copyAllTargetLines.length === 0) {
+        setCopyError("Tidak ada LINE tujuan lain untuk dicopy.")
+        return
+      }
+
+      if (copyAllTargetNonEmptyCount > 0 && !copyOverwrite) {
+        setCopyError(
+          `Ada ${copyAllTargetNonEmptyCount} LINE tujuan yang sudah berisi mesin. Aktifkan overwrite untuk copy ke semua LINE.`,
+        )
+        return
+      }
     }
 
     const invalidTypes = Array.from(
@@ -333,28 +369,65 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
     setCopying(true)
     setCopyError(null)
 
-    const result = await copyLineMesinsToLine(projectId, copySourceLine, copyTargetLine, {
-      overwrite: copyOverwrite,
-    })
-    if (result.error) {
-      setCopyError(result.error)
+    if (!copyAllTargets) {
+      const result = await copyLineMesinsToLine(projectId, copySourceLine, copyTargetLine, {
+        overwrite: copyOverwrite,
+      })
+      if (result.error) {
+        setCopyError(result.error)
+        setCopying(false)
+        return
+      }
+
+      setCopyConfirmOpen(false)
       setCopying(false)
+
+      if (result.warning) {
+        toast.warning(result.warning)
+      }
+
+      toast.success(
+        `Berhasil ${copyOverwrite ? "overwrite" : "copy"} ${result.copiedCount} mesin dari LINE ${formatLineNumber(copySourceLine)} ke LINE ${formatLineNumber(copyTargetLine)}${
+          result.layoutCopied ? " beserta layout." : "."
+        }`,
+      )
       return
     }
+
+    const result = await copyLineMesinsToAllLines(projectId, copySourceLine, copyAllTargetLines, {
+      overwrite: copyOverwrite,
+    })
 
     setCopyConfirmOpen(false)
     setCopying(false)
 
-    if (result.warning) {
-      toast.warning(result.warning)
+    if (result.errors.length > 0) {
+      setCopyError(result.errors.slice(0, 3).join(" "))
     }
 
-    toast.success(
-      `Berhasil ${copyOverwrite ? "overwrite" : "copy"} ${result.copiedCount} mesin dari LINE ${formatLineNumber(copySourceLine)} ke LINE ${formatLineNumber(copyTargetLine)}${
-        result.layoutCopied ? " beserta layout." : "."
-      }`,
-    )
-  }, [activeTypeNames, copyOverwrite, copySourceLine, copyTargetLine, mesinCountByLine, mesins, projectId])
+    for (const warning of result.warnings.slice(0, 2)) {
+      toast.warning(warning)
+    }
+
+    if (result.successTargets > 0) {
+      toast.success(
+        `Berhasil ${copyOverwrite ? "overwrite" : "copy"} ke ${result.successTargets}/${result.totalTargets} LINE (${result.copiedMesinTotal} mesin).`,
+      )
+    } else {
+      toast.error("Tidak ada LINE yang berhasil dicopy.")
+    }
+  }, [
+    activeTypeNames,
+    copyAllTargetLines,
+    copyAllTargetNonEmptyCount,
+    copyAllTargets,
+    copyOverwrite,
+    copySourceLine,
+    copyTargetLine,
+    mesinCountByLine,
+    mesins,
+    projectId,
+  ])
 
   const openEditDialog = useCallback((mesin: MasterMesin) => {
     setEditingMesin(mesin)
@@ -681,54 +754,102 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
               </Select>
             </div>
 
-            <div className="space-y-1.5">
-              <Label>LINE Tujuan</Label>
-              <Select
-                value={copyTargetLine > 0 ? String(copyTargetLine) : ""}
-                onValueChange={(value) => {
-                  setCopyTargetLine(Number(value))
-                  setCopyOverwrite(false)
+            <div className="flex flex-col gap-2 rounded-md border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <Label htmlFor="copyAllTargets" className="cursor-pointer">
+                  Copy ke semua LINE tujuan
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Menyalin dari LINE sumber ke semua LINE lain sekaligus.
+                </p>
+              </div>
+              <Switch
+                id="copyAllTargets"
+                checked={copyAllTargets}
+                onCheckedChange={(checked) => {
+                  setCopyAllTargets(checked)
                   setCopyError(null)
                 }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Pilih LINE tujuan" />
-                </SelectTrigger>
-                <SelectContent>
-                  {targetLineOptions.map((line) => (
-                    <SelectItem key={line.id} value={String(line.lineNumber)}>
-                      LINE {formatLineNumber(line.lineNumber)} — {line.lineName} ({mesinCountByLine.get(line.lineNumber) ?? 0} mesin)
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <div className="flex flex-col gap-2 rounded-md border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <Label htmlFor="copyOverwrite" className="cursor-pointer">
-                    Overwrite LINE tujuan
-                  </Label>
-                  <p className="text-xs text-muted-foreground">
-                    Jika aktif, semua mesin di LINE tujuan akan dihapus lalu diganti dari LINE sumber.
+              />
+            </div>
+
+            {copyAllTargets ? (
+              <div className="space-y-1.5">
+                <Label>Target Semua LINE</Label>
+                <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                  <p>
+                    Jumlah LINE tujuan: <strong>{copyAllTargetLines.length}</strong>
+                  </p>
+                  <p>
+                    LINE berisi mesin: <strong>{copyAllTargetNonEmptyCount}</strong>
+                  </p>
+                  <p>
+                    Total mesin existing di tujuan: <strong>{copyAllTargetExistingMesins}</strong>
                   </p>
                 </div>
-                <Switch
-                  id="copyOverwrite"
-                  checked={copyOverwrite}
-                  onCheckedChange={(checked) => {
-                    setCopyOverwrite(checked)
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <Label>LINE Tujuan</Label>
+                <Select
+                  value={copyTargetLine > 0 ? String(copyTargetLine) : ""}
+                  onValueChange={(value) => {
+                    setCopyTargetLine(Number(value))
+                    setCopyOverwrite(false)
                     setCopyError(null)
                   }}
-                />
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Pilih LINE tujuan" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {targetLineOptions.map((line) => (
+                      <SelectItem key={line.id} value={String(line.lineNumber)}>
+                        LINE {formatLineNumber(line.lineNumber)} — {line.lineName} ({mesinCountByLine.get(line.lineNumber) ?? 0} mesin)
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
+            )}
+
+            <div className="flex flex-col gap-2 rounded-md border px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <Label htmlFor="copyOverwrite" className="cursor-pointer">
+                  Overwrite LINE tujuan
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Jika aktif, semua mesin di LINE tujuan akan dihapus lalu diganti dari LINE sumber.
+                </p>
+              </div>
+              <Switch
+                id="copyOverwrite"
+                checked={copyOverwrite}
+                onCheckedChange={(checked) => {
+                  setCopyOverwrite(checked)
+                  setCopyError(null)
+                }}
+              />
             </div>
 
             <div className="rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
               <p>
                 Mesin sumber: <strong>{copySourceMesins.length}</strong>
               </p>
-              <p>
-                Mesin tujuan saat ini: <strong>{copyTargetCount}</strong>
-              </p>
+              {copyAllTargets ? (
+                <>
+                  <p>
+                    Total LINE tujuan: <strong>{copyAllTargetLines.length}</strong>
+                  </p>
+                  <p>
+                    LINE tujuan berisi mesin: <strong>{copyAllTargetNonEmptyCount}</strong>
+                  </p>
+                </>
+              ) : (
+                <p>
+                  Mesin tujuan saat ini: <strong>{copyTargetCount}</strong>
+                </p>
+              )}
               <p>Layout kanvas akan ikut dicopy (posisi + koneksi + waypoints).</p>
             </div>
 
@@ -738,9 +859,15 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
               </div>
             ) : null}
 
-            {copyTargetCount > 0 && !copyOverwrite ? (
+            {!copyAllTargets && copyTargetCount > 0 && !copyOverwrite ? (
               <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700">
                 LINE tujuan berisi {copyTargetCount} mesin. Aktifkan overwrite untuk melanjutkan.
+              </div>
+            ) : null}
+
+            {copyAllTargets && copyAllTargetNonEmptyCount > 0 && !copyOverwrite ? (
+              <div className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-700">
+                Ada {copyAllTargetNonEmptyCount} LINE tujuan yang sudah berisi mesin. Aktifkan overwrite untuk copy ke semua LINE.
               </div>
             ) : null}
           </div>
@@ -751,7 +878,11 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
             </DialogClose>
             <Button
               onClick={() => {
-                if (copyTargetCount > 0 && copyOverwrite) {
+                if (!copyAllTargets && copyTargetCount > 0 && copyOverwrite) {
+                  setCopyConfirmOpen(true)
+                  return
+                }
+                if (copyAllTargets && copyAllTargetNonEmptyCount > 0 && copyOverwrite) {
                   setCopyConfirmOpen(true)
                   return
                 }
@@ -760,13 +891,21 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
               disabled={
                 copying ||
                 copySourceLine <= 0 ||
-                copyTargetLine <= 0 ||
-                (copyTargetCount > 0 && !copyOverwrite) ||
+                (!copyAllTargets && copyTargetLine <= 0) ||
+                (copyAllTargets && copyAllTargetLines.length <= 0) ||
+                (!copyAllTargets && copyTargetCount > 0 && !copyOverwrite) ||
+                (copyAllTargets && copyAllTargetNonEmptyCount > 0 && !copyOverwrite) ||
                 invalidCopyTypeNames.length > 0
               }
             >
               {copying ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Copy className="mr-1.5 h-4 w-4" />}
-              {copyOverwrite ? "Copy / Overwrite" : "Copy Sekarang"}
+              {copyAllTargets
+                ? copyOverwrite
+                  ? "Copy Semua / Overwrite"
+                  : "Copy ke Semua LINE"
+                : copyOverwrite
+                  ? "Copy / Overwrite"
+                  : "Copy Sekarang"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -775,10 +914,23 @@ export function MasterMesinTab({ projectId }: MasterMesinTabProps) {
       <AlertDialog open={copyConfirmOpen} onOpenChange={setCopyConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Overwrite LINE {formatLineNumber(copyTargetLine)}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {copyAllTargets
+                ? `Overwrite semua LINE tujuan (${copyAllTargetNonEmptyCount} LINE)?`
+                : `Overwrite LINE ${formatLineNumber(copyTargetLine)}?`}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Semua mesin di LINE tujuan ({copyTargetCount} mesin) akan dihapus permanen dan diganti dari LINE sumber.
-              Layout LINE tujuan juga akan ditimpa layout dari LINE sumber.
+              {copyAllTargets ? (
+                <>
+                  Semua mesin di seluruh LINE tujuan ({copyAllTargetExistingMesins} mesin) akan dihapus permanen dan
+                  diganti dari LINE sumber. Layout setiap LINE tujuan juga akan ditimpa layout dari LINE sumber.
+                </>
+              ) : (
+                <>
+                  Semua mesin di LINE tujuan ({copyTargetCount} mesin) akan dihapus permanen dan diganti dari LINE sumber.
+                  Layout LINE tujuan juga akan ditimpa layout dari LINE sumber.
+                </>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

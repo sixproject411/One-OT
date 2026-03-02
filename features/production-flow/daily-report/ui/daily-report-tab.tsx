@@ -430,9 +430,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [bpLoading, setBpLoading] = useState(true)
   const [eepeLoading, setEepeLoading] = useState(true)
   const [mappingsLoading, setMappingsLoading] = useState(true)
-  const [isAutofillingHarian, setIsAutofillingHarian] = useState(false)
-  const [autofillRequestId, setAutofillRequestId] = useState(0)
-  const autofillPendingRef = useRef(false)
+  const [isLoadingProdukFromRekap, setIsLoadingProdukFromRekap] = useState(false)
+  const [isLoadingBsFromRekap, setIsLoadingBsFromRekap] = useState(false)
 
   const isMobile = useIsMobile()
 
@@ -591,133 +590,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     return "ready"
   }, [dailyColumnPair, lhpData, lhpLoading, mappingsLoading, mergedAoa, rpData, rpLoading])
 
-  useEffect(() => {
-    autofillPendingRef.current = true
-    setIsAutofillingHarian(false)
-    setAutofillRequestId((prev) => prev + 1)
-  }, [productNameSource, values.meta.date])
-
-  useEffect(() => {
-    if (!autofillPendingRef.current) return
-    if (rekapStatus !== "ready") return
-    if (!mergedAoa || !dailyColumnPair) return
-    setIsAutofillingHarian(true)
-
-    const { planCol, actualCol } = dailyColumnPair
-    const productsByLine = new Map<number, Map<string, { name: string; plan: number; actual: number }>>()
-
-    for (const row of mergedAoa.slice(3)) {
-      const lineLabel = String(row[0] ?? "").trim()
-      if (!lineLabel || lineLabel.toUpperCase().startsWith("TOTAL")) continue
-      const lineMatch = lineLabel.match(/(\d+)/)
-      if (!lineMatch) continue
-      const lineNumber = Number(lineMatch[1])
-      if (!Number.isFinite(lineNumber)) continue
-
-      const planName = String(row[2] ?? "").trim()
-      const actualName = String(row[4] ?? "").trim()
-      const name = productNameSource === "lhp" ? actualName || planName : planName || actualName
-      if (!name) continue
-
-      const plan = toNumeric(row[planCol] ?? null)
-      const actual = toNumeric(row[actualCol] ?? null)
-
-      const lineMap = productsByLine.get(lineNumber) ?? new Map<string, { name: string; plan: number; actual: number }>()
-      const key = name.toLowerCase()
-      const existing = lineMap.get(key)
-      if (existing) {
-        existing.plan += plan
-        existing.actual += actual
-      } else {
-        lineMap.set(key, { name, plan, actual })
-      }
-      productsByLine.set(lineNumber, lineMap)
-    }
-
-    setValues((prev) => ({
-      ...prev,
-      lines: prev.lines.map((line) => {
-        if (line.isOff) return line
-        const items = Array.from(productsByLine.get(line.lineNumber)?.values() ?? []).filter((item) =>
-          productNameSource === "lhp" ? item.actual > 0 : item.plan > 0,
-        )
-        const rows = items.length
-          ? items.map((item) => {
-              const row = createEmptyProductRow()
-              return { ...row, name: item.name, plan: item.plan, actual: item.actual }
-            })
-          : [createEmptyProductRow()]
-        return { ...line, products: rows }
-      }),
-    }))
-    setIsAutofillingHarian(false)
-    autofillPendingRef.current = false
-  }, [autofillRequestId, dailyColumnPair, mergedAoa, productNameSource, rekapStatus])
-
-  useEffect(() => {
-    if (bpLoading || eepeLoading) return
-    if (!bpData && !eepeData) return
-
-    const bpAoa = (bpData?.aoa ?? []) as PlanVsActualCell[][]
-    const eepeAoa = (eepeData?.aoa ?? []) as PlanVsActualCell[][]
-    const dateKey = values.meta.date
-
-    setValues((prev) => {
-      let hasChange = false
-
-      const nextLines = prev.lines.map((line) => {
-        if (line.isOff) return line
-        const current = line.badstock
-        let nextBb = current.bb
-        let nextAllu = current.allu
-        let nextKarton = current.karton
-
-        if (eepeAoa.length > 0) {
-          const totalBs = getEepeDailyValue(eepeAoa, dateKey, line.lineNumber, "TOTAL BS")
-          const input = getEepeDailyValue(eepeAoa, dateKey, line.lineNumber, "INPUT")
-          const bb = computeRatioPercent(totalBs, input)
-          if (bb !== null && Math.abs(bb - current.bb) > 0.001) {
-            nextBb = bb
-          }
-        }
-
-        if (bpAoa.length > 0) {
-          const pakaiAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai allu")
-          const bsAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS allu")
-          const alluDenom = (pakaiAllu ?? 0) + (bsAllu ?? 0)
-          const allu = computeRatioPercent(bsAllu, alluDenom)
-          if (allu !== null && Math.abs(allu - current.allu) > 0.001) {
-            nextAllu = allu
-          }
-
-          const pakaiKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai karton")
-          const bsKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS karton")
-          const kartonDenom = (pakaiKarton ?? 0) + (bsKarton ?? 0)
-          const karton = computeRatioPercent(bsKarton, kartonDenom)
-          if (karton !== null && Math.abs(karton - current.karton) > 0.001) {
-            nextKarton = karton
-          }
-        }
-
-        if (nextBb !== current.bb || nextAllu !== current.allu || nextKarton !== current.karton) {
-          hasChange = true
-          return {
-            ...line,
-            badstock: {
-              bb: nextBb,
-              allu: nextAllu,
-              karton: nextKarton,
-            },
-          }
-        }
-
-        return line
-      })
-
-      if (!hasChange) return prev
-      return { ...prev, lines: nextLines }
-    })
-  }, [bpData, bpLoading, eepeData, eepeLoading, values.meta.date])
 
   const totals = useMemo(() => computeDailyReportTotals(values), [values])
   const lineNameMap = useMemo(
@@ -996,6 +868,137 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     toast.success(`Berhasil menghapus ${result.deletedCount} report.`)
   }
 
+  const handleLoadProdukFromRekap = () => {
+    if (rekapStatus !== "ready" || !mergedAoa || !dailyColumnPair) {
+      toast.error("Rekap Data belum siap untuk tanggal ini.")
+      return
+    }
+
+    setIsLoadingProdukFromRekap(true)
+    const { planCol, actualCol } = dailyColumnPair
+    const productsByLine = new Map<number, Map<string, { name: string; plan: number; actual: number }>>()
+
+    for (const row of mergedAoa.slice(3)) {
+      const lineLabel = String(row[0] ?? "").trim()
+      if (!lineLabel || lineLabel.toUpperCase().startsWith("TOTAL")) continue
+      const lineMatch = lineLabel.match(/(\d+)/)
+      if (!lineMatch) continue
+      const lineNumber = Number(lineMatch[1])
+      if (!Number.isFinite(lineNumber)) continue
+
+      const planName = String(row[2] ?? "").trim()
+      const actualName = String(row[4] ?? "").trim()
+      const name = productNameSource === "lhp" ? actualName || planName : planName || actualName
+      if (!name) continue
+
+      const plan = toNumeric(row[planCol] ?? null)
+      const actual = toNumeric(row[actualCol] ?? null)
+
+      const lineMap = productsByLine.get(lineNumber) ?? new Map<string, { name: string; plan: number; actual: number }>()
+      const key = name.toLowerCase()
+      const existing = lineMap.get(key)
+      if (existing) {
+        existing.plan += plan
+        existing.actual += actual
+      } else {
+        lineMap.set(key, { name, plan, actual })
+      }
+      productsByLine.set(lineNumber, lineMap)
+    }
+
+    setValues((prev) => ({
+      ...prev,
+      lines: prev.lines.map((line) => {
+        if (line.isOff) return line
+        const items = Array.from(productsByLine.get(line.lineNumber)?.values() ?? []).filter((item) =>
+          productNameSource === "lhp" ? item.actual > 0 : item.plan > 0,
+        )
+        const rows = items.length
+          ? items.map((item) => {
+              const row = createEmptyProductRow()
+              return { ...row, name: item.name, plan: item.plan, actual: item.actual }
+            })
+          : [createEmptyProductRow()]
+        return { ...line, products: rows }
+      }),
+    }))
+    setIsLoadingProdukFromRekap(false)
+  }
+
+  const handleLoadBsFromRekap = () => {
+    if (bpLoading || eepeLoading) {
+      toast.error("Data BS masih dimuat. Coba lagi sebentar.")
+      return
+    }
+    if (!bpData && !eepeData) {
+      toast.error("Data BS belum tersedia. Simpan EEPE/BP ke Rekap Data terlebih dahulu.")
+      return
+    }
+
+    setIsLoadingBsFromRekap(true)
+    const bpAoa = (bpData?.aoa ?? []) as PlanVsActualCell[][]
+    const eepeAoa = (eepeData?.aoa ?? []) as PlanVsActualCell[][]
+    const dateKey = values.meta.date
+
+    setValues((prev) => {
+      let hasChange = false
+
+      const nextLines = prev.lines.map((line) => {
+        if (line.isOff) return line
+        const current = line.badstock
+        let nextBb = current.bb
+        let nextAllu = current.allu
+        let nextKarton = current.karton
+
+        if (eepeAoa.length > 0) {
+          const totalBs = getEepeDailyValue(eepeAoa, dateKey, line.lineNumber, "TOTAL BS")
+          const input = getEepeDailyValue(eepeAoa, dateKey, line.lineNumber, "INPUT")
+          const bb = computeRatioPercent(totalBs, input)
+          if (bb !== null && Math.abs(bb - current.bb) > 0.001) {
+            nextBb = bb
+          }
+        }
+
+        if (bpAoa.length > 0) {
+          const pakaiAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai allu")
+          const bsAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS allu")
+          const alluDenom = (pakaiAllu ?? 0) + (bsAllu ?? 0)
+          const allu = computeRatioPercent(bsAllu, alluDenom)
+          if (allu !== null && Math.abs(allu - current.allu) > 0.001) {
+            nextAllu = allu
+          }
+
+          const pakaiKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai karton")
+          const bsKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS karton")
+          const kartonDenom = (pakaiKarton ?? 0) + (bsKarton ?? 0)
+          const karton = computeRatioPercent(bsKarton, kartonDenom)
+          if (karton !== null && Math.abs(karton - current.karton) > 0.001) {
+            nextKarton = karton
+          }
+        }
+
+        if (nextBb !== current.bb || nextAllu !== current.allu || nextKarton !== current.karton) {
+          hasChange = true
+          return {
+            ...line,
+            badstock: {
+              bb: nextBb,
+              allu: nextAllu,
+              karton: nextKarton,
+            },
+          }
+        }
+
+        return line
+      })
+
+      if (!hasChange) return prev
+      return { ...prev, lines: nextLines }
+    })
+
+    setIsLoadingBsFromRekap(false)
+  }
+
   const handleSaveConfig = async () => {
     if (!user) {
       toast.error("Sesi user tidak ditemukan.")
@@ -1155,7 +1158,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                 </Alert>
               ) : null}
 
-              {isAutofillingHarian && rekapStatus === "ready" ? (
+              {isLoadingProdukFromRekap && rekapStatus === "ready" ? (
                 <Alert>
                   <AlertTitle className="flex items-center gap-2">
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -1177,6 +1180,34 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
               <div className="flex flex-wrap gap-2">
                 <Button type="button" onClick={handleSaveReport} disabled={isSavingReport || activeLines.length === 0}>
                   <Save className="mr-2 h-4 w-4" /> {isSavingReport ? "Menyimpan..." : "Simpan Report"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleLoadProdukFromRekap}
+                  disabled={isLoadingProdukFromRekap || rekapStatus !== "ready"}
+                >
+                  {isLoadingProdukFromRekap ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Memuat Produk
+                    </span>
+                  ) : (
+                    "Load Produk"
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleLoadBsFromRekap}
+                  disabled={isLoadingBsFromRekap}
+                >
+                  {isLoadingBsFromRekap ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Memuat BS
+                    </span>
+                  ) : (
+                    "Load BS"
+                  )}
                 </Button>
               </div>
 
@@ -1335,7 +1366,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                disabled={isAutofillingHarian}
+                                disabled={isLoadingProdukFromRekap}
                                 onClick={() =>
                                   setLine(activeLine.id, (item) => ({ ...item, products: [...item.products, createEmptyProductRow()] }))
                                 }

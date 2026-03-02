@@ -112,6 +112,7 @@ import { subscribeEepePershiftMonthlyLatest, type EepePershiftSavedDocument } fr
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useAuth } from "@/lib/firebase/auth-context"
+import { cn } from "@/lib/utils"
 
 interface DailyReportTabProps {
   projectId: string
@@ -127,6 +128,8 @@ interface DirtyChangeItem {
 const AUTOSAVE_MS = 700
 const UNDO_LIMIT = 30
 const UNDO_DEBOUNCE_MS = 500
+const DIRTY_FIELD_CLASS = "ring-1 ring-amber-500/40 bg-amber-500/10"
+const DIRTY_SECTION_CLASS = "border-amber-500/50 bg-amber-500/5"
 
 function cloneDailyReportValues(values: DailyReportValues): DailyReportValues {
   if (typeof structuredClone === "function") {
@@ -983,6 +986,16 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   )
 
   const isDirty = dirtyChanges.length > 0
+  const dirtyPathSet = useMemo(() => new Set(dirtyChanges.map((change) => change.rawPath)), [dirtyChanges])
+  const isDirtyPath = useCallback((path: string) => dirtyPathSet.has(path), [dirtyPathSet])
+  const hasDirtyPrefix = useCallback(
+    (prefix: string) => dirtyChanges.some((change) => change.rawPath === prefix || change.rawPath.startsWith(`${prefix}.`)),
+    [dirtyChanges],
+  )
+  const hasDirtyLine = useCallback(
+    (lineId: string) => hasDirtyPrefix(`lines.${lineId}`),
+    [hasDirtyPrefix],
+  )
 
   const handleCopyChanges = useCallback(async () => {
     if (dirtyChanges.length === 0) {
@@ -1928,6 +1941,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                   <Label>Judul</Label>
                   <Input
                     value={values.meta.siteTitle}
+                    className={cn(isDirtyPath("meta.siteTitle") && DIRTY_FIELD_CLASS)}
                     onChange={(event) => setValues((prev) => ({ ...prev, meta: { ...prev.meta, siteTitle: event.target.value } }))}
                   />
                 </div>
@@ -1935,7 +1949,10 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                   <Label>Tanggal</Label>
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant="outline" className="w-full justify-start text-left font-normal">
+                      <Button
+                        variant="outline"
+                        className={cn("w-full justify-start text-left font-normal", isDirtyPath("meta.date") && DIRTY_FIELD_CLASS)}
+                      >
                         <CalendarIcon className="mr-2 h-4 w-4" />
                         {toDateLabel(values.meta.date)}
                       </Button>
@@ -2022,6 +2039,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                 <Button type="button" variant="outline" size="sm" onClick={() => setChangesOpen(true)}>
                   <Copy className="h-4 w-4 sm:mr-2" />
                   <span className="hidden sm:inline">Changed Inputs</span>
+                  {isDirty ? <span className="ml-2 h-2 w-2 rounded-full bg-amber-500" /> : null}
                   <Badge variant="secondary" className="ml-2 h-5 min-w-5 px-1 text-[10px]">
                     {dirtyChanges.length}
                   </Badge>
@@ -2135,18 +2153,20 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                               {filteredLines.map((line) => {
                                 const lineName = lineNameMap.get(line.lineNumber)
                                 const isActive = line.lineNumber === activeLineNumber
-                                return (
-                                  <Button
-                                    key={line.id}
-                                    type="button"
-                                    variant={isActive ? "default" : "outline"}
-                                    className="w-full justify-between"
-                                    onClick={() => handleSelectLine(line.lineNumber)}
-                                  >
-                                    <span className="flex items-center gap-2">
-                                      <span className="font-mono text-xs">LINE {padLineNumber(line.lineNumber)}</span>
-                                      <span className="text-xs text-muted-foreground">{lineName || "-"}</span>
-                                    </span>
+                                  const lineDirty = hasDirtyLine(line.id)
+                                  return (
+                                    <Button
+                                      key={line.id}
+                                      type="button"
+                                      variant={isActive ? "default" : "outline"}
+                                      className={cn("w-full justify-between", lineDirty && DIRTY_SECTION_CLASS)}
+                                      onClick={() => handleSelectLine(line.lineNumber)}
+                                    >
+                                      <span className="flex items-center gap-2">
+                                        <span className="font-mono text-xs">LINE {padLineNumber(line.lineNumber)}</span>
+                                        {lineDirty ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : null}
+                                        <span className="text-xs text-muted-foreground">{lineName || "-"}</span>
+                                      </span>
                                     {line.isOff ? <Badge variant="outline">OFF</Badge> : null}
                                   </Button>
                                 )
@@ -2178,18 +2198,20 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                               {filteredLines.map((line) => {
                                 const lineName = lineNameMap.get(line.lineNumber)
                                 const isActive = line.lineNumber === activeLineNumber
-                                return (
-                                  <Button
-                                    key={line.id}
-                                    type="button"
-                                    variant={isActive ? "default" : "outline"}
-                                    className="w-full justify-between"
-                                    onClick={() => handleSelectLine(line.lineNumber)}
-                                  >
-                                    <span className="flex items-center gap-2">
-                                      <span className="font-mono text-xs">LINE {padLineNumber(line.lineNumber)}</span>
-                                      <span className="text-xs text-muted-foreground">{lineName || "-"}</span>
-                                    </span>
+                                  const lineDirty = hasDirtyLine(line.id)
+                                  return (
+                                    <Button
+                                      key={line.id}
+                                      type="button"
+                                      variant={isActive ? "default" : "outline"}
+                                      className={cn("w-full justify-between", lineDirty && DIRTY_SECTION_CLASS)}
+                                      onClick={() => handleSelectLine(line.lineNumber)}
+                                    >
+                                      <span className="flex items-center gap-2">
+                                        <span className="font-mono text-xs">LINE {padLineNumber(line.lineNumber)}</span>
+                                        {lineDirty ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : null}
+                                        <span className="text-xs text-muted-foreground">{lineName || "-"}</span>
+                                      </span>
                                     {line.isOff ? <Badge variant="outline">OFF</Badge> : null}
                                   </Button>
                                 )
@@ -2203,7 +2225,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                 )}
 
                 {activeLine ? (
-                  <Card>
+                  <Card className={cn(hasDirtyPrefix(`lines.${activeLine.id}`) && DIRTY_SECTION_CLASS)}>
                     <CardHeader className="pb-3">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="space-y-0.5">
@@ -2212,7 +2234,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                             <CardDescription>{lineNameMap.get(activeLine.lineNumber)}</CardDescription>
                           ) : null}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className={cn("flex items-center gap-2 rounded-md px-2 py-1", isDirtyPath(`lines.${activeLine.id}.isOff`) && DIRTY_SECTION_CLASS)}>
                           <Label htmlFor={`line-off-${activeLine.id}`} className="text-sm">OFF</Label>
                           <Switch
                             id={`line-off-${activeLine.id}`}
@@ -2229,7 +2251,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                         </div>
                       ) : (
                         <>
-                          <div className="space-y-2">
+                          <div className={cn("space-y-2 rounded-md p-2", isDirtyPath(`lines.${activeLine.id}.mpCodes`) && DIRTY_SECTION_CLASS)}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <Label>MP Code LINE</Label>
                               <div className="flex items-center gap-2">
@@ -2289,7 +2311,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
                           <Separator />
 
-                          <div className="space-y-2">
+                          <div className={cn("space-y-2 rounded-md p-2", hasDirtyPrefix(`lines.${activeLine.id}.products` ) && DIRTY_SECTION_CLASS)}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <Label>Produk (Plan/Actual)</Label>
                               <Button
@@ -2321,12 +2343,13 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                   </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                  {activeLine.products.map((product) => (
-                                    <TableRow key={product.id}>
-                                      <TableCell>
-                                        <Input
-                                          list={`product-list-${activeLine.id}`}
-                                          value={product.name}
+                                   {activeLine.products.map((product) => (
+                                     <TableRow key={product.id}>
+                                       <TableCell>
+                                         <Input
+                                           className={cn(isDirtyPath(`lines.${activeLine.id}.products.${product.id}.name`) && DIRTY_FIELD_CLASS)}
+                                           list={`product-list-${activeLine.id}`}
+                                           value={product.name}
                                           onChange={(event) =>
                                             setLine(activeLine.id, (item) => ({
                                               ...item,
@@ -2339,10 +2362,10 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                         />
                                       </TableCell>
                                       <TableCell>
-                                        <Input
-                                          type="number"
-                                          className="text-right tabular-nums"
-                                          value={product.plan}
+                                         <Input
+                                           type="number"
+                                           className={cn("text-right tabular-nums", isDirtyPath(`lines.${activeLine.id}.products.${product.id}.plan`) && DIRTY_FIELD_CLASS)}
+                                           value={product.plan}
                                           onChange={(event) =>
                                             setLine(activeLine.id, (item) => ({
                                               ...item,
@@ -2354,10 +2377,10 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                         />
                                       </TableCell>
                                       <TableCell>
-                                        <Input
-                                          type="number"
-                                          className="text-right tabular-nums"
-                                          value={product.actual}
+                                         <Input
+                                           type="number"
+                                           className={cn("text-right tabular-nums", isDirtyPath(`lines.${activeLine.id}.products.${product.id}.actual`) && DIRTY_FIELD_CLASS)}
+                                           value={product.actual}
                                           onChange={(event) =>
                                             setLine(activeLine.id, (item) => ({
                                               ...item,
@@ -2398,11 +2421,12 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
                           <Separator />
 
-                          <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+                          <div className={cn("grid gap-3 rounded-md p-2 sm:grid-cols-2 md:grid-cols-3", hasDirtyPrefix(`lines.${activeLine.id}.badstock`) && DIRTY_SECTION_CLASS)}>
                             <div className="space-y-1">
                               <Label>BS BB (%)</Label>
                               <Input
                                 type="number"
+                                className={cn(isDirtyPath(`lines.${activeLine.id}.badstock.bb`) && DIRTY_FIELD_CLASS)}
                                 value={activeLine.badstock.bb}
                                 onChange={(event) =>
                                   setLine(activeLine.id, (item) => ({
@@ -2416,6 +2440,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                               <Label>BS Allu (%)</Label>
                               <Input
                                 type="number"
+                                className={cn(isDirtyPath(`lines.${activeLine.id}.badstock.allu`) && DIRTY_FIELD_CLASS)}
                                 value={activeLine.badstock.allu}
                                 onChange={(event) =>
                                   setLine(activeLine.id, (item) => ({
@@ -2429,6 +2454,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                               <Label>BS Karton (%)</Label>
                               <Input
                                 type="number"
+                                className={cn(isDirtyPath(`lines.${activeLine.id}.badstock.karton`) && DIRTY_FIELD_CLASS)}
                                 value={activeLine.badstock.karton}
                                 onChange={(event) =>
                                   setLine(activeLine.id, (item) => ({
@@ -2442,7 +2468,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
                           <Separator />
 
-                          <div className="space-y-3">
+                          <div className={cn("space-y-3 rounded-md p-2", hasDirtyPrefix(`lines.${activeLine.id}.issues`) && DIRTY_SECTION_CLASS)}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <Label>Kendala</Label>
                               <Button type="button" variant="outline" size="sm" onClick={handleAddIssue}>
@@ -2464,7 +2490,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                     {activeLine.issues.map((issue, index) => (
                                       <SortableIssueItem key={issue.id} id={issue.id}>
                                         {({ attributes, listeners }) => (
-                                          <div className="rounded-md border p-3">
+                                          <div className={cn("rounded-md border p-3", hasDirtyPrefix(`lines.${activeLine.id}.issues.${issue.id}`) && DIRTY_SECTION_CLASS)}>
                                             <div className="flex flex-wrap items-start justify-between gap-2">
                                               <div className="min-w-0 flex-1 space-y-1">
                                                 <div className="flex items-center gap-2">
@@ -2500,6 +2526,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                           <div className="space-y-1">
                             <Label>Catatan Line</Label>
                             <Textarea
+                              className={cn(isDirtyPath(`lines.${activeLine.id}.notes`) && DIRTY_FIELD_CLASS)}
                               value={activeLine.notes}
                               onChange={(event) => setLine(activeLine.id, (item) => ({ ...item, notes: event.target.value }))}
                               rows={2}
@@ -2516,7 +2543,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                   </Alert>
                 )}
 
-                {activeIssue ? (
+                {activeIssue && activeLine ? (
                   isMobile ? (
                     <Sheet open={issueEditorOpen} onOpenChange={setIssueEditorOpen}>
                       <SheetContent side="bottom" className="max-h-[90vh] overflow-y-auto">
@@ -2528,7 +2555,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                           <div className="space-y-1">
                             <Label>Kategori</Label>
                             <Select value={activeIssue.category} onValueChange={(value) => handleIssueCategoryChange(value as IssueCategory)}>
-                              <SelectTrigger>
+                              <SelectTrigger className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.category`) && DIRTY_FIELD_CLASS)}>
                                 <SelectValue placeholder="Pilih kategori" />
                               </SelectTrigger>
                               <SelectContent>
@@ -2553,7 +2580,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                   onValueChange={(value) => updateActiveIssue((issue) => ({ ...issue, mpCode: value }))}
                                   disabled={issueMpCodeOptions.length === 0}
                                 >
-                                  <SelectTrigger>
+                                  <SelectTrigger className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.mpCode`) && DIRTY_FIELD_CLASS)}>
                                     <SelectValue placeholder="Pilih MP code" />
                                   </SelectTrigger>
                                   <SelectContent>
@@ -2568,6 +2595,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                               <div className="space-y-1">
                                 <Label>Deskripsi</Label>
                                 <Textarea
+                                  className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.text`) && DIRTY_FIELD_CLASS)}
                                   rows={3}
                                   value={activeIssue.text}
                                   onChange={(event) => updateActiveIssue((issue) => ({ ...issue, text: event.target.value }))}
@@ -2582,6 +2610,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                 <div className="space-y-1">
                                   <Label>Teks Awal</Label>
                                   <Input
+                                    className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenTextStart`) && DIRTY_FIELD_CLASS)}
                                     value={activeIssue.ovenTextStart}
                                     onChange={(event) => updateActiveIssue((issue) => ({ ...issue, ovenTextStart: event.target.value }))}
                                   />
@@ -2589,6 +2618,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                 <div className="space-y-1">
                                   <Label>Teks Akhir</Label>
                                   <Input
+                                    className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenTextEnd`) && DIRTY_FIELD_CLASS)}
                                     value={activeIssue.ovenTextEnd}
                                     onChange={(event) => updateActiveIssue((issue) => ({ ...issue, ovenTextEnd: event.target.value }))}
                                   />
@@ -2608,7 +2638,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                     const minutes = computeOvenStopMinutes(stop)
                                     const loss = computeLossOutputCtn(minutes, stop.targetPerHourCtn)
                                     return (
-                                      <div key={stop.id} className="space-y-3 rounded-md border p-3">
+                                      <div key={stop.id} className={cn("space-y-3 rounded-md border p-3", hasDirtyPrefix(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}`) && DIRTY_SECTION_CLASS)}>
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                           <Badge variant="outline">{stop.mode === "minutes" ? "Input Menit" : "Rentang Jam"}</Badge>
                                           <Button type="button" size="icon" variant="ghost" onClick={() => handleRemoveOvenStop(stop.id)}>
@@ -2643,7 +2673,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                               })
                                             }
                                           >
-                                            <SelectTrigger>
+                                            <SelectTrigger className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.mode`) && DIRTY_FIELD_CLASS)}>
                                               <SelectValue placeholder="Pilih mode" />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -2652,7 +2682,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                             </SelectContent>
                                           </Select>
                                         </div>
-                                        <div className="flex items-center justify-between rounded-md border px-3 py-2">
+                                        <div className={cn("flex items-center justify-between rounded-md border px-3 py-2", isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.showStopOvenText`) && DIRTY_SECTION_CLASS)}>
                                           <Label className="text-sm">Tampilkan teks &quot;stop oven&quot;</Label>
                                           <Switch
                                             checked={stop.showStopOvenText}
@@ -2669,6 +2699,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                             <Label>Durasi (menit)</Label>
                                             <Input
                                               type="number"
+                                              className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.minutes`) && DIRTY_FIELD_CLASS)}
                                               value={stop.minutes ?? ""}
                                               onChange={(event) =>
                                                 handleUpdateOvenStop(stop.id, (current) => {
@@ -2684,6 +2715,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                               <Label>Jam Mulai</Label>
                                               <Input
                                                 placeholder="HH:mm"
+                                                className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.start`) && DIRTY_FIELD_CLASS)}
                                                 value={stop.start}
                                                 onChange={(event) =>
                                                   handleUpdateOvenStop(stop.id, (current) => {
@@ -2697,6 +2729,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                               <Label>Jam Selesai</Label>
                                               <Input
                                                 placeholder="HH:mm"
+                                                className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.end`) && DIRTY_FIELD_CLASS)}
                                                 value={stop.end}
                                                 onChange={(event) =>
                                                   handleUpdateOvenStop(stop.id, (current) => {
@@ -2713,6 +2746,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                             <Label>Target / jam (ctn)</Label>
                                             <Input
                                               type="number"
+                                              className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.targetPerHourCtn`) && DIRTY_FIELD_CLASS)}
                                               value={stop.targetPerHourCtn ?? ""}
                                               onChange={(event) =>
                                                 handleUpdateOvenStop(stop.id, (current) => ({
@@ -2725,6 +2759,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                           <div className="space-y-1">
                                             <Label>Alasan</Label>
                                             <Input
+                                              className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.reason`) && DIRTY_FIELD_CLASS)}
                                               value={stop.reason}
                                               onChange={(event) =>
                                                 handleUpdateOvenStop(stop.id, (current) => ({
@@ -2751,6 +2786,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                             <div className="space-y-1">
                               <Label>Deskripsi</Label>
                               <Textarea
+                                className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.text`) && DIRTY_FIELD_CLASS)}
                                 rows={3}
                                 value={activeIssue.text}
                                 onChange={(event) => updateActiveIssue((issue) => ({ ...issue, text: event.target.value }))}
@@ -2777,7 +2813,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                           <div className="space-y-1">
                             <Label>Kategori</Label>
                             <Select value={activeIssue.category} onValueChange={(value) => handleIssueCategoryChange(value as IssueCategory)}>
-                              <SelectTrigger>
+                              <SelectTrigger className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.category`) && DIRTY_FIELD_CLASS)}>
                                 <SelectValue placeholder="Pilih kategori" />
                               </SelectTrigger>
                               <SelectContent>
@@ -2802,7 +2838,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                   onValueChange={(value) => updateActiveIssue((issue) => ({ ...issue, mpCode: value }))}
                                   disabled={issueMpCodeOptions.length === 0}
                                 >
-                                  <SelectTrigger>
+                                  <SelectTrigger className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.mpCode`) && DIRTY_FIELD_CLASS)}>
                                     <SelectValue placeholder="Pilih MP code" />
                                   </SelectTrigger>
                                   <SelectContent>
@@ -2817,6 +2853,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                               <div className="space-y-1">
                                 <Label>Deskripsi</Label>
                                 <Textarea
+                                  className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.text`) && DIRTY_FIELD_CLASS)}
                                   rows={3}
                                   value={activeIssue.text}
                                   onChange={(event) => updateActiveIssue((issue) => ({ ...issue, text: event.target.value }))}
@@ -2831,6 +2868,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                 <div className="space-y-1">
                                   <Label>Teks Awal</Label>
                                   <Input
+                                    className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenTextStart`) && DIRTY_FIELD_CLASS)}
                                     value={activeIssue.ovenTextStart}
                                     onChange={(event) => updateActiveIssue((issue) => ({ ...issue, ovenTextStart: event.target.value }))}
                                   />
@@ -2838,6 +2876,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                 <div className="space-y-1">
                                   <Label>Teks Akhir</Label>
                                   <Input
+                                    className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenTextEnd`) && DIRTY_FIELD_CLASS)}
                                     value={activeIssue.ovenTextEnd}
                                     onChange={(event) => updateActiveIssue((issue) => ({ ...issue, ovenTextEnd: event.target.value }))}
                                   />
@@ -2857,7 +2896,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                     const minutes = computeOvenStopMinutes(stop)
                                     const loss = computeLossOutputCtn(minutes, stop.targetPerHourCtn)
                                     return (
-                                      <div key={stop.id} className="space-y-3 rounded-md border p-3">
+                                      <div key={stop.id} className={cn("space-y-3 rounded-md border p-3", hasDirtyPrefix(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}`) && DIRTY_SECTION_CLASS)}>
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                           <Badge variant="outline">{stop.mode === "minutes" ? "Input Menit" : "Rentang Jam"}</Badge>
                                           <Button type="button" size="icon" variant="ghost" onClick={() => handleRemoveOvenStop(stop.id)}>
@@ -2892,7 +2931,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                               })
                                             }
                                           >
-                                            <SelectTrigger>
+                                            <SelectTrigger className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.mode`) && DIRTY_FIELD_CLASS)}>
                                               <SelectValue placeholder="Pilih mode" />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -2901,7 +2940,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                             </SelectContent>
                                           </Select>
                                         </div>
-                                        <div className="flex items-center justify-between rounded-md border px-3 py-2">
+                                        <div className={cn("flex items-center justify-between rounded-md border px-3 py-2", isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.showStopOvenText`) && DIRTY_SECTION_CLASS)}>
                                           <Label className="text-sm">Tampilkan teks &quot;stop oven&quot;</Label>
                                           <Switch
                                             checked={stop.showStopOvenText}
@@ -2918,6 +2957,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                             <Label>Durasi (menit)</Label>
                                             <Input
                                               type="number"
+                                              className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.minutes`) && DIRTY_FIELD_CLASS)}
                                               value={stop.minutes ?? ""}
                                               onChange={(event) =>
                                                 handleUpdateOvenStop(stop.id, (current) => {
@@ -2933,6 +2973,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                               <Label>Jam Mulai</Label>
                                               <Input
                                                 placeholder="HH:mm"
+                                                className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.start`) && DIRTY_FIELD_CLASS)}
                                                 value={stop.start}
                                                 onChange={(event) =>
                                                   handleUpdateOvenStop(stop.id, (current) => {
@@ -2946,6 +2987,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                               <Label>Jam Selesai</Label>
                                               <Input
                                                 placeholder="HH:mm"
+                                                className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.end`) && DIRTY_FIELD_CLASS)}
                                                 value={stop.end}
                                                 onChange={(event) =>
                                                   handleUpdateOvenStop(stop.id, (current) => {
@@ -2962,6 +3004,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                             <Label>Target / jam (ctn)</Label>
                                             <Input
                                               type="number"
+                                              className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.targetPerHourCtn`) && DIRTY_FIELD_CLASS)}
                                               value={stop.targetPerHourCtn ?? ""}
                                               onChange={(event) =>
                                                 handleUpdateOvenStop(stop.id, (current) => ({
@@ -2974,6 +3017,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                           <div className="space-y-1">
                                             <Label>Alasan</Label>
                                             <Input
+                                              className={cn(isDirtyPath(`lines.${activeLine!.id}.issues.${activeIssue.id}.ovenStops.${stop.id}.reason`) && DIRTY_FIELD_CLASS)}
                                               value={stop.reason}
                                               onChange={(event) =>
                                                 handleUpdateOvenStop(stop.id, (current) => ({
@@ -3022,6 +3066,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
               <div className="space-y-1">
                 <Label>Catatan Tambahan</Label>
                 <Textarea
+                  className={cn(isDirtyPath("additionalNotes") && DIRTY_FIELD_CLASS)}
                   value={values.additionalNotes}
                   onChange={(event) => setValues((prev) => ({ ...prev, additionalNotes: event.target.value }))}
                   rows={4}

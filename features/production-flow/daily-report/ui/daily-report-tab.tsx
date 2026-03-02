@@ -241,6 +241,9 @@ function buildDirtyChanges(base: DailyReportValues, current: DailyReportValues):
       const productLabel = `${lineLabel} > Produk #${productIndex + 1}`
       if (!baseProduct) {
         pushDirtyChange(changes, `product-added-${product.id}`, `${productLabel} > Ditambahkan`, `lines.${line.id}.products.${product.id}`, line.lineNumber)
+        pushDirtyChange(changes, `product-name-${product.id}`, `${productLabel} > Nama`, `lines.${line.id}.products.${product.id}.name`, line.lineNumber)
+        pushDirtyChange(changes, `product-plan-${product.id}`, `${productLabel} > Plan`, `lines.${line.id}.products.${product.id}.plan`, line.lineNumber)
+        pushDirtyChange(changes, `product-actual-${product.id}`, `${productLabel} > Actual`, `lines.${line.id}.products.${product.id}.actual`, line.lineNumber)
         return
       }
 

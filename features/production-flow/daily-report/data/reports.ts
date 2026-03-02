@@ -11,6 +11,7 @@ import {
   setDoc,
   Unsubscribe,
   where,
+  writeBatch,
 } from "firebase/firestore"
 
 import { type DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
@@ -144,6 +145,34 @@ export async function deleteProductionFlowDailyReportByDate(projectId: string, d
   } catch (error) {
     console.error("deleteProductionFlowDailyReportByDate error:", error)
     return { error: "Gagal menghapus report harian." }
+  }
+}
+
+export async function deleteAllProductionFlowDailyReportReports(
+  projectId: string,
+): Promise<{ error: string | null; deletedCount: number }> {
+  try {
+    const reportsSnapshot = await getDocs(reportsCol(projectId))
+    if (reportsSnapshot.empty) {
+      return { error: null, deletedCount: 0 }
+    }
+
+    const refs = reportsSnapshot.docs.map((item) => item.ref)
+    const chunkSize = 450
+    let deletedCount = 0
+
+    for (let index = 0; index < refs.length; index += chunkSize) {
+      const chunk = refs.slice(index, index + chunkSize)
+      const batch = writeBatch(db)
+      chunk.forEach((ref) => batch.delete(ref))
+      await batch.commit()
+      deletedCount += chunk.length
+    }
+
+    return { error: null, deletedCount }
+  } catch (error) {
+    console.error("deleteAllProductionFlowDailyReportReports error:", error)
+    return { error: "Gagal menghapus semua report harian.", deletedCount: 0 }
   }
 }
 

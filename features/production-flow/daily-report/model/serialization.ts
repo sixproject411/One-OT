@@ -57,7 +57,7 @@ function normalizeProductRow(raw: unknown): DailyReportProductRow {
   }
 }
 
-function normalizeOvenStop(raw: unknown): DailyReportOvenStop {
+function normalizeOvenStop(raw: unknown, fallbackTargetPerHourCtn: number | null): DailyReportOvenStop {
   const base = createOvenStopEntry()
   if (!raw || typeof raw !== "object") return base
   const value = raw as Record<string, unknown>
@@ -70,7 +70,7 @@ function normalizeOvenStop(raw: unknown): DailyReportOvenStop {
       showStopOvenText: value.showStopOvenText !== false,
       start: toStringValue(value.start),
       end: toStringValue(value.end),
-      targetPerHourCtn: toNullableNumber(value.targetPerHourCtn),
+      targetPerHourCtn: toNullableNumber(value.targetPerHourCtn) ?? fallbackTargetPerHourCtn,
       reason: toStringValue(value.reason),
     }
   }
@@ -80,24 +80,23 @@ function normalizeOvenStop(raw: unknown): DailyReportOvenStop {
     mode: "minutes",
     showStopOvenText: value.showStopOvenText !== false,
     minutes: toNullableNumber(value.minutes),
-    targetPerHourCtn: toNullableNumber(value.targetPerHourCtn),
+    targetPerHourCtn: toNullableNumber(value.targetPerHourCtn) ?? fallbackTargetPerHourCtn,
     reason: toStringValue(value.reason),
   }
 }
 
-function normalizeIssue(raw: unknown, lineMpCodes: string[]): DailyReportIssue {
+function normalizeIssue(raw: unknown, fallbackTargetPerHourCtn: number | null): DailyReportIssue {
   const base = createIssueEntry()
   if (!raw || typeof raw !== "object") return base
 
   const value = raw as Record<string, unknown>
   const category = normalizeIssueCategory(value.category)
-  const lineMpSet = new Set(lineMpCodes)
 
   const mpCodeCandidate = toStringValue(value.mpCode).trim().toUpperCase()
-  const normalizedMpCode = category === "MP" && lineMpSet.has(mpCodeCandidate) ? mpCodeCandidate : ""
+  const normalizedMpCode = category === "MP" && MP_CODE_REGEX.test(mpCodeCandidate) ? mpCodeCandidate : ""
 
   const rawStops = Array.isArray(value.ovenStops) ? value.ovenStops : []
-  const ovenStops = category === "Oven" ? rawStops.map((item) => normalizeOvenStop(item)) : []
+  const ovenStops = category === "Oven" ? rawStops.map((item) => normalizeOvenStop(item, fallbackTargetPerHourCtn)) : []
 
   const legacyText = toStringValue(value.text)
   const ovenTextEnd = toStringValue(value.ovenTextEnd) || (category === "Oven" ? legacyText : "")
@@ -119,22 +118,28 @@ function normalizeLine(raw: unknown): DailyReportLine {
 
   const value = raw as Record<string, unknown>
   const lineNumber = typeof value.lineNumber === "number" && Number.isFinite(value.lineNumber) ? value.lineNumber : 0
-  const mpCodes = normalizeMpCodes(value.mpCodes)
+  const lineMpCodes = normalizeMpCodes(value.mpCodes)
+  const legacyLineTargetPerHourCtn = toNullableNumber(value.targetPerHourCtn)
   const rawProducts = Array.isArray(value.products) ? value.products : []
   const rawIssues = Array.isArray(value.issues) ? value.issues : []
+  const issues = rawIssues.map((item) => normalizeIssue(item, legacyLineTargetPerHourCtn))
+  const issueMpCodes = issues
+    .filter((issue) => issue.category === "MP" && MP_CODE_REGEX.test(issue.mpCode))
+    .map((issue) => issue.mpCode)
+  const mergedMpCodes = normalizeMpCodes([...lineMpCodes, ...issueMpCodes])
 
   return {
     id: toStringValue(value.id) || base.id,
     lineNumber,
     isOff: value.isOff === true,
-    mpCodes,
+    mpCodes: mergedMpCodes,
     products: rawProducts.length > 0 ? rawProducts.map((item) => normalizeProductRow(item)) : [createEmptyProductRow()],
     badstock: {
       bb: toNumberOrZero((value.badstock as Record<string, unknown> | undefined)?.bb),
       allu: toNumberOrZero((value.badstock as Record<string, unknown> | undefined)?.allu),
       karton: toNumberOrZero((value.badstock as Record<string, unknown> | undefined)?.karton),
     },
-    issues: rawIssues.map((item) => normalizeIssue(item, mpCodes)),
+    issues,
     notes: toStringValue(value.notes),
   }
 }

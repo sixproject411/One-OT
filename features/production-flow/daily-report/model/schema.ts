@@ -133,7 +133,7 @@ export function createEmptyLine(lineNumber: number): DailyReportLine {
       allu: 0,
       karton: 0,
     },
-    issues: [],
+    issues: [createIssueEntry()],
     notes: "",
   }
 }
@@ -162,7 +162,7 @@ export function computeLossOutputCtn(stopMinutes: number, targetPerHourCtn: numb
   if (!Number.isFinite(stopMinutes) || stopMinutes <= 0) return 0
   if (!Number.isFinite(targetPerHourCtn) || targetPerHourCtn === null || targetPerHourCtn <= 0) return 0
   const hours = stopMinutes / 60
-  return Number((hours * targetPerHourCtn).toFixed(2))
+  return Math.round(hours * targetPerHourCtn * 100) / 100
 }
 
 export function todayDateKey(): string {

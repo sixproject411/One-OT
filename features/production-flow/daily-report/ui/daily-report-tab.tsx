@@ -62,6 +62,7 @@ import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import { MpManagement } from "@/features/production-flow/daily-report/ui/mp-management"
 import {
   normalizeItemList,
   normalizeMpCodeList,
@@ -330,6 +331,16 @@ function formatPct(plan: number, actual: number): string {
   return `${pct.toFixed(2)} %`
 }
 
+const twoDecimalFormatter = new Intl.NumberFormat("id-ID", {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+})
+
+function formatFixedTwoDecimals(value: number): string {
+  if (!Number.isFinite(value)) return "0"
+  return twoDecimalFormatter.format(value)
+}
+
 function buildPreviewText(values: DailyReportValues): string {
   const totals = computeDailyReportTotals(values)
   const offLines = values.lines.filter((line) => line.isOff).sort((a, b) => a.lineNumber - b.lineNumber)
@@ -448,7 +459,7 @@ function buildIssuePreviewText(issue: DailyReportIssue): string {
       const loss = computeLossOutputCtn(stopMinutes, stop.targetPerHourCtn)
       const segmentParts = [stopText]
       if (stop.reason.trim()) segmentParts.push(stop.reason.trim())
-      segmentParts.push(`loss output ${loss.toFixed(2)} ctn`)
+      segmentParts.push(`loss output ${formatFixedTwoDecimals(loss)} ctn`)
       parts.push(segmentParts.join(" "))
     }
     if (issue.ovenTextEnd.trim()) {
@@ -534,7 +545,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [isSavingDraft, setIsSavingDraft] = useState(false)
   const [isSavingReport, setIsSavingReport] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
-  const [configInputMp, setConfigInputMp] = useState("")
   const [configInputProduct, setConfigInputProduct] = useState("")
   const [activeTab, setActiveTab] = useState("form")
   const [activeLineNumber, setActiveLineNumber] = useState<number | null>(null)
@@ -837,6 +847,10 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     if (!activeLine) return []
     return normalizeMpCodeList([...mpCodes, ...activeLine.mpCodes])
   }, [activeLine, mpCodes])
+  const issueMpCodeOptions = useMemo(() => {
+    if (!activeLine) return []
+    return normalizeMpCodeList(activeLine.mpCodes)
+  }, [activeLine])
   const issueSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -1357,6 +1371,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
           <TabsTrigger value="form">Form</TabsTrigger>
           <TabsTrigger value="preview">Preview</TabsTrigger>
           <TabsTrigger value="saved">Saved Reports</TabsTrigger>
+          <TabsTrigger value="mp-management">MP Management</TabsTrigger>
           <TabsTrigger value="config">Config</TabsTrigger>
         </TabsList>
 
@@ -1920,15 +1935,19 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                             <>
                               <div className="space-y-1">
                                 <Label>MP Code</Label>
+                                {issueMpCodeOptions.length === 0 ? (
+                                  <p className="text-xs text-muted-foreground">Pilih MP code di section MP Code LINE terlebih dahulu.</p>
+                                ) : null}
                                 <Select
                                   value={activeIssue.mpCode || undefined}
                                   onValueChange={(value) => updateActiveIssue((issue) => ({ ...issue, mpCode: value }))}
+                                  disabled={issueMpCodeOptions.length === 0}
                                 >
                                   <SelectTrigger>
                                     <SelectValue placeholder="Pilih MP code" />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    {availableLineMpCodes.map((code) => (
+                                    {issueMpCodeOptions.map((code) => (
                                       <SelectItem key={code} value={code}>
                                         {code}
                                       </SelectItem>
@@ -2108,7 +2127,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                         </div>
                                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                                           <Badge variant="secondary">{minutes} menit</Badge>
-                                          <Badge variant="secondary">loss output {loss.toFixed(2)} ctn</Badge>
+                                          <Badge variant="secondary">loss output {formatFixedTwoDecimals(loss)} ctn</Badge>
                                         </div>
                                       </div>
                                     )
@@ -2165,15 +2184,19 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                             <>
                               <div className="space-y-1">
                                 <Label>MP Code</Label>
+                                {issueMpCodeOptions.length === 0 ? (
+                                  <p className="text-xs text-muted-foreground">Pilih MP code di section MP Code LINE terlebih dahulu.</p>
+                                ) : null}
                                 <Select
                                   value={activeIssue.mpCode || undefined}
                                   onValueChange={(value) => updateActiveIssue((issue) => ({ ...issue, mpCode: value }))}
+                                  disabled={issueMpCodeOptions.length === 0}
                                 >
                                   <SelectTrigger>
                                     <SelectValue placeholder="Pilih MP code" />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    {availableLineMpCodes.map((code) => (
+                                    {issueMpCodeOptions.map((code) => (
                                       <SelectItem key={code} value={code}>
                                         {code}
                                       </SelectItem>
@@ -2353,7 +2376,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                         </div>
                                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                                           <Badge variant="secondary">{minutes} menit</Badge>
-                                          <Badge variant="secondary">loss output {loss.toFixed(2)} ctn</Badge>
+                                          <Badge variant="secondary">loss output {formatFixedTwoDecimals(loss)} ctn</Badge>
                                         </div>
                                       </div>
                                     )
@@ -2595,45 +2618,17 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
           </div>
         </TabsContent>
 
+        <TabsContent value="mp-management" className="space-y-4">
+          <MpManagement projectId={projectId} />
+        </TabsContent>
+
         <TabsContent value="config">
           <Card>
             <CardHeader>
               <CardTitle>Config</CardTitle>
-              <CardDescription>Kelola master MP code dan daftar produk untuk Daily Report.</CardDescription>
+              <CardDescription>Kelola daftar nama produk untuk Daily Report. MP code diatur di tab MP Management.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
-              <div className="space-y-2">
-                <Label>MP Codes</Label>
-                <div className="flex flex-wrap gap-2">
-                  {mpCodes.map((item) => (
-                    <Badge key={item} variant="secondary" className="gap-1">
-                      {item}
-                      <button
-                        type="button"
-                        className="rounded-sm px-1 hover:bg-black/10"
-                        onClick={() => setMpCodes((prev) => prev.filter((code) => code !== item))}
-                      >
-                        x
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-                <div className="flex gap-2">
-                  <Input value={configInputMp} onChange={(event) => setConfigInputMp(event.target.value)} placeholder="Tambah MP code" />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      const next = normalizeItemList([...mpCodes, configInputMp])
-                      setMpCodes(next)
-                      setConfigInputMp("")
-                    }}
-                  >
-                    Tambah
-                  </Button>
-                </div>
-              </div>
-
               <div className="space-y-2">
                 <Label>Product Names</Label>
                 <div className="flex flex-wrap gap-2">

@@ -8,6 +8,7 @@ import {
 } from "firebase/firestore"
 
 import {
+  deleteMesinGraph,
   getMesinGraph,
   saveMesinGraph,
   type MesinGraphEdge,
@@ -69,6 +70,7 @@ export async function copyLineMesinsToLine(
   projectId: string,
   sourceLineNumber: number,
   targetLineNumber: number,
+  options?: { overwrite?: boolean },
 ): Promise<CopyLineMesinsResult> {
   if (sourceLineNumber <= 0 || targetLineNumber <= 0) {
     return {
@@ -107,7 +109,9 @@ export async function copyLineMesinsToLine(
       }
     }
 
-    if (targetMesins.length > 0) {
+    const overwriteTarget = options?.overwrite === true
+
+    if (targetMesins.length > 0 && !overwriteTarget) {
       return {
         copiedCount: 0,
         layoutCopied: false,
@@ -117,10 +121,20 @@ export async function copyLineMesinsToLine(
     }
 
     const now = formatDateJakarta(new Date())
-    const existingCodes = new Set(allMesins.map((item) => item.mesinCode.trim()))
+    const existingCodes = new Set(
+      allMesins
+        .filter((item) => overwriteTarget ? item.lineNumber !== targetLineNumber : true)
+        .map((item) => item.mesinCode.trim()),
+    )
     const idMap = new Map<string, string>()
 
     const batch = writeBatch(db)
+    if (overwriteTarget && targetMesins.length > 0) {
+      for (const target of targetMesins) {
+        batch.delete(doc(collectionRef(projectId), target.id))
+      }
+    }
+
     for (const source of sourceMesins) {
       const ref = doc(collectionRef(projectId))
       idMap.set(source.id, ref.id)
@@ -144,11 +158,25 @@ export async function copyLineMesinsToLine(
 
     const sourceGraph = await getMesinGraph(projectId, sourceLineNumber)
     if (!sourceGraph) {
+      if (overwriteTarget) {
+        const deleteGraphResult = await deleteMesinGraph(projectId, targetLineNumber)
+        if (deleteGraphResult.error) {
+          return {
+            copiedCount: sourceMesins.length,
+            layoutCopied: false,
+            error: null,
+            warning: "Mesin berhasil dicopy, namun layout sumber tidak ditemukan dan layout tujuan gagal direset.",
+          }
+        }
+      }
+
       return {
         copiedCount: sourceMesins.length,
         layoutCopied: false,
         error: null,
-        warning: "Mesin berhasil dicopy, namun layout sumber tidak ditemukan.",
+        warning: overwriteTarget
+          ? "Mesin berhasil di-overwrite, namun layout sumber tidak ditemukan sehingga layout tujuan direset."
+          : "Mesin berhasil dicopy, namun layout sumber tidak ditemukan.",
       }
     }
 

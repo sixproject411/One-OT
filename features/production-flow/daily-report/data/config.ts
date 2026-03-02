@@ -8,6 +8,7 @@ const CONFIG_DOC_ID = "latest"
 
 export interface ProductionFlowDailyReportConfig {
   productNames: string[]
+  lineMpCodesByLineNumber: Record<string, string[]>
   updatedAt: Date | null
   updatedBy: {
     uid: string
@@ -18,6 +19,7 @@ export interface ProductionFlowDailyReportConfig {
 interface SaveConfigInput {
   projectId: string
   productNames: string[]
+  lineMpCodesByLineNumber?: Record<string, string[]>
   updatedBy: {
     uid: string
     fullName?: string
@@ -48,6 +50,26 @@ export function normalizeMpCodeList(items: string[]): string[] {
   ).sort((a, b) => a.localeCompare(b))
 }
 
+export function normalizeLineMpCodesByLineNumber(
+  value: unknown,
+): Record<string, string[]> {
+  if (!value || typeof value !== "object") return {}
+
+  const source = value as Record<string, unknown>
+  const result: Record<string, string[]> = {}
+
+  for (const [lineNumberRaw, mpCodesRaw] of Object.entries(source)) {
+    const lineNumber = Number(lineNumberRaw)
+    if (!Number.isFinite(lineNumber) || lineNumber <= 0) continue
+    if (!Array.isArray(mpCodesRaw)) continue
+
+    const normalizedMpCodes = normalizeMpCodeList(mpCodesRaw.map((item) => String(item)))
+    result[String(lineNumber)] = normalizedMpCodes
+  }
+
+  return result
+}
+
 export function subscribeProductionFlowDailyReportConfigLatest(
   projectId: string,
   onData: (config: ProductionFlowDailyReportConfig | null) => void,
@@ -63,6 +85,7 @@ export function subscribeProductionFlowDailyReportConfigLatest(
       const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
       onData({
         productNames: normalizeItemList(Array.isArray(raw.productNames) ? raw.productNames.map((item) => String(item)) : []),
+        lineMpCodesByLineNumber: normalizeLineMpCodesByLineNumber(raw.lineMpCodesByLineNumber),
         updatedAt:
           raw.updatedAt && typeof raw.updatedAt === "object" && "toDate" in raw.updatedAt
             ? (raw.updatedAt as { toDate: () => Date }).toDate()
@@ -85,13 +108,19 @@ export function subscribeProductionFlowDailyReportConfigLatest(
 
 export async function saveProductionFlowDailyReportConfigLatest(input: SaveConfigInput): Promise<{ error: string | null }> {
   try {
+    const payload: Record<string, unknown> = {
+      productNames: normalizeItemList(input.productNames),
+      updatedAt: serverTimestamp(),
+      updatedBy: input.updatedBy,
+    }
+
+    if (input.lineMpCodesByLineNumber !== undefined) {
+      payload.lineMpCodesByLineNumber = normalizeLineMpCodesByLineNumber(input.lineMpCodesByLineNumber)
+    }
+
     await setDoc(
       configRef(input.projectId),
-      {
-        productNames: normalizeItemList(input.productNames),
-        updatedAt: serverTimestamp(),
-        updatedBy: input.updatedBy,
-      },
+      payload,
       { merge: true },
     )
     return { error: null }

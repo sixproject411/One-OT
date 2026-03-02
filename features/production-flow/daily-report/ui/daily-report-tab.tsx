@@ -68,6 +68,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { MpManagement } from "@/features/production-flow/daily-report/ui/mp-management"
 import {
   normalizeItemList,
+  normalizeLineMpCodesByLineNumber,
   normalizeMpCodeList,
   saveProductionFlowDailyReportConfigLatest,
   subscribeProductionFlowDailyReportConfigLatest,
@@ -95,7 +96,6 @@ import {
   createOvenStopEntry,
   createEmptyProductRow,
   ISSUE_CATEGORIES,
-  MP_CODE_REGEX,
   type DailyReportIssue,
   type DailyReportLine,
   type DailyReportOvenStop,
@@ -862,6 +862,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [isSavingReport, setIsSavingReport] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
   const [configInputProduct, setConfigInputProduct] = useState("")
+  const [lineMpCodesByLineNumber, setLineMpCodesByLineNumber] = useState<Record<string, string[]>>({})
   const [activeTab, setActiveTab] = useState("form")
   const [activeLineNumber, setActiveLineNumber] = useState<number | null>(null)
   const [lineSwitcherOpen, setLineSwitcherOpen] = useState(false)
@@ -1000,6 +1001,36 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     [hasDirtyPrefix],
   )
 
+  const handleSaveLineMpCodesConfig = useCallback(
+    async (nextLineMpCodesByLineNumber: Record<string, string[]>) => {
+      if (!user) {
+        toast.error("Sesi user tidak ditemukan.")
+        return { error: "Sesi user tidak ditemukan." }
+      }
+
+      const normalizedMap = normalizeLineMpCodesByLineNumber(nextLineMpCodesByLineNumber)
+      const result = await saveProductionFlowDailyReportConfigLatest({
+        projectId,
+        productNames,
+        lineMpCodesByLineNumber: normalizedMap,
+        updatedBy: {
+          uid: user.uid,
+          fullName: userProfile?.fullName,
+        },
+      })
+
+      if (result.error) {
+        toast.error(result.error)
+        return { error: result.error }
+      }
+
+      setLineMpCodesByLineNumber(normalizedMap)
+      toast.success("Setting MP per LINE berhasil disimpan.")
+      return { error: null }
+    },
+    [productNames, projectId, user, userProfile?.fullName],
+  )
+
   const handleCopyChanges = useCallback(async () => {
     if (dirtyChanges.length === 0) {
       toast.info("Tidak ada perubahan untuk disalin.")
@@ -1061,6 +1092,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     const unsubConfig = subscribeProductionFlowDailyReportConfigLatest(projectId, (config) => {
       if (!config) return
       setProductNames(config.productNames)
+      setLineMpCodesByLineNumber(config.lineMpCodesByLineNumber)
     })
 
     const unsubDraft = subscribeProductionFlowDailyReportDraftLatest(projectId, (draft) => {
@@ -1403,14 +1435,23 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     () => activeLine?.issues.find((issue) => issue.id === editingIssueId) ?? null,
     [activeLine?.issues, editingIssueId],
   )
-  const availableLineMpCodes = useMemo(() => {
-    if (!activeLine) return []
-    return normalizeMpCodeList([...masterMpCodes, ...activeLine.mpCodes])
-  }, [activeLine, masterMpCodes])
+
+  const lineActiveMpCodesByLineNumber = useMemo(() => {
+    const masterSet = new Set(masterMpCodes)
+    const result: Record<string, string[]> = {}
+
+    for (const line of values.lines) {
+      const configured = lineMpCodesByLineNumber[String(line.lineNumber)] ?? []
+      result[String(line.lineNumber)] = normalizeMpCodeList(configured.filter((code) => masterSet.has(code)))
+    }
+
+    return result
+  }, [lineMpCodesByLineNumber, masterMpCodes, values.lines])
+
   const issueMpCodeOptions = useMemo(() => {
     if (!activeLine) return []
-    return normalizeMpCodeList(activeLine.mpCodes)
-  }, [activeLine])
+    return lineActiveMpCodesByLineNumber[String(activeLine.lineNumber)] ?? []
+  }, [activeLine, lineActiveMpCodesByLineNumber])
   const issueSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -1447,39 +1488,45 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     }
   }, [activeIssue, activeLine, issueEditorOpen])
 
-  const handleToggleLineMpCode = (code: string) => {
-    if (!activeLine) return
-    const normalizedCode = code.trim().toUpperCase()
-    if (!MP_CODE_REGEX.test(normalizedCode)) return
+  useEffect(() => {
+    if (values.lines.length === 0) return
 
-    setLine(activeLine.id, (line) => {
-      const alreadySelected = line.mpCodes.includes(normalizedCode)
-      const nextMpCodes = alreadySelected
-        ? line.mpCodes.filter((item) => item !== normalizedCode)
-        : normalizeMpCodeList([...line.mpCodes, normalizedCode])
+    const nextLines = values.lines.map((line) => {
+      const allowedMpCodes = lineActiveMpCodesByLineNumber[String(line.lineNumber)] ?? []
+      const allowedSet = new Set(allowedMpCodes)
 
-      if (!alreadySelected) {
-        return { ...line, mpCodes: nextMpCodes }
-      }
+      const normalizedCurrentMpCodes = normalizeMpCodeList(line.mpCodes)
+      const hasMpCodesChanged =
+        normalizedCurrentMpCodes.length !== allowedMpCodes.length ||
+        normalizedCurrentMpCodes.some((code, index) => code !== allowedMpCodes[index])
 
-      let clearedCount = 0
+      let issuesChanged = false
       const nextIssues = line.issues.map((issue) => {
-        if (issue.category !== "MP" || issue.mpCode !== normalizedCode) return issue
-        clearedCount += 1
+        if (issue.category !== "MP") return issue
+        if (!issue.mpCode || allowedSet.has(issue.mpCode)) return issue
+        issuesChanged = true
         return { ...issue, mpCode: "" }
       })
 
-      if (clearedCount > 0) {
-        toast.info(`${clearedCount} kendala MP dibersihkan karena ${normalizedCode} dihapus dari LINE.`)
+      if (!hasMpCodesChanged && !issuesChanged) {
+        return line
       }
 
       return {
         ...line,
-        mpCodes: nextMpCodes,
+        mpCodes: allowedMpCodes,
         issues: nextIssues,
       }
     })
-  }
+
+    const hasAnyLineChanged = nextLines.some((line, index) => line !== values.lines[index])
+    if (!hasAnyLineChanged) return
+
+    setValues((prev) => ({
+      ...prev,
+      lines: nextLines,
+    }))
+  }, [lineActiveMpCodesByLineNumber, values.lines])
 
   const handleAddIssue = () => {
     if (!activeLine) return
@@ -2264,57 +2311,20 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                 {isDirtyPath(`lines.${activeLine.id}.mpCodes`) ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : null}
                               </div>
                               <div className="flex items-center gap-2">
-                                <Popover>
-                                  <PopoverTrigger asChild>
-                                    <Button type="button" variant="outline" size="sm">
-                                      <Plus className="mr-2 h-4 w-4" />
-                                      Tambah MP Code
-                                    </Button>
-                                  </PopoverTrigger>
-                                  <PopoverContent className="w-[min(92vw,380px)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3">
-                                    {availableLineMpCodes.length > 0 ? (
-                                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                                        {availableLineMpCodes.map((code) => {
-                                          const selected = activeLine.mpCodes.includes(code)
-                                          return (
-                                            <Button
-                                              key={`${activeLine.id}-${code}`}
-                                              type="button"
-                                              size="sm"
-                                              variant={selected ? "secondary" : "outline"}
-                                              className="font-mono tabular-nums"
-                                              onClick={() => handleToggleLineMpCode(code)}
-                                            >
-                                              {code}
-                                            </Button>
-                                          )
-                                        })}
-                                      </div>
-                                    ) : (
-                                      <p className="text-xs text-muted-foreground">Belum ada MP code tersedia. Tambahkan di tab MP Management.</p>
-                                    )}
-                                  </PopoverContent>
-                                </Popover>
                                 <Badge variant="outline">{activeLine.mpCodes.length} dipilih</Badge>
+                                <Button type="button" variant="outline" size="sm" onClick={() => setActiveTab("mp-management")}>Atur di MP Management</Button>
                               </div>
                             </div>
                             {activeLine.mpCodes.length > 0 ? (
                               <div className="flex flex-wrap gap-2">
                                 {activeLine.mpCodes.map((code) => (
-                                  <Badge key={`${activeLine.id}-selected-${code}`} variant="secondary" className="gap-1">
+                                  <Badge key={`${activeLine.id}-selected-${code}`} variant="secondary">
                                     <span className="font-mono tabular-nums">{code}</span>
-                                    <button
-                                      type="button"
-                                      className="rounded-sm px-1 text-muted-foreground transition hover:bg-black/10 hover:text-foreground"
-                                      onClick={() => handleToggleLineMpCode(code)}
-                                    >
-                                      x
-                                    </button>
                                   </Badge>
                                 ))}
                               </div>
                             ) : (
-                              <p className="text-xs text-muted-foreground">Belum ada MP code dipilih untuk line ini.</p>
+                              <p className="text-xs text-muted-foreground">Belum ada MP code aktif. Atur di tab MP Management.</p>
                             )}
                           </div>
 
@@ -2596,7 +2606,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                               <div className="space-y-1">
                                 <Label>MP Code</Label>
                                 {issueMpCodeOptions.length === 0 ? (
-                                  <p className="text-xs text-muted-foreground">Pilih MP code di section MP Code LINE terlebih dahulu.</p>
+                                  <p className="text-xs text-muted-foreground">Atur MP aktif untuk LINE ini di tab MP Management terlebih dahulu.</p>
                                 ) : null}
                                 <Select
                                   value={activeIssue.mpCode || undefined}
@@ -2854,7 +2864,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                               <div className="space-y-1">
                                 <Label>MP Code</Label>
                                 {issueMpCodeOptions.length === 0 ? (
-                                  <p className="text-xs text-muted-foreground">Pilih MP code di section MP Code LINE terlebih dahulu.</p>
+                                  <p className="text-xs text-muted-foreground">Atur MP aktif untuk LINE ini di tab MP Management terlebih dahulu.</p>
                                 ) : null}
                                 <Select
                                   value={activeIssue.mpCode || undefined}
@@ -3298,7 +3308,15 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
         </TabsContent>
 
         <TabsContent value="mp-management" className="space-y-4">
-          <MpManagement projectId={projectId} />
+          <MpManagement
+            masterMpCodes={masterMpCodes}
+            lineOptions={values.lines.map((line) => ({
+              lineNumber: line.lineNumber,
+              lineName: line.lineName,
+            }))}
+            lineMpCodesByLineNumber={lineMpCodesByLineNumber}
+            onSaveLineMpCodes={handleSaveLineMpCodesConfig}
+          />
         </TabsContent>
 
         <TabsContent value="config">

@@ -110,6 +110,7 @@ import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/pr
 import { subscribeBpRekapBsLatest, type BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { subscribeEepePershiftMonthlyLatest, type EepePershiftSavedDocument } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
+import { useMasterMesins } from "@/features/production-flow/hooks/use-master-mesins"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { cn } from "@/lib/utils"
@@ -841,9 +842,9 @@ function mergeLinesWithMaster(
 export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const { user, userProfile } = useAuth()
   const { activeLines, loading: linesLoading, error: linesError } = useMasterLines(projectId)
+  const { activeMesins } = useMasterMesins(projectId)
 
   const [values, setValues] = useState<DailyReportValues>(createDefaultDailyReportValues)
-  const [mpCodes, setMpCodes] = useState<string[]>([])
   const [productNames, setProductNames] = useState<string[]>([])
   const [savedReports, setSavedReports] = useState<ProductionFlowSavedReportListItem[]>([])
   const [savedReportsStatus, setSavedReportsStatus] = useState<"syncing" | "idle" | "error">("syncing")
@@ -1059,7 +1060,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   useEffect(() => {
     const unsubConfig = subscribeProductionFlowDailyReportConfigLatest(projectId, (config) => {
       if (!config) return
-      setMpCodes(config.mpCodes)
       setProductNames(config.productNames)
     })
 
@@ -1353,6 +1353,11 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     [accumulation, values.meta.date],
   )
 
+  const masterMpCodes = useMemo(
+    () => normalizeMpCodeList(activeMesins.map((mesin) => mesin.mesinCode)),
+    [activeMesins],
+  )
+
   const previewText = useMemo(() => {
     const base = buildPreviewText(values)
     return accumulationText ? `${base}\n\n${accumulationText}` : base
@@ -1400,8 +1405,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   )
   const availableLineMpCodes = useMemo(() => {
     if (!activeLine) return []
-    return normalizeMpCodeList([...mpCodes, ...activeLine.mpCodes])
-  }, [activeLine, mpCodes])
+    return normalizeMpCodeList([...masterMpCodes, ...activeLine.mpCodes])
+  }, [activeLine, masterMpCodes])
   const issueMpCodeOptions = useMemo(() => {
     if (!activeLine) return []
     return normalizeMpCodeList(activeLine.mpCodes)
@@ -1854,7 +1859,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
     const result = await saveProductionFlowDailyReportConfigLatest({
       projectId,
-      mpCodes,
       productNames,
       updatedBy: {
         uid: user.uid,
@@ -3301,7 +3305,9 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
           <Card>
             <CardHeader>
               <CardTitle>Config</CardTitle>
-              <CardDescription>Kelola daftar nama produk untuk Daily Report. MP code diatur di tab MP Management.</CardDescription>
+              <CardDescription>
+                Kelola daftar nama produk untuk Daily Report. MP code otomatis mengikuti Master Data Mesin.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="space-y-2">
@@ -3320,6 +3326,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                     </Badge>
                   ))}
                 </div>
+              
                 <div className="flex gap-2">
                   <Input value={configInputProduct} onChange={(event) => setConfigInputProduct(event.target.value)} placeholder="Tambah nama produk" />
                   <Button

@@ -7,7 +7,6 @@ const CONFIG_COLLECTION = "productionFlowDailyReportConfig"
 const CONFIG_DOC_ID = "latest"
 
 export interface ProductionFlowDailyReportConfig {
-  mpCodes: string[]
   productNames: string[]
   updatedAt: Date | null
   updatedBy: {
@@ -18,7 +17,6 @@ export interface ProductionFlowDailyReportConfig {
 
 interface SaveConfigInput {
   projectId: string
-  mpCodes: string[]
   productNames: string[]
   updatedBy: {
     uid: string
@@ -64,7 +62,6 @@ export function subscribeProductionFlowDailyReportConfigLatest(
       const raw = snap.data() as Record<string, unknown>
       const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
       onData({
-        mpCodes: normalizeMpCodeList(Array.isArray(raw.mpCodes) ? raw.mpCodes.map((item) => String(item)) : []),
         productNames: normalizeItemList(Array.isArray(raw.productNames) ? raw.productNames.map((item) => String(item)) : []),
         updatedAt:
           raw.updatedAt && typeof raw.updatedAt === "object" && "toDate" in raw.updatedAt
@@ -91,7 +88,6 @@ export async function saveProductionFlowDailyReportConfigLatest(input: SaveConfi
     await setDoc(
       configRef(input.projectId),
       {
-        mpCodes: normalizeMpCodeList(input.mpCodes),
         productNames: normalizeItemList(input.productNames),
         updatedAt: serverTimestamp(),
         updatedBy: input.updatedBy,

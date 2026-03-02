@@ -22,6 +22,7 @@ import {
   CalendarIcon,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Download,
   GripVertical,
   List,
@@ -116,6 +117,13 @@ interface DailyReportTabProps {
   projectId: string
 }
 
+interface DirtyChangeItem {
+  id: string
+  label: string
+  rawPath: string
+  lineNumber?: number
+}
+
 const AUTOSAVE_MS = 700
 const UNDO_LIMIT = 30
 const UNDO_DEBOUNCE_MS = 500
@@ -139,6 +147,283 @@ function isEditableElement(target: EventTarget | null): boolean {
   if (target.isContentEditable) return true
   const tagName = target.tagName.toLowerCase()
   return tagName === "input" || tagName === "textarea" || tagName === "select"
+}
+
+function isSameStringArray(left: string[], right: string[]): boolean {
+  if (left.length !== right.length) return false
+  return left.every((value, index) => value === right[index])
+}
+
+function isSameNumber(left: number, right: number): boolean {
+  return Number(left) === Number(right)
+}
+
+function pushDirtyChange(
+  changes: DirtyChangeItem[],
+  id: string,
+  label: string,
+  rawPath: string,
+  lineNumber?: number,
+): void {
+  changes.push({ id, label, rawPath, lineNumber })
+}
+
+function buildDirtyChanges(base: DailyReportValues, current: DailyReportValues): DirtyChangeItem[] {
+  const changes: DirtyChangeItem[] = []
+
+  if (base.meta.siteTitle !== current.meta.siteTitle) {
+    pushDirtyChange(changes, "meta-site-title", "Meta > Judul", "meta.siteTitle")
+  }
+  if (base.meta.date !== current.meta.date) {
+    pushDirtyChange(changes, "meta-date", "Meta > Tanggal", "meta.date")
+  }
+  if (base.additionalNotes !== current.additionalNotes) {
+    pushDirtyChange(changes, "additional-notes", "Additional Notes", "additionalNotes")
+  }
+
+  const baseLineMap = new Map(base.lines.map((line) => [line.id, line]))
+  const currentLineMap = new Map(current.lines.map((line) => [line.id, line]))
+
+  current.lines.forEach((line, lineIndex) => {
+    const baseLine = baseLineMap.get(line.id)
+    const lineLabel = `LINE ${padLineNumber(line.lineNumber)}`
+    if (!baseLine) {
+      pushDirtyChange(changes, `line-added-${line.id}`, `${lineLabel} > Ditambahkan`, `lines.${line.id}`, line.lineNumber)
+      return
+    }
+
+    if (baseLine.lineNumber !== line.lineNumber) {
+      pushDirtyChange(
+        changes,
+        `line-number-${line.id}`,
+        `${lineLabel} > Nomor LINE`,
+        `lines.${line.id}.lineNumber`,
+        line.lineNumber,
+      )
+    }
+    if (baseLine.isOff !== line.isOff) {
+      pushDirtyChange(changes, `line-off-${line.id}`, `${lineLabel} > Status OFF`, `lines.${line.id}.isOff`, line.lineNumber)
+    }
+
+    const sortedBaseMpCodes = [...baseLine.mpCodes].sort((a, b) => a.localeCompare(b))
+    const sortedCurrentMpCodes = [...line.mpCodes].sort((a, b) => a.localeCompare(b))
+    if (!isSameStringArray(sortedBaseMpCodes, sortedCurrentMpCodes)) {
+      pushDirtyChange(changes, `line-mp-${line.id}`, `${lineLabel} > MP Codes`, `lines.${line.id}.mpCodes`, line.lineNumber)
+    }
+
+    if (!isSameNumber(baseLine.badstock.bb, line.badstock.bb)) {
+      pushDirtyChange(changes, `line-bb-${line.id}`, `${lineLabel} > BS BB`, `lines.${line.id}.badstock.bb`, line.lineNumber)
+    }
+    if (!isSameNumber(baseLine.badstock.allu, line.badstock.allu)) {
+      pushDirtyChange(changes, `line-allu-${line.id}`, `${lineLabel} > BS Allu`, `lines.${line.id}.badstock.allu`, line.lineNumber)
+    }
+    if (!isSameNumber(baseLine.badstock.karton, line.badstock.karton)) {
+      pushDirtyChange(
+        changes,
+        `line-karton-${line.id}`,
+        `${lineLabel} > BS Karton`,
+        `lines.${line.id}.badstock.karton`,
+        line.lineNumber,
+      )
+    }
+
+    if (baseLine.notes !== line.notes) {
+      pushDirtyChange(changes, `line-notes-${line.id}`, `${lineLabel} > Catatan Line`, `lines.${line.id}.notes`, line.lineNumber)
+    }
+
+    const baseProducts = new Map(baseLine.products.map((product) => [product.id, product]))
+    const currentProducts = new Map(line.products.map((product) => [product.id, product]))
+
+    line.products.forEach((product, productIndex) => {
+      const baseProduct = baseProducts.get(product.id)
+      const productLabel = `${lineLabel} > Produk #${productIndex + 1}`
+      if (!baseProduct) {
+        pushDirtyChange(changes, `product-added-${product.id}`, `${productLabel} > Ditambahkan`, `lines.${line.id}.products.${product.id}`, line.lineNumber)
+        return
+      }
+
+      if (baseProduct.name !== product.name) {
+        pushDirtyChange(changes, `product-name-${product.id}`, `${productLabel} > Nama`, `lines.${line.id}.products.${product.id}.name`, line.lineNumber)
+      }
+      if (!isSameNumber(baseProduct.plan, product.plan)) {
+        pushDirtyChange(changes, `product-plan-${product.id}`, `${productLabel} > Plan`, `lines.${line.id}.products.${product.id}.plan`, line.lineNumber)
+      }
+      if (!isSameNumber(baseProduct.actual, product.actual)) {
+        pushDirtyChange(changes, `product-actual-${product.id}`, `${productLabel} > Actual`, `lines.${line.id}.products.${product.id}.actual`, line.lineNumber)
+      }
+    })
+
+    baseLine.products.forEach((product) => {
+      if (!currentProducts.has(product.id)) {
+        pushDirtyChange(
+          changes,
+          `product-removed-${product.id}`,
+          `${lineLabel} > Produk Dihapus`,
+          `lines.${line.id}.products.${product.id}`,
+          line.lineNumber,
+        )
+      }
+    })
+
+    const baseIssues = new Map(baseLine.issues.map((issue) => [issue.id, issue]))
+    const currentIssues = new Map(line.issues.map((issue) => [issue.id, issue]))
+
+    line.issues.forEach((issue, issueIndex) => {
+      const baseIssue = baseIssues.get(issue.id)
+      const issueLabel = `${lineLabel} > Kendala #${issueIndex + 1}`
+      if (!baseIssue) {
+        pushDirtyChange(changes, `issue-added-${issue.id}`, `${issueLabel} > Ditambahkan`, `lines.${line.id}.issues.${issue.id}`, line.lineNumber)
+        return
+      }
+
+      if (baseIssue.category !== issue.category) {
+        pushDirtyChange(changes, `issue-category-${issue.id}`, `${issueLabel} > Kategori`, `lines.${line.id}.issues.${issue.id}.category`, line.lineNumber)
+      }
+      if (baseIssue.mpCode !== issue.mpCode) {
+        pushDirtyChange(changes, `issue-mp-${issue.id}`, `${issueLabel} > MP Code`, `lines.${line.id}.issues.${issue.id}.mpCode`, line.lineNumber)
+      }
+      if (baseIssue.text !== issue.text) {
+        pushDirtyChange(changes, `issue-text-${issue.id}`, `${issueLabel} > Deskripsi`, `lines.${line.id}.issues.${issue.id}.text`, line.lineNumber)
+      }
+      if (baseIssue.ovenTextStart !== issue.ovenTextStart) {
+        pushDirtyChange(
+          changes,
+          `issue-oven-start-${issue.id}`,
+          `${issueLabel} > Teks Awal Oven`,
+          `lines.${line.id}.issues.${issue.id}.ovenTextStart`,
+          line.lineNumber,
+        )
+      }
+      if (baseIssue.ovenTextEnd !== issue.ovenTextEnd) {
+        pushDirtyChange(
+          changes,
+          `issue-oven-end-${issue.id}`,
+          `${issueLabel} > Teks Akhir Oven`,
+          `lines.${line.id}.issues.${issue.id}.ovenTextEnd`,
+          line.lineNumber,
+        )
+      }
+
+      const baseStops = new Map(baseIssue.ovenStops.map((stop) => [stop.id, stop]))
+      const currentStops = new Map(issue.ovenStops.map((stop) => [stop.id, stop]))
+
+      issue.ovenStops.forEach((stop, stopIndex) => {
+        const baseStop = baseStops.get(stop.id)
+        const stopLabel = `${issueLabel} > Stop #${stopIndex + 1}`
+        if (!baseStop) {
+          pushDirtyChange(
+            changes,
+            `issue-stop-added-${stop.id}`,
+            `${stopLabel} > Ditambahkan`,
+            `lines.${line.id}.issues.${issue.id}.ovenStops.${stop.id}`,
+            line.lineNumber,
+          )
+          return
+        }
+
+        if (baseStop.mode !== stop.mode) {
+          pushDirtyChange(
+            changes,
+            `issue-stop-mode-${stop.id}`,
+            `${stopLabel} > Mode`,
+            `lines.${line.id}.issues.${issue.id}.ovenStops.${stop.id}.mode`,
+            line.lineNumber,
+          )
+        }
+        if (baseStop.showStopOvenText !== stop.showStopOvenText) {
+          pushDirtyChange(
+            changes,
+            `issue-stop-show-${stop.id}`,
+            `${stopLabel} > Tampilkan Stop Oven`,
+            `lines.${line.id}.issues.${issue.id}.ovenStops.${stop.id}.showStopOvenText`,
+            line.lineNumber,
+          )
+        }
+        if (!isSameNumber(baseStop.targetPerHourCtn ?? 0, stop.targetPerHourCtn ?? 0)) {
+          pushDirtyChange(
+            changes,
+            `issue-stop-target-${stop.id}`,
+            `${stopLabel} > Target/Jam`,
+            `lines.${line.id}.issues.${issue.id}.ovenStops.${stop.id}.targetPerHourCtn`,
+            line.lineNumber,
+          )
+        }
+        if (baseStop.reason !== stop.reason) {
+          pushDirtyChange(
+            changes,
+            `issue-stop-reason-${stop.id}`,
+            `${stopLabel} > Alasan`,
+            `lines.${line.id}.issues.${issue.id}.ovenStops.${stop.id}.reason`,
+            line.lineNumber,
+          )
+        }
+
+        if (stop.mode === "minutes") {
+          const baseMinutes = baseStop.mode === "minutes" ? baseStop.minutes ?? 0 : 0
+          if (!isSameNumber(baseMinutes, stop.minutes ?? 0)) {
+            pushDirtyChange(
+              changes,
+              `issue-stop-minutes-${stop.id}`,
+              `${stopLabel} > Menit`,
+              `lines.${line.id}.issues.${issue.id}.ovenStops.${stop.id}.minutes`,
+              line.lineNumber,
+            )
+          }
+        } else {
+          const baseStart = baseStop.mode === "range" ? baseStop.start : ""
+          const baseEnd = baseStop.mode === "range" ? baseStop.end : ""
+          if (baseStart !== stop.start) {
+            pushDirtyChange(
+              changes,
+              `issue-stop-start-${stop.id}`,
+              `${stopLabel} > Jam Mulai`,
+              `lines.${line.id}.issues.${issue.id}.ovenStops.${stop.id}.start`,
+              line.lineNumber,
+            )
+          }
+          if (baseEnd !== stop.end) {
+            pushDirtyChange(
+              changes,
+              `issue-stop-end-${stop.id}`,
+              `${stopLabel} > Jam Selesai`,
+              `lines.${line.id}.issues.${issue.id}.ovenStops.${stop.id}.end`,
+              line.lineNumber,
+            )
+          }
+        }
+      })
+
+      baseIssue.ovenStops.forEach((stop) => {
+        if (!currentStops.has(stop.id)) {
+          pushDirtyChange(
+            changes,
+            `issue-stop-removed-${stop.id}`,
+            `${issueLabel} > Stop Dihapus`,
+            `lines.${line.id}.issues.${issue.id}.ovenStops.${stop.id}`,
+            line.lineNumber,
+          )
+        }
+      })
+    })
+
+    baseLine.issues.forEach((issue) => {
+      if (!currentIssues.has(issue.id)) {
+        pushDirtyChange(changes, `issue-removed-${issue.id}`, `${lineLabel} > Kendala Dihapus`, `lines.${line.id}.issues.${issue.id}`, line.lineNumber)
+      }
+    })
+
+    if (base.lines[lineIndex] && base.lines[lineIndex].id !== line.id) {
+      pushDirtyChange(changes, `line-order-${line.id}`, `${lineLabel} > Urutan LINE`, `lines.${line.id}.order`, line.lineNumber)
+    }
+  })
+
+  base.lines.forEach((line) => {
+    if (!currentLineMap.has(line.id)) {
+      pushDirtyChange(changes, `line-removed-${line.id}`, `LINE ${padLineNumber(line.lineNumber)} > Dihapus`, `lines.${line.id}`, line.lineNumber)
+    }
+  })
+
+  return changes
 }
 
 function parseNumber(value: string): number {
@@ -592,6 +877,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [isLoadingBsFromRekap, setIsLoadingBsFromRekap] = useState(false)
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)
+  const [changesOpen, setChangesOpen] = useState(false)
+  const [baselineSignature, setBaselineSignature] = useState(() => createValuesHistorySignature(values))
 
   const isMobile = useIsMobile()
 
@@ -604,6 +891,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const isApplyingUndoRedoRef = useRef(false)
   const lastHistorySignatureRef = useRef(createValuesHistorySignature(values))
   const pendingHistoryResetRef = useRef(false)
+  const baselineValuesRef = useRef<DailyReportValues>(cloneDailyReportValues(values))
+  const pendingBaselineResetRef = useRef(false)
 
   const refreshUndoRedoState = useCallback(() => {
     setCanUndo(undoIndexRef.current > 0)
@@ -679,6 +968,79 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     })
   }, [flushPendingUndoSnapshot, refreshUndoRedoState])
 
+  const resetDirtyBaseline = useCallback((snapshot: DailyReportValues) => {
+    const cloned = cloneDailyReportValues(snapshot)
+    baselineValuesRef.current = cloned
+    setBaselineSignature(createValuesHistorySignature(cloned))
+  }, [])
+
+  const dirtyChanges = useMemo(
+    () => {
+      void baselineSignature
+      return buildDirtyChanges(baselineValuesRef.current, values)
+    },
+    [baselineSignature, values],
+  )
+
+  const isDirty = dirtyChanges.length > 0
+
+  const handleCopyChanges = useCallback(async () => {
+    if (dirtyChanges.length === 0) {
+      toast.info("Tidak ada perubahan untuk disalin.")
+      return
+    }
+    const output = dirtyChanges.map((change, index) => `${index + 1}. ${change.label}\n   - Path: ${change.rawPath}`).join("\n")
+    try {
+      await navigator.clipboard.writeText(output)
+      toast.success("Daftar perubahan disalin.")
+    } catch {
+      toast.error("Gagal menyalin perubahan.")
+    }
+  }, [dirtyChanges])
+
+  const handleGoToChange = useCallback((lineNumber?: number) => {
+    setActiveTab("form")
+    if (typeof lineNumber === "number") {
+      setActiveLineNumber(lineNumber)
+    }
+    setChangesOpen(false)
+  }, [])
+
+  const changedInputsPanelContent = (
+    <div className="space-y-3 py-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">{dirtyChanges.length} perubahan sejak terakhir simpan report.</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyChanges()} disabled={dirtyChanges.length === 0}>
+          <Copy className="mr-2 h-4 w-4" /> Copy Changes
+        </Button>
+      </div>
+
+      <ScrollArea className="h-[60vh] pr-3 sm:h-[65vh]">
+        {dirtyChanges.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No changes detected.</p>
+        ) : (
+          <div className="space-y-2">
+            {dirtyChanges.map((change, index) => (
+              <div key={change.id} className="rounded-md border p-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">
+                      {index + 1}. {change.label}
+                    </p>
+                    <p className="font-mono text-xs text-muted-foreground">{change.rawPath}</p>
+                  </div>
+                  <Button type="button" size="sm" variant="outline" onClick={() => handleGoToChange(change.lineNumber)}>
+                    Go to
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </ScrollArea>
+    </div>
+  )
+
   useEffect(() => {
     const unsubConfig = subscribeProductionFlowDailyReportConfigLatest(projectId, (config) => {
       if (!config) return
@@ -698,6 +1060,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       }
       skipAutosaveRef.current = true
       pendingHistoryResetRef.current = true
+      pendingBaselineResetRef.current = true
       setValues(draft.values)
       setIsLoading(false)
       setTimeout(() => {
@@ -805,6 +1168,12 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   }, [projectId, user, userProfile?.fullName, values])
 
   useEffect(() => {
+    if (!pendingBaselineResetRef.current) return
+    pendingBaselineResetRef.current = false
+    resetDirtyBaseline(values)
+  }, [resetDirtyBaseline, values])
+
+  useEffect(() => {
     if (pendingHistoryResetRef.current) {
       pendingHistoryResetRef.current = false
       resetUndoHistory(values)
@@ -851,6 +1220,20 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       window.removeEventListener("keydown", onKeyDown)
     }
   }, [handleRedo, handleUndo])
+
+  useEffect(() => {
+    if (!isDirty) return
+
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ""
+    }
+
+    window.addEventListener("beforeunload", handleBeforeUnload)
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload)
+    }
+  }, [isDirty])
 
   useEffect(() => {
     if (linesLoading) return
@@ -1228,6 +1611,9 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       toast.error(result.error)
       return
     }
+    resetDirtyBaseline(values)
+    resetUndoHistory(values)
+    setChangesOpen(false)
     toast.success("Report harian berhasil disimpan.")
   }
 
@@ -1264,6 +1650,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     hasHydratedDraftRef.current = true
     skipAutosaveRef.current = true
     pendingHistoryResetRef.current = true
+    pendingBaselineResetRef.current = true
     setValues(selectedReport.values)
     setTimeout(() => {
       skipAutosaveRef.current = false
@@ -1632,6 +2019,13 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                   <RotateCw className="h-4 w-4 sm:mr-2" />
                   <span className="hidden sm:inline">Redo</span>
                 </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setChangesOpen(true)}>
+                  <Copy className="h-4 w-4 sm:mr-2" />
+                  <span className="hidden sm:inline">Changed Inputs</span>
+                  <Badge variant="secondary" className="ml-2 h-5 min-w-5 px-1 text-[10px]">
+                    {dirtyChanges.length}
+                  </Badge>
+                </Button>
                 <Button type="button" onClick={handleSaveReport} disabled={isSavingReport || activeLines.length === 0}>
                   <Save className="mr-2 h-4 w-4" /> {isSavingReport ? "Menyimpan..." : "Simpan Report"}
                 </Button>
@@ -1664,6 +2058,28 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                   )}
                 </Button>
               </div>
+
+              {isMobile ? (
+                <Sheet open={changesOpen} onOpenChange={setChangesOpen}>
+                  <SheetContent side="bottom" className="h-[90svh] overflow-y-auto">
+                    <SheetHeader>
+                      <SheetTitle>Changed Inputs</SheetTitle>
+                      <SheetDescription>Perubahan sejak terakhir simpan report.</SheetDescription>
+                    </SheetHeader>
+                    {changedInputsPanelContent}
+                  </SheetContent>
+                </Sheet>
+              ) : (
+                <Dialog open={changesOpen} onOpenChange={setChangesOpen}>
+                  <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
+                    <DialogHeader>
+                      <DialogTitle>Changed Inputs</DialogTitle>
+                      <DialogDescription>Perubahan sejak terakhir simpan report.</DialogDescription>
+                    </DialogHeader>
+                    {changedInputsPanelContent}
+                  </DialogContent>
+                </Dialog>
+              )}
 
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3">

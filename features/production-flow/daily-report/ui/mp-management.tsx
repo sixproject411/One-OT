@@ -147,23 +147,23 @@ export function MpManagement({ projectId }: MpManagementProps) {
           <span>MP Management</span>
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" className="h-8" onClick={handleSave}>
-              Save
+              Simpan
             </Button>
             <Badge variant="secondary" className="h-8">
-              {draftStatus === "saving" && "Saving"}
-              {draftStatus === "syncing" && "Syncing"}
-              {draftStatus === "saved" && "Saved"}
-              {draftStatus === "error" && "Save Error"}
-              {draftStatus === "idle" && (hasUnsavedChanges ? "Unsaved" : "Up to Date")}
+              {draftStatus === "saving" && "Menyimpan"}
+              {draftStatus === "syncing" && "Sinkronisasi"}
+              {draftStatus === "saved" && "Tersimpan"}
+              {draftStatus === "error" && "Gagal Simpan"}
+              {draftStatus === "idle" && (hasUnsavedChanges ? "Belum Disimpan" : "Terbaru")}
             </Badge>
-            {remoteUpdatedBy ? <Badge variant="secondary" className="h-8">By {remoteUpdatedBy}</Badge> : null}
+            {remoteUpdatedBy ? <Badge variant="secondary" className="h-8">Oleh {remoteUpdatedBy}</Badge> : null}
           </div>
         </CardTitle>
         <CardDescription>Kelola daftar MP code global untuk project ini (format MP00).</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <Label>New MP Code</Label>
+          <Label>MP Code Baru</Label>
           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
             <Input
               value={mpInput}
@@ -178,13 +178,13 @@ export function MpManagement({ projectId }: MpManagementProps) {
             />
             <Button type="button" className="w-full sm:w-auto" onClick={handleAddMpCode}>
               <Plus className="mr-2 h-4 w-4" />
-              Add MP
+              Tambah MP
             </Button>
           </div>
         </div>
 
         <div className="space-y-2">
-          <Label>Generate MP Range (Replace)</Label>
+          <Label>Generate Rentang MP (Ganti)</Label>
           <div className="grid gap-2 sm:grid-cols-[120px_120px_auto]">
             <Input
               value={rangeStart}
@@ -205,14 +205,14 @@ export function MpManagement({ projectId }: MpManagementProps) {
               onChange={(event) => setRangeEnd(event.target.value)}
             />
             <Button type="button" variant="outline" onClick={handleGenerateReplace}>
-              Generate (Replace)
+              Generate (Ganti)
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">Range memakai format dua digit MP00-MP99.</p>
         </div>
 
         <div className="space-y-2">
-          <Label>Registered MP Codes</Label>
+          <Label>MP Code Terdaftar</Label>
           <div className="flex min-h-16 flex-wrap gap-2 rounded-md border p-3">
             {localMpCodes.length > 0 ? (
               localMpCodes.map((mpCode) => (

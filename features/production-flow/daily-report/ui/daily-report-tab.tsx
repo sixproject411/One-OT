@@ -1024,13 +1024,13 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">{dirtyChanges.length} perubahan sejak terakhir simpan report.</p>
         <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyChanges()} disabled={dirtyChanges.length === 0}>
-          <Copy className="mr-2 h-4 w-4" /> Copy Changes
+          <Copy className="mr-2 h-4 w-4" /> Salin Perubahan
         </Button>
       </div>
 
       <ScrollArea className="h-[60vh] pr-3 sm:h-[65vh]">
         {dirtyChanges.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No changes detected.</p>
+          <p className="text-sm text-muted-foreground">Belum ada perubahan.</p>
         ) : (
           <div className="space-y-2">
             {dirtyChanges.map((change, index) => (
@@ -1043,7 +1043,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                     <p className="font-mono text-xs text-muted-foreground">{change.rawPath}</p>
                   </div>
                   <Button type="button" size="sm" variant="outline" onClick={() => handleGoToChange(change.lineNumber)}>
-                    Go to
+                    Buka
                   </Button>
                 </div>
               </div>
@@ -2038,7 +2038,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                 </Button>
                 <Button type="button" variant="outline" size="sm" onClick={() => setChangesOpen(true)}>
                   <Copy className="h-4 w-4 sm:mr-2" />
-                  <span className="hidden sm:inline">Changed Inputs</span>
+                  <span className="hidden sm:inline">Perubahan Input</span>
                   {isDirty ? <span className="ml-2 h-2 w-2 rounded-full bg-amber-500" /> : null}
                   <Badge variant="secondary" className="ml-2 h-5 min-w-5 px-1 text-[10px]">
                     {dirtyChanges.length}
@@ -2081,7 +2081,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                 <Sheet open={changesOpen} onOpenChange={setChangesOpen}>
                   <SheetContent side="bottom" className="h-[90svh] overflow-y-auto">
                     <SheetHeader>
-                      <SheetTitle>Changed Inputs</SheetTitle>
+                      <SheetTitle>Perubahan Input</SheetTitle>
                       <SheetDescription>Perubahan sejak terakhir simpan report.</SheetDescription>
                     </SheetHeader>
                     {changedInputsPanelContent}
@@ -2091,7 +2091,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                 <Dialog open={changesOpen} onOpenChange={setChangesOpen}>
                   <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl">
                     <DialogHeader>
-                      <DialogTitle>Changed Inputs</DialogTitle>
+                      <DialogTitle>Perubahan Input</DialogTitle>
                       <DialogDescription>Perubahan sejak terakhir simpan report.</DialogDescription>
                     </DialogHeader>
                     {changedInputsPanelContent}
@@ -2259,7 +2259,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                   <PopoverTrigger asChild>
                                     <Button type="button" variant="outline" size="sm">
                                       <Plus className="mr-2 h-4 w-4" />
-                                      Add MP Code
+                                      Tambah MP Code
                                     </Button>
                                   </PopoverTrigger>
                                   <PopoverContent className="w-[min(92vw,380px)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3">
@@ -2282,7 +2282,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                         })}
                                       </div>
                                     ) : (
-                                      <p className="text-xs text-muted-foreground">No MP codes available. Add codes in MP Management tab.</p>
+                                      <p className="text-xs text-muted-foreground">Belum ada MP code tersedia. Tambahkan di tab MP Management.</p>
                                     )}
                                   </PopoverContent>
                                 </Popover>
@@ -2305,7 +2305,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                                 ))}
                               </div>
                             ) : (
-                              <p className="text-xs text-muted-foreground">No MP code selected for this line.</p>
+                              <p className="text-xs text-muted-foreground">Belum ada MP code dipilih untuk line ini.</p>
                             )}
                           </div>
 

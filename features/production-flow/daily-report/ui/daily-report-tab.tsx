@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   closestCenter,
   DndContext,
@@ -28,6 +28,8 @@ import {
   Loader2,
   Pencil,
   Plus,
+  RotateCcw,
+  RotateCw,
   Save,
   Trash2,
 } from "lucide-react"
@@ -115,6 +117,29 @@ interface DailyReportTabProps {
 }
 
 const AUTOSAVE_MS = 700
+const UNDO_LIMIT = 30
+const UNDO_DEBOUNCE_MS = 500
+
+function cloneDailyReportValues(values: DailyReportValues): DailyReportValues {
+  if (typeof structuredClone === "function") {
+    return structuredClone(values)
+  }
+  return JSON.parse(JSON.stringify(values)) as DailyReportValues
+}
+
+function createValuesHistorySignature(values: DailyReportValues): string {
+  return JSON.stringify(values, (_key, value) => {
+    if (typeof value === "number" && Number.isNaN(value)) return null
+    return value
+  })
+}
+
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  const tagName = target.tagName.toLowerCase()
+  return tagName === "input" || tagName === "textarea" || tagName === "select"
+}
 
 function parseNumber(value: string): number {
   const parsed = Number(value)
@@ -565,12 +590,94 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [mappingsLoading, setMappingsLoading] = useState(true)
   const [isLoadingProdukFromRekap, setIsLoadingProdukFromRekap] = useState(false)
   const [isLoadingBsFromRekap, setIsLoadingBsFromRekap] = useState(false)
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
 
   const isMobile = useIsMobile()
 
   const skipAutosaveRef = useRef(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hasHydratedDraftRef = useRef(false)
+  const undoStackRef = useRef<DailyReportValues[]>([cloneDailyReportValues(values)])
+  const undoIndexRef = useRef(0)
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const isApplyingUndoRedoRef = useRef(false)
+  const lastHistorySignatureRef = useRef(createValuesHistorySignature(values))
+  const pendingHistoryResetRef = useRef(false)
+
+  const refreshUndoRedoState = useCallback(() => {
+    setCanUndo(undoIndexRef.current > 0)
+    setCanRedo(undoIndexRef.current >= 0 && undoIndexRef.current < undoStackRef.current.length - 1)
+  }, [])
+
+  const resetUndoHistory = useCallback((snapshot: DailyReportValues) => {
+    const cloned = cloneDailyReportValues(snapshot)
+    undoStackRef.current = [cloned]
+    undoIndexRef.current = 0
+    lastHistorySignatureRef.current = createValuesHistorySignature(snapshot)
+    refreshUndoRedoState()
+  }, [refreshUndoRedoState])
+
+  const pushUndoSnapshot = useCallback((snapshot: DailyReportValues) => {
+    if (isApplyingUndoRedoRef.current) return
+    const signature = createValuesHistorySignature(snapshot)
+    if (signature === lastHistorySignatureRef.current) return
+
+    const currentStack = undoStackRef.current.slice(0, undoIndexRef.current + 1)
+    currentStack.push(cloneDailyReportValues(snapshot))
+    if (currentStack.length > UNDO_LIMIT) {
+      currentStack.splice(0, currentStack.length - UNDO_LIMIT)
+    }
+
+    undoStackRef.current = currentStack
+    undoIndexRef.current = currentStack.length - 1
+    lastHistorySignatureRef.current = signature
+    refreshUndoRedoState()
+  }, [refreshUndoRedoState])
+
+  const flushPendingUndoSnapshot = useCallback(() => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current)
+      undoTimerRef.current = null
+    }
+    pushUndoSnapshot(values)
+  }, [pushUndoSnapshot, values])
+
+  const handleUndo = useCallback(() => {
+    flushPendingUndoSnapshot()
+    if (undoIndexRef.current <= 0) return
+
+    const nextIndex = undoIndexRef.current - 1
+    const snapshot = undoStackRef.current[nextIndex]
+    if (!snapshot) return
+
+    isApplyingUndoRedoRef.current = true
+    undoIndexRef.current = nextIndex
+    lastHistorySignatureRef.current = createValuesHistorySignature(snapshot)
+    setValues(cloneDailyReportValues(snapshot))
+    refreshUndoRedoState()
+    queueMicrotask(() => {
+      isApplyingUndoRedoRef.current = false
+    })
+  }, [flushPendingUndoSnapshot, refreshUndoRedoState])
+
+  const handleRedo = useCallback(() => {
+    flushPendingUndoSnapshot()
+    if (undoIndexRef.current >= undoStackRef.current.length - 1) return
+
+    const nextIndex = undoIndexRef.current + 1
+    const snapshot = undoStackRef.current[nextIndex]
+    if (!snapshot) return
+
+    isApplyingUndoRedoRef.current = true
+    undoIndexRef.current = nextIndex
+    lastHistorySignatureRef.current = createValuesHistorySignature(snapshot)
+    setValues(cloneDailyReportValues(snapshot))
+    refreshUndoRedoState()
+    queueMicrotask(() => {
+      isApplyingUndoRedoRef.current = false
+    })
+  }, [flushPendingUndoSnapshot, refreshUndoRedoState])
 
   useEffect(() => {
     const unsubConfig = subscribeProductionFlowDailyReportConfigLatest(projectId, (config) => {
@@ -590,6 +697,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
         return
       }
       skipAutosaveRef.current = true
+      pendingHistoryResetRef.current = true
       setValues(draft.values)
       setIsLoading(false)
       setTimeout(() => {
@@ -614,6 +722,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       unsubDraft()
       unsubReports()
       if (debounceRef.current) clearTimeout(debounceRef.current)
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
     }
   }, [projectId])
 
@@ -694,6 +803,54 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       if (result.error) toast.error(result.error)
     }, AUTOSAVE_MS)
   }, [projectId, user, userProfile?.fullName, values])
+
+  useEffect(() => {
+    if (pendingHistoryResetRef.current) {
+      pendingHistoryResetRef.current = false
+      resetUndoHistory(values)
+      return
+    }
+
+    if (isApplyingUndoRedoRef.current) return
+
+    if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+    undoTimerRef.current = setTimeout(() => {
+      pushUndoSnapshot(values)
+      undoTimerRef.current = null
+    }, UNDO_DEBOUNCE_MS)
+
+    return () => {
+      if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
+    }
+  }, [pushUndoSnapshot, resetUndoHistory, values])
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey)) return
+      if (isEditableElement(event.target)) return
+
+      const key = event.key.toLowerCase()
+      if (key === "z" && event.shiftKey) {
+        event.preventDefault()
+        handleRedo()
+        return
+      }
+      if (key === "z") {
+        event.preventDefault()
+        handleUndo()
+        return
+      }
+      if (key === "y") {
+        event.preventDefault()
+        handleRedo()
+      }
+    }
+
+    window.addEventListener("keydown", onKeyDown)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+    }
+  }, [handleRedo, handleUndo])
 
   useEffect(() => {
     if (linesLoading) return
@@ -1106,6 +1263,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     if (!selectedReport) return
     hasHydratedDraftRef.current = true
     skipAutosaveRef.current = true
+    pendingHistoryResetRef.current = true
     setValues(selectedReport.values)
     setTimeout(() => {
       skipAutosaveRef.current = false
@@ -1466,6 +1624,14 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
               ) : null}
 
               <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={handleUndo} disabled={!canUndo}>
+                  <RotateCcw className="h-4 w-4 sm:mr-2" />
+                  <span className="hidden sm:inline">Undo</span>
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={handleRedo} disabled={!canRedo}>
+                  <RotateCw className="h-4 w-4 sm:mr-2" />
+                  <span className="hidden sm:inline">Redo</span>
+                </Button>
                 <Button type="button" onClick={handleSaveReport} disabled={isSavingReport || activeLines.length === 0}>
                   <Save className="mr-2 h-4 w-4" /> {isSavingReport ? "Menyimpan..." : "Simpan Report"}
                 </Button>
@@ -1650,30 +1816,58 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                           <div className="space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <Label>MP Code LINE</Label>
-                              <Badge variant="outline">{activeLine.mpCodes.length} dipilih</Badge>
+                              <div className="flex items-center gap-2">
+                                <Popover>
+                                  <PopoverTrigger asChild>
+                                    <Button type="button" variant="outline" size="sm">
+                                      <Plus className="mr-2 h-4 w-4" />
+                                      Add MP Code
+                                    </Button>
+                                  </PopoverTrigger>
+                                  <PopoverContent className="w-[min(92vw,380px)] max-h-[var(--radix-popover-content-available-height)] overflow-y-auto p-3">
+                                    {availableLineMpCodes.length > 0 ? (
+                                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                                        {availableLineMpCodes.map((code) => {
+                                          const selected = activeLine.mpCodes.includes(code)
+                                          return (
+                                            <Button
+                                              key={`${activeLine.id}-${code}`}
+                                              type="button"
+                                              size="sm"
+                                              variant={selected ? "secondary" : "outline"}
+                                              className="font-mono tabular-nums"
+                                              onClick={() => handleToggleLineMpCode(code)}
+                                            >
+                                              {code}
+                                            </Button>
+                                          )
+                                        })}
+                                      </div>
+                                    ) : (
+                                      <p className="text-xs text-muted-foreground">No MP codes available. Add codes in MP Management tab.</p>
+                                    )}
+                                  </PopoverContent>
+                                </Popover>
+                                <Badge variant="outline">{activeLine.mpCodes.length} dipilih</Badge>
+                              </div>
                             </div>
-                            {availableLineMpCodes.length === 0 ? (
-                              <p className="text-xs text-muted-foreground">
-                                Tambahkan daftar MP code di tab Config agar bisa dipilih di LINE.
-                              </p>
-                            ) : (
+                            {activeLine.mpCodes.length > 0 ? (
                               <div className="flex flex-wrap gap-2">
-                                {availableLineMpCodes.map((code) => {
-                                  const selected = activeLine.mpCodes.includes(code)
-                                  return (
-                                    <Button
-                                      key={`${activeLine.id}-${code}`}
+                                {activeLine.mpCodes.map((code) => (
+                                  <Badge key={`${activeLine.id}-selected-${code}`} variant="secondary" className="gap-1">
+                                    <span className="font-mono tabular-nums">{code}</span>
+                                    <button
                                       type="button"
-                                      size="sm"
-                                      variant={selected ? "default" : "outline"}
-                                      className="h-7"
+                                      className="rounded-sm px-1 text-muted-foreground transition hover:bg-black/10 hover:text-foreground"
                                       onClick={() => handleToggleLineMpCode(code)}
                                     >
-                                      {code}
-                                    </Button>
-                                  )
-                                })}
+                                      x
+                                    </button>
+                                  </Badge>
+                                ))}
                               </div>
+                            ) : (
+                              <p className="text-xs text-muted-foreground">No MP code selected for this line.</p>
                             )}
                           </div>
 

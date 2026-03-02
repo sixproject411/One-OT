@@ -15,6 +15,10 @@ import {
 } from "firebase/firestore"
 
 import { type DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
+import {
+  deserializeDailyReportValues,
+  serializeDailyReportValues,
+} from "@/features/production-flow/daily-report/model/serialization"
 import { db } from "@/lib/firebase/config"
 
 const REPORTS_COLLECTION = "productionFlowDailyReportReports"
@@ -69,10 +73,10 @@ export async function saveProductionFlowDailyReportByDate(input: SaveReportInput
   try {
     await setDoc(
       reportDoc(input.projectId, input.dateKey),
-      {
-        dateKey: input.dateKey,
-        values: input.values,
-        previewText: input.previewText,
+        {
+          dateKey: input.dateKey,
+          values: serializeDailyReportValues(input.values),
+          previewText: input.previewText,
         updatedAt: serverTimestamp(),
         updatedBy: input.updatedBy,
       },
@@ -127,10 +131,11 @@ export async function getProductionFlowDailyReportByDate(
   const raw = snap.data() as Record<string, unknown>
   const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
 
-  if (!raw.values || typeof raw.values !== "object") return null
+  const normalizedValues = deserializeDailyReportValues(raw.values)
+  if (!normalizedValues) return null
   return {
     dateKey,
-    values: raw.values as DailyReportValues,
+    values: normalizedValues,
     previewText: typeof raw.previewText === "string" ? raw.previewText : undefined,
     updatedAt: parseDate(raw.updatedAt),
     updatedBy: updatedByRaw
@@ -197,11 +202,12 @@ export async function getProductionFlowDailyReportsInRange(
     const items: ProductionFlowSavedReportItem[] = []
     for (const entry of snap.docs) {
       const raw = entry.data() as Record<string, unknown>
-      if (!raw.values || typeof raw.values !== "object") continue
+      const normalizedValues = deserializeDailyReportValues(raw.values)
+      if (!normalizedValues) continue
       const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
       items.push({
         dateKey: typeof raw.dateKey === "string" ? raw.dateKey : entry.id,
-        values: raw.values as DailyReportValues,
+        values: normalizedValues,
         updatedAt: parseDate(raw.updatedAt),
         updatedBy: updatedByRaw
           ? {

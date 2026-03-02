@@ -1,6 +1,10 @@
 import { doc, onSnapshot, serverTimestamp, setDoc, Unsubscribe } from "firebase/firestore"
 
 import { type DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
+import {
+  deserializeDailyReportValues,
+  serializeDailyReportValues,
+} from "@/features/production-flow/daily-report/model/serialization"
 import { db } from "@/lib/firebase/config"
 
 const DRAFT_COLLECTION = "productionFlowDailyReportDraft"
@@ -47,13 +51,14 @@ export function subscribeProductionFlowDailyReportDraftLatest(
       const raw = snap.data() as Record<string, unknown>
       const rawValues = raw.values
       const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
-      if (!rawValues || typeof rawValues !== "object") {
+      const normalizedValues = deserializeDailyReportValues(rawValues)
+      if (!normalizedValues) {
         onData(null)
         return
       }
 
       onData({
-        values: rawValues as DailyReportValues,
+        values: normalizedValues,
         updatedAt:
           raw.updatedAt && typeof raw.updatedAt === "object" && "toDate" in raw.updatedAt
             ? (raw.updatedAt as { toDate: () => Date }).toDate()
@@ -82,11 +87,11 @@ export async function saveProductionFlowDailyReportDraftLatest(input: SaveDraftI
   try {
     await setDoc(
       draftRef(input.projectId),
-      {
-        values: input.values,
-        updatedAt: serverTimestamp(),
-        updatedBy: input.updatedBy,
-      },
+        {
+          values: serializeDailyReportValues(input.values),
+          updatedAt: serverTimestamp(),
+          updatedBy: input.updatedBy,
+        },
       { merge: true },
     )
     return { error: null }

@@ -1,6 +1,7 @@
 import { doc, onSnapshot, serverTimestamp, setDoc, Unsubscribe } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
+import { MP_CODE_REGEX } from "@/features/production-flow/daily-report/model/schema"
 
 const CONFIG_COLLECTION = "productionFlowDailyReportConfig"
 const CONFIG_DOC_ID = "latest"
@@ -39,6 +40,16 @@ export function normalizeItemList(items: string[]): string[] {
   ).sort((a, b) => a.localeCompare(b))
 }
 
+export function normalizeMpCodeList(items: string[]): string[] {
+  return Array.from(
+    new Set(
+      items
+        .map((item) => item.trim().replace(/\s+/g, "").toUpperCase())
+        .filter((item) => MP_CODE_REGEX.test(item)),
+    ),
+  ).sort((a, b) => a.localeCompare(b))
+}
+
 export function subscribeProductionFlowDailyReportConfigLatest(
   projectId: string,
   onData: (config: ProductionFlowDailyReportConfig | null) => void,
@@ -53,7 +64,7 @@ export function subscribeProductionFlowDailyReportConfigLatest(
       const raw = snap.data() as Record<string, unknown>
       const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
       onData({
-        mpCodes: normalizeItemList(Array.isArray(raw.mpCodes) ? raw.mpCodes.map((item) => String(item)) : []),
+        mpCodes: normalizeMpCodeList(Array.isArray(raw.mpCodes) ? raw.mpCodes.map((item) => String(item)) : []),
         productNames: normalizeItemList(Array.isArray(raw.productNames) ? raw.productNames.map((item) => String(item)) : []),
         updatedAt:
           raw.updatedAt && typeof raw.updatedAt === "object" && "toDate" in raw.updatedAt
@@ -80,7 +91,7 @@ export async function saveProductionFlowDailyReportConfigLatest(input: SaveConfi
     await setDoc(
       configRef(input.projectId),
       {
-        mpCodes: normalizeItemList(input.mpCodes),
+        mpCodes: normalizeMpCodeList(input.mpCodes),
         productNames: normalizeItemList(input.productNames),
         updatedAt: serverTimestamp(),
         updatedBy: input.updatedBy,

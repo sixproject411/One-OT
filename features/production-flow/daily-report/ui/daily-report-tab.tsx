@@ -1,7 +1,36 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
-import { CalendarIcon, ChevronLeft, ChevronRight, Download, List, Loader2, Plus, Save, Trash2 } from "lucide-react"
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  type DragEndEvent,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core"
+import { CSS } from "@dnd-kit/utilities"
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+  arrayMove,
+  sortableKeyboardCoordinates,
+} from "@dnd-kit/sortable"
+import {
+  CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  GripVertical,
+  List,
+  Loader2,
+  Pencil,
+  Plus,
+  Save,
+  Trash2,
+} from "lucide-react"
 import { toast } from "sonner"
 import * as XLSX from "xlsx-js-style"
 
@@ -35,6 +64,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import {
   normalizeItemList,
+  normalizeMpCodeList,
   saveProductionFlowDailyReportConfigLatest,
   subscribeProductionFlowDailyReportConfigLatest,
 } from "@/features/production-flow/daily-report/data/config"
@@ -52,12 +82,21 @@ import {
   type ProductionFlowSavedReportListItem,
 } from "@/features/production-flow/daily-report/data/reports"
 import {
+  computeLossOutputCtn,
+  computeOvenStopMinutes,
   computeDailyReportTotals,
+  createIssueEntry,
   createDefaultDailyReportValues,
   createEmptyLine,
+  createOvenStopEntry,
   createEmptyProductRow,
+  ISSUE_CATEGORIES,
+  MP_CODE_REGEX,
+  type DailyReportIssue,
   type DailyReportLine,
+  type DailyReportOvenStop,
   type DailyReportValues,
+  type IssueCategory,
   validateDailyReportValues,
 } from "@/features/production-flow/daily-report/model/schema"
 import { subscribeItemMappings, type ItemMapping } from "@/features/production-flow/data/item-mapping-firestore"
@@ -306,10 +345,16 @@ function buildPreviewText(values: DailyReportValues): string {
         .filter((item) => item.name.trim())
         .map((item) => `- ${item.name} ${item.plan} / ${item.actual} (${formatPct(item.plan, item.actual)})`)
         .join("\n")
+      const issuesText =
+        line.issues.length > 0
+          ? line.issues.map((issue, index) => `${index + 1}. ${buildIssuePreviewText(issue)}`).join("\n")
+          : "1. -"
       return [
         `[LINE ${padLineNumber(line.lineNumber)}] :`,
         products || "- Tidak ada produk",
         `BS BB ${line.badstock.bb.toFixed(2)}% | Allu ${line.badstock.allu.toFixed(2)}% | Karton ${line.badstock.karton.toFixed(2)}%`,
+        "Kendala :",
+        issuesText,
         line.notes ? `Catatan: ${line.notes}` : "",
       ]
         .filter(Boolean)
@@ -376,6 +421,80 @@ function buildAccumulationText(
   ].join("\n")
 }
 
+function formatIssueSummary(issue: DailyReportIssue): string {
+  if (issue.category === "Oven") {
+    if (issue.ovenStops.length === 0) return "[Oven] Belum ada stop"
+    const totalMinutes = issue.ovenStops.reduce((sum, stop) => sum + computeOvenStopMinutes(stop), 0)
+    return `[Oven] ${issue.ovenStops.length} stop, total ${totalMinutes} menit`
+  }
+  if (issue.category === "MP") {
+    return issue.mpCode ? `[${issue.mpCode}] ${issue.text || "-"}` : `[MP] ${issue.text || "-"}`
+  }
+  if (issue.category === "Sheet" || issue.category === "Book") {
+    return `[${issue.category}] ${issue.text || "-"}`
+  }
+  return issue.text || "-"
+}
+
+function buildIssuePreviewText(issue: DailyReportIssue): string {
+  if (issue.category === "Other") return issue.text || "-"
+
+  if (issue.category === "Oven") {
+    const parts: string[] = []
+    if (issue.ovenTextStart.trim()) parts.push(issue.ovenTextStart.trim())
+    for (const stop of issue.ovenStops) {
+      const stopMinutes = computeOvenStopMinutes(stop)
+      const stopText = stop.showStopOvenText ? `stop oven ${stopMinutes} menit` : `${stopMinutes} menit`
+      const loss = computeLossOutputCtn(stopMinutes, stop.targetPerHourCtn)
+      const segmentParts = [stopText]
+      if (stop.reason.trim()) segmentParts.push(stop.reason.trim())
+      segmentParts.push(`loss output ${loss.toFixed(2)} ctn`)
+      parts.push(segmentParts.join(" "))
+    }
+    if (issue.ovenTextEnd.trim()) {
+      parts.push(issue.ovenTextEnd.trim())
+    } else if (issue.text.trim()) {
+      parts.push(issue.text.trim())
+    }
+    return `[Oven] ${parts.join(", ") || "-"}`
+  }
+
+  if (issue.category === "MP") {
+    return issue.mpCode ? `[${issue.mpCode}] ${issue.text || "-"}` : `[MP] ${issue.text || "-"}`
+  }
+
+  return `[${issue.category}] ${issue.text || "-"}`
+}
+
+function SortableIssueItem({
+  id,
+  disabled,
+  children,
+}: {
+  id: string
+  disabled?: boolean
+  children: (dragHandleProps: { attributes: Record<string, unknown>; listeners: Record<string, unknown> }) => ReactNode
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id, disabled })
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={isDragging ? "opacity-70" : undefined}
+    >
+      {children({
+        attributes: attributes as unknown as Record<string, unknown>,
+        listeners: listeners as unknown as Record<string, unknown>,
+      })}
+    </div>
+  )
+}
+
 function mergeLinesWithMaster(
   masterLines: { lineNumber: number }[],
   existingLines: DailyReportLine[],
@@ -420,6 +539,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [activeTab, setActiveTab] = useState("form")
   const [activeLineNumber, setActiveLineNumber] = useState<number | null>(null)
   const [lineSwitcherOpen, setLineSwitcherOpen] = useState(false)
+  const [issueEditorOpen, setIssueEditorOpen] = useState(false)
+  const [editingIssueId, setEditingIssueId] = useState<string | null>(null)
   const [lineSearch, setLineSearch] = useState("")
   const [productNameSource, setProductNameSource] = useState<"lhp" | "rp">("lhp")
   const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
@@ -434,8 +555,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [mappingsLoading, setMappingsLoading] = useState(true)
   const [isLoadingProdukFromRekap, setIsLoadingProdukFromRekap] = useState(false)
   const [isLoadingBsFromRekap, setIsLoadingBsFromRekap] = useState(false)
-  const [hasLoadedProdukForDate, setHasLoadedProdukForDate] = useState(false)
-  const [hasLoadedBsForDate, setHasLoadedBsForDate] = useState(false)
 
   const isMobile = useIsMobile()
 
@@ -487,14 +606,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
   }, [projectId])
-
-  useEffect(() => {
-    setHasLoadedProdukForDate(false)
-  }, [values.meta.date, productNameSource])
-
-  useEffect(() => {
-    setHasLoadedBsForDate(false)
-  }, [values.meta.date])
 
   useEffect(() => {
     const unsubRp = subscribeRpWaferLatest(
@@ -718,6 +829,18 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     [activeLineNumber, values.lines],
   )
   const activeLine = activeLineIndex >= 0 ? values.lines[activeLineIndex] : null
+  const activeIssue = useMemo(
+    () => activeLine?.issues.find((issue) => issue.id === editingIssueId) ?? null,
+    [activeLine?.issues, editingIssueId],
+  )
+  const availableLineMpCodes = useMemo(() => {
+    if (!activeLine) return []
+    return normalizeMpCodeList([...mpCodes, ...activeLine.mpCodes])
+  }, [activeLine, mpCodes])
+  const issueSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
   const filteredLines = useMemo(() => {
     const query = lineSearch.trim().toLowerCase()
     if (!query) return values.lines
@@ -732,6 +855,156 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       ...prev,
       lines: prev.lines.map((line) => (line.id === lineId ? updater(line) : line)),
     }))
+  }
+
+  const updateActiveIssue = (updater: (issue: DailyReportIssue) => DailyReportIssue) => {
+    if (!activeLine || !activeIssue) return
+    setLine(activeLine.id, (line) => ({
+      ...line,
+      issues: line.issues.map((issue) => (issue.id === activeIssue.id ? updater(issue) : issue)),
+    }))
+  }
+
+  useEffect(() => {
+    if (!issueEditorOpen) return
+    if (!activeLine || !activeIssue) {
+      setIssueEditorOpen(false)
+      setEditingIssueId(null)
+    }
+  }, [activeIssue, activeLine, issueEditorOpen])
+
+  const handleToggleLineMpCode = (code: string) => {
+    if (!activeLine) return
+    const normalizedCode = code.trim().toUpperCase()
+    if (!MP_CODE_REGEX.test(normalizedCode)) return
+
+    setLine(activeLine.id, (line) => {
+      const alreadySelected = line.mpCodes.includes(normalizedCode)
+      const nextMpCodes = alreadySelected
+        ? line.mpCodes.filter((item) => item !== normalizedCode)
+        : normalizeMpCodeList([...line.mpCodes, normalizedCode])
+
+      if (!alreadySelected) {
+        return { ...line, mpCodes: nextMpCodes }
+      }
+
+      let clearedCount = 0
+      const nextIssues = line.issues.map((issue) => {
+        if (issue.category !== "MP" || issue.mpCode !== normalizedCode) return issue
+        clearedCount += 1
+        return { ...issue, mpCode: "" }
+      })
+
+      if (clearedCount > 0) {
+        toast.info(`${clearedCount} kendala MP dibersihkan karena ${normalizedCode} dihapus dari LINE.`)
+      }
+
+      return {
+        ...line,
+        mpCodes: nextMpCodes,
+        issues: nextIssues,
+      }
+    })
+  }
+
+  const handleAddIssue = () => {
+    if (!activeLine) return
+    const nextIssue = createIssueEntry()
+    setLine(activeLine.id, (line) => ({
+      ...line,
+      issues: [...line.issues, nextIssue],
+    }))
+    setEditingIssueId(nextIssue.id)
+    setIssueEditorOpen(true)
+  }
+
+  const handleDeleteIssue = (issueId: string) => {
+    if (!activeLine) return
+    setLine(activeLine.id, (line) => ({
+      ...line,
+      issues: line.issues.filter((issue) => issue.id !== issueId),
+    }))
+    if (editingIssueId === issueId) {
+      setIssueEditorOpen(false)
+      setEditingIssueId(null)
+    }
+  }
+
+  const handleEditIssue = (issueId: string) => {
+    setEditingIssueId(issueId)
+    setIssueEditorOpen(true)
+  }
+
+  const handleIssueDragEnd = (event: DragEndEvent) => {
+    if (!activeLine) return
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+
+    setLine(activeLine.id, (line) => {
+      const oldIndex = line.issues.findIndex((issue) => issue.id === active.id)
+      const newIndex = line.issues.findIndex((issue) => issue.id === over.id)
+      if (oldIndex < 0 || newIndex < 0) return line
+      return {
+        ...line,
+        issues: arrayMove(line.issues, oldIndex, newIndex),
+      }
+    })
+  }
+
+  const handleIssueCategoryChange = (nextCategory: IssueCategory) => {
+    updateActiveIssue((issue) => {
+      if (nextCategory === issue.category) return issue
+      if (nextCategory === "Oven") {
+        return {
+          ...issue,
+          category: "Oven",
+          mpCode: "",
+          ovenStops: issue.ovenStops.length > 0 ? issue.ovenStops : [createOvenStopEntry()],
+          ovenTextStart: issue.ovenTextStart,
+          ovenTextEnd: issue.ovenTextEnd || issue.text,
+          text: "",
+        }
+      }
+      return {
+        ...issue,
+        category: nextCategory,
+        mpCode: nextCategory === "MP" ? issue.mpCode : "",
+        ovenStops: [],
+        ovenTextStart: "",
+        ovenTextEnd: "",
+        text: issue.text || issue.ovenTextEnd,
+      }
+    })
+  }
+
+  const handleAddOvenStop = () => {
+    updateActiveIssue((issue) => {
+      if (issue.category !== "Oven") return issue
+      return {
+        ...issue,
+        ovenStops: [...issue.ovenStops, createOvenStopEntry()],
+      }
+    })
+  }
+
+  const handleRemoveOvenStop = (stopId: string) => {
+    updateActiveIssue((issue) => {
+      if (issue.category !== "Oven") return issue
+      return {
+        ...issue,
+        ovenStops: issue.ovenStops.filter((stop) => stop.id !== stopId),
+      }
+    })
+  }
+
+  const handleUpdateOvenStop = (stopId: string, updater: (stop: DailyReportOvenStop) => DailyReportOvenStop) => {
+    updateActiveIssue((issue) => {
+      if (issue.category !== "Oven") return issue
+      return {
+        ...issue,
+        ovenStops: issue.ovenStops.map((stop) => (stop.id === stopId ? updater(stop) : stop)),
+      }
+    })
   }
 
   const handleLineSwitcherOpenChange = (open: boolean) => {
@@ -787,31 +1060,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     toast.success("Report harian berhasil disimpan.")
   }
 
-  const handleLoadSaved = async (dateKey: string) => {
-    const item = await getProductionFlowDailyReportByDate(projectId, dateKey)
-    if (!item) {
-      toast.error("Data report tidak ditemukan.")
-      return
-    }
-    hasHydratedDraftRef.current = true
-    skipAutosaveRef.current = true
-    setValues(item.values)
-    setTimeout(() => {
-      skipAutosaveRef.current = false
-    }, 100)
-    setActiveTab("form")
-    toast.success(`Report ${dateKey} dimuat ke form.`)
-  }
-
-  const handleDeleteSaved = async (dateKey: string) => {
-    const result = await deleteProductionFlowDailyReportByDate(projectId, dateKey)
-    if (result.error) {
-      toast.error(result.error)
-      return
-    }
-    toast.success(`Report ${dateKey} dihapus.`)
-  }
-
   useEffect(() => {
     if (!selectedDateKey) {
       setSelectedReport(null)
@@ -845,8 +1093,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     hasHydratedDraftRef.current = true
     skipAutosaveRef.current = true
     setValues(selectedReport.values)
-    setHasLoadedProdukForDate(true)
-    setHasLoadedBsForDate(true)
     setTimeout(() => {
       skipAutosaveRef.current = false
     }, 100)
@@ -938,9 +1184,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
           return { ...line, products: rows }
         }),
       }))
-      setHasLoadedProdukForDate(true)
       toast.success(`Produk dimuat untuk ${toDateLabel(values.meta.date)}.`)
-    } catch (error) {
+    } catch (_error) {
       toast.error("Gagal memuat produk.")
     } finally {
       setIsLoadingProdukFromRekap(false)
@@ -1019,9 +1264,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
         return { ...prev, lines: nextLines }
       })
 
-      setHasLoadedBsForDate(true)
       toast.success(`BS dimuat untuk ${toDateLabel(values.meta.date)}.`)
-    } catch (error) {
+    } catch (_error) {
       toast.error("Gagal memuat BS.")
     } finally {
       setIsLoadingBsFromRekap(false)
@@ -1390,6 +1634,38 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                         <>
                           <div className="space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
+                              <Label>MP Code LINE</Label>
+                              <Badge variant="outline">{activeLine.mpCodes.length} dipilih</Badge>
+                            </div>
+                            {availableLineMpCodes.length === 0 ? (
+                              <p className="text-xs text-muted-foreground">
+                                Tambahkan daftar MP code di tab Config agar bisa dipilih di LINE.
+                              </p>
+                            ) : (
+                              <div className="flex flex-wrap gap-2">
+                                {availableLineMpCodes.map((code) => {
+                                  const selected = activeLine.mpCodes.includes(code)
+                                  return (
+                                    <Button
+                                      key={`${activeLine.id}-${code}`}
+                                      type="button"
+                                      size="sm"
+                                      variant={selected ? "default" : "outline"}
+                                      className="h-7"
+                                      onClick={() => handleToggleLineMpCode(code)}
+                                    >
+                                      {code}
+                                    </Button>
+                                  )
+                                })}
+                              </div>
+                            )}
+                          </div>
+
+                          <Separator />
+
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                               <Label>Produk (Plan/Actual)</Label>
                               <Button
                                 type="button"
@@ -1541,6 +1817,61 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
                           <Separator />
 
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <Label>Kendala</Label>
+                              <Button type="button" variant="outline" size="sm" onClick={handleAddIssue}>
+                                <Plus className="mr-2 h-4 w-4" /> Tambah Kendala
+                              </Button>
+                            </div>
+
+                            {activeLine.issues.length === 0 ? (
+                              <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+                                Belum ada kendala untuk line ini.
+                              </div>
+                            ) : (
+                              <DndContext sensors={issueSensors} collisionDetection={closestCenter} onDragEnd={handleIssueDragEnd}>
+                                <SortableContext
+                                  items={activeLine.issues.map((issue) => issue.id)}
+                                  strategy={verticalListSortingStrategy}
+                                >
+                                  <div className="space-y-2">
+                                    {activeLine.issues.map((issue, index) => (
+                                      <SortableIssueItem key={issue.id} id={issue.id}>
+                                        {({ attributes, listeners }) => (
+                                          <div className="rounded-md border p-3">
+                                            <div className="flex flex-wrap items-start justify-between gap-2">
+                                              <div className="min-w-0 flex-1 space-y-1">
+                                                <div className="flex items-center gap-2">
+                                                  <Badge variant="outline">#{index + 1}</Badge>
+                                                  <Badge>{issue.category}</Badge>
+                                                </div>
+                                                <p className="line-clamp-2 text-sm text-muted-foreground">{formatIssueSummary(issue)}</p>
+                                              </div>
+                                              <div className="flex items-center gap-1">
+                                                <Button type="button" size="icon" variant="ghost" {...attributes} {...listeners}>
+                                                  <GripVertical className="h-4 w-4" />
+                                                </Button>
+                                                <Button type="button" size="icon" variant="ghost" onClick={() => handleEditIssue(issue.id)}>
+                                                  <Pencil className="h-4 w-4" />
+                                                </Button>
+                                                <Button type="button" size="icon" variant="ghost" onClick={() => handleDeleteIssue(issue.id)}>
+                                                  <Trash2 className="h-4 w-4" />
+                                                </Button>
+                                              </div>
+                                            </div>
+                                          </div>
+                                        )}
+                                      </SortableIssueItem>
+                                    ))}
+                                  </div>
+                                </SortableContext>
+                              </DndContext>
+                            )}
+                          </div>
+
+                          <Separator />
+
                           <div className="space-y-1">
                             <Label>Catatan Line</Label>
                             <Textarea
@@ -1559,6 +1890,500 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                     <AlertDescription>Aktifkan minimal satu LINE di Master Line.</AlertDescription>
                   </Alert>
                 )}
+
+                {activeIssue ? (
+                  isMobile ? (
+                    <Sheet open={issueEditorOpen} onOpenChange={setIssueEditorOpen}>
+                      <SheetContent side="bottom" className="max-h-[90vh] overflow-y-auto">
+                        <SheetHeader>
+                          <SheetTitle>Edit Kendala</SheetTitle>
+                          <SheetDescription>Atur kategori dan detail kendala untuk line aktif.</SheetDescription>
+                        </SheetHeader>
+                        <div className="space-y-4 py-4">
+                          <div className="space-y-1">
+                            <Label>Kategori</Label>
+                            <Select value={activeIssue.category} onValueChange={(value) => handleIssueCategoryChange(value as IssueCategory)}>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Pilih kategori" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {ISSUE_CATEGORIES.map((category) => (
+                                  <SelectItem key={category} value={category}>
+                                    {category}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          {activeIssue.category === "MP" ? (
+                            <>
+                              <div className="space-y-1">
+                                <Label>MP Code</Label>
+                                <Select
+                                  value={activeIssue.mpCode || undefined}
+                                  onValueChange={(value) => updateActiveIssue((issue) => ({ ...issue, mpCode: value }))}
+                                >
+                                  <SelectTrigger>
+                                    <SelectValue placeholder="Pilih MP code" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {availableLineMpCodes.map((code) => (
+                                      <SelectItem key={code} value={code}>
+                                        {code}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                              <div className="space-y-1">
+                                <Label>Deskripsi</Label>
+                                <Textarea
+                                  rows={3}
+                                  value={activeIssue.text}
+                                  onChange={(event) => updateActiveIssue((issue) => ({ ...issue, text: event.target.value }))}
+                                />
+                              </div>
+                            </>
+                          ) : null}
+
+                          {activeIssue.category === "Oven" ? (
+                            <div className="space-y-3">
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="space-y-1">
+                                  <Label>Teks Awal</Label>
+                                  <Input
+                                    value={activeIssue.ovenTextStart}
+                                    onChange={(event) => updateActiveIssue((issue) => ({ ...issue, ovenTextStart: event.target.value }))}
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <Label>Teks Akhir</Label>
+                                  <Input
+                                    value={activeIssue.ovenTextEnd}
+                                    onChange={(event) => updateActiveIssue((issue) => ({ ...issue, ovenTextEnd: event.target.value }))}
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <Label>Stop Oven</Label>
+                                <Button type="button" variant="outline" size="sm" onClick={handleAddOvenStop}>
+                                  <Plus className="mr-2 h-4 w-4" /> Tambah Stop
+                                </Button>
+                              </div>
+                              {activeIssue.ovenStops.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">Belum ada stop oven.</p>
+                              ) : (
+                                <div className="space-y-3">
+                                  {activeIssue.ovenStops.map((stop) => {
+                                    const minutes = computeOvenStopMinutes(stop)
+                                    const loss = computeLossOutputCtn(minutes, stop.targetPerHourCtn)
+                                    return (
+                                      <div key={stop.id} className="space-y-3 rounded-md border p-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <Badge variant="outline">{stop.mode === "minutes" ? "Input Menit" : "Rentang Jam"}</Badge>
+                                          <Button type="button" size="icon" variant="ghost" onClick={() => handleRemoveOvenStop(stop.id)}>
+                                            <Trash2 className="h-4 w-4" />
+                                          </Button>
+                                        </div>
+                                        <div className="space-y-1">
+                                          <Label>Mode</Label>
+                                          <Select
+                                            value={stop.mode}
+                                            onValueChange={(value) =>
+                                              handleUpdateOvenStop(stop.id, (current) => {
+                                                if (value === "range") {
+                                                  return {
+                                                    id: current.id,
+                                                    mode: "range",
+                                                    showStopOvenText: current.showStopOvenText,
+                                                    start: "",
+                                                    end: "",
+                                                    targetPerHourCtn: current.targetPerHourCtn,
+                                                    reason: current.reason,
+                                                  }
+                                                }
+                                                return {
+                                                  id: current.id,
+                                                  mode: "minutes",
+                                                  showStopOvenText: current.showStopOvenText,
+                                                  minutes: current.mode === "minutes" ? current.minutes : null,
+                                                  targetPerHourCtn: current.targetPerHourCtn,
+                                                  reason: current.reason,
+                                                }
+                                              })
+                                            }
+                                          >
+                                            <SelectTrigger>
+                                              <SelectValue placeholder="Pilih mode" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              <SelectItem value="minutes">Input Menit</SelectItem>
+                                              <SelectItem value="range">Rentang Jam</SelectItem>
+                                            </SelectContent>
+                                          </Select>
+                                        </div>
+                                        <div className="flex items-center justify-between rounded-md border px-3 py-2">
+                                          <Label className="text-sm">Tampilkan teks &quot;stop oven&quot;</Label>
+                                          <Switch
+                                            checked={stop.showStopOvenText}
+                                            onCheckedChange={(checked) =>
+                                              handleUpdateOvenStop(stop.id, (current) => ({
+                                                ...current,
+                                                showStopOvenText: checked,
+                                              }))
+                                            }
+                                          />
+                                        </div>
+                                        {stop.mode === "minutes" ? (
+                                          <div className="space-y-1">
+                                            <Label>Durasi (menit)</Label>
+                                            <Input
+                                              type="number"
+                                              value={stop.minutes ?? ""}
+                                              onChange={(event) =>
+                                                handleUpdateOvenStop(stop.id, (current) => {
+                                                  if (current.mode !== "minutes") return current
+                                                  return { ...current, minutes: event.target.value === "" ? null : parseNumber(event.target.value) }
+                                                })
+                                              }
+                                            />
+                                          </div>
+                                        ) : (
+                                          <div className="grid grid-cols-2 gap-2">
+                                            <div className="space-y-1">
+                                              <Label>Jam Mulai</Label>
+                                              <Input
+                                                placeholder="HH:mm"
+                                                value={stop.start}
+                                                onChange={(event) =>
+                                                  handleUpdateOvenStop(stop.id, (current) => {
+                                                    if (current.mode !== "range") return current
+                                                    return { ...current, start: event.target.value }
+                                                  })
+                                                }
+                                              />
+                                            </div>
+                                            <div className="space-y-1">
+                                              <Label>Jam Selesai</Label>
+                                              <Input
+                                                placeholder="HH:mm"
+                                                value={stop.end}
+                                                onChange={(event) =>
+                                                  handleUpdateOvenStop(stop.id, (current) => {
+                                                    if (current.mode !== "range") return current
+                                                    return { ...current, end: event.target.value }
+                                                  })
+                                                }
+                                              />
+                                            </div>
+                                          </div>
+                                        )}
+                                        <div className="grid gap-2 sm:grid-cols-2">
+                                          <div className="space-y-1">
+                                            <Label>Target / jam (ctn)</Label>
+                                            <Input
+                                              type="number"
+                                              value={stop.targetPerHourCtn ?? ""}
+                                              onChange={(event) =>
+                                                handleUpdateOvenStop(stop.id, (current) => ({
+                                                  ...current,
+                                                  targetPerHourCtn: event.target.value === "" ? null : parseNumber(event.target.value),
+                                                }))
+                                              }
+                                            />
+                                          </div>
+                                          <div className="space-y-1">
+                                            <Label>Alasan</Label>
+                                            <Input
+                                              value={stop.reason}
+                                              onChange={(event) =>
+                                                handleUpdateOvenStop(stop.id, (current) => ({
+                                                  ...current,
+                                                  reason: event.target.value,
+                                                }))
+                                              }
+                                            />
+                                          </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                          <Badge variant="secondary">{minutes} menit</Badge>
+                                          <Badge variant="secondary">loss output {loss.toFixed(2)} ctn</Badge>
+                                        </div>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          ) : null}
+
+                          {activeIssue.category !== "MP" && activeIssue.category !== "Oven" ? (
+                            <div className="space-y-1">
+                              <Label>Deskripsi</Label>
+                              <Textarea
+                                rows={3}
+                                value={activeIssue.text}
+                                onChange={(event) => updateActiveIssue((issue) => ({ ...issue, text: event.target.value }))}
+                              />
+                            </div>
+                          ) : null}
+
+                          <div className="flex justify-end">
+                            <Button type="button" onClick={() => setIssueEditorOpen(false)}>
+                              Selesai
+                            </Button>
+                          </div>
+                        </div>
+                      </SheetContent>
+                    </Sheet>
+                  ) : (
+                    <Dialog open={issueEditorOpen} onOpenChange={setIssueEditorOpen}>
+                      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[760px]">
+                        <DialogHeader>
+                          <DialogTitle>Edit Kendala</DialogTitle>
+                          <DialogDescription>Atur kategori dan detail kendala untuk line aktif.</DialogDescription>
+                        </DialogHeader>
+                        <div className="space-y-4 py-2">
+                          <div className="space-y-1">
+                            <Label>Kategori</Label>
+                            <Select value={activeIssue.category} onValueChange={(value) => handleIssueCategoryChange(value as IssueCategory)}>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Pilih kategori" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {ISSUE_CATEGORIES.map((category) => (
+                                  <SelectItem key={category} value={category}>
+                                    {category}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          {activeIssue.category === "MP" ? (
+                            <>
+                              <div className="space-y-1">
+                                <Label>MP Code</Label>
+                                <Select
+                                  value={activeIssue.mpCode || undefined}
+                                  onValueChange={(value) => updateActiveIssue((issue) => ({ ...issue, mpCode: value }))}
+                                >
+                                  <SelectTrigger>
+                                    <SelectValue placeholder="Pilih MP code" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {availableLineMpCodes.map((code) => (
+                                      <SelectItem key={code} value={code}>
+                                        {code}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                              <div className="space-y-1">
+                                <Label>Deskripsi</Label>
+                                <Textarea
+                                  rows={3}
+                                  value={activeIssue.text}
+                                  onChange={(event) => updateActiveIssue((issue) => ({ ...issue, text: event.target.value }))}
+                                />
+                              </div>
+                            </>
+                          ) : null}
+
+                          {activeIssue.category === "Oven" ? (
+                            <div className="space-y-3">
+                              <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="space-y-1">
+                                  <Label>Teks Awal</Label>
+                                  <Input
+                                    value={activeIssue.ovenTextStart}
+                                    onChange={(event) => updateActiveIssue((issue) => ({ ...issue, ovenTextStart: event.target.value }))}
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <Label>Teks Akhir</Label>
+                                  <Input
+                                    value={activeIssue.ovenTextEnd}
+                                    onChange={(event) => updateActiveIssue((issue) => ({ ...issue, ovenTextEnd: event.target.value }))}
+                                  />
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between">
+                                <Label>Stop Oven</Label>
+                                <Button type="button" variant="outline" size="sm" onClick={handleAddOvenStop}>
+                                  <Plus className="mr-2 h-4 w-4" /> Tambah Stop
+                                </Button>
+                              </div>
+                              {activeIssue.ovenStops.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">Belum ada stop oven.</p>
+                              ) : (
+                                <div className="space-y-3">
+                                  {activeIssue.ovenStops.map((stop) => {
+                                    const minutes = computeOvenStopMinutes(stop)
+                                    const loss = computeLossOutputCtn(minutes, stop.targetPerHourCtn)
+                                    return (
+                                      <div key={stop.id} className="space-y-3 rounded-md border p-3">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <Badge variant="outline">{stop.mode === "minutes" ? "Input Menit" : "Rentang Jam"}</Badge>
+                                          <Button type="button" size="icon" variant="ghost" onClick={() => handleRemoveOvenStop(stop.id)}>
+                                            <Trash2 className="h-4 w-4" />
+                                          </Button>
+                                        </div>
+                                        <div className="space-y-1">
+                                          <Label>Mode</Label>
+                                          <Select
+                                            value={stop.mode}
+                                            onValueChange={(value) =>
+                                              handleUpdateOvenStop(stop.id, (current) => {
+                                                if (value === "range") {
+                                                  return {
+                                                    id: current.id,
+                                                    mode: "range",
+                                                    showStopOvenText: current.showStopOvenText,
+                                                    start: "",
+                                                    end: "",
+                                                    targetPerHourCtn: current.targetPerHourCtn,
+                                                    reason: current.reason,
+                                                  }
+                                                }
+                                                return {
+                                                  id: current.id,
+                                                  mode: "minutes",
+                                                  showStopOvenText: current.showStopOvenText,
+                                                  minutes: current.mode === "minutes" ? current.minutes : null,
+                                                  targetPerHourCtn: current.targetPerHourCtn,
+                                                  reason: current.reason,
+                                                }
+                                              })
+                                            }
+                                          >
+                                            <SelectTrigger>
+                                              <SelectValue placeholder="Pilih mode" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              <SelectItem value="minutes">Input Menit</SelectItem>
+                                              <SelectItem value="range">Rentang Jam</SelectItem>
+                                            </SelectContent>
+                                          </Select>
+                                        </div>
+                                        <div className="flex items-center justify-between rounded-md border px-3 py-2">
+                                          <Label className="text-sm">Tampilkan teks &quot;stop oven&quot;</Label>
+                                          <Switch
+                                            checked={stop.showStopOvenText}
+                                            onCheckedChange={(checked) =>
+                                              handleUpdateOvenStop(stop.id, (current) => ({
+                                                ...current,
+                                                showStopOvenText: checked,
+                                              }))
+                                            }
+                                          />
+                                        </div>
+                                        {stop.mode === "minutes" ? (
+                                          <div className="space-y-1">
+                                            <Label>Durasi (menit)</Label>
+                                            <Input
+                                              type="number"
+                                              value={stop.minutes ?? ""}
+                                              onChange={(event) =>
+                                                handleUpdateOvenStop(stop.id, (current) => {
+                                                  if (current.mode !== "minutes") return current
+                                                  return { ...current, minutes: event.target.value === "" ? null : parseNumber(event.target.value) }
+                                                })
+                                              }
+                                            />
+                                          </div>
+                                        ) : (
+                                          <div className="grid grid-cols-2 gap-2">
+                                            <div className="space-y-1">
+                                              <Label>Jam Mulai</Label>
+                                              <Input
+                                                placeholder="HH:mm"
+                                                value={stop.start}
+                                                onChange={(event) =>
+                                                  handleUpdateOvenStop(stop.id, (current) => {
+                                                    if (current.mode !== "range") return current
+                                                    return { ...current, start: event.target.value }
+                                                  })
+                                                }
+                                              />
+                                            </div>
+                                            <div className="space-y-1">
+                                              <Label>Jam Selesai</Label>
+                                              <Input
+                                                placeholder="HH:mm"
+                                                value={stop.end}
+                                                onChange={(event) =>
+                                                  handleUpdateOvenStop(stop.id, (current) => {
+                                                    if (current.mode !== "range") return current
+                                                    return { ...current, end: event.target.value }
+                                                  })
+                                                }
+                                              />
+                                            </div>
+                                          </div>
+                                        )}
+                                        <div className="grid gap-2 sm:grid-cols-2">
+                                          <div className="space-y-1">
+                                            <Label>Target / jam (ctn)</Label>
+                                            <Input
+                                              type="number"
+                                              value={stop.targetPerHourCtn ?? ""}
+                                              onChange={(event) =>
+                                                handleUpdateOvenStop(stop.id, (current) => ({
+                                                  ...current,
+                                                  targetPerHourCtn: event.target.value === "" ? null : parseNumber(event.target.value),
+                                                }))
+                                              }
+                                            />
+                                          </div>
+                                          <div className="space-y-1">
+                                            <Label>Alasan</Label>
+                                            <Input
+                                              value={stop.reason}
+                                              onChange={(event) =>
+                                                handleUpdateOvenStop(stop.id, (current) => ({
+                                                  ...current,
+                                                  reason: event.target.value,
+                                                }))
+                                              }
+                                            />
+                                          </div>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                          <Badge variant="secondary">{minutes} menit</Badge>
+                                          <Badge variant="secondary">loss output {loss.toFixed(2)} ctn</Badge>
+                                        </div>
+                                      </div>
+                                    )
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          ) : null}
+
+                          {activeIssue.category !== "MP" && activeIssue.category !== "Oven" ? (
+                            <div className="space-y-1">
+                              <Label>Deskripsi</Label>
+                              <Textarea
+                                rows={3}
+                                value={activeIssue.text}
+                                onChange={(event) => updateActiveIssue((issue) => ({ ...issue, text: event.target.value }))}
+                              />
+                            </div>
+                          ) : null}
+
+                          <div className="flex justify-end">
+                            <Button type="button" onClick={() => setIssueEditorOpen(false)}>
+                              Selesai
+                            </Button>
+                          </div>
+                        </div>
+                      </DialogContent>
+                    </Dialog>
+                  )
+                ) : null}
               </div>
 
               <div className="space-y-1">

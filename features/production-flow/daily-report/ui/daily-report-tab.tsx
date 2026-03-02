@@ -197,7 +197,7 @@ function getEepeDailyValue(
 }
 
 function computeRatioPercent(numerator: number | null, denominator: number | null): number | null {
-  if (!numerator || !denominator || denominator <= 0) return null
+  if (numerator === null || denominator === null || denominator <= 0) return null
   const pct = (numerator / denominator) * 100
   if (!Number.isFinite(pct)) return null
   return Number(pct.toFixed(2))
@@ -630,14 +630,16 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
         if (bpAoa.length > 0) {
           const pakaiAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai allu")
           const bsAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS allu")
-          const allu = computeRatioPercent(bsAllu, pakaiAllu)
+          const alluDenom = (pakaiAllu ?? 0) + (bsAllu ?? 0)
+          const allu = computeRatioPercent(bsAllu, alluDenom)
           if (allu !== null && Math.abs(allu - current.allu) > 0.001) {
             nextAllu = allu
           }
 
           const pakaiKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai karton")
           const bsKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS karton")
-          const karton = computeRatioPercent(bsKarton, pakaiKarton)
+          const kartonDenom = (pakaiKarton ?? 0) + (bsKarton ?? 0)
+          const karton = computeRatioPercent(bsKarton, kartonDenom)
           if (karton !== null && Math.abs(karton - current.karton) > 0.001) {
             nextKarton = karton
           }

@@ -67,7 +67,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { MpManagement } from "@/features/production-flow/daily-report/ui/mp-management"
 import {
-  normalizeItemList,
   normalizeLineMpCodesByLineNumber,
   normalizeMpCodeList,
   saveProductionFlowDailyReportConfigLatest,
@@ -861,7 +860,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [isSavingDraft, setIsSavingDraft] = useState(false)
   const [isSavingReport, setIsSavingReport] = useState(false)
   const [errors, setErrors] = useState<string[]>([])
-  const [configInputProduct, setConfigInputProduct] = useState("")
   const [lineMpCodesByLineNumber, setLineMpCodesByLineNumber] = useState<Record<string, string[]>>({})
   const [activeTab, setActiveTab] = useState("form")
   const [activeLineNumber, setActiveLineNumber] = useState<number | null>(null)
@@ -1898,27 +1896,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     }
   }
 
-  const handleSaveConfig = async () => {
-    if (!user) {
-      toast.error("Sesi user tidak ditemukan.")
-      return
-    }
-
-    const result = await saveProductionFlowDailyReportConfigLatest({
-      projectId,
-      productNames,
-      updatedBy: {
-        uid: user.uid,
-        fullName: userProfile?.fullName,
-      },
-    })
-    if (result.error) {
-      toast.error(result.error)
-      return
-    }
-    toast.success("Konfigurasi Daily Report tersimpan.")
-  }
-
   const exportPreviewXlsx = () => {
     const workbook = XLSX.utils.book_new()
     const rows = previewText.split("\n").map((line) => [line])
@@ -1983,7 +1960,6 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
           <TabsTrigger value="preview">Preview</TabsTrigger>
           <TabsTrigger value="saved">Saved Reports</TabsTrigger>
           <TabsTrigger value="mp-management">MP Management</TabsTrigger>
-          <TabsTrigger value="config">Config</TabsTrigger>
         </TabsList>
 
         <TabsContent value="form" className="space-y-4">
@@ -3310,62 +3286,13 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
         <TabsContent value="mp-management" className="space-y-4">
           <MpManagement
             masterMpCodes={masterMpCodes}
-            lineOptions={values.lines.map((line) => ({
+            lineOptions={activeLines.map((line) => ({
               lineNumber: line.lineNumber,
               lineName: line.lineName,
             }))}
             lineMpCodesByLineNumber={lineMpCodesByLineNumber}
             onSaveLineMpCodes={handleSaveLineMpCodesConfig}
           />
-        </TabsContent>
-
-        <TabsContent value="config">
-          <Card>
-            <CardHeader>
-              <CardTitle>Config</CardTitle>
-              <CardDescription>
-                Kelola daftar nama produk untuk Daily Report. MP code otomatis mengikuti Master Data Mesin.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <div className="space-y-2">
-                <Label>Product Names</Label>
-                <div className="flex flex-wrap gap-2">
-                  {productNames.map((item) => (
-                    <Badge key={item} variant="outline" className="gap-1">
-                      {item}
-                      <button
-                        type="button"
-                        className="rounded-sm px-1 hover:bg-black/10"
-                        onClick={() => setProductNames((prev) => prev.filter((name) => name !== item))}
-                      >
-                        x
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-              
-                <div className="flex gap-2">
-                  <Input value={configInputProduct} onChange={(event) => setConfigInputProduct(event.target.value)} placeholder="Tambah nama produk" />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      const next = normalizeItemList([...productNames, configInputProduct])
-                      setProductNames(next)
-                      setConfigInputProduct("")
-                    }}
-                  >
-                    Tambah
-                  </Button>
-                </div>
-              </div>
-
-              <Button type="button" onClick={() => void handleSaveConfig()}>
-                Simpan Config
-              </Button>
-            </CardContent>
-          </Card>
         </TabsContent>
       </Tabs>
     </div>

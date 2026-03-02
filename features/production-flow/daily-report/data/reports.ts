@@ -31,6 +31,7 @@ export interface ProductionFlowSavedReportListItem {
 export interface ProductionFlowSavedReportItem {
   dateKey: string
   values: DailyReportValues
+  previewText?: string
   updatedAt: Date | null
   updatedBy: {
     uid: string
@@ -42,6 +43,7 @@ interface SaveReportInput {
   projectId: string
   dateKey: string
   values: DailyReportValues
+  previewText: string
   updatedBy: {
     uid: string
     fullName?: string
@@ -70,6 +72,7 @@ export async function saveProductionFlowDailyReportByDate(input: SaveReportInput
       {
         dateKey: input.dateKey,
         values: input.values,
+        previewText: input.previewText,
         updatedAt: serverTimestamp(),
         updatedBy: input.updatedBy,
       },
@@ -128,6 +131,7 @@ export async function getProductionFlowDailyReportByDate(
   return {
     dateKey,
     values: raw.values as DailyReportValues,
+    previewText: typeof raw.previewText === "string" ? raw.previewText : undefined,
     updatedAt: parseDate(raw.updatedAt),
     updatedBy: updatedByRaw
       ? {

@@ -168,6 +168,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
           savedData={eepeData}
           onDelete={() => deleteEepePershiftMonthlyLatest(projectId)}
           deleteTitle="Hapus Data EEPE?"
+          colorized
         />
       ) : null}
       {bpData ? (
@@ -176,6 +177,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
           savedData={bpData}
           onDelete={() => deleteBpRekapBsLatest(projectId)}
           deleteTitle="Hapus Data BP Rekap BS?"
+          colorized
         />
       ) : null}
     </div>

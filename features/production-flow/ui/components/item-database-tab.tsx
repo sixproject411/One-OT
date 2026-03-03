@@ -259,20 +259,20 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
           </Card>
         ) : (
           <>
-            {rpUpdateItems ? (
-              <ItemPresetCard
-                label="Item RP Update"
-                data={rpUpdateItems}
-                matchedKeys={matchedRpUpdateKeys}
-                registeredKeys={registeredRpUpdateKeys}
-              />
-            ) : null}
             {rpAwalItems ? (
               <ItemPresetCard
                 label="Item RP Awal"
                 data={rpAwalItems}
                 matchedKeys={matchedRpAwalKeys}
                 registeredKeys={registeredRpAwalKeys}
+              />
+            ) : null}
+            {rpUpdateItems ? (
+              <ItemPresetCard
+                label="Item RP Update"
+                data={rpUpdateItems}
+                matchedKeys={matchedRpUpdateKeys}
+                registeredKeys={registeredRpUpdateKeys}
               />
             ) : null}
             {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} matchedKeys={matchedLhpKeys} registeredKeys={registeredLhpKeys} /> : null}

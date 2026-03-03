@@ -16,7 +16,10 @@ import {
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-actual-builder"
-import { subscribeItemMappings, type ItemMapping } from "@/features/production-flow/data/item-mapping-firestore"
+import {
+  subscribeItemMappingsByLine,
+  type ItemMappingByLine,
+} from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import { subscribeRpWaferAwalLatest, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
@@ -36,7 +39,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
   const [rpUpdateData, setRpUpdateData] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
-  const [mappings, setMappings] = useState<ItemMapping[]>([])
+  const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
   const [rpUpdateLoading, setRpUpdateLoading] = useState(true)
   const [rpAwalLoading, setRpAwalLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
@@ -84,7 +87,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
   }, [projectId])
 
   useEffect(() => {
-    const unsub = subscribeItemMappings(projectId, (data) => {
+    const unsub = subscribeItemMappingsByLine(projectId, (data) => {
       setMappings(data)
       setMappingsLoading(false)
     })
@@ -93,7 +96,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
 
   const rpData = rpPlanSource === "awal" ? rpAwalData : rpUpdateData
 
-  const effectiveMappings = useMemo<ItemMapping[]>(() => {
+  const effectiveMappings = useMemo<ItemMappingByLine[]>(() => {
     if (rpPlanSource === "awal") {
       return mappings.map((mapping) => ({
         ...mapping,

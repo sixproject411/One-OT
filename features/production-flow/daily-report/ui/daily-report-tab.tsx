@@ -102,7 +102,10 @@ import {
   type IssueCategory,
   validateDailyReportValues,
 } from "@/features/production-flow/daily-report/model/schema"
-import { subscribeItemMappings, type ItemMapping } from "@/features/production-flow/data/item-mapping-firestore"
+import {
+  subscribeItemMappingsByLine,
+  type ItemMappingByLine,
+} from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import { subscribeLhpInputFgLatest, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-actual-builder"
 import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
@@ -875,7 +878,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [eepeData, setEepeData] = useState<EepePershiftSavedDocument | null>(null)
-  const [mappings, setMappings] = useState<ItemMapping[]>([])
+  const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
   const [rpUpdateLoading, setRpUpdateLoading] = useState(true)
   const [rpAwalLoading, setRpAwalLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
@@ -1172,7 +1175,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
       },
     )
 
-    const unsubMappings = subscribeItemMappings(projectId, (data) => {
+    const unsubMappings = subscribeItemMappingsByLine(projectId, (data) => {
       setMappings(data)
       setMappingsLoading(false)
     })
@@ -1211,7 +1214,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
   const rpData = rpSource === "awal" ? rpAwalData : rpUpdateData
 
-  const effectiveMappings = useMemo<ItemMapping[]>(() => {
+  const effectiveMappings = useMemo<ItemMappingByLine[]>(() => {
     if (rpSource === "awal") {
       return mappings.map((mapping) => ({
         ...mapping,

@@ -37,11 +37,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getLhpInputFgLatest } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { getRpWaferAwalLatest } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import {
-  addItemMapping,
-  deleteItemMapping,
-  subscribeItemMappings,
-  type ItemMapping,
-} from "@/features/production-flow/data/item-mapping-firestore"
+  addItemMappingByLine,
+  deleteItemMappingByLine,
+  subscribeItemMappingsByLine,
+  type ItemMappingByLine,
+} from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
   extractUniqueItems,
   saveLhpInputFgItems,
@@ -61,7 +61,7 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
   const [rpUpdateItems, setRpUpdateItems] = useState<ProductionItemsDocument | null>(null)
   const [rpAwalItems, setRpAwalItems] = useState<ProductionItemsDocument | null>(null)
   const [lhpItems, setLhpItems] = useState<ProductionItemsDocument | null>(null)
-  const [mappings, setMappings] = useState<ItemMapping[]>([])
+  const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
   const [rpUpdateLoading, setRpUpdateLoading] = useState(true)
   const [rpAwalLoading, setRpAwalLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
@@ -97,7 +97,7 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
   }, [projectId])
 
   useEffect(() => {
-    const unsub = subscribeItemMappings(projectId, (data) => {
+    const unsub = subscribeItemMappingsByLine(projectId, (data) => {
       setMappings(data)
       setMappingsLoading(false)
     })
@@ -173,12 +173,36 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
     )
   }
 
-  const matchedRpUpdateNos = new Set(mappings.filter((m) => m.rpItemNo && m.lhpItemNo).map((m) => m.rpItemNo))
-  const registeredRpUpdateNos = new Set(mappings.filter((m) => m.rpItemNo && !m.lhpItemNo).map((m) => m.rpItemNo))
-  const matchedRpAwalNos = new Set(mappings.filter((m) => m.rpAwalItemNo && m.lhpItemNo).map((m) => m.rpAwalItemNo))
-  const registeredRpAwalNos = new Set(mappings.filter((m) => m.rpAwalItemNo && !m.lhpItemNo).map((m) => m.rpAwalItemNo))
-  const matchedLhpNos = new Set(mappings.filter((m) => (m.rpItemNo || m.rpAwalItemNo) && m.lhpItemNo).map((m) => m.lhpItemNo))
-  const registeredLhpNos = new Set(mappings.filter((m) => !m.rpItemNo && !m.rpAwalItemNo && m.lhpItemNo).map((m) => m.lhpItemNo))
+  const matchedRpUpdateKeys = new Set(
+    mappings
+      .filter((m) => m.rpItemNo && m.lhpItemNo)
+      .map((m) => makeLineItemKey(m.lineCode, m.rpItemNo)),
+  )
+  const registeredRpUpdateKeys = new Set(
+    mappings
+      .filter((m) => m.rpItemNo && !m.lhpItemNo)
+      .map((m) => makeLineItemKey(m.lineCode, m.rpItemNo)),
+  )
+  const matchedRpAwalKeys = new Set(
+    mappings
+      .filter((m) => m.rpAwalItemNo && m.lhpItemNo)
+      .map((m) => makeLineItemKey(m.lineCode, m.rpAwalItemNo)),
+  )
+  const registeredRpAwalKeys = new Set(
+    mappings
+      .filter((m) => m.rpAwalItemNo && !m.lhpItemNo)
+      .map((m) => makeLineItemKey(m.lineCode, m.rpAwalItemNo)),
+  )
+  const matchedLhpKeys = new Set(
+    mappings
+      .filter((m) => (m.rpItemNo || m.rpAwalItemNo) && m.lhpItemNo)
+      .map((m) => makeLineItemKey(m.lineCode, m.lhpItemNo)),
+  )
+  const registeredLhpKeys = new Set(
+    mappings
+      .filter((m) => !m.rpItemNo && !m.rpAwalItemNo && m.lhpItemNo)
+      .map((m) => makeLineItemKey(m.lineCode, m.lhpItemNo)),
+  )
 
   return (
     <Tabs defaultValue="item-list" className="space-y-4">
@@ -239,19 +263,19 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
               <ItemPresetCard
                 label="Item RP Update"
                 data={rpUpdateItems}
-                matchedNos={matchedRpUpdateNos}
-                registeredNos={registeredRpUpdateNos}
+                matchedKeys={matchedRpUpdateKeys}
+                registeredKeys={registeredRpUpdateKeys}
               />
             ) : null}
             {rpAwalItems ? (
               <ItemPresetCard
                 label="Item RP Awal"
                 data={rpAwalItems}
-                matchedNos={matchedRpAwalNos}
-                registeredNos={registeredRpAwalNos}
+                matchedKeys={matchedRpAwalKeys}
+                registeredKeys={registeredRpAwalKeys}
               />
             ) : null}
-            {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} matchedNos={matchedLhpNos} registeredNos={registeredLhpNos} /> : null}
+            {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} matchedKeys={matchedLhpKeys} registeredKeys={registeredLhpKeys} /> : null}
           </>
         )}
       </TabsContent>
@@ -438,9 +462,22 @@ function normalizeLineCode(value: string): string {
   return String(Number(match[1])).padStart(2, "0")
 }
 
+function getNormalizedItemLines(item: ProductionItem): string[] {
+  const set = new Set(
+    item.lines
+      .map((line) => normalizeLineCode(line))
+      .filter(Boolean),
+  )
+  return Array.from(set).sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))
+}
+
 function itemHasLine(item: ProductionItem, lineCode: string): boolean {
   const normalizedTarget = normalizeLineCode(lineCode)
-  return item.lines.some((line) => normalizeLineCode(line) === normalizedTarget)
+  return getNormalizedItemLines(item).includes(normalizedTarget)
+}
+
+function makeLineItemKey(lineCode: string, itemNo: string): string {
+  return `${normalizeLineCode(lineCode)}::${itemNo}`
 }
 
 function maxWeightAssignments(weightMatrix: number[][]): Array<[number, number]> {
@@ -550,6 +587,7 @@ function ItemCombobox({
   emptyLabel,
   disabled,
   title,
+  lineContext,
 }: {
   items: ProductionItem[]
   value: string
@@ -558,10 +596,15 @@ function ItemCombobox({
   emptyLabel: string
   disabled?: boolean
   title: string
+  lineContext?: string
 }) {
   const [open, setOpen] = useState(false)
   const isDesktop = useIsDesktop()
-  const selected = items.find((i) => i.itemNo === value)
+  const normalizedLineContext = lineContext ? normalizeLineCode(lineContext) : ""
+  const scopedItems = normalizedLineContext
+    ? items.filter((item) => itemHasLine(item, normalizedLineContext))
+    : items
+  const selected = scopedItems.find((i) => i.itemNo === value) ?? null
 
   const triggerButton = (
     <Button
@@ -572,16 +615,14 @@ function ItemCombobox({
       className="h-auto min-h-9 w-full justify-between gap-2 px-3 py-2 text-left font-normal"
     >
       <span className="min-w-0 flex-1 truncate text-xs">
-        {selected ? (
-          <span className="flex flex-col gap-0.5">
-            <span className="font-mono text-[11px] text-muted-foreground">{selected.itemNo}</span>
-            <span className="truncate text-xs">{selected.item}</span>
-            {selected.lines.length > 0 && (
-              <span className="text-[10px] text-muted-foreground/70">LINE {selected.lines.join(", ")}</span>
-            )}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">{placeholder}</span>
+            {selected ? (
+              <span className="flex flex-col gap-0.5">
+                <span className="font-mono text-[11px] text-muted-foreground">{selected.itemNo}</span>
+                <span className="truncate text-xs">{selected.item}</span>
+                <span className="text-[10px] text-muted-foreground/70">LINE {normalizedLineContext || getNormalizedItemLines(selected).join(", ")}</span>
+              </span>
+            ) : (
+              <span className="text-muted-foreground">{placeholder}</span>
         )}
       </span>
       <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
@@ -596,7 +637,7 @@ function ItemCombobox({
           <span className="text-xs text-muted-foreground">{emptyLabel}</span>
         </CommandEmpty>
         <CommandGroup>
-          {items.map((item) => (
+          {scopedItems.map((item) => (
             <CommandItem
               key={item.itemNo}
               value={`${item.itemNo} ${item.item}`}
@@ -610,9 +651,7 @@ function ItemCombobox({
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="font-mono text-[11px] text-muted-foreground">{item.itemNo}</span>
                 <span className="break-words text-xs leading-snug">{item.item}</span>
-                {item.lines.length > 0 && (
-                  <span className="text-[10px] text-muted-foreground/60">LINE {item.lines.join(", ")}</span>
-                )}
+                <span className="text-[10px] text-muted-foreground/60">LINE {normalizedLineContext || getNormalizedItemLines(item).join(", ")}</span>
               </span>
             </CommandItem>
           ))}
@@ -671,9 +710,14 @@ function AutoDraggableChip({
       style={style}
       {...listeners}
       {...attributes}
-      className="cursor-grab rounded-md border bg-background px-2 py-1 text-[11px] active:cursor-grabbing"
+      className="cursor-grab rounded-md border bg-background px-2 py-1 active:cursor-grabbing"
     >
-      {label}
+      <div className="flex flex-col gap-1">
+        <Badge variant="outline" className="w-fit px-1.5 py-0 text-[10px] text-muted-foreground">
+          LINE {meta.line}
+        </Badge>
+        <span className="line-clamp-2 text-[11px] leading-snug">{label}</span>
+      </div>
     </div>
   )
 }
@@ -706,12 +750,13 @@ function MappingEditor({
   rpUpdateItems: ProductionItem[]
   rpAwalItems: ProductionItem[]
   lhpItems: ProductionItem[]
-  mappings: ItemMapping[]
+  mappings: ItemMappingByLine[]
 }) {
   const { user } = useAuth()
   const [selectedRpUpdate, setSelectedRpUpdate] = useState("")
   const [selectedRpAwal, setSelectedRpAwal] = useState("")
   const [selectedLhp, setSelectedLhp] = useState("")
+  const [manualLine, setManualLine] = useState("")
   const [isAdding, setIsAdding] = useState(false)
   const [bulkInput, setBulkInput] = useState("")
   const [isBulkAdding, setIsBulkAdding] = useState(false)
@@ -722,22 +767,22 @@ function MappingEditor({
   const [isApplyingAuto, setIsApplyingAuto] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
-  const mappedRpUpdateNos = useMemo(() => new Set(mappings.map((m) => m.rpItemNo)), [mappings])
-  const mappedRpAwalNos = useMemo(() => new Set(mappings.map((m) => m.rpAwalItemNo)), [mappings])
-  const mappedLhpNos = useMemo(() => new Set(mappings.map((m) => m.lhpItemNo)), [mappings])
+  const mappedRpUpdateLineKeys = useMemo(
+    () => new Set(mappings.filter((m) => m.rpItemNo).map((m) => makeLineItemKey(m.lineCode, m.rpItemNo))),
+    [mappings],
+  )
+  const mappedRpAwalLineKeys = useMemo(
+    () => new Set(mappings.filter((m) => m.rpAwalItemNo).map((m) => makeLineItemKey(m.lineCode, m.rpAwalItemNo))),
+    [mappings],
+  )
+  const mappedLhpLineKeys = useMemo(
+    () => new Set(mappings.filter((m) => m.lhpItemNo).map((m) => makeLineItemKey(m.lineCode, m.lhpItemNo))),
+    [mappings],
+  )
 
-  const availableRpUpdate = useMemo(
-    () => rpUpdateItems.filter((i) => !mappedRpUpdateNos.has(i.itemNo)),
-    [rpUpdateItems, mappedRpUpdateNos],
-  )
-  const availableRpAwal = useMemo(
-    () => rpAwalItems.filter((i) => !mappedRpAwalNos.has(i.itemNo)),
-    [rpAwalItems, mappedRpAwalNos],
-  )
-  const availableLhp = useMemo(
-    () => lhpItems.filter((i) => !mappedLhpNos.has(i.itemNo)),
-    [lhpItems, mappedLhpNos],
-  )
+  const availableRpUpdate = rpUpdateItems
+  const availableRpAwal = rpAwalItems
+  const availableLhp = lhpItems
 
   const rpUpdateItemByCode = useMemo(
     () => new Map(rpUpdateItems.map((item) => [item.itemNo.trim().toUpperCase(), item])),
@@ -754,8 +799,8 @@ function MappingEditor({
 
   const sortedMappings = useMemo(
     () => [...mappings].sort((a, b) => {
-      const lineA = a.rpLines?.[0] ?? a.rpAwalLines?.[0] ?? a.lhpLines?.[0] ?? "zzz"
-      const lineB = b.rpLines?.[0] ?? b.rpAwalLines?.[0] ?? b.lhpLines?.[0] ?? "zzz"
+      const lineA = a.lineCode ?? "zzz"
+      const lineB = b.lineCode ?? "zzz"
       const lineCmp = lineA.localeCompare(lineB, undefined, { numeric: true })
       if (lineCmp !== 0) return lineCmp
 
@@ -780,13 +825,49 @@ function MappingEditor({
   const autoLineOptions = useMemo(() => {
     const lineSet = new Set<string>()
     for (const item of [...availableRpAwal, ...availableRpUpdate, ...availableLhp]) {
-      for (const line of item.lines) {
-        const normalized = normalizeLineCode(line)
-        if (normalized) lineSet.add(normalized)
-      }
+      const normalizedLines = getNormalizedItemLines(item)
+      normalizedLines.forEach((line) => lineSet.add(line))
     }
     return Array.from(lineSet).sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))
   }, [availableLhp, availableRpAwal, availableRpUpdate])
+
+  const manualLineOptions = autoLineOptions
+
+  const availableRpAwalManual = useMemo(
+    () =>
+      manualLine
+        ? availableRpAwal.filter(
+            (item) =>
+              itemHasLine(item, manualLine)
+              && !mappedRpAwalLineKeys.has(makeLineItemKey(manualLine, item.itemNo)),
+          )
+        : availableRpAwal,
+    [availableRpAwal, manualLine, mappedRpAwalLineKeys],
+  )
+
+  const availableRpUpdateManual = useMemo(
+    () =>
+      manualLine
+        ? availableRpUpdate.filter(
+            (item) =>
+              itemHasLine(item, manualLine)
+              && !mappedRpUpdateLineKeys.has(makeLineItemKey(manualLine, item.itemNo)),
+          )
+        : availableRpUpdate,
+    [availableRpUpdate, manualLine, mappedRpUpdateLineKeys],
+  )
+
+  const availableLhpManual = useMemo(
+    () =>
+      manualLine
+        ? availableLhp.filter(
+            (item) =>
+              itemHasLine(item, manualLine)
+              && !mappedLhpLineKeys.has(makeLineItemKey(manualLine, item.itemNo)),
+          )
+        : availableLhp,
+    [availableLhp, manualLine, mappedLhpLineKeys],
+  )
 
   const autoDraftLineEntries = useMemo(
     () => Object.entries(autoDraftLines).sort(([left], [right]) => left.localeCompare(right, undefined, { numeric: true })),
@@ -794,10 +875,44 @@ function MappingEditor({
   )
 
   useEffect(() => {
-    if (selectedAutoLine !== "all" && !autoLineOptions.includes(selectedAutoLine)) {
+    if (
+      selectedAutoLine !== "all"
+      && !autoLineOptions.includes(selectedAutoLine)
+    ) {
       setSelectedAutoLine("all")
     }
   }, [autoLineOptions, selectedAutoLine])
+
+  useEffect(() => {
+    if (!manualLine && manualLineOptions.length > 0) {
+      setManualLine(manualLineOptions[0])
+      return
+    }
+    if (manualLine && !manualLineOptions.includes(manualLine)) {
+      setManualLine(manualLineOptions[0] ?? "")
+      return
+    }
+    if (manualLine) {
+      if (selectedRpAwal && !itemHasLine(rpAwalItems.find((item) => item.itemNo === selectedRpAwal) ?? { itemNo: "", item: "", lines: [] }, manualLine)) {
+        setSelectedRpAwal("")
+      }
+      if (selectedRpUpdate && !itemHasLine(rpUpdateItems.find((item) => item.itemNo === selectedRpUpdate) ?? { itemNo: "", item: "", lines: [] }, manualLine)) {
+        setSelectedRpUpdate("")
+      }
+      if (selectedLhp && !itemHasLine(lhpItems.find((item) => item.itemNo === selectedLhp) ?? { itemNo: "", item: "", lines: [] }, manualLine)) {
+        setSelectedLhp("")
+      }
+    }
+  }, [
+    lhpItems,
+    manualLine,
+    manualLineOptions,
+    rpAwalItems,
+    rpUpdateItems,
+    selectedLhp,
+    selectedRpAwal,
+    selectedRpUpdate,
+  ])
 
   const selectedAutoSuggestions = useMemo(
     () => autoDraftLineEntries.flatMap(([, lineDraft]) =>
@@ -828,9 +943,24 @@ function MappingEditor({
     usedRpUpdateGlobal: Set<string>,
     usedLhpGlobal: Set<string>,
   ): AutoMatchSuggestion[] {
-    const rpAwalPool = availableRpAwal.filter((item) => itemHasLine(item, lineCode) && !usedRpAwalGlobal.has(item.itemNo))
-    const rpUpdatePool = availableRpUpdate.filter((item) => itemHasLine(item, lineCode) && !usedRpUpdateGlobal.has(item.itemNo))
-    const lhpPool = availableLhp.filter((item) => itemHasLine(item, lineCode) && !usedLhpGlobal.has(item.itemNo))
+    const rpAwalPool = availableRpAwal.filter(
+      (item) =>
+        itemHasLine(item, lineCode)
+        && !mappedRpAwalLineKeys.has(makeLineItemKey(lineCode, item.itemNo))
+        && !usedRpAwalGlobal.has(makeLineItemKey(lineCode, item.itemNo)),
+    )
+    const rpUpdatePool = availableRpUpdate.filter(
+      (item) =>
+        itemHasLine(item, lineCode)
+        && !mappedRpUpdateLineKeys.has(makeLineItemKey(lineCode, item.itemNo))
+        && !usedRpUpdateGlobal.has(makeLineItemKey(lineCode, item.itemNo)),
+    )
+    const lhpPool = availableLhp.filter(
+      (item) =>
+        itemHasLine(item, lineCode)
+        && !mappedLhpLineKeys.has(makeLineItemKey(lineCode, item.itemNo))
+        && !usedLhpGlobal.has(makeLineItemKey(lineCode, item.itemNo)),
+    )
 
     if (lhpPool.length === 0 || (rpAwalPool.length === 0 && rpUpdatePool.length === 0)) {
       return []
@@ -914,9 +1044,9 @@ function MappingEditor({
         reasons,
       })
 
-      if (pair.rpAwal) usedRpAwalGlobal.add(pair.rpAwal.itemNo)
-      if (pair.rpUpdate) usedRpUpdateGlobal.add(pair.rpUpdate.itemNo)
-      usedLhpGlobal.add(lhp.itemNo)
+      if (pair.rpAwal) usedRpAwalGlobal.add(makeLineItemKey(lineCode, pair.rpAwal.itemNo))
+      if (pair.rpUpdate) usedRpUpdateGlobal.add(makeLineItemKey(lineCode, pair.rpUpdate.itemNo))
+      usedLhpGlobal.add(makeLineItemKey(lineCode, lhp.itemNo))
     })
 
     return suggestions.sort((left, right) => right.score - left.score)
@@ -968,19 +1098,43 @@ function MappingEditor({
         reasons: suggestion.reasons,
       }))
 
-      const usedAwal = new Set(rows.map((row) => row.rpAwalItemNo).filter((value): value is string => Boolean(value)))
-      const usedUpdate = new Set(rows.map((row) => row.rpUpdateItemNo).filter((value): value is string => Boolean(value)))
-      const usedLhp = new Set(rows.map((row) => row.lhpItemNo).filter((value): value is string => Boolean(value)))
+      const usedAwal = new Set(
+        rows
+          .map((row) => row.rpAwalItemNo)
+          .filter((value): value is string => Boolean(value))
+          .map((itemNo) => makeLineItemKey(line, itemNo)),
+      )
+      const usedUpdate = new Set(
+        rows
+          .map((row) => row.rpUpdateItemNo)
+          .filter((value): value is string => Boolean(value))
+          .map((itemNo) => makeLineItemKey(line, itemNo)),
+      )
+      const usedLhp = new Set(
+        rows
+          .map((row) => row.lhpItemNo)
+          .filter((value): value is string => Boolean(value))
+          .map((itemNo) => makeLineItemKey(line, itemNo)),
+      )
 
-      const poolAwal = availableRpAwal
-        .filter((item) => itemHasLine(item, line) && !usedAwal.has(item.itemNo))
-        .map((item) => item.itemNo)
-      const poolUpdate = availableRpUpdate
-        .filter((item) => itemHasLine(item, line) && !usedUpdate.has(item.itemNo))
-        .map((item) => item.itemNo)
-      const poolLhp = availableLhp
-        .filter((item) => itemHasLine(item, line) && !usedLhp.has(item.itemNo))
-        .map((item) => item.itemNo)
+      const selectPoolItems = (
+        items: ProductionItem[],
+        used: Set<string>,
+        mapped: Set<string>,
+      ): string[] => {
+        return items
+          .filter((item) => {
+            const lineItemKey = makeLineItemKey(line, item.itemNo)
+            if (used.has(lineItemKey)) return false
+            if (mapped.has(lineItemKey)) return false
+            return itemHasLine(item, line)
+          })
+          .map((item) => item.itemNo)
+      }
+
+      const poolAwal = selectPoolItems(availableRpAwal, usedAwal, mappedRpAwalLineKeys)
+      const poolUpdate = selectPoolItems(availableRpUpdate, usedUpdate, mappedRpUpdateLineKeys)
+      const poolLhp = selectPoolItems(availableLhp, usedLhp, mappedLhpLineKeys)
 
       const totalPoolCount = poolAwal.length + poolUpdate.length + poolLhp.length
       if (rows.length === 0 && totalPoolCount > 0) {
@@ -1131,16 +1285,14 @@ function MappingEditor({
     let added = 0
     try {
       for (const suggestion of selectedAutoSuggestions) {
-        await addItemMapping(projectId, {
+        await addItemMappingByLine(projectId, {
+          lineCode: suggestion.line,
           rpItemNo: suggestion.rpUpdate?.itemNo ?? "",
           rpItemName: suggestion.rpUpdate?.item ?? "",
-          rpLines: suggestion.rpUpdate?.lines ?? [],
           rpAwalItemNo: suggestion.rpAwal?.itemNo ?? "",
           rpAwalItemName: suggestion.rpAwal?.item ?? "",
-          rpAwalLines: suggestion.rpAwal?.lines ?? [],
           lhpItemNo: suggestion.lhp?.itemNo ?? "",
           lhpItemName: suggestion.lhp?.item ?? "",
-          lhpLines: suggestion.lhp?.lines ?? [],
         })
         added += 1
       }
@@ -1163,16 +1315,29 @@ function MappingEditor({
 
     setIsAdding(true)
     try {
-      await addItemMapping(projectId, {
+      const lineCode = normalizeLineCode(manualLine)
+      if (!lineCode) {
+        toast.error("Pilih LINE manual terlebih dahulu")
+        setIsAdding(false)
+        return
+      }
+      const isDuplicateForLine =
+        (rpUpdateItem?.itemNo ? mappedRpUpdateLineKeys.has(makeLineItemKey(lineCode, rpUpdateItem.itemNo)) : false)
+        || (rpAwalItem?.itemNo ? mappedRpAwalLineKeys.has(makeLineItemKey(lineCode, rpAwalItem.itemNo)) : false)
+        || (lhpItem?.itemNo ? mappedLhpLineKeys.has(makeLineItemKey(lineCode, lhpItem.itemNo)) : false)
+      if (isDuplicateForLine) {
+        toast.error(`Pasangan untuk LINE ${lineCode} sudah ada`)
+        setIsAdding(false)
+        return
+      }
+      await addItemMappingByLine(projectId, {
+        lineCode,
         rpItemNo: rpUpdateItem?.itemNo ?? "",
         rpItemName: rpUpdateItem?.item ?? "",
-        rpLines: rpUpdateItem?.lines ?? [],
         rpAwalItemNo: rpAwalItem?.itemNo ?? "",
         rpAwalItemName: rpAwalItem?.item ?? "",
-        rpAwalLines: rpAwalItem?.lines ?? [],
         lhpItemNo: lhpItem?.itemNo ?? "",
         lhpItemName: lhpItem?.item ?? "",
-        lhpLines: lhpItem?.lines ?? [],
       })
       setSelectedRpUpdate("")
       setSelectedRpAwal("")
@@ -1188,7 +1353,7 @@ function MappingEditor({
   async function handleDelete(id: string) {
     setDeletingId(id)
     try {
-      await deleteItemMapping(projectId, id)
+      await deleteItemMappingByLine(projectId, id)
       toast.success("Mapping dihapus")
     } catch {
       toast.error("Gagal menghapus mapping")
@@ -1210,9 +1375,9 @@ function MappingEditor({
       return
     }
 
-    const usedRpUpdate = new Set(mappedRpUpdateNos)
-    const usedRpAwal = new Set(mappedRpAwalNos)
-    const usedLhp = new Set(mappedLhpNos)
+    const usedRpUpdate = new Set(mappedRpUpdateLineKeys)
+    const usedRpAwal = new Set(mappedRpAwalLineKeys)
+    const usedLhp = new Set(mappedLhpLineKeys)
 
     let added = 0
     let skippedInvalid = 0
@@ -1246,31 +1411,41 @@ function MappingEditor({
           continue
         }
 
+        const lineCode = normalizeLineCode(
+          rpAwalItem?.lines[0] ?? rpUpdateItem?.lines[0] ?? lhpItem?.lines[0] ?? "",
+        )
+        if (!lineCode) {
+          skippedInvalid += 1
+          continue
+        }
+
+        const rpUpdateKey = rpUpdateItem?.itemNo ? makeLineItemKey(lineCode, rpUpdateItem.itemNo) : null
+        const rpAwalKey = rpAwalItem?.itemNo ? makeLineItemKey(lineCode, rpAwalItem.itemNo) : null
+        const lhpKey = lhpItem?.itemNo ? makeLineItemKey(lineCode, lhpItem.itemNo) : null
+
         const hasDuplicate =
-          (rpUpdateItem?.itemNo ? usedRpUpdate.has(rpUpdateItem.itemNo) : false) ||
-          (rpAwalItem?.itemNo ? usedRpAwal.has(rpAwalItem.itemNo) : false) ||
-          (lhpItem?.itemNo ? usedLhp.has(lhpItem.itemNo) : false)
+          (rpUpdateKey ? usedRpUpdate.has(rpUpdateKey) : false)
+          || (rpAwalKey ? usedRpAwal.has(rpAwalKey) : false)
+          || (lhpKey ? usedLhp.has(lhpKey) : false)
 
         if (hasDuplicate) {
           skippedDuplicate += 1
           continue
         }
 
-        await addItemMapping(projectId, {
+        await addItemMappingByLine(projectId, {
+          lineCode,
           rpItemNo: rpUpdateItem?.itemNo ?? "",
           rpItemName: rpUpdateItem?.item ?? "",
-          rpLines: rpUpdateItem?.lines ?? [],
           rpAwalItemNo: rpAwalItem?.itemNo ?? "",
           rpAwalItemName: rpAwalItem?.item ?? "",
-          rpAwalLines: rpAwalItem?.lines ?? [],
           lhpItemNo: lhpItem?.itemNo ?? "",
           lhpItemName: lhpItem?.item ?? "",
-          lhpLines: lhpItem?.lines ?? [],
         })
 
-        if (rpUpdateItem?.itemNo) usedRpUpdate.add(rpUpdateItem.itemNo)
-        if (rpAwalItem?.itemNo) usedRpAwal.add(rpAwalItem.itemNo)
-        if (lhpItem?.itemNo) usedLhp.add(lhpItem.itemNo)
+        if (rpUpdateKey) usedRpUpdate.add(rpUpdateKey)
+        if (rpAwalKey) usedRpAwal.add(rpAwalKey)
+        if (lhpKey) usedLhp.add(lhpKey)
         added += 1
       }
 
@@ -1350,16 +1525,36 @@ function MappingEditor({
             </div>
           ) : (
             <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[220px_1fr] sm:items-end">
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-muted-foreground">LINE Mapping Manual</Label>
+                  <Select value={manualLine || undefined} onValueChange={setManualLine}>
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue placeholder="Pilih LINE" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {manualLineOptions.map((lineCode) => (
+                        <SelectItem key={lineCode} value={lineCode}>LINE {lineCode}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <p className="text-[11px] text-muted-foreground">
+                  Dropdown item difilter sesuai LINE ini agar tidak muncul format gabungan seperti 09, 23, 24.
+                </p>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium text-muted-foreground">Item RP Awal (Plan)</Label>
                   <ItemCombobox
-                    items={availableRpAwal}
+                    items={availableRpAwalManual}
                     value={selectedRpAwal}
                     onChange={setSelectedRpAwal}
                     placeholder="Pilih item RP Awal..."
                     emptyLabel="Semua item RP Awal sudah dipasangkan"
                     title="Pilih Item RP Awal"
+                    lineContext={manualLine}
                     disabled={isAdding}
                   />
                 </div>
@@ -1367,12 +1562,13 @@ function MappingEditor({
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium text-muted-foreground">Item RP Update (Plan)</Label>
                   <ItemCombobox
-                    items={availableRpUpdate}
+                    items={availableRpUpdateManual}
                     value={selectedRpUpdate}
                     onChange={setSelectedRpUpdate}
                     placeholder="Pilih item RP Update..."
                     emptyLabel="Semua item RP Update sudah dipasangkan"
                     title="Pilih Item RP Update"
+                    lineContext={manualLine}
                     disabled={isAdding}
                   />
                 </div>
@@ -1380,12 +1576,13 @@ function MappingEditor({
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium text-muted-foreground">Item LHP (Aktual Oracle)</Label>
                   <ItemCombobox
-                    items={availableLhp}
+                    items={availableLhpManual}
                     value={selectedLhp}
                     onChange={setSelectedLhp}
                     placeholder="Pilih item LHP..."
                     emptyLabel="Semua item LHP sudah dipasangkan"
                     title="Pilih Item LHP"
+                    lineContext={manualLine}
                     disabled={isAdding}
                   />
                 </div>
@@ -1665,20 +1862,9 @@ function MappingEditor({
                       <TableRow key={m.id}>
                         <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{idx + 1}</TableCell>
                         <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
-                           {m.rpAwalLines && m.rpAwalLines.length > 0
-                            ? m.rpAwalLines.map((l) => (
-                                <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
-                              ))
-                            : m.rpLines && m.rpLines.length > 0
-                              ? m.rpLines.map((l) => (
-                                  <Badge key={l} variant="outline" className="mr-0.5 px-1 py-0 text-[10px] opacity-70">{l}</Badge>
-                                ))
-                            : m.lhpLines && m.lhpLines.length > 0
-                              ? m.lhpLines.map((l) => (
-                                  <Badge key={l} variant="outline" className="mr-0.5 px-1 py-0 text-[10px] opacity-50">{l}</Badge>
-                                ))
-                              : <span className="text-muted-foreground/40">—</span>
-                          }
+                          {m.lineCode ? (
+                            <Badge variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{m.lineCode}</Badge>
+                          ) : <span className="text-muted-foreground/40">—</span>}
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-[11px]">
                           {m.rpAwalItemNo || <span className="text-muted-foreground/50">—</span>}
@@ -1697,20 +1883,9 @@ function MappingEditor({
                           )}
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
-                          {m.lhpLines && m.lhpLines.length > 0
-                            ? m.lhpLines.map((l) => (
-                                <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
-                              ))
-                            : m.rpAwalLines && m.rpAwalLines.length > 0
-                              ? m.rpAwalLines.map((l) => (
-                                  <Badge key={l} variant="outline" className="mr-0.5 px-1 py-0 text-[10px] opacity-50">{l}</Badge>
-                                ))
-                              : m.rpLines && m.rpLines.length > 0
-                                ? m.rpLines.map((l) => (
-                                  <Badge key={l} variant="outline" className="mr-0.5 px-1 py-0 text-[10px] opacity-50">{l}</Badge>
-                                ))
-                              : <span className="text-muted-foreground/40">—</span>
-                          }
+                          {m.lineCode ? (
+                            <Badge variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{m.lineCode}</Badge>
+                          ) : <span className="text-muted-foreground/40">—</span>}
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-[11px]">
                           {m.lhpItemNo || <span className="text-muted-foreground/50">—</span>}
@@ -1747,7 +1922,10 @@ function MappingEditor({
                   <div key={m.id} className="rounded-lg border bg-card p-3 sm:p-4">
                     {/* Header: number + delete */}
                     <div className="mb-3 flex items-center justify-between">
-                      <Badge variant="secondary" className="text-[10px]">#{idx + 1}</Badge>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="secondary" className="text-[10px]">#{idx + 1}</Badge>
+                        {m.lineCode ? <Badge variant="outline" className="text-[10px]">LINE {m.lineCode}</Badge> : null}
+                      </div>
                       <Button
                         variant="ghost"
                         size="icon"
@@ -1770,31 +1948,13 @@ function MappingEditor({
                         <div className="space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-[11px]">{m.rpAwalItemNo}</span>
-                            {m.rpAwalLines && m.rpAwalLines.length > 0 ? (
-                              <span className="flex flex-wrap gap-0.5">
-                                {m.rpAwalLines.map((l) => (
-                                  <Badge key={l} variant="secondary" className="px-1 py-0 text-[10px]">{l}</Badge>
-                                ))}
-                              </span>
-                            ) : m.lhpLines && m.lhpLines.length > 0 ? (
-                              <span className="flex flex-wrap gap-0.5">
-                                {m.lhpLines.map((l) => (
-                                  <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
-                                ))}
-                              </span>
-                            ) : null}
+                            {m.lineCode ? <Badge variant="secondary" className="px-1 py-0 text-[10px]">{m.lineCode}</Badge> : null}
                           </div>
                           <p className="break-words text-xs leading-snug">{m.rpAwalItemName}</p>
                         </div>
                       ) : (
                         <div className="space-y-0.5">
-                          {m.lhpLines && m.lhpLines.length > 0 && (
-                            <div className="flex flex-wrap gap-0.5">
-                              {m.lhpLines.map((l) => (
-                                <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
-                              ))}
-                            </div>
-                          )}
+                          {m.lineCode ? <Badge variant="outline" className="px-1 py-0 text-[10px] opacity-50">{m.lineCode}</Badge> : null}
                           <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
                         </div>
                       )}
@@ -1811,31 +1971,13 @@ function MappingEditor({
                         <div className="space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-[11px]">{m.rpItemNo}</span>
-                            {m.rpLines && m.rpLines.length > 0 ? (
-                              <span className="flex flex-wrap gap-0.5">
-                                {m.rpLines.map((l) => (
-                                  <Badge key={l} variant="secondary" className="px-1 py-0 text-[10px]">{l}</Badge>
-                                ))}
-                              </span>
-                            ) : m.lhpLines && m.lhpLines.length > 0 ? (
-                              <span className="flex flex-wrap gap-0.5">
-                                {m.lhpLines.map((l) => (
-                                  <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
-                                ))}
-                              </span>
-                            ) : null}
+                            {m.lineCode ? <Badge variant="secondary" className="px-1 py-0 text-[10px]">{m.lineCode}</Badge> : null}
                           </div>
                           <p className="break-words text-xs leading-snug">{m.rpItemName}</p>
                         </div>
                       ) : (
                         <div className="space-y-0.5">
-                          {m.lhpLines && m.lhpLines.length > 0 && (
-                            <div className="flex flex-wrap gap-0.5">
-                              {m.lhpLines.map((l) => (
-                                <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
-                              ))}
-                            </div>
-                          )}
+                          {m.lineCode ? <Badge variant="outline" className="px-1 py-0 text-[10px] opacity-50">{m.lineCode}</Badge> : null}
                           <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
                         </div>
                       )}
@@ -1853,41 +1995,13 @@ function MappingEditor({
                         <div className="space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-mono text-[11px]">{m.lhpItemNo}</span>
-                            {m.lhpLines && m.lhpLines.length > 0 ? (
-                              <span className="flex flex-wrap gap-0.5">
-                                {m.lhpLines.map((l) => (
-                                  <Badge key={l} variant="secondary" className="px-1 py-0 text-[10px]">{l}</Badge>
-                                ))}
-                              </span>
-                            ) : m.rpLines && m.rpLines.length > 0 ? (
-                              <span className="flex flex-wrap gap-0.5">
-                                {m.rpLines.map((l) => (
-                                  <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
-                                ))}
-                              </span>
-                            ) : m.rpAwalLines && m.rpAwalLines.length > 0 ? (
-                              <span className="flex flex-wrap gap-0.5">
-                                {m.rpAwalLines.map((l) => (
-                                  <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
-                                ))}
-                              </span>
-                            ) : null}
+                            {m.lineCode ? <Badge variant="secondary" className="px-1 py-0 text-[10px]">{m.lineCode}</Badge> : null}
                           </div>
                           <p className="break-words text-xs leading-snug">{m.lhpItemName}</p>
                         </div>
                       ) : (
                         <div className="space-y-0.5">
-                          {(m.rpLines.length > 0 || m.rpAwalLines.length > 0) && (
-                            <div className="flex flex-wrap gap-0.5">
-                              {Array.from(new Set([...m.rpAwalLines, ...m.rpLines]))
-                                .filter(Boolean)
-                                .map((lineCode) => (
-                                  <Badge key={lineCode} variant="outline" className="px-1 py-0 text-[10px] opacity-50">
-                                    {lineCode}
-                                  </Badge>
-                                ))}
-                            </div>
-                          )}
+                          {m.lineCode ? <Badge variant="outline" className="px-1 py-0 text-[10px] opacity-50">{m.lineCode}</Badge> : null}
                           <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
                         </div>
                       )}
@@ -1910,21 +2024,45 @@ function MappingEditor({
 function ItemPresetCard({
   label,
   data,
-  matchedNos,
-  registeredNos,
+  matchedKeys,
+  registeredKeys,
 }: {
   label: string
   data: ProductionItemsDocument
-  matchedNos: Set<string>
-  registeredNos: Set<string>
+  matchedKeys: Set<string>
+  registeredKeys: Set<string>
 }) {
   const meta = data.metadata
   const savedAtLabel = data.savedAt
     ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(data.savedAt)
     : "-"
 
-  const matchedCount = data.items.filter((i) => matchedNos.has(i.itemNo)).length
-  const registeredCount = data.items.filter((i) => registeredNos.has(i.itemNo)).length
+  const expandedRows = useMemo(() => {
+    const rows: Array<{ lineCode: string; itemNo: string; item: string }> = []
+
+    data.items.forEach((item) => {
+      const normalizedLines = Array.from(new Set(item.lines.map((line) => normalizeLineCode(line)).filter(Boolean)))
+      if (normalizedLines.length === 0) {
+        rows.push({ lineCode: "-", itemNo: item.itemNo, item: item.item })
+        return
+      }
+
+      normalizedLines.forEach((lineCode) => {
+        rows.push({ lineCode, itemNo: item.itemNo, item: item.item })
+      })
+    })
+
+    return rows.sort((left, right) => {
+      if (left.lineCode === "-" && right.lineCode !== "-") return 1
+      if (left.lineCode !== "-" && right.lineCode === "-") return -1
+      const lineCmp = left.lineCode.localeCompare(right.lineCode, undefined, { numeric: true })
+      if (lineCmp !== 0) return lineCmp
+      return left.itemNo.localeCompare(right.itemNo)
+    })
+  }, [data.items])
+
+  const matchedCount = expandedRows.filter((row) => matchedKeys.has(`${row.lineCode}::${row.itemNo}`)).length
+  const registeredCount = expandedRows.filter((row) => registeredKeys.has(`${row.lineCode}::${row.itemNo}`)).length
 
   return (
     <Card>
@@ -1968,22 +2106,20 @@ function ItemPresetCard({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.items.map((item, idx) => {
-                const isMatched = matchedNos.has(item.itemNo)
-                const isRegistered = registeredNos.has(item.itemNo)
+              {expandedRows.map((row, idx) => {
+                const rowKey = `${row.lineCode}::${row.itemNo}`
+                const isMatched = matchedKeys.has(rowKey)
+                const isRegistered = registeredKeys.has(rowKey)
                 return (
-                  <TableRow key={`${item.itemNo}-${idx}`}>
+                  <TableRow key={`${row.lineCode}-${row.itemNo}-${idx}`}>
                     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{idx + 1}</TableCell>
                     <TableCell className="whitespace-nowrap text-[11px]">
-                      {item.lines.length > 0
-                        ? item.lines.map((l) => (
-                            <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
-                          ))
-                        : <span className="text-muted-foreground/40">—</span>
-                      }
+                      {row.lineCode !== "-"
+                        ? <Badge variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{row.lineCode}</Badge>
+                        : <span className="text-muted-foreground/40">—</span>}
                     </TableCell>
-                    <TableCell className="whitespace-nowrap font-mono text-xs">{item.itemNo}</TableCell>
-                    <TableCell className="text-xs leading-snug">{item.item}</TableCell>
+                    <TableCell className="whitespace-nowrap font-mono text-xs">{row.itemNo}</TableCell>
+                    <TableCell className="text-xs leading-snug">{row.item}</TableCell>
                     <TableCell>
                       {isMatched ? (
                         <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 px-1.5 py-0 text-[10px] text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400">
@@ -2002,7 +2138,7 @@ function ItemPresetCard({
                   </TableRow>
                 )
               })}
-              {data.items.length === 0 ? (
+              {expandedRows.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={5} className="py-8 text-center text-xs text-muted-foreground">
                     Tidak ada item

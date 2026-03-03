@@ -1,4 +1,4 @@
-import type { ItemMapping } from './item-mapping-firestore'
+import type { ItemMappingByLine } from './item-mapping-by-line-firestore'
 
 type CellValue = string | number | null
 
@@ -24,7 +24,7 @@ type CellValue = string | number | null
 export function buildPlanVsActualAoa(
   rpAoa: CellValue[][],
   lhpAoa: CellValue[][],
-  mappings: ItemMapping[],
+  mappings: ItemMappingByLine[],
   cutoffDay?: number,
 ): CellValue[][] {
   if (rpAoa.length < 3 || lhpAoa.length < 3) return []
@@ -53,63 +53,43 @@ export function buildPlanVsActualAoa(
 
   const groups: ItemGroup[] = []
 
-  // 3a. From mappings — expand multi-line items per LINE
+  // 3a. From mappings (per-LINE)
   for (const m of mappings) {
-    const rpRows = m.rpItemNo ? rpRowMap.get(m.rpItemNo) ?? [] : []
-    const lhpRows = m.lhpItemNo ? lhpRowMap.get(m.lhpItemNo) ?? [] : []
+    const line = normalizeLineCode(m.lineCode || resolveGroupLine(m))
+    const rpDataRow = m.rpItemNo
+      ? (rpRowMap.get(m.rpItemNo) ?? []).find((row) => normalizeLineCode(String(row[0] ?? '')) === line)
+      : undefined
+    const lhpDataRow = m.lhpItemNo
+      ? (lhpRowMap.get(m.lhpItemNo) ?? []).find((row) => normalizeLineCode(String(row[0] ?? '')) === line)
+      : undefined
+    const hasRp = !!rpDataRow
+    const hasLhp = !!lhpDataRow
+    const rank = (hasRp && hasLhp) ? 0 : hasRp ? 1 : 2
 
-    const rpByLine = groupRowsByLine(rpRows)
-    const lhpByLine = groupRowsByLine(lhpRows)
+    groups.push({
+      line,
+      rank,
+      sortCode: m.rpItemNo || m.lhpItemNo || '',
+      actualItemName: m.lhpItemName || '',
+      row: buildHorizontalRow(
+        line,
+        m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)',
+        m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)',
+        hasRp ? rpDataRow : undefined,
+        hasLhp ? lhpDataRow : undefined,
+        descriptors,
+      ),
+    })
 
-    const allLines = new Set([...rpByLine.keys(), ...lhpByLine.keys()])
-
-    if (allLines.size === 0) {
-      const line = resolveGroupLine(m)
-      const rank = (m.rpItemNo && m.lhpItemNo) ? 0 : m.rpItemNo ? 1 : 2
-      groups.push({
-        line, rank,
-        sortCode: m.rpItemNo || m.lhpItemNo || '',
-        actualItemName: m.lhpItemName || '',
-        row: buildHorizontalRow(
-          line,
-          m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)',
-          m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)',
-          undefined, undefined, descriptors,
-        ),
-      })
-    } else {
-      for (const line of allLines) {
-        const rpDataRow = rpByLine.get(line)
-        const lhpDataRow = lhpByLine.get(line)
-        const hasRp = !!rpDataRow
-        const hasLhp = !!lhpDataRow
-        const rank = (hasRp && hasLhp) ? 0 : hasRp ? 1 : 2
-
-        groups.push({
-          line, rank,
-          sortCode: m.rpItemNo || m.lhpItemNo || '',
-          actualItemName: m.lhpItemName || '',
-          row: buildHorizontalRow(
-            line,
-            m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)',
-            m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)',
-            hasRp ? rpDataRow : undefined,
-            hasLhp ? lhpDataRow : undefined,
-            descriptors,
-          ),
-        })
-      }
-    }
-
-    if (m.rpItemNo) usedRpNos.add(m.rpItemNo)
-    if (m.lhpItemNo) usedLhpNos.add(m.lhpItemNo)
+    if (m.rpItemNo) usedRpNos.add(makeLineItemKey(line, m.rpItemNo))
+    if (m.lhpItemNo) usedLhpNos.add(makeLineItemKey(line, m.lhpItemNo))
   }
 
   // 3b. Unmatched RP items
   for (const [itemNo, rows] of rpRowMap) {
-    if (usedRpNos.has(itemNo)) continue
     for (const row of rows) {
-      const line = String(row[0] ?? '').trim() || 'zzz'
+      const line = normalizeLineCode(String(row[0] ?? '').trim() || 'zzz')
+      if (usedRpNos.has(makeLineItemKey(line, itemNo))) continue
       const itemName = String(row[2] ?? '').trim()
       groups.push({
         line, rank: 1, sortCode: itemNo, actualItemName: '',
@@ -120,9 +100,9 @@ export function buildPlanVsActualAoa(
 
   // 3c. Unmatched LHP items
   for (const [itemNo, rows] of lhpRowMap) {
-    if (usedLhpNos.has(itemNo)) continue
     for (const row of rows) {
-      const line = String(row[0] ?? '').trim() || 'zzz'
+      const line = normalizeLineCode(String(row[0] ?? '').trim() || 'zzz')
+      if (usedLhpNos.has(makeLineItemKey(line, itemNo))) continue
       const itemName = String(row[2] ?? '').trim()
       groups.push({
         line, rank: 2, sortCode: itemNo, actualItemName: itemName,
@@ -345,20 +325,21 @@ function buildHorizontalRow(
   return row
 }
 
-/** Group an array of source rows by their LINE value (col 0). */
-function groupRowsByLine(rows: CellValue[][]): Map<string, CellValue[]> {
-  const map = new Map<string, CellValue[]>()
-  for (const row of rows) {
-    const line = String(row[0] ?? '').trim() || 'zzz'
-    map.set(line, row)
-  }
-  return map
-}
-
-function resolveGroupLine(m: ItemMapping): string {
+function resolveGroupLine(m: ItemMappingByLine): string {
   if (m.rpLines && m.rpLines.length > 0) return m.rpLines[0]
   if (m.lhpLines && m.lhpLines.length > 0) return m.lhpLines[0]
   return 'zzz'
+}
+
+function normalizeLineCode(value: string): string {
+  const normalized = value.trim().toUpperCase()
+  const match = normalized.match(/LINE\s*0*(\d{1,2})/) ?? normalized.match(/^0*(\d{1,2})$/)
+  if (!match) return normalized || 'zzz'
+  return String(Number(match[1])).padStart(2, '0')
+}
+
+function makeLineItemKey(lineCode: string, itemNo: string): string {
+  return `${normalizeLineCode(lineCode)}::${String(itemNo ?? '').trim()}`
 }
 
 /** Sum daily values at specified original data-col indices from a source row. */

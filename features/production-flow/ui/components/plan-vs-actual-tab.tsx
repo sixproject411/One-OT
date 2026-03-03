@@ -93,11 +93,23 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
 
   const rpData = rpPlanSource === "awal" ? rpAwalData : rpUpdateData
 
+  const effectiveMappings = useMemo<ItemMapping[]>(() => {
+    if (rpPlanSource === "awal") {
+      return mappings.map((mapping) => ({
+        ...mapping,
+        rpItemNo: mapping.rpAwalItemNo,
+        rpItemName: mapping.rpAwalItemName,
+        rpLines: mapping.rpAwalLines,
+      }))
+    }
+    return mappings
+  }, [mappings, rpPlanSource])
+
   const mergedAoa = useMemo(() => {
     if (!rpData || !lhpData) return null
-    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, mappings, cutoffDay ?? undefined)
+    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, effectiveMappings, cutoffDay ?? undefined)
     return result.length > 0 ? result : null
-  }, [rpData, lhpData, mappings, cutoffDay])
+  }, [rpData, lhpData, effectiveMappings, cutoffDay])
 
   // Apply hide-meta filters: remove rows (unpaired items) and columns (meta cols)
   const filteredAoa = useMemo(() => {
@@ -292,7 +304,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
   // Stats
   const rpItemCount = rpData ? rpData.aoa.length - 3 : 0
   const lhpItemCount = lhpData ? lhpData.aoa.length - 3 : 0
-  const matchedCount = mappings.filter((m) => m.rpItemNo && m.lhpItemNo).length
+  const matchedCount = effectiveMappings.filter((m) => m.rpItemNo && m.lhpItemNo).length
 
   async function handleAutoFit() {
     if (!pvaTableModel || !pvaPreview) return

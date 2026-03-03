@@ -1211,6 +1211,18 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
   const rpData = rpSource === "awal" ? rpAwalData : rpUpdateData
 
+  const effectiveMappings = useMemo<ItemMapping[]>(() => {
+    if (rpSource === "awal") {
+      return mappings.map((mapping) => ({
+        ...mapping,
+        rpItemNo: mapping.rpAwalItemNo,
+        rpItemName: mapping.rpAwalItemName,
+        rpLines: mapping.rpAwalLines,
+      }))
+    }
+    return mappings
+  }, [mappings, rpSource])
+
   useEffect(() => {
     if (skipAutosaveRef.current || !user) return
     if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -1309,9 +1321,9 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
   const mergedAoa = useMemo<PlanVsActualCell[][] | null>(() => {
     if (!rpData || !lhpData) return null
-    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, mappings)
+    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, effectiveMappings)
     return result.length > 0 ? (result as PlanVsActualCell[][]) : null
-  }, [lhpData, mappings, rpData])
+  }, [effectiveMappings, lhpData, rpData])
 
   const dailyColumnPair = useMemo(
     () => (mergedAoa ? findDailyColumnPair(mergedAoa, values.meta.date) : null),

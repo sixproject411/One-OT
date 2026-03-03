@@ -44,24 +44,34 @@ import { cn } from "@/lib/utils"
 
 export function ItemDatabaseTab({ projectId }: { projectId: string }) {
   const { user, userProfile } = useAuth()
-  const [rpItems, setRpItems] = useState<ProductionItemsDocument | null>(null)
+  const [rpUpdateItems, setRpUpdateItems] = useState<ProductionItemsDocument | null>(null)
+  const [rpAwalItems, setRpAwalItems] = useState<ProductionItemsDocument | null>(null)
   const [lhpItems, setLhpItems] = useState<ProductionItemsDocument | null>(null)
   const [mappings, setMappings] = useState<ItemMapping[]>([])
-  const [rpLoading, setRpLoading] = useState(true)
+  const [rpUpdateLoading, setRpUpdateLoading] = useState(true)
+  const [rpAwalLoading, setRpAwalLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
   const [mappingsLoading, setMappingsLoading] = useState(true)
   const [isSyncing, setIsSyncing] = useState(false)
   const [rpSource, setRpSource] = useState<"update" | "awal">("update")
 
   useEffect(() => {
-    const subscribeRpItems = rpSource === "awal" ? subscribeRpWaferAwalItems : subscribeRpWaferItems
-    const unsub = subscribeRpItems(
+    const unsub = subscribeRpWaferItems(
       projectId,
-      (data) => { setRpItems(data); setRpLoading(false) },
-      () => { setRpLoading(false) },
+      (data) => { setRpUpdateItems(data); setRpUpdateLoading(false) },
+      () => { setRpUpdateLoading(false) },
     )
     return unsub
-  }, [projectId, rpSource])
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeRpWaferAwalItems(
+      projectId,
+      (data) => { setRpAwalItems(data); setRpAwalLoading(false) },
+      () => { setRpAwalLoading(false) },
+    )
+    return unsub
+  }, [projectId])
 
   useEffect(() => {
     const unsub = subscribeLhpInputFgItems(
@@ -134,7 +144,7 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
     }
   }
 
-  const isLoading = rpLoading || lhpLoading || mappingsLoading
+  const isLoading = rpUpdateLoading || rpAwalLoading || lhpLoading || mappingsLoading
 
   if (isLoading) {
     return (
@@ -149,10 +159,12 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
     )
   }
 
-  const matchedRpNos = new Set(mappings.filter((m) => m.rpItemNo && m.lhpItemNo).map((m) => m.rpItemNo))
-  const registeredRpNos = new Set(mappings.filter((m) => m.rpItemNo && !m.lhpItemNo).map((m) => m.rpItemNo))
-  const matchedLhpNos = new Set(mappings.filter((m) => m.rpItemNo && m.lhpItemNo).map((m) => m.lhpItemNo))
-  const registeredLhpNos = new Set(mappings.filter((m) => !m.rpItemNo && m.lhpItemNo).map((m) => m.lhpItemNo))
+  const matchedRpUpdateNos = new Set(mappings.filter((m) => m.rpItemNo && m.lhpItemNo).map((m) => m.rpItemNo))
+  const registeredRpUpdateNos = new Set(mappings.filter((m) => m.rpItemNo && !m.lhpItemNo).map((m) => m.rpItemNo))
+  const matchedRpAwalNos = new Set(mappings.filter((m) => m.rpAwalItemNo && m.lhpItemNo).map((m) => m.rpAwalItemNo))
+  const registeredRpAwalNos = new Set(mappings.filter((m) => m.rpAwalItemNo && !m.lhpItemNo).map((m) => m.rpAwalItemNo))
+  const matchedLhpNos = new Set(mappings.filter((m) => (m.rpItemNo || m.rpAwalItemNo) && m.lhpItemNo).map((m) => m.lhpItemNo))
+  const registeredLhpNos = new Set(mappings.filter((m) => !m.rpItemNo && !m.rpAwalItemNo && m.lhpItemNo).map((m) => m.lhpItemNo))
 
   return (
     <Tabs defaultValue="item-list" className="space-y-4">
@@ -173,7 +185,7 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
 
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
-            <Label className="text-xs whitespace-nowrap">Sumber RP</Label>
+            <Label className="text-xs whitespace-nowrap">Sync Sumber RP</Label>
             <Select value={rpSource} onValueChange={(value) => setRpSource(value as "update" | "awal")}> 
               <SelectTrigger className="h-8 w-full text-xs sm:w-[170px]">
                 <SelectValue />
@@ -193,7 +205,7 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
 
       {/* Sub-tab: Daftar Item */}
       <TabsContent value="item-list" className="mt-0 space-y-4">
-        {!rpItems && !lhpItems ? (
+        {!rpUpdateItems && !rpAwalItems && !lhpItems ? (
           <Card>
             <CardContent className="flex items-center justify-center py-16 sm:py-20">
               <div className="flex flex-col items-center gap-4 text-center">
@@ -209,12 +221,20 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
           </Card>
         ) : (
           <>
-            {rpItems ? (
+            {rpUpdateItems ? (
               <ItemPresetCard
-                label={`Item RP ${rpSource === "awal" ? "Awal" : "Update"}`}
-                data={rpItems}
-                matchedNos={matchedRpNos}
-                registeredNos={registeredRpNos}
+                label="Item RP Update"
+                data={rpUpdateItems}
+                matchedNos={matchedRpUpdateNos}
+                registeredNos={registeredRpUpdateNos}
+              />
+            ) : null}
+            {rpAwalItems ? (
+              <ItemPresetCard
+                label="Item RP Awal"
+                data={rpAwalItems}
+                matchedNos={matchedRpAwalNos}
+                registeredNos={registeredRpAwalNos}
               />
             ) : null}
             {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} matchedNos={matchedLhpNos} registeredNos={registeredLhpNos} /> : null}
@@ -226,7 +246,8 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
       <TabsContent value="item-mapping" className="mt-0">
         <MappingEditor
           projectId={projectId}
-          rpItems={rpItems?.items ?? []}
+          rpUpdateItems={rpUpdateItems?.items ?? []}
+          rpAwalItems={rpAwalItems?.items ?? []}
           lhpItems={lhpItems?.items ?? []}
           mappings={mappings}
         />
@@ -323,72 +344,80 @@ function ItemCombobox({
 
 function MappingEditor({
   projectId,
-  rpItems,
+  rpUpdateItems,
+  rpAwalItems,
   lhpItems,
   mappings,
 }: {
   projectId: string
-  rpItems: ProductionItem[]
+  rpUpdateItems: ProductionItem[]
+  rpAwalItems: ProductionItem[]
   lhpItems: ProductionItem[]
   mappings: ItemMapping[]
 }) {
   const { user } = useAuth()
-  const [selectedRp, setSelectedRp] = useState("")
+  const [selectedRpUpdate, setSelectedRpUpdate] = useState("")
+  const [selectedRpAwal, setSelectedRpAwal] = useState("")
   const [selectedLhp, setSelectedLhp] = useState("")
   const [isAdding, setIsAdding] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
-  const mappedRpNos = useMemo(() => new Set(mappings.map((m) => m.rpItemNo)), [mappings])
+  const mappedRpUpdateNos = useMemo(() => new Set(mappings.map((m) => m.rpItemNo)), [mappings])
+  const mappedRpAwalNos = useMemo(() => new Set(mappings.map((m) => m.rpAwalItemNo)), [mappings])
   const mappedLhpNos = useMemo(() => new Set(mappings.map((m) => m.lhpItemNo)), [mappings])
 
-  // Available items = not yet mapped (exclude currently selected in other box)
-  const availableRp = useMemo(
-    () => rpItems.filter((i) => !mappedRpNos.has(i.itemNo)),
-    [rpItems, mappedRpNos],
+  const availableRpUpdate = useMemo(
+    () => rpUpdateItems.filter((i) => !mappedRpUpdateNos.has(i.itemNo)),
+    [rpUpdateItems, mappedRpUpdateNos],
+  )
+  const availableRpAwal = useMemo(
+    () => rpAwalItems.filter((i) => !mappedRpAwalNos.has(i.itemNo)),
+    [rpAwalItems, mappedRpAwalNos],
   )
   const availableLhp = useMemo(
     () => lhpItems.filter((i) => !mappedLhpNos.has(i.itemNo)),
     [lhpItems, mappedLhpNos],
   )
 
-  // Sort mappings: group by LINE, RP matched first, then RP-only, then LHP-only
   const sortedMappings = useMemo(
     () => [...mappings].sort((a, b) => {
-      // Primary: LINE terkecil (rpLines first, fallback lhpLines)
-      const lineA = a.rpLines?.[0] ?? a.lhpLines?.[0] ?? "zzz"
-      const lineB = b.rpLines?.[0] ?? b.lhpLines?.[0] ?? "zzz"
+      const lineA = a.rpLines?.[0] ?? a.rpAwalLines?.[0] ?? a.lhpLines?.[0] ?? "zzz"
+      const lineB = b.rpLines?.[0] ?? b.rpAwalLines?.[0] ?? b.lhpLines?.[0] ?? "zzz"
       const lineCmp = lineA.localeCompare(lineB, undefined, { numeric: true })
       if (lineCmp !== 0) return lineCmp
 
-      // Secondary: matched (both sides) → RP-only → LHP-only
-      const rankA = (a.rpItemNo && a.lhpItemNo) ? 0 : a.rpItemNo ? 1 : 2
-      const rankB = (b.rpItemNo && b.lhpItemNo) ? 0 : b.rpItemNo ? 1 : 2
+      const rankA = a.rpItemNo && a.rpAwalItemNo && a.lhpItemNo ? 0 : (a.rpItemNo || a.rpAwalItemNo) && a.lhpItemNo ? 1 : (a.rpItemNo || a.rpAwalItemNo) ? 2 : 3
+      const rankB = b.rpItemNo && b.rpAwalItemNo && b.lhpItemNo ? 0 : (b.rpItemNo || b.rpAwalItemNo) && b.lhpItemNo ? 1 : (b.rpItemNo || b.rpAwalItemNo) ? 2 : 3
       if (rankA !== rankB) return rankA - rankB
 
-      // Tertiary: by item code
-      const codeA = a.rpItemNo || a.lhpItemNo
-      const codeB = b.rpItemNo || b.lhpItemNo
+      const codeA = a.rpItemNo || a.rpAwalItemNo || a.lhpItemNo
+      const codeB = b.rpItemNo || b.rpAwalItemNo || b.lhpItemNo
       return codeA.localeCompare(codeB)
     }),
     [mappings],
   )
 
   async function handleAdd() {
-    if ((!selectedRp && !selectedLhp) || !user) return
-    const rpItem = rpItems.find((i) => i.itemNo === selectedRp)
+    if ((!selectedRpUpdate && !selectedRpAwal && !selectedLhp) || !user) return
+    const rpUpdateItem = rpUpdateItems.find((i) => i.itemNo === selectedRpUpdate)
+    const rpAwalItem = rpAwalItems.find((i) => i.itemNo === selectedRpAwal)
     const lhpItem = lhpItems.find((i) => i.itemNo === selectedLhp)
 
     setIsAdding(true)
     try {
       await addItemMapping(projectId, {
-        rpItemNo: rpItem?.itemNo ?? "",
-        rpItemName: rpItem?.item ?? "",
-        rpLines: rpItem?.lines ?? [],
+        rpItemNo: rpUpdateItem?.itemNo ?? "",
+        rpItemName: rpUpdateItem?.item ?? "",
+        rpLines: rpUpdateItem?.lines ?? [],
+        rpAwalItemNo: rpAwalItem?.itemNo ?? "",
+        rpAwalItemName: rpAwalItem?.item ?? "",
+        rpAwalLines: rpAwalItem?.lines ?? [],
         lhpItemNo: lhpItem?.itemNo ?? "",
         lhpItemName: lhpItem?.item ?? "",
         lhpLines: lhpItem?.lines ?? [],
       })
-      setSelectedRp("")
+      setSelectedRpUpdate("")
+      setSelectedRpAwal("")
       setSelectedLhp("")
       toast.success("Mapping berhasil ditambahkan")
     } catch {
@@ -410,9 +439,9 @@ function MappingEditor({
     }
   }
 
-  const canAdd = (!!selectedRp || !!selectedLhp) && !isAdding
+  const canAdd = (!!selectedRpUpdate || !!selectedRpAwal || !!selectedLhp) && !isAdding
 
-  const noItemsAtAll = rpItems.length === 0 && lhpItems.length === 0
+  const noItemsAtAll = rpUpdateItems.length === 0 && rpAwalItems.length === 0 && lhpItems.length === 0
 
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -421,7 +450,7 @@ function MappingEditor({
         <CardHeader className="pb-3">
           <CardTitle className="text-sm sm:text-base">Tambah Mapping</CardTitle>
           <CardDescription className="text-xs">
-            Cocokkan item RP (rencana) dengan item LHP (aktual Oracle). Item yang sudah dipasangkan tidak akan muncul di pilihan.
+            Cocokkan pasangan item RP Awal, RP Update, dan LHP. Item yang sudah dipasangkan tidak akan muncul di pilihan.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -431,26 +460,31 @@ function MappingEditor({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto_1fr]">
-                {/* RP Combobox */}
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-medium text-muted-foreground">Item RP (Rencana)</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">Item RP Awal (Plan)</Label>
                   <ItemCombobox
-                    items={availableRp}
-                    value={selectedRp}
-                    onChange={setSelectedRp}
-                    placeholder="Pilih item RP..."
-                    emptyLabel="Semua item RP sudah dipasangkan"
+                    items={availableRpAwal}
+                    value={selectedRpAwal}
+                    onChange={setSelectedRpAwal}
+                    placeholder="Pilih item RP Awal..."
+                    emptyLabel="Semua item RP Awal sudah dipasangkan"
                     disabled={isAdding}
                   />
                 </div>
 
-                {/* Arrow */}
-                <div className="flex items-end justify-center pb-1 sm:items-center sm:pb-0">
-                  <ArrowRight className="h-4 w-4 text-muted-foreground" />
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-medium text-muted-foreground">Item RP Update (Plan)</Label>
+                  <ItemCombobox
+                    items={availableRpUpdate}
+                    value={selectedRpUpdate}
+                    onChange={setSelectedRpUpdate}
+                    placeholder="Pilih item RP Update..."
+                    emptyLabel="Semua item RP Update sudah dipasangkan"
+                    disabled={isAdding}
+                  />
                 </div>
 
-                {/* LHP Combobox */}
                 <div className="space-y-1.5">
                   <Label className="text-xs font-medium text-muted-foreground">Item LHP (Aktual Oracle)</Label>
                   <ItemCombobox
@@ -487,7 +521,7 @@ function MappingEditor({
                 )}
               </CardTitle>
               <CardDescription className="text-xs">
-                Pasangan item RP ↔ LHP yang sudah dikonfigurasi
+                Pasangan item RP Awal ↔ RP Update ↔ LHP yang sudah dikonfigurasi
               </CardDescription>
             </div>
           </div>
@@ -506,9 +540,11 @@ function MappingEditor({
                   <TableHeader>
                     <TableRow>
                       <TableHead className="whitespace-nowrap text-xs">#</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">LINE RP</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">RP Item No</TableHead>
-                      <TableHead className="text-xs">Nama RP</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs">LINE</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs">RP Awal No</TableHead>
+                      <TableHead className="text-xs">Nama RP Awal</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs">RP Update No</TableHead>
+                      <TableHead className="text-xs">Nama RP Update</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">LINE LHP</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">LHP Item No</TableHead>
                       <TableHead className="text-xs">Nama LHP</TableHead>
@@ -520,16 +556,28 @@ function MappingEditor({
                       <TableRow key={m.id}>
                         <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{idx + 1}</TableCell>
                         <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
-                          {m.rpLines && m.rpLines.length > 0
-                            ? m.rpLines.map((l) => (
+                           {m.rpAwalLines && m.rpAwalLines.length > 0
+                            ? m.rpAwalLines.map((l) => (
                                 <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
                               ))
+                            : m.rpLines && m.rpLines.length > 0
+                              ? m.rpLines.map((l) => (
+                                  <Badge key={l} variant="outline" className="mr-0.5 px-1 py-0 text-[10px] opacity-70">{l}</Badge>
+                                ))
                             : m.lhpLines && m.lhpLines.length > 0
                               ? m.lhpLines.map((l) => (
                                   <Badge key={l} variant="outline" className="mr-0.5 px-1 py-0 text-[10px] opacity-50">{l}</Badge>
                                 ))
                               : <span className="text-muted-foreground/40">—</span>
                           }
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap font-mono text-[11px]">
+                          {m.rpAwalItemNo || <span className="text-muted-foreground/50">—</span>}
+                        </TableCell>
+                        <TableCell className="text-xs leading-snug">
+                          {m.rpAwalItemName || (
+                            <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
+                          )}
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-mono text-[11px]">
                           {m.rpItemNo || <span className="text-muted-foreground/50">—</span>}
@@ -544,8 +592,12 @@ function MappingEditor({
                             ? m.lhpLines.map((l) => (
                                 <Badge key={l} variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{l}</Badge>
                               ))
-                            : m.rpLines && m.rpLines.length > 0
-                              ? m.rpLines.map((l) => (
+                            : m.rpAwalLines && m.rpAwalLines.length > 0
+                              ? m.rpAwalLines.map((l) => (
+                                  <Badge key={l} variant="outline" className="mr-0.5 px-1 py-0 text-[10px] opacity-50">{l}</Badge>
+                                ))
+                              : m.rpLines && m.rpLines.length > 0
+                                ? m.rpLines.map((l) => (
                                   <Badge key={l} variant="outline" className="mr-0.5 px-1 py-0 text-[10px] opacity-50">{l}</Badge>
                                 ))
                               : <span className="text-muted-foreground/40">—</span>
@@ -602,9 +654,50 @@ function MappingEditor({
                       </Button>
                     </div>
 
-                    {/* RP section */}
+                    {/* RP Awal section */}
                     <div className="space-y-1 rounded-md bg-muted/40 p-2.5">
-                      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">RP (Rencana)</p>
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">RP Awal</p>
+                      {m.rpAwalItemNo ? (
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-[11px]">{m.rpAwalItemNo}</span>
+                            {m.rpAwalLines && m.rpAwalLines.length > 0 ? (
+                              <span className="flex flex-wrap gap-0.5">
+                                {m.rpAwalLines.map((l) => (
+                                  <Badge key={l} variant="secondary" className="px-1 py-0 text-[10px]">{l}</Badge>
+                                ))}
+                              </span>
+                            ) : m.lhpLines && m.lhpLines.length > 0 ? (
+                              <span className="flex flex-wrap gap-0.5">
+                                {m.lhpLines.map((l) => (
+                                  <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
+                                ))}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="break-words text-xs leading-snug">{m.rpAwalItemName}</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-0.5">
+                          {m.lhpLines && m.lhpLines.length > 0 && (
+                            <div className="flex flex-wrap gap-0.5">
+                              {m.lhpLines.map((l) => (
+                                <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
+                              ))}
+                            </div>
+                          )}
+                          <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* RP Update section */}
+                    <div className="flex justify-center py-1.5">
+                      <ArrowRight className="h-3.5 w-3.5 rotate-90 text-muted-foreground/50" />
+                    </div>
+
+                    <div className="space-y-1 rounded-md bg-muted/40 p-2.5">
+                      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">RP Update</p>
                       {m.rpItemNo ? (
                         <div className="space-y-0.5">
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -663,15 +756,21 @@ function MappingEditor({
                                   <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
                                 ))}
                               </span>
+                            ) : m.rpAwalLines && m.rpAwalLines.length > 0 ? (
+                              <span className="flex flex-wrap gap-0.5">
+                                {m.rpAwalLines.map((l) => (
+                                  <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
+                                ))}
+                              </span>
                             ) : null}
                           </div>
                           <p className="break-words text-xs leading-snug">{m.lhpItemName}</p>
                         </div>
                       ) : (
                         <div className="space-y-0.5">
-                          {m.rpLines && m.rpLines.length > 0 && (
+                          {(m.rpLines.length > 0 || m.rpAwalLines.length > 0) && (
                             <div className="flex flex-wrap gap-0.5">
-                              {m.rpLines.map((l) => (
+                              {[...m.rpLines, ...m.rpAwalLines].map((l) => (
                                 <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
                               ))}
                             </div>

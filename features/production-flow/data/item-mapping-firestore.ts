@@ -14,9 +14,14 @@ import { formatDateJakarta } from '@/features/production-flow/model/xlsx-preview
 
 export interface ItemMapping {
   id: string
+  // Legacy + RP Update (default)
   rpItemNo: string
   rpItemName: string
   rpLines: string[]
+  // RP Awal
+  rpAwalItemNo: string
+  rpAwalItemName: string
+  rpAwalLines: string[]
   lhpItemNo: string
   lhpItemName: string
   lhpLines: string[]
@@ -24,9 +29,14 @@ export interface ItemMapping {
 }
 
 interface ItemMappingFirestore {
+  // Legacy + RP Update
   rpItemNo: string
   rpItemName: string
   rpLines: string[]
+  // RP Awal
+  rpAwalItemNo?: string
+  rpAwalItemName?: string
+  rpAwalLines?: string[]
   lhpItemNo: string
   lhpItemName: string
   lhpLines: string[]
@@ -43,6 +53,9 @@ function fromFirestore(id: string, data: ItemMappingFirestore): ItemMapping {
     rpItemNo: data.rpItemNo ?? '',
     rpItemName: data.rpItemName ?? '',
     rpLines: Array.isArray(data.rpLines) ? data.rpLines : [],
+    rpAwalItemNo: data.rpAwalItemNo ?? '',
+    rpAwalItemName: data.rpAwalItemName ?? '',
+    rpAwalLines: Array.isArray(data.rpAwalLines) ? data.rpAwalLines : [],
     lhpItemNo: data.lhpItemNo ?? '',
     lhpItemName: data.lhpItemName ?? '',
     lhpLines: Array.isArray(data.lhpLines) ? data.lhpLines : [],

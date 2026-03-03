@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { ArrowRight, Check, ChevronsUpDown, Link2, Loader2, Package, RefreshCw, Trash2, Unlink2 } from "lucide-react"
+import { ArrowRight, Check, ChevronsUpDown, Link2, Loader2, Package, RefreshCw, Sparkles, Trash2, Unlink2, Upload } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -16,9 +16,12 @@ import {
   CommandList,
 } from "@/components/ui/command"
 import { Label } from "@/components/ui/label"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getLhpInputFgLatest } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { getRpWaferAwalLatest } from "@/features/production-flow/data/rp-wafer-awal-firestore"
@@ -262,6 +265,146 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
 
 interface ProductionItem { itemNo: string; item: string; lines: string[] }
 
+type AutoMatchConfidence = "high" | "medium" | "low"
+
+interface AutoMatchSuggestion {
+  id: string
+  rpAwal: ProductionItem | null
+  rpUpdate: ProductionItem | null
+  lhp: ProductionItem | null
+  score: number
+  confidence: AutoMatchConfidence
+  reasons: string[]
+}
+
+const NAME_TOKEN_REPLACEMENTS: Record<string, string> = {
+  CH: "CHOCOLATE",
+  COKLAT: "CHOCOLATE",
+  CHOCO: "CHOCOLATE",
+  VNL: "VANILLA",
+  VA: "VANILLA",
+  STW: "STRAWBERRY",
+  SBJ: "STRAWBERRY",
+  REFILL: "RF",
+  SERIES: "SR",
+}
+
+const NAME_STOPWORDS = new Set([
+  "WF",
+  "WAFER",
+  "TANGO",
+  "PND",
+  "BANDER",
+  "BANDED",
+  "PCS",
+  "GR",
+  "G",
+  "LS",
+])
+
+function normalizeCode(value: string): string {
+  return value.toUpperCase().replace(/[^A-Z0-9]/g, "")
+}
+
+function normalizeName(value: string): string {
+  return value
+    .toUpperCase()
+    .replace(/[^A-Z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+function toNameTokens(value: string): string[] {
+  return normalizeName(value)
+    .split(" ")
+    .filter(Boolean)
+    .map((token) => NAME_TOKEN_REPLACEMENTS[token] ?? token)
+    .filter((token) => !NAME_STOPWORDS.has(token))
+}
+
+function toNumberTokens(value: string): string[] {
+  const matches = normalizeName(value).match(/\d+/g)
+  return matches ?? []
+}
+
+function jaccardScore(a: string[], b: string[]): number {
+  if (a.length === 0 || b.length === 0) return 0
+  const aSet = new Set(a)
+  const bSet = new Set(b)
+  let intersection = 0
+  aSet.forEach((token) => {
+    if (bSet.has(token)) intersection += 1
+  })
+  const union = aSet.size + bSet.size - intersection
+  return union > 0 ? intersection / union : 0
+}
+
+function lineOverlapScore(a: string[], b: string[]): number {
+  if (a.length === 0 || b.length === 0) return 0
+  const aSet = new Set(a)
+  return b.some((line) => aSet.has(line)) ? 1 : 0
+}
+
+function codeSimilarity(left: string, right: string): number {
+  const a = normalizeCode(left)
+  const b = normalizeCode(right)
+  if (!a || !b) return 0
+  if (a === b) return 1
+  if (a.length >= 6 && b.length >= 6 && (a.startsWith(b.slice(0, 6)) || b.startsWith(a.slice(0, 6)))) {
+    return 0.65
+  }
+  if (a.includes(b) || b.includes(a)) return 0.55
+  return 0
+}
+
+function nameSimilarity(left: string, right: string): number {
+  const leftTokens = toNameTokens(left)
+  const rightTokens = toNameTokens(right)
+  const base = jaccardScore(leftTokens, rightTokens)
+  const leftNumbers = toNumberTokens(left)
+  const rightNumbers = toNumberTokens(right)
+  const numberScore = jaccardScore(leftNumbers, rightNumbers)
+  return base * 0.72 + numberScore * 0.28
+}
+
+function pairScore(
+  left: ProductionItem,
+  right: ProductionItem,
+  mode: "rp-rp" | "rp-lhp",
+): number {
+  const code = codeSimilarity(left.itemNo, right.itemNo)
+  const name = nameSimilarity(left.item, right.item)
+  const line = lineOverlapScore(left.lines, right.lines)
+  if (mode === "rp-rp") return code * 0.65 + name * 0.3 + line * 0.05
+  return code * 0.1 + name * 0.8 + line * 0.1
+}
+
+function confidenceFromScore(score: number): AutoMatchConfidence {
+  if (score >= 0.82) return "high"
+  if (score >= 0.62) return "medium"
+  return "low"
+}
+
+function confidenceBadgeClass(confidence: AutoMatchConfidence): string {
+  if (confidence === "high") return "border-emerald-500/40 bg-emerald-50 text-emerald-700"
+  if (confidence === "medium") return "border-amber-500/40 bg-amber-50 text-amber-700"
+  return "border-slate-400/40 bg-slate-100 text-slate-700"
+}
+
+function useIsDesktop(minWidth = 1024): boolean {
+  const [isDesktop, setIsDesktop] = useState(false)
+
+  useEffect(() => {
+    const media = window.matchMedia(`(min-width: ${minWidth}px)`)
+    const onChange = () => setIsDesktop(media.matches)
+    onChange()
+    media.addEventListener("change", onChange)
+    return () => media.removeEventListener("change", onChange)
+  }, [minWidth])
+
+  return isDesktop
+}
+
 function ItemCombobox({
   items,
   value,
@@ -269,6 +412,7 @@ function ItemCombobox({
   placeholder,
   emptyLabel,
   disabled,
+  title,
 }: {
   items: ProductionItem[]
   value: string
@@ -276,67 +420,90 @@ function ItemCombobox({
   placeholder: string
   emptyLabel: string
   disabled?: boolean
+  title: string
 }) {
   const [open, setOpen] = useState(false)
+  const isDesktop = useIsDesktop()
   const selected = items.find((i) => i.itemNo === value)
+
+  const triggerButton = (
+    <Button
+      variant="outline"
+      role="combobox"
+      aria-expanded={open}
+      disabled={disabled}
+      className="h-auto min-h-9 w-full justify-between gap-2 px-3 py-2 text-left font-normal"
+    >
+      <span className="min-w-0 flex-1 truncate text-xs">
+        {selected ? (
+          <span className="flex flex-col gap-0.5">
+            <span className="font-mono text-[11px] text-muted-foreground">{selected.itemNo}</span>
+            <span className="truncate text-xs">{selected.item}</span>
+            {selected.lines.length > 0 && (
+              <span className="text-[10px] text-muted-foreground/70">LINE {selected.lines.join(", ")}</span>
+            )}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">{placeholder}</span>
+        )}
+      </span>
+      <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+    </Button>
+  )
+
+  const commandList = (
+    <Command>
+      <CommandInput placeholder="Cari kode atau nama item..." className="h-9 text-xs" />
+      <CommandList className="max-h-[55vh]">
+        <CommandEmpty>
+          <span className="text-xs text-muted-foreground">{emptyLabel}</span>
+        </CommandEmpty>
+        <CommandGroup>
+          {items.map((item) => (
+            <CommandItem
+              key={item.itemNo}
+              value={`${item.itemNo} ${item.item}`}
+              onSelect={() => {
+                onChange(item.itemNo === value ? "" : item.itemNo)
+                setOpen(false)
+              }}
+              className="flex items-start gap-2 py-2"
+            >
+              <Check className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", value === item.itemNo ? "opacity-100" : "opacity-0")} />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="font-mono text-[11px] text-muted-foreground">{item.itemNo}</span>
+                <span className="break-words text-xs leading-snug">{item.item}</span>
+                {item.lines.length > 0 && (
+                  <span className="text-[10px] text-muted-foreground/60">LINE {item.lines.join(", ")}</span>
+                )}
+              </span>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      </CommandList>
+    </Command>
+  )
+
+  if (!isDesktop) {
+    return (
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogTrigger asChild>{triggerButton}</DialogTrigger>
+        <DialogContent className="max-h-[calc(100vh-1rem)] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] p-0 sm:max-w-md">
+          <DialogHeader className="px-4 pt-4 pb-0">
+            <DialogTitle className="text-sm">{title}</DialogTitle>
+            <DialogDescription className="text-xs">Pilih item dari daftar untuk mempercepat mapping.</DialogDescription>
+          </DialogHeader>
+          <div className="p-4 pt-2">{commandList}</div>
+        </DialogContent>
+      </Dialog>
+    )
+  }
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="outline"
-          role="combobox"
-          aria-expanded={open}
-          disabled={disabled}
-          className="h-auto min-h-9 w-full justify-between gap-2 px-3 py-2 text-left font-normal"
-        >
-          <span className="min-w-0 flex-1 truncate text-xs">
-            {selected ? (
-              <span className="flex flex-col gap-0.5">
-                <span className="font-mono text-[11px] text-muted-foreground">{selected.itemNo}</span>
-                <span className="truncate text-xs">{selected.item}</span>
-                {selected.lines.length > 0 && (
-                  <span className="text-[10px] text-muted-foreground/70">LINE {selected.lines.join(", ")}</span>
-                )}
-              </span>
-            ) : (
-              <span className="text-muted-foreground">{placeholder}</span>
-            )}
-          </span>
-          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
-        </Button>
-      </PopoverTrigger>
+      <PopoverTrigger asChild>{triggerButton}</PopoverTrigger>
       <PopoverContent className="w-[min(420px,_90vw)] p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Cari kode atau nama item..." className="h-9 text-xs" />
-          <CommandList className="max-h-64">
-            <CommandEmpty>
-              <span className="text-xs text-muted-foreground">{emptyLabel}</span>
-            </CommandEmpty>
-            <CommandGroup>
-              {items.map((item) => (
-                <CommandItem
-                  key={item.itemNo}
-                  value={`${item.itemNo} ${item.item}`}
-                  onSelect={() => {
-                    onChange(item.itemNo === value ? "" : item.itemNo)
-                    setOpen(false)
-                  }}
-                  className="flex items-start gap-2 py-2"
-                >
-                  <Check className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", value === item.itemNo ? "opacity-100" : "opacity-0")} />
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="font-mono text-[11px] text-muted-foreground">{item.itemNo}</span>
-                    <span className="break-words text-xs leading-snug">{item.item}</span>
-                    {item.lines.length > 0 && (
-                      <span className="text-[10px] text-muted-foreground/60">LINE {item.lines.join(", ")}</span>
-                    )}
-                  </span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
+        {commandList}
       </PopoverContent>
     </Popover>
   )
@@ -360,6 +527,12 @@ function MappingEditor({
   const [selectedRpAwal, setSelectedRpAwal] = useState("")
   const [selectedLhp, setSelectedLhp] = useState("")
   const [isAdding, setIsAdding] = useState(false)
+  const [bulkInput, setBulkInput] = useState("")
+  const [isBulkAdding, setIsBulkAdding] = useState(false)
+  const [autoSuggestions, setAutoSuggestions] = useState<AutoMatchSuggestion[]>([])
+  const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<Set<string>>(new Set())
+  const [isGeneratingAuto, setIsGeneratingAuto] = useState(false)
+  const [isApplyingAuto, setIsApplyingAuto] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const mappedRpUpdateNos = useMemo(() => new Set(mappings.map((m) => m.rpItemNo)), [mappings])
@@ -379,6 +552,19 @@ function MappingEditor({
     [lhpItems, mappedLhpNos],
   )
 
+  const rpUpdateItemByCode = useMemo(
+    () => new Map(rpUpdateItems.map((item) => [item.itemNo.trim().toUpperCase(), item])),
+    [rpUpdateItems],
+  )
+  const rpAwalItemByCode = useMemo(
+    () => new Map(rpAwalItems.map((item) => [item.itemNo.trim().toUpperCase(), item])),
+    [rpAwalItems],
+  )
+  const lhpItemByCode = useMemo(
+    () => new Map(lhpItems.map((item) => [item.itemNo.trim().toUpperCase(), item])),
+    [lhpItems],
+  )
+
   const sortedMappings = useMemo(
     () => [...mappings].sort((a, b) => {
       const lineA = a.rpLines?.[0] ?? a.rpAwalLines?.[0] ?? a.lhpLines?.[0] ?? "zzz"
@@ -396,6 +582,189 @@ function MappingEditor({
     }),
     [mappings],
   )
+
+  const autoSummary = useMemo(() => {
+    const high = autoSuggestions.filter((suggestion) => suggestion.confidence === "high").length
+    const medium = autoSuggestions.filter((suggestion) => suggestion.confidence === "medium").length
+    const low = autoSuggestions.filter((suggestion) => suggestion.confidence === "low").length
+    return { high, medium, low }
+  }, [autoSuggestions])
+
+  const selectedAutoSuggestions = useMemo(
+    () => autoSuggestions.filter((suggestion) => selectedSuggestionIds.has(suggestion.id)),
+    [autoSuggestions, selectedSuggestionIds],
+  )
+
+  function buildAutoSuggestions(): AutoMatchSuggestion[] {
+    const rpAwalPool = [...availableRpAwal]
+    const rpUpdatePool = [...availableRpUpdate]
+    const lhpPool = [...availableLhp]
+
+    const candidateList: AutoMatchSuggestion[] = []
+
+    for (const rpAwal of rpAwalPool) {
+      let bestRpUpdate: { item: ProductionItem; score: number } | null = null
+      for (const rpUpdate of rpUpdatePool) {
+        const score = pairScore(rpAwal, rpUpdate, "rp-rp")
+        if (!bestRpUpdate || score > bestRpUpdate.score) {
+          bestRpUpdate = { item: rpUpdate, score }
+        }
+      }
+
+      let bestLhp: { item: ProductionItem; score: number } | null = null
+      for (const lhp of lhpPool) {
+        const scoreFromAwal = pairScore(rpAwal, lhp, "rp-lhp")
+        const scoreFromUpdate = bestRpUpdate ? pairScore(bestRpUpdate.item, lhp, "rp-lhp") : 0
+        const combined = scoreFromAwal * 0.65 + scoreFromUpdate * 0.35
+        if (!bestLhp || combined > bestLhp.score) {
+          bestLhp = { item: lhp, score: combined }
+        }
+      }
+
+      const scoreAwalUpdate = bestRpUpdate ? pairScore(rpAwal, bestRpUpdate.item, "rp-rp") : 0
+      const scoreAwalLhp = bestLhp ? pairScore(rpAwal, bestLhp.item, "rp-lhp") : 0
+      const scoreUpdateLhp = bestRpUpdate && bestLhp ? pairScore(bestRpUpdate.item, bestLhp.item, "rp-lhp") : 0
+      const score = scoreAwalUpdate * 0.45 + scoreAwalLhp * 0.35 + scoreUpdateLhp * 0.2
+
+      if (score < 0.45 && !bestRpUpdate && !bestLhp) {
+        continue
+      }
+
+      const reasons: string[] = []
+      if (bestRpUpdate && codeSimilarity(rpAwal.itemNo, bestRpUpdate.item.itemNo) >= 0.99) {
+        reasons.push("Kode RP Awal dan RP Update sama")
+      }
+      if (bestLhp && nameSimilarity(rpAwal.item, bestLhp.item.item) >= 0.55) {
+        reasons.push("Nama RP Awal dan LHP mirip")
+      }
+      if (bestRpUpdate && bestLhp && nameSimilarity(bestRpUpdate.item.item, bestLhp.item.item) >= 0.55) {
+        reasons.push("Nama RP Update dan LHP mirip")
+      }
+      if (reasons.length === 0) {
+        reasons.push("Kandidat berdasarkan kombinasi kode, nama, dan line")
+      }
+
+      candidateList.push({
+        id: `${rpAwal.itemNo}__${bestRpUpdate?.item.itemNo ?? ""}__${bestLhp?.item.itemNo ?? ""}`,
+        rpAwal,
+        rpUpdate: bestRpUpdate?.item ?? null,
+        lhp: bestLhp?.item ?? null,
+        score,
+        confidence: confidenceFromScore(score),
+        reasons,
+      })
+    }
+
+    for (const rpUpdate of rpUpdatePool) {
+      const alreadyAnchored = candidateList.some((candidate) => candidate.rpUpdate?.itemNo === rpUpdate.itemNo)
+      if (alreadyAnchored) continue
+
+      let bestLhp: { item: ProductionItem; score: number } | null = null
+      for (const lhp of lhpPool) {
+        const score = pairScore(rpUpdate, lhp, "rp-lhp")
+        if (!bestLhp || score > bestLhp.score) {
+          bestLhp = { item: lhp, score }
+        }
+      }
+      const score = bestLhp ? bestLhp.score * 0.7 : 0.35
+      candidateList.push({
+        id: `__${rpUpdate.itemNo}__${bestLhp?.item.itemNo ?? ""}`,
+        rpAwal: null,
+        rpUpdate,
+        lhp: bestLhp?.item ?? null,
+        score,
+        confidence: confidenceFromScore(score),
+        reasons: ["Kandidat dibuat dari RP Update yang belum punya pasangan"],
+      })
+    }
+
+    const uniqueSuggestions: AutoMatchSuggestion[] = []
+    const usedRpAwal = new Set<string>()
+    const usedRpUpdate = new Set<string>()
+    const usedLhp = new Set<string>()
+
+    candidateList
+      .sort((left, right) => right.score - left.score)
+      .forEach((candidate) => {
+        if (candidate.rpAwal?.itemNo && usedRpAwal.has(candidate.rpAwal.itemNo)) return
+        if (candidate.rpUpdate?.itemNo && usedRpUpdate.has(candidate.rpUpdate.itemNo)) return
+        if (candidate.lhp?.itemNo && usedLhp.has(candidate.lhp.itemNo)) return
+
+        uniqueSuggestions.push(candidate)
+        if (candidate.rpAwal?.itemNo) usedRpAwal.add(candidate.rpAwal.itemNo)
+        if (candidate.rpUpdate?.itemNo) usedRpUpdate.add(candidate.rpUpdate.itemNo)
+        if (candidate.lhp?.itemNo) usedLhp.add(candidate.lhp.itemNo)
+      })
+
+    return uniqueSuggestions.slice(0, 60)
+  }
+
+  async function handleGenerateAutoMatch() {
+    setIsGeneratingAuto(true)
+    try {
+      const suggestions = buildAutoSuggestions()
+      setAutoSuggestions(suggestions)
+      const defaults = new Set(
+        suggestions
+          .filter((suggestion) => suggestion.confidence === "high")
+          .map((suggestion) => suggestion.id),
+      )
+      setSelectedSuggestionIds(defaults)
+      if (suggestions.length === 0) {
+        toast.error("Belum ada kandidat auto-match")
+      } else {
+        toast.success("Auto-match selesai", {
+          description: `${suggestions.length} kandidat ditemukan`,
+        })
+      }
+    } finally {
+      setIsGeneratingAuto(false)
+    }
+  }
+
+  async function handleApplyAutoMatch() {
+    if (!user) return
+    if (selectedAutoSuggestions.length === 0) {
+      toast.error("Pilih minimal satu kandidat auto-match")
+      return
+    }
+
+    setIsApplyingAuto(true)
+    let added = 0
+    try {
+      for (const suggestion of selectedAutoSuggestions) {
+        await addItemMapping(projectId, {
+          rpItemNo: suggestion.rpUpdate?.itemNo ?? "",
+          rpItemName: suggestion.rpUpdate?.item ?? "",
+          rpLines: suggestion.rpUpdate?.lines ?? [],
+          rpAwalItemNo: suggestion.rpAwal?.itemNo ?? "",
+          rpAwalItemName: suggestion.rpAwal?.item ?? "",
+          rpAwalLines: suggestion.rpAwal?.lines ?? [],
+          lhpItemNo: suggestion.lhp?.itemNo ?? "",
+          lhpItemName: suggestion.lhp?.item ?? "",
+          lhpLines: suggestion.lhp?.lines ?? [],
+        })
+        added += 1
+      }
+
+      setAutoSuggestions([])
+      setSelectedSuggestionIds(new Set())
+      toast.success("Auto-match diterapkan", { description: `${added} mapping ditambahkan` })
+    } catch {
+      toast.error("Gagal menerapkan auto-match")
+    } finally {
+      setIsApplyingAuto(false)
+    }
+  }
+
+  function toggleSuggestion(id: string, checked: boolean): void {
+    setSelectedSuggestionIds((prev) => {
+      const next = new Set(prev)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
 
   async function handleAdd() {
     if ((!selectedRpUpdate && !selectedRpAwal && !selectedLhp) || !user) return
@@ -439,6 +808,100 @@ function MappingEditor({
     }
   }
 
+  async function handleBulkAdd() {
+    if (!user) return
+
+    const rows = bulkInput
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0)
+
+    if (rows.length === 0) {
+      toast.error("Bulk input masih kosong")
+      return
+    }
+
+    const usedRpUpdate = new Set(mappedRpUpdateNos)
+    const usedRpAwal = new Set(mappedRpAwalNos)
+    const usedLhp = new Set(mappedLhpNos)
+
+    let added = 0
+    let skippedInvalid = 0
+    let skippedNotFound = 0
+    let skippedDuplicate = 0
+
+    setIsBulkAdding(true)
+    try {
+      for (const row of rows) {
+        const parts = row.split(/[;,\t|]/).map((part) => part.trim())
+        const rpAwalCode = (parts[0] ?? "").toUpperCase()
+        const rpUpdateCode = (parts[1] ?? "").toUpperCase()
+        const lhpCode = (parts[2] ?? "").toUpperCase()
+
+        if (!rpAwalCode && !rpUpdateCode && !lhpCode) {
+          skippedInvalid += 1
+          continue
+        }
+
+        const rpAwalItem = rpAwalCode ? rpAwalItemByCode.get(rpAwalCode) : undefined
+        const rpUpdateItem = rpUpdateCode ? rpUpdateItemByCode.get(rpUpdateCode) : undefined
+        const lhpItem = lhpCode ? lhpItemByCode.get(lhpCode) : undefined
+
+        const hasMissingCode =
+          (rpAwalCode && !rpAwalItem) ||
+          (rpUpdateCode && !rpUpdateItem) ||
+          (lhpCode && !lhpItem)
+
+        if (hasMissingCode) {
+          skippedNotFound += 1
+          continue
+        }
+
+        const hasDuplicate =
+          (rpUpdateItem?.itemNo ? usedRpUpdate.has(rpUpdateItem.itemNo) : false) ||
+          (rpAwalItem?.itemNo ? usedRpAwal.has(rpAwalItem.itemNo) : false) ||
+          (lhpItem?.itemNo ? usedLhp.has(lhpItem.itemNo) : false)
+
+        if (hasDuplicate) {
+          skippedDuplicate += 1
+          continue
+        }
+
+        await addItemMapping(projectId, {
+          rpItemNo: rpUpdateItem?.itemNo ?? "",
+          rpItemName: rpUpdateItem?.item ?? "",
+          rpLines: rpUpdateItem?.lines ?? [],
+          rpAwalItemNo: rpAwalItem?.itemNo ?? "",
+          rpAwalItemName: rpAwalItem?.item ?? "",
+          rpAwalLines: rpAwalItem?.lines ?? [],
+          lhpItemNo: lhpItem?.itemNo ?? "",
+          lhpItemName: lhpItem?.item ?? "",
+          lhpLines: lhpItem?.lines ?? [],
+        })
+
+        if (rpUpdateItem?.itemNo) usedRpUpdate.add(rpUpdateItem.itemNo)
+        if (rpAwalItem?.itemNo) usedRpAwal.add(rpAwalItem.itemNo)
+        if (lhpItem?.itemNo) usedLhp.add(lhpItem.itemNo)
+        added += 1
+      }
+
+      if (added > 0) {
+        setBulkInput("")
+        toast.success("Bulk mapping selesai", {
+          description: `${added} ditambahkan, ${skippedDuplicate} duplikat, ${skippedNotFound} tidak ditemukan, ${skippedInvalid} tidak valid`,
+        })
+      } else {
+        toast.error("Tidak ada mapping yang ditambahkan", {
+          description: `${skippedDuplicate} duplikat, ${skippedNotFound} tidak ditemukan, ${skippedInvalid} tidak valid`,
+        })
+      }
+    } catch {
+      toast.error("Gagal memproses bulk mapping")
+    } finally {
+      setIsBulkAdding(false)
+    }
+  }
+
   const canAdd = (!!selectedRpUpdate || !!selectedRpAwal || !!selectedLhp) && !isAdding
 
   const noItemsAtAll = rpUpdateItems.length === 0 && rpAwalItems.length === 0 && lhpItems.length === 0
@@ -469,6 +932,7 @@ function MappingEditor({
                     onChange={setSelectedRpAwal}
                     placeholder="Pilih item RP Awal..."
                     emptyLabel="Semua item RP Awal sudah dipasangkan"
+                    title="Pilih Item RP Awal"
                     disabled={isAdding}
                   />
                 </div>
@@ -481,6 +945,7 @@ function MappingEditor({
                     onChange={setSelectedRpUpdate}
                     placeholder="Pilih item RP Update..."
                     emptyLabel="Semua item RP Update sudah dipasangkan"
+                    title="Pilih Item RP Update"
                     disabled={isAdding}
                   />
                 </div>
@@ -493,6 +958,7 @@ function MappingEditor({
                     onChange={setSelectedLhp}
                     placeholder="Pilih item LHP..."
                     emptyLabel="Semua item LHP sudah dipasangkan"
+                    title="Pilih Item LHP"
                     disabled={isAdding}
                   />
                 </div>
@@ -503,6 +969,139 @@ function MappingEditor({
                   {isAdding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
                   Tambah Mapping
                 </Button>
+              </div>
+
+              <div className="rounded-lg border bg-muted/20 p-3">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium">Bulk Paste (Cepat)</p>
+                  <Badge variant="outline" className="text-[10px]">Format: RP Awal, RP Update, LHP</Badge>
+                </div>
+                <Textarea
+                  value={bulkInput}
+                  onChange={(event) => setBulkInput(event.target.value)}
+                  placeholder={"Contoh:\nAWL-001,UPD-001,LHP-001\nAWL-002,UPD-002,LHP-002"}
+                  className="min-h-24 text-xs"
+                />
+                <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-[11px] text-muted-foreground">Pisahkan kolom dengan koma/semicolon/tab. Boleh kosong salah satu kolom.</p>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={handleBulkAdd}
+                    disabled={isBulkAdding || !user}
+                    className="h-8 gap-1.5 text-xs"
+                  >
+                    {isBulkAdding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                    Proses Bulk
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-lg border bg-muted/20 p-3">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-medium">Auto-Match (Rekomendasi)</p>
+                    <p className="text-[11px] text-muted-foreground">Sistem mencocokkan RP Awal, RP Update, dan LHP berdasarkan kode, nama item, dan line.</p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleGenerateAutoMatch}
+                      disabled={isGeneratingAuto || !user}
+                      className="h-8 gap-1.5 text-xs"
+                    >
+                      {isGeneratingAuto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                      Generate
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={handleApplyAutoMatch}
+                      disabled={isApplyingAuto || selectedSuggestionIds.size === 0 || !user}
+                      className="h-8 gap-1.5 text-xs"
+                    >
+                      {isApplyingAuto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                      Apply ({selectedSuggestionIds.size})
+                    </Button>
+                  </div>
+                </div>
+
+                {autoSuggestions.length > 0 ? (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      <Badge className={cn("text-[10px]", confidenceBadgeClass("high"))}>{autoSummary.high} High</Badge>
+                      <Badge className={cn("text-[10px]", confidenceBadgeClass("medium"))}>{autoSummary.medium} Medium</Badge>
+                      <Badge className={cn("text-[10px]", confidenceBadgeClass("low"))}>{autoSummary.low} Low</Badge>
+                    </div>
+
+                    <div className="max-h-64 overflow-auto rounded-md border bg-background">
+                      <div className="hidden lg:block">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="w-10 text-xs" />
+                              <TableHead className="text-xs">RP Awal</TableHead>
+                              <TableHead className="text-xs">RP Update</TableHead>
+                              <TableHead className="text-xs">LHP</TableHead>
+                              <TableHead className="text-xs">Confidence</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {autoSuggestions.map((suggestion) => (
+                              <TableRow key={suggestion.id}>
+                                <TableCell>
+                                  <Checkbox
+                                    checked={selectedSuggestionIds.has(suggestion.id)}
+                                    onCheckedChange={(checked) => toggleSuggestion(suggestion.id, checked === true)}
+                                  />
+                                </TableCell>
+                                <TableCell className="text-[11px]">
+                                  {suggestion.rpAwal ? `${suggestion.rpAwal.itemNo} - ${suggestion.rpAwal.item}` : "—"}
+                                </TableCell>
+                                <TableCell className="text-[11px]">
+                                  {suggestion.rpUpdate ? `${suggestion.rpUpdate.itemNo} - ${suggestion.rpUpdate.item}` : "—"}
+                                </TableCell>
+                                <TableCell className="text-[11px]">
+                                  {suggestion.lhp ? `${suggestion.lhp.itemNo} - ${suggestion.lhp.item}` : "—"}
+                                </TableCell>
+                                <TableCell>
+                                  <div className="space-y-1">
+                                    <Badge className={cn("text-[10px]", confidenceBadgeClass(suggestion.confidence))}>
+                                      {suggestion.confidence.toUpperCase()} ({Math.round(suggestion.score * 100)}%)
+                                    </Badge>
+                                    <p className="line-clamp-2 text-[10px] text-muted-foreground">{suggestion.reasons.join("; ")}</p>
+                                  </div>
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+
+                      <div className="space-y-2 p-2 lg:hidden">
+                        {autoSuggestions.map((suggestion) => (
+                          <div key={suggestion.id} className="space-y-1 rounded-md border p-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="space-y-1">
+                                <Badge className={cn("text-[10px]", confidenceBadgeClass(suggestion.confidence))}>
+                                  {suggestion.confidence.toUpperCase()} ({Math.round(suggestion.score * 100)}%)
+                                </Badge>
+                                <p className="line-clamp-2 text-[10px] text-muted-foreground">{suggestion.reasons.join("; ")}</p>
+                              </div>
+                              <Checkbox
+                                checked={selectedSuggestionIds.has(suggestion.id)}
+                                onCheckedChange={(checked) => toggleSuggestion(suggestion.id, checked === true)}
+                              />
+                            </div>
+                            <p className="text-[11px]"><span className="font-medium">Awal:</span> {suggestion.rpAwal ? `${suggestion.rpAwal.itemNo}` : "—"}</p>
+                            <p className="text-[11px]"><span className="font-medium">Update:</span> {suggestion.rpUpdate ? `${suggestion.rpUpdate.itemNo}` : "—"}</p>
+                            <p className="text-[11px]"><span className="font-medium">LHP:</span> {suggestion.lhp ? `${suggestion.lhp.itemNo}` : "—"}</p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </>
           )}
@@ -770,9 +1369,13 @@ function MappingEditor({
                         <div className="space-y-0.5">
                           {(m.rpLines.length > 0 || m.rpAwalLines.length > 0) && (
                             <div className="flex flex-wrap gap-0.5">
-                              {[...m.rpLines, ...m.rpAwalLines].map((l) => (
-                                <Badge key={l} variant="outline" className="px-1 py-0 text-[10px] opacity-50">{l}</Badge>
-                              ))}
+                              {Array.from(new Set([...m.rpAwalLines, ...m.rpLines]))
+                                .filter(Boolean)
+                                .map((lineCode) => (
+                                  <Badge key={lineCode} variant="outline" className="px-1 py-0 text-[10px] opacity-50">
+                                    {lineCode}
+                                  </Badge>
+                                ))}
                             </div>
                           )}
                           <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>

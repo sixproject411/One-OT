@@ -1,5 +1,6 @@
 "use client"
 
+import { useCallback } from "react"
 import { AlertCircle, Database, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -159,6 +160,36 @@ export function RencanaProduksiPreviewPane({
   setIsSavingToDb,
 }: RencanaProduksiPreviewPaneProps) {
   const report = active?.report
+  const aoa = tablePreviewModel?.aoa
+  const hasColoring = activePreset !== "none" && !!aoa
+
+  const previewGetRowClassName = useCallback(
+    (rowIndex: number): string => {
+      if (!hasColoring || !aoa) return ""
+      if (rowIndex <= 1) return "bg-primary/5"
+      if (rowIndex === 2) return "bg-primary/10 font-medium"
+      const firstCell = aoa[rowIndex]?.[0]
+      if (typeof firstCell === "string") {
+        if (firstCell === "TOTAL") return "bg-blue-200 dark:bg-blue-900/60 font-semibold"
+        if (firstCell.startsWith("TOTAL LINE")) return "bg-blue-100 dark:bg-blue-900/40 font-medium"
+      }
+      return ""
+    },
+    [hasColoring, aoa],
+  )
+
+  const previewGetCellClassName = useCallback(
+    (rowIndex: number, colIndex: number): string => {
+      if (!hasColoring || !aoa) return ""
+      const headerVal = aoa[0]?.[colIndex]
+      if (typeof headerVal !== "string") return ""
+      if (/^P[1-5]$/.test(headerVal)) return "bg-blue-50/70 dark:bg-blue-950/20"
+      if (headerVal.startsWith("YTD")) return "bg-green-50/70 dark:bg-green-950/20"
+      if (headerVal === "GRAND") return "bg-amber-50/70 dark:bg-amber-950/20"
+      return ""
+    },
+    [hasColoring, aoa],
+  )
 
   return (
     <TabsContent value="preview" className="space-y-4">
@@ -457,6 +488,8 @@ export function RencanaProduksiPreviewPane({
                 headerMode={headerMode}
                 columnWidths={columnWidths}
                 tableModel={tablePreviewModel}
+                getRowClassName={previewGetRowClassName}
+                getCellClassName={previewGetCellClassName}
               />
             </>
           )}

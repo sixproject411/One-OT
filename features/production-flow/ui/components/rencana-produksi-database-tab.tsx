@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import * as XLSX from "xlsx-js-style"
 import { Database, FileSpreadsheet, Loader2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
@@ -150,6 +150,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
           savedData={rpData}
           onDelete={() => deleteRpWaferLatest(projectId)}
           deleteTitle="Hapus Data Rencana Produksi?"
+          colorized
         />
       ) : null}
       {lhpData ? (
@@ -158,6 +159,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
           savedData={lhpData}
           onDelete={() => deleteLhpInputFgLatest(projectId)}
           deleteTitle="Hapus Data LHP Input FG?"
+          colorized
         />
       ) : null}
       {eepeData ? (
@@ -203,9 +205,11 @@ interface DatabasePresetCardProps {
   savedData: DatabasePresetCardData
   onDelete: () => Promise<{ error: string | null }>
   deleteTitle: string
+  /** Apply period/YTD/GRAND column tinting and header row highlighting (RP & LHP only). */
+  colorized?: boolean
 }
 
-function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: DatabasePresetCardProps) {
+function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized }: DatabasePresetCardProps) {
   const [isDeleting, setIsDeleting] = useState(false)
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
@@ -264,6 +268,39 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: Databas
     return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dbPreview, dbTableModel])
+
+  // ---------------------------------------------------------------------------
+  // Colorized grid callbacks (RP Wafer & LHP only)
+  // ---------------------------------------------------------------------------
+  const aoa = savedData.aoa
+
+  const colorizedGetRowClassName = useCallback(
+    (rowIndex: number): string => {
+      if (!colorized) return ""
+      if (rowIndex <= 1) return "bg-primary/5"
+      if (rowIndex === 2) return "bg-primary/10 font-medium"
+      const firstCell = aoa[rowIndex]?.[0]
+      if (typeof firstCell === "string") {
+        if (firstCell === "TOTAL") return "bg-blue-200 dark:bg-blue-900/60 font-semibold"
+        if (firstCell.startsWith("TOTAL LINE")) return "bg-blue-100 dark:bg-blue-900/40 font-medium"
+      }
+      return ""
+    },
+    [colorized, aoa],
+  )
+
+  const colorizedGetCellClassName = useCallback(
+    (rowIndex: number, colIndex: number): string => {
+      if (!colorized) return ""
+      const headerVal = aoa[0]?.[colIndex]
+      if (typeof headerVal !== "string") return ""
+      if (/^P[1-5]$/.test(headerVal)) return "bg-blue-50/70 dark:bg-blue-950/20"
+      if (headerVal.startsWith("YTD")) return "bg-green-50/70 dark:bg-green-950/20"
+      if (headerVal === "GRAND") return "bg-amber-50/70 dark:bg-amber-950/20"
+      return ""
+    },
+    [colorized, aoa],
+  )
 
   if (!dbPreview || !dbTableModel) return null
 
@@ -413,6 +450,8 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle }: Databas
           headerMode={headerMode}
           columnWidths={columnWidths}
           tableModel={dbTableModel}
+          getRowClassName={colorizedGetRowClassName}
+          getCellClassName={colorizedGetCellClassName}
         />
       </CardContent>
     </Card>

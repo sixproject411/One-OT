@@ -197,13 +197,16 @@ function filterDataRows(
   metaColCount: number,
   hideEmpty: boolean,
   displayMode: "all" | "values" | "percent",
-  sectionMode: "all" | "total" | "gramasi",
+  sectionModeLine: "all" | "total" | "gramasi",
+  sectionModeTotal: "all" | "total" | "gramasi",
 ): (string | number | null)[][] {
   return aoa.filter((row, rowIdx) => {
     if (rowIdx < headerRowCount) return true
     if (!row) return false
+    const isTotalBlock = String(row[0] ?? "").trim() === "TOTAL"
     const isPersentase = String(row[1] ?? "").trim() === "%"
     const infoVal = String(row[2] ?? "").trim()
+    const sectionMode = isTotalBlock ? sectionModeTotal : sectionModeLine
     // Display mode filtering (applies to all rows including TOTAL block)
     if (displayMode === "values" && isPersentase) return false
     if (displayMode === "percent" && !isPersentase) return false
@@ -258,7 +261,8 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [hideEmptyRows, setHideEmptyRows] = useState(false)
   const [displayMode, setDisplayMode] = useState<"all" | "values" | "percent">("all")
-  const [sectionMode, setSectionMode] = useState<"all" | "total" | "gramasi">("all")
+  const [sectionModeLine, setSectionModeLine] = useState<"all" | "total" | "gramasi">("all")
+  const [sectionModeTotal, setSectionModeTotal] = useState<"all" | "total" | "gramasi">("all")
 
   const meta = savedData.metadata
 
@@ -302,7 +306,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
   // Hide empty rows & show/hide Persentase (BP Rekap BS only)
   // ---------------------------------------------------------------------------
   const { filteredDbPreview, hiddenRowCount } = useMemo(() => {
-    const needsFilter = canHideEmptyRows && (hideEmptyRows || displayMode !== "all" || sectionMode !== "all")
+    const needsFilter = canHideEmptyRows && (hideEmptyRows || displayMode !== "all" || sectionModeLine !== "all" || sectionModeTotal !== "all")
     if (!needsFilter || !dbPreview) {
       return { filteredDbPreview: dbPreview, hiddenRowCount: 0 }
     }
@@ -313,8 +317,10 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
     for (let r = headerRowCount; r < aoa.length; r += 1) {
       const row = aoa[r]
       if (!row) { excludedRows.add(r); continue }
+      const isTotalBlock = String(row[0] ?? "").trim() === "TOTAL"
       const isPersentase = String(row[1] ?? "").trim() === "%"
       const infoVal = String(row[2] ?? "").trim()
+      const sectionMode = isTotalBlock ? sectionModeTotal : sectionModeLine
       if (displayMode === "values" && isPersentase) {
         excludedRows.add(r)
         continue
@@ -351,7 +357,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
       filteredDbPreview: { ...dbPreview, visibleRows: filteredVisibleRows },
       hiddenRowCount: excludedRows.size,
     }
-  }, [hideEmptyRows, displayMode, sectionMode, canHideEmptyRows, dbPreview, savedData.aoa])
+  }, [hideEmptyRows, displayMode, sectionModeLine, sectionModeTotal, canHideEmptyRows, dbPreview, savedData.aoa])
 
   // Auto-fit column widths when data loads or changes
   useEffect(() => {
@@ -416,8 +422,8 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
     if (!dbTableModel) return
     setIsExportingCsv(true)
     await new Promise((r) => setTimeout(r, 50))
-    const sourceAoa = hideEmptyRows || displayMode !== "all" || sectionMode !== "all"
-      ? filterDataRows(dbTableModel.aoa as (string | number | null)[][], 3, 4, hideEmptyRows && !!canHideEmptyRows, displayMode, sectionMode)
+    const sourceAoa = hideEmptyRows || displayMode !== "all" || sectionModeLine !== "all" || sectionModeTotal !== "all"
+      ? filterDataRows(dbTableModel.aoa as (string | number | null)[][], 3, 4, hideEmptyRows && !!canHideEmptyRows, displayMode, sectionModeLine, sectionModeTotal)
       : dbTableModel.aoa
     const csv = buildSanitizedCsv(sourceAoa)
     downloadTextFile(buildExportBaseFilename(meta.fileName, meta.sheetName) + ".csv", `\uFEFF${csv}`, "text/csv;charset=utf-8")
@@ -429,8 +435,8 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
     if (!dbTableModel) return
     setIsExportingExcel(true)
     await new Promise((r) => setTimeout(r, 50))
-    const sourceAoa = hideEmptyRows || displayMode !== "all" || sectionMode !== "all"
-      ? filterDataRows(dbTableModel.aoa as (string | number | null)[][], 3, 4, hideEmptyRows && !!canHideEmptyRows, displayMode, sectionMode)
+    const sourceAoa = hideEmptyRows || displayMode !== "all" || sectionModeLine !== "all" || sectionModeTotal !== "all"
+      ? filterDataRows(dbTableModel.aoa as (string | number | null)[][], 3, 4, hideEmptyRows && !!canHideEmptyRows, displayMode, sectionModeLine, sectionModeTotal)
       : dbTableModel.aoa
     const wb = XLSX.utils.book_new()
     const ws = XLSX.utils.aoa_to_sheet(sourceAoa)
@@ -537,8 +543,19 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs">Section</Label>
-                <Select value={sectionMode} onValueChange={(v) => setSectionMode(v as "all" | "total" | "gramasi")}>
+                <Label className="text-xs">Section Line</Label>
+                <Select value={sectionModeLine} onValueChange={(v) => setSectionModeLine(v as "all" | "total" | "gramasi")}>
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua</SelectItem>
+                    <SelectItem value="total">Total saja</SelectItem>
+                    <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Section Total</Label>
+                <Select value={sectionModeTotal} onValueChange={(v) => setSectionModeTotal(v as "all" | "total" | "gramasi")}>
                   <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">Semua</SelectItem>

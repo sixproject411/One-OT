@@ -170,11 +170,12 @@ export function RencanaProduksiPreviewPane({
   // ---------------------------------------------------------------------------
   const [hideEmptyRows, setHideEmptyRows] = useState(false)
   const [displayMode, setDisplayMode] = useState<"all" | "values" | "percent">("all")
-  const [sectionMode, setSectionMode] = useState<"all" | "total" | "gramasi">("all")
+  const [sectionModeLine, setSectionModeLine] = useState<"all" | "total" | "gramasi">("all")
+  const [sectionModeTotal, setSectionModeTotal] = useState<"all" | "total" | "gramasi">("all")
 
   const { filteredPreview, hiddenRowCount } = useMemo(() => {
     const isBp = activePreset === "bp-rekap-bs"
-    const needsFilter = isBp && (hideEmptyRows || displayMode !== "all" || sectionMode !== "all")
+    const needsFilter = isBp && (hideEmptyRows || displayMode !== "all" || sectionModeLine !== "all" || sectionModeTotal !== "all")
     if (!needsFilter || !active || !aoa) {
       return { filteredPreview: active, hiddenRowCount: 0 }
     }
@@ -184,8 +185,10 @@ export function RencanaProduksiPreviewPane({
     for (let r = headerRowCount; r < aoa.length; r += 1) {
       const row = aoa[r]
       if (!row) { excludedRows.add(r); continue }
+      const isTotalBlock = String(row[0] ?? "").trim() === "TOTAL"
       const isPersentase = String(row[1] ?? "").trim() === "%"
       const infoVal = String(row[2] ?? "").trim()
+      const sectionMode = isTotalBlock ? sectionModeTotal : sectionModeLine
       // Display mode filtering (applies to all rows including TOTAL block)
       if (displayMode === "values" && isPersentase) {
         excludedRows.add(r)
@@ -225,20 +228,22 @@ export function RencanaProduksiPreviewPane({
       filteredPreview: { ...active, visibleRows: filteredVisibleRows },
       hiddenRowCount: excludedRows.size,
     }
-  }, [hideEmptyRows, displayMode, sectionMode, activePreset, active, aoa])
+  }, [hideEmptyRows, displayMode, sectionModeLine, sectionModeTotal, activePreset, active, aoa])
 
   /** AOA filtered for export (only when filtering is active for BP preset). */
   const filteredAoa = useMemo((): CellValue[][] | undefined => {
     const isBp = activePreset === "bp-rekap-bs"
-    const needsFilter = isBp && (hideEmptyRows || displayMode !== "all" || sectionMode !== "all")
+    const needsFilter = isBp && (hideEmptyRows || displayMode !== "all" || sectionModeLine !== "all" || sectionModeTotal !== "all")
     if (!needsFilter || !aoa || hiddenRowCount === 0) return undefined
     const headerRowCount = 3
     const metaColCount = 4
     return aoa.filter((row, rowIdx) => {
       if (rowIdx < headerRowCount) return true
       if (!row) return false
+      const isTotalBlock = String(row[0] ?? "").trim() === "TOTAL"
       const isPersentase = String(row[1] ?? "").trim() === "%"
       const infoVal = String(row[2] ?? "").trim()
+      const sectionMode = isTotalBlock ? sectionModeTotal : sectionModeLine
       if (displayMode === "values" && isPersentase) return false
       if (displayMode === "percent" && !isPersentase) return false
       if (sectionMode === "total" && infoVal === "Per Gramasi") return false
@@ -252,7 +257,7 @@ export function RencanaProduksiPreviewPane({
       }
       return true
     })
-  }, [hideEmptyRows, displayMode, sectionMode, activePreset, aoa, hiddenRowCount])
+  }, [hideEmptyRows, displayMode, sectionModeLine, sectionModeTotal, activePreset, aoa, hiddenRowCount])
 
   const previewGetRowClassName = useCallback(
     (rowIndex: number): string => {
@@ -346,8 +351,19 @@ export function RencanaProduksiPreviewPane({
                       </Select>
                     </div>
                     <div className="space-y-1">
-                      <Label>Section</Label>
-                      <Select value={sectionMode} onValueChange={(v) => setSectionMode(v as "all" | "total" | "gramasi")}>
+                      <Label>Section Line</Label>
+                      <Select value={sectionModeLine} onValueChange={(v) => setSectionModeLine(v as "all" | "total" | "gramasi")}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Semua</SelectItem>
+                          <SelectItem value="total">Total saja</SelectItem>
+                          <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Section Total</Label>
+                      <Select value={sectionModeTotal} onValueChange={(v) => setSectionModeTotal(v as "all" | "total" | "gramasi")}>
                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                         <SelectContent>
                           <SelectItem value="all">Semua</SelectItem>

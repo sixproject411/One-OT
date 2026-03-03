@@ -1,0 +1,476 @@
+"use client"
+
+import { AlertCircle, Database, FileSpreadsheet, Loader2 } from "lucide-react"
+import { toast } from "sonner"
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { TabsContent } from "@/components/ui/tabs"
+import { saveLhpInputFgLatest } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { saveEepePershiftMonthlyLatest } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
+import {
+  extractUniqueItems,
+  saveLhpInputFgItems,
+  saveRpWaferItems,
+} from "@/features/production-flow/data/production-items-firestore"
+import { saveRpWaferLatest, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
+import { saveBpRekapBsLatest } from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import type { BpWeekMode } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
+import type { EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
+import type { LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
+import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
+import type { RpWaferWeekMode } from "@/features/production-flow/model/presets/rp-wafer-preset"
+import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
+import {
+  parseCustomEndDaysInput,
+  type Density,
+  type HeaderMode,
+  type PreviewTableModel,
+} from "@/features/production-flow/ui/lib/dashboard-utils"
+
+interface RencanaProduksiPreviewPaneProps {
+  projectId: string
+  status: "idle" | "reading" | "ready" | "error"
+  canPreview: boolean
+  active: SanitizedSheetPreview | undefined
+  activePreset: MonthlyPlanPresetId
+  isEepeMonthlyPivot: boolean
+  tablePreviewModel: PreviewTableModel | null
+  fileName: string
+  user: { uid: string } | null
+  userProfile: { fullName?: string } | null | undefined
+  sheet: string
+  setSheet: (value: string) => void
+  order: string[]
+  density: Density
+  setDensity: (value: Density) => void
+  headerMode: HeaderMode
+  setHeaderMode: (value: HeaderMode) => void
+  jumpRowInput: string
+  setJumpRowInput: (value: string) => void
+  jumpColInput: string
+  setJumpColInput: (value: string) => void
+  lhpSelectedMonth: string
+  setLhpSelectedMonth: (value: string) => void
+  lhpMonthOptions: string[]
+  lhpWeekMode: LhpWeekMode
+  setLhpWeekMode: (value: LhpWeekMode) => void
+  lhpCustomEndDaysInput: string
+  setLhpCustomEndDaysInput: (value: string) => void
+  bpSelectedMonth: string
+  setBpSelectedMonth: (value: string) => void
+  bpMonthOptions: string[]
+  bpWeekMode: BpWeekMode
+  setBpWeekMode: (value: BpWeekMode) => void
+  bpCustomEndDaysInput: string
+  setBpCustomEndDaysInput: (value: string) => void
+  eepeSelectedMonth: string
+  setEepeSelectedMonth: (value: string) => void
+  eepeMonthOptions: string[]
+  eepeWeekMode: EepeWeekMode
+  setEepeWeekMode: (value: EepeWeekMode) => void
+  eepeCustomEndDaysInput: string
+  setEepeCustomEndDaysInput: (value: string) => void
+  rpSelectedMonth: string
+  setRpSelectedMonth: (value: string) => void
+  rpMonthOptions: string[]
+  rpWeekMode: RpWaferWeekMode
+  setRpWeekMode: (value: RpWaferWeekMode) => void
+  rpCustomEndDaysInput: string
+  setRpCustomEndDaysInput: (value: string) => void
+  handleAutoFitColumns: () => void
+  handleResetColumnWidths: () => void
+  handleExportCsv: () => void
+  handleExportExcel: () => void
+  isAutoFitting: boolean
+  autoFitProgress: { processed: number; total: number } | null
+  columnWidths: number[] | undefined
+  isExportingCsv: boolean
+  isExportingExcel: boolean
+  isSavingToDb: boolean
+  setIsSavingToDb: (value: boolean) => void
+}
+
+export function RencanaProduksiPreviewPane({
+  projectId,
+  status,
+  canPreview,
+  active,
+  activePreset,
+  isEepeMonthlyPivot,
+  tablePreviewModel,
+  fileName,
+  user,
+  userProfile,
+  sheet,
+  setSheet,
+  order,
+  density,
+  setDensity,
+  headerMode,
+  setHeaderMode,
+  jumpRowInput,
+  setJumpRowInput,
+  jumpColInput,
+  setJumpColInput,
+  lhpSelectedMonth,
+  setLhpSelectedMonth,
+  lhpMonthOptions,
+  lhpWeekMode,
+  setLhpWeekMode,
+  lhpCustomEndDaysInput,
+  setLhpCustomEndDaysInput,
+  bpSelectedMonth,
+  setBpSelectedMonth,
+  bpMonthOptions,
+  bpWeekMode,
+  setBpWeekMode,
+  bpCustomEndDaysInput,
+  setBpCustomEndDaysInput,
+  eepeSelectedMonth,
+  setEepeSelectedMonth,
+  eepeMonthOptions,
+  eepeWeekMode,
+  setEepeWeekMode,
+  eepeCustomEndDaysInput,
+  setEepeCustomEndDaysInput,
+  rpSelectedMonth,
+  setRpSelectedMonth,
+  rpMonthOptions,
+  rpWeekMode,
+  setRpWeekMode,
+  rpCustomEndDaysInput,
+  setRpCustomEndDaysInput,
+  handleAutoFitColumns,
+  handleResetColumnWidths,
+  handleExportCsv,
+  handleExportExcel,
+  isAutoFitting,
+  autoFitProgress,
+  columnWidths,
+  isExportingCsv,
+  isExportingExcel,
+  isSavingToDb,
+  setIsSavingToDb,
+}: RencanaProduksiPreviewPaneProps) {
+  const report = active?.report
+
+  return (
+    <TabsContent value="preview" className="space-y-4">
+      <Card>
+        <CardHeader className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-base sm:text-lg">Preview Table</CardTitle>
+            {status === "reading" ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
+          </div>
+          <CardDescription>Semua hasil sanitizer ditampilkan penuh dengan virtualized grid.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {!canPreview || !active ? (
+            <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">Upload file pada tab Input terlebih dahulu untuk melihat preview.</div>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="space-y-1"><Label>Sheet</Label><Select value={sheet} onValueChange={(value) => { setSheet(value); setJumpRowInput("1"); setJumpColInput("1") }}><SelectTrigger><SelectValue placeholder="Pilih sheet" /></SelectTrigger><SelectContent>{order.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></div>
+                <div className="space-y-1"><Label>Density</Label><Select value={density} onValueChange={(v) => setDensity(v as Density)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="compact">Compact</SelectItem><SelectItem value="comfortable">Comfortable</SelectItem></SelectContent></Select></div>
+                {activePreset === "lhp-input-fg" ? (
+                  <div className="space-y-1"><Label>Month</Label><Select value={lhpSelectedMonth || undefined} onValueChange={setLhpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{lhpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                ) : activePreset === "bp-rekap-bs" ? (
+                  <div className="space-y-1"><Label>Month</Label><Select value={bpSelectedMonth || undefined} onValueChange={setBpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{bpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                ) : activePreset === "eepe" ? (
+                  <div className="space-y-1"><Label>Month</Label><Select value={eepeSelectedMonth || undefined} onValueChange={setEepeSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{eepeMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                ) : activePreset === "rp-wafer" ? (
+                  <div className="space-y-1"><Label>Month</Label><Select value={rpSelectedMonth || undefined} onValueChange={setRpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{rpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                ) : (
+                  <div className="space-y-1"><Label>Header Mode</Label><Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sequential">Sequential</SelectItem><SelectItem value="excel">Excel</SelectItem></SelectContent></Select></div>
+                )}
+                {activePreset === "rp-wafer" ? (
+                  <div className="space-y-1"><Label htmlFor="rp-custom-end-days-preview">Custom End Days</Label><Input id="rp-custom-end-days-preview" value={rpCustomEndDaysInput} onChange={(event) => setRpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={rpWeekMode !== "custom"} /></div>
+                ) : activePreset === "lhp-input-fg" ? (
+                  <>
+                    <div className="space-y-1"><Label>LHP Week</Label><Select value={lhpWeekMode} onValueChange={(value) => setLhpWeekMode(value as LhpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
+                    <div className="space-y-1"><Label htmlFor="lhp-custom-end-days-preview">Custom End Days</Label><Input id="lhp-custom-end-days-preview" value={lhpCustomEndDaysInput} onChange={(event) => setLhpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={lhpWeekMode !== "custom"} /></div>
+                  </>
+                ) : activePreset === "bp-rekap-bs" ? (
+                  <>
+                    <div className="space-y-1"><Label>BP Week</Label><Select value={bpWeekMode} onValueChange={(value) => setBpWeekMode(value as BpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
+                    <div className="space-y-1"><Label htmlFor="bp-custom-end-days-preview">Custom End Days</Label><Input id="bp-custom-end-days-preview" value={bpCustomEndDaysInput} onChange={(event) => setBpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={bpWeekMode !== "custom"} /></div>
+                  </>
+                ) : activePreset === "eepe" ? (
+                  <>
+                    <div className="space-y-1"><Label>EEPE Week</Label><Select value={eepeWeekMode} onValueChange={(value) => setEepeWeekMode(value as EepeWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
+                    <div className="space-y-1"><Label htmlFor="eepe-custom-end-days-preview">Custom End Days</Label><Input id="eepe-custom-end-days-preview" value={eepeCustomEndDaysInput} onChange={(event) => setEepeCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={eepeWeekMode !== "custom"} /></div>
+                  </>
+                ) : null}
+                <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>
+                <div className="space-y-1"><Label htmlFor="jump-col">Jump Col (visible)</Label><Input id="jump-col" inputMode="numeric" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} /></div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" onClick={handleAutoFitColumns} disabled={isAutoFitting}>
+                  {isAutoFitting ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Auto-fitting...
+                    </span>
+                  ) : (
+                    "Auto-fit Columns (All Sanitized)"
+                  )}
+                </Button>
+                <Button type="button" variant="ghost" onClick={handleResetColumnWidths} disabled={isAutoFitting || !columnWidths}>
+                  Reset Widths
+                </Button>
+                <Button type="button" variant="outline" onClick={handleExportCsv} disabled={isExportingCsv || isAutoFitting}>
+                  {isExportingCsv ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Exporting CSV...
+                    </span>
+                  ) : (
+                    "Export CSV"
+                  )}
+                </Button>
+                <Button type="button" variant="outline" onClick={handleExportExcel} disabled={isExportingExcel || isAutoFitting}>
+                  {isExportingExcel ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" /> Exporting Excel...
+                    </span>
+                  ) : (
+                    "Export Excel"
+                  )}
+                </Button>
+                {activePreset === "rp-wafer" && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                       const { error } = await saveRpWaferLatest(projectId, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName: fileName,
+                          presetId: activePreset,
+                          monthKey: rpSelectedMonth || null,
+                          weekMode: rpWeekMode,
+                          customEndDays: rpWeekMode === "custom" ? parseCustomEndDaysInput(rpCustomEndDaysInput) : [],
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy: {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        },
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data berhasil disimpan ke database")
+                        const serializedAoaData = serializeAoa(tablePreviewModel.aoa as unknown[][])
+                        const items = extractUniqueItems(serializedAoaData)
+                        saveRpWaferItems(projectId, {
+                          items,
+                          metadata: { presetId: activePreset, fileName, monthKey: rpSelectedMonth || null, itemCount: items.length },
+                          savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
+                        }).catch(() => toast.error("Gagal menyimpan item database"))
+                      }
+                    }}
+                    disabled={isSavingToDb || !user}
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "lhp-input-fg" && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      const { error } = await saveLhpInputFgLatest(projectId, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName: fileName,
+                          presetId: activePreset,
+                          monthKey: lhpSelectedMonth || null,
+                          weekMode: lhpWeekMode,
+                          customEndDays: lhpWeekMode === "custom" ? parseCustomEndDaysInput(lhpCustomEndDaysInput) : [],
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy: {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        },
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data LHP berhasil disimpan ke database")
+                        const serializedAoaData = serializeAoa(tablePreviewModel.aoa as unknown[][])
+                        const items = extractUniqueItems(serializedAoaData)
+                        saveLhpInputFgItems(projectId, {
+                          items,
+                          metadata: { presetId: activePreset, fileName, monthKey: lhpSelectedMonth || null, itemCount: items.length },
+                          savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
+                        }).catch(() => toast.error("Gagal menyimpan item database"))
+                      }
+                    }}
+                    disabled={isSavingToDb || !user}
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "eepe" && isEepeMonthlyPivot && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      const { error } = await saveEepePershiftMonthlyLatest(projectId, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName: fileName,
+                          presetId: activePreset,
+                          monthKey: eepeSelectedMonth || null,
+                          weekMode: eepeWeekMode,
+                          customEndDays: eepeWeekMode === "custom" ? parseCustomEndDaysInput(eepeCustomEndDaysInput) : [],
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy: {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        },
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data EEPE berhasil disimpan ke database")
+                      }
+                    }}
+                    disabled={isSavingToDb || !user}
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "bp-rekap-bs" && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      const { error } = await saveBpRekapBsLatest(projectId, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName: fileName,
+                          presetId: activePreset,
+                          monthKey: bpSelectedMonth || null,
+                          weekMode: bpWeekMode,
+                          customEndDays: bpWeekMode === "custom" ? parseCustomEndDaysInput(bpCustomEndDaysInput) : [],
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy: {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        },
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data BP Rekap BS berhasil disimpan ke database")
+                      }
+                    }}
+                    disabled={isSavingToDb || !user}
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+              </div>
+
+              {autoFitProgress ? (
+                <p className="text-xs text-muted-foreground">
+                  Auto-fit progress: {autoFitProgress.processed.toLocaleString("id-ID")} / {autoFitProgress.total.toLocaleString("id-ID")} rows
+                </p>
+              ) : null}
+
+              {report && report.formulaCellsWithoutCachedValue > 0 ? (
+                <Alert><AlertCircle className="h-4 w-4" /><AlertTitle>Formula cached value missing</AlertTitle><AlertDescription>Ditemukan {report.formulaCellsWithoutCachedValue.toLocaleString("id-ID")} formula cells tanpa cached value.</AlertDescription></Alert>
+              ) : null}
+
+              {report ? (
+                <Card className="bg-muted/20"><CardHeader className="pb-3"><CardTitle className="text-sm sm:text-base">Sanitizer Report - {report.sheetName}</CardTitle></CardHeader><CardContent><dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-3 sm:text-sm"><Stat label="Rows Written" value={report.rowsWritten} /><Stat label="Cols Written" value={report.colsWritten} /><Stat label="Hidden Rows" value={report.hiddenRowsSkipped} /><Stat label="Hidden Cols" value={report.hiddenColsSkipped} /><Stat label="Empty Dropped" value={report.emptyRowsDropped} /><Stat label="Error Blanked" value={report.errorCellsBlanked} /></dl></CardContent></Card>
+              ) : null}
+
+              <VirtualizedGrid
+                preview={active}
+                density={density}
+                jumpRowInput={jumpRowInput}
+                jumpColInput={jumpColInput}
+                headerMode={headerMode}
+                columnWidths={columnWidths}
+                tableModel={tablePreviewModel}
+              />
+            </>
+          )}
+        </CardContent>
+      </Card>
+    </TabsContent>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="text-right font-medium text-foreground">{value.toLocaleString("id-ID")}</dd>
+    </>
+  )
+}

@@ -18,6 +18,7 @@ import type { MonthlyPlanPresetId } from "@/features/production-flow/model/prese
 // ---------------------------------------------------------------------------
 
 const RP_ITEMS_COLLECTION = "productionFlowRpWaferItems"
+const RP_AWAL_ITEMS_COLLECTION = "productionFlowRpWaferAwalItems"
 const LHP_ITEMS_COLLECTION = "productionFlowLhpInputFgItems"
 const DOC_ID = "latest"
 
@@ -105,14 +106,6 @@ export function extractUniqueItems(aoa: (string | number | null)[][]): Productio
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
-
-function rpItemsDocRef(projectId: string) {
-  return doc(db, "projects", projectId, RP_ITEMS_COLLECTION, DOC_ID)
-}
-
-function lhpItemsDocRef(projectId: string) {
-  return doc(db, "projects", projectId, LHP_ITEMS_COLLECTION, DOC_ID)
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -257,6 +250,26 @@ export function deleteRpWaferItems(projectId: string) {
 
 export function getRpWaferItems(projectId: string) {
   return getItems(projectId, RP_ITEMS_COLLECTION)
+}
+
+export function saveRpWaferAwalItems(projectId: string, payload: SaveProductionItemsPayload) {
+  return saveItems(projectId, RP_AWAL_ITEMS_COLLECTION, payload)
+}
+
+export function subscribeRpWaferAwalItems(
+  projectId: string,
+  onData: (data: ProductionItemsDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return subscribeItems(projectId, RP_AWAL_ITEMS_COLLECTION, onData, onError)
+}
+
+export function deleteRpWaferAwalItems(projectId: string) {
+  return deleteItems(projectId, RP_AWAL_ITEMS_COLLECTION)
+}
+
+export function getRpWaferAwalItems(projectId: string) {
+  return getItems(projectId, RP_AWAL_ITEMS_COLLECTION)
 }
 
 // ---------------------------------------------------------------------------

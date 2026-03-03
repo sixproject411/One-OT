@@ -106,6 +106,7 @@ import { subscribeItemMappings, type ItemMapping } from "@/features/production-f
 import { subscribeLhpInputFgLatest, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-actual-builder"
 import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
+import { subscribeRpWaferAwalLatest, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { subscribeBpRekapBsLatest, type BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { subscribeEepePershiftMonthlyLatest, type EepePershiftSavedDocument } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
@@ -868,12 +869,15 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   const [editingIssueId, setEditingIssueId] = useState<string | null>(null)
   const [lineSearch, setLineSearch] = useState("")
   const [productNameSource, setProductNameSource] = useState<"lhp" | "rp">("lhp")
-  const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
+  const [rpSource, setRpSource] = useState<"update" | "awal">("update")
+  const [rpUpdateData, setRpUpdateData] = useState<RpWaferSavedDocument | null>(null)
+  const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [eepeData, setEepeData] = useState<EepePershiftSavedDocument | null>(null)
   const [mappings, setMappings] = useState<ItemMapping[]>([])
-  const [rpLoading, setRpLoading] = useState(true)
+  const [rpUpdateLoading, setRpUpdateLoading] = useState(true)
+  const [rpAwalLoading, setRpAwalLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
   const [bpLoading, setBpLoading] = useState(true)
   const [eepeLoading, setEepeLoading] = useState(true)
@@ -1138,11 +1142,22 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     const unsubRp = subscribeRpWaferLatest(
       projectId,
       (data) => {
-        setRpData(data)
-        setRpLoading(false)
+        setRpUpdateData(data)
+        setRpUpdateLoading(false)
       },
       () => {
-        setRpLoading(false)
+        setRpUpdateLoading(false)
+      },
+    )
+
+    const unsubRpAwal = subscribeRpWaferAwalLatest(
+      projectId,
+      (data) => {
+        setRpAwalData(data)
+        setRpAwalLoading(false)
+      },
+      () => {
+        setRpAwalLoading(false)
       },
     )
 
@@ -1186,12 +1201,15 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
 
     return () => {
       unsubRp()
+      unsubRpAwal()
       unsubLhp()
       unsubMappings()
       unsubBp()
       unsubEepe()
     }
   }, [projectId])
+
+  const rpData = rpSource === "awal" ? rpAwalData : rpUpdateData
 
   useEffect(() => {
     if (skipAutosaveRef.current || !user) return
@@ -1301,12 +1319,12 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
   )
 
   const rekapStatus = useMemo(() => {
-    if (rpLoading || lhpLoading || mappingsLoading) return "loading"
+    if (rpUpdateLoading || rpAwalLoading || lhpLoading || mappingsLoading) return "loading"
     if (!rpData || !lhpData) return "missing"
     if (!mergedAoa || mergedAoa.length === 0) return "missing"
     if (!dailyColumnPair) return "date-missing"
     return "ready"
-  }, [dailyColumnPair, lhpData, lhpLoading, mappingsLoading, mergedAoa, rpData, rpLoading])
+  }, [dailyColumnPair, lhpData, lhpLoading, mappingsLoading, mergedAoa, rpAwalLoading, rpData, rpUpdateLoading])
 
 
   const totals = useMemo(() => computeDailyReportTotals(values), [values])
@@ -1965,7 +1983,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
         <TabsContent value="form" className="space-y-4">
           <Card>
             <CardContent className="space-y-4 pt-6">
-              <div className="grid gap-3 md:grid-cols-3">
+              <div className="grid gap-3 md:grid-cols-4">
                 <div className="space-y-1.5">
                   <Label>Judul</Label>
                   <Input
@@ -2016,6 +2034,18 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                     </SelectContent>
                   </Select>
                 </div>
+                <div className="space-y-1.5">
+                  <Label>Sumber RP</Label>
+                  <Select value={rpSource} onValueChange={(value) => setRpSource(value as "update" | "awal")}> 
+                    <SelectTrigger>
+                      <SelectValue placeholder="Pilih sumber RP" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="update">RP Update (Default)</SelectItem>
+                      <SelectItem value="awal">RP Awal</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
               {rekapStatus !== "ready" ? (
@@ -2029,10 +2059,10 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
                   </AlertTitle>
                   <AlertDescription>
                     {rekapStatus === "loading"
-                      ? "Menyiapkan data RP Wafer dan LHP Input FG."
+                      ? `Menyiapkan data ${rpSource === "awal" ? "RP Awal" : "RP Update"} dan LHP Input FG.`
                       : rekapStatus === "date-missing"
                         ? `Tanggal ${values.meta.date} belum ada di Rekap Data. Pastikan file bulan yang sesuai sudah disimpan.`
-                        : "Simpan RP Wafer dan LHP Input FG di tab Input → Rekap Data terlebih dahulu."}
+                        : `Simpan ${rpSource === "awal" ? "RP Awal" : "RP Update"} dan LHP Input FG di tab Input → Rekap Data terlebih dahulu.`}
                   </AlertDescription>
                 </Alert>
               ) : null}

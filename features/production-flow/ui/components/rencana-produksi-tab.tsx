@@ -15,7 +15,7 @@ import {
   type EepeWeekMode,
   type EepeWeeklyOptions,
 } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
-import { buildEepePreviewTableModel, normalizeEepeWorkbookStrict } from "@/features/production-flow/model/presets/eepe-preset"
+import { buildEepePreviewTableModel } from "@/features/production-flow/model/presets/eepe-preset"
 import {
   buildBpRekapBsPreviewTableModel,
   buildPivotPreviewFromBpRekapBs,
@@ -75,6 +75,7 @@ type LoadStatus = "idle" | "reading" | "ready" | "error"
 type SubTab = "upload" | "preview"
 type Density = "compact" | "comfortable"
 type HeaderMode = "excel" | "sequential"
+type RpPlanSource = "update" | "awal"
 
 interface EepeFileSummary {
   fileName: string
@@ -97,6 +98,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [tab, setTab] = useState<SubTab>("upload")
   const [error, setError] = useState<string | null>(null)
   const [fileName, setFileName] = useState("")
+  const [pendingFiles, setPendingFiles] = useState<File[]>([])
   const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null)
   const [order, setOrder] = useState<string[]>([])
   const [previews, setPreviews] = useState<Record<string, SanitizedSheetPreview>>({})
@@ -135,6 +137,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [rpMonthOptions, setRpMonthOptions] = useState<string[]>([])
   const [rpSelectedMonth, setRpSelectedMonth] = useState("")
   const [rpWeekMode, setRpWeekMode] = useState<RpWaferWeekMode>(DEFAULT_RP_WAFER_WEEKLY_OPTIONS.mode)
+  const [rpPlanSource, setRpPlanSource] = useState<RpPlanSource>("update")
   const [rpCustomEndDaysInput, setRpCustomEndDaysInput] = useState("8,15,22")
 
   const active = previews[sheet]
@@ -397,92 +400,53 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return
     }
 
-    if (fileList.length > 1 && (presetMode === "eepe" || presetMode === "auto")) {
-      await runEepeExtraction(fileList.map((file) => ({ file })))
+    for (const file of fileList) {
+      if (!file.name.toLowerCase().endsWith(".xlsx")) {
+        setStatus("error")
+        setError("File harus berformat .xlsx")
+        return
+      }
+    }
+
+    setError(null)
+    setStatus("idle")
+    setTab("upload")
+    setPendingFiles(fileList)
+    setWorkbook(null)
+    setOrder([])
+    setPreviews({})
+    setSheet("")
+    setColumnWidthsByKey({})
+    setJumpRowInput("1")
+    setJumpColInput("1")
+    setLhpRows([])
+    setLhpMonthOptions([])
+    setLhpSelectedMonth("")
+    setBpMonthOptions([])
+    setBpSelectedMonth("")
+    setEepeFileSummaries([])
+    setEepeRecords([])
+    setEepeMonthOptions([])
+    setEepeSelectedMonth("")
+
+    const isEepeCandidate = fileList.length > 1 && (presetMode === "eepe" || presetMode === "auto")
+    if (isEepeCandidate) {
+      setEepeFiles(fileList)
+      setFileName(fileList.length === 1 ? fileList[0].name : `${fileList.length} file EEPE dipilih`)
+      setDetectedPreset(presetMode === "eepe" ? "eepe" : "none")
       return
     }
 
+    setEepeFiles([])
+
     const file = fileList[0]
-    if (!file.name.toLowerCase().endsWith(".xlsx")) {
-      setStatus("error"); setError("File harus berformat .xlsx"); return
-    }
-    setStatus("reading"); setError(null); setFileName(file.name)
+    setFileName(file.name)
+
     try {
       const buffer = await file.arrayBuffer()
       const rawWorkbook = XLSX.read(buffer, { type: "array", cellDates: true, cellStyles: true })
-      const rawDetectedPreset = detectPreset(rawWorkbook)
-      const resolvedPreset: MonthlyPlanPresetId =
-        presetMode === "auto"
-          ? rawDetectedPreset
-          : presetMode === "none"
-            ? "none"
-            : presetMode
-
-      if (resolvedPreset === "eepe") {
-        await runEepeExtraction([{ file, workbook: rawWorkbook }])
-        return
-      }
-
-      setEepeFiles([])
-      setEepeFileSummaries([])
-      setEepeRecords([])
-      setEepeMonthOptions([])
-      setEepeSelectedMonth("")
-
-      const wb = rawWorkbook
-      const autoPreset = detectPreset(wb)
-
-      const sanitized = sanitizeWorkbookForPreview(wb, options)
-      const rpMonthSelection = getRpWaferMonthSelection(wb, sanitized.previewsBySheet, sanitized.defaultSheetName)
-      const nextRpSelectedMonth =
-        rpMonthSelection.monthOptions.includes(rpSelectedMonth)
-          ? rpSelectedMonth
-          : rpMonthSelection.dominantMonth ?? rpMonthSelection.monthOptions[0] ?? ""
-
-      setRpMonthOptions(rpMonthSelection.monthOptions)
-      setRpSelectedMonth(nextRpSelectedMonth)
-
-      const postFiltered = applyPresetPostFilter({
-        workbook: wb,
-        previewsBySheet: sanitized.previewsBySheet,
-        defaultSheetName: sanitized.defaultSheetName,
-        mode: presetMode,
-        rpWaferWeeklyOptions: {
-          ...rpWaferWeeklyOptions,
-          monthKey: nextRpSelectedMonth || undefined,
-        },
-      })
-      setWorkbook(wb)
-
-      if (resolvedPreset === "lhp-input-fg") {
-        setDetectedPreset(autoPreset)
-        await runLhpExtraction(wb)
-        return
-      }
-
-      if (resolvedPreset === "bp-rekap-bs") {
-        setDetectedPreset(autoPreset)
-        setLhpRows([])
-        setLhpMonthOptions([])
-        setLhpSelectedMonth("")
-        await runBpRekapBsExtraction(wb)
-        return
-      }
-
-      setLhpRows([])
-      setLhpMonthOptions([])
-      setLhpSelectedMonth("")
-      setBpMonthOptions([])
-      setBpSelectedMonth("")
-      setOrder(wb.SheetNames.filter((name) => Boolean(postFiltered.previewsBySheet[name])))
-      setPreviews(postFiltered.previewsBySheet)
-      setSheet(postFiltered.defaultSheetName || wb.SheetNames[0] || "")
-      setDetectedPreset(postFiltered.detectedPreset)
-      setColumnWidthsByKey({})
-      setJumpRowInput("1")
-      setJumpColInput("1")
-      setStatus("ready")
-      setTab("preview")
+      setWorkbook(rawWorkbook)
+      setDetectedPreset(detectPreset(rawWorkbook))
     } catch (e) {
       setStatus("error")
       setError(e instanceof Error ? e.message : "Gagal membaca file Excel")
@@ -495,9 +459,22 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return
     }
 
-    if (!workbook) return
+    if (activePreset === "eepe" && eepeFiles.length > 0) {
+      void runEepeExtraction(eepeFiles.map((file) => ({ file })))
+      return
+    }
 
-    const autoPresetFromSource = detectPreset(workbook)
+    const processWorkbook = async () => {
+      let sourceWorkbook = workbook
+      if (!sourceWorkbook) {
+        const firstFile = pendingFiles[0]
+        if (!firstFile) return
+        const buffer = await firstFile.arrayBuffer()
+        sourceWorkbook = XLSX.read(buffer, { type: "array", cellDates: true, cellStyles: true })
+        setWorkbook(sourceWorkbook)
+      }
+
+      const autoPresetFromSource = detectPreset(sourceWorkbook)
     const resolvedPreset: MonthlyPlanPresetId =
       presetMode === "auto"
         ? autoPresetFromSource
@@ -505,21 +482,28 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           ? "none"
           : presetMode
 
-    const normalizedEepe = resolvedPreset === "eepe" ? normalizeEepeWorkbookStrict(workbook) : null
-    const workbookForRun = normalizedEepe?.workbook ?? workbook
+      if (resolvedPreset === "eepe") {
+        if (eepeFiles.length > 0) {
+          await runEepeExtraction(eepeFiles.map((file) => ({ file })))
+        } else if (pendingFiles.length > 0) {
+          await runEepeExtraction([{ file: pendingFiles[0], workbook: sourceWorkbook }])
+        }
+        return
+      }
 
-    if (resolvedPreset === "lhp-input-fg") {
-      void runLhpExtraction(workbookForRun)
-      return
-    }
+      const workbookForRun = sourceWorkbook
 
-    if (resolvedPreset === "bp-rekap-bs") {
-      void runBpRekapBsExtraction(workbookForRun, bpSelectedMonth)
-      return
-    }
+      if (resolvedPreset === "lhp-input-fg") {
+        await runLhpExtraction(workbookForRun)
+        return
+      }
 
-    setStatus("reading"); setError(null)
-    try {
+      if (resolvedPreset === "bp-rekap-bs") {
+        await runBpRekapBsExtraction(workbookForRun, bpSelectedMonth)
+        return
+      }
+
+      setStatus("reading"); setError(null)
       const sanitized = sanitizeWorkbookForPreview(workbookForRun, options)
       const rpMonthSelection = getRpWaferMonthSelection(
         workbookForRun,
@@ -554,14 +538,17 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       setJumpColInput("1")
       setStatus("ready")
       setTab("preview")
-    } catch (e) {
+    }
+
+    processWorkbook().catch((e) => {
       setStatus("error")
       setError(e instanceof Error ? e.message : "Gagal sanitize data")
-    }
+    })
   }
 
   const clear = () => {
     setWorkbook(null); setOrder([]); setPreviews({}); setSheet(""); setStatus("idle"); setError(null); setFileName(""); setTab("upload")
+    setPendingFiles([])
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
     setLhpRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
     setLhpWeekMode(DEFAULT_LHP_WEEKLY_OPTIONS.mode); setLhpCustomEndDaysInput("8,15,22")
@@ -570,6 +557,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setBpMonthOptions([]); setBpSelectedMonth("")
     setBpWeekMode(DEFAULT_BP_WEEKLY_OPTIONS.mode); setBpCustomEndDaysInput("8,15,22")
     setRpMonthOptions([]); setRpSelectedMonth("")
+    setRpPlanSource("update")
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
@@ -736,6 +724,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         rpMonthOptions={rpMonthOptions}
         rpWeekMode={rpWeekMode}
         setRpWeekMode={setRpWeekMode}
+        rpPlanSource={rpPlanSource}
+        setRpPlanSource={setRpPlanSource}
         rpCustomEndDaysInput={rpCustomEndDaysInput}
         setRpCustomEndDaysInput={setRpCustomEndDaysInput}
         options={options}
@@ -793,6 +783,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         rpMonthOptions={rpMonthOptions}
         rpWeekMode={rpWeekMode}
         setRpWeekMode={setRpWeekMode}
+        rpPlanSource={rpPlanSource}
         rpCustomEndDaysInput={rpCustomEndDaysInput}
         setRpCustomEndDaysInput={setRpCustomEndDaysInput}
         handleAutoFitColumns={handleAutoFitColumns}

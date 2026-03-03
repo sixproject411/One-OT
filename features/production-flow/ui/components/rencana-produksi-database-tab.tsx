@@ -43,6 +43,11 @@ import {
   subscribeRpWaferLatest,
   type RpWaferSavedDocument,
 } from "@/features/production-flow/data/rp-wafer-firestore"
+import {
+  deleteRpWaferAwalLatest,
+  subscribeRpWaferAwalLatest,
+  type RpWaferAwalSavedDocument,
+} from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -61,6 +66,8 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
   // RP Wafer subscription
   const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
   const [rpLoading, setRpLoading] = useState(true)
+  const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
+  const [rpAwalLoading, setRpAwalLoading] = useState(true)
 
   // LHP Input FG subscription
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
@@ -79,6 +86,15 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
       projectId,
       (data) => { setRpData(data); setRpLoading(false) },
       () => { setRpLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeRpWaferAwalLatest(
+      projectId,
+      (data) => { setRpAwalData(data); setRpAwalLoading(false) },
+      () => { setRpAwalLoading(false) },
     )
     return unsub
   }, [projectId])
@@ -110,7 +126,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
     return unsub
   }, [projectId])
 
-  const isLoading = rpLoading || lhpLoading || eepeLoading || bpLoading
+  const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || bpLoading
 
   if (isLoading) {
     return (
@@ -125,7 +141,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
     )
   }
 
-  if (!rpData && !lhpData && !eepeData && !bpData) {
+  if (!rpData && !rpAwalData && !lhpData && !eepeData && !bpData) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
@@ -145,12 +161,21 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
 
   return (
     <div className="space-y-6">
+      {rpAwalData ? (
+        <DatabasePresetCard
+          label="Rencana Produksi (RP Awal)"
+          savedData={rpAwalData}
+          onDelete={() => deleteRpWaferAwalLatest(projectId)}
+          deleteTitle="Hapus Data Rencana Produksi RP Awal?"
+          colorized
+        />
+      ) : null}
       {rpData ? (
         <DatabasePresetCard
-          label="Rencana Produksi (RP Wafer)"
+          label="Rencana Produksi (RP Update)"
           savedData={rpData}
           onDelete={() => deleteRpWaferLatest(projectId)}
-          deleteTitle="Hapus Data Rencana Produksi?"
+          deleteTitle="Hapus Data Rencana Produksi RP Update?"
           colorized
         />
       ) : null}
@@ -391,7 +416,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
   )
 
   const colorizedGetCellClassName = useCallback(
-    (rowIndex: number, colIndex: number): string => {
+    (_rowIndex: number, colIndex: number): string => {
       if (!colorized) return ""
       const headerVal = aoa[0]?.[colIndex]
       if (typeof headerVal !== "string") return ""

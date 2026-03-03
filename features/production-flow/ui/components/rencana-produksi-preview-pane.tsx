@@ -17,8 +17,10 @@ import { saveEepePershiftMonthlyLatest } from "@/features/production-flow/data/e
 import {
   extractUniqueItems,
   saveLhpInputFgItems,
+  saveRpWaferAwalItems,
   saveRpWaferItems,
 } from "@/features/production-flow/data/production-items-firestore"
+import { saveRpWaferAwalLatest } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { saveRpWaferLatest, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import { saveBpRekapBsLatest } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import type { BpWeekMode } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
@@ -84,6 +86,7 @@ interface RencanaProduksiPreviewPaneProps {
   rpMonthOptions: string[]
   rpWeekMode: RpWaferWeekMode
   setRpWeekMode: (value: RpWaferWeekMode) => void
+  rpPlanSource: "update" | "awal"
   rpCustomEndDaysInput: string
   setRpCustomEndDaysInput: (value: string) => void
   handleAutoFitColumns: () => void
@@ -147,6 +150,7 @@ export function RencanaProduksiPreviewPane({
   rpMonthOptions,
   rpWeekMode,
   setRpWeekMode,
+  rpPlanSource,
   rpCustomEndDaysInput,
   setRpCustomEndDaysInput,
   handleAutoFitColumns,
@@ -275,7 +279,7 @@ export function RencanaProduksiPreviewPane({
   )
 
   const previewGetCellClassName = useCallback(
-    (rowIndex: number, colIndex: number): string => {
+    (_rowIndex: number, colIndex: number): string => {
       if (!hasColoring || !aoa) return ""
       const headerVal = aoa[0]?.[colIndex]
       if (typeof headerVal !== "string") return ""
@@ -318,7 +322,10 @@ export function RencanaProduksiPreviewPane({
                   <div className="space-y-1"><Label>Header Mode</Label><Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sequential">Sequential</SelectItem><SelectItem value="excel">Excel</SelectItem></SelectContent></Select></div>
                 )}
                 {activePreset === "rp-wafer" ? (
-                  <div className="space-y-1"><Label htmlFor="rp-custom-end-days-preview">Custom End Days</Label><Input id="rp-custom-end-days-preview" value={rpCustomEndDaysInput} onChange={(event) => setRpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={rpWeekMode !== "custom"} /></div>
+                  <>
+                    <div className="space-y-1"><Label>RP Week</Label><Select value={rpWeekMode} onValueChange={(value) => setRpWeekMode(value as RpWaferWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
+                    <div className="space-y-1"><Label htmlFor="rp-custom-end-days-preview">Custom End Days</Label><Input id="rp-custom-end-days-preview" value={rpCustomEndDaysInput} onChange={(event) => setRpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={rpWeekMode !== "custom"} /></div>
+                  </>
                 ) : activePreset === "lhp-input-fg" ? (
                   <>
                     <div className="space-y-1"><Label>LHP Week</Label><Select value={lhpWeekMode} onValueChange={(value) => setLhpWeekMode(value as LhpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
@@ -420,7 +427,7 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                       const { error } = await saveRpWaferLatest(projectId, {
+                      const payload = {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName: fileName,
@@ -436,15 +443,20 @@ export function RencanaProduksiPreviewPane({
                           uid: user.uid,
                           fullName: userProfile?.fullName ?? undefined,
                         },
-                      })
+                      }
+                      const { error } =
+                        rpPlanSource === "awal"
+                          ? await saveRpWaferAwalLatest(projectId, payload)
+                          : await saveRpWaferLatest(projectId, payload)
                       setIsSavingToDb(false)
                       if (error) {
                         toast.error("Gagal menyimpan ke database", { description: error })
                       } else {
-                        toast.success("Data berhasil disimpan ke database")
+                        toast.success(`Data ${rpPlanSource === "awal" ? "RP Awal" : "RP Update"} berhasil disimpan ke database`)
                         const serializedAoaData = serializeAoa(tablePreviewModel.aoa as unknown[][])
                         const items = extractUniqueItems(serializedAoaData)
-                        saveRpWaferItems(projectId, {
+                        const saveItems = rpPlanSource === "awal" ? saveRpWaferAwalItems : saveRpWaferItems
+                        saveItems(projectId, {
                           items,
                           metadata: { presetId: activePreset, fileName, monthKey: rpSelectedMonth || null, itemCount: items.length },
                           savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
@@ -459,7 +471,7 @@ export function RencanaProduksiPreviewPane({
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-2">
-                        <Database className="h-4 w-4" /> Simpan ke Database
+                        <Database className="h-4 w-4" /> Simpan {rpPlanSource === "awal" ? "RP Awal" : "RP Update"}
                       </span>
                     )}
                   </Button>

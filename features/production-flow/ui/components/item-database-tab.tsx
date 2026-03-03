@@ -17,9 +17,11 @@ import {
 } from "@/components/ui/command"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getLhpInputFgLatest } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { getRpWaferAwalLatest } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import {
   addItemMapping,
   deleteItemMapping,
@@ -29,8 +31,10 @@ import {
 import {
   extractUniqueItems,
   saveLhpInputFgItems,
+  saveRpWaferAwalItems,
   saveRpWaferItems,
   subscribeLhpInputFgItems,
+  subscribeRpWaferAwalItems,
   subscribeRpWaferItems,
   type ProductionItemsDocument,
 } from "@/features/production-flow/data/production-items-firestore"
@@ -47,15 +51,17 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
   const [lhpLoading, setLhpLoading] = useState(true)
   const [mappingsLoading, setMappingsLoading] = useState(true)
   const [isSyncing, setIsSyncing] = useState(false)
+  const [rpSource, setRpSource] = useState<"update" | "awal">("update")
 
   useEffect(() => {
-    const unsub = subscribeRpWaferItems(
+    const subscribeRpItems = rpSource === "awal" ? subscribeRpWaferAwalItems : subscribeRpWaferItems
+    const unsub = subscribeRpItems(
       projectId,
       (data) => { setRpItems(data); setRpLoading(false) },
       () => { setRpLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, rpSource])
 
   useEffect(() => {
     const unsub = subscribeLhpInputFgItems(
@@ -82,12 +88,20 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
 
     try {
       const rpData = await getRpWaferLatest(projectId)
-      if (rpData) {
-        const items = extractUniqueItems(rpData.aoa)
+      const rpAwalData = rpSource === "awal" ? await getRpWaferAwalLatest(projectId) : null
+      const rpSelectedData = rpSource === "awal" ? rpAwalData : rpData
+      if (rpSelectedData) {
+        const items = extractUniqueItems(rpSelectedData.aoa)
         rpCount = items.length
-        await saveRpWaferItems(projectId, {
+        const saveRpItems = rpSource === "awal" ? saveRpWaferAwalItems : saveRpWaferItems
+        await saveRpItems(projectId, {
           items,
-          metadata: { presetId: "rp-wafer", fileName: rpData.metadata.fileName, monthKey: rpData.metadata.monthKey, itemCount: items.length },
+          metadata: {
+            presetId: "rp-wafer",
+            fileName: rpSelectedData.metadata.fileName,
+            monthKey: rpSelectedData.metadata.monthKey,
+            itemCount: items.length,
+          },
           savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
         })
       }
@@ -114,7 +128,7 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
       toast.error("Tidak ada data pivot di database untuk di-sync")
     } else {
       const parts: string[] = []
-      if (rpCount > 0) parts.push(`${rpCount} item RP`)
+      if (rpCount > 0) parts.push(`${rpCount} item RP ${rpSource === "awal" ? "Awal" : "Update"}`)
       if (lhpCount > 0) parts.push(`${lhpCount} item LHP`)
       toast.success("Sync berhasil", { description: parts.join(", ") })
     }
@@ -157,11 +171,24 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
           </TabsTrigger>
         </TabsList>
 
-        {/* Sync button — shown on Daftar Item only context */}
-        <Button variant="outline" size="sm" onClick={handleSync} disabled={isSyncing || !user} className="h-8 w-full gap-1.5 sm:w-auto">
-          {isSyncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-          <span className="text-xs">Sync dari Database</span>
-        </Button>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <div className="flex items-center gap-2">
+            <Label className="text-xs whitespace-nowrap">Sumber RP</Label>
+            <Select value={rpSource} onValueChange={(value) => setRpSource(value as "update" | "awal")}> 
+              <SelectTrigger className="h-8 w-full text-xs sm:w-[170px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="update">RP Update (Default)</SelectItem>
+                <SelectItem value="awal">RP Awal</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Button variant="outline" size="sm" onClick={handleSync} disabled={isSyncing || !user} className="h-8 w-full gap-1.5 sm:w-auto">
+            {isSyncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            <span className="text-xs">Sync dari Database</span>
+          </Button>
+        </div>
       </div>
 
       {/* Sub-tab: Daftar Item */}
@@ -182,7 +209,14 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
           </Card>
         ) : (
           <>
-            {rpItems ? <ItemPresetCard label="Item RP Wafer" data={rpItems} matchedNos={matchedRpNos} registeredNos={registeredRpNos} /> : null}
+            {rpItems ? (
+              <ItemPresetCard
+                label={`Item RP ${rpSource === "awal" ? "Awal" : "Update"}`}
+                data={rpItems}
+                matchedNos={matchedRpNos}
+                registeredNos={registeredRpNos}
+              />
+            ) : null}
             {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} matchedNos={matchedLhpNos} registeredNos={registeredLhpNos} /> : null}
           </>
         )}

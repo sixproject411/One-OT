@@ -18,6 +18,7 @@ import {
 import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-actual-builder"
 import { subscribeItemMappings, type ItemMapping } from "@/features/production-flow/data/item-mapping-firestore"
 import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
+import { subscribeRpWaferAwalLatest, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { PlanVsActualCharts } from "@/features/production-flow/ui/components/plan-vs-actual-charts"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
@@ -32,12 +33,15 @@ import {
 } from "@/features/production-flow/ui/lib/dashboard-utils"
 
 export function PlanVsActualTab({ projectId }: { projectId: string }) {
-  const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
+  const [rpUpdateData, setRpUpdateData] = useState<RpWaferSavedDocument | null>(null)
+  const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [mappings, setMappings] = useState<ItemMapping[]>([])
-  const [rpLoading, setRpLoading] = useState(true)
+  const [rpUpdateLoading, setRpUpdateLoading] = useState(true)
+  const [rpAwalLoading, setRpAwalLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
   const [mappingsLoading, setMappingsLoading] = useState(true)
+  const [rpPlanSource, setRpPlanSource] = useState<"update" | "awal">("update")
 
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
@@ -55,8 +59,17 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
   useEffect(() => {
     const unsub = subscribeRpWaferLatest(
       projectId,
-      (data) => { setRpData(data); setRpLoading(false) },
-      () => { setRpLoading(false) },
+      (data) => { setRpUpdateData(data); setRpUpdateLoading(false) },
+      () => { setRpUpdateLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeRpWaferAwalLatest(
+      projectId,
+      (data) => { setRpAwalData(data); setRpAwalLoading(false) },
+      () => { setRpAwalLoading(false) },
     )
     return unsub
   }, [projectId])
@@ -77,6 +90,8 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
     })
     return unsub
   }, [projectId])
+
+  const rpData = rpPlanSource === "awal" ? rpAwalData : rpUpdateData
 
   const mergedAoa = useMemo(() => {
     if (!rpData || !lhpData) return null
@@ -406,7 +421,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
     }
   }
 
-  const isLoading = rpLoading || lhpLoading || mappingsLoading
+  const isLoading = rpUpdateLoading || rpAwalLoading || lhpLoading || mappingsLoading
 
   if (isLoading) {
     return (
@@ -430,13 +445,13 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
             <div className="space-y-1.5">
               <p className="text-base font-medium text-muted-foreground">Data belum lengkap</p>
               <p className="max-w-sm text-sm text-muted-foreground/70">
-                Simpan data <strong>RP Wafer</strong> dan <strong>LHP Input FG</strong> di tab &ldquo;Input&rdquo; → &ldquo;Rekap Data&rdquo; terlebih dahulu untuk melihat perbandingan Plan vs Actual.
+                Simpan data <strong>{rpPlanSource === "awal" ? "RP Awal" : "RP Update"}</strong> dan <strong>LHP Input FG</strong> di tab &ldquo;Input&rdquo; → &ldquo;Rekap Data&rdquo; terlebih dahulu untuk melihat perbandingan Plan vs Actual.
               </p>
               <div className="flex flex-wrap justify-center gap-2 pt-2">
                 {rpData ? (
-                  <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />RP Wafer</Badge>
+                  <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />{rpPlanSource === "awal" ? "RP Awal" : "RP Update"}</Badge>
                 ) : (
-                  <Badge variant="outline" className="gap-1 text-xs text-muted-foreground"><AlertCircle className="h-3 w-3" />RP Wafer belum ada</Badge>
+                  <Badge variant="outline" className="gap-1 text-xs text-muted-foreground"><AlertCircle className="h-3 w-3" />{rpPlanSource === "awal" ? "RP Awal" : "RP Update"} belum ada</Badge>
                 )}
                 {lhpData ? (
                   <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />LHP Input FG</Badge>
@@ -474,7 +489,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
           </CardDescription>
         </div>
         <div className="flex flex-wrap gap-1 sm:gap-1.5">
-          <Badge variant="secondary" className="text-[10px] sm:text-xs">{rpItemCount} item RP</Badge>
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">{rpItemCount} item {rpPlanSource === "awal" ? "RP Awal" : "RP Update"}</Badge>
           <Badge variant="secondary" className="text-[10px] sm:text-xs">{lhpItemCount} item LHP</Badge>
           <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-[10px] text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 sm:text-xs">
             <Link2 className="h-2.5 w-2.5" />{matchedCount} matched
@@ -487,6 +502,16 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
       <CardContent className="space-y-3 sm:space-y-4">
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <Select value={rpPlanSource} onValueChange={(value) => setRpPlanSource(value as "update" | "awal")}>
+            <SelectTrigger className="h-7 w-[150px] gap-1 px-2 text-[10px] sm:h-8 sm:w-[180px] sm:px-3 sm:text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="update">Plan: RP Update</SelectItem>
+              <SelectItem value="awal">Plan: RP Awal</SelectItem>
+            </SelectContent>
+          </Select>
+
           {/* Density */}
           <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
             <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">

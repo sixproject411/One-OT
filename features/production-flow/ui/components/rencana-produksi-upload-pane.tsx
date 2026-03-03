@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils"
 
 type LoadStatus = "idle" | "reading" | "ready" | "error"
 type SubTab = "upload" | "preview"
+type RpPlanSource = "update" | "awal"
 
 interface RencanaProduksiUploadPaneProps {
   inputRef: RefObject<HTMLInputElement | null>
@@ -72,6 +73,8 @@ interface RencanaProduksiUploadPaneProps {
   rpMonthOptions: string[]
   rpWeekMode: RpWaferWeekMode
   setRpWeekMode: Dispatch<SetStateAction<RpWaferWeekMode>>
+  rpPlanSource: RpPlanSource
+  setRpPlanSource: Dispatch<SetStateAction<RpPlanSource>>
   rpCustomEndDaysInput: string
   setRpCustomEndDaysInput: Dispatch<SetStateAction<string>>
   options: SanitizerOptions
@@ -125,6 +128,8 @@ export function RencanaProduksiUploadPane({
   rpMonthOptions,
   rpWeekMode,
   setRpWeekMode,
+  rpPlanSource,
+  setRpPlanSource,
   rpCustomEndDaysInput,
   setRpCustomEndDaysInput,
   options,
@@ -361,6 +366,16 @@ export function RencanaProduksiUploadPane({
                 <p className="text-sm font-medium">Sanitizer Controls</p>
                 {activePreset === "rp-wafer" ? (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label>Tipe RP</Label>
+                    <Select value={rpPlanSource} onValueChange={(value) => setRpPlanSource(value as RpPlanSource)}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="update">RP Update (Default)</SelectItem>
+                        <SelectItem value="awal">RP Awal</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
                   <div className="space-y-1">
                     <Label>Dominant Month</Label>
                     <Select value={rpSelectedMonth || undefined} onValueChange={setRpSelectedMonth}>

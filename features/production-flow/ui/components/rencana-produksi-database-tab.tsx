@@ -190,16 +190,34 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
 // Shared Card for displaying saved preset data from Firestore
 // ---------------------------------------------------------------------------
 
-/** Filter out data rows where all value columns (after metaColCount) are empty/null/0. */
-function filterEmptyRows<T>(aoa: T[][], headerRowCount: number, metaColCount: number): T[][] {
+/** Filter out data rows based on empty-row and/or display-mode criteria. */
+function filterDataRows(
+  aoa: (string | number | null)[][],
+  headerRowCount: number,
+  metaColCount: number,
+  hideEmpty: boolean,
+  displayMode: "all" | "values" | "percent",
+  sectionMode: "all" | "total" | "gramasi",
+): (string | number | null)[][] {
   return aoa.filter((row, rowIdx) => {
     if (rowIdx < headerRowCount) return true
     if (!row) return false
-    for (let c = metaColCount; c < row.length; c += 1) {
-      const v = row[c]
-      if (v !== null && v !== undefined && v !== "" && v !== 0) return true
+    const isPersentase = String(row[1] ?? "").trim() === "%"
+    const infoVal = String(row[2] ?? "").trim()
+    // Display mode filtering (applies to all rows including TOTAL block)
+    if (displayMode === "values" && isPersentase) return false
+    if (displayMode === "percent" && !isPersentase) return false
+    // Section filtering (Total vs Per Gramasi)
+    if (sectionMode === "total" && infoVal === "Per Gramasi") return false
+    if (sectionMode === "gramasi" && infoVal === "Total") return false
+    if (hideEmpty) {
+      for (let c = metaColCount; c < row.length; c += 1) {
+        const v = row[c]
+        if (v !== null && v !== undefined && v !== "" && v !== 0) return true
+      }
+      return false
     }
-    return false
+    return true
   })
 }
 
@@ -239,6 +257,8 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [hideEmptyRows, setHideEmptyRows] = useState(false)
+  const [displayMode, setDisplayMode] = useState<"all" | "values" | "percent">("all")
+  const [sectionMode, setSectionMode] = useState<"all" | "total" | "gramasi">("all")
 
   const meta = savedData.metadata
 
@@ -279,38 +299,59 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
   }, [savedData])
 
   // ---------------------------------------------------------------------------
-  // Hide empty rows (BP Rekap BS only)
+  // Hide empty rows & show/hide Persentase (BP Rekap BS only)
   // ---------------------------------------------------------------------------
   const { filteredDbPreview, hiddenRowCount } = useMemo(() => {
-    if (!hideEmptyRows || !canHideEmptyRows || !dbPreview) {
+    const needsFilter = canHideEmptyRows && (hideEmptyRows || displayMode !== "all" || sectionMode !== "all")
+    if (!needsFilter || !dbPreview) {
       return { filteredDbPreview: dbPreview, hiddenRowCount: 0 }
     }
     const aoa = savedData.aoa
     const headerRowCount = 3
     const metaColCount = 4
-    const emptyRowIndices = new Set<number>()
+    const excludedRows = new Set<number>()
     for (let r = headerRowCount; r < aoa.length; r += 1) {
       const row = aoa[r]
-      if (!row) { emptyRowIndices.add(r); continue }
-      let hasValue = false
-      for (let c = metaColCount; c < row.length; c += 1) {
-        const v = row[c]
-        if (v !== null && v !== undefined && v !== "" && v !== 0) {
-          hasValue = true
-          break
-        }
+      if (!row) { excludedRows.add(r); continue }
+      const isPersentase = String(row[1] ?? "").trim() === "%"
+      const infoVal = String(row[2] ?? "").trim()
+      if (displayMode === "values" && isPersentase) {
+        excludedRows.add(r)
+        continue
       }
-      if (!hasValue) emptyRowIndices.add(r)
+      if (displayMode === "percent" && !isPersentase) {
+        excludedRows.add(r)
+        continue
+      }
+      if (sectionMode === "total" && infoVal === "Per Gramasi") {
+        excludedRows.add(r)
+        continue
+      }
+      if (sectionMode === "gramasi" && infoVal === "Total") {
+        excludedRows.add(r)
+        continue
+      }
+      if (hideEmptyRows) {
+        let hasValue = false
+        for (let c = metaColCount; c < row.length; c += 1) {
+          const v = row[c]
+          if (v !== null && v !== undefined && v !== "" && v !== 0) {
+            hasValue = true
+            break
+          }
+        }
+        if (!hasValue) excludedRows.add(r)
+      }
     }
-    if (emptyRowIndices.size === 0) {
+    if (excludedRows.size === 0) {
       return { filteredDbPreview: dbPreview, hiddenRowCount: 0 }
     }
-    const filteredVisibleRows = dbPreview.visibleRows.filter((r) => !emptyRowIndices.has(r))
+    const filteredVisibleRows = dbPreview.visibleRows.filter((r) => !excludedRows.has(r))
     return {
       filteredDbPreview: { ...dbPreview, visibleRows: filteredVisibleRows },
-      hiddenRowCount: emptyRowIndices.size,
+      hiddenRowCount: excludedRows.size,
     }
-  }, [hideEmptyRows, canHideEmptyRows, dbPreview, savedData.aoa])
+  }, [hideEmptyRows, displayMode, sectionMode, canHideEmptyRows, dbPreview, savedData.aoa])
 
   // Auto-fit column widths when data loads or changes
   useEffect(() => {
@@ -375,7 +416,9 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
     if (!dbTableModel) return
     setIsExportingCsv(true)
     await new Promise((r) => setTimeout(r, 50))
-    const sourceAoa = hideEmptyRows && canHideEmptyRows ? filterEmptyRows(dbTableModel.aoa, 3, 4) : dbTableModel.aoa
+    const sourceAoa = hideEmptyRows || displayMode !== "all" || sectionMode !== "all"
+      ? filterDataRows(dbTableModel.aoa as (string | number | null)[][], 3, 4, hideEmptyRows && !!canHideEmptyRows, displayMode, sectionMode)
+      : dbTableModel.aoa
     const csv = buildSanitizedCsv(sourceAoa)
     downloadTextFile(buildExportBaseFilename(meta.fileName, meta.sheetName) + ".csv", `\uFEFF${csv}`, "text/csv;charset=utf-8")
     setIsExportingCsv(false)
@@ -386,7 +429,9 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
     if (!dbTableModel) return
     setIsExportingExcel(true)
     await new Promise((r) => setTimeout(r, 50))
-    const sourceAoa = hideEmptyRows && canHideEmptyRows ? filterEmptyRows(dbTableModel.aoa, 3, 4) : dbTableModel.aoa
+    const sourceAoa = hideEmptyRows || displayMode !== "all" || sectionMode !== "all"
+      ? filterDataRows(dbTableModel.aoa as (string | number | null)[][], 3, 4, hideEmptyRows && !!canHideEmptyRows, displayMode, sectionMode)
+      : dbTableModel.aoa
     const wb = XLSX.utils.book_new()
     const ws = XLSX.utils.aoa_to_sheet(sourceAoa)
     XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel(meta.sheetName))
@@ -479,12 +524,36 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
             <Input className="h-8 min-w-0 text-xs" type="text" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} placeholder="e.g. 5" />
           </div>
           {canHideEmptyRows ? (
-            <div className="flex items-center gap-2 self-end pb-1">
-              <Switch id={`hide-empty-rows-${label}`} checked={hideEmptyRows} onCheckedChange={setHideEmptyRows} />
-              <Label htmlFor={`hide-empty-rows-${label}`} className="cursor-pointer text-xs leading-tight">
-                Sembunyikan baris kosong{hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
-              </Label>
-            </div>
+            <>
+              <div className="space-y-1">
+                <Label className="text-xs">Tampilan</Label>
+                <Select value={displayMode} onValueChange={(v) => setDisplayMode(v as "all" | "values" | "percent")}>
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua</SelectItem>
+                    <SelectItem value="values">Nilai saja</SelectItem>
+                    <SelectItem value="percent">Persentase saja</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Section</Label>
+                <Select value={sectionMode} onValueChange={(v) => setSectionMode(v as "all" | "total" | "gramasi")}>
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua</SelectItem>
+                    <SelectItem value="total">Total saja</SelectItem>
+                    <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center gap-2 self-end pb-1">
+                <Switch id={`hide-empty-rows-${label}`} checked={hideEmptyRows} onCheckedChange={setHideEmptyRows} />
+                <Label htmlFor={`hide-empty-rows-${label}`} className="cursor-pointer text-xs leading-tight">
+                  Sembunyikan baris kosong{hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
+                </Label>
+              </div>
+            </>
           ) : null}
         </div>
 

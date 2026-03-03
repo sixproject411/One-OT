@@ -621,7 +621,7 @@ export function formatRatioPercent(numerator: number, denominator: number) {
   }
 
   const ratio = numerator / denominator
-  if (!Number.isFinite(ratio) || Math.abs(ratio) < 1e-9) {
+  if (!Number.isFinite(ratio)) {
     return null
   }
 

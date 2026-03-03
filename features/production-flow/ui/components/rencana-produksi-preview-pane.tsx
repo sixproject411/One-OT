@@ -166,55 +166,93 @@ export function RencanaProduksiPreviewPane({
   const hasColoring = activePreset !== "none" && !!aoa
 
   // ---------------------------------------------------------------------------
-  // Hide empty rows (BP Rekap BS only)
+  // Hide empty rows & display mode (BP Rekap BS only)
   // ---------------------------------------------------------------------------
   const [hideEmptyRows, setHideEmptyRows] = useState(false)
+  const [displayMode, setDisplayMode] = useState<"all" | "values" | "percent">("all")
+  const [sectionMode, setSectionMode] = useState<"all" | "total" | "gramasi">("all")
 
   const { filteredPreview, hiddenRowCount } = useMemo(() => {
-    if (!hideEmptyRows || activePreset !== "bp-rekap-bs" || !active || !aoa) {
+    const isBp = activePreset === "bp-rekap-bs"
+    const needsFilter = isBp && (hideEmptyRows || displayMode !== "all" || sectionMode !== "all")
+    if (!needsFilter || !active || !aoa) {
       return { filteredPreview: active, hiddenRowCount: 0 }
     }
     const headerRowCount = 3
     const metaColCount = 4
-    const emptyRowIndices = new Set<number>()
+    const excludedRows = new Set<number>()
     for (let r = headerRowCount; r < aoa.length; r += 1) {
       const row = aoa[r]
-      if (!row) { emptyRowIndices.add(r); continue }
-      let hasValue = false
-      for (let c = metaColCount; c < row.length; c += 1) {
-        const v = row[c]
-        if (v !== null && v !== undefined && v !== "" && v !== 0) {
-          hasValue = true
-          break
-        }
+      if (!row) { excludedRows.add(r); continue }
+      const isPersentase = String(row[1] ?? "").trim() === "%"
+      const infoVal = String(row[2] ?? "").trim()
+      // Display mode filtering (applies to all rows including TOTAL block)
+      if (displayMode === "values" && isPersentase) {
+        excludedRows.add(r)
+        continue
       }
-      if (!hasValue) emptyRowIndices.add(r)
+      if (displayMode === "percent" && !isPersentase) {
+        excludedRows.add(r)
+        continue
+      }
+      // Section filtering (Total vs Per Gramasi)
+      if (sectionMode === "total" && infoVal === "Per Gramasi") {
+        excludedRows.add(r)
+        continue
+      }
+      if (sectionMode === "gramasi" && infoVal === "Total") {
+        excludedRows.add(r)
+        continue
+      }
+      // Hide empty rows when toggle is on
+      if (hideEmptyRows) {
+        let hasValue = false
+        for (let c = metaColCount; c < row.length; c += 1) {
+          const v = row[c]
+          if (v !== null && v !== undefined && v !== "" && v !== 0) {
+            hasValue = true
+            break
+          }
+        }
+        if (!hasValue) excludedRows.add(r)
+      }
     }
-    if (emptyRowIndices.size === 0) {
+    if (excludedRows.size === 0) {
       return { filteredPreview: active, hiddenRowCount: 0 }
     }
-    const filteredVisibleRows = active.visibleRows.filter((r) => !emptyRowIndices.has(r))
+    const filteredVisibleRows = active.visibleRows.filter((r) => !excludedRows.has(r))
     return {
       filteredPreview: { ...active, visibleRows: filteredVisibleRows },
-      hiddenRowCount: emptyRowIndices.size,
+      hiddenRowCount: excludedRows.size,
     }
-  }, [hideEmptyRows, activePreset, active, aoa])
+  }, [hideEmptyRows, displayMode, sectionMode, activePreset, active, aoa])
 
-  /** AOA filtered for export (only when hide-empty is active for BP preset). */
+  /** AOA filtered for export (only when filtering is active for BP preset). */
   const filteredAoa = useMemo((): CellValue[][] | undefined => {
-    if (!hideEmptyRows || activePreset !== "bp-rekap-bs" || !aoa || hiddenRowCount === 0) return undefined
+    const isBp = activePreset === "bp-rekap-bs"
+    const needsFilter = isBp && (hideEmptyRows || displayMode !== "all" || sectionMode !== "all")
+    if (!needsFilter || !aoa || hiddenRowCount === 0) return undefined
     const headerRowCount = 3
     const metaColCount = 4
     return aoa.filter((row, rowIdx) => {
       if (rowIdx < headerRowCount) return true
       if (!row) return false
-      for (let c = metaColCount; c < row.length; c += 1) {
-        const v = row[c]
-        if (v !== null && v !== undefined && v !== "" && v !== 0) return true
+      const isPersentase = String(row[1] ?? "").trim() === "%"
+      const infoVal = String(row[2] ?? "").trim()
+      if (displayMode === "values" && isPersentase) return false
+      if (displayMode === "percent" && !isPersentase) return false
+      if (sectionMode === "total" && infoVal === "Per Gramasi") return false
+      if (sectionMode === "gramasi" && infoVal === "Total") return false
+      if (hideEmptyRows) {
+        for (let c = metaColCount; c < row.length; c += 1) {
+          const v = row[c]
+          if (v !== null && v !== undefined && v !== "" && v !== 0) return true
+        }
+        return false
       }
-      return false
+      return true
     })
-  }, [hideEmptyRows, activePreset, aoa, hiddenRowCount])
+  }, [hideEmptyRows, displayMode, sectionMode, activePreset, aoa, hiddenRowCount])
 
   const previewGetRowClassName = useCallback(
     (rowIndex: number): string => {
@@ -295,12 +333,36 @@ export function RencanaProduksiPreviewPane({
                 <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>
                 <div className="space-y-1"><Label htmlFor="jump-col">Jump Col (visible)</Label><Input id="jump-col" inputMode="numeric" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} /></div>
                 {activePreset === "bp-rekap-bs" && aoa ? (
-                  <div className="flex items-center gap-2 self-end pb-1">
-                    <Switch id="hide-empty-rows-preview" checked={hideEmptyRows} onCheckedChange={setHideEmptyRows} />
-                    <Label htmlFor="hide-empty-rows-preview" className="cursor-pointer text-xs leading-tight">
-                      Sembunyikan baris kosong{hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
-                    </Label>
-                  </div>
+                  <>
+                    <div className="space-y-1">
+                      <Label>Tampilan</Label>
+                      <Select value={displayMode} onValueChange={(v) => setDisplayMode(v as "all" | "values" | "percent")}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Semua</SelectItem>
+                          <SelectItem value="values">Nilai saja</SelectItem>
+                          <SelectItem value="percent">Persentase saja</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label>Section</Label>
+                      <Select value={sectionMode} onValueChange={(v) => setSectionMode(v as "all" | "total" | "gramasi")}>
+                        <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Semua</SelectItem>
+                          <SelectItem value="total">Total saja</SelectItem>
+                          <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="flex items-center gap-2 self-end pb-1">
+                      <Switch id="hide-empty-rows-preview" checked={hideEmptyRows} onCheckedChange={setHideEmptyRows} />
+                      <Label htmlFor="hide-empty-rows-preview" className="cursor-pointer text-xs leading-tight">
+                        Sembunyikan baris kosong{hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
+                      </Label>
+                    </div>
+                  </>
                 ) : null}
               </div>
 

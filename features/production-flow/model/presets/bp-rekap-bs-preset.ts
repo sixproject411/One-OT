@@ -196,7 +196,7 @@ export function buildPivotPreviewFromBpRekapBs(
     for (let row = block.dataStartRow; row <= block.dataEndRow; row += 1) {
       const itemLabel = readCellDisplay(worksheet, row, LABEL_COL)
       const normalizedItemLabel = normalizeItemLabel(itemLabel)
-      if (normalizedItemLabel === "PER GRAMASI") {
+      if (normalizedItemLabel.startsWith("PER GRAMASI")) {
         section = "gramasi"
         continue
       }
@@ -268,11 +268,11 @@ export function buildPivotPreviewFromBpRekapBs(
         grandRaw,
       }
 
-      if (rowData.metricKey && rowData.metricKind === "pakai") {
+      if (rowData.metricKey && rowData.metricKind === "pakai" && !pakaiByKey.has(rowData.metricKey)) {
         pakaiByKey.set(rowData.metricKey, rowData)
       }
 
-      if (rowData.metricKey && rowData.metricKind === "bs") {
+      if (rowData.metricKey && rowData.metricKind === "bs" && !bsByKey.has(rowData.metricKey)) {
         bsByKey.set(rowData.metricKey, rowData)
       }
 
@@ -308,7 +308,7 @@ export function buildPivotPreviewFromBpRekapBs(
 
     // Accumulate non-percent rows into cross-line totals
     for (const { rowData, section } of orderedRowData) {
-      if (rowData.isPercentRow) continue
+      if (rowData.metricKind === "persentase") continue
       const accKey = section + "|" + normalizeItemLabel(rowData.itemLabel)
       accumulateCrossLine(crossLineAccum, accKey, rowData)
       if (rowData.metricKind === "pakai" && rowData.metricKey) {
@@ -332,8 +332,8 @@ export function buildPivotPreviewFromBpRekapBs(
         if (pairedPakai && pairedBs) {
           // Compute daily Persentase: BS / (Pakai + BS) * 100
           resolvedDayValues = rowData.dayValuesByIndex.map((_, i) => {
-            const pakaiVal = Number(pairedPakai.dayValuesByIndex[i] ?? 0) || 0
-            const bsVal = Number(pairedBs.dayValuesByIndex[i] ?? 0) || 0
+            const pakaiVal = parseNumericValue(pairedPakai.dayValuesByIndex[i]) ?? 0
+            const bsVal = parseNumericValue(pairedBs.dayValuesByIndex[i]) ?? 0
             return formatRatioPercent(bsVal, pakaiVal + bsVal)
           })
 
@@ -434,7 +434,7 @@ export function buildPivotPreviewFromBpRekapBs(
             // YTD: use accumulated period totals up to this period
             let pakaiYtd = 0
             let bsYtd = 0
-            for (let pi = 0; pi <= colDef.periodIndex; pi += 1) {
+            for (let pi = 1; pi <= colDef.periodIndex; pi += 1) {
               pakaiYtd += pakaiAcc?.periodTotals.get(pi) ?? 0
               bsYtd += bsAcc?.periodTotals.get(pi) ?? 0
             }
@@ -459,7 +459,7 @@ export function buildPivotPreviewFromBpRekapBs(
             computedCells.push(toNullableNumber(v))
           } else if (colDef.kind === "ytd") {
             let ytdSum = 0
-            for (let pi = 0; pi <= colDef.periodIndex; pi += 1) {
+            for (let pi = 1; pi <= colDef.periodIndex; pi += 1) {
               ytdSum += acc?.periodTotals.get(pi) ?? 0
             }
             computedCells.push(toNullableNumber(ytdSum))

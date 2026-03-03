@@ -717,7 +717,7 @@ function AutoDraggableChip({
         <Badge variant="outline" className="w-fit px-1.5 py-0 text-[10px] text-muted-foreground">
           LINE {meta.line}
         </Badge>
-        <span className="line-clamp-2 text-[11px] leading-snug">{label}</span>
+        <span className="whitespace-normal break-words text-[11px] leading-snug">{label}</span>
       </div>
     </div>
   )

@@ -164,6 +164,27 @@ export function buildPivotPreviewFromBpRekapBs(
 
   const dataRows: Array<Array<string | number | Date | boolean | null>> = []
 
+  // Cross-line accumulators for TOTAL block (aggregate all lines)
+  type CrossAccum = { dayTotals: number[]; periodTotals: Map<number, number>; grandTotal: number; sat: string }
+  const crossLineAccum = new Map<string, CrossAccum>()
+  const crossLinePakai = new Map<string, CrossAccum>()
+  const crossLineBs = new Map<string, CrossAccum>()
+
+  function accumulateCrossLine(map: Map<string, CrossAccum>, key: string, rowData: BpBlockRowData) {
+    if (!map.has(key)) {
+      map.set(key, { dayTotals: new Array(selectedDayNumbers.length).fill(0), periodTotals: new Map(), grandTotal: 0, sat: rowData.sat })
+    }
+    const a = map.get(key)!
+    for (let i = 0; i < rowData.dayValuesByIndex.length; i += 1) {
+      const v = parseNumericValue(rowData.dayValuesByIndex[i])
+      if (v !== null) a.dayTotals[i] += v
+    }
+    for (const [pi, val] of rowData.periodNumericTotals) {
+      a.periodTotals.set(pi, (a.periodTotals.get(pi) ?? 0) + val)
+    }
+    a.grandTotal += rowData.grandNumericTotal
+  }
+
   for (const block of lineBlocks) {
     const blockRows: BpBlockRowData[] = []
     const totalRowByLabel = new Map<string, BpBlockRowData>()
@@ -270,6 +291,7 @@ export function buildPivotPreviewFromBpRekapBs(
         const existing = totalRowByLabel.get(normalized)
         return {
           info: "Total",
+          section: "total" as const,
           rowData: existing ? { ...existing, itemLabel: label } : buildBpPlaceholderRowData(label, selectedDayNumbers.length),
         }
       }),
@@ -278,10 +300,24 @@ export function buildPivotPreviewFromBpRekapBs(
         const existing = gramasiRowByLabel.get(normalized)
         return {
           info: "Per Gramasi",
+          section: "gramasi" as const,
           rowData: existing ? { ...existing, itemLabel: label } : buildBpPlaceholderRowData(label, selectedDayNumbers.length),
         }
       }),
     ]
+
+    // Accumulate non-percent rows into cross-line totals
+    for (const { rowData, section } of orderedRowData) {
+      if (rowData.isPercentRow) continue
+      const accKey = section + "|" + normalizeItemLabel(rowData.itemLabel)
+      accumulateCrossLine(crossLineAccum, accKey, rowData)
+      if (rowData.metricKind === "pakai" && rowData.metricKey) {
+        accumulateCrossLine(crossLinePakai, section + "|" + rowData.metricKey, rowData)
+      }
+      if (rowData.metricKind === "bs" && rowData.metricKey) {
+        accumulateCrossLine(crossLineBs, section + "|" + rowData.metricKey, rowData)
+      }
+    }
 
     for (const { rowData, info } of orderedRowData) {
       const periodCells = new Map<number, string | number | null>()
@@ -363,6 +399,82 @@ export function buildPivotPreviewFromBpRekapBs(
       ])
     }
   }
+
+  // ---------------------------------------------------------------------------
+  // TOTAL block — aggregate across all lines
+  // ---------------------------------------------------------------------------
+  function buildTotalBlockRows(items: readonly string[], info: string) {
+    for (const label of items) {
+      const normalized = normalizeItemLabel(label)
+      const parsed = parseMetricLabel(label)
+      const isPercent = parsed?.kind === "persentase"
+      const section = info === "Total" ? "total" : "gramasi"
+      const accKey = section + "|" + normalized
+
+      const computedCells: Array<string | number | Date | boolean | null> = []
+      let sat = "%"
+
+      if (isPercent && parsed?.key) {
+        // Compute Persentase from accumulated Pakai + BS totals
+        const pakaiAcc = crossLinePakai.get(section + "|" + parsed.key)
+        const bsAcc = crossLineBs.get(section + "|" + parsed.key)
+
+        for (const colDef of columnDefs) {
+          if (colDef.kind === "date") {
+            const pakaiVal = pakaiAcc?.dayTotals[colDef.dateIndex] ?? 0
+            const bsVal = bsAcc?.dayTotals[colDef.dateIndex] ?? 0
+            computedCells.push(formatRatioPercent(bsVal, pakaiVal + bsVal))
+          } else if (colDef.kind === "period") {
+            const pakaiVal = pakaiAcc?.periodTotals.get(colDef.periodIndex) ?? 0
+            const bsVal = bsAcc?.periodTotals.get(colDef.periodIndex) ?? 0
+            computedCells.push(formatRatioPercent(bsVal, pakaiVal + bsVal))
+          } else if (colDef.kind === "ytd") {
+            const pakaiVal = pakaiAcc?.periodTotals.get(colDef.periodIndex) ?? 0
+            const bsVal = bsAcc?.periodTotals.get(colDef.periodIndex) ?? 0
+            // YTD: use accumulated period totals up to this period
+            let pakaiYtd = 0
+            let bsYtd = 0
+            for (let pi = 0; pi <= colDef.periodIndex; pi += 1) {
+              pakaiYtd += pakaiAcc?.periodTotals.get(pi) ?? 0
+              bsYtd += bsAcc?.periodTotals.get(pi) ?? 0
+            }
+            computedCells.push(formatRatioPercent(bsYtd, pakaiYtd + bsYtd))
+          } else if (colDef.kind === "grand") {
+            const pakaiVal = pakaiAcc?.grandTotal ?? 0
+            const bsVal = bsAcc?.grandTotal ?? 0
+            computedCells.push(formatRatioPercent(bsVal, pakaiVal + bsVal))
+          }
+        }
+      } else {
+        // Non-percent: use accumulated sums directly
+        const acc = crossLineAccum.get(accKey)
+        sat = acc?.sat ?? buildBpPlaceholderRowData(label, selectedDayNumbers.length).sat
+
+        for (const colDef of columnDefs) {
+          if (colDef.kind === "date") {
+            const v = acc?.dayTotals[colDef.dateIndex] ?? 0
+            computedCells.push(toNullableNumber(v))
+          } else if (colDef.kind === "period") {
+            const v = acc?.periodTotals.get(colDef.periodIndex) ?? 0
+            computedCells.push(toNullableNumber(v))
+          } else if (colDef.kind === "ytd") {
+            let ytdSum = 0
+            for (let pi = 0; pi <= colDef.periodIndex; pi += 1) {
+              ytdSum += acc?.periodTotals.get(pi) ?? 0
+            }
+            computedCells.push(toNullableNumber(ytdSum))
+          } else if (colDef.kind === "grand") {
+            computedCells.push(toNullableNumber(acc?.grandTotal ?? 0))
+          }
+        }
+      }
+
+      dataRows.push(["TOTAL", sat, info, label, ...computedCells])
+    }
+  }
+
+  buildTotalBlockRows(BP_TOTAL_ITEMS, "Total")
+  buildTotalBlockRows(BP_GRAMASI_ITEMS, "Per Gramasi")
 
   const aoa = [headerRow, dayRow, itemHeaderRow, ...dataRows]
   const pivotWorksheet = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true })

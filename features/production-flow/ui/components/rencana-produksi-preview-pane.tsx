@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { AlertCircle, Database, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import { TabsContent } from "@/components/ui/tabs"
 import { saveLhpInputFgLatest } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { saveEepePershiftMonthlyLatest } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
@@ -29,6 +30,7 @@ import type { SanitizedSheetPreview } from "@/features/production-flow/model/xls
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
   parseCustomEndDaysInput,
+  type CellValue,
   type Density,
   type HeaderMode,
   type PreviewTableModel,
@@ -86,8 +88,8 @@ interface RencanaProduksiPreviewPaneProps {
   setRpCustomEndDaysInput: (value: string) => void
   handleAutoFitColumns: () => void
   handleResetColumnWidths: () => void
-  handleExportCsv: () => void
-  handleExportExcel: () => void
+  handleExportCsv: (aoaOverride?: CellValue[][]) => void
+  handleExportExcel: (aoaOverride?: CellValue[][]) => void
   isAutoFitting: boolean
   autoFitProgress: { processed: number; total: number } | null
   columnWidths: number[] | undefined
@@ -162,6 +164,57 @@ export function RencanaProduksiPreviewPane({
   const report = active?.report
   const aoa = tablePreviewModel?.aoa
   const hasColoring = activePreset !== "none" && !!aoa
+
+  // ---------------------------------------------------------------------------
+  // Hide empty rows (BP Rekap BS only)
+  // ---------------------------------------------------------------------------
+  const [hideEmptyRows, setHideEmptyRows] = useState(false)
+
+  const { filteredPreview, hiddenRowCount } = useMemo(() => {
+    if (!hideEmptyRows || activePreset !== "bp-rekap-bs" || !active || !aoa) {
+      return { filteredPreview: active, hiddenRowCount: 0 }
+    }
+    const headerRowCount = 3
+    const metaColCount = 4
+    const emptyRowIndices = new Set<number>()
+    for (let r = headerRowCount; r < aoa.length; r += 1) {
+      const row = aoa[r]
+      if (!row) { emptyRowIndices.add(r); continue }
+      let hasValue = false
+      for (let c = metaColCount; c < row.length; c += 1) {
+        const v = row[c]
+        if (v !== null && v !== undefined && v !== "" && v !== 0) {
+          hasValue = true
+          break
+        }
+      }
+      if (!hasValue) emptyRowIndices.add(r)
+    }
+    if (emptyRowIndices.size === 0) {
+      return { filteredPreview: active, hiddenRowCount: 0 }
+    }
+    const filteredVisibleRows = active.visibleRows.filter((r) => !emptyRowIndices.has(r))
+    return {
+      filteredPreview: { ...active, visibleRows: filteredVisibleRows },
+      hiddenRowCount: emptyRowIndices.size,
+    }
+  }, [hideEmptyRows, activePreset, active, aoa])
+
+  /** AOA filtered for export (only when hide-empty is active for BP preset). */
+  const filteredAoa = useMemo((): CellValue[][] | undefined => {
+    if (!hideEmptyRows || activePreset !== "bp-rekap-bs" || !aoa || hiddenRowCount === 0) return undefined
+    const headerRowCount = 3
+    const metaColCount = 4
+    return aoa.filter((row, rowIdx) => {
+      if (rowIdx < headerRowCount) return true
+      if (!row) return false
+      for (let c = metaColCount; c < row.length; c += 1) {
+        const v = row[c]
+        if (v !== null && v !== undefined && v !== "" && v !== 0) return true
+      }
+      return false
+    })
+  }, [hideEmptyRows, activePreset, aoa, hiddenRowCount])
 
   const previewGetRowClassName = useCallback(
     (rowIndex: number): string => {
@@ -241,6 +294,14 @@ export function RencanaProduksiPreviewPane({
                 ) : null}
                 <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>
                 <div className="space-y-1"><Label htmlFor="jump-col">Jump Col (visible)</Label><Input id="jump-col" inputMode="numeric" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} /></div>
+                {activePreset === "bp-rekap-bs" && aoa ? (
+                  <div className="flex items-center gap-2 self-end pb-1">
+                    <Switch id="hide-empty-rows-preview" checked={hideEmptyRows} onCheckedChange={setHideEmptyRows} />
+                    <Label htmlFor="hide-empty-rows-preview" className="cursor-pointer text-xs leading-tight">
+                      Sembunyikan baris kosong{hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
+                    </Label>
+                  </div>
+                ) : null}
               </div>
 
               <div className="flex flex-wrap gap-2">
@@ -256,7 +317,7 @@ export function RencanaProduksiPreviewPane({
                 <Button type="button" variant="ghost" onClick={handleResetColumnWidths} disabled={isAutoFitting || !columnWidths}>
                   Reset Widths
                 </Button>
-                <Button type="button" variant="outline" onClick={handleExportCsv} disabled={isExportingCsv || isAutoFitting}>
+                <Button type="button" variant="outline" onClick={() => handleExportCsv(filteredAoa)} disabled={isExportingCsv || isAutoFitting}>
                   {isExportingCsv ? (
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" /> Exporting CSV...
@@ -265,7 +326,7 @@ export function RencanaProduksiPreviewPane({
                     "Export CSV"
                   )}
                 </Button>
-                <Button type="button" variant="outline" onClick={handleExportExcel} disabled={isExportingExcel || isAutoFitting}>
+                <Button type="button" variant="outline" onClick={() => handleExportExcel(filteredAoa)} disabled={isExportingExcel || isAutoFitting}>
                   {isExportingExcel ? (
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" /> Exporting Excel...
@@ -481,7 +542,7 @@ export function RencanaProduksiPreviewPane({
               ) : null}
 
               <VirtualizedGrid
-                preview={active}
+                preview={filteredPreview!}
                 density={density}
                 jumpRowInput={jumpRowInput}
                 jumpColInput={jumpColInput}

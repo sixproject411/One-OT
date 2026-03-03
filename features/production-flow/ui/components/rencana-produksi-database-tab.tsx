@@ -22,6 +22,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import {
   deleteLhpInputFgLatest,
   subscribeLhpInputFgLatest,
@@ -178,6 +179,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
           onDelete={() => deleteBpRekapBsLatest(projectId)}
           deleteTitle="Hapus Data BP Rekap BS?"
           colorized
+          canHideEmptyRows
         />
       ) : null}
     </div>
@@ -187,6 +189,19 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
 // ---------------------------------------------------------------------------
 // Shared Card for displaying saved preset data from Firestore
 // ---------------------------------------------------------------------------
+
+/** Filter out data rows where all value columns (after metaColCount) are empty/null/0. */
+function filterEmptyRows<T>(aoa: T[][], headerRowCount: number, metaColCount: number): T[][] {
+  return aoa.filter((row, rowIdx) => {
+    if (rowIdx < headerRowCount) return true
+    if (!row) return false
+    for (let c = metaColCount; c < row.length; c += 1) {
+      const v = row[c]
+      if (v !== null && v !== undefined && v !== "" && v !== 0) return true
+    }
+    return false
+  })
+}
 
 interface DatabasePresetCardData {
   aoa: (string | number | null)[][]
@@ -209,9 +224,11 @@ interface DatabasePresetCardProps {
   deleteTitle: string
   /** Apply period/YTD/GRAND column tinting and header row highlighting (RP & LHP only). */
   colorized?: boolean
+  /** Show a toggle to hide rows where all data columns are empty (BP Rekap BS). */
+  canHideEmptyRows?: boolean
 }
 
-function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized }: DatabasePresetCardProps) {
+function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized, canHideEmptyRows }: DatabasePresetCardProps) {
   const [isDeleting, setIsDeleting] = useState(false)
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
@@ -221,6 +238,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
   const [isAutoFitting, setIsAutoFitting] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [hideEmptyRows, setHideEmptyRows] = useState(false)
 
   const meta = savedData.metadata
 
@@ -259,6 +277,40 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
       colPosByActual: new Map(savedData.aoa[0].map((_, i) => [i, i])),
     }
   }, [savedData])
+
+  // ---------------------------------------------------------------------------
+  // Hide empty rows (BP Rekap BS only)
+  // ---------------------------------------------------------------------------
+  const { filteredDbPreview, hiddenRowCount } = useMemo(() => {
+    if (!hideEmptyRows || !canHideEmptyRows || !dbPreview) {
+      return { filteredDbPreview: dbPreview, hiddenRowCount: 0 }
+    }
+    const aoa = savedData.aoa
+    const headerRowCount = 3
+    const metaColCount = 4
+    const emptyRowIndices = new Set<number>()
+    for (let r = headerRowCount; r < aoa.length; r += 1) {
+      const row = aoa[r]
+      if (!row) { emptyRowIndices.add(r); continue }
+      let hasValue = false
+      for (let c = metaColCount; c < row.length; c += 1) {
+        const v = row[c]
+        if (v !== null && v !== undefined && v !== "" && v !== 0) {
+          hasValue = true
+          break
+        }
+      }
+      if (!hasValue) emptyRowIndices.add(r)
+    }
+    if (emptyRowIndices.size === 0) {
+      return { filteredDbPreview: dbPreview, hiddenRowCount: 0 }
+    }
+    const filteredVisibleRows = dbPreview.visibleRows.filter((r) => !emptyRowIndices.has(r))
+    return {
+      filteredDbPreview: { ...dbPreview, visibleRows: filteredVisibleRows },
+      hiddenRowCount: emptyRowIndices.size,
+    }
+  }, [hideEmptyRows, canHideEmptyRows, dbPreview, savedData.aoa])
 
   // Auto-fit column widths when data loads or changes
   useEffect(() => {
@@ -323,7 +375,8 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
     if (!dbTableModel) return
     setIsExportingCsv(true)
     await new Promise((r) => setTimeout(r, 50))
-    const csv = buildSanitizedCsv(dbTableModel.aoa)
+    const sourceAoa = hideEmptyRows && canHideEmptyRows ? filterEmptyRows(dbTableModel.aoa, 3, 4) : dbTableModel.aoa
+    const csv = buildSanitizedCsv(sourceAoa)
     downloadTextFile(buildExportBaseFilename(meta.fileName, meta.sheetName) + ".csv", `\uFEFF${csv}`, "text/csv;charset=utf-8")
     setIsExportingCsv(false)
     toast.success("CSV berhasil di-export")
@@ -333,8 +386,9 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
     if (!dbTableModel) return
     setIsExportingExcel(true)
     await new Promise((r) => setTimeout(r, 50))
+    const sourceAoa = hideEmptyRows && canHideEmptyRows ? filterEmptyRows(dbTableModel.aoa, 3, 4) : dbTableModel.aoa
     const wb = XLSX.utils.book_new()
-    const ws = XLSX.utils.aoa_to_sheet(dbTableModel.aoa)
+    const ws = XLSX.utils.aoa_to_sheet(sourceAoa)
     XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel(meta.sheetName))
     XLSX.writeFile(wb, buildExportBaseFilename(meta.fileName, meta.sheetName) + ".xlsx")
     setIsExportingExcel(false)
@@ -424,6 +478,14 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
             <Label className="text-xs">Jump Col</Label>
             <Input className="h-8 min-w-0 text-xs" type="text" value={jumpColInput} onChange={(e) => setJumpColInput(e.target.value)} placeholder="e.g. 5" />
           </div>
+          {canHideEmptyRows ? (
+            <div className="flex items-center gap-2 self-end pb-1">
+              <Switch id={`hide-empty-rows-${label}`} checked={hideEmptyRows} onCheckedChange={setHideEmptyRows} />
+              <Label htmlFor={`hide-empty-rows-${label}`} className="cursor-pointer text-xs leading-tight">
+                Sembunyikan baris kosong{hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
+              </Label>
+            </div>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap gap-1.5 sm:gap-2">
@@ -445,7 +507,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
         </div>
 
         <VirtualizedGrid
-          preview={dbPreview}
+          preview={filteredDbPreview!}
           density={density}
           jumpRowInput={jumpRowInput}
           jumpColInput={jumpColInput}

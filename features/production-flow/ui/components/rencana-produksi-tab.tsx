@@ -68,6 +68,7 @@ import {
   sanitizeSheetNameForExcel,
   toMonthKey,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
+import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 type LoadStatus = "idle" | "reading" | "ready" | "error"
@@ -631,14 +632,14 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     })
   }
 
-  const handleExportCsv = async () => {
+  const handleExportCsv = async (aoaOverride?: CellValue[][]) => {
     if (!active || !sheet || isExportingCsv || !tablePreviewModel) {
       return
     }
 
     setIsExportingCsv(true)
     try {
-      const csv = buildSanitizedCsv(tablePreviewModel.aoa)
+      const csv = buildSanitizedCsv(aoaOverride ?? tablePreviewModel.aoa)
       const filename = buildExportBaseFilename(fileName, sheet)
       downloadTextFile(`${filename}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
     } finally {
@@ -646,14 +647,14 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
   }
 
-  const handleExportExcel = async () => {
+  const handleExportExcel = async (aoaOverride?: CellValue[][]) => {
     if (!active || !sheet || isExportingExcel || !tablePreviewModel) {
       return
     }
 
     setIsExportingExcel(true)
     try {
-      const worksheet = XLSX.utils.aoa_to_sheet(tablePreviewModel.aoa)
+      const worksheet = XLSX.utils.aoa_to_sheet(aoaOverride ?? tablePreviewModel.aoa)
 
       const widths = columnWidthsByKey[widthKey]
       if (widths && widths.length > 0) {

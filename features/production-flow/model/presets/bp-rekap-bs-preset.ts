@@ -287,12 +287,20 @@ export function buildPivotPreviewFromBpRekapBs(
       const periodCells = new Map<number, string | number | null>()
       const ytdCells = new Map<number, string | number | null>()
       let grand: string | number | null = null
+      let resolvedDayValues: Array<string | number | Date | boolean | null> = rowData.dayValuesByIndex
 
       if (rowData.isPercentRow && rowData.metricKey) {
         const pairedPakai = pakaiByKey.get(rowData.metricKey)
         const pairedBs = bsByKey.get(rowData.metricKey)
 
         if (pairedPakai && pairedBs) {
+          // Compute daily Persentase: BS / (Pakai + BS) * 100
+          resolvedDayValues = rowData.dayValuesByIndex.map((_, i) => {
+            const pakaiVal = Number(pairedPakai.dayValuesByIndex[i] ?? 0) || 0
+            const bsVal = Number(pairedBs.dayValuesByIndex[i] ?? 0) || 0
+            return formatRatioPercent(bsVal, pakaiVal + bsVal)
+          })
+
           for (const group of dateGroups) {
             const bsPeriod = pairedBs.periodNumericTotals.get(group.periodIndex) ?? 0
             const pakaiPeriod = pairedPakai.periodNumericTotals.get(group.periodIndex) ?? 0
@@ -308,6 +316,7 @@ export function buildPivotPreviewFromBpRekapBs(
             pairedPakai.grandNumericTotal + pairedBs.grandNumericTotal
           )
         } else {
+          resolvedDayValues = rowData.dayValuesByIndex.map(() => null)
           for (const group of dateGroups) {
             periodCells.set(group.periodIndex, null)
             ytdCells.set(group.periodIndex, null)
@@ -328,7 +337,7 @@ export function buildPivotPreviewFromBpRekapBs(
       const computedCells: Array<string | number | Date | boolean | null> = []
       for (const colDef of columnDefs) {
         if (colDef.kind === "date") {
-          computedCells.push(rowData.dayValuesByIndex[colDef.dateIndex] ?? null)
+          computedCells.push(resolvedDayValues[colDef.dateIndex] ?? null)
           continue
         }
 

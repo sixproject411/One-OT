@@ -96,7 +96,7 @@ export function VirtualizedGrid({
             {virtualRows.map((row) => {
               const actualRow = preview.visibleRows[row.index]
               return (
-                <div key={`r-${row.key}`} className={cn("absolute left-0 border-b border-r bg-muted/50 px-2 text-xs font-medium text-muted-foreground", getRowClassName?.(row.index))} style={{ top: row.start, width: dims.rowHeader, height: row.size, lineHeight: `${row.size}px` }}>
+                <div key={`r-${row.key}`} className={cn("absolute left-0 border-b border-r bg-muted/50 px-2 text-xs font-medium text-muted-foreground", getRowClassName?.(actualRow))} style={{ top: row.start, width: dims.rowHeader, height: row.size, lineHeight: `${row.size}px` }}>
                   {formatRowHeader(row.index, actualRow, headerMode)}
                 </div>
               )
@@ -110,7 +110,7 @@ export function VirtualizedGrid({
                   const actualCol = preview.visibleCols[col.index]
                   const value = getDisplayValue(preview, tableModel, actualRow, actualCol)
                   return (
-                  <div key={`c-${row.key}-${col.key}`} className={cn("absolute border-b border-r px-2 text-xs sm:text-sm", getRowClassName?.(row.index), getCellClassName?.(row.index, col.index))} style={{ transform: `translate(${col.start}px, ${row.start}px)`, width: col.size, height: row.size, lineHeight: `${row.size}px` }}>
+                  <div key={`c-${row.key}-${col.key}`} className={cn("absolute border-b border-r px-2 text-xs sm:text-sm", getRowClassName?.(actualRow), getCellClassName?.(actualRow, actualCol))} style={{ transform: `translate(${col.start}px, ${row.start}px)`, width: col.size, height: row.size, lineHeight: `${row.size}px` }}>
                     <span className="block truncate">{value}</span>
                   </div>
                 )

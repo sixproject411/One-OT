@@ -22,6 +22,12 @@ export const BP_TOTAL_ITEMS = [
   "BS kaleng",
   "BS bucket",
   "BS sealware",
+  "Persentase allu",
+  "Persentase kotak",
+  "Persentase karton",
+  "Persentase kaleng",
+  "Persentase bucket",
+  "Persentase sealware",
 ] as const
 
 export const BP_GRAMASI_ITEMS = [
@@ -69,6 +75,28 @@ export const BP_GRAMASI_ITEMS = [
   "BS kaleng",
   "BS bucket",
   "BS sealware",
+  "Persentase allu 240 g",
+  "Persentase allu 200 g",
+  "Persentase allu 100 g",
+  "Persentase allu 37 g",
+  "Persentase allu 35 g",
+  "Persentase allu 33 g",
+  "Persentase allu 22.5 g",
+  "Persentase allu 15 g",
+  "Persentase allu 4 g",
+  "Persentase kotak",
+  "Persentase karton 240 g",
+  "Persentase karton 200 g",
+  "Persentase karton 100 g",
+  "Persentase karton 37 g",
+  "Persentase karton 35 g",
+  "Persentase karton 33 g",
+  "Persentase karton 22.5 g",
+  "Persentase karton 15 g",
+  "Persentase karton 4 g",
+  "Persentase kaleng",
+  "Persentase bucket",
+  "Persentase sealware",
 ] as const
 
 export function normalizeItemLabel(itemLabel: string) {

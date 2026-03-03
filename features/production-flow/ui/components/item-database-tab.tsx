@@ -1080,6 +1080,7 @@ function MappingEditor({
       | undefined
     if (!activeData || !overData) return
     if (activeData.line !== overData.line) return
+    if (activeData.type !== overData.type) return
 
     setAutoDraftLines((prev) => {
       const lineDraft = prev[activeData.line]

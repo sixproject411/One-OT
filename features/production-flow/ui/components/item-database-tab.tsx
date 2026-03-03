@@ -601,6 +601,7 @@ function ItemCombobox({
   const [open, setOpen] = useState(false)
   const isDesktop = useIsDesktop()
   const normalizedLineContext = lineContext ? normalizeLineCode(lineContext) : ""
+  const displayLineLabel = normalizedLineContext || "-"
   const scopedItems = normalizedLineContext
     ? items.filter((item) => itemHasLine(item, normalizedLineContext))
     : items
@@ -619,7 +620,7 @@ function ItemCombobox({
               <span className="flex flex-col gap-0.5">
                 <span className="font-mono text-[11px] text-muted-foreground">{selected.itemNo}</span>
                 <span className="truncate text-xs">{selected.item}</span>
-                <span className="text-[10px] text-muted-foreground/70">LINE {normalizedLineContext || getNormalizedItemLines(selected).join(", ")}</span>
+                <span className="text-[10px] text-muted-foreground/70">LINE {displayLineLabel}</span>
               </span>
             ) : (
               <span className="text-muted-foreground">{placeholder}</span>
@@ -651,7 +652,7 @@ function ItemCombobox({
               <span className="flex min-w-0 flex-col gap-0.5">
                 <span className="font-mono text-[11px] text-muted-foreground">{item.itemNo}</span>
                 <span className="break-words text-xs leading-snug">{item.item}</span>
-                <span className="text-[10px] text-muted-foreground/60">LINE {normalizedLineContext || getNormalizedItemLines(item).join(", ")}</span>
+                <span className="text-[10px] text-muted-foreground/60">LINE {displayLineLabel}</span>
               </span>
             </CommandItem>
           ))}

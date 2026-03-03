@@ -1,12 +1,24 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { ArrowRight, Check, ChevronsUpDown, Link2, Loader2, Package, RefreshCw, Sparkles, Trash2, Unlink2, Upload } from "lucide-react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
+import {
+  DndContext,
+  PointerSensor,
+  closestCenter,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core"
+import { CSS } from "@dnd-kit/utilities"
+import { ArrowRight, Check, ChevronsUpDown, Link2, Loader2, Package, Plus, RefreshCw, Sparkles, Trash2, Unlink2, Upload } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import {
   Command,
   CommandEmpty,
@@ -17,7 +29,6 @@ import {
 } from "@/components/ui/command"
 import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -269,12 +280,41 @@ type AutoMatchConfidence = "high" | "medium" | "low"
 
 interface AutoMatchSuggestion {
   id: string
+  line: string
   rpAwal: ProductionItem | null
   rpUpdate: ProductionItem | null
   lhp: ProductionItem | null
   score: number
   confidence: AutoMatchConfidence
   reasons: string[]
+}
+
+interface AutoDraftRow {
+  id: string
+  rpAwalItemNo: string | null
+  rpUpdateItemNo: string | null
+  lhpItemNo: string | null
+  score: number
+  confidence: AutoMatchConfidence
+  reasons: string[]
+}
+
+interface AutoDraftLine {
+  line: string
+  rows: AutoDraftRow[]
+  pool: {
+    rpAwal: string[]
+    rpUpdate: string[]
+    lhp: string[]
+  }
+}
+
+interface AutoDnDMeta {
+  line: string
+  area: "pool" | "slot"
+  type: "rpAwal" | "rpUpdate" | "lhp"
+  rowId?: string
+  itemNo: string
 }
 
 const NAME_TOKEN_REPLACEMENTS: Record<string, string> = {
@@ -389,6 +429,103 @@ function confidenceBadgeClass(confidence: AutoMatchConfidence): string {
   if (confidence === "high") return "border-emerald-500/40 bg-emerald-50 text-emerald-700"
   if (confidence === "medium") return "border-amber-500/40 bg-amber-50 text-amber-700"
   return "border-slate-400/40 bg-slate-100 text-slate-700"
+}
+
+function normalizeLineCode(value: string): string {
+  const normalized = value.trim().toUpperCase()
+  const match = normalized.match(/LINE\s*0*(\d{1,2})/) ?? normalized.match(/^0*(\d{1,2})$/)
+  if (!match) return normalized
+  return String(Number(match[1])).padStart(2, "0")
+}
+
+function itemHasLine(item: ProductionItem, lineCode: string): boolean {
+  const normalizedTarget = normalizeLineCode(lineCode)
+  return item.lines.some((line) => normalizeLineCode(line) === normalizedTarget)
+}
+
+function maxWeightAssignments(weightMatrix: number[][]): Array<[number, number]> {
+  const rowCount = weightMatrix.length
+  const colCount = rowCount > 0 ? weightMatrix[0].length : 0
+  if (rowCount === 0 || colCount === 0) return []
+
+  let maxWeight = Number.NEGATIVE_INFINITY
+  for (const row of weightMatrix) {
+    for (const weight of row) {
+      if (Number.isFinite(weight) && weight > maxWeight) maxWeight = weight
+    }
+  }
+  if (!Number.isFinite(maxWeight)) maxWeight = 0
+
+  const size = Math.max(rowCount, colCount)
+  const padCost = maxWeight + 1
+  const cost: number[][] = Array.from({ length: size }, (_, rowIndex) =>
+    Array.from({ length: size }, (_, colIndex) => {
+      if (rowIndex < rowCount && colIndex < colCount) {
+        return maxWeight - weightMatrix[rowIndex][colIndex]
+      }
+      return padCost
+    }),
+  )
+
+  const u = Array(size + 1).fill(0)
+  const v = Array(size + 1).fill(0)
+  const p = Array(size + 1).fill(0)
+  const way = Array(size + 1).fill(0)
+
+  for (let i = 1; i <= size; i += 1) {
+    p[0] = i
+    let j0 = 0
+    const minv = Array(size + 1).fill(Number.POSITIVE_INFINITY)
+    const used = Array(size + 1).fill(false)
+
+    do {
+      used[j0] = true
+      const i0 = p[j0]
+      let delta = Number.POSITIVE_INFINITY
+      let j1 = 0
+
+      for (let j = 1; j <= size; j += 1) {
+        if (used[j]) continue
+        const cur = cost[i0 - 1][j - 1] - u[i0] - v[j]
+        if (cur < minv[j]) {
+          minv[j] = cur
+          way[j] = j0
+        }
+        if (minv[j] < delta) {
+          delta = minv[j]
+          j1 = j
+        }
+      }
+
+      for (let j = 0; j <= size; j += 1) {
+        if (used[j]) {
+          u[p[j]] += delta
+          v[j] -= delta
+        } else {
+          minv[j] -= delta
+        }
+      }
+      j0 = j1
+    } while (p[j0] !== 0)
+
+    do {
+      const j1 = way[j0]
+      p[j0] = p[j1]
+      j0 = j1
+    } while (j0 !== 0)
+  }
+
+  const result: Array<[number, number]> = []
+  for (let col = 1; col <= size; col += 1) {
+    const row = p[col]
+    if (row === 0) continue
+    const rowIndex = row - 1
+    const colIndex = col - 1
+    if (rowIndex < rowCount && colIndex < colCount) {
+      result.push([rowIndex, colIndex])
+    }
+  }
+  return result
 }
 
 function useIsDesktop(minWidth = 1024): boolean {
@@ -509,6 +646,55 @@ function ItemCombobox({
   )
 }
 
+function AutoDraggableChip({
+  id,
+  meta,
+  label,
+}: {
+  id: string
+  meta: AutoDnDMeta
+  label: string
+}) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id,
+    data: meta,
+  })
+
+  const style = {
+    transform: CSS.Translate.toString(transform),
+    opacity: isDragging ? 0.6 : 1,
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...listeners}
+      {...attributes}
+      className="cursor-grab rounded-md border bg-background px-2 py-1 text-[11px] active:cursor-grabbing"
+    >
+      {label}
+    </div>
+  )
+}
+
+function AutoDropSlot({
+  id,
+  data,
+  children,
+}: {
+  id: string
+  data: Omit<AutoDnDMeta, "itemNo">
+  children: ReactNode
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id, data })
+  return (
+    <div ref={setNodeRef} className={cn("min-h-9 rounded-md border border-dashed p-1.5", isOver && "border-primary bg-primary/5")}>
+      {children}
+    </div>
+  )
+}
+
 function MappingEditor({
   projectId,
   rpUpdateItems,
@@ -530,7 +716,8 @@ function MappingEditor({
   const [bulkInput, setBulkInput] = useState("")
   const [isBulkAdding, setIsBulkAdding] = useState(false)
   const [autoSuggestions, setAutoSuggestions] = useState<AutoMatchSuggestion[]>([])
-  const [selectedSuggestionIds, setSelectedSuggestionIds] = useState<Set<string>>(new Set())
+  const [autoDraftLines, setAutoDraftLines] = useState<Record<string, AutoDraftLine>>({})
+  const [selectedAutoLine, setSelectedAutoLine] = useState<string>("all")
   const [isGeneratingAuto, setIsGeneratingAuto] = useState(false)
   const [isApplyingAuto, setIsApplyingAuto] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -590,128 +777,338 @@ function MappingEditor({
     return { high, medium, low }
   }, [autoSuggestions])
 
-  const selectedAutoSuggestions = useMemo(
-    () => autoSuggestions.filter((suggestion) => selectedSuggestionIds.has(suggestion.id)),
-    [autoSuggestions, selectedSuggestionIds],
+  const autoLineOptions = useMemo(() => {
+    const lineSet = new Set<string>()
+    for (const item of [...availableRpAwal, ...availableRpUpdate, ...availableLhp]) {
+      for (const line of item.lines) {
+        const normalized = normalizeLineCode(line)
+        if (normalized) lineSet.add(normalized)
+      }
+    }
+    return Array.from(lineSet).sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))
+  }, [availableLhp, availableRpAwal, availableRpUpdate])
+
+  const autoDraftLineEntries = useMemo(
+    () => Object.entries(autoDraftLines).sort(([left], [right]) => left.localeCompare(right, undefined, { numeric: true })),
+    [autoDraftLines],
   )
 
-  function buildAutoSuggestions(): AutoMatchSuggestion[] {
-    const rpAwalPool = [...availableRpAwal]
-    const rpUpdatePool = [...availableRpUpdate]
-    const lhpPool = [...availableLhp]
+  useEffect(() => {
+    if (selectedAutoLine !== "all" && !autoLineOptions.includes(selectedAutoLine)) {
+      setSelectedAutoLine("all")
+    }
+  }, [autoLineOptions, selectedAutoLine])
 
-    const candidateList: AutoMatchSuggestion[] = []
+  const selectedAutoSuggestions = useMemo(
+    () => autoDraftLineEntries.flatMap(([, lineDraft]) =>
+      lineDraft.rows
+        .filter((row) => row.rpAwalItemNo || row.rpUpdateItemNo || row.lhpItemNo)
+        .map((row) => {
+          const rpAwal = row.rpAwalItemNo ? rpAwalItems.find((item) => item.itemNo === row.rpAwalItemNo) ?? null : null
+          const rpUpdate = row.rpUpdateItemNo ? rpUpdateItems.find((item) => item.itemNo === row.rpUpdateItemNo) ?? null : null
+          const lhp = row.lhpItemNo ? lhpItems.find((item) => item.itemNo === row.lhpItemNo) ?? null : null
+          return {
+            id: row.id,
+            line: lineDraft.line,
+            rpAwal,
+            rpUpdate,
+            lhp,
+            score: row.score,
+            confidence: row.confidence,
+            reasons: row.reasons,
+          } satisfies AutoMatchSuggestion
+        }),
+    ),
+    [autoDraftLineEntries, lhpItems, rpAwalItems, rpUpdateItems],
+  )
 
-    for (const rpAwal of rpAwalPool) {
-      let bestRpUpdate: { item: ProductionItem; score: number } | null = null
-      for (const rpUpdate of rpUpdatePool) {
-        const score = pairScore(rpAwal, rpUpdate, "rp-rp")
-        if (!bestRpUpdate || score > bestRpUpdate.score) {
-          bestRpUpdate = { item: rpUpdate, score }
-        }
+  function buildAutoSuggestionsForLine(
+    lineCode: string,
+    usedRpAwalGlobal: Set<string>,
+    usedRpUpdateGlobal: Set<string>,
+    usedLhpGlobal: Set<string>,
+  ): AutoMatchSuggestion[] {
+    const rpAwalPool = availableRpAwal.filter((item) => itemHasLine(item, lineCode) && !usedRpAwalGlobal.has(item.itemNo))
+    const rpUpdatePool = availableRpUpdate.filter((item) => itemHasLine(item, lineCode) && !usedRpUpdateGlobal.has(item.itemNo))
+    const lhpPool = availableLhp.filter((item) => itemHasLine(item, lineCode) && !usedLhpGlobal.has(item.itemNo))
+
+    if (lhpPool.length === 0 || (rpAwalPool.length === 0 && rpUpdatePool.length === 0)) {
+      return []
+    }
+
+    const awalToUpdate =
+      rpAwalPool.length > 0 && rpUpdatePool.length > 0
+        ? maxWeightAssignments(
+            rpAwalPool.map((rpAwal) => rpUpdatePool.map((rpUpdate) => pairScore(rpAwal, rpUpdate, "rp-rp"))),
+          )
+        : []
+
+    const updateByAwal = new Map<number, number>()
+    const usedUpdateIndexes = new Set<number>()
+    awalToUpdate.forEach(([awalIndex, updateIndex]) => {
+      updateByAwal.set(awalIndex, updateIndex)
+      usedUpdateIndexes.add(updateIndex)
+    })
+
+    const planPairs: Array<{ rpAwal: ProductionItem | null; rpUpdate: ProductionItem | null; planScore: number }> = []
+    rpAwalPool.forEach((rpAwal, awalIndex) => {
+      const updateIndex = updateByAwal.get(awalIndex)
+      const rpUpdate = updateIndex !== undefined ? rpUpdatePool[updateIndex] : null
+      const planScore = rpUpdate ? pairScore(rpAwal, rpUpdate, "rp-rp") : 0
+      planPairs.push({ rpAwal, rpUpdate, planScore })
+    })
+    rpUpdatePool.forEach((rpUpdate, updateIndex) => {
+      if (!usedUpdateIndexes.has(updateIndex)) {
+        planPairs.push({ rpAwal: null, rpUpdate, planScore: 0 })
       }
+    })
 
-      let bestLhp: { item: ProductionItem; score: number } | null = null
-      for (const lhp of lhpPool) {
-        const scoreFromAwal = pairScore(rpAwal, lhp, "rp-lhp")
-        const scoreFromUpdate = bestRpUpdate ? pairScore(bestRpUpdate.item, lhp, "rp-lhp") : 0
-        const combined = scoreFromAwal * 0.65 + scoreFromUpdate * 0.35
-        if (!bestLhp || combined > bestLhp.score) {
-          bestLhp = { item: lhp, score: combined }
-        }
-      }
+    const lhpToPlanAssignments = maxWeightAssignments(
+      lhpPool.map((lhp) =>
+        planPairs.map((planPair) => {
+          const scoreAwalLhp = planPair.rpAwal ? pairScore(planPair.rpAwal, lhp, "rp-lhp") : 0
+          const scoreUpdateLhp = planPair.rpUpdate ? pairScore(planPair.rpUpdate, lhp, "rp-lhp") : 0
+          const score =
+            scoreAwalLhp * (planPair.rpAwal ? 0.45 : 0) +
+            scoreUpdateLhp * (planPair.rpUpdate ? 0.45 : 0) +
+            planPair.planScore * (planPair.rpAwal && planPair.rpUpdate ? 0.1 : 0)
+          return score
+        }),
+      ),
+    )
 
-      const scoreAwalUpdate = bestRpUpdate ? pairScore(rpAwal, bestRpUpdate.item, "rp-rp") : 0
-      const scoreAwalLhp = bestLhp ? pairScore(rpAwal, bestLhp.item, "rp-lhp") : 0
-      const scoreUpdateLhp = bestRpUpdate && bestLhp ? pairScore(bestRpUpdate.item, bestLhp.item, "rp-lhp") : 0
-      const score = scoreAwalUpdate * 0.45 + scoreAwalLhp * 0.35 + scoreUpdateLhp * 0.2
+    const suggestions: AutoMatchSuggestion[] = []
+    lhpToPlanAssignments.forEach(([lhpIndex, pairIndex]) => {
+      const lhp = lhpPool[lhpIndex]
+      const pair = planPairs[pairIndex]
+      if (!lhp || !pair) return
 
-      if (score < 0.45 && !bestRpUpdate && !bestLhp) {
-        continue
-      }
+      const scoreAwalLhp = pair.rpAwal ? pairScore(pair.rpAwal, lhp, "rp-lhp") : 0
+      const scoreUpdateLhp = pair.rpUpdate ? pairScore(pair.rpUpdate, lhp, "rp-lhp") : 0
+      const score =
+        scoreAwalLhp * (pair.rpAwal ? 0.45 : 0) +
+        scoreUpdateLhp * (pair.rpUpdate ? 0.45 : 0) +
+        pair.planScore * (pair.rpAwal && pair.rpUpdate ? 0.1 : 0)
 
-      const reasons: string[] = []
-      if (bestRpUpdate && codeSimilarity(rpAwal.itemNo, bestRpUpdate.item.itemNo) >= 0.99) {
+      if (score < 0.38) return
+
+      const reasons: string[] = [`Strict LINE ${lineCode}`]
+      if (pair.rpAwal && pair.rpUpdate && codeSimilarity(pair.rpAwal.itemNo, pair.rpUpdate.itemNo) >= 0.99) {
         reasons.push("Kode RP Awal dan RP Update sama")
       }
-      if (bestLhp && nameSimilarity(rpAwal.item, bestLhp.item.item) >= 0.55) {
+      if (pair.rpAwal && nameSimilarity(pair.rpAwal.item, lhp.item) >= 0.52) {
         reasons.push("Nama RP Awal dan LHP mirip")
       }
-      if (bestRpUpdate && bestLhp && nameSimilarity(bestRpUpdate.item.item, bestLhp.item.item) >= 0.55) {
+      if (pair.rpUpdate && nameSimilarity(pair.rpUpdate.item, lhp.item) >= 0.52) {
         reasons.push("Nama RP Update dan LHP mirip")
       }
-      if (reasons.length === 0) {
-        reasons.push("Kandidat berdasarkan kombinasi kode, nama, dan line")
-      }
 
-      candidateList.push({
-        id: `${rpAwal.itemNo}__${bestRpUpdate?.item.itemNo ?? ""}__${bestLhp?.item.itemNo ?? ""}`,
-        rpAwal,
-        rpUpdate: bestRpUpdate?.item ?? null,
-        lhp: bestLhp?.item ?? null,
+      suggestions.push({
+        id: `${lineCode}__${pair.rpAwal?.itemNo ?? ""}__${pair.rpUpdate?.itemNo ?? ""}__${lhp.itemNo}`,
+        line: lineCode,
+        rpAwal: pair.rpAwal,
+        rpUpdate: pair.rpUpdate,
+        lhp,
         score,
         confidence: confidenceFromScore(score),
         reasons,
       })
+
+      if (pair.rpAwal) usedRpAwalGlobal.add(pair.rpAwal.itemNo)
+      if (pair.rpUpdate) usedRpUpdateGlobal.add(pair.rpUpdate.itemNo)
+      usedLhpGlobal.add(lhp.itemNo)
+    })
+
+    return suggestions.sort((left, right) => right.score - left.score)
+  }
+
+  function buildAutoSuggestions(): AutoMatchSuggestion[] {
+    const usedRpAwalGlobal = new Set<string>()
+    const usedRpUpdateGlobal = new Set<string>()
+    const usedLhpGlobal = new Set<string>()
+    const targetLines = selectedAutoLine === "all" ? autoLineOptions : [selectedAutoLine]
+
+    const suggestions: AutoMatchSuggestion[] = []
+    for (const lineCode of targetLines) {
+      if (!lineCode) continue
+      const lineSuggestions = buildAutoSuggestionsForLine(
+        lineCode,
+        usedRpAwalGlobal,
+        usedRpUpdateGlobal,
+        usedLhpGlobal,
+      )
+      suggestions.push(...lineSuggestions)
     }
 
-    for (const rpUpdate of rpUpdatePool) {
-      const alreadyAnchored = candidateList.some((candidate) => candidate.rpUpdate?.itemNo === rpUpdate.itemNo)
-      if (alreadyAnchored) continue
+    return suggestions.slice(0, 120)
+  }
 
-      let bestLhp: { item: ProductionItem; score: number } | null = null
-      for (const lhp of lhpPool) {
-        const score = pairScore(rpUpdate, lhp, "rp-lhp")
-        if (!bestLhp || score > bestLhp.score) {
-          bestLhp = { item: lhp, score }
-        }
+  function buildDraftLinesFromSuggestions(suggestions: AutoMatchSuggestion[]): Record<string, AutoDraftLine> {
+    const byLine = new Map<string, AutoMatchSuggestion[]>()
+    const targetLines = selectedAutoLine === "all" ? autoLineOptions : [selectedAutoLine]
+    targetLines.forEach((lineCode) => {
+      if (lineCode) byLine.set(lineCode, [])
+    })
+
+    suggestions.forEach((suggestion) => {
+      const list = byLine.get(suggestion.line) ?? []
+      list.push(suggestion)
+      byLine.set(suggestion.line, list)
+    })
+
+    const draft: Record<string, AutoDraftLine> = {}
+    for (const [line, lineSuggestions] of byLine.entries()) {
+      const rows: AutoDraftRow[] = lineSuggestions.map((suggestion, index) => ({
+        id: `${line}::row-${index + 1}`,
+        rpAwalItemNo: suggestion.rpAwal?.itemNo ?? null,
+        rpUpdateItemNo: suggestion.rpUpdate?.itemNo ?? null,
+        lhpItemNo: suggestion.lhp?.itemNo ?? null,
+        score: suggestion.score,
+        confidence: suggestion.confidence,
+        reasons: suggestion.reasons,
+      }))
+
+      const usedAwal = new Set(rows.map((row) => row.rpAwalItemNo).filter((value): value is string => Boolean(value)))
+      const usedUpdate = new Set(rows.map((row) => row.rpUpdateItemNo).filter((value): value is string => Boolean(value)))
+      const usedLhp = new Set(rows.map((row) => row.lhpItemNo).filter((value): value is string => Boolean(value)))
+
+      const poolAwal = availableRpAwal
+        .filter((item) => itemHasLine(item, line) && !usedAwal.has(item.itemNo))
+        .map((item) => item.itemNo)
+      const poolUpdate = availableRpUpdate
+        .filter((item) => itemHasLine(item, line) && !usedUpdate.has(item.itemNo))
+        .map((item) => item.itemNo)
+      const poolLhp = availableLhp
+        .filter((item) => itemHasLine(item, line) && !usedLhp.has(item.itemNo))
+        .map((item) => item.itemNo)
+
+      const totalPoolCount = poolAwal.length + poolUpdate.length + poolLhp.length
+      if (rows.length === 0 && totalPoolCount > 0) {
+        rows.push({
+          id: `${line}::manual-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+          rpAwalItemNo: null,
+          rpUpdateItemNo: null,
+          lhpItemNo: null,
+          score: 0,
+          confidence: "low",
+          reasons: ["Baris manual"],
+        })
       }
-      const score = bestLhp ? bestLhp.score * 0.7 : 0.35
-      candidateList.push({
-        id: `__${rpUpdate.itemNo}__${bestLhp?.item.itemNo ?? ""}`,
-        rpAwal: null,
-        rpUpdate,
-        lhp: bestLhp?.item ?? null,
-        score,
-        confidence: confidenceFromScore(score),
-        reasons: ["Kandidat dibuat dari RP Update yang belum punya pasangan"],
-      })
+
+      if (rows.length === 0 && totalPoolCount === 0) {
+        continue
+      }
+
+      draft[line] = {
+        line,
+        rows,
+        pool: {
+          rpAwal: poolAwal,
+          rpUpdate: poolUpdate,
+          lhp: poolLhp,
+        },
+      }
     }
 
-    const uniqueSuggestions: AutoMatchSuggestion[] = []
-    const usedRpAwal = new Set<string>()
-    const usedRpUpdate = new Set<string>()
-    const usedLhp = new Set<string>()
+    return draft
+  }
 
-    candidateList
-      .sort((left, right) => right.score - left.score)
-      .forEach((candidate) => {
-        if (candidate.rpAwal?.itemNo && usedRpAwal.has(candidate.rpAwal.itemNo)) return
-        if (candidate.rpUpdate?.itemNo && usedRpUpdate.has(candidate.rpUpdate.itemNo)) return
-        if (candidate.lhp?.itemNo && usedLhp.has(candidate.lhp.itemNo)) return
+  function moveItemBetweenSlots(
+    lineDraft: AutoDraftLine,
+    source: { area: "pool" | "slot"; type: "rpAwal" | "rpUpdate" | "lhp"; rowId?: string },
+    target: { area: "pool" | "slot"; type: "rpAwal" | "rpUpdate" | "lhp"; rowId?: string },
+    itemNo: string,
+  ): AutoDraftLine {
+    if (source.type !== target.type) return lineDraft
+    const key = source.type
+    const next: AutoDraftLine = {
+      ...lineDraft,
+      rows: lineDraft.rows.map((row) => ({ ...row })),
+      pool: {
+        rpAwal: [...lineDraft.pool.rpAwal],
+        rpUpdate: [...lineDraft.pool.rpUpdate],
+        lhp: [...lineDraft.pool.lhp],
+      },
+    }
 
-        uniqueSuggestions.push(candidate)
-        if (candidate.rpAwal?.itemNo) usedRpAwal.add(candidate.rpAwal.itemNo)
-        if (candidate.rpUpdate?.itemNo) usedRpUpdate.add(candidate.rpUpdate.itemNo)
-        if (candidate.lhp?.itemNo) usedLhp.add(candidate.lhp.itemNo)
-      })
+    const field = key === "rpAwal" ? "rpAwalItemNo" : key === "rpUpdate" ? "rpUpdateItemNo" : "lhpItemNo"
 
-    return uniqueSuggestions.slice(0, 60)
+    if (source.area === "pool") {
+      next.pool[key] = next.pool[key].filter((value) => value !== itemNo)
+    } else if (source.rowId) {
+      const sourceRow = next.rows.find((row) => row.id === source.rowId)
+      if (sourceRow) {
+        sourceRow[field] = null
+      }
+    }
+
+    if (target.area === "pool") {
+      if (!next.pool[key].includes(itemNo)) next.pool[key].push(itemNo)
+    } else if (target.rowId) {
+      const targetRow = next.rows.find((row) => row.id === target.rowId)
+      if (targetRow) {
+        const existing = targetRow[field]
+        if (existing && existing !== itemNo) {
+          if (source.area === "slot" && source.rowId) {
+            const sourceRow = next.rows.find((row) => row.id === source.rowId)
+            if (sourceRow) {
+              sourceRow[field] = existing
+            } else if (!next.pool[key].includes(existing)) {
+              next.pool[key].push(existing)
+            }
+          } else if (!next.pool[key].includes(existing)) {
+            next.pool[key].push(existing)
+          }
+        }
+        targetRow[field] = itemNo
+      }
+    }
+
+    return next
+  }
+
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+
+  function handleAutoDraftDragEnd(event: DragEndEvent): void {
+    const { active, over } = event
+    if (!over) return
+    const activeData = active.data.current as
+      | { line: string; area: "pool" | "slot"; type: "rpAwal" | "rpUpdate" | "lhp"; rowId?: string; itemNo: string }
+      | undefined
+    const overData = over.data.current as
+      | { line: string; area: "pool" | "slot"; type: "rpAwal" | "rpUpdate" | "lhp"; rowId?: string }
+      | undefined
+    if (!activeData || !overData) return
+    if (activeData.line !== overData.line) return
+
+    setAutoDraftLines((prev) => {
+      const lineDraft = prev[activeData.line]
+      if (!lineDraft) return prev
+      const updatedLine = moveItemBetweenSlots(
+        lineDraft,
+        { area: activeData.area, type: activeData.type, rowId: activeData.rowId },
+        { area: overData.area, type: overData.type, rowId: overData.rowId },
+        activeData.itemNo,
+      )
+      return {
+        ...prev,
+        [activeData.line]: updatedLine,
+      }
+    })
   }
 
   async function handleGenerateAutoMatch() {
     setIsGeneratingAuto(true)
     try {
       const suggestions = buildAutoSuggestions()
+      const draftLines = buildDraftLinesFromSuggestions(suggestions)
       setAutoSuggestions(suggestions)
-      const defaults = new Set(
-        suggestions
-          .filter((suggestion) => suggestion.confidence === "high")
-          .map((suggestion) => suggestion.id),
-      )
-      setSelectedSuggestionIds(defaults)
-      if (suggestions.length === 0) {
-        toast.error("Belum ada kandidat auto-match")
+      setAutoDraftLines(draftLines)
+
+      if (Object.keys(draftLines).length === 0) {
+        toast.error("Semua item sudah terpasangkan, tidak ada yang bisa dimatch")
+      } else if (suggestions.length === 0) {
+        toast.info("Tidak ada kandidat auto-match, silakan assign manual via drag & drop")
       } else {
         toast.success("Auto-match selesai", {
           description: `${suggestions.length} kandidat ditemukan`,
@@ -748,22 +1145,13 @@ function MappingEditor({
       }
 
       setAutoSuggestions([])
-      setSelectedSuggestionIds(new Set())
+      setAutoDraftLines({})
       toast.success("Auto-match diterapkan", { description: `${added} mapping ditambahkan` })
     } catch {
       toast.error("Gagal menerapkan auto-match")
     } finally {
       setIsApplyingAuto(false)
     }
-  }
-
-  function toggleSuggestion(id: string, checked: boolean): void {
-    setSelectedSuggestionIds((prev) => {
-      const next = new Set(prev)
-      if (checked) next.add(id)
-      else next.delete(id)
-      return next
-    })
   }
 
   async function handleAdd() {
@@ -902,6 +1290,44 @@ function MappingEditor({
     }
   }
 
+  function getItemByType(type: "rpAwal" | "rpUpdate" | "lhp", itemNo: string | null): ProductionItem | null {
+    if (!itemNo) return null
+    if (type === "rpAwal") return rpAwalItems.find((item) => item.itemNo === itemNo) ?? null
+    if (type === "rpUpdate") return rpUpdateItems.find((item) => item.itemNo === itemNo) ?? null
+    return lhpItems.find((item) => item.itemNo === itemNo) ?? null
+  }
+
+  function getItemShortLabel(type: "rpAwal" | "rpUpdate" | "lhp", itemNo: string | null): string {
+    const item = getItemByType(type, itemNo)
+    if (!item) return "Kosong"
+    return `${item.itemNo} - ${item.item}`
+  }
+
+  function handleAddAutoDraftRow(lineCode: string): void {
+    setAutoDraftLines((prev) => {
+      const lineDraft = prev[lineCode]
+      if (!lineDraft) return prev
+
+      const manualRow: AutoDraftRow = {
+        id: `${lineCode}::manual-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        rpAwalItemNo: null,
+        rpUpdateItemNo: null,
+        lhpItemNo: null,
+        score: 0,
+        confidence: "low",
+        reasons: ["Baris manual"],
+      }
+
+      return {
+        ...prev,
+        [lineCode]: {
+          ...lineDraft,
+          rows: [...lineDraft.rows, manualRow],
+        },
+      }
+    })
+  }
+
   const canAdd = (!!selectedRpUpdate || !!selectedRpAwal || !!selectedLhp) && !isAdding
 
   const noItemsAtAll = rpUpdateItems.length === 0 && rpAwalItems.length === 0 && lhpItems.length === 0
@@ -1001,9 +1427,20 @@ function MappingEditor({
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="space-y-0.5">
                     <p className="text-xs font-medium">Auto-Match (Rekomendasi)</p>
-                    <p className="text-[11px] text-muted-foreground">Sistem mencocokkan RP Awal, RP Update, dan LHP berdasarkan kode, nama item, dan line.</p>
+                    <p className="text-[11px] text-muted-foreground">Sistem mencocokkan RP Awal, RP Update, dan LHP dengan constraint strict per LINE.</p>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Select value={selectedAutoLine} onValueChange={setSelectedAutoLine}>
+                      <SelectTrigger className="h-8 w-[150px] text-xs sm:w-[190px]">
+                        <SelectValue placeholder="Pilih LINE" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Semua LINE</SelectItem>
+                        {autoLineOptions.map((lineCode) => (
+                          <SelectItem key={lineCode} value={lineCode}>LINE {lineCode}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                     <Button
                       size="sm"
                       variant="outline"
@@ -1017,16 +1454,16 @@ function MappingEditor({
                     <Button
                       size="sm"
                       onClick={handleApplyAutoMatch}
-                      disabled={isApplyingAuto || selectedSuggestionIds.size === 0 || !user}
+                      disabled={isApplyingAuto || selectedAutoSuggestions.length === 0 || !user}
                       className="h-8 gap-1.5 text-xs"
                     >
                       {isApplyingAuto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                      Apply ({selectedSuggestionIds.size})
+                      Apply ({selectedAutoSuggestions.length})
                     </Button>
                   </div>
                 </div>
 
-                {autoSuggestions.length > 0 ? (
+                {autoDraftLineEntries.length > 0 ? (
                   <div className="space-y-2">
                     <div className="flex flex-wrap gap-1.5">
                       <Badge className={cn("text-[10px]", confidenceBadgeClass("high"))}>{autoSummary.high} High</Badge>
@@ -1034,72 +1471,144 @@ function MappingEditor({
                       <Badge className={cn("text-[10px]", confidenceBadgeClass("low"))}>{autoSummary.low} Low</Badge>
                     </div>
 
-                    <div className="max-h-64 overflow-auto rounded-md border bg-background">
-                      <div className="hidden lg:block">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              <TableHead className="w-10 text-xs" />
-                              <TableHead className="text-xs">RP Awal</TableHead>
-                              <TableHead className="text-xs">RP Update</TableHead>
-                              <TableHead className="text-xs">LHP</TableHead>
-                              <TableHead className="text-xs">Confidence</TableHead>
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {autoSuggestions.map((suggestion) => (
-                              <TableRow key={suggestion.id}>
-                                <TableCell>
-                                  <Checkbox
-                                    checked={selectedSuggestionIds.has(suggestion.id)}
-                                    onCheckedChange={(checked) => toggleSuggestion(suggestion.id, checked === true)}
-                                  />
-                                </TableCell>
-                                <TableCell className="text-[11px]">
-                                  {suggestion.rpAwal ? `${suggestion.rpAwal.itemNo} - ${suggestion.rpAwal.item}` : "—"}
-                                </TableCell>
-                                <TableCell className="text-[11px]">
-                                  {suggestion.rpUpdate ? `${suggestion.rpUpdate.itemNo} - ${suggestion.rpUpdate.item}` : "—"}
-                                </TableCell>
-                                <TableCell className="text-[11px]">
-                                  {suggestion.lhp ? `${suggestion.lhp.itemNo} - ${suggestion.lhp.item}` : "—"}
-                                </TableCell>
-                                <TableCell>
-                                  <div className="space-y-1">
-                                    <Badge className={cn("text-[10px]", confidenceBadgeClass(suggestion.confidence))}>
-                                      {suggestion.confidence.toUpperCase()} ({Math.round(suggestion.score * 100)}%)
-                                    </Badge>
-                                    <p className="line-clamp-2 text-[10px] text-muted-foreground">{suggestion.reasons.join("; ")}</p>
-                                  </div>
-                                </TableCell>
-                              </TableRow>
-                            ))}
-                          </TableBody>
-                        </Table>
-                      </div>
-
-                      <div className="space-y-2 p-2 lg:hidden">
-                        {autoSuggestions.map((suggestion) => (
-                          <div key={suggestion.id} className="space-y-1 rounded-md border p-2">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="space-y-1">
-                                <Badge className={cn("text-[10px]", confidenceBadgeClass(suggestion.confidence))}>
-                                  {suggestion.confidence.toUpperCase()} ({Math.round(suggestion.score * 100)}%)
-                                </Badge>
-                                <p className="line-clamp-2 text-[10px] text-muted-foreground">{suggestion.reasons.join("; ")}</p>
+                    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleAutoDraftDragEnd}>
+                      <Accordion type="multiple" className="rounded-md border bg-background">
+                        {autoDraftLineEntries.map(([lineCode, lineDraft]) => (
+                        <AccordionItem value={`line-${lineCode}`} key={lineCode}>
+                          <AccordionTrigger className="px-3 py-2 text-xs hover:no-underline">
+                            <div className="flex w-full items-center justify-between gap-2 pr-2">
+                              <span className="font-medium">LINE {lineCode}</span>
+                              <div className="flex items-center gap-1.5">
+                                <Badge variant="outline" className="text-[10px]">{lineDraft.rows.length} row</Badge>
+                                <Badge variant="secondary" className="text-[10px]">pool {lineDraft.pool.rpAwal.length + lineDraft.pool.rpUpdate.length + lineDraft.pool.lhp.length}</Badge>
                               </div>
-                              <Checkbox
-                                checked={selectedSuggestionIds.has(suggestion.id)}
-                                onCheckedChange={(checked) => toggleSuggestion(suggestion.id, checked === true)}
-                              />
                             </div>
-                            <p className="text-[11px]"><span className="font-medium">Awal:</span> {suggestion.rpAwal ? `${suggestion.rpAwal.itemNo}` : "—"}</p>
-                            <p className="text-[11px]"><span className="font-medium">Update:</span> {suggestion.rpUpdate ? `${suggestion.rpUpdate.itemNo}` : "—"}</p>
-                            <p className="text-[11px]"><span className="font-medium">LHP:</span> {suggestion.lhp ? `${suggestion.lhp.itemNo}` : "—"}</p>
-                          </div>
+                          </AccordionTrigger>
+                          <AccordionContent className="px-3 pb-3">
+                            <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
+                              <div className="space-y-2">
+                                <div className="flex justify-end">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 gap-1.5 text-[11px]"
+                                    onClick={() => handleAddAutoDraftRow(lineCode)}
+                                  >
+                                    <Plus className="h-3.5 w-3.5" />
+                                    Tambah Baris
+                                  </Button>
+                                </div>
+                                {lineDraft.rows.map((row) => (
+                                  <div key={row.id} className="space-y-2 rounded-md border bg-background p-2.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                      <Badge className={cn("text-[10px]", confidenceBadgeClass(row.confidence))}>
+                                        {row.confidence.toUpperCase()} ({Math.round(row.score * 100)}%)
+                                      </Badge>
+                                      <p className="line-clamp-1 text-[10px] text-muted-foreground">{row.reasons.join("; ")}</p>
+                                    </div>
+
+                                    <div className="grid gap-2 md:grid-cols-3">
+                                      <div className="space-y-1">
+                                        <p className="text-[10px] font-medium text-muted-foreground">RP Awal</p>
+                                        <AutoDropSlot id={`slot-${lineCode}-${row.id}-rpAwal`} data={{ line: lineCode, area: "slot", type: "rpAwal", rowId: row.id }}>
+                                          {row.rpAwalItemNo ? (
+                                            <AutoDraggableChip
+                                              id={`chip-${lineCode}-${row.id}-rpAwal-${row.rpAwalItemNo}`}
+                                              meta={{ line: lineCode, area: "slot", type: "rpAwal", rowId: row.id, itemNo: row.rpAwalItemNo }}
+                                              label={getItemShortLabel("rpAwal", row.rpAwalItemNo)}
+                                            />
+                                          ) : <span className="text-[10px] text-muted-foreground">Drop item RP Awal</span>}
+                                        </AutoDropSlot>
+                                      </div>
+
+                                      <div className="space-y-1">
+                                        <p className="text-[10px] font-medium text-muted-foreground">RP Update</p>
+                                        <AutoDropSlot id={`slot-${lineCode}-${row.id}-rpUpdate`} data={{ line: lineCode, area: "slot", type: "rpUpdate", rowId: row.id }}>
+                                          {row.rpUpdateItemNo ? (
+                                            <AutoDraggableChip
+                                              id={`chip-${lineCode}-${row.id}-rpUpdate-${row.rpUpdateItemNo}`}
+                                              meta={{ line: lineCode, area: "slot", type: "rpUpdate", rowId: row.id, itemNo: row.rpUpdateItemNo }}
+                                              label={getItemShortLabel("rpUpdate", row.rpUpdateItemNo)}
+                                            />
+                                          ) : <span className="text-[10px] text-muted-foreground">Drop item RP Update</span>}
+                                        </AutoDropSlot>
+                                      </div>
+
+                                      <div className="space-y-1">
+                                        <p className="text-[10px] font-medium text-muted-foreground">LHP</p>
+                                        <AutoDropSlot id={`slot-${lineCode}-${row.id}-lhp`} data={{ line: lineCode, area: "slot", type: "lhp", rowId: row.id }}>
+                                          {row.lhpItemNo ? (
+                                            <AutoDraggableChip
+                                              id={`chip-${lineCode}-${row.id}-lhp-${row.lhpItemNo}`}
+                                              meta={{ line: lineCode, area: "slot", type: "lhp", rowId: row.id, itemNo: row.lhpItemNo }}
+                                              label={getItemShortLabel("lhp", row.lhpItemNo)}
+                                            />
+                                          ) : <span className="text-[10px] text-muted-foreground">Drop item LHP</span>}
+                                        </AutoDropSlot>
+                                      </div>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+
+                              <div className="space-y-2 rounded-md border bg-muted/30 p-2.5">
+                                <p className="text-[10px] font-medium text-muted-foreground">Pool Unmatched (drag ke slot)</p>
+
+                                <div className="space-y-1">
+                                  <p className="text-[10px] text-muted-foreground">RP Awal</p>
+                                  <AutoDropSlot id={`pool-${lineCode}-rpAwal`} data={{ line: lineCode, area: "pool", type: "rpAwal" }}>
+                                    <div className="flex flex-wrap gap-1">
+                                      {lineDraft.pool.rpAwal.length > 0 ? lineDraft.pool.rpAwal.map((itemNo) => (
+                                        <AutoDraggableChip
+                                          key={`pool-chip-${lineCode}-rpAwal-${itemNo}`}
+                                          id={`pool-chip-${lineCode}-rpAwal-${itemNo}`}
+                                          meta={{ line: lineCode, area: "pool", type: "rpAwal", itemNo }}
+                                          label={getItemShortLabel("rpAwal", itemNo)}
+                                        />
+                                      )) : <span className="text-[10px] text-muted-foreground">Tidak ada sisa item</span>}
+                                    </div>
+                                  </AutoDropSlot>
+                                </div>
+
+                                <div className="space-y-1">
+                                  <p className="text-[10px] text-muted-foreground">RP Update</p>
+                                  <AutoDropSlot id={`pool-${lineCode}-rpUpdate`} data={{ line: lineCode, area: "pool", type: "rpUpdate" }}>
+                                    <div className="flex flex-wrap gap-1">
+                                      {lineDraft.pool.rpUpdate.length > 0 ? lineDraft.pool.rpUpdate.map((itemNo) => (
+                                        <AutoDraggableChip
+                                          key={`pool-chip-${lineCode}-rpUpdate-${itemNo}`}
+                                          id={`pool-chip-${lineCode}-rpUpdate-${itemNo}`}
+                                          meta={{ line: lineCode, area: "pool", type: "rpUpdate", itemNo }}
+                                          label={getItemShortLabel("rpUpdate", itemNo)}
+                                        />
+                                      )) : <span className="text-[10px] text-muted-foreground">Tidak ada sisa item</span>}
+                                    </div>
+                                  </AutoDropSlot>
+                                </div>
+
+                                <div className="space-y-1">
+                                  <p className="text-[10px] text-muted-foreground">LHP</p>
+                                  <AutoDropSlot id={`pool-${lineCode}-lhp`} data={{ line: lineCode, area: "pool", type: "lhp" }}>
+                                    <div className="flex flex-wrap gap-1">
+                                      {lineDraft.pool.lhp.length > 0 ? lineDraft.pool.lhp.map((itemNo) => (
+                                        <AutoDraggableChip
+                                          key={`pool-chip-${lineCode}-lhp-${itemNo}`}
+                                          id={`pool-chip-${lineCode}-lhp-${itemNo}`}
+                                          meta={{ line: lineCode, area: "pool", type: "lhp", itemNo }}
+                                          label={getItemShortLabel("lhp", itemNo)}
+                                        />
+                                      )) : <span className="text-[10px] text-muted-foreground">Tidak ada sisa item</span>}
+                                    </div>
+                                  </AutoDropSlot>
+                                </div>
+                              </div>
+                            </div>
+                          </AccordionContent>
+                        </AccordionItem>
                         ))}
-                      </div>
-                    </div>
+                      </Accordion>
+                    </DndContext>
                   </div>
                 ) : null}
               </div>

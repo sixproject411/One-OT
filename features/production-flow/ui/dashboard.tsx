@@ -15,6 +15,7 @@ import { MasterItemTab } from "@/features/production-flow/ui/components/master-i
 import { MasterLineTab } from "@/features/production-flow/ui/components/master-line-tab"
 import { MasterMesinTab } from "@/features/production-flow/ui/components/master-mesin-tab"
 import { PlanVsActualTab } from "@/features/production-flow/ui/components/plan-vs-actual-tab"
+import { BsProcessingTab } from "@/features/production-flow/ui/components/bs-processing-tab"
 import { RencanaProduksiDatabaseTab } from "@/features/production-flow/ui/components/rencana-produksi-database-tab"
 import { RencanaProduksiTab } from "@/features/production-flow/ui/components/rencana-produksi-tab"
 import { SicTab } from "@/features/production-flow/ui/components/sic-tab"
@@ -36,12 +37,13 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const iconElement = createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) })
   const { hasLines, activeLineNumbers, activeLineLabels, loading: linesLoading } = useMasterLines(projectId)
   const [masterView, setMasterView] = useState<"line" | "item" | "mesin">("line")
-  const [reportView, setReportView] = useState<"database" | "item-database" | "plan-vs-actual" | "sic" | "daily-report">("database")
+  const [reportView, setReportView] = useState<"database" | "item-database" | "plan-vs-actual" | "bs-processing" | "sic" | "daily-report">("database")
   const [mountedMasterViews, setMountedMasterViews] = useState({ line: true, item: false, mesin: false })
   const [mountedReportViews, setMountedReportViews] = useState({
     database: true,
     "item-database": false,
     "plan-vs-actual": false,
+    "bs-processing": false,
     sic: false,
     "daily-report": false,
   })
@@ -60,6 +62,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       { value: "database" as const, label: "Rekap Data", icon: Database },
       { value: "item-database" as const, label: "Item", icon: Package },
       { value: "plan-vs-actual" as const, label: "Plan vs Actual", icon: ArrowLeftRight },
+      { value: "bs-processing" as const, label: "Pengolahan BS", icon: ClipboardList },
       { value: "sic" as const, label: "SIC", icon: Timer },
       { value: "daily-report" as const, label: "Daily Report", icon: ClipboardList },
     ],
@@ -71,7 +74,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     setMountedMasterViews((prev) => ({ ...prev, [value]: true }))
   }
 
-  const handleReportViewChange = (value: "database" | "item-database" | "plan-vs-actual" | "sic" | "daily-report") => {
+  const handleReportViewChange = (value: "database" | "item-database" | "plan-vs-actual" | "bs-processing" | "sic" | "daily-report") => {
     setReportView(value)
     setMountedReportViews((prev) => ({ ...prev, [value]: true }))
   }
@@ -250,6 +253,11 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
             {mountedReportViews["plan-vs-actual"] ? (
               <div className={cn(reportView === "plan-vs-actual" ? "" : "hidden")} aria-hidden={reportView !== "plan-vs-actual"}>
                 <PlanVsActualTab projectId={projectId} />
+              </div>
+            ) : null}
+            {mountedReportViews["bs-processing"] ? (
+              <div className={cn(reportView === "bs-processing" ? "" : "hidden")} aria-hidden={reportView !== "bs-processing"}>
+                <BsProcessingTab projectId={projectId} />
               </div>
             ) : null}
             {mountedReportViews.sic ? (

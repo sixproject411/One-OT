@@ -24,6 +24,7 @@ import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/pr
 import { subscribeRpWaferAwalLatest, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { PlanVsActualCharts } from "@/features/production-flow/ui/components/plan-vs-actual-charts"
+import { PlanVsActualPareto } from "@/features/production-flow/ui/components/plan-vs-actual-pareto"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
   buildSanitizedCsv,
@@ -702,16 +703,25 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
 
         <div className="mt-3 sm:mt-4">
           {displayAoa && mergedAoa && selectedChartLine ? (
-            <PlanVsActualCharts
-              displayAoa={displayAoa}
-              mergedAoa={mergedAoa}
-              hideAwalMeta={hideAwalMeta}
-              hideUpdateMeta={hideUpdateMeta}
-              hideLhpMeta={hideLhpMeta}
-              availableLines={availableChartLines}
-              selectedLine={selectedChartLine}
-              onSelectedLineChange={setSelectedChartLine}
-            />
+            <>
+              <PlanVsActualCharts
+                displayAoa={displayAoa}
+                mergedAoa={mergedAoa}
+                hideAwalMeta={hideAwalMeta}
+                hideUpdateMeta={hideUpdateMeta}
+                hideLhpMeta={hideLhpMeta}
+                availableLines={availableChartLines}
+                selectedLine={selectedChartLine}
+                onSelectedLineChange={setSelectedChartLine}
+              />
+              <PlanVsActualPareto
+                mergedAoa={mergedAoa}
+                selectedLine={selectedChartLine}
+                hideAwalMeta={hideAwalMeta}
+                hideUpdateMeta={hideUpdateMeta}
+                hideLhpMeta={hideLhpMeta}
+              />
+            </>
           ) : null}
         </div>
       </CardContent>

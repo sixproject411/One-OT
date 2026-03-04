@@ -529,8 +529,8 @@ function buildHorizontalRow(
 
     if (desc.type === 'daily' || desc.recalcDailyIndices.length === 0) {
       // Daily col or no-cutoff period/ytd/grand: use original value
-      rpVal = rpSourceRow ? (rpSourceRow[3 + desc.originalIndex] ?? null) : null
-      lhpVal = lhpSourceRow ? (lhpSourceRow[3 + desc.originalIndex] ?? null) : null
+      rpVal = rpSourceRow ? toFiniteNumber(rpSourceRow[3 + desc.originalIndex]) : null
+      lhpVal = lhpSourceRow ? toFiniteNumber(lhpSourceRow[3 + desc.originalIndex]) : null
     } else {
       // Cutoff active: recalculate from included dailies
       rpVal = sumDailies(rpSourceRow, desc.recalcDailyIndices)
@@ -578,9 +578,9 @@ function buildHorizontalRowDual(
     let actualVal: CellValue
 
     if (desc.type === "daily" || desc.recalcDailyIndices.length === 0) {
-      awalVal = awalSourceRow ? (awalSourceRow[3 + desc.originalIndex] ?? null) : null
-      updateVal = updateSourceRow ? (updateSourceRow[3 + desc.originalIndex] ?? null) : null
-      actualVal = lhpSourceRow ? (lhpSourceRow[3 + desc.originalIndex] ?? null) : null
+      awalVal = awalSourceRow ? toFiniteNumber(awalSourceRow[3 + desc.originalIndex]) : null
+      updateVal = updateSourceRow ? toFiniteNumber(updateSourceRow[3 + desc.originalIndex]) : null
+      actualVal = lhpSourceRow ? toFiniteNumber(lhpSourceRow[3 + desc.originalIndex]) : null
     } else {
       awalVal = sumDailies(awalSourceRow, desc.recalcDailyIndices)
       updateVal = sumDailies(updateSourceRow, desc.recalcDailyIndices)
@@ -620,10 +620,8 @@ function sumDailies(sourceRow: CellValue[] | undefined, dailyIndices: number[]):
   let sum = 0
   let hasAnyValue = false
   for (const idx of dailyIndices) {
-    const val = sourceRow[3 + idx]
-    if (val == null || val === '') continue
-    const n = typeof val === 'number' ? val : Number(val)
-    if (!isNaN(n)) {
+    const n = toFiniteNumber(sourceRow[3 + idx])
+    if (n !== null) {
       sum += n
       hasAnyValue = true
     }
@@ -632,8 +630,27 @@ function sumDailies(sourceRow: CellValue[] | undefined, dailyIndices: number[]):
 }
 
 function calcPercentage(plan: CellValue, actual: CellValue): CellValue {
-  const p = typeof plan === 'number' ? plan : Number(plan)
-  const a = typeof actual === 'number' ? actual : Number(actual)
-  if (isNaN(p) || isNaN(a) || p === 0) return ''
+  const p = toFiniteNumber(plan)
+  const a = toFiniteNumber(actual)
+  if (p === null || a === null || p === 0) return ''
   return `${((a / p) * 100).toFixed(2)}%`
+}
+
+function toFiniteNumber(value: CellValue): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null
+  }
+
+  if (typeof value !== 'string') {
+    return null
+  }
+
+  const trimmed = value.trim()
+  if (!trimmed || trimmed === '—') {
+    return null
+  }
+
+  const normalized = trimmed.replaceAll(',', '')
+  const parsed = Number(normalized)
+  return Number.isFinite(parsed) ? parsed : null
 }

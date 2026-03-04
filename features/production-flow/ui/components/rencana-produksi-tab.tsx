@@ -374,8 +374,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
       setBpMonthOptions(monthOptions)
       setBpSelectedMonth(selectedMonth)
-      setBpWeekMode(DEFAULT_BP_WEEKLY_OPTIONS.mode)
-      setBpCustomEndDaysInput("8,15,22")
       setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")

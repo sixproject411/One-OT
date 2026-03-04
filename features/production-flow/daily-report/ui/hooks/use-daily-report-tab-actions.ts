@@ -1,0 +1,195 @@
+"use client"
+
+import { useCallback } from "react"
+import { toast } from "sonner"
+import * as XLSX from "xlsx-js-style"
+
+import { createEmptyProductRow, type DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
+import { computeRatioPercent, getBpDailyValue, getEepeDailyValue, toDateLabel, toNumeric, type PlanVsActualCell } from "@/features/production-flow/daily-report/ui/daily-report-utils"
+
+interface UseDailyReportTabActionsParams {
+  values: DailyReportValues
+  setValues: React.Dispatch<React.SetStateAction<DailyReportValues>>
+  rekapStatus: "loading" | "missing" | "date-missing" | "ready"
+  mergedAoa: PlanVsActualCell[][] | null
+  dailyColumnPair: { planCol: number; actualCol: number } | null
+  productNameSource: "lhp" | "rp"
+  setIsLoadingProdukFromRekap: React.Dispatch<React.SetStateAction<boolean>>
+  bpLoading: boolean
+  eepeLoading: boolean
+  bpAoa: PlanVsActualCell[][]
+  eepeAoa: PlanVsActualCell[][]
+  setIsLoadingBsFromRekap: React.Dispatch<React.SetStateAction<boolean>>
+  previewText: string
+}
+
+export function useDailyReportTabActions({
+  values,
+  setValues,
+  rekapStatus,
+  mergedAoa,
+  dailyColumnPair,
+  productNameSource,
+  setIsLoadingProdukFromRekap,
+  bpLoading,
+  eepeLoading,
+  bpAoa,
+  eepeAoa,
+  setIsLoadingBsFromRekap,
+  previewText,
+}: UseDailyReportTabActionsParams) {
+  const handleLoadProdukFromRekap = useCallback(async () => {
+    if (rekapStatus !== "ready" || !mergedAoa || !dailyColumnPair) {
+      toast.error("Rekap Data belum siap untuk tanggal ini.")
+      return
+    }
+
+    setIsLoadingProdukFromRekap(true)
+    try {
+      const { planCol, actualCol } = dailyColumnPair
+      const productsByLine = new Map<number, Map<string, { name: string; plan: number; actual: number }>>()
+
+      for (const row of mergedAoa.slice(3)) {
+        const lineLabel = String(row[0] ?? "").trim()
+        if (!lineLabel || lineLabel.toUpperCase().startsWith("TOTAL")) continue
+        const lineMatch = lineLabel.match(/(\d+)/)
+        if (!lineMatch) continue
+        const lineNumber = Number(lineMatch[1])
+        if (!Number.isFinite(lineNumber)) continue
+
+        const planName = String(row[2] ?? "").trim()
+        const actualName = String(row[4] ?? "").trim()
+        const name = productNameSource === "lhp" ? actualName || planName : planName || actualName
+        if (!name) continue
+
+        const plan = toNumeric(row[planCol] ?? null)
+        const actual = toNumeric(row[actualCol] ?? null)
+
+        const lineMap = productsByLine.get(lineNumber) ?? new Map<string, { name: string; plan: number; actual: number }>()
+        const key = name.toLowerCase()
+        const existing = lineMap.get(key)
+        if (existing) {
+          existing.plan += plan
+          existing.actual += actual
+        } else {
+          lineMap.set(key, { name, plan, actual })
+        }
+        productsByLine.set(lineNumber, lineMap)
+      }
+
+      setValues((prev) => ({
+        ...prev,
+        lines: prev.lines.map((line) => {
+          if (line.isOff) return line
+          const items = Array.from(productsByLine.get(line.lineNumber)?.values() ?? []).filter((item) =>
+            productNameSource === "lhp" ? item.actual > 0 : item.plan > 0,
+          )
+          const rows = items.length
+            ? items.map((item) => {
+                const row = createEmptyProductRow()
+                return { ...row, name: item.name, plan: item.plan, actual: item.actual }
+              })
+            : [createEmptyProductRow()]
+          return { ...line, products: rows }
+        }),
+      }))
+      toast.success(`Produk dimuat untuk ${toDateLabel(values.meta.date)}.`)
+    } catch (_error) {
+      toast.error("Gagal memuat produk.")
+    } finally {
+      setIsLoadingProdukFromRekap(false)
+    }
+  }, [dailyColumnPair, mergedAoa, productNameSource, rekapStatus, setIsLoadingProdukFromRekap, setValues, values.meta.date])
+
+  const handleLoadBsFromRekap = useCallback(async () => {
+    if (bpLoading || eepeLoading) {
+      toast.error("Data BS masih dimuat. Coba lagi sebentar.")
+      return
+    }
+    if (bpAoa.length === 0 && eepeAoa.length === 0) {
+      toast.error("Data BS belum tersedia. Simpan EEPE/BP ke Rekap Data terlebih dahulu.")
+      return
+    }
+
+    setIsLoadingBsFromRekap(true)
+    try {
+      const dateKey = values.meta.date
+
+      setValues((prev) => {
+        let hasChange = false
+
+        const nextLines = prev.lines.map((line) => {
+          if (line.isOff) return line
+          const current = line.badstock
+          let nextBb = current.bb
+          let nextAllu = current.allu
+          let nextKarton = current.karton
+
+          if (eepeAoa.length > 0) {
+            const totalBs = getEepeDailyValue(eepeAoa, dateKey, line.lineNumber, "TOTAL BS")
+            const input = getEepeDailyValue(eepeAoa, dateKey, line.lineNumber, "INPUT")
+            const bb = computeRatioPercent(totalBs, input)
+            if (bb !== null && Math.abs(bb - current.bb) > 0.001) {
+              nextBb = bb
+            }
+          }
+
+          if (bpAoa.length > 0) {
+            const pakaiAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai allu")
+            const bsAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS allu")
+            const alluDenom = (pakaiAllu ?? 0) + (bsAllu ?? 0)
+            const allu = computeRatioPercent(bsAllu, alluDenom)
+            if (allu !== null && Math.abs(allu - current.allu) > 0.001) {
+              nextAllu = allu
+            }
+
+            const pakaiKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai karton")
+            const bsKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS karton")
+            const kartonDenom = (pakaiKarton ?? 0) + (bsKarton ?? 0)
+            const karton = computeRatioPercent(bsKarton, kartonDenom)
+            if (karton !== null && Math.abs(karton - current.karton) > 0.001) {
+              nextKarton = karton
+            }
+          }
+
+          if (nextBb !== current.bb || nextAllu !== current.allu || nextKarton !== current.karton) {
+            hasChange = true
+            return {
+              ...line,
+              badstock: {
+                bb: nextBb,
+                allu: nextAllu,
+                karton: nextKarton,
+              },
+            }
+          }
+
+          return line
+        })
+
+        if (!hasChange) return prev
+        return { ...prev, lines: nextLines }
+      })
+
+      toast.success(`BS dimuat untuk ${toDateLabel(values.meta.date)}.`)
+    } catch (_error) {
+      toast.error("Gagal memuat BS.")
+    } finally {
+      setIsLoadingBsFromRekap(false)
+    }
+  }, [bpAoa, bpLoading, eepeAoa, eepeLoading, setIsLoadingBsFromRekap, setValues, values.meta.date])
+
+  const exportPreviewXlsx = useCallback(() => {
+    const workbook = XLSX.utils.book_new()
+    const rows = previewText.split("\n").map((line) => [line])
+    const sheet = XLSX.utils.aoa_to_sheet(rows)
+    XLSX.utils.book_append_sheet(workbook, sheet, "Daily Report")
+    XLSX.writeFile(workbook, `daily-report-${values.meta.date}.xlsx`)
+  }, [previewText, values.meta.date])
+
+  return {
+    handleLoadProdukFromRekap,
+    handleLoadBsFromRekap,
+    exportPreviewXlsx,
+  }
+}

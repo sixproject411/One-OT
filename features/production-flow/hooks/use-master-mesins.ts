@@ -24,38 +24,53 @@ interface UseMasterMesinsReturn {
   refresh: () => void
 }
 
+const EMPTY_MESINS: MasterMesin[] = []
+
 export function useMasterMesins(projectId: string): UseMasterMesinsReturn {
-  const [mesins, setMesins] = useState<MasterMesin[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<{
+    key: string
+    mesins: MasterMesin[]
+    error: string | null
+  }>({
+    key: "",
+    mesins: [],
+    error: null,
+  })
   const [refreshKey, setRefreshKey] = useState(0)
+  const activeKey = projectId ? `${projectId}:${refreshKey}` : ""
 
   useEffect(() => {
-    if (!projectId) {
-      setMesins([])
-      setLoading(false)
+    if (!activeKey) {
       return
     }
-
-    setLoading(true)
-    setError(null)
 
     const unsubscribe = subscribeMasterMesins(
       projectId,
       (data) => {
-        setMesins(data)
-        setLoading(false)
-        setError(null)
+        setSnapshot({
+          key: activeKey,
+          mesins: data,
+          error: null,
+        })
       },
       (err) => {
         console.error("useMasterMesins subscription error:", err)
-        setError("Gagal memuat data mesin.")
-        setLoading(false)
+        setSnapshot({
+          key: activeKey,
+          mesins: [],
+          error: "Gagal memuat data mesin.",
+        })
       },
     )
 
     return unsubscribe
-  }, [projectId, refreshKey])
+  }, [activeKey, projectId])
+
+  const mesins = useMemo(() => {
+    return activeKey && snapshot.key === activeKey ? snapshot.mesins : EMPTY_MESINS
+  }, [activeKey, snapshot.key, snapshot.mesins])
+  const loading = Boolean(activeKey) && snapshot.key !== activeKey
+  const error = activeKey && snapshot.key === activeKey ? snapshot.error : null
 
   const activeMesins = useMemo(
     () => mesins.filter((m) => m.isActive),

@@ -107,16 +107,32 @@ function createDraftBoard(boardId: string, dateKey: string, shiftId: SicShiftId,
 export function useSicBoard({ projectId, dateKey, shiftId, lineNumber }: UseSicBoardParams): UseSicBoardReturn {
   const { user, userProfile } = useAuth()
 
-  const [config, setConfig] = useState<SicConfig>(DEFAULT_SIC_CONFIG)
-  const [board, setBoard] = useState<SicBoard | null>(null)
-  const [loadingConfig, setLoadingConfig] = useState(true)
-  const [loadingBoard, setLoadingBoard] = useState(true)
+  const [configSnapshot, setConfigSnapshot] = useState<{
+    projectId: string
+    config: SicConfig
+  }>({
+    projectId: "",
+    config: DEFAULT_SIC_CONFIG,
+  })
+  const [boardSnapshot, setBoardSnapshot] = useState<{
+    boardKey: string
+    board: SicBoard | null
+  }>({
+    boardKey: "",
+    board: null,
+  })
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const boardRef = useRef<SicBoard | null>(null)
   const initializedBoardKeyRef = useRef<string | null>(null)
+
+  const config =
+    projectId && configSnapshot.projectId === projectId
+      ? configSnapshot.config
+      : DEFAULT_SIC_CONFIG
+  const loadingConfig = Boolean(projectId) && configSnapshot.projectId !== projectId
 
   const boardId = useMemo(
     () => (lineNumber > 0 ? buildSicBoardId(dateKey, shiftId, lineNumber) : ""),
@@ -127,52 +143,12 @@ export function useSicBoard({ projectId, dateKey, shiftId, lineNumber }: UseSicB
     return config.shifts.find((shift) => shift.id === shiftId) ?? config.shifts[0] ?? DEFAULT_SIC_CONFIG.shifts[0]
   }, [config.shifts, shiftId])
 
-  useEffect(() => {
-    setLoadingConfig(true)
-    const unsubscribe = subscribeSicConfig(
-      projectId,
-      (nextConfig) => {
-        setConfig(nextConfig)
-        setLoadingConfig(false)
-      },
-      () => {
-        setLoadingConfig(false)
-      },
-    )
-
-    return () => {
-      unsubscribe()
-    }
-  }, [projectId])
-
-  useEffect(() => {
-    if (!projectId || !boardId) {
-      setBoard(null)
-      setLoadingBoard(false)
-      return
-    }
-
-    setLoadingBoard(true)
-    const unsubscribe = subscribeSicBoard(
-      projectId,
-      boardId,
-      (nextBoard) => {
-        const normalized = nextBoard
-          ? ensureBoardShape(nextBoard, shiftConfig, config.intervalMinutes)
-          : null
-        boardRef.current = normalized
-        setBoard(normalized)
-        setLoadingBoard(false)
-      },
-      () => {
-        setLoadingBoard(false)
-      },
-    )
-
-    return () => {
-      unsubscribe()
-    }
-  }, [boardId, config.intervalMinutes, projectId, shiftConfig])
+  const boardKey = useMemo(
+    () => (projectId && boardId ? `${projectId}:${boardId}` : ""),
+    [boardId, projectId],
+  )
+  const board = boardKey && boardSnapshot.boardKey === boardKey ? boardSnapshot.board : null
+  const loadingBoard = Boolean(boardKey) && boardSnapshot.boardKey !== boardKey
 
   const persistBoard = useCallback(
     async (nextBoard: SicBoard) => {
@@ -208,31 +184,98 @@ export function useSicBoard({ projectId, dateKey, shiftId, lineNumber }: UseSicB
   )
 
   useEffect(() => {
-    if (!projectId || !boardId || loadingConfig || lineNumber <= 0) return
+    if (!projectId) {
+      return
+    }
 
-    if (board) return
+    const unsubscribe = subscribeSicConfig(
+      projectId,
+      (nextConfig) => {
+        setConfigSnapshot({
+          projectId,
+          config: nextConfig,
+        })
+      },
+      () => {
+        setConfigSnapshot((prev) =>
+          prev.projectId === projectId
+            ? prev
+            : {
+                projectId,
+                config: DEFAULT_SIC_CONFIG,
+              },
+        )
+      },
+    )
 
-    if (initializedBoardKeyRef.current === boardId) return
+    return unsubscribe
+  }, [projectId])
 
-    initializedBoardKeyRef.current = boardId
+  useEffect(() => {
+    if (!projectId || !boardId || lineNumber <= 0) {
+      return
+    }
 
-    const draft = createDraftBoard(boardId, dateKey, shiftId, lineNumber, config)
-    boardRef.current = draft
-    setBoard(draft)
-    void persistBoard(draft)
-  }, [board, boardId, config, dateKey, lineNumber, loadingConfig, persistBoard, projectId, shiftId])
+    const currentBoardKey = `${projectId}:${boardId}`
+    const unsubscribe = subscribeSicBoard(
+      projectId,
+      boardId,
+      (nextBoard) => {
+        if (nextBoard) {
+          initializedBoardKeyRef.current = null
+          const normalized = ensureBoardShape(nextBoard, shiftConfig, config.intervalMinutes)
+          boardRef.current = normalized
+          setBoardSnapshot({
+            boardKey: currentBoardKey,
+            board: normalized,
+          })
+          return
+        }
+
+        if (initializedBoardKeyRef.current === currentBoardKey) {
+          setBoardSnapshot({
+            boardKey: currentBoardKey,
+            board: null,
+          })
+          return
+        }
+
+        initializedBoardKeyRef.current = currentBoardKey
+        const draft = createDraftBoard(boardId, dateKey, shiftId, lineNumber, config)
+        boardRef.current = draft
+        setBoardSnapshot({
+          boardKey: currentBoardKey,
+          board: draft,
+        })
+        void persistBoard(draft)
+      },
+      () => {
+        setBoardSnapshot({
+          boardKey: currentBoardKey,
+          board: null,
+        })
+      },
+    )
+
+    return unsubscribe
+  }, [boardId, config, config.intervalMinutes, dateKey, lineNumber, persistBoard, projectId, shiftConfig, shiftId])
 
   const queueSave = useCallback(
     (nextBoard: SicBoard) => {
       boardRef.current = nextBoard
-      setBoard(nextBoard)
+      if (boardKey) {
+        setBoardSnapshot({
+          boardKey,
+          board: nextBoard,
+        })
+      }
 
       if (debounceRef.current) clearTimeout(debounceRef.current)
       debounceRef.current = setTimeout(() => {
         void persistBoard(nextBoard)
       }, 500)
     },
-    [persistBoard],
+    [boardKey, persistBoard],
   )
 
   const setIntervalField = useCallback(

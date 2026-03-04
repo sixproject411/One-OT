@@ -214,7 +214,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     return buildRoundedAoAWithDateSum(active)
-  }, [active, activePreset])
+  }, [active, activePreset, isEepeMonthlyPivot])
 
   const applyLhpPreview = useCallback((rows: LhpInputFgRow[], monthKey: string) => {
     const preview = buildPivotPreviewFromInputFgRows(rows, monthKey, lhpWeeklyOptions)

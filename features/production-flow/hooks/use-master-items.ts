@@ -24,38 +24,53 @@ interface UseMasterItemsReturn {
   refresh: () => void
 }
 
+const EMPTY_ITEMS: MasterItem[] = []
+
 export function useMasterItems(projectId: string): UseMasterItemsReturn {
-  const [items, setItems] = useState<MasterItem[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<{
+    key: string
+    items: MasterItem[]
+    error: string | null
+  }>({
+    key: "",
+    items: [],
+    error: null,
+  })
   const [refreshKey, setRefreshKey] = useState(0)
+  const activeKey = projectId ? `${projectId}:${refreshKey}` : ""
 
   useEffect(() => {
-    if (!projectId) {
-      setItems([])
-      setLoading(false)
+    if (!activeKey) {
       return
     }
-
-    setLoading(true)
-    setError(null)
 
     const unsubscribe = subscribeMasterItems(
       projectId,
       (data) => {
-        setItems(data)
-        setLoading(false)
-        setError(null)
+        setSnapshot({
+          key: activeKey,
+          items: data,
+          error: null,
+        })
       },
       (err) => {
         console.error("useMasterItems subscription error:", err)
-        setError("Gagal memuat data item.")
-        setLoading(false)
+        setSnapshot({
+          key: activeKey,
+          items: [],
+          error: "Gagal memuat data item.",
+        })
       },
     )
 
     return unsubscribe
-  }, [projectId, refreshKey])
+  }, [activeKey, projectId])
+
+  const items = useMemo(() => {
+    return activeKey && snapshot.key === activeKey ? snapshot.items : EMPTY_ITEMS
+  }, [activeKey, snapshot.items, snapshot.key])
+  const loading = Boolean(activeKey) && snapshot.key !== activeKey
+  const error = activeKey && snapshot.key === activeKey ? snapshot.error : null
 
   const activeItems = useMemo(
     () => items.filter((item) => item.isActive),

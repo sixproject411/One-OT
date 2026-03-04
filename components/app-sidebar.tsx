@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useEffect, useState } from "react"
+import { useSyncExternalStore } from "react"
 import { usePathname, useRouter } from "next/navigation"
 
 import {
@@ -89,11 +89,11 @@ export function AppSidebar() {
   const { userProfile } = useAuth()
   const { isAdmin } = useRole()
   const { setTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
 
   const initials = userProfile?.fullName
     ? userProfile.fullName
@@ -153,7 +153,7 @@ export function AppSidebar() {
           </SidebarGroupContent>
         </SidebarGroup>
 
-        {mounted && isAdmin && (
+        {isClient && isAdmin && (
           <>
             <Separator className="my-2" />
             <SidebarGroup>
@@ -227,7 +227,7 @@ export function AppSidebar() {
       <SidebarFooter>
         <SidebarMenu>
           <SidebarMenuItem>
-          {mounted ? (
+          {isClient ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton

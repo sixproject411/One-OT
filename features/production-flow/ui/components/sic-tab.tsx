@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { format } from "date-fns"
 import { id as localeId } from "date-fns/locale"
 import { CalendarIcon, Download, Loader2, Save } from "lucide-react"
@@ -91,7 +91,7 @@ export function SicTab({ projectId }: SicTabProps) {
 
   const [selectedDate, setSelectedDate] = useState<Date>(new Date())
   const [selectedShiftId, setSelectedShiftId] = useState<SicShiftId>("S1")
-  const [selectedLine, setSelectedLine] = useState<number>(0)
+  const [selectedLineOverride, setSelectedLineOverride] = useState<number>(0)
   const [detailIntervalStart, setDetailIntervalStart] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<"board" | "recap">("board")
   const [mountedModes, setMountedModes] = useState({ board: true, recap: false })
@@ -104,13 +104,8 @@ export function SicTab({ projectId }: SicTabProps) {
     }
   }
 
-  useEffect(() => {
-    if (selectedLine > 0) return
-    const firstLine = activeLines[0]
-    if (firstLine) {
-      setSelectedLine(firstLine.lineNumber)
-    }
-  }, [activeLines, selectedLine])
+  const selectedLine =
+    selectedLineOverride > 0 ? selectedLineOverride : (activeLines[0]?.lineNumber ?? 0)
 
   const dateKey = useMemo(() => toJakartaDateKey(selectedDate), [selectedDate])
 
@@ -321,7 +316,10 @@ export function SicTab({ projectId }: SicTabProps) {
 
             <div className="space-y-1.5">
               <Label>LINE</Label>
-              <Select value={String(selectedLine)} onValueChange={(value) => setSelectedLine(Number(value) || 0)}>
+              <Select
+                value={String(selectedLine)}
+                onValueChange={(value) => setSelectedLineOverride(Number(value) || 0)}
+              >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Pilih LINE" />
                 </SelectTrigger>

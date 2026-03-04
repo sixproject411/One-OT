@@ -17,9 +17,6 @@ import {
   UNIT_COL,
   normalizeItemLabel,
   type BpBlockRowData,
-  type BpLineBlock,
-  type BpDateGroup,
-  type BpPivotColDef,
   forceFullVisibleRange,
   getBpRekapBsCellValue,
   getBpRekapBsCellValueByAddress,
@@ -429,8 +426,6 @@ export function buildPivotPreviewFromBpRekapBs(
             const bsVal = bsAcc?.periodTotals.get(colDef.periodIndex) ?? 0
             computedCells.push(formatRatioPercent(bsVal, pakaiVal + bsVal))
           } else if (colDef.kind === "ytd") {
-            const pakaiVal = pakaiAcc?.periodTotals.get(colDef.periodIndex) ?? 0
-            const bsVal = bsAcc?.periodTotals.get(colDef.periodIndex) ?? 0
             // YTD: use accumulated period totals up to this period
             let pakaiYtd = 0
             let bsYtd = 0

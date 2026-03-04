@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   type MesinGraphNode,
@@ -45,35 +45,47 @@ export function useMesinGraph(
   projectId: string,
   lineNumber: number,
 ): UseMesinGraphReturn {
-  const [graphNodes, setGraphNodes] = useState<MesinGraphNode[]>([])
-  const [graphEdges, setGraphEdges] = useState<MesinGraphEdge[]>([])
-  const [graphGridSettings, setGraphGridSettings] =
-    useState<MesinGraphGridSettings>(DEFAULT_GRID_SETTINGS)
-  const [loading, setLoading] = useState(true)
+  const [graphSnapshot, setGraphSnapshot] = useState<{
+    key: string
+    nodes: MesinGraphNode[]
+    edges: MesinGraphEdge[]
+    settings: MesinGraphGridSettings
+  }>({
+    key: "",
+    nodes: [],
+    edges: [],
+    settings: DEFAULT_GRID_SETTINGS,
+  })
   const [saving, setSaving] = useState(false)
+  const activeKey = useMemo(
+    () => (projectId && lineNumber > 0 ? `${projectId}:${lineNumber}` : ""),
+    [lineNumber, projectId],
+  )
 
   const isMountedRef = useRef(true)
   const nodesRef = useRef<MesinGraphNode[]>([])
   const edgesRef = useRef<MesinGraphEdge[]>([])
   const settingsRef = useRef<MesinGraphGridSettings>(DEFAULT_GRID_SETTINGS)
 
+  const graphNodes = activeKey && graphSnapshot.key === activeKey ? graphSnapshot.nodes : []
+  const graphEdges = activeKey && graphSnapshot.key === activeKey ? graphSnapshot.edges : []
+  const graphGridSettings =
+    activeKey && graphSnapshot.key === activeKey
+      ? graphSnapshot.settings
+      : DEFAULT_GRID_SETTINGS
+  const loading = Boolean(activeKey) && graphSnapshot.key !== activeKey
+
   // ── Real-time subscription ───────────────────────────────────────────────
 
   useEffect(() => {
     isMountedRef.current = true
 
-    if (!projectId || lineNumber <= 0) {
-      setGraphNodes([])
-      setGraphEdges([])
-      setGraphGridSettings(DEFAULT_GRID_SETTINGS)
+    if (!activeKey) {
       nodesRef.current = []
       edgesRef.current = []
       settingsRef.current = DEFAULT_GRID_SETTINGS
-      setLoading(false)
       return
     }
-
-    setLoading(true)
 
     const unsubscribe = subscribeMesinGraph(
       projectId,
@@ -84,18 +96,26 @@ export function useMesinGraph(
         const nextEdges = graph?.edges ?? []
         const nextSettings = graph?.gridSettings ?? DEFAULT_GRID_SETTINGS
 
-        setGraphNodes(nextNodes)
-        setGraphEdges(nextEdges)
-        setGraphGridSettings(nextSettings)
+        setGraphSnapshot({
+          key: activeKey,
+          nodes: nextNodes,
+          edges: nextEdges,
+          settings: nextSettings,
+        })
 
         nodesRef.current = nextNodes
         edgesRef.current = nextEdges
         settingsRef.current = nextSettings
-        setLoading(false)
       },
       (err) => {
         console.error("useMesinGraph subscription error:", err)
-        if (isMountedRef.current) setLoading(false)
+        if (!isMountedRef.current) return
+        setGraphSnapshot({
+          key: activeKey,
+          nodes: [],
+          edges: [],
+          settings: DEFAULT_GRID_SETTINGS,
+        })
       },
     )
 
@@ -103,7 +123,7 @@ export function useMesinGraph(
       isMountedRef.current = false
       unsubscribe()
     }
-  }, [projectId, lineNumber])
+  }, [activeKey, lineNumber, projectId])
 
   const saveGraphNow = useCallback(
     (
@@ -115,6 +135,14 @@ export function useMesinGraph(
       nodesRef.current = nodes
       edgesRef.current = edges
       settingsRef.current = nextSettings
+      if (activeKey) {
+        setGraphSnapshot({
+          key: activeKey,
+          nodes,
+          edges,
+          settings: nextSettings,
+        })
+      }
 
       setSaving(true)
       return saveMesinGraph(projectId, lineNumber, nodes, edges, nextSettings)
@@ -126,16 +154,25 @@ export function useMesinGraph(
           if (isMountedRef.current) setSaving(false)
         })
     },
-    [lineNumber, projectId],
+    [activeKey, lineNumber, projectId],
   )
 
   const saveGridSettingsNow = useCallback(
     (settings: MesinGraphGridSettings): Promise<{ error: string | null }> => {
       settingsRef.current = settings
-      setGraphGridSettings(settings)
+      if (activeKey) {
+        setGraphSnapshot((prev) =>
+          prev.key === activeKey
+            ? {
+                ...prev,
+                settings,
+              }
+            : prev,
+        )
+      }
       return saveGraphNow(nodesRef.current, edgesRef.current, settings)
     },
-    [saveGraphNow],
+    [activeKey, saveGraphNow],
   )
 
   return {

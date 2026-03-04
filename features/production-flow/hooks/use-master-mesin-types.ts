@@ -16,39 +16,55 @@ interface UseMasterMesinTypesReturn {
   refresh: () => void
 }
 
+const EMPTY_MESIN_TYPES: MasterMesinType[] = []
+
 export function useMasterMesinTypes(projectId: string): UseMasterMesinTypesReturn {
-  const [types, setTypes] = useState<MasterMesinType[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<{
+    key: string
+    types: MasterMesinType[]
+    error: string | null
+  }>({
+    key: "",
+    types: [],
+    error: null,
+  })
   const [refreshKey, setRefreshKey] = useState(0)
+  const activeKey = projectId ? `${projectId}:${refreshKey}` : ""
 
   useEffect(() => {
-    if (!projectId) {
-      setTypes([])
-      setLoading(false)
+    if (!activeKey) {
       return
     }
-
-    setLoading(true)
-    setError(null)
 
     const unsubscribe = subscribeMasterMesinTypes(
       projectId,
       (data) => {
-        setTypes(data)
-        setLoading(false)
-        setError(null)
+        setSnapshot({
+          key: activeKey,
+          types: data,
+          error: null,
+        })
       },
       (err) => {
         console.error("useMasterMesinTypes subscription error:", err)
-        setTypes([])
-        setLoading(false)
-        setError("Gagal memuat master tipe mesin.")
+        setSnapshot({
+          key: activeKey,
+          types: [],
+          error: "Gagal memuat master tipe mesin.",
+        })
       },
     )
 
     return unsubscribe
-  }, [projectId, refreshKey])
+  }, [activeKey, projectId])
+
+  const types = useMemo(() => {
+    return activeKey && snapshot.key === activeKey
+      ? snapshot.types
+      : EMPTY_MESIN_TYPES
+  }, [activeKey, snapshot.key, snapshot.types])
+  const loading = Boolean(activeKey) && snapshot.key !== activeKey
+  const error = activeKey && snapshot.key === activeKey ? snapshot.error : null
 
   const activeTypes = useMemo(() => types.filter((type) => type.isActive), [types])
   const typeNames = useMemo(() => activeTypes.map((type) => type.typeName), [activeTypes])

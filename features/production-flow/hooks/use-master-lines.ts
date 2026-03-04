@@ -28,38 +28,53 @@ interface UseMasterLinesReturn {
   refresh: () => void
 }
 
+const EMPTY_LINES: MasterLine[] = []
+
 export function useMasterLines(projectId: string): UseMasterLinesReturn {
-  const [lines, setLines] = useState<MasterLine[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<{
+    key: string
+    lines: MasterLine[]
+    error: string | null
+  }>({
+    key: "",
+    lines: [],
+    error: null,
+  })
   const [refreshKey, setRefreshKey] = useState(0)
+  const activeKey = projectId ? `${projectId}:${refreshKey}` : ""
 
   useEffect(() => {
-    if (!projectId) {
-      setLines([])
-      setLoading(false)
+    if (!activeKey) {
       return
     }
-
-    setLoading(true)
-    setError(null)
 
     const unsubscribe = subscribeMasterLines(
       projectId,
       (data) => {
-        setLines(data)
-        setLoading(false)
-        setError(null)
+        setSnapshot({
+          key: activeKey,
+          lines: data,
+          error: null,
+        })
       },
       (err) => {
         console.error("useMasterLines subscription error:", err)
-        setError("Gagal memuat data LINE.")
-        setLoading(false)
+        setSnapshot({
+          key: activeKey,
+          lines: [],
+          error: "Gagal memuat data LINE.",
+        })
       },
     )
 
     return unsubscribe
-  }, [projectId, refreshKey])
+  }, [activeKey, projectId])
+
+  const lines = useMemo(() => {
+    return activeKey && snapshot.key === activeKey ? snapshot.lines : EMPTY_LINES
+  }, [activeKey, snapshot.key, snapshot.lines])
+  const loading = Boolean(activeKey) && snapshot.key !== activeKey
+  const error = activeKey && snapshot.key === activeKey ? snapshot.error : null
 
   const activeLines = useMemo(
     () => lines.filter((l) => l.isActive),

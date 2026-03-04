@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ChangeEvent, type ReactNode } from "react"
 import {
   DndContext,
   PointerSensor,
@@ -29,13 +29,22 @@ import {
 } from "@/components/ui/command"
 import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { getLhpInputFgLatest } from "@/features/production-flow/data/lhp-input-fg-firestore"
-import { getRpWaferAwalLatest } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import {
+  getLhpInputFgLatest,
+  subscribeLhpInputFgLatest,
+  type LhpInputFgSavedDocument,
+} from "@/features/production-flow/data/lhp-input-fg-firestore"
+import {
+  getRpWaferAwalLatest,
+  subscribeRpWaferAwalLatest,
+  type RpWaferAwalSavedDocument,
+} from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import {
   addItemMappingByLine,
   deleteItemMappingByLine,
@@ -52,7 +61,11 @@ import {
   subscribeRpWaferItems,
   type ProductionItemsDocument,
 } from "@/features/production-flow/data/production-items-firestore"
-import { getRpWaferLatest } from "@/features/production-flow/data/rp-wafer-firestore"
+import {
+  getRpWaferLatest,
+  subscribeRpWaferLatest,
+  type RpWaferSavedDocument,
+} from "@/features/production-flow/data/rp-wafer-firestore"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { cn } from "@/lib/utils"
 
@@ -480,6 +493,91 @@ function makeLineItemKey(lineCode: string, itemNo: string): string {
   return `${normalizeLineCode(lineCode)}::${itemNo}`
 }
 
+function parseCutoffDay(value: string): number | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  const parsed = Number.parseInt(trimmed, 10)
+  if (!Number.isFinite(parsed) || parsed < 1 || parsed > 31) return null
+  return parsed
+}
+
+function parseDateHeaderDay(value: unknown): number | null {
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  const match = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/)
+  if (!match) return null
+  const day = Number.parseInt(match[1], 10)
+  if (!Number.isFinite(day) || day < 1 || day > 31) return null
+  return day
+}
+
+function toNumericCell(value: unknown): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0
+  if (typeof value !== "string") return 0
+  const raw = value.trim()
+  if (!raw) return 0
+
+  if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(raw)) {
+    const normalized = raw.replace(/\./g, "").replace(",", ".")
+    const parsed = Number.parseFloat(normalized)
+    return Number.isFinite(parsed) ? parsed : 0
+  }
+
+  const normalized = raw.replace(/,/g, "")
+  const parsed = Number.parseFloat(normalized)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function buildQtyByLineItemMap(
+  aoa: Array<Array<string | number | null>>,
+  cutoffDay: number | null,
+): Map<string, number> {
+  const map = new Map<string, number>()
+  if (!Array.isArray(aoa) || aoa.length < 4) return map
+
+  const headerRow = aoa[0] ?? []
+  const maxCol = Math.max(...aoa.map((row) => row.length), 0)
+  let grandCol = -1
+  const dailyCols: Array<{ col: number; day: number }> = []
+
+  for (let col = 3; col < maxCol; col += 1) {
+    const headerVal = headerRow[col]
+    if (typeof headerVal === "string" && headerVal.trim().toUpperCase() === "GRAND") {
+      grandCol = col
+      continue
+    }
+    const day = parseDateHeaderDay(headerVal)
+    if (day !== null) {
+      dailyCols.push({ col, day })
+    }
+  }
+
+  const activeDailyCols = cutoffDay ? dailyCols.filter((entry) => entry.day <= cutoffDay) : dailyCols
+
+  for (let rowIndex = 3; rowIndex < aoa.length; rowIndex += 1) {
+    const row = aoa[rowIndex] ?? []
+    const lineCode = normalizeLineCode(String(row[0] ?? "").trim())
+    const itemNo = String(row[1] ?? "").trim()
+    if (!lineCode || lineCode === "-" || !itemNo) continue
+
+    const qty = cutoffDay !== null
+      ? activeDailyCols.reduce((sum, entry) => sum + toNumericCell(row[entry.col]), 0)
+      : grandCol >= 0
+        ? toNumericCell(row[grandCol])
+        : activeDailyCols.reduce((sum, entry) => sum + toNumericCell(row[entry.col]), 0)
+
+    const key = makeLineItemKey(lineCode, itemNo)
+    map.set(key, (map.get(key) ?? 0) + qty)
+  }
+
+  return map
+}
+
+function formatQtyDisplay(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "-"
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value)
+}
+
 function maxWeightAssignments(weightMatrix: number[][]): Array<[number, number]> {
   const rowCount = weightMatrix.length
   const colCount = rowCount > 0 ? weightMatrix[0].length : 0
@@ -690,10 +788,14 @@ function AutoDraggableChip({
   id,
   meta,
   label,
+  qty,
+  cutoffDay,
 }: {
   id: string
   meta: AutoDnDMeta
   label: string
+  qty: number | null
+  cutoffDay: number | null
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id,
@@ -714,9 +816,14 @@ function AutoDraggableChip({
       className="cursor-grab rounded-md border bg-background px-2 py-1 active:cursor-grabbing"
     >
       <div className="flex flex-col gap-1">
-        <Badge variant="outline" className="w-fit px-1.5 py-0 text-[10px] text-muted-foreground">
-          LINE {meta.line}
-        </Badge>
+        <div className="flex flex-wrap gap-1">
+          <Badge variant="outline" className="w-fit px-1.5 py-0 text-[10px] text-muted-foreground">
+            LINE {meta.line}
+          </Badge>
+          <Badge variant="secondary" className="w-fit px-1.5 py-0 text-[10px]">
+            {cutoffDay !== null ? `QTY<=${cutoffDay}` : "QTY"} {formatQtyDisplay(qty)}
+          </Badge>
+        </div>
         <span className="whitespace-normal break-words text-[11px] leading-snug">{label}</span>
       </div>
     </div>
@@ -764,9 +871,13 @@ function MappingEditor({
   const [autoSuggestions, setAutoSuggestions] = useState<AutoMatchSuggestion[]>([])
   const [autoDraftLines, setAutoDraftLines] = useState<Record<string, AutoDraftLine>>({})
   const [selectedAutoLine, setSelectedAutoLine] = useState<string>("all")
+  const [cutoffInput, setCutoffInput] = useState("")
   const [isGeneratingAuto, setIsGeneratingAuto] = useState(false)
   const [isApplyingAuto, setIsApplyingAuto] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [rpUpdateLatest, setRpUpdateLatest] = useState<RpWaferSavedDocument | null>(null)
+  const [rpAwalLatest, setRpAwalLatest] = useState<RpWaferAwalSavedDocument | null>(null)
+  const [lhpLatest, setLhpLatest] = useState<LhpInputFgSavedDocument | null>(null)
 
   const mappedRpUpdateLineKeys = useMemo(
     () => new Set(mappings.filter((m) => m.rpItemNo).map((m) => makeLineItemKey(m.lineCode, m.rpItemNo))),
@@ -885,6 +996,30 @@ function MappingEditor({
   }, [autoLineOptions, selectedAutoLine])
 
   useEffect(() => {
+    const unsubRpUpdate = subscribeRpWaferLatest(
+      projectId,
+      (data) => setRpUpdateLatest(data),
+      () => setRpUpdateLatest(null),
+    )
+    const unsubRpAwal = subscribeRpWaferAwalLatest(
+      projectId,
+      (data) => setRpAwalLatest(data),
+      () => setRpAwalLatest(null),
+    )
+    const unsubLhp = subscribeLhpInputFgLatest(
+      projectId,
+      (data) => setLhpLatest(data),
+      () => setLhpLatest(null),
+    )
+
+    return () => {
+      unsubRpUpdate()
+      unsubRpAwal()
+      unsubLhp()
+    }
+  }, [projectId])
+
+  useEffect(() => {
     if (!manualLine && manualLineOptions.length > 0) {
       setManualLine(manualLineOptions[0])
       return
@@ -914,6 +1049,28 @@ function MappingEditor({
     selectedRpAwal,
     selectedRpUpdate,
   ])
+
+  const cutoffDay = useMemo(() => parseCutoffDay(cutoffInput), [cutoffInput])
+
+  const rpUpdateQtyMap = useMemo(
+    () => buildQtyByLineItemMap(rpUpdateLatest?.aoa ?? [], cutoffDay),
+    [cutoffDay, rpUpdateLatest?.aoa],
+  )
+  const rpAwalQtyMap = useMemo(
+    () => buildQtyByLineItemMap(rpAwalLatest?.aoa ?? [], cutoffDay),
+    [cutoffDay, rpAwalLatest?.aoa],
+  )
+  const lhpQtyMap = useMemo(
+    () => buildQtyByLineItemMap(lhpLatest?.aoa ?? [], cutoffDay),
+    [cutoffDay, lhpLatest?.aoa],
+  )
+
+  function getChipQty(type: "rpAwal" | "rpUpdate" | "lhp", lineCode: string, itemNo: string): number | null {
+    const key = makeLineItemKey(lineCode, itemNo)
+    if (type === "rpAwal") return rpAwalQtyMap.get(key) ?? null
+    if (type === "rpUpdate") return rpUpdateQtyMap.get(key) ?? null
+    return lhpQtyMap.get(key) ?? null
+  }
 
   const selectedAutoSuggestions = useMemo(
     () => autoDraftLineEntries.flatMap(([, lineDraft]) =>
@@ -1640,6 +1797,13 @@ function MappingEditor({
                         ))}
                       </SelectContent>
                     </Select>
+                    <Input
+                      value={cutoffInput}
+                      onChange={(event: ChangeEvent<HTMLInputElement>) => setCutoffInput(event.target.value)}
+                      placeholder="Cutoff (1-31)"
+                      className="h-8 w-[120px] text-xs"
+                      inputMode="numeric"
+                    />
                     <Button
                       size="sm"
                       variant="outline"
@@ -1716,6 +1880,8 @@ function MappingEditor({
                                               id={`chip-${lineCode}-${row.id}-rpAwal-${row.rpAwalItemNo}`}
                                               meta={{ line: lineCode, area: "slot", type: "rpAwal", rowId: row.id, itemNo: row.rpAwalItemNo }}
                                               label={getItemShortLabel("rpAwal", row.rpAwalItemNo)}
+                                              qty={getChipQty("rpAwal", lineCode, row.rpAwalItemNo)}
+                                              cutoffDay={cutoffDay}
                                             />
                                           ) : <span className="text-[10px] text-muted-foreground">Drop item RP Awal</span>}
                                         </AutoDropSlot>
@@ -1729,6 +1895,8 @@ function MappingEditor({
                                               id={`chip-${lineCode}-${row.id}-rpUpdate-${row.rpUpdateItemNo}`}
                                               meta={{ line: lineCode, area: "slot", type: "rpUpdate", rowId: row.id, itemNo: row.rpUpdateItemNo }}
                                               label={getItemShortLabel("rpUpdate", row.rpUpdateItemNo)}
+                                              qty={getChipQty("rpUpdate", lineCode, row.rpUpdateItemNo)}
+                                              cutoffDay={cutoffDay}
                                             />
                                           ) : <span className="text-[10px] text-muted-foreground">Drop item RP Update</span>}
                                         </AutoDropSlot>
@@ -1742,6 +1910,8 @@ function MappingEditor({
                                               id={`chip-${lineCode}-${row.id}-lhp-${row.lhpItemNo}`}
                                               meta={{ line: lineCode, area: "slot", type: "lhp", rowId: row.id, itemNo: row.lhpItemNo }}
                                               label={getItemShortLabel("lhp", row.lhpItemNo)}
+                                              qty={getChipQty("lhp", lineCode, row.lhpItemNo)}
+                                              cutoffDay={cutoffDay}
                                             />
                                           ) : <span className="text-[10px] text-muted-foreground">Drop item LHP</span>}
                                         </AutoDropSlot>
@@ -1764,6 +1934,8 @@ function MappingEditor({
                                           id={`pool-chip-${lineCode}-rpAwal-${itemNo}`}
                                           meta={{ line: lineCode, area: "pool", type: "rpAwal", itemNo }}
                                           label={getItemShortLabel("rpAwal", itemNo)}
+                                          qty={getChipQty("rpAwal", lineCode, itemNo)}
+                                          cutoffDay={cutoffDay}
                                         />
                                       )) : <span className="text-[10px] text-muted-foreground">Tidak ada sisa item</span>}
                                     </div>
@@ -1780,6 +1952,8 @@ function MappingEditor({
                                           id={`pool-chip-${lineCode}-rpUpdate-${itemNo}`}
                                           meta={{ line: lineCode, area: "pool", type: "rpUpdate", itemNo }}
                                           label={getItemShortLabel("rpUpdate", itemNo)}
+                                          qty={getChipQty("rpUpdate", lineCode, itemNo)}
+                                          cutoffDay={cutoffDay}
                                         />
                                       )) : <span className="text-[10px] text-muted-foreground">Tidak ada sisa item</span>}
                                     </div>
@@ -1796,6 +1970,8 @@ function MappingEditor({
                                           id={`pool-chip-${lineCode}-lhp-${itemNo}`}
                                           meta={{ line: lineCode, area: "pool", type: "lhp", itemNo }}
                                           label={getItemShortLabel("lhp", itemNo)}
+                                          qty={getChipQty("lhp", lineCode, itemNo)}
+                                          cutoffDay={cutoffDay}
                                         />
                                       )) : <span className="text-[10px] text-muted-foreground">Tidak ada sisa item</span>}
                                     </div>

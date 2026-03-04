@@ -143,6 +143,19 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
   const activePreset = presetMode === "auto" ? detectedPreset : presetMode
+  const resolveUniversalMonthSelection = useCallback((autoMonth: string, previousMonth: string) => {
+    const monthOptions = buildYearMonthOptionsFromMonthKey(autoMonth)
+    const selectedMonth = monthOptions.includes(previousMonth)
+      ? previousMonth
+      : monthOptions.includes(autoMonth)
+        ? autoMonth
+        : monthOptions[0] ?? autoMonth
+
+    return {
+      monthOptions,
+      selectedMonth,
+    }
+  }, [])
   const rpWaferWeeklyOptions = useMemo<RpWaferWeeklyOptions>(() => {
     if (rpWeekMode === "custom") {
       return {
@@ -234,9 +247,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       const rows = await extractInputFgRows(wb, {
         allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
       })
-      const monthOptions = listMonthOptions(rows)
+      const detectedMonthOptions = listMonthOptions(rows)
       const dominantMonth = pickDominantMonth(rows)
-      const selectedMonth = dominantMonth || monthOptions[0] || ""
+      const autoMonth = dominantMonth || detectedMonthOptions[0] || toMonthKey(new Date())
+      const { monthOptions, selectedMonth } = resolveUniversalMonthSelection(autoMonth, lhpSelectedMonth)
 
       setLhpRows(rows)
       setLhpMonthOptions(monthOptions)
@@ -336,9 +350,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     const records = Array.from(recordsByDate.values()).sort((a, b) => a.dateKey.localeCompare(b.dateKey))
-    const monthOptions = Array.from(new Set(records.map((record) => record.dateKey.slice(0, 7)))).sort()
-    const selectedMonth =
-      monthOptions.includes(eepeSelectedMonth) ? eepeSelectedMonth : monthOptions[0] ?? ""
+    const detectedMonthOptions = Array.from(new Set(records.map((record) => record.dateKey.slice(0, 7)))).sort()
+    const autoMonth = detectedMonthOptions.includes(eepeSelectedMonth)
+      ? eepeSelectedMonth
+      : detectedMonthOptions[0] ?? toMonthKey(new Date())
+    const { monthOptions, selectedMonth } = resolveUniversalMonthSelection(autoMonth, eepeSelectedMonth)
 
     setEepeRecords(records)
     setEepeMonthOptions(monthOptions)
@@ -364,13 +380,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     try {
       const autoMonth = parseMonthKeyFromFilename(fileName) ?? toMonthKey(new Date())
-      const monthOptions = buildYearMonthOptionsFromMonthKey(autoMonth)
-      const selectedMonth =
-        preferredMonth && monthOptions.includes(preferredMonth)
-          ? preferredMonth
-          : monthOptions.includes(autoMonth)
-            ? autoMonth
-            : monthOptions[0] ?? autoMonth
+      const { monthOptions, selectedMonth } = resolveUniversalMonthSelection(autoMonth, preferredMonth ?? bpSelectedMonth)
 
       setBpMonthOptions(monthOptions)
       setBpSelectedMonth(selectedMonth)
@@ -508,12 +518,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         sanitized.previewsBySheet,
         sanitized.defaultSheetName
       )
-      const nextRpSelectedMonth =
-        rpMonthSelection.monthOptions.includes(rpSelectedMonth)
-          ? rpSelectedMonth
-          : rpMonthSelection.dominantMonth ?? rpMonthSelection.monthOptions[0] ?? ""
+      const autoRpMonth = rpMonthSelection.dominantMonth ?? rpMonthSelection.monthOptions[0] ?? toMonthKey(new Date())
+      const { monthOptions: nextRpMonthOptions, selectedMonth: nextRpSelectedMonth } =
+        resolveUniversalMonthSelection(autoRpMonth, rpSelectedMonth)
 
-      setRpMonthOptions(rpMonthSelection.monthOptions)
+      setRpMonthOptions(nextRpMonthOptions)
       setRpSelectedMonth(nextRpSelectedMonth)
 
       const postFiltered = applyPresetPostFilter({

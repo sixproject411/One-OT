@@ -42,6 +42,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
     setIsLoadingProdukFromRekap: core.setIsLoadingProdukFromRekap,
     bpLoading: core.bpLoading,
     eepeLoading: core.eepeLoading,
+    hasBpData: Boolean(core.bpData),
+    hasEepeData: Boolean(core.eepeData),
     bpAoa: (core.bpData?.aoa ?? []) as Array<Array<string | number | Date | null>>,
     eepeAoa: (core.eepeData?.aoa ?? []) as Array<Array<string | number | Date | null>>,
     setIsLoadingBsFromRekap: core.setIsLoadingBsFromRekap,

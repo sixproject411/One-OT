@@ -17,6 +17,8 @@ interface UseDailyReportTabActionsParams {
   setIsLoadingProdukFromRekap: React.Dispatch<React.SetStateAction<boolean>>
   bpLoading: boolean
   eepeLoading: boolean
+  hasBpData: boolean
+  hasEepeData: boolean
   bpAoa: PlanVsActualCell[][]
   eepeAoa: PlanVsActualCell[][]
   setIsLoadingBsFromRekap: React.Dispatch<React.SetStateAction<boolean>>
@@ -33,6 +35,8 @@ export function useDailyReportTabActions({
   setIsLoadingProdukFromRekap,
   bpLoading,
   eepeLoading,
+  hasBpData,
+  hasEepeData,
   bpAoa,
   eepeAoa,
   setIsLoadingBsFromRekap,
@@ -106,7 +110,7 @@ export function useDailyReportTabActions({
       toast.error("Data BS masih dimuat. Coba lagi sebentar.")
       return
     }
-    if (bpAoa.length === 0 && eepeAoa.length === 0) {
+    if (!hasBpData && !hasEepeData) {
       toast.error("Data BS belum tersedia. Simpan EEPE/BP ke Rekap Data terlebih dahulu.")
       return
     }
@@ -177,7 +181,7 @@ export function useDailyReportTabActions({
     } finally {
       setIsLoadingBsFromRekap(false)
     }
-  }, [bpAoa, bpLoading, eepeAoa, eepeLoading, setIsLoadingBsFromRekap, setValues, values.meta.date])
+  }, [bpAoa, bpLoading, eepeAoa, eepeLoading, hasBpData, hasEepeData, setIsLoadingBsFromRekap, setValues, values.meta.date])
 
   const exportPreviewXlsx = useCallback(() => {
     const workbook = XLSX.utils.book_new()

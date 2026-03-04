@@ -15,7 +15,7 @@ import {
   subscribeLhpInputFgLatest,
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
-import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-actual-builder"
+import { buildPlanVsActualAoaDualPlan } from "@/features/production-flow/data/plan-vs-actual-builder"
 import {
   subscribeItemMappingsByLine,
   type ItemMappingByLine,
@@ -35,6 +35,15 @@ import {
   type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
 
+function parsePercentValue(raw: CellValue): number | null {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw
+  if (typeof raw !== "string") return null
+  const normalized = raw.replace("%", "").trim()
+  if (!normalized) return null
+  const parsed = Number.parseFloat(normalized)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
 export function PlanVsActualTab({ projectId }: { projectId: string }) {
   const [rpUpdateData, setRpUpdateData] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
@@ -44,7 +53,6 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
   const [rpAwalLoading, setRpAwalLoading] = useState(true)
   const [lhpLoading, setLhpLoading] = useState(true)
   const [mappingsLoading, setMappingsLoading] = useState(true)
-  const [rpPlanSource, setRpPlanSource] = useState<"update" | "awal">("update")
 
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
@@ -54,7 +62,8 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
   const [isAutoFitting, setIsAutoFitting] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
-  const [hideRpMeta, setHideRpMeta] = useState(false)
+  const [hideAwalMeta, setHideAwalMeta] = useState(false)
+  const [hideUpdateMeta, setHideUpdateMeta] = useState(false)
   const [hideLhpMeta, setHideLhpMeta] = useState(false)
   const [cutoffDay, setCutoffDay] = useState<number | null>(null)
   const [selectedChartLine, setSelectedChartLine] = useState("")
@@ -94,25 +103,17 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
     return unsub
   }, [projectId])
 
-  const rpData = rpPlanSource === "awal" ? rpAwalData : rpUpdateData
-
-  const effectiveMappings = useMemo<ItemMappingByLine[]>(() => {
-    if (rpPlanSource === "awal") {
-      return mappings.map((mapping) => ({
-        ...mapping,
-        rpItemNo: mapping.rpAwalItemNo,
-        rpItemName: mapping.rpAwalItemName,
-        rpLines: mapping.rpAwalLines,
-      }))
-    }
-    return mappings
-  }, [mappings, rpPlanSource])
-
   const mergedAoa = useMemo(() => {
-    if (!rpData || !lhpData) return null
-    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, effectiveMappings, cutoffDay ?? undefined)
+    if (!lhpData && !rpAwalData && !rpUpdateData) return null
+    const result = buildPlanVsActualAoaDualPlan(
+      rpAwalData?.aoa ?? [],
+      rpUpdateData?.aoa ?? [],
+      lhpData?.aoa ?? [],
+      mappings,
+      cutoffDay ?? undefined,
+    )
     return result.length > 0 ? result : null
-  }, [rpData, lhpData, effectiveMappings, cutoffDay])
+  }, [cutoffDay, lhpData, mappings, rpAwalData, rpUpdateData])
 
   // Apply hide-meta filters: remove rows (unpaired items) and columns (meta cols)
   const filteredAoa = useMemo(() => {
@@ -121,10 +122,9 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
     // Step 1: Filter rows — keep headers (first 3), filter data rows
     const headers = mergedAoa.slice(0, 3)
     const dataRows = mergedAoa.slice(3).filter((row) => {
-      // hideRpMeta → focus on LHP side → hide rows where LHP has no data (col[3] === '—')
-      if (hideRpMeta && String(row[3] ?? '') === '—') return false
-      // hideLhpMeta → focus on RP side → hide rows where RP has no data (col[1] === '—')
-      if (hideLhpMeta && String(row[1] ?? '') === '—') return false
+      if (hideAwalMeta && String(row[1] ?? '') === '—') return false
+      if (hideUpdateMeta && String(row[3] ?? '') === '—') return false
+      if (hideLhpMeta && String(row[5] ?? '') === '—') return false
       return true
     })
 
@@ -132,8 +132,9 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
 
     // Step 2: Determine which columns to hide
     const hideCols = new Set<number>()
-    if (hideRpMeta) { hideCols.add(1); hideCols.add(2) }
-    if (hideLhpMeta) { hideCols.add(3); hideCols.add(4) }
+    if (hideAwalMeta) { hideCols.add(1); hideCols.add(2) }
+    if (hideUpdateMeta) { hideCols.add(3); hideCols.add(4) }
+    if (hideLhpMeta) { hideCols.add(5); hideCols.add(6) }
 
     if (hideCols.size === 0) return rowFiltered
 
@@ -141,7 +142,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
     return rowFiltered.map((row) =>
       row.filter((_, colIdx) => !hideCols.has(colIdx))
     )
-  }, [mergedAoa, hideRpMeta, hideLhpMeta])
+  }, [mergedAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta])
 
   // Build displayAoa: filteredAoa + subtotal rows per LINE + TOTAL row
   const displayAoa = useMemo(() => {
@@ -152,7 +153,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
     const dataRows = filteredAoa.slice(3)
 
     // Determine meta col count (LINE + visible item cols)
-    const metaCount = hideRpMeta && hideLhpMeta ? 1 : hideRpMeta || hideLhpMeta ? 3 : 5
+    const metaCount = 1 + (hideAwalMeta ? 0 : 2) + (hideUpdateMeta ? 0 : 2) + (hideLhpMeta ? 0 : 2)
 
     // Helper: build a summary row (subtotal or grand total)
     function buildSummaryRow(label: string, rows: CellValue[][]): CellValue[] {
@@ -166,7 +167,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
       for (const r of rows) {
         for (let c = metaCount; c < colCount; c++) {
           const lbl = String(headerRow2[c] ?? '')
-          if (lbl === '%') continue
+          if (lbl === '% Awal' || lbl === '% Update') continue
           const val = r[c]
           if (val == null || val === '') continue
           const n = typeof val === 'number' ? val : Number(val)
@@ -176,14 +177,14 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
 
       for (let c = metaCount; c < colCount; c++) {
         const lbl = String(headerRow2[c] ?? '')
-        if (lbl === '%') {
-          const totalPlan = sums[c - 2] ?? 0
+        if (lbl === '% Awal') {
+          const totalAwal = sums[c - 3] ?? 0
           const totalActual = sums[c - 1] ?? 0
-          if (totalPlan === 0 || (!hasVal[c - 2] && !hasVal[c - 1])) {
-            row[c] = ''
-          } else {
-            row[c] = `${((totalActual / totalPlan) * 100).toFixed(2)}%`
-          }
+          row[c] = totalAwal === 0 || (!hasVal[c - 3] && !hasVal[c - 1]) ? '' : `${((totalActual / totalAwal) * 100).toFixed(2)}%`
+        } else if (lbl === '% Update') {
+          const totalUpdate = sums[c - 3] ?? 0
+          const totalActual = sums[c - 2] ?? 0
+          row[c] = totalUpdate === 0 || (!hasVal[c - 3] && !hasVal[c - 2]) ? '' : `${((totalActual / totalUpdate) * 100).toFixed(2)}%`
         } else {
           row[c] = hasVal[c] ? sums[c] : null
         }
@@ -219,12 +220,12 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
     result.push(buildSummaryRow('TOTAL', dataRows))
 
     return result
-  }, [filteredAoa, hideRpMeta, hideLhpMeta])
+  }, [filteredAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta])
 
   // Reset column widths when hide-meta toggles or cutoff change
   useEffect(() => {
     setColumnWidths([])
-  }, [hideRpMeta, hideLhpMeta, cutoffDay])
+  }, [hideAwalMeta, hideLhpMeta, hideUpdateMeta, cutoffDay])
 
   const pvaPreview = useMemo((): SanitizedSheetPreview | null => {
     if (!displayAoa || displayAoa.length === 0) return null
@@ -305,9 +306,10 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
   }, [pvaTableModel, pvaPreview])
 
   // Stats
-  const rpItemCount = rpData ? rpData.aoa.length - 3 : 0
+  const rpAwalItemCount = rpAwalData ? rpAwalData.aoa.length - 3 : 0
+  const rpUpdateItemCount = rpUpdateData ? rpUpdateData.aoa.length - 3 : 0
   const lhpItemCount = lhpData ? lhpData.aoa.length - 3 : 0
-  const matchedCount = effectiveMappings.filter((m) => m.rpItemNo && m.lhpItemNo).length
+  const matchedCount = mappings.filter((m) => (m.rpItemNo || m.rpAwalItemNo) && m.lhpItemNo).length
 
   async function handleAutoFit() {
     if (!pvaTableModel || !pvaPreview) return
@@ -337,6 +339,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
 
       const rows = displayAoa.length
       const cols = displayAoa[0]?.length ?? 0
+      const metaCount = 1 + (hideAwalMeta ? 0 : 2) + (hideUpdateMeta ? 0 : 2) + (hideLhpMeta ? 0 : 2)
 
       // ── Style constants ──
       const border = {
@@ -382,7 +385,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
           }
 
           // ── Cell-level overrides for period/YTD/GRAND column headers ──
-          if (r <= 2 && c >= 5) {
+          if (r <= 2 && c >= metaCount) {
             const hdr = String(displayAoa[0]?.[c] ?? "").trim()
             if (/^P\d+$/.test(hdr))     s.fill = fillPeriod
             else if (hdr.startsWith("YTD")) s.fill = fillYtd
@@ -391,20 +394,17 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
           }
 
           // ── Cell-level overrides for % achievement columns ──
-          if (r > 2 && c >= 5) {
+          if (r > 2 && c >= metaCount) {
             const label = String(displayAoa[2]?.[c] ?? "")
-            if (label === "%") {
-              const raw = String(displayAoa[r]?.[c] ?? "")
-              if (raw && raw !== "—") {
-                const num = parseInt(raw, 10)
-                if (!isNaN(num)) {
-                  if (num >= 100) {
-                    s.fill = fillPctBad
-                    s.font = { ...(s.font ?? {}), color: { rgb: "B91C1C" } }
-                  } else {
-                    s.fill = fillPctGood
-                    s.font = { ...(s.font ?? {}), color: { rgb: "15803D" } }
-                  }
+            if (label === "% Awal" || label === "% Update") {
+              const num = parsePercentValue(displayAoa[r]?.[c] ?? "")
+              if (num !== null) {
+                if (num >= 100) {
+                  s.fill = fillPctBad
+                  s.font = { ...(s.font ?? {}), color: { rgb: "B91C1C" } }
+                } else {
+                  s.fill = fillPctGood
+                  s.font = { ...(s.font ?? {}), color: { rgb: "15803D" } }
                 }
               }
             }
@@ -451,7 +451,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
     )
   }
 
-  if (!rpData || !lhpData) {
+  if (!rpAwalData && !rpUpdateData && !lhpData) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
@@ -459,15 +459,18 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
             <ArrowLeftRight className="h-12 w-12 text-muted-foreground/50" />
             <div className="space-y-1.5">
               <p className="text-base font-medium text-muted-foreground">Data belum lengkap</p>
-              <p className="max-w-sm text-sm text-muted-foreground/70">
-                Simpan data <strong>{rpPlanSource === "awal" ? "RP Awal" : "RP Update"}</strong> dan <strong>LHP Input FG</strong> di tab &ldquo;Input&rdquo; → &ldquo;Rekap Data&rdquo; terlebih dahulu untuk melihat perbandingan Plan vs Actual.
-              </p>
-              <div className="flex flex-wrap justify-center gap-2 pt-2">
-                {rpData ? (
-                  <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />{rpPlanSource === "awal" ? "RP Awal" : "RP Update"}</Badge>
-                ) : (
-                  <Badge variant="outline" className="gap-1 text-xs text-muted-foreground"><AlertCircle className="h-3 w-3" />{rpPlanSource === "awal" ? "RP Awal" : "RP Update"} belum ada</Badge>
-                )}
+                <p className="max-w-sm text-sm text-muted-foreground/70">Simpan data <strong>RP Awal</strong>, <strong>RP Update</strong>, dan <strong>LHP Input FG</strong> di tab &ldquo;Input&rdquo; → &ldquo;Rekap Data&rdquo; terlebih dahulu untuk melihat perbandingan Plan vs Actual.</p>
+                <div className="flex flex-wrap justify-center gap-2 pt-2">
+                  {rpAwalData ? (
+                    <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />RP Awal</Badge>
+                  ) : (
+                    <Badge variant="outline" className="gap-1 text-xs text-muted-foreground"><AlertCircle className="h-3 w-3" />RP Awal belum ada</Badge>
+                  )}
+                  {rpUpdateData ? (
+                    <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />RP Update</Badge>
+                  ) : (
+                    <Badge variant="outline" className="gap-1 text-xs text-muted-foreground"><AlertCircle className="h-3 w-3" />RP Update belum ada</Badge>
+                  )}
                 {lhpData ? (
                   <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-xs text-emerald-700"><Check className="h-3 w-3" />LHP Input FG</Badge>
                 ) : (
@@ -504,7 +507,8 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
           </CardDescription>
         </div>
         <div className="flex flex-wrap gap-1 sm:gap-1.5">
-          <Badge variant="secondary" className="text-[10px] sm:text-xs">{rpItemCount} item {rpPlanSource === "awal" ? "RP Awal" : "RP Update"}</Badge>
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">{rpAwalItemCount} item RP Awal</Badge>
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">{rpUpdateItemCount} item RP Update</Badge>
           <Badge variant="secondary" className="text-[10px] sm:text-xs">{lhpItemCount} item LHP</Badge>
           <Badge variant="outline" className="gap-1 border-emerald-500/40 bg-emerald-50 text-[10px] text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400 sm:text-xs">
             <Link2 className="h-2.5 w-2.5" />{matchedCount} matched
@@ -517,16 +521,6 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
       <CardContent className="space-y-3 sm:space-y-4">
         {/* Toolbar */}
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <Select value={rpPlanSource} onValueChange={(value) => setRpPlanSource(value as "update" | "awal")}>
-            <SelectTrigger className="h-7 w-[150px] gap-1 px-2 text-[10px] sm:h-8 sm:w-[180px] sm:px-3 sm:text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="update">Plan: RP Update</SelectItem>
-              <SelectItem value="awal">Plan: RP Awal</SelectItem>
-            </SelectContent>
-          </Select>
-
           {/* Density */}
           <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
             <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
@@ -559,14 +553,26 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
           <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
             <div className="flex items-center gap-1.5 sm:gap-2">
               <Switch
-                id="hide-rp-meta"
-                checked={hideRpMeta}
-                onCheckedChange={setHideRpMeta}
+                id="hide-awal-meta"
+                checked={hideAwalMeta}
+                onCheckedChange={setHideAwalMeta}
                 className="scale-75 sm:scale-90"
               />
-              <Label htmlFor="hide-rp-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">RP</span>
-                <span className="hidden sm:inline">Hide RP</span>
+              <Label htmlFor="hide-awal-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">Awal</span>
+                <span className="hidden sm:inline">Hide Awal</span>
+              </Label>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-update-meta"
+                checked={hideUpdateMeta}
+                onCheckedChange={setHideUpdateMeta}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-update-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">Upd</span>
+                <span className="hidden sm:inline">Hide Update</span>
               </Label>
             </div>
             <div className="flex items-center gap-1.5 sm:gap-2">
@@ -658,7 +664,8 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
             return ''
           }}
           getCellClassName={(_rowIndex, colIndex) => {
-            if (!displayAoa || colIndex < 5) return ''
+            const metaCount = 1 + (hideAwalMeta ? 0 : 2) + (hideUpdateMeta ? 0 : 2) + (hideLhpMeta ? 0 : 2)
+            if (!displayAoa || colIndex < metaCount) return ''
             if (_rowIndex <= 2) {
               const tgl = String(displayAoa[0]?.[colIndex] ?? '').trim()
               if (tgl === 'P1' || tgl === 'P2' || tgl === 'P3' || tgl === 'P4') return 'bg-blue-50/70 dark:bg-blue-950/20'
@@ -667,11 +674,9 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
               return ''
             }
             const label = String(displayAoa[2]?.[colIndex] ?? '')
-            if (label === '%') {
-              const val = String(displayAoa[_rowIndex]?.[colIndex] ?? '')
-              if (!val || val === '—') return ''
-              const num = parseInt(val, 10)
-              if (isNaN(num)) return ''
+            if (label === '% Awal' || label === '% Update') {
+              const num = parsePercentValue(displayAoa[_rowIndex]?.[colIndex] ?? '')
+              if (num === null) return ''
               if (num >= 100) return 'bg-red-100/70 text-red-700 dark:bg-red-950/30 dark:text-red-400'
               return 'bg-green-100/70 text-green-700 dark:bg-green-950/30 dark:text-green-400'
             }
@@ -684,7 +689,8 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
             <PlanVsActualCharts
               displayAoa={displayAoa}
               mergedAoa={mergedAoa}
-              hideRpMeta={hideRpMeta}
+              hideAwalMeta={hideAwalMeta}
+              hideUpdateMeta={hideUpdateMeta}
               hideLhpMeta={hideLhpMeta}
               availableLines={availableChartLines}
               selectedLine={selectedChartLine}

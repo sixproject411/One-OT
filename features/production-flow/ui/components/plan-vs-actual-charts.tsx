@@ -1,27 +1,41 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { Bar, BarChart, CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts"
 
-import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
+import {
+  ChartContainer,
+  ChartLegend,
+  ChartLegendContent,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 
 type ColumnGroupKind = "daily" | "period"
+type ProductSource = "awal" | "update" | "lhp"
+type AllLinesSort = "actual-desc" | "update-desc" | "awal-desc" | "line-asc"
 
 interface ColumnGroup {
   label: string
-  planCol: number
-  actualCol: number
   kind: ColumnGroupKind
+  awalCol: number
+  updateCol: number
+  actualCol: number
+  pctAwalCol?: number
+  pctUpdateCol?: number
 }
 
 interface ChartPoint {
   label: string
-  plan: number
+  awal: number
+  update: number
   actual: number
-  pct?: number
+  pctAwal?: number
+  pctUpdate?: number
 }
 
 interface ProductOption {
@@ -29,20 +43,20 @@ interface ProductOption {
   label: string
 }
 
-type ProductSource = "rp" | "lhp"
-type AllLinesSort = "actual-desc" | "plan-desc" | "line-asc"
-
 interface LineAggregatePoint {
   line: string
-  plan: number
+  awal: number
+  update: number
   actual: number
-  pct?: number
+  pctAwal?: number
+  pctUpdate?: number
 }
 
 interface PlanVsActualChartsProps {
   displayAoa: CellValue[][]
   mergedAoa: CellValue[][]
-  hideRpMeta: boolean
+  hideAwalMeta: boolean
+  hideUpdateMeta: boolean
   hideLhpMeta: boolean
   availableLines: string[]
   selectedLine: string
@@ -50,14 +64,9 @@ interface PlanVsActualChartsProps {
 }
 
 const chartConfig = {
-  plan: {
-    label: "Plan",
-    color: "var(--chart-1)",
-  },
-  actual: {
-    label: "Actual",
-    color: "var(--chart-2)",
-  },
+  awal: { label: "Plan Awal", color: "var(--chart-1)" },
+  update: { label: "Plan Update", color: "var(--chart-3)" },
+  actual: { label: "Actual", color: "var(--chart-2)" },
 } satisfies ChartConfig
 
 function toNumeric(value: CellValue): number | null {
@@ -69,7 +78,7 @@ function toNumeric(value: CellValue): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function isSummaryLine(line: string) {
+function isSummaryLine(line: string): boolean {
   return line === "TOTAL" || line.startsWith("TOTAL LINE")
 }
 
@@ -79,25 +88,36 @@ function extractColumnGroups(aoa: CellValue[][]): ColumnGroup[] {
   const maxCol = Math.min(row0.length, row2.length)
   const groups: ColumnGroup[] = []
 
-  for (let c = 0; c < maxCol - 1; c++) {
-    const current = String(row2[c] ?? "").trim().toLowerCase()
-    const next = String(row2[c + 1] ?? "").trim().toLowerCase()
-    if (current !== "plan" || next !== "actual") continue
+  for (let c = 0; c < maxCol - 2; c++) {
+    const c0 = String(row2[c] ?? "").trim().toLowerCase()
+    const c1 = String(row2[c + 1] ?? "").trim().toLowerCase()
+    const c2 = String(row2[c + 2] ?? "").trim().toLowerCase()
+    if (c0 !== "awal" || c1 !== "update" || c2 !== "actual") continue
 
     const label = String(row0[c] ?? "").trim()
     if (!label) continue
 
-    const third = String(row2[c + 2] ?? "").trim()
-    const kind: ColumnGroupKind = third === "%" ? "period" : "daily"
+    const c3 = String(row2[c + 3] ?? "").trim().toLowerCase()
+    const c4 = String(row2[c + 4] ?? "").trim().toLowerCase()
+    const isPeriod = c3 === "% awal" && c4 === "% update"
 
-    groups.push({ label, planCol: c, actualCol: c + 1, kind })
-    c += kind === "period" ? 2 : 1
+    groups.push({
+      label,
+      kind: isPeriod ? "period" : "daily",
+      awalCol: c,
+      updateCol: c + 1,
+      actualCol: c + 2,
+      pctAwalCol: isPeriod ? c + 3 : undefined,
+      pctUpdateCol: isPeriod ? c + 4 : undefined,
+    })
+
+    c += isPeriod ? 4 : 2
   }
 
   return groups
 }
 
-function sortByLabel(data: ChartPoint[]) {
+function sortByLabel(data: ChartPoint[]): ChartPoint[] {
   return [...data].sort((a, b) => {
     const aNum = Number(a.label)
     const bNum = Number(b.label)
@@ -110,19 +130,24 @@ function buildSeries(groups: ColumnGroup[], rows: CellValue[][]) {
   const periodSeries = groups
     .filter((group) => group.kind === "period")
     .map((group) => {
-      let plan = 0
+      let awal = 0
+      let update = 0
       let actual = 0
       for (const row of rows) {
-        const p = toNumeric(row[group.planCol])
-        const a = toNumeric(row[group.actualCol])
-        if (p !== null) plan += p
-        if (a !== null) actual += a
+        const a = toNumeric(row[group.awalCol])
+        const u = toNumeric(row[group.updateCol])
+        const l = toNumeric(row[group.actualCol])
+        if (a !== null) awal += a
+        if (u !== null) update += u
+        if (l !== null) actual += l
       }
       return {
         label: group.label,
-        plan,
+        awal,
+        update,
         actual,
-        pct: plan > 0 ? (actual / plan) * 100 : undefined,
+        pctAwal: awal > 0 ? (actual / awal) * 100 : undefined,
+        pctUpdate: update > 0 ? (actual / update) * 100 : undefined,
       } satisfies ChartPoint
     })
 
@@ -130,57 +155,57 @@ function buildSeries(groups: ColumnGroup[], rows: CellValue[][]) {
     groups
       .filter((group) => group.kind === "daily")
       .map((group) => {
-        let plan = 0
+        let awal = 0
+        let update = 0
         let actual = 0
         for (const row of rows) {
-          const p = toNumeric(row[group.planCol])
-          const a = toNumeric(row[group.actualCol])
-          if (p !== null) plan += p
-          if (a !== null) actual += a
+          const a = toNumeric(row[group.awalCol])
+          const u = toNumeric(row[group.updateCol])
+          const l = toNumeric(row[group.actualCol])
+          if (a !== null) awal += a
+          if (u !== null) update += u
+          if (l !== null) actual += l
         }
-        return { label: group.label, plan, actual } satisfies ChartPoint
-      })
+        return { label: group.label, awal, update, actual } satisfies ChartPoint
+      }),
   )
 
   return { periodSeries, dailySeries }
 }
 
-function rowPassesMetaFilter(row: CellValue[], hideRpMeta: boolean, hideLhpMeta: boolean) {
-  if (hideRpMeta && String(row[3] ?? "") === "—") return false
-  if (hideLhpMeta && String(row[1] ?? "") === "—") return false
+function rowPassesMetaFilter(row: CellValue[], hideAwalMeta: boolean, hideUpdateMeta: boolean, hideLhpMeta: boolean): boolean {
+  if (hideAwalMeta && String(row[1] ?? "") === "—") return false
+  if (hideUpdateMeta && String(row[3] ?? "") === "—") return false
+  if (hideLhpMeta && String(row[5] ?? "") === "—") return false
   return true
 }
 
 function getProductFields(row: CellValue[], source: ProductSource) {
-  if (source === "rp") {
-    return {
-      itemNo: String(row[1] ?? "").trim(),
-      itemName: String(row[2] ?? "").trim(),
-    }
+  if (source === "awal") {
+    return { itemNo: String(row[1] ?? "").trim(), itemName: String(row[2] ?? "").trim() }
   }
-
-  return {
-    itemNo: String(row[3] ?? "").trim(),
-    itemName: String(row[4] ?? "").trim(),
+  if (source === "update") {
+    return { itemNo: String(row[3] ?? "").trim(), itemName: String(row[4] ?? "").trim() }
   }
+  return { itemNo: String(row[5] ?? "").trim(), itemName: String(row[6] ?? "").trim() }
 }
 
-function buildProductLabel(row: CellValue[], source: ProductSource) {
+function buildProductLabel(row: CellValue[], source: ProductSource): string {
   const { itemNo, itemName } = getProductFields(row, source)
   if (!itemNo || itemNo === "—") return "Produk tidak diketahui"
   return `${itemNo} - ${itemName || "(Tanpa nama)"}`
 }
 
-function formatSeriesValue(value: unknown) {
+function formatSeriesValue(value: unknown): string {
   const numberValue = typeof value === "number" ? value : Number(value)
   return Number.isFinite(numberValue) ? numberValue.toLocaleString("id-ID") : "0"
 }
 
-function extractLineName(summaryLabel: string) {
+function extractLineName(summaryLabel: string): string {
   return summaryLabel.replace(/^TOTAL\s+LINE\s+/i, "").trim() || "(Tanpa LINE)"
 }
 
-function getPreferredPeriodLabel(periodGroups: ColumnGroup[]) {
+function getPreferredPeriodLabel(periodGroups: ColumnGroup[]): string {
   const labels = periodGroups.map((group) => group.label)
   if (labels.includes("GRAND")) return "GRAND"
   const ytdLabel = labels.find((label) => label.startsWith("YTD"))
@@ -192,7 +217,8 @@ function getPreferredPeriodLabel(periodGroups: ColumnGroup[]) {
 export function PlanVsActualCharts({
   displayAoa,
   mergedAoa,
-  hideRpMeta,
+  hideAwalMeta,
+  hideUpdateMeta,
   hideLhpMeta,
   availableLines,
   selectedLine,
@@ -204,6 +230,29 @@ export function PlanVsActualCharts({
   const [allLinesKind, setAllLinesKind] = useState<ColumnGroupKind>("period")
   const [allLinesLabel, setAllLinesLabel] = useState("")
   const [allLinesSort, setAllLinesSort] = useState<AllLinesSort>("actual-desc")
+
+  const productSourceOptions = useMemo<{ value: ProductSource; label: string }[]>(() => {
+    const options: { value: ProductSource; label: string }[] = []
+    if (!hideLhpMeta) options.push({ value: "lhp", label: "LHP (Actual)" })
+    if (!hideUpdateMeta) options.push({ value: "update", label: "RP Update" })
+    if (!hideAwalMeta) options.push({ value: "awal", label: "RP Awal" })
+    if (options.length > 0) return options
+    return [
+      { value: "lhp", label: "LHP (Actual)" },
+      { value: "update", label: "RP Update" },
+      { value: "awal", label: "RP Awal" },
+    ]
+  }, [hideAwalMeta, hideLhpMeta, hideUpdateMeta])
+
+  const effectiveProductSource = useMemo<ProductSource>(() => {
+    if (productSourceOptions.some((option) => option.value === selectedProductSource)) return selectedProductSource
+    return productSourceOptions[0]?.value ?? "lhp"
+  }, [productSourceOptions, selectedProductSource])
+
+  const showAwalSeries = !hideAwalMeta
+  const showUpdateSeries = !hideUpdateMeta
+  const showActualSeries = !hideLhpMeta
+  const hasVisibleSeries = showAwalSeries || showUpdateSeries || showActualSeries
 
   const displayGroups = useMemo(() => extractColumnGroups(displayAoa), [displayAoa])
   const mergedGroups = useMemo(() => extractColumnGroups(mergedAoa), [mergedAoa])
@@ -217,72 +266,46 @@ export function PlanVsActualCharts({
     })
   }, [displayAoa, selectedLine])
 
-  const summarySeries = useMemo(
-    () => buildSeries(displayGroups, lineRowsForSummary),
-    [displayGroups, lineRowsForSummary]
-  )
+  const summarySeries = useMemo(() => buildSeries(displayGroups, lineRowsForSummary), [displayGroups, lineRowsForSummary])
 
   const sourceRowsForProduct = useMemo(() => {
     if (!selectedLine || mergedAoa.length <= 3) return []
     return mergedAoa
       .slice(3)
       .filter((row) => String(row[0] ?? "").trim() === selectedLine)
-      .filter((row) => rowPassesMetaFilter(row, hideRpMeta, hideLhpMeta))
-  }, [mergedAoa, selectedLine, hideRpMeta, hideLhpMeta])
+      .filter((row) => rowPassesMetaFilter(row, hideAwalMeta, hideUpdateMeta, hideLhpMeta))
+  }, [mergedAoa, selectedLine, hideAwalMeta, hideUpdateMeta, hideLhpMeta])
 
   const productOptions = useMemo<ProductOption[]>(() => {
     const map = new Map<string, ProductOption>()
     for (const row of sourceRowsForProduct) {
-      const { itemNo } = getProductFields(row, selectedProductSource)
+      const { itemNo } = getProductFields(row, effectiveProductSource)
       const key = itemNo
       if (!key || key === "—") continue
-      if (!key || map.has(key)) continue
-      map.set(key, { key, label: buildProductLabel(row, selectedProductSource) })
+      if (!map.has(key)) map.set(key, { key, label: buildProductLabel(row, effectiveProductSource) })
     }
     return Array.from(map.values()).sort((a, b) =>
-      a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" })
+      a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }),
     )
-  }, [sourceRowsForProduct, selectedProductSource])
+  }, [sourceRowsForProduct, effectiveProductSource])
 
-  useEffect(() => {
-    if (hideRpMeta && !hideLhpMeta) {
-      setSelectedProductSource("lhp")
-      return
+  const effectiveProductKey = useMemo(() => {
+    if (productOptions.length === 0) return ""
+    if (selectedProductKey && productOptions.some((option) => option.key === selectedProductKey)) {
+      return selectedProductKey
     }
-
-    if (hideLhpMeta && !hideRpMeta) {
-      setSelectedProductSource("rp")
-    }
-  }, [hideRpMeta, hideLhpMeta])
-
-  useEffect(() => {
-    if (productOptions.length === 0) {
-      if (selectedProductKey !== "") setSelectedProductKey("")
-      return
-    }
-
-    if (!selectedProductKey || !productOptions.some((option) => option.key === selectedProductKey)) {
-      setSelectedProductKey(productOptions[0].key)
-    }
+    return productOptions[0].key
   }, [productOptions, selectedProductKey])
 
   const rowsForSelectedProduct = useMemo(() => {
-    if (!selectedProductKey) return []
+    if (!effectiveProductKey) return []
     return sourceRowsForProduct.filter((row) => {
-      const { itemNo } = getProductFields(row, selectedProductSource)
-      return itemNo === selectedProductKey
+      const { itemNo } = getProductFields(row, effectiveProductSource)
+      return itemNo === effectiveProductKey
     })
-  }, [sourceRowsForProduct, selectedProductKey, selectedProductSource])
+  }, [sourceRowsForProduct, effectiveProductKey, effectiveProductSource])
 
-  const productSeries = useMemo(
-    () => buildSeries(mergedGroups, rowsForSelectedProduct),
-    [mergedGroups, rowsForSelectedProduct]
-  )
-
-  const hasPeriodData = summarySeries.periodSeries.length > 0
-  const hasDailyData = summarySeries.dailySeries.length > 0
-  const hasProductPeriodData = productSeries.periodSeries.length > 0
-  const hasProductDailyData = productSeries.dailySeries.length > 0
+  const productSeries = useMemo(() => buildSeries(mergedGroups, rowsForSelectedProduct), [mergedGroups, rowsForSelectedProduct])
 
   const subtotalRowsForAllLines = useMemo(() => {
     if (displayAoa.length <= 3) return []
@@ -297,46 +320,41 @@ export function PlanVsActualCharts({
     return Array.from(map.values())
   }, [displayGroups, allLinesKind])
 
-  useEffect(() => {
-    if (allLinesGroupOptions.length === 0) {
-      if (allLinesLabel) setAllLinesLabel("")
-      return
-    }
-
+  const effectiveAllLinesLabel = useMemo(() => {
+    if (allLinesGroupOptions.length === 0) return ""
     const hasCurrent = allLinesGroupOptions.some((group) => group.label === allLinesLabel)
-    if (hasCurrent) return
-
-    if (allLinesKind === "period") {
-      setAllLinesLabel(getPreferredPeriodLabel(allLinesGroupOptions))
-      return
-    }
-
-    setAllLinesLabel(allLinesGroupOptions[0].label)
-  }, [allLinesGroupOptions, allLinesLabel, allLinesKind])
+    if (hasCurrent) return allLinesLabel
+    if (allLinesKind === "period") return getPreferredPeriodLabel(allLinesGroupOptions)
+    return allLinesGroupOptions[0].label
+  }, [allLinesGroupOptions, allLinesKind, allLinesLabel])
 
   const allLinesSeries = useMemo<LineAggregatePoint[]>(() => {
-    if (!allLinesLabel) return []
-    const targetGroup = allLinesGroupOptions.find((group) => group.label === allLinesLabel)
+    if (!effectiveAllLinesLabel) return []
+    const targetGroup = allLinesGroupOptions.find((group) => group.label === effectiveAllLinesLabel)
     if (!targetGroup) return []
 
     const data = subtotalRowsForAllLines.map((row) => {
       const lineLabel = extractLineName(String(row[0] ?? "").trim())
-      const plan = toNumeric(row[targetGroup.planCol]) ?? 0
+      const awal = toNumeric(row[targetGroup.awalCol]) ?? 0
+      const update = toNumeric(row[targetGroup.updateCol]) ?? 0
       const actual = toNumeric(row[targetGroup.actualCol]) ?? 0
       return {
         line: lineLabel,
-        plan,
+        awal,
+        update,
         actual,
-        pct: plan > 0 ? (actual / plan) * 100 : undefined,
+        pctAwal: awal > 0 ? (actual / awal) * 100 : undefined,
+        pctUpdate: update > 0 ? (actual / update) * 100 : undefined,
       }
     })
 
     return data.sort((a, b) => {
       if (allLinesSort === "actual-desc") return b.actual - a.actual
-      if (allLinesSort === "plan-desc") return b.plan - a.plan
+      if (allLinesSort === "update-desc") return b.update - a.update
+      if (allLinesSort === "awal-desc") return b.awal - a.awal
       return a.line.localeCompare(b.line, undefined, { numeric: true, sensitivity: "base" })
     })
-  }, [allLinesGroupOptions, allLinesLabel, allLinesSort, subtotalRowsForAllLines])
+  }, [allLinesGroupOptions, effectiveAllLinesLabel, allLinesSort, subtotalRowsForAllLines])
 
   const allLinesChartHeight = useMemo(() => {
     const minHeight = 220
@@ -344,6 +362,11 @@ export function PlanVsActualCharts({
     const computed = allLinesSeries.length * 34 + 72
     return Math.max(minHeight, Math.min(maxHeight, computed))
   }, [allLinesSeries])
+
+  const hasPeriodData = summarySeries.periodSeries.length > 0
+  const hasDailyData = summarySeries.dailySeries.length > 0
+  const hasProductPeriodData = productSeries.periodSeries.length > 0
+  const hasProductDailyData = productSeries.dailySeries.length > 0
 
   return (
     <div className="space-y-3 rounded-lg border border-border/60 bg-muted/20 p-3 sm:p-4">
@@ -383,94 +406,49 @@ export function PlanVsActualCharts({
         </TabsList>
 
         <TabsContent value="period" className="mt-3">
-          {hasPeriodData ? (
+          {hasPeriodData && hasVisibleSeries ? (
             <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
               <BarChart data={summarySeries.periodSeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                 <CartesianGrid vertical={false} />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={8}
-                  width={72}
-                  tickFormatter={(value: number) => value.toLocaleString("id-ID")}
-                />
+                <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("id-ID")} />
                 <ChartTooltip
                   cursor={false}
-                  content={
-                    <ChartTooltipContent
-                      formatter={(value, name, item) => {
-                        const point = item.payload as ChartPoint
-                        const metric = name === "plan" ? "Plan" : "Actual"
-                        return (
-                          <div className="flex w-full min-w-[150px] items-center justify-between gap-3">
-                            <span className="text-muted-foreground">{metric}</span>
-                            <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>
-                            {name === "actual" && point.pct !== undefined ? (
-                              <span className="text-[11px] text-muted-foreground">{point.pct.toFixed(1)}%</span>
-                            ) : null}
-                          </div>
-                        )
-                      }}
-                    />
-                  }
+                  content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
                 />
                 <ChartLegend content={<ChartLegendContent />} />
-                <Bar dataKey="plan" fill="var(--color-plan)" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="actual" fill="var(--color-actual)" radius={[4, 4, 0, 0]} />
+                {showAwalSeries ? <Bar dataKey="awal" fill="var(--color-awal)" radius={[4, 4, 0, 0]} /> : null}
+                {showUpdateSeries ? <Bar dataKey="update" fill="var(--color-update)" radius={[4, 4, 0, 0]} /> : null}
+                {showActualSeries ? <Bar dataKey="actual" fill="var(--color-actual)" radius={[4, 4, 0, 0]} /> : null}
               </BarChart>
             </ChartContainer>
           ) : (
             <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
-              Belum ada data periode untuk LINE ini.
+              {hasVisibleSeries ? "Belum ada data periode untuk LINE ini." : "Semua seri grafik disembunyikan oleh toggle."}
             </div>
           )}
         </TabsContent>
 
         <TabsContent value="daily" className="mt-3">
-          {hasDailyData ? (
+          {hasDailyData && hasVisibleSeries ? (
             <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
               <LineChart data={summarySeries.dailySeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                 <CartesianGrid vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={8}
-                  minTickGap={16}
-                  interval="preserveStartEnd"
-                />
-                <YAxis
-                  tickLine={false}
-                  axisLine={false}
-                  tickMargin={8}
-                  width={72}
-                  tickFormatter={(value: number) => value.toLocaleString("id-ID")}
-                />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} interval="preserveStartEnd" />
+                <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("id-ID")} />
                 <ChartTooltip
                   cursor={false}
-                  content={
-                    <ChartTooltipContent
-                      formatter={(value, name) => {
-                        const metric = name === "plan" ? "Plan" : "Actual"
-                        return (
-                          <div className="flex w-full min-w-[150px] items-center justify-between gap-3">
-                            <span className="text-muted-foreground">{metric}</span>
-                            <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>
-                          </div>
-                        )
-                      }}
-                    />
-                  }
+                  content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
                 />
                 <ChartLegend content={<ChartLegendContent />} />
-                <Line dataKey="plan" type="monotone" stroke="var(--color-plan)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-                <Line dataKey="actual" type="monotone" stroke="var(--color-actual)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                {showAwalSeries ? <Line dataKey="awal" type="monotone" stroke="var(--color-awal)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
+                {showUpdateSeries ? <Line dataKey="update" type="monotone" stroke="var(--color-update)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
+                {showActualSeries ? <Line dataKey="actual" type="monotone" stroke="var(--color-actual)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
               </LineChart>
             </ChartContainer>
           ) : (
             <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
-              Belum ada data harian untuk LINE ini.
+              {hasVisibleSeries ? "Belum ada data harian untuk LINE ini." : "Semua seri grafik disembunyikan oleh toggle."}
             </div>
           )}
         </TabsContent>
@@ -479,20 +457,23 @@ export function PlanVsActualCharts({
           <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-medium text-muted-foreground">Sumber Produk</span>
-              <Select value={selectedProductSource} onValueChange={(value) => setSelectedProductSource(value as ProductSource)}>
+              <Select value={effectiveProductSource} onValueChange={(value) => setSelectedProductSource(value as ProductSource)}>
                 <SelectTrigger className="h-8 w-full text-xs">
                   <SelectValue placeholder="Pilih sumber" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="lhp">LHP (Actual)</SelectItem>
-                  <SelectItem value="rp">RP (Plan)</SelectItem>
+                  {productSourceOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
 
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-medium text-muted-foreground">Produk</span>
-              <Select value={selectedProductKey} onValueChange={setSelectedProductKey}>
+              <Select value={effectiveProductKey} onValueChange={setSelectedProductKey}>
                 <SelectTrigger className="h-8 w-full text-xs">
                   <SelectValue placeholder="Pilih produk" />
                 </SelectTrigger>
@@ -514,94 +495,49 @@ export function PlanVsActualCharts({
             </TabsList>
 
             <TabsContent value="period" className="mt-3">
-              {hasProductPeriodData ? (
+              {hasProductPeriodData && hasVisibleSeries ? (
                 <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
                   <BarChart data={productSeries.periodSeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                     <CartesianGrid vertical={false} />
                     <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
-                    <YAxis
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={8}
-                      width={72}
-                      tickFormatter={(value: number) => value.toLocaleString("id-ID")}
-                    />
+                    <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("id-ID")} />
                     <ChartTooltip
                       cursor={false}
-                      content={
-                        <ChartTooltipContent
-                          formatter={(value, name, item) => {
-                            const point = item.payload as ChartPoint
-                            const metric = name === "plan" ? "Plan" : "Actual"
-                            return (
-                              <div className="flex w-full min-w-[150px] items-center justify-between gap-3">
-                                <span className="text-muted-foreground">{metric}</span>
-                                <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>
-                                {name === "actual" && point.pct !== undefined ? (
-                                  <span className="text-[11px] text-muted-foreground">{point.pct.toFixed(1)}%</span>
-                                ) : null}
-                              </div>
-                            )
-                          }}
-                        />
-                      }
+                      content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
                     />
                     <ChartLegend content={<ChartLegendContent />} />
-                    <Bar dataKey="plan" fill="var(--color-plan)" radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="actual" fill="var(--color-actual)" radius={[4, 4, 0, 0]} />
+                    {showAwalSeries ? <Bar dataKey="awal" fill="var(--color-awal)" radius={[4, 4, 0, 0]} /> : null}
+                    {showUpdateSeries ? <Bar dataKey="update" fill="var(--color-update)" radius={[4, 4, 0, 0]} /> : null}
+                    {showActualSeries ? <Bar dataKey="actual" fill="var(--color-actual)" radius={[4, 4, 0, 0]} /> : null}
                   </BarChart>
                 </ChartContainer>
               ) : (
                 <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
-                  Belum ada data periode untuk produk ini.
+                  {hasVisibleSeries ? "Belum ada data periode untuk produk ini." : "Semua seri grafik disembunyikan oleh toggle."}
                 </div>
               )}
             </TabsContent>
 
             <TabsContent value="daily" className="mt-3">
-              {hasProductDailyData ? (
+              {hasProductDailyData && hasVisibleSeries ? (
                 <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
                   <LineChart data={productSeries.dailySeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                     <CartesianGrid vertical={false} />
-                    <XAxis
-                      dataKey="label"
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={8}
-                      minTickGap={16}
-                      interval="preserveStartEnd"
-                    />
-                    <YAxis
-                      tickLine={false}
-                      axisLine={false}
-                      tickMargin={8}
-                      width={72}
-                      tickFormatter={(value: number) => value.toLocaleString("id-ID")}
-                    />
+                    <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} interval="preserveStartEnd" />
+                    <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("id-ID")} />
                     <ChartTooltip
                       cursor={false}
-                      content={
-                        <ChartTooltipContent
-                          formatter={(value, name) => {
-                            const metric = name === "plan" ? "Plan" : "Actual"
-                            return (
-                              <div className="flex w-full min-w-[150px] items-center justify-between gap-3">
-                                <span className="text-muted-foreground">{metric}</span>
-                                <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>
-                              </div>
-                            )
-                          }}
-                        />
-                      }
+                      content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
                     />
                     <ChartLegend content={<ChartLegendContent />} />
-                    <Line dataKey="plan" type="monotone" stroke="var(--color-plan)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
-                    <Line dataKey="actual" type="monotone" stroke="var(--color-actual)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                    {showAwalSeries ? <Line dataKey="awal" type="monotone" stroke="var(--color-awal)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
+                    {showUpdateSeries ? <Line dataKey="update" type="monotone" stroke="var(--color-update)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
+                    {showActualSeries ? <Line dataKey="actual" type="monotone" stroke="var(--color-actual)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
                   </LineChart>
                 </ChartContainer>
               ) : (
                 <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
-                  Belum ada data harian untuk produk ini.
+                  {hasVisibleSeries ? "Belum ada data harian untuk produk ini." : "Semua seri grafik disembunyikan oleh toggle."}
                 </div>
               )}
             </TabsContent>
@@ -612,10 +548,7 @@ export function PlanVsActualCharts({
           <div className="grid gap-2 sm:grid-cols-3 sm:items-end">
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-medium text-muted-foreground">Jenis</span>
-              <Select
-                value={allLinesKind}
-                onValueChange={(value) => setAllLinesKind(value as ColumnGroupKind)}
-              >
+              <Select value={allLinesKind} onValueChange={(value) => setAllLinesKind(value as ColumnGroupKind)}>
                 <SelectTrigger className="h-8 w-full text-xs">
                   <SelectValue placeholder="Pilih jenis" />
                 </SelectTrigger>
@@ -628,7 +561,7 @@ export function PlanVsActualCharts({
 
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-medium text-muted-foreground">Kolom</span>
-              <Select value={allLinesLabel} onValueChange={setAllLinesLabel}>
+              <Select value={effectiveAllLinesLabel} onValueChange={setAllLinesLabel}>
                 <SelectTrigger className="h-8 w-full text-xs">
                   <SelectValue placeholder="Pilih kolom" />
                 </SelectTrigger>
@@ -650,66 +583,35 @@ export function PlanVsActualCharts({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="actual-desc">Actual terbesar</SelectItem>
-                  <SelectItem value="plan-desc">Plan terbesar</SelectItem>
+                  <SelectItem value="update-desc">Update terbesar</SelectItem>
+                  <SelectItem value="awal-desc">Awal terbesar</SelectItem>
                   <SelectItem value="line-asc">Nama LINE</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
 
-          {allLinesSeries.length > 0 ? (
+          {allLinesSeries.length > 0 && hasVisibleSeries ? (
             <div className="max-h-[440px] overflow-auto rounded-md border border-border/50 p-2 sm:max-h-[520px]">
               <ChartContainer config={chartConfig} className="w-full" style={{ height: allLinesChartHeight }}>
-                <BarChart
-                  data={allLinesSeries}
-                  layout="vertical"
-                  margin={{ top: 8, right: 12, left: 12, bottom: 0 }}
-                >
+                <BarChart data={allLinesSeries} layout="vertical" margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                   <CartesianGrid horizontal={false} />
-                  <XAxis
-                    type="number"
-                    tickLine={false}
-                    axisLine={false}
-                    tickMargin={8}
-                    tickFormatter={(value: number) => value.toLocaleString("id-ID")}
-                  />
-                  <YAxis
-                    type="category"
-                    dataKey="line"
-                    tickLine={false}
-                    axisLine={false}
-                    width={120}
-                    tickMargin={8}
-                  />
+                  <XAxis type="number" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => value.toLocaleString("id-ID")} />
+                  <YAxis type="category" dataKey="line" tickLine={false} axisLine={false} width={120} tickMargin={8} />
                   <ChartTooltip
                     cursor={false}
-                    content={
-                      <ChartTooltipContent
-                        formatter={(value, name, item) => {
-                          const point = item.payload as LineAggregatePoint
-                          const metric = name === "plan" ? "Plan" : "Actual"
-                          return (
-                            <div className="flex w-full min-w-[160px] items-center justify-between gap-3">
-                              <span className="text-muted-foreground">{metric}</span>
-                              <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>
-                              {name === "actual" && point.pct !== undefined ? (
-                                <span className="text-[11px] text-muted-foreground">{point.pct.toFixed(1)}%</span>
-                              ) : null}
-                            </div>
-                          )
-                        }}
-                      />
-                    }
+                    content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
                   />
                   <ChartLegend content={<ChartLegendContent />} />
-                  <Bar dataKey="plan" fill="var(--color-plan)" radius={[0, 4, 4, 0]} />
-                  <Bar dataKey="actual" fill="var(--color-actual)" radius={[0, 4, 4, 0]} />
+                  {showAwalSeries ? <Bar dataKey="awal" fill="var(--color-awal)" radius={[0, 4, 4, 0]} /> : null}
+                  {showUpdateSeries ? <Bar dataKey="update" fill="var(--color-update)" radius={[0, 4, 4, 0]} /> : null}
+                  {showActualSeries ? <Bar dataKey="actual" fill="var(--color-actual)" radius={[0, 4, 4, 0]} /> : null}
                 </BarChart>
               </ChartContainer>
             </div>
           ) : (
             <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
-              Belum ada data total per LINE untuk pilihan ini.
+              {hasVisibleSeries ? "Belum ada data total per LINE untuk pilihan ini." : "Semua seri grafik disembunyikan oleh toggle."}
             </div>
           )}
         </TabsContent>

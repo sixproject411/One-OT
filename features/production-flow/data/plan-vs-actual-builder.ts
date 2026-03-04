@@ -135,6 +135,188 @@ export function buildPlanVsActualAoa(
   return result
 }
 
+/**
+ * Dual-plan variant:
+ * Daily: Awal | Update | Actual
+ * Period/YTD/GRAND: Awal | Update | Actual | % Awal | % Update
+ */
+export function buildPlanVsActualAoaDualPlan(
+  rpAwalAoa: CellValue[][],
+  rpUpdateAoa: CellValue[][],
+  lhpAoa: CellValue[][],
+  mappings: ItemMappingByLine[],
+  cutoffDay?: number,
+): CellValue[][] {
+  const hasRpAwal = rpAwalAoa.length >= 3
+  const hasRpUpdate = rpUpdateAoa.length >= 3
+  const hasLhp = lhpAoa.length >= 3
+  if (!hasRpAwal && !hasRpUpdate && !hasLhp) return []
+
+  const baseAoa = hasRpUpdate ? rpUpdateAoa : hasRpAwal ? rpAwalAoa : lhpAoa
+  const dataColCount = Math.max((baseAoa[0]?.length ?? 3) - 3, 0)
+  const tglRow = baseAoa[0] ?? []
+  const descriptors = buildColDescriptors(tglRow, dataColCount, cutoffDay)
+  const headers = buildHeadersDual(baseAoa, descriptors)
+
+  const rpAwalRowMap = hasRpAwal ? indexRowsByItemNo(rpAwalAoa) : new Map<string, CellValue[][]>()
+  const rpUpdateRowMap = hasRpUpdate ? indexRowsByItemNo(rpUpdateAoa) : new Map<string, CellValue[][]>()
+  const lhpRowMap = hasLhp ? indexRowsByItemNo(lhpAoa) : new Map<string, CellValue[][]>()
+
+  const usedAwalKeys = new Set<string>()
+  const usedUpdateKeys = new Set<string>()
+  const usedLhpKeys = new Set<string>()
+
+  interface ItemGroup {
+    line: string
+    rank: number
+    sortCode: string
+    actualItemName: string
+    row: CellValue[]
+  }
+
+  const groups: ItemGroup[] = []
+
+  for (const m of mappings) {
+    const line = normalizeLineCode(m.lineCode || resolveGroupLine(m))
+    const awalRow = m.rpAwalItemNo
+      ? (rpAwalRowMap.get(m.rpAwalItemNo) ?? []).find((row) => normalizeLineCode(String(row[0] ?? "")) === line)
+      : undefined
+    const updateRow = m.rpItemNo
+      ? (rpUpdateRowMap.get(m.rpItemNo) ?? []).find((row) => normalizeLineCode(String(row[0] ?? "")) === line)
+      : undefined
+    const lhpRow = m.lhpItemNo
+      ? (lhpRowMap.get(m.lhpItemNo) ?? []).find((row) => normalizeLineCode(String(row[0] ?? "")) === line)
+      : undefined
+
+    const hasPlan = Boolean(awalRow || updateRow)
+    const hasActual = Boolean(lhpRow)
+    const rank = hasPlan && hasActual ? 0 : hasPlan ? 1 : 2
+
+    groups.push({
+      line,
+      rank,
+      sortCode: m.rpItemNo || m.rpAwalItemNo || m.lhpItemNo || "",
+      actualItemName: m.lhpItemName || "",
+      row: buildHorizontalRowDual(
+        line,
+        m.rpAwalItemNo || "—",
+        m.rpAwalItemName || "(Tanpa pasangan)",
+        m.rpItemNo || "—",
+        m.rpItemName || "(Tanpa pasangan)",
+        m.lhpItemNo || "—",
+        m.lhpItemName || "(Tanpa pasangan)",
+        awalRow,
+        updateRow,
+        lhpRow,
+        descriptors,
+      ),
+    })
+
+    if (m.rpAwalItemNo) usedAwalKeys.add(makeLineItemKey(line, m.rpAwalItemNo))
+    if (m.rpItemNo) usedUpdateKeys.add(makeLineItemKey(line, m.rpItemNo))
+    if (m.lhpItemNo) usedLhpKeys.add(makeLineItemKey(line, m.lhpItemNo))
+  }
+
+  for (const [itemNo, rows] of rpAwalRowMap) {
+    for (const row of rows) {
+      const line = normalizeLineCode(String(row[0] ?? "").trim() || "zzz")
+      if (usedAwalKeys.has(makeLineItemKey(line, itemNo))) continue
+      const itemName = String(row[2] ?? "").trim()
+      groups.push({
+        line,
+        rank: 1,
+        sortCode: itemNo,
+        actualItemName: "",
+        row: buildHorizontalRowDual(
+          line,
+          itemNo,
+          itemName,
+          "—",
+          "(Tanpa pasangan)",
+          "—",
+          "(Tanpa pasangan)",
+          row,
+          undefined,
+          undefined,
+          descriptors,
+        ),
+      })
+    }
+  }
+
+  for (const [itemNo, rows] of rpUpdateRowMap) {
+    for (const row of rows) {
+      const line = normalizeLineCode(String(row[0] ?? "").trim() || "zzz")
+      if (usedUpdateKeys.has(makeLineItemKey(line, itemNo))) continue
+      const itemName = String(row[2] ?? "").trim()
+      groups.push({
+        line,
+        rank: 1,
+        sortCode: itemNo,
+        actualItemName: "",
+        row: buildHorizontalRowDual(
+          line,
+          "—",
+          "(Tanpa pasangan)",
+          itemNo,
+          itemName,
+          "—",
+          "(Tanpa pasangan)",
+          undefined,
+          row,
+          undefined,
+          descriptors,
+        ),
+      })
+    }
+  }
+
+  for (const [itemNo, rows] of lhpRowMap) {
+    for (const row of rows) {
+      const line = normalizeLineCode(String(row[0] ?? "").trim() || "zzz")
+      if (usedLhpKeys.has(makeLineItemKey(line, itemNo))) continue
+      const itemName = String(row[2] ?? "").trim()
+      groups.push({
+        line,
+        rank: 2,
+        sortCode: itemNo,
+        actualItemName: itemName,
+        row: buildHorizontalRowDual(
+          line,
+          "—",
+          "(Tanpa pasangan)",
+          "—",
+          "(Tanpa pasangan)",
+          itemNo,
+          itemName,
+          undefined,
+          undefined,
+          row,
+          descriptors,
+        ),
+      })
+    }
+  }
+
+  groups.sort((a, b) => {
+    const lineCmp = a.line.localeCompare(b.line, undefined, { numeric: true })
+    if (lineCmp !== 0) return lineCmp
+    const aHasActual = a.actualItemName !== ""
+    const bHasActual = b.actualItemName !== ""
+    if (aHasActual !== bHasActual) return aHasActual ? -1 : 1
+    if (aHasActual && bHasActual) {
+      const nameCmp = a.actualItemName.localeCompare(b.actualItemName, undefined, { sensitivity: "base" })
+      if (nameCmp !== 0) return nameCmp
+    }
+    if (a.rank !== b.rank) return a.rank - b.rank
+    return a.sortCode.localeCompare(b.sortCode)
+  })
+
+  const result: CellValue[][] = [...headers]
+  for (const group of groups) result.push(group.row)
+  return result
+}
+
 // ── Types & Constants ──────────────────────────────────────────────────────
 
 interface ColDescriptor {
@@ -264,6 +446,46 @@ function buildHeaders(rpAoa: CellValue[][], descriptors: ColDescriptor[]): CellV
   ]
 }
 
+function buildHeadersDual(baseAoa: CellValue[][], descriptors: ColDescriptor[]): CellValue[][] {
+  const meta0: CellValue[] = ["TGL", "", "", "", "", "", ""]
+  const meta1: CellValue[] = ["HARI", "", "", "", "", "", ""]
+  const meta2: CellValue[] = [
+    "LINE",
+    "Awal ITEM NO",
+    "Awal ITEM",
+    "Update ITEM NO",
+    "Update ITEM",
+    "Actual ITEM NO",
+    "Actual ITEM",
+  ]
+
+  const data0: CellValue[] = []
+  const data1: CellValue[] = []
+  const data2: CellValue[] = []
+
+  for (const desc of descriptors) {
+    if (!desc.include) continue
+    const tglVal = baseAoa[0]?.[3 + desc.originalIndex] ?? null
+    const hariVal = baseAoa[1]?.[3 + desc.originalIndex] ?? null
+
+    if (desc.type !== "daily") {
+      data0.push(tglVal, tglVal, tglVal, tglVal, tglVal)
+      data1.push(hariVal, hariVal, hariVal, hariVal, hariVal)
+      data2.push("Awal", "Update", "Actual", "% Awal", "% Update")
+    } else {
+      data0.push(tglVal, tglVal, tglVal)
+      data1.push(hariVal, hariVal, hariVal)
+      data2.push("Awal", "Update", "Actual")
+    }
+  }
+
+  return [
+    [...meta0, ...data0],
+    [...meta1, ...data1],
+    [...meta2, ...data2],
+  ]
+}
+
 function indexRowsByItemNo(aoa: CellValue[][]): Map<string, CellValue[][]> {
   const map = new Map<string, CellValue[][]>()
   for (let i = 3; i < aoa.length; i++) {
@@ -319,6 +541,56 @@ function buildHorizontalRow(
 
     if (desc.type !== 'daily') {
       row.push(calcPercentage(rpVal, lhpVal))
+    }
+  }
+
+  return row
+}
+
+function buildHorizontalRowDual(
+  line: string,
+  awalItemNo: string,
+  awalItemName: string,
+  updateItemNo: string,
+  updateItemName: string,
+  lhpItemNo: string,
+  lhpItemName: string,
+  awalSourceRow: CellValue[] | undefined,
+  updateSourceRow: CellValue[] | undefined,
+  lhpSourceRow: CellValue[] | undefined,
+  descriptors: ColDescriptor[],
+): CellValue[] {
+  const row: CellValue[] = [
+    line,
+    awalItemNo,
+    awalItemName,
+    updateItemNo,
+    updateItemName,
+    lhpItemNo,
+    lhpItemName,
+  ]
+
+  for (const desc of descriptors) {
+    if (!desc.include) continue
+
+    let awalVal: CellValue
+    let updateVal: CellValue
+    let actualVal: CellValue
+
+    if (desc.type === "daily" || desc.recalcDailyIndices.length === 0) {
+      awalVal = awalSourceRow ? (awalSourceRow[3 + desc.originalIndex] ?? null) : null
+      updateVal = updateSourceRow ? (updateSourceRow[3 + desc.originalIndex] ?? null) : null
+      actualVal = lhpSourceRow ? (lhpSourceRow[3 + desc.originalIndex] ?? null) : null
+    } else {
+      awalVal = sumDailies(awalSourceRow, desc.recalcDailyIndices)
+      updateVal = sumDailies(updateSourceRow, desc.recalcDailyIndices)
+      actualVal = sumDailies(lhpSourceRow, desc.recalcDailyIndices)
+    }
+
+    row.push(awalVal, updateVal, actualVal)
+
+    if (desc.type !== "daily") {
+      row.push(calcPercentage(awalVal, actualVal), calcPercentage(updateVal, actualVal))
     }
   }
 

@@ -44,6 +44,23 @@ function parsePercentValue(raw: CellValue): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+function rowPassesCrossPairingFilter(
+  row: CellValue[],
+  hideAwalMeta: boolean,
+  hideUpdateMeta: boolean,
+  hideLhpMeta: boolean,
+): boolean {
+  const hasAwal = String(row[1] ?? "") !== "—"
+  const hasUpdate = String(row[3] ?? "") !== "—"
+  const hasLhp = String(row[5] ?? "") !== "—"
+
+  const showAwal = !hideAwalMeta
+  const showUpdate = !hideUpdateMeta
+  const showLhp = !hideLhpMeta
+
+  return (showAwal && hasAwal) || (showUpdate && hasUpdate) || (showLhp && hasLhp)
+}
+
 export function PlanVsActualTab({ projectId }: { projectId: string }) {
   const [rpUpdateData, setRpUpdateData] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
@@ -115,18 +132,17 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
     return result.length > 0 ? result : null
   }, [cutoffDay, lhpData, mappings, rpAwalData, rpUpdateData])
 
-  // Apply hide-meta filters: remove rows (unpaired items) and columns (meta cols)
+  // Apply hide-meta filters:
+  // 1) Keep rows that still have at least one visible entity (Awal/Update/LHP)
+  // 2) Hide selected meta columns
   const filteredAoa = useMemo(() => {
     if (!mergedAoa || mergedAoa.length === 0) return null
 
-    // Step 1: Filter rows — keep headers (first 3), filter data rows
+    // Step 1: keep headers, apply cross pairing filter to data rows
     const headers = mergedAoa.slice(0, 3)
-    const dataRows = mergedAoa.slice(3).filter((row) => {
-      if (hideAwalMeta && String(row[1] ?? '') === '—') return false
-      if (hideUpdateMeta && String(row[3] ?? '') === '—') return false
-      if (hideLhpMeta && String(row[5] ?? '') === '—') return false
-      return true
-    })
+    const dataRows = mergedAoa
+      .slice(3)
+      .filter((row) => rowPassesCrossPairingFilter(row, hideAwalMeta, hideUpdateMeta, hideLhpMeta))
 
     const rowFiltered = [...headers, ...dataRows]
 

@@ -173,11 +173,21 @@ function buildSeries(groups: ColumnGroup[], rows: CellValue[][]) {
   return { periodSeries, dailySeries }
 }
 
-function rowPassesMetaFilter(row: CellValue[], hideAwalMeta: boolean, hideUpdateMeta: boolean, hideLhpMeta: boolean): boolean {
-  if (hideAwalMeta && String(row[1] ?? "") === "—") return false
-  if (hideUpdateMeta && String(row[3] ?? "") === "—") return false
-  if (hideLhpMeta && String(row[5] ?? "") === "—") return false
-  return true
+function rowPassesCrossPairingFilter(
+  row: CellValue[],
+  hideAwalMeta: boolean,
+  hideUpdateMeta: boolean,
+  hideLhpMeta: boolean,
+): boolean {
+  const hasAwal = String(row[1] ?? "") !== "—"
+  const hasUpdate = String(row[3] ?? "") !== "—"
+  const hasLhp = String(row[5] ?? "") !== "—"
+
+  const showAwal = !hideAwalMeta
+  const showUpdate = !hideUpdateMeta
+  const showLhp = !hideLhpMeta
+
+  return (showAwal && hasAwal) || (showUpdate && hasUpdate) || (showLhp && hasLhp)
 }
 
 function getProductFields(row: CellValue[], source: ProductSource) {
@@ -273,7 +283,7 @@ export function PlanVsActualCharts({
     return mergedAoa
       .slice(3)
       .filter((row) => String(row[0] ?? "").trim() === selectedLine)
-      .filter((row) => rowPassesMetaFilter(row, hideAwalMeta, hideUpdateMeta, hideLhpMeta))
+      .filter((row) => rowPassesCrossPairingFilter(row, hideAwalMeta, hideUpdateMeta, hideLhpMeta))
   }, [mergedAoa, selectedLine, hideAwalMeta, hideUpdateMeta, hideLhpMeta])
 
   const productOptions = useMemo<ProductOption[]>(() => {

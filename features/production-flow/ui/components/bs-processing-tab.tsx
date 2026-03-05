@@ -54,14 +54,18 @@ function getBsRowTint(rowIndex: number, row: CellValue[]): BsRowTint {
   const isBlueTotalItem =
     itemLabel === "Total Pakai" ||
     itemLabel === "Total BS" ||
-    itemLabel === "Total % BS (Overall)"
+    itemLabel === "Total % BS (Overall)" ||
+    itemLabel === "Persentase BS Total Allu" ||
+    itemLabel === "Persentase BS Total Non-Allu"
 
   if (lineLabel === "TOTAL") return "total"
   if (isBlueTotalItem) return "subtotal"
   return "none"
 }
 
-function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: number): BsCellTint {
+function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: number, grandColIndex: number): BsCellTint {
+  const row = filteredAoa[rowIndex]
+  if (!row) return "none"
   if (colIndex < 5) return "none"
 
   if (rowIndex <= 2) {
@@ -72,8 +76,7 @@ function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: n
     return "none"
   }
 
-  const row = filteredAoa[rowIndex]
-  if (!row || String(row[1] ?? "").trim() !== "%") return "none"
+  if (String(row[1] ?? "").trim() !== "%") return "none"
 
   const estimasiValue = parsePercentValue(row[4] ?? null)
   if (estimasiValue === null) return "none"
@@ -217,9 +220,14 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
     return getBsRowTintClass(getBsRowTint(rowIndex, row))
   }, [filteredAoa])
 
+  const grandColIndex = useMemo(
+    () => (filteredAoa[0] ?? []).findIndex((value) => String(value ?? "").trim() === "GRAND"),
+    [filteredAoa],
+  )
+
   const getCellClassName = useCallback((rowIndex: number, colIndex: number) => {
-    return getBsCellTintClass(getBsCellTint(filteredAoa, rowIndex, colIndex))
-  }, [filteredAoa])
+    return getBsCellTintClass(getBsCellTint(filteredAoa, rowIndex, colIndex, grandColIndex))
+  }, [filteredAoa, grandColIndex])
 
   async function handleAutoFit() {
     if (!preview || !tableModel) return
@@ -294,7 +302,7 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
           s.font = { bold: true, sz: 10 }
         }
 
-        const cellTint = getBsCellTint(filteredAoa, r, c)
+        const cellTint = getBsCellTint(filteredAoa, r, c, grandColIndex)
         if (cellTint !== "none") {
           if (cellTint === "period") s.fill = fillPeriod
           else if (cellTint === "ytd") s.fill = fillYtd

@@ -31,6 +31,7 @@ import {
 } from "@/features/production-flow/ui/lib/dashboard-utils"
 import {
   filterBpRows,
+  injectBpAggregateRows,
   injectBpEstimasiColumn,
   parsePercentValue,
   type BpDisplayMode,
@@ -81,13 +82,14 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
   }, [bpData])
 
   const aoaWithEstimasi = useMemo(() => injectBpEstimasiColumn(sourceAoa), [sourceAoa])
+  const aoaWithAggregates = useMemo(() => injectBpAggregateRows(aoaWithEstimasi), [aoaWithEstimasi])
 
   const filteredAoa = useMemo(() => {
-    if (aoaWithEstimasi.length === 0) return []
-    return filterBpRows(aoaWithEstimasi, 3, 5, hideEmptyRows, displayMode, sectionModeLine, sectionModeTotal)
-  }, [aoaWithEstimasi, displayMode, hideEmptyRows, sectionModeLine, sectionModeTotal])
+    if (aoaWithAggregates.length === 0) return []
+    return filterBpRows(aoaWithAggregates, 3, 5, hideEmptyRows, displayMode, sectionModeLine, sectionModeTotal)
+  }, [aoaWithAggregates, displayMode, hideEmptyRows, sectionModeLine, sectionModeTotal])
 
-  const hiddenRowCount = Math.max(0, aoaWithEstimasi.length - filteredAoa.length)
+  const hiddenRowCount = Math.max(0, aoaWithAggregates.length - filteredAoa.length)
 
   const preview = useMemo((): SanitizedSheetPreview | null => {
     if (filteredAoa.length === 0) return null
@@ -141,8 +143,17 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
   const getRowClassName = useCallback((rowIndex: number) => {
     if (rowIndex <= 1) return "bg-primary/5"
     if (rowIndex === 2) return "bg-primary/10 font-medium"
-    const firstCell = String(filteredAoa[rowIndex]?.[0] ?? "").trim()
+
+    const row = filteredAoa[rowIndex] ?? []
+    const firstCell = String(row[0] ?? "").trim()
+    const itemLabel = String(row[3] ?? "").trim()
+    const isBlueTotalItem =
+      itemLabel === "Total Pakai" ||
+      itemLabel === "Total BS" ||
+      itemLabel === "Total % BS (Overall)"
+
     if (firstCell === "TOTAL") return "bg-blue-200 dark:bg-blue-900/60 font-semibold"
+    if (isBlueTotalItem) return "bg-blue-100 dark:bg-blue-900/40 font-medium"
     return ""
   }, [filteredAoa])
 

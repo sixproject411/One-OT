@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { TabsContent } from "@/components/ui/tabs"
 import { saveLhpInputFgLatest } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { saveEepeManualMonthlyLatest } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import { saveEepePershiftMonthlyLatest } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import {
   extractUniqueItems,
@@ -45,6 +46,7 @@ interface RencanaProduksiPreviewPaneProps {
   active: SanitizedSheetPreview | undefined
   activePreset: MonthlyPlanPresetId
   isEepeMonthlyPivot: boolean
+  isEepeManualMonthlyPivot: boolean
   tablePreviewModel: PreviewTableModel | null
   fileName: string
   user: { uid: string } | null
@@ -81,6 +83,13 @@ interface RencanaProduksiPreviewPaneProps {
   setEepeWeekMode: (value: EepeWeekMode) => void
   eepeCustomEndDaysInput: string
   setEepeCustomEndDaysInput: (value: string) => void
+  eepeManualSelectedMonth: string
+  setEepeManualSelectedMonth: (value: string) => void
+  eepeManualMonthOptions: string[]
+  eepeManualWeekMode: EepeWeekMode
+  setEepeManualWeekMode: (value: EepeWeekMode) => void
+  eepeManualCustomEndDaysInput: string
+  setEepeManualCustomEndDaysInput: (value: string) => void
   rpSelectedMonth: string
   setRpSelectedMonth: (value: string) => void
   rpMonthOptions: string[]
@@ -109,6 +118,7 @@ export function RencanaProduksiPreviewPane({
   active,
   activePreset,
   isEepeMonthlyPivot,
+  isEepeManualMonthlyPivot,
   tablePreviewModel,
   fileName,
   user,
@@ -145,6 +155,13 @@ export function RencanaProduksiPreviewPane({
   setEepeWeekMode,
   eepeCustomEndDaysInput,
   setEepeCustomEndDaysInput,
+  eepeManualSelectedMonth,
+  setEepeManualSelectedMonth,
+  eepeManualMonthOptions,
+  eepeManualWeekMode,
+  setEepeManualWeekMode,
+  eepeManualCustomEndDaysInput,
+  setEepeManualCustomEndDaysInput,
   rpSelectedMonth,
   setRpSelectedMonth,
   rpMonthOptions,
@@ -316,6 +333,8 @@ export function RencanaProduksiPreviewPane({
                   <div className="space-y-1"><Label>Month</Label><Select value={bpSelectedMonth || undefined} onValueChange={setBpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{bpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                 ) : activePreset === "eepe" ? (
                   <div className="space-y-1"><Label>Month</Label><Select value={eepeSelectedMonth || undefined} onValueChange={setEepeSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{eepeMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                ) : activePreset === "eepe-manual" ? (
+                  <div className="space-y-1"><Label>Month</Label><Select value={eepeManualSelectedMonth || undefined} onValueChange={setEepeManualSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{eepeManualMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                 ) : activePreset === "rp-wafer" ? (
                   <div className="space-y-1"><Label>Month</Label><Select value={rpSelectedMonth || undefined} onValueChange={setRpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{rpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                 ) : (
@@ -340,6 +359,11 @@ export function RencanaProduksiPreviewPane({
                   <>
                     <div className="space-y-1"><Label>EEPE Week</Label><Select value={eepeWeekMode} onValueChange={(value) => setEepeWeekMode(value as EepeWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
                     <div className="space-y-1"><Label htmlFor="eepe-custom-end-days-preview">Custom End Days</Label><Input id="eepe-custom-end-days-preview" value={eepeCustomEndDaysInput} onChange={(event) => setEepeCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={eepeWeekMode !== "custom"} /></div>
+                  </>
+                ) : activePreset === "eepe-manual" ? (
+                  <>
+                    <div className="space-y-1"><Label>EEPE Manual Week</Label><Select value={eepeManualWeekMode} onValueChange={(value) => setEepeManualWeekMode(value as EepeWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
+                    <div className="space-y-1"><Label htmlFor="eepe-manual-custom-end-days-preview">Custom End Days</Label><Input id="eepe-manual-custom-end-days-preview" value={eepeManualCustomEndDaysInput} onChange={(event) => setEepeManualCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={eepeManualWeekMode !== "custom"} /></div>
                   </>
                 ) : null}
                 <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>
@@ -556,6 +580,50 @@ export function RencanaProduksiPreviewPane({
                         toast.error("Gagal menyimpan ke database", { description: error })
                       } else {
                         toast.success("Data EEPE berhasil disimpan ke database")
+                      }
+                    }}
+                    disabled={isSavingToDb || !user}
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "eepe-manual" && isEepeManualMonthlyPivot && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      const { error } = await saveEepeManualMonthlyLatest(projectId, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName: fileName,
+                          presetId: activePreset,
+                          monthKey: eepeManualSelectedMonth || null,
+                          weekMode: eepeManualWeekMode,
+                          customEndDays: eepeManualWeekMode === "custom" ? parseCustomEndDaysInput(eepeManualCustomEndDaysInput) : [],
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy: {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        },
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data EEPE Manual berhasil disimpan ke database")
                       }
                     }}
                     disabled={isSavingToDb || !user}

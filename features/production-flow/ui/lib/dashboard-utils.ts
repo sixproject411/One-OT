@@ -124,6 +124,10 @@ export function getPresetLabel(preset: MonthlyPlanPresetId) {
     return "EEPE"
   }
 
+  if (preset === "eepe-manual") {
+    return "EEPE Manual"
+  }
+
   if (preset === "bp-rekap-bs") {
     return "BP Packing - REKAP_BS"
   }

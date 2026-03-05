@@ -34,6 +34,11 @@ import {
   type EepePershiftSavedDocument,
 } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import {
+  deleteEepeManualMonthlyLatest,
+  subscribeEepeManualMonthlyLatest,
+  type EepeManualSavedDocument,
+} from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import {
   deleteBpRekapBsLatest,
   subscribeBpRekapBsLatest,
   type BpRekapBsSavedDocument,
@@ -76,6 +81,8 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
   // EEPE Pershift Monthly subscription
   const [eepeData, setEepeData] = useState<EepePershiftSavedDocument | null>(null)
   const [eepeLoading, setEepeLoading] = useState(true)
+  const [eepeManualData, setEepeManualData] = useState<EepeManualSavedDocument | null>(null)
+  const [eepeManualLoading, setEepeManualLoading] = useState(true)
 
   // BP Rekap BS subscription
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
@@ -126,7 +133,16 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
     return unsub
   }, [projectId])
 
-  const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || bpLoading
+  useEffect(() => {
+    const unsub = subscribeEepeManualMonthlyLatest(
+      projectId,
+      (data) => { setEepeManualData(data); setEepeManualLoading(false) },
+      () => { setEepeManualLoading(false) },
+    )
+    return unsub
+  }, [projectId])
+
+  const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || eepeManualLoading || bpLoading
 
   if (isLoading) {
     return (
@@ -141,7 +157,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
     )
   }
 
-  if (!rpData && !rpAwalData && !lhpData && !eepeData && !bpData) {
+  if (!rpData && !rpAwalData && !lhpData && !eepeData && !eepeManualData && !bpData) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
@@ -194,6 +210,15 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
           savedData={eepeData}
           onDelete={() => deleteEepePershiftMonthlyLatest(projectId)}
           deleteTitle="Hapus Data EEPE?"
+          colorized
+        />
+      ) : null}
+      {eepeManualData ? (
+        <DatabasePresetCard
+          label="EEPE Manual"
+          savedData={eepeManualData}
+          onDelete={() => deleteEepeManualMonthlyLatest(projectId)}
+          deleteTitle="Hapus Data EEPE Manual?"
           colorized
         />
       ) : null}

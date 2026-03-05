@@ -19,7 +19,8 @@ export const DEFAULT_EEPE_WEEKLY_OPTIONS: EepeWeeklyOptions = {
 export function buildEepeMonthlyPivotPreview(
   records: EepeDayRecord[],
   monthKey: string,
-  weeklyOptions: EepeWeeklyOptions = DEFAULT_EEPE_WEEKLY_OPTIONS
+  weeklyOptions: EepeWeeklyOptions = DEFAULT_EEPE_WEEKLY_OPTIONS,
+  sheetName = "EEPE_PERSHIFT_MONTHLY",
 ): SanitizedSheetPreview {
   const { year, monthOneBased } = parseMonthKey(monthKey)
   const monthIndex = monthOneBased - 1
@@ -172,7 +173,7 @@ export function buildEepeMonthlyPivotPreview(
   const visibleCols = Array.from({ length: headerRow.length }, (_, index) => index)
 
   const report: SanitizedSheetReport = {
-    sheetName: "EEPE_PERSHIFT_MONTHLY",
+    sheetName,
     sourceMaxRow: aoa.length,
     sourceMaxCol: headerRow.length,
     effectiveMaxRow: aoa.length,
@@ -187,7 +188,7 @@ export function buildEepeMonthlyPivotPreview(
   }
 
   return {
-    sheetName: "EEPE_PERSHIFT_MONTHLY",
+    sheetName,
     worksheet,
     visibleRows,
     visibleCols,

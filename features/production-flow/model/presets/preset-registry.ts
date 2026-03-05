@@ -5,6 +5,7 @@ import {
   applyBpRekapBsPreset,
   isBpRekapBsWorkbook,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
+import { isEepeManualWorkbook } from "@/features/production-flow/model/presets/eepe-manual-rekap-extractor"
 import { isEepeWorkbook } from "@/features/production-flow/model/presets/eepe-preset"
 import { isLhpInputFgWorkbook } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
 import {
@@ -20,8 +21,15 @@ export type MonthlyPlanPresetMode =
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
+  | "eepe-manual"
   | "bp-rekap-bs"
-export type MonthlyPlanPresetId = "none" | "rp-wafer" | "lhp-input-fg" | "eepe" | "bp-rekap-bs"
+export type MonthlyPlanPresetId =
+  | "none"
+  | "rp-wafer"
+  | "lhp-input-fg"
+  | "eepe"
+  | "eepe-manual"
+  | "bp-rekap-bs"
 
 interface ApplyPresetParams {
   workbook: XLSX.WorkBook
@@ -83,6 +91,10 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
 
   if (isBpRekapBsWorkbook(workbook)) {
     return "bp-rekap-bs"
+  }
+
+  if (isEepeManualWorkbook(workbook)) {
+    return "eepe-manual"
   }
 
   if (isEepeWorkbook(workbook)) {

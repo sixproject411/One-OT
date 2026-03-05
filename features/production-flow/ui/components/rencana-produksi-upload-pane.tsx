@@ -51,6 +51,8 @@ interface RencanaProduksiUploadPaneProps {
     fileName: string
     dateKey?: string
     monthKey?: string
+    lineLabel?: string
+    rasa?: string
     status: "ok" | "skipped" | "duplicate"
     reason?: string
   }>
@@ -61,6 +63,22 @@ interface RencanaProduksiUploadPaneProps {
   setEepeWeekMode: Dispatch<SetStateAction<EepeWeekMode>>
   eepeCustomEndDaysInput: string
   setEepeCustomEndDaysInput: Dispatch<SetStateAction<string>>
+  eepeManualFiles: File[]
+  eepeManualFileSummaries: Array<{
+    fileName: string
+    lineLabel?: string
+    rasa?: string
+    monthKey?: string
+    status: "ok" | "skipped" | "duplicate"
+    reason?: string
+  }>
+  eepeManualSelectedMonth: string
+  setEepeManualSelectedMonth: Dispatch<SetStateAction<string>>
+  eepeManualMonthOptions: string[]
+  eepeManualWeekMode: EepeWeekMode
+  setEepeManualWeekMode: Dispatch<SetStateAction<EepeWeekMode>>
+  eepeManualCustomEndDaysInput: string
+  setEepeManualCustomEndDaysInput: Dispatch<SetStateAction<string>>
   bpSelectedMonth: string
   setBpSelectedMonth: Dispatch<SetStateAction<string>>
   bpMonthOptions: string[]
@@ -116,6 +134,15 @@ export function RencanaProduksiUploadPane({
   setEepeWeekMode,
   eepeCustomEndDaysInput,
   setEepeCustomEndDaysInput,
+  eepeManualFiles,
+  eepeManualFileSummaries,
+  eepeManualSelectedMonth,
+  setEepeManualSelectedMonth,
+  eepeManualMonthOptions,
+  eepeManualWeekMode,
+  setEepeManualWeekMode,
+  eepeManualCustomEndDaysInput,
+  setEepeManualCustomEndDaysInput,
   bpSelectedMonth,
   setBpSelectedMonth,
   bpMonthOptions,
@@ -138,10 +165,16 @@ export function RencanaProduksiUploadPane({
   hasWorkbook,
   activeLineLabels,
 }: RencanaProduksiUploadPaneProps) {
+  const isEepeManual = activePreset === "eepe-manual"
+  const isAutoMode = presetMode === "auto"
+  const isEepeLike = activePreset === "eepe" || isEepeManual || isAutoMode
+  const acceptedExtensions = isEepeManual || isAutoMode ? ".xls,.xlsx" : ".xlsx"
+  const browseLabel = isEepeManual || isAutoMode ? "Browse .xls/.xlsx" : "Browse .xlsx"
+
   return (
       <TabsContent value="upload" className="space-y-4">
         <Card>
-          <CardHeader><CardTitle className="text-base sm:text-lg">Upload File</CardTitle><CardDescription>Drag &amp; drop file .xlsx. Data akan diproses otomatis — hanya nilai final yang diambil, baris dan kolom tersembunyi dilewati.</CardDescription></CardHeader>
+          <CardHeader><CardTitle className="text-base sm:text-lg">Upload File</CardTitle><CardDescription>Drag &amp; drop file {acceptedExtensions}. Data akan diproses otomatis — hanya nilai final yang diambil, baris dan kolom tersembunyi dilewati.</CardDescription></CardHeader>
           <CardContent className="space-y-4">
             <div
               role="button"
@@ -154,20 +187,20 @@ export function RencanaProduksiUploadPane({
               className={cn("rounded-xl border border-dashed p-5 text-center transition-colors", dragActive ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}
             >
               <UploadCloud className="mx-auto h-6 w-6 text-muted-foreground" />
-              <p className="mt-3 text-sm font-medium">Drop file .xlsx di sini</p>
+              <p className="mt-3 text-sm font-medium">Drop file {acceptedExtensions} di sini</p>
               <p className="text-xs text-muted-foreground">atau klik untuk pilih file</p>
                 <input
                   ref={inputRef}
                   type="file"
-                  accept=".xlsx"
-                  multiple={activePreset === "eepe"}
+                  accept={acceptedExtensions}
+                  multiple={isEepeLike}
                   className="hidden"
                   onChange={async (e: ChangeEvent<HTMLInputElement>) => handleFiles(e.target.files)}
                 />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => inputRef.current?.click()}>Browse .xlsx</Button>
+              <Button variant="outline" onClick={() => inputRef.current?.click()}>{browseLabel}</Button>
               <Button variant="ghost" onClick={clear} disabled={status === "reading"}>Clear</Button>
               <Button onClick={() => setTab("preview")} disabled={!canPreview} className="sm:ml-auto">Lihat Preview <ArrowRight className="ml-2 h-4 w-4" /></Button>
             </div>
@@ -182,6 +215,7 @@ export function RencanaProduksiUploadPane({
                     <SelectItem value="rp-wafer">RP Wafer</SelectItem>
                     <SelectItem value="lhp-input-fg">LHP Oracle - Input FG</SelectItem>
                     <SelectItem value="eepe">EEPE</SelectItem>
+                    <SelectItem value="eepe-manual">EEPE Manual</SelectItem>
                     <SelectItem value="bp-rekap-bs">BP Packing - REKAP_BS</SelectItem>
                     <SelectItem value="none">None (Raw Sanitized)</SelectItem>
                   </SelectContent>
@@ -247,24 +281,31 @@ export function RencanaProduksiUploadPane({
                   {status === "reading" || isExtractingLhp ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Extracting Input FG...</span> : "Run Input FG Extract"}
                 </Button>
               </div>
-            ) : activePreset === "eepe" ? (
+            ) : isEepeLike ? (
               <div className="space-y-3 rounded-lg border p-3">
-                <p className="text-sm font-medium">EEPE Monthly Pivot (PERSHIFT)</p>
+                <p className="text-sm font-medium">{isEepeManual ? "EEPE Manual Monthly Pivot (REKAP)" : "EEPE Monthly Pivot (PERSHIFT)"}</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1">
                     <Label>Month</Label>
-                    <Select value={eepeSelectedMonth || undefined} onValueChange={setEepeSelectedMonth} disabled={eepeMonthOptions.length === 0 || status === "reading"}>
+                    <Select
+                      value={isEepeManual ? eepeManualSelectedMonth || undefined : eepeSelectedMonth || undefined}
+                      onValueChange={isEepeManual ? setEepeManualSelectedMonth : setEepeSelectedMonth}
+                      disabled={(isEepeManual ? eepeManualMonthOptions.length : eepeMonthOptions.length) === 0 || status === "reading"}
+                    >
                       <SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger>
                       <SelectContent>
-                        {eepeMonthOptions.map((month) => (
+                        {(isEepeManual ? eepeManualMonthOptions : eepeMonthOptions).map((month) => (
                           <SelectItem key={month} value={month}>{month}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-1">
-                    <Label>EEPE Week Grouping</Label>
-                    <Select value={eepeWeekMode} onValueChange={(value) => setEepeWeekMode(value as EepeWeekMode)}>
+                    <Label>{isEepeManual ? "EEPE Manual Week Grouping" : "EEPE Week Grouping"}</Label>
+                    <Select
+                      value={isEepeManual ? eepeManualWeekMode : eepeWeekMode}
+                      onValueChange={(value) => (isEepeManual ? setEepeManualWeekMode(value as EepeWeekMode) : setEepeWeekMode(value as EepeWeekMode))}
+                    >
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
@@ -273,24 +314,24 @@ export function RencanaProduksiUploadPane({
                     </Select>
                   </div>
                   <div className="space-y-1 sm:col-span-2">
-                    <Label htmlFor="eepe-custom-end-days">Custom End Days</Label>
+                    <Label htmlFor={isEepeManual ? "eepe-manual-custom-end-days" : "eepe-custom-end-days"}>Custom End Days</Label>
                     <Input
-                      id="eepe-custom-end-days"
-                      value={eepeCustomEndDaysInput}
-                      onChange={(event) => setEepeCustomEndDaysInput(event.target.value)}
+                      id={isEepeManual ? "eepe-manual-custom-end-days" : "eepe-custom-end-days"}
+                      value={isEepeManual ? eepeManualCustomEndDaysInput : eepeCustomEndDaysInput}
+                      onChange={(event) => (isEepeManual ? setEepeManualCustomEndDaysInput(event.target.value) : setEepeCustomEndDaysInput(event.target.value))}
                       placeholder="8,15,22"
-                      disabled={eepeWeekMode !== "custom"}
+                      disabled={(isEepeManual ? eepeManualWeekMode : eepeWeekMode) !== "custom"}
                     />
                     <p className="text-[11px] text-muted-foreground">
                       Format: comma separated (contoh 8,15,22). Sisa otomatis akhir bulan.
                     </p>
                   </div>
                   <div className="space-y-1 text-xs text-muted-foreground sm:col-span-2">
-                    <Label className="text-xs font-medium text-foreground">File EEPE</Label>
-                    <p>{eepeFiles.length > 0 ? `${eepeFiles.length} file dipilih` : "Belum ada file dipilih"}</p>
-                    {eepeFileSummaries.length > 0 ? (
+                    <Label className="text-xs font-medium text-foreground">{isEepeManual ? "File EEPE Manual" : "File EEPE"}</Label>
+                    <p>{(isEepeManual ? eepeManualFiles.length : eepeFiles.length) > 0 ? `${isEepeManual ? eepeManualFiles.length : eepeFiles.length} file dipilih` : "Belum ada file dipilih"}</p>
+                    {(isEepeManual ? eepeManualFileSummaries.length : eepeFileSummaries.length) > 0 ? (
                       <div className="mt-2 max-h-40 space-y-2 overflow-auto rounded-md border bg-muted/30 p-2">
-                        {eepeFileSummaries.map((summary) => (
+                        {(isEepeManual ? eepeManualFileSummaries : eepeFileSummaries).map((summary) => (
                           <div key={summary.fileName} className="flex flex-col gap-1 text-[11px] sm:flex-row sm:items-center sm:justify-between">
                             <span className="font-medium text-foreground">{summary.fileName}</span>
                             <span className={cn(
@@ -300,7 +341,9 @@ export function RencanaProduksiUploadPane({
                               "bg-rose-500/10 text-rose-700"
                             )}>
                               {summary.status === "ok" ? "OK" : summary.status === "duplicate" ? "Duplikat" : "Skipped"}
-                              {summary.dateKey ? ` • ${summary.dateKey}` : ""}
+                              {summary.monthKey ? ` • ${summary.monthKey}` : ""}
+                              {summary.lineLabel ? ` • LINE ${summary.lineLabel}` : ""}
+                              {summary.rasa ? ` • ${summary.rasa}` : ""}
                             </span>
                             {summary.reason ? <span className="text-muted-foreground">{summary.reason}</span> : null}
                           </div>
@@ -309,8 +352,8 @@ export function RencanaProduksiUploadPane({
                     ) : null}
                   </div>
                 </div>
-                <Button onClick={resanitize} disabled={eepeFiles.length === 0 || status === "reading"} className="w-full">
-                  {status === "reading" ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Building EEPE Pivot...</span> : "Build EEPE Monthly Pivot"}
+                <Button onClick={resanitize} disabled={(isEepeManual ? eepeManualFiles.length : eepeFiles.length) === 0 || status === "reading"} className="w-full">
+                  {status === "reading" ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Building Pivot...</span> : isEepeManual ? "Build EEPE Manual Monthly Pivot" : "Build EEPE Monthly Pivot"}
                 </Button>
               </div>
             ) : activePreset === "bp-rekap-bs" ? (

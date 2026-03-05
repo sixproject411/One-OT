@@ -465,6 +465,83 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
       : dbTableModel.aoa
     const wb = XLSX.utils.book_new()
     const ws = XLSX.utils.aoa_to_sheet(sourceAoa)
+
+    if (colorized) {
+      const rows = sourceAoa.length
+      const cols = sourceAoa[0]?.length ?? 0
+      const border = {
+        top: { style: "thin" as const, color: { rgb: "B0B0B0" } },
+        bottom: { style: "thin" as const, color: { rgb: "B0B0B0" } },
+        left: { style: "thin" as const, color: { rgb: "B0B0B0" } },
+        right: { style: "thin" as const, color: { rgb: "B0B0B0" } },
+      }
+      const headerFont = { bold: true, sz: 10, color: { rgb: "1E3A5F" } }
+      const centerAlign = { horizontal: "center" as const, vertical: "center" as const, wrapText: true }
+      const fillHeaderL = { fgColor: { rgb: "EBF5FF" } }
+      const fillHeaderM = { fgColor: { rgb: "DBEAFE" } }
+      const fillSubtotal = { fgColor: { rgb: "DBEAFE" } }
+      const fillTotal = { fgColor: { rgb: "BFDBFE" } }
+      const fillPeriod = { fgColor: { rgb: "EFF6FF" } }
+      const fillYtd = { fgColor: { rgb: "F0FDF4" } }
+      const fillGrand = { fgColor: { rgb: "FFFBEB" } }
+
+      for (let r = 0; r < rows; r += 1) {
+        const firstCell = String(sourceAoa[r]?.[0] ?? "")
+        const isTotalRow = firstCell === "TOTAL"
+        const isSubtotalRow = firstCell.startsWith("TOTAL LINE")
+
+        for (let c = 0; c < cols; c += 1) {
+          const ref = XLSX.utils.encode_cell({ r, c })
+          if (!ws[ref]) ws[ref] = { t: "s", v: "" }
+
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const s: Record<string, any> = { border }
+
+          if (r <= 1) {
+            s.fill = fillHeaderL
+            s.font = headerFont
+            s.alignment = centerAlign
+          } else if (r === 2) {
+            s.fill = fillHeaderM
+            s.font = headerFont
+            s.alignment = centerAlign
+          } else if (isTotalRow) {
+            s.fill = fillTotal
+            s.font = { bold: true, sz: 10 }
+          } else if (isSubtotalRow) {
+            s.fill = fillSubtotal
+            s.font = { bold: true, sz: 10 }
+          }
+
+          const headerVal = sourceAoa[0]?.[c]
+          if (typeof headerVal === "string") {
+            if (/^P[1-5]$/.test(headerVal)) s.fill = fillPeriod
+            else if (headerVal.startsWith("YTD")) s.fill = fillYtd
+            else if (headerVal === "GRAND") s.fill = fillGrand
+
+            if (r <= 2) {
+              s.font = headerFont
+              s.alignment = centerAlign
+            }
+          }
+
+          ws[ref].s = s
+        }
+      }
+
+      const colInfos: XLSX.ColInfo[] = []
+      for (let c = 0; c < cols; c += 1) {
+        let max = 8
+        for (let r = 0; r < rows; r += 1) {
+          const len = String(sourceAoa[r]?.[c] ?? "").length
+          if (len + 2 > max) max = len + 2
+        }
+        colInfos.push({ wch: Math.min(max, 40) })
+      }
+      ws["!cols"] = colInfos
+      ws["!freeze"] = { xSplit: 0, ySplit: 3 }
+    }
+
     XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel(meta.sheetName))
     XLSX.writeFile(wb, buildExportBaseFilename(meta.fileName, meta.sheetName) + ".xlsx")
     setIsExportingExcel(false)

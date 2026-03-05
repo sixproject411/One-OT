@@ -108,7 +108,9 @@ function findMetricRows(aoa: unknown[][], headerRowIndex: number, labelColIndex:
       continue
     }
 
-    metricRowByMetric.set(canonical, rowIndex)
+    if (!metricRowByMetric.has(canonical)) {
+      metricRowByMetric.set(canonical, rowIndex)
+    }
   }
 
   return metricRowByMetric

@@ -16,6 +16,10 @@ import {
   subscribeBpRekapBsLatest,
   type BpRekapBsSavedDocument,
 } from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import {
+  subscribeEepeManualMonthlyLatest,
+  type EepeManualSavedDocument,
+} from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -37,10 +41,19 @@ import {
   type BpDisplayMode,
   type BpSectionMode,
 } from "@/features/production-flow/ui/lib/bp-bs-processing"
+import {
+  filterEepeManualRows,
+  injectEepeManualPercentRows,
+  resolveEepeManualSchema,
+  type EepeManualProcessingDisplayMode,
+  type EepeManualRasaMode,
+} from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
 
 interface BsProcessingTabProps {
   projectId: string
 }
+
+type BsDataSource = "bp" | "eepe-manual"
 
 type BsRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
 type BsCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
@@ -119,8 +132,57 @@ function getBsCellTintClass(tint: BsCellTint): string {
 
 export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [bpLoading, setBpLoading] = useState(true)
+  const [eepeManualData, setEepeManualData] = useState<EepeManualSavedDocument | null>(null)
+  const [eepeManualLoading, setEepeManualLoading] = useState(true)
 
+  useEffect(() => {
+    const unsub = subscribeBpRekapBsLatest(
+      projectId,
+      (data) => {
+        setBpData(data)
+        setBpLoading(false)
+      },
+      () => {
+        setBpData(null)
+        setBpLoading(false)
+      },
+    )
+
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribeEepeManualMonthlyLatest(
+      projectId,
+      (data) => {
+        setEepeManualData(data)
+        setEepeManualLoading(false)
+      },
+      () => {
+        setEepeManualData(null)
+        setEepeManualLoading(false)
+      },
+    )
+
+    return unsub
+  }, [projectId])
+
+  return (
+    <div className="space-y-6">
+      <BsProcessingPanel source="bp" data={bpData} loading={bpLoading} />
+      <BsProcessingPanel source="eepe-manual" data={eepeManualData} loading={eepeManualLoading} />
+    </div>
+  )
+}
+
+interface BsProcessingPanelProps {
+  source: BsDataSource
+  data: BpRekapBsSavedDocument | EepeManualSavedDocument | null
+  loading: boolean
+}
+
+function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
   const [jumpRowInput, setJumpRowInput] = useState("")
@@ -131,40 +193,56 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
   const [isExportingExcel, setIsExportingExcel] = useState(false)
 
   const [hideEmptyRows, setHideEmptyRows] = useState(false)
-  const [displayMode, setDisplayMode] = useState<BpDisplayMode>("all")
+  const [bpDisplayMode, setBpDisplayMode] = useState<BpDisplayMode>("all")
   const [sectionModeLine, setSectionModeLine] = useState<BpSectionMode>("all")
   const [sectionModeTotal, setSectionModeTotal] = useState<BpSectionMode>("all")
-
-  useEffect(() => {
-    const unsub = subscribeBpRekapBsLatest(
-      projectId,
-      (data) => {
-        setBpData(data)
-        setIsLoading(false)
-      },
-      () => {
-        setBpData(null)
-        setIsLoading(false)
-      },
-    )
-
-    return unsub
-  }, [projectId])
+  const [eepeDisplayMode, setEepeDisplayMode] = useState<EepeManualProcessingDisplayMode>("all")
+  const [eepeRasaMode, setEepeRasaMode] = useState<EepeManualRasaMode>("detail")
 
   const sourceAoa = useMemo<CellValue[][]>(() => {
-    if (!bpData?.aoa) return []
-    return bpData.aoa as CellValue[][]
-  }, [bpData])
+    if (!data?.aoa) return []
+    return data.aoa as CellValue[][]
+  }, [data])
 
-  const aoaWithEstimasi = useMemo(() => injectBpEstimasiColumn(sourceAoa), [sourceAoa])
-  const aoaWithAggregates = useMemo(() => injectBpAggregateRows(aoaWithEstimasi), [aoaWithEstimasi])
+  const aoaWithEstimasi = useMemo(
+    () => (source === "bp" ? injectBpEstimasiColumn(sourceAoa) : sourceAoa),
+    [source, sourceAoa],
+  )
+  const aoaWithAggregates = useMemo(
+    () => (source === "bp" ? injectBpAggregateRows(aoaWithEstimasi) : aoaWithEstimasi),
+    [aoaWithEstimasi, source],
+  )
+  const aoaWithEepePercent = useMemo(
+    () => (source === "eepe-manual" ? injectEepeManualPercentRows(sourceAoa) : sourceAoa),
+    [source, sourceAoa],
+  )
 
   const filteredAoa = useMemo(() => {
-    if (aoaWithAggregates.length === 0) return []
-    return filterBpRows(aoaWithAggregates, 3, 5, hideEmptyRows, displayMode, sectionModeLine, sectionModeTotal)
-  }, [aoaWithAggregates, displayMode, hideEmptyRows, sectionModeLine, sectionModeTotal])
+    if (source === "bp") {
+      if (aoaWithAggregates.length === 0) return []
+      return filterBpRows(aoaWithAggregates, 3, 5, hideEmptyRows, bpDisplayMode, sectionModeLine, sectionModeTotal)
+    }
 
-  const hiddenRowCount = Math.max(0, aoaWithAggregates.length - filteredAoa.length)
+    if (aoaWithEepePercent.length === 0) return []
+    return filterEepeManualRows(aoaWithEepePercent, hideEmptyRows, eepeDisplayMode, eepeRasaMode)
+  }, [
+    aoaWithAggregates,
+    aoaWithEepePercent,
+    bpDisplayMode,
+    eepeDisplayMode,
+    eepeRasaMode,
+    hideEmptyRows,
+    sectionModeLine,
+    sectionModeTotal,
+    source,
+  ])
+
+  const hiddenRowCount = Math.max(
+    0,
+    (source === "bp" ? aoaWithAggregates.length : aoaWithEepePercent.length) - filteredAoa.length,
+  )
+
+  const defaultSheetName = source === "bp" ? "BP_BS" : "EEPE_MANUAL_MONTHLY"
 
   const preview = useMemo((): SanitizedSheetPreview | null => {
     if (filteredAoa.length === 0) return null
@@ -172,12 +250,12 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
     const maxCol = filteredAoa[0]?.length ?? 0
     const worksheet = XLSX.utils.aoa_to_sheet(filteredAoa)
     return {
-      sheetName: bpData?.metadata.sheetName || "BP_BS",
+      sheetName: data?.metadata.sheetName || defaultSheetName,
       worksheet,
       visibleRows: Array.from({ length: maxRow }, (_, i) => i),
       visibleCols: Array.from({ length: maxCol }, (_, i) => i),
       report: {
-        sheetName: bpData?.metadata.sheetName || "BP_BS",
+        sheetName: data?.metadata.sheetName || defaultSheetName,
         sourceMaxRow: maxRow,
         sourceMaxCol: maxCol,
         effectiveMaxRow: maxRow,
@@ -187,11 +265,14 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
         colsWritten: maxCol,
         emptyRowsDropped: 0,
         errorCellsBlanked: 0,
-        cellsWrittenNonEmpty: filteredAoa.reduce((sum, row) => sum + row.filter((cell) => cell !== null && cell !== "").length, 0),
+        cellsWrittenNonEmpty: filteredAoa.reduce(
+          (sum, row) => sum + row.filter((cell) => cell !== null && cell !== "").length,
+          0,
+        ),
         formulaCellsWithoutCachedValue: 0,
       },
     }
-  }, [bpData?.metadata.sheetName, filteredAoa])
+  }, [data?.metadata.sheetName, defaultSheetName, filteredAoa])
 
   const tableModel = useMemo((): PreviewTableModel | null => {
     if (filteredAoa.length === 0) return null
@@ -215,19 +296,50 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
     }
   }, [density, headerMode, preview, tableModel])
 
-  const getRowClassName = useCallback((rowIndex: number) => {
-    const row = filteredAoa[rowIndex] ?? []
-    return getBsRowTintClass(getBsRowTint(rowIndex, row))
-  }, [filteredAoa])
+  const eepeSchema = useMemo(() => resolveEepeManualSchema(filteredAoa), [filteredAoa])
+
+  const getRowClassName = useCallback(
+    (rowIndex: number) => {
+      const row = filteredAoa[rowIndex] ?? []
+      if (source === "bp") {
+        return getBsRowTintClass(getBsRowTint(rowIndex, row))
+      }
+
+      if (rowIndex <= 1) return getBsRowTintClass("header-light")
+      if (rowIndex === 2) return getBsRowTintClass("header-medium")
+
+      if (eepeSchema.rasaCol !== null) {
+        const rasa = String(row[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
+        if (rasa === "TOTAL") return getBsRowTintClass("subtotal")
+      }
+
+      return ""
+    },
+    [eepeSchema.rasaCol, filteredAoa, source],
+  )
 
   const grandColIndex = useMemo(
     () => (filteredAoa[0] ?? []).findIndex((value) => String(value ?? "").trim() === "GRAND"),
     [filteredAoa],
   )
 
-  const getCellClassName = useCallback((rowIndex: number, colIndex: number) => {
-    return getBsCellTintClass(getBsCellTint(filteredAoa, rowIndex, colIndex, grandColIndex))
-  }, [filteredAoa, grandColIndex])
+  const getCellClassName = useCallback(
+    (rowIndex: number, colIndex: number) => {
+      if (source === "bp") {
+        return getBsCellTintClass(getBsCellTint(filteredAoa, rowIndex, colIndex, grandColIndex))
+      }
+
+      if (colIndex < eepeSchema.dataStartCol) return ""
+      if (rowIndex <= 2) {
+        const headerVal = String(filteredAoa[0]?.[colIndex] ?? "").trim()
+        if (/^P[1-5]$/.test(headerVal)) return getBsCellTintClass("period")
+        if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd")
+        if (headerVal === "GRAND") return getBsCellTintClass("grand")
+      }
+      return ""
+    },
+    [eepeSchema.dataStartCol, filteredAoa, grandColIndex, source],
+  )
 
   async function handleAutoFit() {
     if (!preview || !tableModel) return
@@ -239,18 +351,19 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
   }
 
   async function handleExportCsv() {
-    if (!bpData || filteredAoa.length === 0) return
+    if (!data || filteredAoa.length === 0) return
     setIsExportingCsv(true)
     await new Promise((resolve) => setTimeout(resolve, 50))
     const csv = buildSanitizedCsv(filteredAoa)
-    const baseFileName = buildExportBaseFilename(bpData.metadata.fileName, `${bpData.metadata.sheetName || "BP_BS"} - Pengolahan BS`)
+    const sheetLabel = data.metadata.sheetName || defaultSheetName
+    const baseFileName = buildExportBaseFilename(data.metadata.fileName, `${sheetLabel} - Pengolahan BS`)
     downloadTextFile(`${baseFileName}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
     setIsExportingCsv(false)
     toast.success("CSV berhasil di-export")
   }
 
   async function handleExportExcel() {
-    if (!bpData || filteredAoa.length === 0) return
+    if (!data || filteredAoa.length === 0) return
     setIsExportingExcel(true)
     await new Promise((resolve) => setTimeout(resolve, 50))
     const wb = XLSX.utils.book_new()
@@ -277,7 +390,17 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
     const fillPctGood = { fgColor: { rgb: "DCFCE7" } }
 
     for (let r = 0; r < rows; r++) {
-      const rowTint = getBsRowTint(r, filteredAoa[r] ?? [])
+      const rowTint =
+        source === "bp"
+          ? getBsRowTint(r, filteredAoa[r] ?? [])
+          : r <= 1
+            ? "header-light"
+            : r === 2
+              ? "header-medium"
+              : eepeSchema.rasaCol !== null &&
+                  String(filteredAoa[r]?.[eepeSchema.rasaCol] ?? "").trim().toUpperCase() === "TOTAL"
+                ? "subtotal"
+                : "none"
 
       for (let c = 0; c < cols; c++) {
         const ref = XLSX.utils.encode_cell({ r, c })
@@ -302,7 +425,21 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
           s.font = { bold: true, sz: 10 }
         }
 
-        const cellTint = getBsCellTint(filteredAoa, r, c, grandColIndex)
+        const cellTint =
+          source === "bp"
+            ? getBsCellTint(filteredAoa, r, c, grandColIndex)
+            : c < eepeSchema.dataStartCol
+              ? "none"
+              : r <= 2
+                ? (() => {
+                    const headerVal = String(filteredAoa[0]?.[c] ?? "").trim()
+                    if (/^P[1-5]$/.test(headerVal)) return "period" as const
+                    if (headerVal.startsWith("YTD")) return "ytd" as const
+                    if (headerVal === "GRAND") return "grand" as const
+                    return "none" as const
+                  })()
+                : "none"
+
         if (cellTint !== "none") {
           if (cellTint === "period") s.fill = fillPeriod
           else if (cellTint === "ytd") s.fill = fillYtd
@@ -337,37 +474,44 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
     ws["!cols"] = colInfos
     ws["!freeze"] = { xSplit: 0, ySplit: 3 }
 
-    const sheetName = sanitizeSheetNameForExcel(`${bpData.metadata.sheetName || "BP_BS"}_Olah`)
+    const sheetLabel = data.metadata.sheetName || defaultSheetName
+    const sheetName = sanitizeSheetNameForExcel(`${sheetLabel}_Olah`)
     XLSX.utils.book_append_sheet(wb, ws, sheetName)
-    const baseFileName = buildExportBaseFilename(bpData.metadata.fileName, `${bpData.metadata.sheetName || "BP_BS"} - Pengolahan BS`)
+    const baseFileName = buildExportBaseFilename(data.metadata.fileName, `${sheetLabel} - Pengolahan BS`)
     XLSX.writeFile(wb, `${baseFileName}.xlsx`)
     setIsExportingExcel(false)
     toast.success("Excel berhasil di-export")
   }
 
-  if (isLoading) {
+  if (loading) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">Memuat data Pengolahan BS...</p>
+            <p className="text-sm text-muted-foreground">
+              Memuat data {source === "bp" ? "BP Rekap BS" : "EEPE Manual"}...
+            </p>
           </div>
         </CardContent>
       </Card>
     )
   }
 
-  if (!bpData) {
+  if (!data) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
           <div className="flex flex-col items-center gap-4 text-center">
             <Database className="h-12 w-12 text-muted-foreground/50" />
             <div className="space-y-1.5">
-              <p className="text-base font-medium text-muted-foreground">Data BP Rekap BS belum tersedia</p>
+              <p className="text-base font-medium text-muted-foreground">
+                {source === "bp" ? "Data BP Rekap BS belum tersedia" : "Data EEPE Manual belum tersedia"}
+              </p>
               <p className="max-w-sm text-sm text-muted-foreground/70">
-                Simpan data BP Rekap BS di tab Input &rarr; Preview terlebih dahulu.
+                {source === "bp"
+                  ? "Simpan data BP Rekap BS di tab Input -> Preview terlebih dahulu."
+                  : "Simpan data EEPE Manual di tab Input -> Preview terlebih dahulu."}
               </p>
             </div>
           </div>
@@ -376,29 +520,47 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
     )
   }
 
-  const savedAtLabel = bpData.savedAt
-    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(bpData.savedAt)
+  const savedAtLabel = data.savedAt
+    ? new Intl.DateTimeFormat("id-ID", {
+        dateStyle: "long",
+        timeStyle: "short",
+        timeZone: "Asia/Jakarta",
+      }).format(data.savedAt)
     : "-"
-  const savedByLabel = bpData.savedBy?.fullName ?? bpData.savedBy?.uid ?? "-"
+  const savedByLabel = data.savedBy?.fullName ?? data.savedBy?.uid ?? "-"
 
   return (
     <Card>
       <CardHeader className="space-y-3 pb-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
           <div className="min-w-0 flex-1 space-y-1">
-            <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">Pengolahan BS</CardTitle>
+            <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">
+              {source === "bp" ? "Pengolahan BS - BP Rekap BS" : "Pengolahan BS - EEPE Manual"}
+            </CardTitle>
             <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
-              {bpData.metadata.fileName ? <>{bpData.metadata.fileName} &mdash; </> : null}
+              {data.metadata.fileName ? <>{data.metadata.fileName} &mdash; </> : null}
               Disimpan {savedAtLabel} oleh {savedByLabel}
             </CardDescription>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-1 sm:gap-1.5">
-          {bpData.metadata.monthKey ? <Badge variant="secondary" className="text-[10px] sm:text-xs">{bpData.metadata.monthKey}</Badge> : null}
-          <Badge variant="secondary" className="text-[10px] sm:text-xs">{bpData.metadata.weekMode === "auto" ? "Auto" : "Custom"}</Badge>
-          <Badge variant="outline" className="text-[10px] sm:text-xs">{bpData.metadata.rowCount}&times;{bpData.metadata.colCount}</Badge>
-          {bpData.metadata.sheetName ? <Badge variant="outline" className="max-w-[12rem] truncate text-[10px] sm:max-w-none sm:text-xs">{bpData.metadata.sheetName}</Badge> : null}
+          {data.metadata.monthKey ? (
+            <Badge variant="secondary" className="text-[10px] sm:text-xs">
+              {data.metadata.monthKey}
+            </Badge>
+          ) : null}
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">
+            {data.metadata.weekMode === "auto" ? "Auto" : "Custom"}
+          </Badge>
+          <Badge variant="outline" className="text-[10px] sm:text-xs">
+            {data.metadata.rowCount}&times;{data.metadata.colCount}
+          </Badge>
+          {data.metadata.sheetName ? (
+            <Badge variant="outline" className="max-w-[12rem] truncate text-[10px] sm:max-w-none sm:text-xs">
+              {data.metadata.sheetName}
+            </Badge>
+          ) : null}
         </div>
       </CardHeader>
 
@@ -450,65 +612,136 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
 
           <div className="space-y-1">
             <Label className="text-xs">Tampilan</Label>
-            <Select value={displayMode} onValueChange={(value) => setDisplayMode(value as BpDisplayMode)}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Semua</SelectItem>
-                <SelectItem value="values">Nilai saja</SelectItem>
-                <SelectItem value="percent">Persentase saja</SelectItem>
-              </SelectContent>
-            </Select>
+            {source === "bp" ? (
+              <Select value={bpDisplayMode} onValueChange={(value) => setBpDisplayMode(value as BpDisplayMode)}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua</SelectItem>
+                  <SelectItem value="values">Nilai saja</SelectItem>
+                  <SelectItem value="percent">Persentase saja</SelectItem>
+                </SelectContent>
+              </Select>
+            ) : (
+              <Select
+                value={eepeDisplayMode}
+                onValueChange={(value) => setEepeDisplayMode(value as EepeManualProcessingDisplayMode)}
+              >
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua</SelectItem>
+                  <SelectItem value="values">Nilai saja</SelectItem>
+                  <SelectItem value="percent">Persentase saja</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
           </div>
 
-          <div className="space-y-1">
-            <Label className="text-xs">Section Line</Label>
-            <Select value={sectionModeLine} onValueChange={(value) => setSectionModeLine(value as BpSectionMode)}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Semua</SelectItem>
-                <SelectItem value="total">Total saja</SelectItem>
-                <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+          {source === "bp" ? (
+            <>
+              <div className="space-y-1">
+                <Label className="text-xs">Section Line</Label>
+                <Select value={sectionModeLine} onValueChange={(value) => setSectionModeLine(value as BpSectionMode)}>
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua</SelectItem>
+                    <SelectItem value="total">Total saja</SelectItem>
+                    <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
 
-          <div className="space-y-1">
-            <Label className="text-xs">Section Total</Label>
-            <Select value={sectionModeTotal} onValueChange={(value) => setSectionModeTotal(value as BpSectionMode)}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Semua</SelectItem>
-                <SelectItem value="total">Total saja</SelectItem>
-                <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Section Total</Label>
+                <Select value={sectionModeTotal} onValueChange={(value) => setSectionModeTotal(value as BpSectionMode)}>
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua</SelectItem>
+                    <SelectItem value="total">Total saja</SelectItem>
+                    <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
+          ) : (
+            <div className="space-y-1">
+              <Label className="text-xs">Mode Rasa</Label>
+              <Select value={eepeRasaMode} onValueChange={(value) => setEepeRasaMode(value as EepeManualRasaMode)}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="detail">Rasa + Total</SelectItem>
+                  <SelectItem value="total">Total saja</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           <div className="flex items-center gap-2 self-end pb-1">
-            <Switch id="hide-empty-rows-bs-processing" checked={hideEmptyRows} onCheckedChange={setHideEmptyRows} />
-            <Label htmlFor="hide-empty-rows-bs-processing" className="cursor-pointer text-xs leading-tight">
+            <Switch
+              id={`hide-empty-rows-bs-processing-${source}`}
+              checked={hideEmptyRows}
+              onCheckedChange={setHideEmptyRows}
+            />
+            <Label
+              htmlFor={`hide-empty-rows-bs-processing-${source}`}
+              className="cursor-pointer text-xs leading-tight"
+            >
               Sembunyikan baris kosong{hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
             </Label>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5 sm:gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-8 gap-1.5 px-2 sm:px-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleAutoFit}
+            disabled={isAutoFitting}
+            className="h-8 gap-1.5 px-2 sm:px-3"
+          >
             {isAutoFitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
             <span className="text-xs">Auto-fit</span>
           </Button>
 
-          <Button type="button" variant="outline" size="sm" onClick={() => setColumnWidths([])} className="h-8 gap-1.5 px-2 sm:px-3">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setColumnWidths([])}
+            className="h-8 gap-1.5 px-2 sm:px-3"
+          >
             <span className="text-xs">Reset</span>
           </Button>
 
-          <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv} className="h-8 gap-1.5 px-2 sm:px-3">
-            {isExportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportCsv}
+            disabled={isExportingCsv}
+            className="h-8 gap-1.5 px-2 sm:px-3"
+          >
+            {isExportingCsv ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+            )}
             <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
           </Button>
 
-          <Button type="button" variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel} className="h-8 gap-1.5 px-2 sm:px-3">
-            {isExportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportExcel}
+            disabled={isExportingExcel}
+            className="h-8 gap-1.5 px-2 sm:px-3"
+          >
+            {isExportingExcel ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+            )}
             <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
           </Button>
         </div>

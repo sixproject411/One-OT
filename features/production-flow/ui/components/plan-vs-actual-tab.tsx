@@ -45,6 +45,72 @@ function parsePercentValue(raw: CellValue): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+type PvaRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
+type PvaCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
+
+function getPvaMetaCount(hideAwalMeta: boolean, hideUpdateMeta: boolean, hideLhpMeta: boolean): number {
+  return 1 + (hideAwalMeta ? 0 : 2) + (hideUpdateMeta ? 0 : 2) + (hideLhpMeta ? 0 : 2)
+}
+
+function getPvaRowTint(displayAoa: CellValue[][] | null, rowIndex: number): PvaRowTint {
+  if (rowIndex <= 1) return "header-light"
+  if (rowIndex === 2) return "header-medium"
+  const firstValue = String(displayAoa?.[rowIndex]?.[0] ?? "")
+  if (firstValue === "TOTAL") return "total"
+  if (firstValue.startsWith("TOTAL LINE")) return "subtotal"
+  return "none"
+}
+
+function getPvaCellTint(displayAoa: CellValue[][] | null, rowIndex: number, colIndex: number, metaCount: number): PvaCellTint {
+  if (!displayAoa || colIndex < metaCount) return "none"
+
+  if (rowIndex <= 2) {
+    const tgl = String(displayAoa[0]?.[colIndex] ?? "").trim()
+    if (tgl === "P1" || tgl === "P2" || tgl === "P3" || tgl === "P4") return "period"
+    if (tgl.startsWith("YTD")) return "ytd"
+    if (tgl === "GRAND") return "grand"
+    return "none"
+  }
+
+  const label = String(displayAoa[2]?.[colIndex] ?? "")
+  if (label !== "% Awal" && label !== "% Update") return "none"
+  const num = parsePercentValue(displayAoa[rowIndex]?.[colIndex] ?? "")
+  if (num === null) return "none"
+  return num >= 100 ? "pct-bad" : "pct-good"
+}
+
+function getPvaRowTintClass(tint: PvaRowTint): string {
+  switch (tint) {
+    case "header-light":
+      return "bg-primary/5"
+    case "header-medium":
+      return "bg-primary/10 font-medium"
+    case "total":
+      return "bg-blue-200 dark:bg-blue-900/60 font-semibold"
+    case "subtotal":
+      return "bg-blue-100 dark:bg-blue-900/40 font-medium"
+    default:
+      return ""
+  }
+}
+
+function getPvaCellTintClass(tint: PvaCellTint): string {
+  switch (tint) {
+    case "period":
+      return "bg-blue-50/70 dark:bg-blue-950/20"
+    case "ytd":
+      return "bg-green-50/70 dark:bg-green-950/20"
+    case "grand":
+      return "bg-amber-50/70 dark:bg-amber-950/20"
+    case "pct-bad":
+      return "bg-red-100/70 text-red-700 dark:bg-red-950/30 dark:text-red-400"
+    case "pct-good":
+      return "bg-green-100/70 text-green-700 dark:bg-green-950/30 dark:text-green-400"
+    default:
+      return ""
+  }
+}
+
 function rowPassesCrossPairingFilter(
   row: CellValue[],
   hideAwalMeta: boolean,
@@ -356,7 +422,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
 
       const rows = displayAoa.length
       const cols = displayAoa[0]?.length ?? 0
-      const metaCount = 1 + (hideAwalMeta ? 0 : 2) + (hideUpdateMeta ? 0 : 2) + (hideLhpMeta ? 0 : 2)
+      const metaCount = getPvaMetaCount(hideAwalMeta, hideUpdateMeta, hideLhpMeta)
 
       // ── Style constants ──
       const border = {
@@ -367,7 +433,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
       }
       const headerFont   = { bold: true, sz: 10, color: { rgb: "1E3A5F" } }
       const centerAlign   = { horizontal: "center" as const, vertical: "center" as const, wrapText: true }
-      const fillHeaderL   = { fgColor: { rgb: "EBF5FF" } }   // header row 0-1
+      const fillHeaderL   = { fgColor: { rgb: "EBF5FF" } }   // header row 0-1 (primary/5 approximation)
       const fillHeaderM   = { fgColor: { rgb: "DBEAFE" } }   // header row 2
       const fillSubtotal  = { fgColor: { rgb: "DBEAFE" } }   // blue-100 subtotal
       const fillTotal     = { fgColor: { rgb: "BFDBFE" } }   // blue-200 grand total
@@ -379,9 +445,7 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
 
       // ── Apply cell styling ──
       for (let r = 0; r < rows; r++) {
-        const firstCol = String(displayAoa[r]?.[0] ?? "")
-        const isTotalRow    = firstCol === "TOTAL"
-        const isSubtotalRow = firstCol.startsWith("TOTAL LINE")
+        const rowTint = getPvaRowTint(displayAoa, r)
 
         for (let c = 0; c < cols; c++) {
           const ref = XLSX.utils.encode_cell({ r, c })
@@ -391,39 +455,38 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
           const s: Record<string, any> = { border }
 
           // ── Row-level styling ──
-          if (r <= 1) {
-            s.fill = fillHeaderL; s.font = headerFont; s.alignment = centerAlign
-          } else if (r === 2) {
-            s.fill = fillHeaderM; s.font = headerFont; s.alignment = centerAlign
-          } else if (isTotalRow) {
-            s.fill = fillTotal; s.font = { bold: true, sz: 10 }
-          } else if (isSubtotalRow) {
-            s.fill = fillSubtotal; s.font = { bold: true, sz: 10 }
+          if (rowTint === "header-light") {
+            s.fill = fillHeaderL
+            s.font = headerFont
+            s.alignment = centerAlign
+          } else if (rowTint === "header-medium") {
+            s.fill = fillHeaderM
+            s.font = headerFont
+            s.alignment = centerAlign
+          } else if (rowTint === "total") {
+            s.fill = fillTotal
+            s.font = { bold: true, sz: 10 }
+          } else if (rowTint === "subtotal") {
+            s.fill = fillSubtotal
+            s.font = { bold: true, sz: 10 }
           }
 
-          // ── Cell-level overrides for period/YTD/GRAND column headers ──
-          if (r <= 2 && c >= metaCount) {
-            const hdr = String(displayAoa[0]?.[c] ?? "").trim()
-            if (/^P\d+$/.test(hdr))     s.fill = fillPeriod
-            else if (hdr.startsWith("YTD")) s.fill = fillYtd
-            else if (hdr === "GRAND")        s.fill = fillGrand
-            s.font = headerFont; s.alignment = centerAlign
-          }
+          const cellTint = getPvaCellTint(displayAoa, r, c, metaCount)
+          if (cellTint !== "none") {
+            if (cellTint === "period") s.fill = fillPeriod
+            else if (cellTint === "ytd") s.fill = fillYtd
+            else if (cellTint === "grand") s.fill = fillGrand
+            else if (cellTint === "pct-bad") {
+              s.fill = fillPctBad
+              s.font = { ...(s.font ?? {}), color: { rgb: "B91C1C" } }
+            } else if (cellTint === "pct-good") {
+              s.fill = fillPctGood
+              s.font = { ...(s.font ?? {}), color: { rgb: "15803D" } }
+            }
 
-          // ── Cell-level overrides for % achievement columns ──
-          if (r > 2 && c >= metaCount) {
-            const label = String(displayAoa[2]?.[c] ?? "")
-            if (label === "% Awal" || label === "% Update") {
-              const num = parsePercentValue(displayAoa[r]?.[c] ?? "")
-              if (num !== null) {
-                if (num >= 100) {
-                  s.fill = fillPctBad
-                  s.font = { ...(s.font ?? {}), color: { rgb: "B91C1C" } }
-                } else {
-                  s.fill = fillPctGood
-                  s.font = { ...(s.font ?? {}), color: { rgb: "15803D" } }
-                }
-              }
+            if (r <= 2) {
+              s.font = headerFont
+              s.alignment = centerAlign
             }
           }
 
@@ -672,32 +735,10 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
           headerMode={headerMode}
           columnWidths={columnWidths}
           tableModel={pvaTableModel}
-          getRowClassName={(rowIndex) => {
-            if (rowIndex <= 1) return 'bg-primary/5'
-            if (rowIndex === 2) return 'bg-primary/10 font-medium'
-            const val = String(displayAoa?.[rowIndex]?.[0] ?? '')
-            if (val === 'TOTAL') return 'bg-blue-200 dark:bg-blue-900/60 font-semibold'
-            if (val.startsWith('TOTAL LINE')) return 'bg-blue-100 dark:bg-blue-900/40 font-medium'
-            return ''
-          }}
-          getCellClassName={(_rowIndex, colIndex) => {
-            const metaCount = 1 + (hideAwalMeta ? 0 : 2) + (hideUpdateMeta ? 0 : 2) + (hideLhpMeta ? 0 : 2)
-            if (!displayAoa || colIndex < metaCount) return ''
-            if (_rowIndex <= 2) {
-              const tgl = String(displayAoa[0]?.[colIndex] ?? '').trim()
-              if (tgl === 'P1' || tgl === 'P2' || tgl === 'P3' || tgl === 'P4') return 'bg-blue-50/70 dark:bg-blue-950/20'
-              if (tgl.startsWith('YTD')) return 'bg-green-50/70 dark:bg-green-950/20'
-              if (tgl === 'GRAND') return 'bg-amber-50/70 dark:bg-amber-950/20'
-              return ''
-            }
-            const label = String(displayAoa[2]?.[colIndex] ?? '')
-            if (label === '% Awal' || label === '% Update') {
-              const num = parsePercentValue(displayAoa[_rowIndex]?.[colIndex] ?? '')
-              if (num === null) return ''
-              if (num >= 100) return 'bg-red-100/70 text-red-700 dark:bg-red-950/30 dark:text-red-400'
-              return 'bg-green-100/70 text-green-700 dark:bg-green-950/30 dark:text-green-400'
-            }
-            return ''
+          getRowClassName={(rowIndex) => getPvaRowTintClass(getPvaRowTint(displayAoa, rowIndex))}
+          getCellClassName={(rowIndex, colIndex) => {
+            const metaCount = getPvaMetaCount(hideAwalMeta, hideUpdateMeta, hideLhpMeta)
+            return getPvaCellTintClass(getPvaCellTint(displayAoa, rowIndex, colIndex, metaCount))
           }}
         />
 

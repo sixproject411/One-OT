@@ -42,6 +42,78 @@ interface BsProcessingTabProps {
   projectId: string
 }
 
+type BsRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
+type BsCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
+
+function getBsRowTint(rowIndex: number, row: CellValue[]): BsRowTint {
+  if (rowIndex <= 1) return "header-light"
+  if (rowIndex === 2) return "header-medium"
+
+  const lineLabel = String(row[0] ?? "").trim()
+  const itemLabel = String(row[3] ?? "").trim()
+  const isBlueTotalItem =
+    itemLabel === "Total Pakai" ||
+    itemLabel === "Total BS" ||
+    itemLabel === "Total % BS (Overall)"
+
+  if (lineLabel === "TOTAL") return "total"
+  if (isBlueTotalItem) return "subtotal"
+  return "none"
+}
+
+function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: number): BsCellTint {
+  if (colIndex < 5) return "none"
+
+  if (rowIndex <= 2) {
+    const headerVal = String(filteredAoa[0]?.[colIndex] ?? "").trim()
+    if (/^P[1-5]$/.test(headerVal)) return "period"
+    if (headerVal.startsWith("YTD")) return "ytd"
+    if (headerVal === "GRAND") return "grand"
+    return "none"
+  }
+
+  const row = filteredAoa[rowIndex]
+  if (!row || String(row[1] ?? "").trim() !== "%") return "none"
+
+  const estimasiValue = parsePercentValue(row[4] ?? null)
+  if (estimasiValue === null) return "none"
+  const actualPercent = parsePercentValue(row[colIndex] ?? null)
+  if (actualPercent === null) return "none"
+  return actualPercent >= estimasiValue ? "pct-bad" : "pct-good"
+}
+
+function getBsRowTintClass(tint: BsRowTint): string {
+  switch (tint) {
+    case "header-light":
+      return "bg-primary/5"
+    case "header-medium":
+      return "bg-primary/10 font-medium"
+    case "total":
+      return "bg-blue-200 dark:bg-blue-900/60 font-semibold"
+    case "subtotal":
+      return "bg-blue-100 dark:bg-blue-900/40 font-medium"
+    default:
+      return ""
+  }
+}
+
+function getBsCellTintClass(tint: BsCellTint): string {
+  switch (tint) {
+    case "period":
+      return "bg-blue-50/70 dark:bg-blue-950/20"
+    case "ytd":
+      return "bg-green-50/70 dark:bg-green-950/20"
+    case "grand":
+      return "bg-amber-50/70 dark:bg-amber-950/20"
+    case "pct-bad":
+      return "bg-red-100/70 text-red-700 dark:bg-red-950/30 dark:text-red-400"
+    case "pct-good":
+      return "bg-green-100/70 text-green-700 dark:bg-green-950/30 dark:text-green-400"
+    default:
+      return ""
+  }
+}
+
 export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -141,46 +213,12 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
   }, [density, headerMode, preview, tableModel])
 
   const getRowClassName = useCallback((rowIndex: number) => {
-    if (rowIndex <= 1) return "bg-primary/5"
-    if (rowIndex === 2) return "bg-primary/10 font-medium"
-
     const row = filteredAoa[rowIndex] ?? []
-    const firstCell = String(row[0] ?? "").trim()
-    const itemLabel = String(row[3] ?? "").trim()
-    const isBlueTotalItem =
-      itemLabel === "Total Pakai" ||
-      itemLabel === "Total BS" ||
-      itemLabel === "Total % BS (Overall)"
-
-    if (firstCell === "TOTAL") return "bg-blue-200 dark:bg-blue-900/60 font-semibold"
-    if (isBlueTotalItem) return "bg-blue-100 dark:bg-blue-900/40 font-medium"
-    return ""
+    return getBsRowTintClass(getBsRowTint(rowIndex, row))
   }, [filteredAoa])
 
   const getCellClassName = useCallback((rowIndex: number, colIndex: number) => {
-    if (rowIndex <= 2) {
-      const headerVal = filteredAoa[0]?.[colIndex]
-      if (typeof headerVal !== "string") return ""
-      if (/^P[1-5]$/.test(headerVal)) return "bg-blue-50/70 dark:bg-blue-950/20"
-      if (headerVal.startsWith("YTD")) return "bg-green-50/70 dark:bg-green-950/20"
-      if (headerVal === "GRAND") return "bg-amber-50/70 dark:bg-amber-950/20"
-      return ""
-    }
-
-    const row = filteredAoa[rowIndex]
-    if (!row || String(row[1] ?? "").trim() !== "%") return ""
-    if (colIndex < 5) return ""
-
-    const estimasiValue = parsePercentValue(row[4] ?? null)
-    if (estimasiValue === null) return ""
-    const actualPercent = parsePercentValue(row[colIndex] ?? null)
-    if (actualPercent === null) return ""
-
-    if (actualPercent >= estimasiValue) {
-      return "bg-red-100/70 text-red-700 dark:bg-red-950/30 dark:text-red-400"
-    }
-
-    return "bg-green-100/70 text-green-700 dark:bg-green-950/30 dark:text-green-400"
+    return getBsCellTintClass(getBsCellTint(filteredAoa, rowIndex, colIndex))
   }, [filteredAoa])
 
   async function handleAutoFit() {
@@ -209,6 +247,88 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
     await new Promise((resolve) => setTimeout(resolve, 50))
     const wb = XLSX.utils.book_new()
     const ws = XLSX.utils.aoa_to_sheet(filteredAoa)
+    const rows = filteredAoa.length
+    const cols = filteredAoa[0]?.length ?? 0
+
+    const border = {
+      top: { style: "thin" as const, color: { rgb: "B0B0B0" } },
+      bottom: { style: "thin" as const, color: { rgb: "B0B0B0" } },
+      left: { style: "thin" as const, color: { rgb: "B0B0B0" } },
+      right: { style: "thin" as const, color: { rgb: "B0B0B0" } },
+    }
+    const headerFont = { bold: true, sz: 10, color: { rgb: "1E3A5F" } }
+    const centerAlign = { horizontal: "center" as const, vertical: "center" as const, wrapText: true }
+    const fillHeaderL = { fgColor: { rgb: "EBF5FF" } }
+    const fillHeaderM = { fgColor: { rgb: "DBEAFE" } }
+    const fillSubtotal = { fgColor: { rgb: "DBEAFE" } }
+    const fillTotal = { fgColor: { rgb: "BFDBFE" } }
+    const fillPeriod = { fgColor: { rgb: "EFF6FF" } }
+    const fillYtd = { fgColor: { rgb: "F0FDF4" } }
+    const fillGrand = { fgColor: { rgb: "FFFBEB" } }
+    const fillPctBad = { fgColor: { rgb: "FEE2E2" } }
+    const fillPctGood = { fgColor: { rgb: "DCFCE7" } }
+
+    for (let r = 0; r < rows; r++) {
+      const rowTint = getBsRowTint(r, filteredAoa[r] ?? [])
+
+      for (let c = 0; c < cols; c++) {
+        const ref = XLSX.utils.encode_cell({ r, c })
+        if (!ws[ref]) ws[ref] = { t: "s", v: "" }
+
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const s: Record<string, any> = { border }
+
+        if (rowTint === "header-light") {
+          s.fill = fillHeaderL
+          s.font = headerFont
+          s.alignment = centerAlign
+        } else if (rowTint === "header-medium") {
+          s.fill = fillHeaderM
+          s.font = headerFont
+          s.alignment = centerAlign
+        } else if (rowTint === "total") {
+          s.fill = fillTotal
+          s.font = { bold: true, sz: 10 }
+        } else if (rowTint === "subtotal") {
+          s.fill = fillSubtotal
+          s.font = { bold: true, sz: 10 }
+        }
+
+        const cellTint = getBsCellTint(filteredAoa, r, c)
+        if (cellTint !== "none") {
+          if (cellTint === "period") s.fill = fillPeriod
+          else if (cellTint === "ytd") s.fill = fillYtd
+          else if (cellTint === "grand") s.fill = fillGrand
+          else if (cellTint === "pct-bad") {
+            s.fill = fillPctBad
+            s.font = { ...(s.font ?? {}), color: { rgb: "B91C1C" } }
+          } else if (cellTint === "pct-good") {
+            s.fill = fillPctGood
+            s.font = { ...(s.font ?? {}), color: { rgb: "15803D" } }
+          }
+
+          if (r <= 2) {
+            s.font = headerFont
+            s.alignment = centerAlign
+          }
+        }
+
+        ws[ref].s = s
+      }
+    }
+
+    const colInfos: XLSX.ColInfo[] = []
+    for (let c = 0; c < cols; c++) {
+      let max = 8
+      for (let r = 0; r < rows; r++) {
+        const len = String(filteredAoa[r]?.[c] ?? "").length
+        if (len + 2 > max) max = len + 2
+      }
+      colInfos.push({ wch: Math.min(max, 40) })
+    }
+    ws["!cols"] = colInfos
+    ws["!freeze"] = { xSplit: 0, ySplit: 3 }
+
     const sheetName = sanitizeSheetNameForExcel(`${bpData.metadata.sheetName || "BP_BS"}_Olah`)
     XLSX.utils.book_append_sheet(wb, ws, sheetName)
     const baseFileName = buildExportBaseFilename(bpData.metadata.fileName, `${bpData.metadata.sheetName || "BP_BS"} - Pengolahan BS`)

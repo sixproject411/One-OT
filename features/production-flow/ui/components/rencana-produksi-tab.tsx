@@ -334,7 +334,14 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }, [eepeWeeklyOptions])
 
   const applyEepeManualPreview = useCallback((records: EepeDayRecord[], monthKey: string) => {
-    const preview = buildEepeMonthlyPivotPreview(records, monthKey, eepeManualWeeklyOptions, "EEPE_MANUAL_MONTHLY")
+    const preview = buildEepeMonthlyPivotPreview(records, monthKey, eepeManualWeeklyOptions, {
+      sheetName: "EEPE_MANUAL_MONTHLY",
+      rowHeaderLabels: ["LINE", "RASA", "METRIC"],
+      buildRowHeaderCells: (lineLabel) => {
+        const [line, rasa] = lineLabel.includes("-") ? lineLabel.split("-", 2) : [lineLabel, "TOTAL"]
+        return [line, rasa]
+      },
+    })
     setPreviews({ [preview.sheetName]: preview })
     setOrder([preview.sheetName])
     setSheet(preview.sheetName)

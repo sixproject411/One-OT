@@ -11,6 +11,12 @@ export interface EepeWeeklyOptions {
   customEndDays?: number[]
 }
 
+export interface EepeMonthlyPivotLayoutOptions {
+  sheetName?: string
+  rowHeaderLabels?: [string, ...string[]]
+  buildRowHeaderCells?: (lineLabel: string) => string[]
+}
+
 export const DEFAULT_EEPE_WEEKLY_OPTIONS: EepeWeeklyOptions = {
   mode: "auto",
   customEndDays: [],
@@ -20,8 +26,24 @@ export function buildEepeMonthlyPivotPreview(
   records: EepeDayRecord[],
   monthKey: string,
   weeklyOptions: EepeWeeklyOptions = DEFAULT_EEPE_WEEKLY_OPTIONS,
-  sheetName = "EEPE_PERSHIFT_MONTHLY",
+  layoutOptions: EepeMonthlyPivotLayoutOptions = {},
 ): SanitizedSheetPreview {
+  const sheetName = layoutOptions.sheetName ?? "EEPE_PERSHIFT_MONTHLY"
+  const rowHeaderLabels = layoutOptions.rowHeaderLabels ?? (["LINE", "METRIC"] as [string, ...string[]])
+  const buildRowHeaderCells =
+    layoutOptions.buildRowHeaderCells ??
+    ((lineLabel: string) => {
+      const labels = rowHeaderLabels.slice(0, Math.max(0, rowHeaderLabels.length - 1))
+      if (labels.length === 0) {
+        return []
+      }
+
+      const out = new Array(labels.length).fill("") as string[]
+      out[0] = lineLabel
+      return out
+    })
+  const rowHeaderPrefixSize = Math.max(0, rowHeaderLabels.length - 1)
+
   const { year, monthOneBased } = parseMonthKey(monthKey)
   const monthIndex = monthOneBased - 1
   const dayCount = new Date(Date.UTC(year, monthOneBased, 0)).getUTCDate()
@@ -52,11 +74,11 @@ export function buildEepeMonthlyPivotPreview(
   })
 
   const dateGroups = buildEepeDateGroups(dateValues, normalizeEepeWeeklyOptions(weeklyOptions))
-  const columnDefs = buildEepeColumnDefs(dateValues, dateGroups)
+  const columnDefs = buildEepeColumnDefs(dateValues, dateGroups, rowHeaderLabels.length)
 
-  const headerRow: Array<string | Date> = ["TGL", ""]
-  const dayRow: string[] = ["HARI", ""]
-  const itemHeaderRow: string[] = ["LINE", "METRIC"]
+  const headerRow: Array<string | Date> = ["TGL", ...new Array(rowHeaderPrefixSize).fill("")]
+  const dayRow: string[] = ["HARI", ...new Array(rowHeaderPrefixSize).fill("")]
+  const itemHeaderRow: string[] = [...rowHeaderLabels]
 
   for (const colDef of columnDefs) {
     if (colDef.kind === "date") {
@@ -146,7 +168,7 @@ export function buildEepeMonthlyPivotPreview(
         }
       }
 
-      dataRows.push([lineLabel, metric, ...computedCells])
+      dataRows.push([...buildRowHeaderCells(lineLabel), metric, ...computedCells])
     }
   }
 
@@ -279,9 +301,13 @@ function ensureMaxFiveEepePeriods(groups: EepeDateGroup[]) {
   return compact
 }
 
-function buildEepeColumnDefs(dateValues: Date[], dateGroups: EepeDateGroup[]) {
+function buildEepeColumnDefs(
+  dateValues: Date[],
+  dateGroups: EepeDateGroup[],
+  rowHeaderColumnCount: number,
+) {
   const defs: EepeColDef[] = []
-  let outCol = 2
+  let outCol = rowHeaderColumnCount
 
   for (const group of dateGroups) {
     for (const dateIndex of group.dateIndexes) {

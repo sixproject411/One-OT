@@ -90,6 +90,8 @@ interface RencanaProduksiPreviewPaneProps {
   setEepeManualWeekMode: (value: EepeWeekMode) => void
   eepeManualCustomEndDaysInput: string
   setEepeManualCustomEndDaysInput: (value: string) => void
+  eepeManualDisplayMode: "detail" | "total"
+  setEepeManualDisplayMode: (value: "detail" | "total") => void
   rpSelectedMonth: string
   setRpSelectedMonth: (value: string) => void
   rpMonthOptions: string[]
@@ -162,6 +164,8 @@ export function RencanaProduksiPreviewPane({
   setEepeManualWeekMode,
   eepeManualCustomEndDaysInput,
   setEepeManualCustomEndDaysInput,
+  eepeManualDisplayMode,
+  setEepeManualDisplayMode,
   rpSelectedMonth,
   setRpSelectedMonth,
   rpMonthOptions,
@@ -364,6 +368,7 @@ export function RencanaProduksiPreviewPane({
                   <>
                     <div className="space-y-1"><Label>EEPE Manual Week</Label><Select value={eepeManualWeekMode} onValueChange={(value) => setEepeManualWeekMode(value as EepeWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
                     <div className="space-y-1"><Label htmlFor="eepe-manual-custom-end-days-preview">Custom End Days</Label><Input id="eepe-manual-custom-end-days-preview" value={eepeManualCustomEndDaysInput} onChange={(event) => setEepeManualCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={eepeManualWeekMode !== "custom"} /></div>
+                    <div className="space-y-1"><Label>Tampilan</Label><Select value={eepeManualDisplayMode} onValueChange={(value) => setEepeManualDisplayMode(value as "detail" | "total")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="detail">Rasa + Total</SelectItem><SelectItem value="total">Total saja</SelectItem></SelectContent></Select></div>
                   </>
                 ) : null}
                 <div className="space-y-1"><Label htmlFor="jump-row">Jump Row (visible)</Label><Input id="jump-row" inputMode="numeric" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} /></div>

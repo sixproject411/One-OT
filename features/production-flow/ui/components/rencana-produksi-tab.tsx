@@ -81,6 +81,7 @@ type SubTab = "upload" | "preview"
 type Density = "compact" | "comfortable"
 type HeaderMode = "excel" | "sequential"
 type RpPlanSource = "update" | "awal"
+type EepeManualDisplayMode = "detail" | "total"
 
 interface EepeFileSummary {
   fileName: string
@@ -151,6 +152,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [eepeManualSelectedMonth, setEepeManualSelectedMonth] = useState("")
   const [eepeManualWeekMode, setEepeManualWeekMode] = useState<EepeWeekMode>(DEFAULT_EEPE_WEEKLY_OPTIONS.mode)
   const [eepeManualCustomEndDaysInput, setEepeManualCustomEndDaysInput] = useState("8,15,22")
+  const [eepeManualDisplayMode, setEepeManualDisplayMode] = useState<EepeManualDisplayMode>("detail")
   const [bpMonthOptions, setBpMonthOptions] = useState<string[]>([])
   const [bpSelectedMonth, setBpSelectedMonth] = useState("")
   const [bpWeekMode, setBpWeekMode] = useState<BpWeekMode>(DEFAULT_BP_WEEKLY_OPTIONS.mode)
@@ -334,10 +336,25 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }, [eepeWeeklyOptions])
 
   const applyEepeManualPreview = useCallback((records: EepeDayRecord[], monthKey: string) => {
-    const preview = buildEepeMonthlyPivotPreview(records, monthKey, eepeManualWeeklyOptions, {
+    const effectiveRecords =
+      eepeManualDisplayMode === "total"
+        ? records.map((record) => ({
+            ...record,
+            lineOrder: record.lineOrder.filter((lineLabel) => !lineLabel.includes("-")),
+          }))
+        : records
+
+    const preview = buildEepeMonthlyPivotPreview(effectiveRecords, monthKey, eepeManualWeeklyOptions, {
       sheetName: "EEPE_MANUAL_MONTHLY",
-      rowHeaderLabels: ["LINE", "RASA", "METRIC"],
+      rowHeaderLabels:
+        eepeManualDisplayMode === "total"
+          ? ["LINE", "METRIC"]
+          : ["LINE", "RASA", "METRIC"],
       buildRowHeaderCells: (lineLabel) => {
+        if (eepeManualDisplayMode === "total") {
+          return [lineLabel]
+        }
+
         const [line, rasa] = lineLabel.includes("-") ? lineLabel.split("-", 2) : [lineLabel, "TOTAL"]
         return [line, rasa]
       },
@@ -348,7 +365,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setStatus("ready")
     setTab("preview")
     setFileName(`EEPE_MANUAL_${monthKey}`)
-  }, [eepeManualWeeklyOptions])
+  }, [eepeManualDisplayMode, eepeManualWeeklyOptions])
 
   const runEepeExtraction = async (
     payloads: Array<{ file: File; workbook?: XLSX.WorkBook }>
@@ -369,6 +386,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeManualRecords([])
     setEepeManualMonthOptions([])
     setEepeManualSelectedMonth("")
+    setEepeManualDisplayMode("detail")
 
     const summaries: EepeFileSummary[] = []
     const recordsByDate = new Map<string, EepeDayRecord>()
@@ -619,6 +637,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeManualRecords([])
     setEepeManualMonthOptions([])
     setEepeManualSelectedMonth("")
+    setEepeManualDisplayMode("detail")
 
     const isLikelyEepeManualBatch = fileList.every((file) => parseEepeManualMetaFromFilename(file.name) !== null)
     const isEepeManualCandidate =
@@ -778,6 +797,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeWeekMode(DEFAULT_EEPE_WEEKLY_OPTIONS.mode); setEepeCustomEndDaysInput("8,15,22")
     setEepeManualFiles([]); setEepeManualFileSummaries([]); setEepeManualRecords([]); setEepeManualMonthOptions([]); setEepeManualSelectedMonth("")
     setEepeManualWeekMode(DEFAULT_EEPE_WEEKLY_OPTIONS.mode); setEepeManualCustomEndDaysInput("8,15,22")
+    setEepeManualDisplayMode("detail")
     setBpMonthOptions([]); setBpSelectedMonth("")
     setBpWeekMode(DEFAULT_BP_WEEKLY_OPTIONS.mode); setBpCustomEndDaysInput("8,15,22")
     setRpMonthOptions([]); setRpSelectedMonth("")
@@ -816,7 +836,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     applyEepeManualPreview(eepeManualRecords, eepeManualSelectedMonth)
-  }, [activePreset, applyEepeManualPreview, eepeManualRecords, eepeManualSelectedMonth])
+  }, [activePreset, applyEepeManualPreview, eepeManualDisplayMode, eepeManualRecords, eepeManualSelectedMonth])
 
   const handleAutoFitColumns = useCallback(async () => {
     if (!active || !sheet || isAutoFitting) {
@@ -953,6 +973,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           setEepeManualWeekMode={setEepeManualWeekMode}
           eepeManualCustomEndDaysInput={eepeManualCustomEndDaysInput}
           setEepeManualCustomEndDaysInput={setEepeManualCustomEndDaysInput}
+          eepeManualDisplayMode={eepeManualDisplayMode}
+          setEepeManualDisplayMode={setEepeManualDisplayMode}
           bpSelectedMonth={bpSelectedMonth}
           setBpSelectedMonth={setBpSelectedMonth}
           bpMonthOptions={bpMonthOptions}
@@ -1027,6 +1049,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         setEepeManualWeekMode={setEepeManualWeekMode}
         eepeManualCustomEndDaysInput={eepeManualCustomEndDaysInput}
         setEepeManualCustomEndDaysInput={setEepeManualCustomEndDaysInput}
+        eepeManualDisplayMode={eepeManualDisplayMode}
+        setEepeManualDisplayMode={setEepeManualDisplayMode}
         rpSelectedMonth={rpSelectedMonth}
         setRpSelectedMonth={setRpSelectedMonth}
         rpMonthOptions={rpMonthOptions}

@@ -79,6 +79,8 @@ interface RencanaProduksiUploadPaneProps {
   setEepeManualWeekMode: Dispatch<SetStateAction<EepeWeekMode>>
   eepeManualCustomEndDaysInput: string
   setEepeManualCustomEndDaysInput: Dispatch<SetStateAction<string>>
+  eepeManualDisplayMode: "detail" | "total"
+  setEepeManualDisplayMode: Dispatch<SetStateAction<"detail" | "total">>
   bpSelectedMonth: string
   setBpSelectedMonth: Dispatch<SetStateAction<string>>
   bpMonthOptions: string[]
@@ -143,6 +145,8 @@ export function RencanaProduksiUploadPane({
   setEepeManualWeekMode,
   eepeManualCustomEndDaysInput,
   setEepeManualCustomEndDaysInput,
+  eepeManualDisplayMode,
+  setEepeManualDisplayMode,
   bpSelectedMonth,
   setBpSelectedMonth,
   bpMonthOptions,
@@ -326,6 +330,18 @@ export function RencanaProduksiUploadPane({
                       Format: comma separated (contoh 8,15,22). Sisa otomatis akhir bulan.
                     </p>
                   </div>
+                  {isEepeManual ? (
+                    <div className="space-y-1 sm:col-span-2 md:col-span-1">
+                      <Label>Tampilan EEPE Manual</Label>
+                      <Select value={eepeManualDisplayMode} onValueChange={(value) => setEepeManualDisplayMode(value as "detail" | "total")}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="detail">Rasa + Total</SelectItem>
+                          <SelectItem value="total">Total saja</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  ) : null}
                   <div className="space-y-1 text-xs text-muted-foreground sm:col-span-2">
                     <Label className="text-xs font-medium text-foreground">{isEepeManual ? "File EEPE Manual" : "File EEPE"}</Label>
                     <p>{(isEepeManual ? eepeManualFiles.length : eepeFiles.length) > 0 ? `${isEepeManual ? eepeManualFiles.length : eepeFiles.length} file dipilih` : "Belum ada file dipilih"}</p>

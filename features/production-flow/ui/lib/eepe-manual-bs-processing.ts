@@ -40,6 +40,7 @@ const PERCENT_METRIC_ORDER = [
 const VALUE_METRIC_ORDER = [...PERCENT_METRIC_ORDER, "INPUT", "OUTPUT"]
 const BS_METRICS = new Set(PERCENT_METRIC_ORDER)
 const VALUE_METRIC_SET = new Set(VALUE_METRIC_ORDER)
+const PERCENT_COMPONENT_METRICS = PERCENT_METRIC_ORDER.filter((metric) => metric !== "TOTAL BS")
 
 const EEPE_MANUAL_BASELINE_BY_LINE: Record<string, EepeManualBaselineLine> = {
   "09": {
@@ -395,7 +396,7 @@ function getMetricShare(lineLabel: string, metric: string): number | null {
     return null
   }
 
-  const denominator = PERCENT_METRIC_ORDER.reduce((sum, name) => {
+  const denominator = PERCENT_COMPONENT_METRICS.reduce((sum, name) => {
     const value = baseline.metricProfile[name]
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return sum
     return sum + value

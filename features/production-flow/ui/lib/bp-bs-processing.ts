@@ -3,8 +3,15 @@ import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-util
 export type BpDisplayMode = "all" | "values" | "percent"
 export type BpSectionMode = "all" | "total" | "gramasi"
 
-const ALLU_THRESHOLD = 3
-const NON_ALLU_THRESHOLD = 0.5
+export interface BpBsThresholds {
+  allu: number
+  nonAllu: number
+}
+
+const DEFAULT_BP_BS_THRESHOLDS: BpBsThresholds = {
+  allu: 3,
+  nonAllu: 0.5,
+}
 const NON_ALLU_KEYWORDS = ["kotak", "karton", "kaleng", "bucket", "sealware"] as const
 const META_COL_COUNT_WITH_ESTIMASI = 5
 
@@ -75,11 +82,14 @@ function normalizeItemLabel(raw: string): string {
   return raw.trim().replace(/\s+/g, " ").toLowerCase()
 }
 
-export function getBpEstimasiPercent(itemLabel: string): number | null {
+export function getBpEstimasiPercent(
+  itemLabel: string,
+  thresholds: BpBsThresholds = DEFAULT_BP_BS_THRESHOLDS,
+): number | null {
   const normalized = normalizeItemLabel(itemLabel)
   if (!normalized.startsWith("persentase")) return null
-  if (normalized.includes("allu")) return ALLU_THRESHOLD
-  if (NON_ALLU_KEYWORDS.some((keyword) => normalized.includes(keyword))) return NON_ALLU_THRESHOLD
+  if (normalized.includes("allu")) return thresholds.allu
+  if (NON_ALLU_KEYWORDS.some((keyword) => normalized.includes(keyword))) return thresholds.nonAllu
   return null
 }
 
@@ -88,7 +98,10 @@ export function formatPercentLabel(value: number | null): string {
   return Number.isInteger(value) ? `${value}%` : `${value.toFixed(1)}%`
 }
 
-export function injectBpEstimasiColumn(aoa: CellValue[][]): CellValue[][] {
+export function injectBpEstimasiColumn(
+  aoa: CellValue[][],
+  thresholds: BpBsThresholds = DEFAULT_BP_BS_THRESHOLDS,
+): CellValue[][] {
   if (aoa.length === 0) return []
   const nextAoa = aoa.map((row) => row.slice())
 
@@ -101,7 +114,7 @@ export function injectBpEstimasiColumn(aoa: CellValue[][]): CellValue[][] {
     if (rowIndex === 2) {
       value = "Estimasi"
     } else if (rowIndex > 2 && sat === "%") {
-      value = formatPercentLabel(getBpEstimasiPercent(item))
+      value = formatPercentLabel(getBpEstimasiPercent(item, thresholds))
     }
 
     row.splice(4, 0, value)
@@ -111,7 +124,10 @@ export function injectBpEstimasiColumn(aoa: CellValue[][]): CellValue[][] {
   return nextAoa
 }
 
-export function injectBpAggregateRows(aoaWithEstimasi: CellValue[][]): CellValue[][] {
+export function injectBpAggregateRows(
+  aoaWithEstimasi: CellValue[][],
+  thresholds: BpBsThresholds = DEFAULT_BP_BS_THRESHOLDS,
+): CellValue[][] {
   if (aoaWithEstimasi.length <= 3) return aoaWithEstimasi.map((row) => row.slice())
 
   const nextAoa: CellValue[][] = []
@@ -186,8 +202,8 @@ export function injectBpAggregateRows(aoaWithEstimasi: CellValue[][]): CellValue
     const totalPakaiRow = buildRow("", "Total Pakai", "")
     const totalBsRow = buildRow("", "Total BS", "")
     const totalPercentOverallRow = buildRow("%", "Total % BS (Overall)", "")
-    const totalPercentAlluRow = buildRow("%", "Persentase BS Total Allu", formatPercentLabel(ALLU_THRESHOLD))
-    const totalPercentNonAlluRow = buildRow("%", "Persentase BS Total Non-Allu", formatPercentLabel(NON_ALLU_THRESHOLD))
+    const totalPercentAlluRow = buildRow("%", "Persentase BS Total Allu", formatPercentLabel(thresholds.allu))
+    const totalPercentNonAlluRow = buildRow("%", "Persentase BS Total Non-Allu", formatPercentLabel(thresholds.nonAllu))
 
     for (let col = META_COL_COUNT_WITH_ESTIMASI; col < rowLength; col += 1) {
       const totalPakai = sumAtColumn(pakaiRows, aoaWithEstimasi, col)

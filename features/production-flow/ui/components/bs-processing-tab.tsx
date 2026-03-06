@@ -14,6 +14,11 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import {
+  saveBpBsEstimations,
+  subscribeBpBsEstimations,
+  type BpBsEstimationDocument,
+} from "@/features/production-flow/data/bp-bs-estimation-firestore"
+import {
   subscribeBpRekapBsLatest,
   type BpRekapBsSavedDocument,
 } from "@/features/production-flow/data/bp-rekap-bs-firestore"
@@ -44,6 +49,7 @@ import {
   injectBpAggregateRows,
   injectBpEstimasiColumn,
   parsePercentValue,
+  type BpBsThresholds,
   type BpDisplayMode,
   type BpSectionMode,
 } from "@/features/production-flow/ui/lib/bp-bs-processing"
@@ -212,6 +218,11 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
   const [bpDisplayMode, setBpDisplayMode] = useState<BpDisplayMode>("all")
   const [sectionModeLine, setSectionModeLine] = useState<BpSectionMode>("all")
   const [sectionModeTotal, setSectionModeTotal] = useState<BpSectionMode>("all")
+  const [bpEstimationDoc, setBpEstimationDoc] = useState<BpBsEstimationDocument | null>(null)
+  const [bpEstimationLoading, setBpEstimationLoading] = useState(false)
+  const [bpAlluInput, setBpAlluInput] = useState("3.00")
+  const [bpNonAlluInput, setBpNonAlluInput] = useState("0.50")
+  const [isSavingBpEstimation, setIsSavingBpEstimation] = useState(false)
   const [eepeDisplayMode, setEepeDisplayMode] = useState<EepeManualProcessingDisplayMode>("all")
   const [eepeRasaMode, setEepeRasaMode] = useState<EepeManualRasaMode>("detail")
   const [eepeEstimationMode, setEepeEstimationMode] = useState<EepeManualEstimationMode>("total")
@@ -310,18 +321,83 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
     setLineMetricEstimationInputs(nextMetricInputs)
   }, [effectiveMetricsByLine, manualLineOrder, manualMetricOrder, source])
 
+  const bpMonthKey = source === "bp" ? data?.metadata.monthKey ?? null : null
+
+  useEffect(() => {
+    if (source !== "bp" || !bpMonthKey) {
+      setBpEstimationDoc(null)
+      setBpEstimationLoading(false)
+      return
+    }
+
+    setBpEstimationLoading(true)
+    const unsub = subscribeBpBsEstimations(
+      projectId,
+      bpMonthKey,
+      (doc) => {
+        setBpEstimationDoc(doc)
+        setBpEstimationLoading(false)
+      },
+      () => {
+        setBpEstimationDoc(null)
+        setBpEstimationLoading(false)
+      },
+    )
+
+    return unsub
+  }, [bpMonthKey, projectId, source])
+
+  const effectiveBpThresholds = useMemo<BpBsThresholds>(
+    () => ({
+      allu:
+        typeof bpEstimationDoc?.alluThresholdPct === "number" && Number.isFinite(bpEstimationDoc.alluThresholdPct)
+          ? bpEstimationDoc.alluThresholdPct
+          : 3,
+      nonAllu:
+        typeof bpEstimationDoc?.nonAlluThresholdPct === "number" &&
+        Number.isFinite(bpEstimationDoc.nonAlluThresholdPct)
+          ? bpEstimationDoc.nonAlluThresholdPct
+          : 0.5,
+    }),
+    [bpEstimationDoc?.alluThresholdPct, bpEstimationDoc?.nonAlluThresholdPct],
+  )
+
+  useEffect(() => {
+    if (source !== "bp") return
+    setBpAlluInput(effectiveBpThresholds.allu.toFixed(2))
+    setBpNonAlluInput(effectiveBpThresholds.nonAllu.toFixed(2))
+  }, [effectiveBpThresholds.allu, effectiveBpThresholds.nonAllu, source])
+
   const sourceAoa = useMemo<CellValue[][]>(() => {
     if (!data?.aoa) return []
     return data.aoa as CellValue[][]
   }, [data])
 
+  const previewBpThresholds = useMemo<BpBsThresholds>(() => {
+    const parseWithFallback = (raw: string, fallback: number) => {
+      const normalized = raw.trim()
+      if (!normalized) return fallback
+      const parsed = Number.parseFloat(normalized.replace(/,/g, "."))
+      if (!Number.isFinite(parsed) || parsed < 0) return fallback
+      return Math.round(parsed * 100) / 100
+    }
+
+    return {
+      allu: parseWithFallback(bpAlluInput, effectiveBpThresholds.allu),
+      nonAllu: parseWithFallback(bpNonAlluInput, effectiveBpThresholds.nonAllu),
+    }
+  }, [bpAlluInput, bpNonAlluInput, effectiveBpThresholds.allu, effectiveBpThresholds.nonAllu])
+
   const aoaWithEstimasi = useMemo(
-    () => (source === "bp" ? injectBpEstimasiColumn(sourceAoa) : sourceAoa),
-    [source, sourceAoa],
+    () => (source === "bp" ? injectBpEstimasiColumn(sourceAoa, previewBpThresholds) : sourceAoa),
+    [previewBpThresholds, source, sourceAoa],
   )
   const aoaWithAggregates = useMemo(
-    () => (source === "bp" ? injectBpAggregateRows(aoaWithEstimasi) : aoaWithEstimasi),
-    [aoaWithEstimasi, source],
+    () =>
+      source === "bp"
+        ? injectBpAggregateRows(aoaWithEstimasi, previewBpThresholds)
+        : aoaWithEstimasi,
+    [aoaWithEstimasi, previewBpThresholds, source],
   )
   const aoaWithEepePercent = useMemo(
     () => (source === "eepe-manual" ? injectEepeManualPercentRows(sourceAoa) : sourceAoa),
@@ -533,6 +609,55 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
     }
 
     return Math.round(parsed * 100) / 100
+  }
+
+  function parseBpThresholdInput(raw: string, fallback: number) {
+    const normalized = raw.trim()
+    if (!normalized) {
+      return fallback
+    }
+
+    const parsed = Number.parseFloat(normalized.replace(/,/g, "."))
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return fallback
+    }
+
+    return Math.round(parsed * 100) / 100
+  }
+
+  async function handleSaveBpEstimations() {
+    if (source !== "bp" || !bpMonthKey || !user) {
+      return
+    }
+
+    const payload: BpBsThresholds = {
+      allu: parseBpThresholdInput(bpAlluInput, effectiveBpThresholds.allu),
+      nonAllu: parseBpThresholdInput(bpNonAlluInput, effectiveBpThresholds.nonAllu),
+    }
+
+    setIsSavingBpEstimation(true)
+    const { error } = await saveBpBsEstimations(projectId, {
+      monthKey: bpMonthKey,
+      alluThresholdPct: payload.allu,
+      nonAlluThresholdPct: payload.nonAllu,
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? undefined,
+      },
+    })
+    setIsSavingBpEstimation(false)
+
+    if (error) {
+      toast.error("Gagal menyimpan estimasi BP", { description: error })
+      return
+    }
+
+    toast.success("Estimasi BP berhasil disimpan")
+  }
+
+  function handleResetBpEstimations() {
+    setBpAlluInput("3.00")
+    setBpNonAlluInput("0.50")
   }
 
   async function handleSaveEstimations() {
@@ -824,6 +949,11 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
               Mode: {eepeEstimationMode === "total" ? "Total saja" : "Per-metric"}
             </Badge>
           ) : null}
+          {source === "bp" ? (
+            <Badge variant="secondary" className="text-[10px] sm:text-xs">
+              Estimasi Allu {previewBpThresholds.allu.toFixed(2)}% · Non-Allu {previewBpThresholds.nonAllu.toFixed(2)}%
+            </Badge>
+          ) : null}
           <Badge variant="secondary" className="text-[10px] sm:text-xs">
             {data.metadata.weekMode === "auto" ? "Auto" : "Custom"}
           </Badge>
@@ -968,6 +1098,74 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
             </Label>
           </div>
         </div>
+
+        {source === "bp" ? (
+          <div className="space-y-3 rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium">Estimasi BP (Allu / Non-Allu)</p>
+                <p className="text-xs text-muted-foreground">
+                  Digunakan untuk kolom Estimasi dan pewarnaan persentase pada Pengolahan BS BP.
+                </p>
+              </div>
+              <Badge variant="outline" className="text-[10px] sm:text-xs">
+                {bpMonthKey ?? "-"}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-1">
+                <Label htmlFor={`bp-allu-estimasi-${source}`} className="text-xs">
+                  Allu (%)
+                </Label>
+                <Input
+                  id={`bp-allu-estimasi-${source}`}
+                  inputMode="decimal"
+                  className="h-8 text-xs"
+                  value={bpAlluInput}
+                  onChange={(event) => setBpAlluInput(event.target.value)}
+                  placeholder="3.00"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <Label htmlFor={`bp-nonallu-estimasi-${source}`} className="text-xs">
+                  Non-Allu (%)
+                </Label>
+                <Input
+                  id={`bp-nonallu-estimasi-${source}`}
+                  inputMode="decimal"
+                  className="h-8 text-xs"
+                  value={bpNonAlluInput}
+                  onChange={(event) => setBpNonAlluInput(event.target.value)}
+                  placeholder="0.50"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleSaveBpEstimations}
+                disabled={!bpMonthKey || !user || isSavingBpEstimation || bpEstimationLoading}
+                className="h-8"
+              >
+                {isSavingBpEstimation ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Menyimpan...
+                  </span>
+                ) : (
+                  <span className="text-xs">Simpan Estimasi</span>
+                )}
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={handleResetBpEstimations} className="h-8">
+                <span className="text-xs">Reset Default</span>
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         {source === "eepe-manual" ? (
           <div className="space-y-3 rounded-lg border p-3">

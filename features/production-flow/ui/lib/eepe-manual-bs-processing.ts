@@ -276,6 +276,10 @@ function buildLineRasaKey(row: CellValue[], schema: EepeManualSchema) {
   return `${line}|${rasa.toUpperCase()}`
 }
 
+function isNumericLine(lineLabel: string) {
+  return /^\d+$/.test(lineLabel)
+}
+
 export function injectEepeManualPercentRows(aoa: CellValue[][]): CellValue[][] {
   if (aoa.length <= HEADER_ROWS) {
     return aoa.map((row) => row.slice())
@@ -377,6 +381,91 @@ export function injectEepeManualPercentRows(aoa: CellValue[][]): CellValue[][] {
   return nextAoa
 }
 
+export function injectEepeManualAllLinesTotalRows(aoa: CellValue[][]): CellValue[][] {
+  if (aoa.length <= HEADER_ROWS) {
+    return aoa.map((row) => row.slice())
+  }
+
+  const schema = resolveEepeManualSchema(aoa)
+  if (schema.rasaCol === null) {
+    return aoa.map((row) => row.slice())
+  }
+
+  const out = aoa.map((row) => row.slice())
+  const metricTotals = new Map<string, number[]>()
+  let maxCols = 0
+
+  for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
+    const row = aoa[rowIndex] ?? []
+    const lineLabel = String(row[schema.lineCol] ?? "").trim().toUpperCase()
+    const rasa = String(row[schema.rasaCol] ?? "").trim().toUpperCase()
+    const metric = String(row[schema.metricCol] ?? "").trim()
+
+    if (!isNumericLine(lineLabel) || rasa !== "TOTAL" || !metric || isPercentMetric(metric)) {
+      continue
+    }
+
+    if (!metricTotals.has(metric)) {
+      metricTotals.set(metric, [])
+    }
+
+    const totals = metricTotals.get(metric)
+    if (!totals) continue
+
+    maxCols = Math.max(maxCols, row.length)
+    for (let colIndex = schema.dataStartCol; colIndex < row.length; colIndex += 1) {
+      const parsed = parseNumericValue(row[colIndex])
+      if (parsed === null) continue
+      totals[colIndex] = (totals[colIndex] ?? 0) + parsed
+    }
+  }
+
+  if (metricTotals.size === 0) {
+    return out
+  }
+
+  const inputTotals = metricTotals.get("INPUT") ?? []
+
+  VALUE_METRIC_ORDER.forEach((metric) => {
+    const totals = metricTotals.get(metric)
+    if (!totals) return
+
+    const rowLength = Math.max(maxCols, schema.dataStartCol + 1)
+    const row = Array.from<CellValue>({ length: rowLength }).fill("")
+    row[schema.lineCol] = "TOTAL"
+    row[schema.rasaCol!] = "TOTAL"
+    row[schema.metricCol] = metric
+
+    for (let colIndex = schema.dataStartCol; colIndex < rowLength; colIndex += 1) {
+      const value = totals[colIndex]
+      row[colIndex] = typeof value === "number" && Number.isFinite(value) ? value : ""
+    }
+
+    out.push(row)
+  })
+
+  PERCENT_METRIC_ORDER.forEach((metric) => {
+    const numeratorTotals = metricTotals.get(metric)
+    if (!numeratorTotals) return
+
+    const rowLength = Math.max(maxCols, schema.dataStartCol + 1)
+    const row = Array.from<CellValue>({ length: rowLength }).fill("")
+    row[schema.lineCol] = "TOTAL"
+    row[schema.rasaCol!] = "TOTAL"
+    row[schema.metricCol] = `${metric} (%)`
+
+    for (let colIndex = schema.dataStartCol; colIndex < rowLength; colIndex += 1) {
+      const numerator = typeof numeratorTotals[colIndex] === "number" ? numeratorTotals[colIndex] : null
+      const denominator = typeof inputTotals[colIndex] === "number" ? inputTotals[colIndex] : null
+      row[colIndex] = formatCalculatedPercent(calculatePercent(numerator, denominator))
+    }
+
+    out.push(row)
+  })
+
+  return out
+}
+
 function roundTo2(value: number) {
   return Math.round(value * 100) / 100
 }
@@ -465,6 +554,114 @@ export function injectEepeManualEstimasiColumn(
   const sourceDataStart = schema.dataStartCol
   const missingBaseline = new Set<string>()
 
+  const grandColIndex = (aoa[0] ?? []).findIndex((value) => String(value ?? "").trim() === "GRAND")
+  const inputGrandByLine = new Map<string, number>()
+
+  for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
+    const row = aoa[rowIndex] ?? []
+    const lineLabel = String(row[schema.lineCol] ?? "").trim()
+    const rasa =
+      schema.rasaCol === null
+        ? "TOTAL"
+        : String(row[schema.rasaCol] ?? "").trim().toUpperCase() || "TOTAL"
+    const metric = String(row[schema.metricCol] ?? "").trim()
+    if (!isNumericLine(lineLabel) || rasa !== "TOTAL" || metric !== "INPUT" || grandColIndex < 0) {
+      continue
+    }
+
+    const inputGrand = parseNumericValue(row[grandColIndex])
+    if (inputGrand !== null && Number.isFinite(inputGrand) && inputGrand > 0) {
+      inputGrandByLine.set(lineLabel, inputGrand)
+    }
+  }
+
+  const getLineTotalTarget = (lineLabel: string) => {
+    const fallbackTotal = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]?.total
+    return totalsByLine[lineLabel] ?? fallbackTotal ?? null
+  }
+
+  const getLineMetricEstimate = (lineLabel: string, metricName: string): number | null => {
+    if (mode === "per-metric") {
+      const lineMetrics = metricsByLine[lineLabel] ?? {}
+      if (metricName === "TOTAL BS") {
+        const totalFromMetrics = PERCENT_COMPONENT_METRICS.reduce((sum, baseMetric) => {
+          const value = lineMetrics[baseMetric]
+          if (typeof value !== "number" || !Number.isFinite(value)) return sum
+          return sum + value
+        }, 0)
+        return totalFromMetrics > 0 ? roundTo2(totalFromMetrics) : null
+      }
+
+      const metricValue = lineMetrics[metricName]
+      if (typeof metricValue !== "number" || !Number.isFinite(metricValue)) {
+        return null
+      }
+      return roundTo2(metricValue)
+    }
+
+    const targetTotal = getLineTotalTarget(lineLabel)
+    const metricShare = getMetricShare(lineLabel, metricName)
+    if (targetTotal === null || !Number.isFinite(targetTotal) || metricShare === null) {
+      return null
+    }
+
+    return roundTo2(targetTotal * metricShare)
+  }
+
+  const totalLineTarget =
+    typeof totalsByLine.TOTAL === "number" && Number.isFinite(totalsByLine.TOTAL)
+      ? totalsByLine.TOTAL
+      : null
+
+  const totalRawByMetric = new Map<string, number>()
+  let totalWeight = 0
+
+  if (totalLineTarget !== null) {
+    PERCENT_METRIC_ORDER.forEach((metricName) => {
+      let weighted = 0
+      let weight = 0
+
+      inputGrandByLine.forEach((inputGrand, lineLabel) => {
+        const lineEstimate = getLineMetricEstimate(lineLabel, metricName)
+        if (lineEstimate === null) {
+          return
+        }
+
+        weighted += lineEstimate * inputGrand
+        weight += inputGrand
+      })
+
+      if (weight > 0) {
+        totalRawByMetric.set(metricName, weighted / weight)
+      }
+
+      totalWeight = weight
+    })
+  }
+
+  const rawTotalBs = totalRawByMetric.get("TOTAL BS") ?? null
+  const totalScale =
+    totalLineTarget !== null && rawTotalBs !== null && Number.isFinite(rawTotalBs) && rawTotalBs > 0
+      ? totalLineTarget / rawTotalBs
+      : 1
+
+  const totalLineMetricEstimate = (metricName: string): number | null => {
+    if (totalLineTarget === null || totalWeight <= 0) {
+      return null
+    }
+
+    if (metricName === "TOTAL BS") {
+      return roundTo2(totalLineTarget)
+    }
+
+    const raw = totalRawByMetric.get(metricName)
+    if (raw === undefined || !Number.isFinite(raw)) {
+      return null
+    }
+
+    return roundTo2(raw * totalScale)
+  }
+
   const out = aoa.map((sourceRow, rowIndex) => {
     const row = sourceRow.slice()
     row.splice(insertCol, 0, "")
@@ -491,30 +688,18 @@ export function injectEepeManualEstimasiColumn(
       return row
     }
 
-    const fallbackTotal = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]?.total
-    const targetTotal = totalsByLine[lineLabel] ?? fallbackTotal ?? null
-
-    if (mode === "per-metric") {
-      const lineMetrics = metricsByLine[lineLabel] ?? {}
-      if (baseMetric === "TOTAL BS") {
-        const totalFromMetrics = PERCENT_COMPONENT_METRICS.reduce((sum, metricName) => {
-          const value = lineMetrics[metricName]
-          if (typeof value !== "number" || !Number.isFinite(value)) return sum
-          return sum + value
-        }, 0)
-        row[insertCol] = totalFromMetrics > 0 ? formatEstimation(roundTo2(totalFromMetrics)) : ""
-        return row
-      }
-
-      const metricValue = lineMetrics[baseMetric]
-      row[insertCol] =
-        typeof metricValue === "number" && Number.isFinite(metricValue) ? formatEstimation(roundTo2(metricValue)) : ""
+    if (lineLabel.toUpperCase() === "TOTAL") {
+      row[insertCol] = formatEstimation(totalLineMetricEstimate(baseMetric))
       return row
     }
 
-    const metricShare = getMetricShare(lineLabel, baseMetric)
+    if (mode === "per-metric") {
+      row[insertCol] = formatEstimation(getLineMetricEstimate(lineLabel, baseMetric))
+      return row
+    }
 
-    if (targetTotal === null || !Number.isFinite(targetTotal) || metricShare === null) {
+    const estimated = getLineMetricEstimate(lineLabel, baseMetric)
+    if (estimated === null) {
       if (!EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]) {
         missingBaseline.add(lineLabel)
       }
@@ -522,8 +707,7 @@ export function injectEepeManualEstimasiColumn(
       return row
     }
 
-    const estimationValue = roundTo2(targetTotal * metricShare)
-    row[insertCol] = formatEstimation(estimationValue)
+    row[insertCol] = formatEstimation(estimated)
 
     for (let colIndex = sourceDataStart; colIndex < sourceRow.length; colIndex += 1) {
       const sourceValue = sourceRow[colIndex]

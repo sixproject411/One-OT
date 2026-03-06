@@ -59,6 +59,7 @@ import {
   getDefaultEepeManualMetricsByLine,
   getEepeManualEstimationMetricOrder,
   getEepeManualLineOrder,
+  injectEepeManualAllLinesTotalRows,
   injectEepeManualEstimasiColumn,
   injectEepeManualPercentRows,
   resolveEepeManualSchema,
@@ -301,6 +302,8 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
       const value = effectiveLineTotals[lineLabel]
       nextInputs[lineLabel] = typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : ""
     })
+    const totalValue = effectiveLineTotals.TOTAL
+    nextInputs.TOTAL = typeof totalValue === "number" && Number.isFinite(totalValue) ? totalValue.toFixed(2) : ""
     setLineEstimationInputs(nextInputs)
   }, [effectiveLineTotals, manualLineOrder, source])
 
@@ -403,6 +406,10 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
     () => (source === "eepe-manual" ? injectEepeManualPercentRows(sourceAoa) : sourceAoa),
     [source, sourceAoa],
   )
+  const aoaWithEepeTotalGroup = useMemo(
+    () => (source === "eepe-manual" ? injectEepeManualAllLinesTotalRows(aoaWithEepePercent) : aoaWithEepePercent),
+    [aoaWithEepePercent, source],
+  )
 
   const previewLineTotals = useMemo<EepeManualLineTotals>(() => {
     const nextTotals: EepeManualLineTotals = { ...effectiveLineTotals }
@@ -412,6 +419,10 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
       const fallback = nextTotals[lineLabel] ?? defaultLineTotals[lineLabel] ?? 0
       nextTotals[lineLabel] = parseLineTotalInput(lineEstimationInputs[lineLabel] ?? "", fallback)
     })
+
+    const totalFallback =
+      typeof nextTotals.TOTAL === "number" && Number.isFinite(nextTotals.TOTAL) ? nextTotals.TOTAL : 0
+    nextTotals.TOTAL = parseLineTotalInput(lineEstimationInputs.TOTAL ?? "", totalFallback)
 
     return nextTotals
   }, [defaultLineTotals, effectiveLineTotals, lineEstimationInputs, manualLineOrder, source])
@@ -438,9 +449,9 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
   const eepeEstimasiResult = useMemo(
     () =>
       source === "eepe-manual"
-        ? injectEepeManualEstimasiColumn(aoaWithEepePercent, previewLineTotals, eepeEstimationMode, previewMetricsByLine)
-        : { aoa: aoaWithEepePercent, missingBaselineLines: [] },
-    [aoaWithEepePercent, eepeEstimationMode, previewLineTotals, previewMetricsByLine, source],
+        ? injectEepeManualEstimasiColumn(aoaWithEepeTotalGroup, previewLineTotals, eepeEstimationMode, previewMetricsByLine)
+        : { aoa: aoaWithEepeTotalGroup, missingBaselineLines: [] },
+    [aoaWithEepeTotalGroup, eepeEstimationMode, previewLineTotals, previewMetricsByLine, source],
   )
   const aoaWithEepeEstimasi = eepeEstimasiResult.aoa
   const missingBaselineLines = eepeEstimasiResult.missingBaselineLines
@@ -537,13 +548,15 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
       if (rowIndex === 2) return getBsRowTintClass("header-medium")
 
       if (eepeSchema.rasaCol !== null) {
+        const lineLabel = String(row[eepeSchema.lineCol] ?? "").trim().toUpperCase()
+        if (lineLabel === "TOTAL") return getBsRowTintClass("total")
         const rasa = String(row[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
         if (rasa === "TOTAL") return getBsRowTintClass("subtotal")
       }
 
       return ""
     },
-    [eepeSchema.rasaCol, filteredAoa, source],
+    [eepeSchema.lineCol, eepeSchema.rasaCol, filteredAoa, source],
   )
 
   const grandColIndex = useMemo(
@@ -722,6 +735,7 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
       const value = defaultLineTotals[lineLabel]
       nextInputs[lineLabel] = typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : ""
     })
+    nextInputs.TOTAL = ""
     setLineEstimationInputs(nextInputs)
   }
 
@@ -781,9 +795,14 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
             ? "header-light"
             : r === 2
               ? "header-medium"
-              : eepeSchema.rasaCol !== null &&
-                  String(filteredAoa[r]?.[eepeSchema.rasaCol] ?? "").trim().toUpperCase() === "TOTAL"
-                ? "subtotal"
+              : eepeSchema.rasaCol !== null
+                ? (() => {
+                    const lineLabel = String(filteredAoa[r]?.[eepeSchema.lineCol] ?? "").trim().toUpperCase()
+                    if (lineLabel === "TOTAL") return "total" as const
+                    const rasaLabel = String(filteredAoa[r]?.[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
+                    if (rasaLabel === "TOTAL") return "subtotal" as const
+                    return "none" as const
+                  })()
                 : "none"
 
       for (let c = 0; c < cols; c++) {
@@ -1219,6 +1238,24 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
                     />
                   </div>
                 ))}
+                <div className="space-y-1">
+                  <Label htmlFor={`estimasi-line-${source}-TOTAL`} className="text-xs">
+                    TOTAL Semua Line
+                  </Label>
+                  <Input
+                    id={`estimasi-line-${source}-TOTAL`}
+                    inputMode="decimal"
+                    className="h-8 text-xs"
+                    value={lineEstimationInputs.TOTAL ?? ""}
+                    onChange={(event) =>
+                      setLineEstimationInputs((prev) => ({
+                        ...prev,
+                        TOTAL: event.target.value,
+                      }))
+                    }
+                    placeholder="0.00"
+                  />
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">

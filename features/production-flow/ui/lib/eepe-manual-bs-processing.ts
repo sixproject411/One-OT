@@ -417,7 +417,14 @@ export function getDefaultEepeManualLineTotals(): EepeManualLineTotals {
 }
 
 export function getEepeManualLineOrder() {
-  return [...EEPE_MANUAL_LINE_ORDER]
+  return [...EEPE_MANUAL_LINE_ORDER].sort((a, b) => {
+    const na = Number(a)
+    const nb = Number(b)
+    if (Number.isFinite(na) && Number.isFinite(nb)) {
+      return na - nb
+    }
+    return a.localeCompare(b, undefined, { numeric: true })
+  })
 }
 
 export function injectEepeManualEstimasiColumn(

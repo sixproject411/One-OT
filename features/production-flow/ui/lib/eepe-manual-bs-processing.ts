@@ -7,9 +7,17 @@ interface EepeManualSchema {
   lineCol: number
   rasaCol: number | null
   metricCol: number
+  estimasiCol: number | null
   dataStartCol: number
   headerRows: number
 }
+
+interface EepeManualBaselineLine {
+  total: number
+  metricProfile: Record<string, number>
+}
+
+export type EepeManualLineTotals = Record<string, number>
 
 const HEADER_ROWS = 3
 const PERCENT_METRIC_ORDER = [
@@ -32,6 +40,163 @@ const PERCENT_METRIC_ORDER = [
 const VALUE_METRIC_ORDER = [...PERCENT_METRIC_ORDER, "INPUT", "OUTPUT"]
 const BS_METRICS = new Set(PERCENT_METRIC_ORDER)
 const VALUE_METRIC_SET = new Set(VALUE_METRIC_ORDER)
+
+const EEPE_MANUAL_BASELINE_BY_LINE: Record<string, EepeManualBaselineLine> = {
+  "09": {
+    total: 15,
+    metricProfile: {
+      "BS Adonan": 0.25,
+      "BS Cream": 0.25,
+      "Co Product 1": 1,
+      "BS Oven Basah": 2,
+      "Co Product Book": 2,
+      "Co Product Cutting": 2.3,
+      "Co Product Baik Cutting": 3.9,
+      "BS Bubuk": 1,
+      "Co Product Baik Packing": 2.5,
+      "BS Lantai": 1.4,
+      "BS Uji Bocor": 0.1,
+      "BS Overweight": 2.3,
+      "BS Proses": 1,
+      "TOTAL BS": 15,
+    },
+  },
+  "18": {
+    total: 21,
+    metricProfile: {
+      "BS Adonan": 0.2,
+      "BS Cream": 0.35,
+      "Co Product 1": 1.4,
+      "BS Oven Basah": 3.2,
+      "Co Product Book": 2.5,
+      "Co Product Cutting": 3.5,
+      "Co Product Baik Cutting": 2.5,
+      "BS Bubuk": 0.75,
+      "Co Product Baik Packing": 2,
+      "BS Lantai": 1.5,
+      "BS Uji Bocor": 0.1,
+      "BS Overweight": 2,
+      "BS Proses": 1,
+      "TOTAL BS": 21,
+    },
+  },
+  "19": {
+    total: 15,
+    metricProfile: {
+      "BS Adonan": 0.2,
+      "BS Cream": 0.2,
+      "Co Product 1": 0.75,
+      "BS Oven Basah": 1.4,
+      "Co Product Book": 1,
+      "Co Product Cutting": 1.4,
+      "Co Product Baik Cutting": 1,
+      "BS Bubuk": 0.3,
+      "Co Product Baik Packing": 0.75,
+      "BS Lantai": 0.5,
+      "BS Uji Bocor": 0.1,
+      "BS Overweight": 0.59,
+      "BS Proses": 0.82,
+      "TOTAL BS": 15,
+    },
+  },
+  "20": {
+    total: 12.01,
+    metricProfile: {
+      "BS Adonan": 0.2,
+      "BS Cream": 0.2,
+      "Co Product 1": 1,
+      "BS Oven Basah": 3.6,
+      "Co Product Book": 1.5,
+      "Co Product Cutting": 2.7,
+      "Co Product Baik Cutting": 1.2,
+      "BS Bubuk": 0.5,
+      "Co Product Baik Packing": 1,
+      "BS Lantai": 0.7,
+      "BS Uji Bocor": 0.1,
+      "BS Overweight": 1.3,
+      "BS Proses": 1,
+      "TOTAL BS": 12.01,
+    },
+  },
+  "21": {
+    total: 14,
+    metricProfile: {
+      "BS Adonan": 0.2,
+      "BS Cream": 0.2,
+      "Co Product 1": 1.3,
+      "BS Oven Basah": 3,
+      "Co Product Book": 1.5,
+      "Co Product Cutting": 2.4,
+      "Co Product Baik Cutting": 1.5,
+      "BS Bubuk": 0.5,
+      "Co Product Baik Packing": 1,
+      "BS Lantai": 0.5,
+      "BS Uji Bocor": 0.1,
+      "BS Overweight": 0.8,
+      "BS Proses": 1,
+      "TOTAL BS": 14,
+    },
+  },
+  "22": {
+    total: 15.3,
+    metricProfile: {
+      "BS Adonan": 0.2,
+      "BS Cream": 0.2,
+      "Co Product 1": 0.8,
+      "BS Oven Basah": 2.9,
+      "Co Product Book": 1.5,
+      "Co Product Cutting": 2.5,
+      "Co Product Baik Cutting": 1.55,
+      "BS Bubuk": 0.5,
+      "Co Product Baik Packing": 1,
+      "BS Lantai": 0.75,
+      "BS Uji Bocor": 0.1,
+      "BS Overweight": 1,
+      "BS Proses": 1,
+      "TOTAL BS": 15.3,
+    },
+  },
+  "23": {
+    total: 12.7,
+    metricProfile: {
+      "BS Adonan": 0.2,
+      "BS Cream": 0.2,
+      "Co Product 1": 1,
+      "BS Oven Basah": 2.7,
+      "Co Product Book": 1.63,
+      "Co Product Cutting": 2.3,
+      "Co Product Baik Cutting": 1.63,
+      "BS Bubuk": 0.75,
+      "Co Product Baik Packing": 1.24,
+      "BS Lantai": 0.75,
+      "BS Uji Bocor": 0.1,
+      "BS Overweight": 1.5,
+      "BS Proses": 1,
+      "TOTAL BS": 12.7,
+    },
+  },
+  "24": {
+    total: 11.2,
+    metricProfile: {
+      "BS Adonan": 0.2,
+      "BS Cream": 0.2,
+      "Co Product 1": 1,
+      "BS Oven Basah": 2.7,
+      "Co Product Book": 1.5,
+      "Co Product Cutting": 2.3,
+      "Co Product Baik Cutting": 1.5,
+      "BS Bubuk": 0.75,
+      "Co Product Baik Packing": 1.24,
+      "BS Lantai": 0.75,
+      "BS Uji Bocor": 0.1,
+      "BS Overweight": 1.5,
+      "BS Proses": 1,
+      "TOTAL BS": 11.2,
+    },
+  },
+}
+
+const EEPE_MANUAL_LINE_ORDER = Object.keys(EEPE_MANUAL_BASELINE_BY_LINE)
 
 function parseNumericValue(raw: CellValue): number | null {
   if (typeof raw === "number") {
@@ -87,12 +252,16 @@ export function resolveEepeManualSchema(aoa: CellValue[][]): EepeManualSchema {
   const hasRasa = normalizeText(header[1]) === "RASA"
   const rasaCol = hasRasa ? 1 : null
   const metricCol = hasRasa ? 2 : 1
-  const dataStartCol = hasRasa ? 3 : 2
+  const estimasiColCandidate = metricCol + 1
+  const hasEstimasi = normalizeText(header[estimasiColCandidate]) === "ESTIMASI"
+  const estimasiCol = hasEstimasi ? estimasiColCandidate : null
+  const dataStartCol = (estimasiCol ?? metricCol) + 1
 
   return {
     lineCol,
     rasaCol,
     metricCol,
+    estimasiCol,
     dataStartCol,
     headerRows: HEADER_ROWS,
   }
@@ -203,6 +372,122 @@ export function injectEepeManualPercentRows(aoa: CellValue[][]): CellValue[][] {
   flushGroup(currentGroupRows)
 
   return nextAoa
+}
+
+function roundTo2(value: number) {
+  return Math.round(value * 100) / 100
+}
+
+function formatEstimation(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) {
+    return ""
+  }
+  return `${value.toFixed(2)}%`
+}
+
+function getMetricShare(lineLabel: string, metric: string): number | null {
+  const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]
+  if (!baseline) return null
+  if (metric === "TOTAL BS") return 1
+
+  const numerator = baseline.metricProfile[metric]
+  if (typeof numerator !== "number" || !Number.isFinite(numerator) || numerator <= 0) {
+    return null
+  }
+
+  const denominator = PERCENT_METRIC_ORDER.reduce((sum, name) => {
+    const value = baseline.metricProfile[name]
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return sum
+    return sum + value
+  }, 0)
+
+  if (denominator <= 0) return null
+  return numerator / denominator
+}
+
+export function getDefaultEepeManualLineTotals(): EepeManualLineTotals {
+  const totals: EepeManualLineTotals = {}
+  EEPE_MANUAL_LINE_ORDER.forEach((lineLabel) => {
+    const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]
+    if (baseline) {
+      totals[lineLabel] = baseline.total
+    }
+  })
+  return totals
+}
+
+export function getEepeManualLineOrder() {
+  return [...EEPE_MANUAL_LINE_ORDER]
+}
+
+export function injectEepeManualEstimasiColumn(
+  aoa: CellValue[][],
+  totalsByLine: EepeManualLineTotals,
+): { aoa: CellValue[][]; missingBaselineLines: string[] } {
+  if (aoa.length === 0) {
+    return { aoa: [], missingBaselineLines: [] }
+  }
+
+  const schema = resolveEepeManualSchema(aoa)
+  const insertCol = schema.metricCol + 1
+  const sourceDataStart = schema.dataStartCol
+  const missingBaseline = new Set<string>()
+
+  const out = aoa.map((sourceRow, rowIndex) => {
+    const row = sourceRow.slice()
+    row.splice(insertCol, 0, "")
+
+    if (rowIndex === 2) {
+      row[insertCol] = "Estimasi"
+      return row
+    }
+
+    if (rowIndex < schema.headerRows) {
+      return row
+    }
+
+    const lineLabel = String(sourceRow[schema.lineCol] ?? "").trim().padStart(2, "0")
+    const rasa =
+      schema.rasaCol === null
+        ? "TOTAL"
+        : String(sourceRow[schema.rasaCol] ?? "").trim().toUpperCase() || "TOTAL"
+    const metric = String(sourceRow[schema.metricCol] ?? "").trim()
+    const baseMetric = metric.endsWith(" (%)") ? metric.slice(0, -4).trim() : metric
+    const isPercentRow = metric.endsWith(" (%)")
+
+    if (!isPercentRow || rasa !== "TOTAL" || !BS_METRICS.has(baseMetric)) {
+      return row
+    }
+
+    const fallbackTotal = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]?.total
+    const targetTotal = totalsByLine[lineLabel] ?? fallbackTotal ?? null
+    const metricShare = getMetricShare(lineLabel, baseMetric)
+
+    if (targetTotal === null || !Number.isFinite(targetTotal) || metricShare === null) {
+      if (!EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]) {
+        missingBaseline.add(lineLabel)
+      }
+      row[insertCol] = ""
+      return row
+    }
+
+    const estimationValue = roundTo2(targetTotal * metricShare)
+    row[insertCol] = formatEstimation(estimationValue)
+
+    for (let colIndex = sourceDataStart; colIndex < sourceRow.length; colIndex += 1) {
+      const sourceValue = sourceRow[colIndex]
+      if (sourceValue === null || sourceValue === undefined || sourceValue === "") {
+        row[colIndex + 1] = ""
+      }
+    }
+
+    return row
+  })
+
+  return {
+    aoa: out,
+    missingBaselineLines: Array.from(missingBaseline).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
+  }
 }
 
 export function filterEepeManualRows(

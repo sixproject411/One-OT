@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import * as XLSX from "xlsx-js-style"
 import { Database, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
+import { useAuth } from "@/lib/firebase/auth-context"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,6 +21,11 @@ import {
   subscribeEepeManualMonthlyLatest,
   type EepeManualSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import {
+  saveEepeManualEstimations,
+  subscribeEepeManualEstimations,
+  type EepeManualEstimationDocument,
+} from "@/features/production-flow/data/eepe-manual-estimation-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -43,8 +49,12 @@ import {
 } from "@/features/production-flow/ui/lib/bp-bs-processing"
 import {
   filterEepeManualRows,
+  getDefaultEepeManualLineTotals,
+  getEepeManualLineOrder,
+  injectEepeManualEstimasiColumn,
   injectEepeManualPercentRows,
   resolveEepeManualSchema,
+  type EepeManualLineTotals,
   type EepeManualProcessingDisplayMode,
   type EepeManualRasaMode,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
@@ -170,8 +180,8 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
 
   return (
     <div className="space-y-6">
-      <BsProcessingPanel source="bp" data={bpData} loading={bpLoading} />
-      <BsProcessingPanel source="eepe-manual" data={eepeManualData} loading={eepeManualLoading} />
+      <BsProcessingPanel source="bp" data={bpData} loading={bpLoading} projectId={projectId} />
+      <BsProcessingPanel source="eepe-manual" data={eepeManualData} loading={eepeManualLoading} projectId={projectId} />
     </div>
   )
 }
@@ -180,9 +190,11 @@ interface BsProcessingPanelProps {
   source: BsDataSource
   data: BpRekapBsSavedDocument | EepeManualSavedDocument | null
   loading: boolean
+  projectId: string
 }
 
-function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
+function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPanelProps) {
+  const { user, userProfile } = useAuth()
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
   const [jumpRowInput, setJumpRowInput] = useState("")
@@ -198,6 +210,63 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
   const [sectionModeTotal, setSectionModeTotal] = useState<BpSectionMode>("all")
   const [eepeDisplayMode, setEepeDisplayMode] = useState<EepeManualProcessingDisplayMode>("all")
   const [eepeRasaMode, setEepeRasaMode] = useState<EepeManualRasaMode>("detail")
+  const [eepeEstimationsDoc, setEepeEstimationsDoc] = useState<EepeManualEstimationDocument | null>(null)
+  const [eepeEstimationsLoading, setEepeEstimationsLoading] = useState(false)
+  const [lineEstimationInputs, setLineEstimationInputs] = useState<Record<string, string>>({})
+  const [isSavingEstimations, setIsSavingEstimations] = useState(false)
+
+  const manualLineOrder = useMemo(() => getEepeManualLineOrder(), [])
+  const defaultLineTotals = useMemo(() => getDefaultEepeManualLineTotals(), [])
+  const manualMonthKey = source === "eepe-manual" ? data?.metadata.monthKey ?? null : null
+
+  useEffect(() => {
+    if (source !== "eepe-manual" || !manualMonthKey) {
+      setEepeEstimationsDoc(null)
+      setEepeEstimationsLoading(false)
+      return
+    }
+
+    setEepeEstimationsLoading(true)
+    const unsub = subscribeEepeManualEstimations(
+      projectId,
+      manualMonthKey,
+      (doc) => {
+        setEepeEstimationsDoc(doc)
+        setEepeEstimationsLoading(false)
+      },
+      () => {
+        setEepeEstimationsDoc(null)
+        setEepeEstimationsLoading(false)
+      },
+    )
+
+    return unsub
+  }, [manualMonthKey, projectId, source])
+
+  const effectiveLineTotals = useMemo<EepeManualLineTotals>(() => {
+    const merged: EepeManualLineTotals = { ...defaultLineTotals }
+    if (eepeEstimationsDoc?.totalsByLine) {
+      Object.entries(eepeEstimationsDoc.totalsByLine).forEach(([line, value]) => {
+        if (typeof value === "number" && Number.isFinite(value)) {
+          merged[line] = value
+        }
+      })
+    }
+    return merged
+  }, [defaultLineTotals, eepeEstimationsDoc])
+
+  useEffect(() => {
+    if (source !== "eepe-manual") {
+      return
+    }
+
+    const nextInputs: Record<string, string> = {}
+    manualLineOrder.forEach((lineLabel) => {
+      const value = effectiveLineTotals[lineLabel]
+      nextInputs[lineLabel] = typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : ""
+    })
+    setLineEstimationInputs(nextInputs)
+  }, [effectiveLineTotals, manualLineOrder, source])
 
   const sourceAoa = useMemo<CellValue[][]>(() => {
     if (!data?.aoa) return []
@@ -216,6 +285,15 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
     () => (source === "eepe-manual" ? injectEepeManualPercentRows(sourceAoa) : sourceAoa),
     [source, sourceAoa],
   )
+  const eepeEstimasiResult = useMemo(
+    () =>
+      source === "eepe-manual"
+        ? injectEepeManualEstimasiColumn(aoaWithEepePercent, effectiveLineTotals)
+        : { aoa: aoaWithEepePercent, missingBaselineLines: [] },
+    [aoaWithEepePercent, effectiveLineTotals, source],
+  )
+  const aoaWithEepeEstimasi = eepeEstimasiResult.aoa
+  const missingBaselineLines = eepeEstimasiResult.missingBaselineLines
 
   const filteredAoa = useMemo(() => {
     if (source === "bp") {
@@ -223,11 +301,11 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
       return filterBpRows(aoaWithAggregates, 3, 5, hideEmptyRows, bpDisplayMode, sectionModeLine, sectionModeTotal)
     }
 
-    if (aoaWithEepePercent.length === 0) return []
-    return filterEepeManualRows(aoaWithEepePercent, hideEmptyRows, eepeDisplayMode, eepeRasaMode)
+    if (aoaWithEepeEstimasi.length === 0) return []
+    return filterEepeManualRows(aoaWithEepeEstimasi, hideEmptyRows, eepeDisplayMode, eepeRasaMode)
   }, [
     aoaWithAggregates,
-    aoaWithEepePercent,
+    aoaWithEepeEstimasi,
     bpDisplayMode,
     eepeDisplayMode,
     eepeRasaMode,
@@ -239,7 +317,7 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
 
   const hiddenRowCount = Math.max(
     0,
-    (source === "bp" ? aoaWithAggregates.length : aoaWithEepePercent.length) - filteredAoa.length,
+    (source === "bp" ? aoaWithAggregates.length : aoaWithEepeEstimasi.length) - filteredAoa.length,
   )
 
   const defaultSheetName = source === "bp" ? "BP_BS" : "EEPE_MANUAL_MONTHLY"
@@ -336,10 +414,77 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
         if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd")
         if (headerVal === "GRAND") return getBsCellTintClass("grand")
       }
+
+      const row = filteredAoa[rowIndex] ?? []
+      if (eepeSchema.rasaCol !== null && eepeSchema.estimasiCol !== null) {
+        const rasa = String(row[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
+        const metric = String(row[eepeSchema.metricCol] ?? "").trim()
+        if (rasa === "TOTAL" && metric.endsWith("(%)")) {
+          const estimasi = parsePercentValue(row[eepeSchema.estimasiCol] ?? null)
+          const actual = parsePercentValue(row[colIndex] ?? null)
+          if (estimasi !== null && actual !== null) {
+            return getBsCellTintClass(actual >= estimasi ? "pct-bad" : "pct-good")
+          }
+        }
+      }
+
       return ""
     },
-    [eepeSchema.dataStartCol, filteredAoa, grandColIndex, source],
+    [eepeSchema.dataStartCol, eepeSchema.estimasiCol, eepeSchema.metricCol, eepeSchema.rasaCol, filteredAoa, grandColIndex, source],
   )
+
+  function parseLineTotalInput(raw: string, fallback: number) {
+    const normalized = raw.trim()
+    if (!normalized) {
+      return fallback
+    }
+
+    const parsed = Number.parseFloat(normalized.replace(/,/g, "."))
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return fallback
+    }
+
+    return Math.round(parsed * 100) / 100
+  }
+
+  async function handleSaveEstimations() {
+    if (source !== "eepe-manual" || !manualMonthKey || !user) {
+      return
+    }
+
+    const nextTotals: EepeManualLineTotals = {}
+    manualLineOrder.forEach((lineLabel) => {
+      const fallback = effectiveLineTotals[lineLabel] ?? defaultLineTotals[lineLabel] ?? 0
+      nextTotals[lineLabel] = parseLineTotalInput(lineEstimationInputs[lineLabel] ?? "", fallback)
+    })
+
+    setIsSavingEstimations(true)
+    const { error } = await saveEepeManualEstimations(projectId, {
+      monthKey: manualMonthKey,
+      totalsByLine: nextTotals,
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? undefined,
+      },
+    })
+    setIsSavingEstimations(false)
+
+    if (error) {
+      toast.error("Gagal menyimpan estimasi EEPE Manual", { description: error })
+      return
+    }
+
+    toast.success("Estimasi EEPE Manual berhasil disimpan")
+  }
+
+  function handleResetEstimationsToDefault() {
+    const nextInputs: Record<string, string> = {}
+    manualLineOrder.forEach((lineLabel) => {
+      const value = defaultLineTotals[lineLabel]
+      nextInputs[lineLabel] = typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : ""
+    })
+    setLineEstimationInputs(nextInputs)
+  }
 
   async function handleAutoFit() {
     if (!preview || !tableModel) return
@@ -438,7 +583,17 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
                     if (headerVal === "GRAND") return "grand" as const
                     return "none" as const
                   })()
-                : "none"
+                : (() => {
+                    if (eepeSchema.rasaCol === null || eepeSchema.estimasiCol === null) return "none" as const
+                    const rasa = String(filteredAoa[r]?.[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
+                    const metric = String(filteredAoa[r]?.[eepeSchema.metricCol] ?? "").trim()
+                    if (rasa !== "TOTAL" || !metric.endsWith("(%)")) return "none" as const
+
+                    const estimasi = parsePercentValue(filteredAoa[r]?.[eepeSchema.estimasiCol] ?? null)
+                    const actual = parsePercentValue(filteredAoa[r]?.[c] ?? null)
+                    if (estimasi === null || actual === null) return "none" as const
+                    return actual >= estimasi ? ("pct-bad" as const) : ("pct-good" as const)
+                  })()
 
         if (cellTint !== "none") {
           if (cellTint === "period") s.fill = fillPeriod
@@ -550,6 +705,11 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
               {data.metadata.monthKey}
             </Badge>
           ) : null}
+          {source === "eepe-manual" ? (
+            <Badge variant="secondary" className="text-[10px] sm:text-xs">
+              Estimasi per line
+            </Badge>
+          ) : null}
           <Badge variant="secondary" className="text-[10px] sm:text-xs">
             {data.metadata.weekMode === "auto" ? "Auto" : "Custom"}
           </Badge>
@@ -559,6 +719,11 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
           {data.metadata.sheetName ? (
             <Badge variant="outline" className="max-w-[12rem] truncate text-[10px] sm:max-w-none sm:text-xs">
               {data.metadata.sheetName}
+            </Badge>
+          ) : null}
+          {source === "eepe-manual" && missingBaselineLines.length > 0 ? (
+            <Badge variant="destructive" className="text-[10px] sm:text-xs">
+              Baseline kosong: {missingBaselineLines.join(", ")}
             </Badge>
           ) : null}
         </div>
@@ -616,7 +781,7 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
               <Select value={bpDisplayMode} onValueChange={(value) => setBpDisplayMode(value as BpDisplayMode)}>
                 <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Semua</SelectItem>
+                  <SelectItem value="all">Nilai + Persentase</SelectItem>
                   <SelectItem value="values">Nilai saja</SelectItem>
                   <SelectItem value="percent">Persentase saja</SelectItem>
                 </SelectContent>
@@ -628,7 +793,7 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
               >
                 <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Semua</SelectItem>
+                  <SelectItem value="all">Nilai + Persentase</SelectItem>
                   <SelectItem value="values">Nilai saja</SelectItem>
                   <SelectItem value="percent">Persentase saja</SelectItem>
                 </SelectContent>
@@ -689,6 +854,67 @@ function BsProcessingPanel({ source, data, loading }: BsProcessingPanelProps) {
             </Label>
           </div>
         </div>
+
+        {source === "eepe-manual" ? (
+          <div className="space-y-3 rounded-lg border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium">Estimasi Total BS per Line (%)</p>
+                <p className="text-xs text-muted-foreground">
+                  Dipakai untuk menghitung estimasi metric (RASA TOTAL) dan warna persentase.
+                </p>
+              </div>
+              <Badge variant="outline" className="text-[10px] sm:text-xs">
+                {manualMonthKey ?? "-"}
+              </Badge>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {manualLineOrder.map((lineLabel) => (
+                <div key={lineLabel} className="space-y-1">
+                  <Label htmlFor={`estimasi-line-${source}-${lineLabel}`} className="text-xs">
+                    Line {lineLabel}
+                  </Label>
+                  <Input
+                    id={`estimasi-line-${source}-${lineLabel}`}
+                    inputMode="decimal"
+                    className="h-8 text-xs"
+                    value={lineEstimationInputs[lineLabel] ?? ""}
+                    onChange={(event) =>
+                      setLineEstimationInputs((prev) => ({
+                        ...prev,
+                        [lineLabel]: event.target.value,
+                      }))
+                    }
+                    placeholder="0.00"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleSaveEstimations}
+                disabled={!manualMonthKey || !user || isSavingEstimations || eepeEstimationsLoading}
+                className="h-8"
+              >
+                {isSavingEstimations ? (
+                  <span className="inline-flex items-center gap-1.5 text-xs">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Menyimpan...
+                  </span>
+                ) : (
+                  <span className="text-xs">Simpan Estimasi</span>
+                )}
+              </Button>
+              <Button type="button" size="sm" variant="outline" onClick={handleResetEstimationsToDefault} className="h-8">
+                <span className="text-xs">Reset ke Baseline</span>
+              </Button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="flex flex-wrap gap-1.5 sm:gap-2">
           <Button

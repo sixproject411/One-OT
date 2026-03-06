@@ -2,6 +2,7 @@ import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-util
 
 export type EepeManualProcessingDisplayMode = "all" | "values" | "percent"
 export type EepeManualRasaMode = "detail" | "total"
+export type EepeManualEstimationMode = "total" | "per-metric"
 
 interface EepeManualSchema {
   lineCol: number
@@ -18,6 +19,7 @@ interface EepeManualBaselineLine {
 }
 
 export type EepeManualLineTotals = Record<string, number>
+export type EepeManualMetricsByLine = Record<string, Partial<Record<string, number>>>
 
 const HEADER_ROWS = 3
 const PERCENT_METRIC_ORDER = [
@@ -428,9 +430,31 @@ export function getEepeManualLineOrder() {
   })
 }
 
+export function getEepeManualEstimationMetricOrder() {
+  return [...PERCENT_COMPONENT_METRICS]
+}
+
+export function getDefaultEepeManualMetricsByLine(): EepeManualMetricsByLine {
+  const metricsByLine: EepeManualMetricsByLine = {}
+  EEPE_MANUAL_LINE_ORDER.forEach((lineLabel) => {
+    const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]
+    if (!baseline) return
+    metricsByLine[lineLabel] = {}
+    PERCENT_COMPONENT_METRICS.forEach((metric) => {
+      const value = baseline.metricProfile[metric]
+      if (typeof value === "number" && Number.isFinite(value)) {
+        metricsByLine[lineLabel][metric] = value
+      }
+    })
+  })
+  return metricsByLine
+}
+
 export function injectEepeManualEstimasiColumn(
   aoa: CellValue[][],
   totalsByLine: EepeManualLineTotals,
+  mode: EepeManualEstimationMode,
+  metricsByLine: EepeManualMetricsByLine,
 ): { aoa: CellValue[][]; missingBaselineLines: string[] } {
   if (aoa.length === 0) {
     return { aoa: [], missingBaselineLines: [] }
@@ -469,6 +493,25 @@ export function injectEepeManualEstimasiColumn(
 
     const fallbackTotal = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]?.total
     const targetTotal = totalsByLine[lineLabel] ?? fallbackTotal ?? null
+
+    if (mode === "per-metric") {
+      const lineMetrics = metricsByLine[lineLabel] ?? {}
+      if (baseMetric === "TOTAL BS") {
+        const totalFromMetrics = PERCENT_COMPONENT_METRICS.reduce((sum, metricName) => {
+          const value = lineMetrics[metricName]
+          if (typeof value !== "number" || !Number.isFinite(value)) return sum
+          return sum + value
+        }, 0)
+        row[insertCol] = totalFromMetrics > 0 ? formatEstimation(roundTo2(totalFromMetrics)) : ""
+        return row
+      }
+
+      const metricValue = lineMetrics[baseMetric]
+      row[insertCol] =
+        typeof metricValue === "number" && Number.isFinite(metricValue) ? formatEstimation(roundTo2(metricValue)) : ""
+      return row
+    }
+
     const metricShare = getMetricShare(lineLabel, baseMetric)
 
     if (targetTotal === null || !Number.isFinite(targetTotal) || metricShare === null) {

@@ -21,14 +21,18 @@ interface EepeManualEstimationSavedBy {
 
 interface EepeManualEstimationDocument {
   monthKey: string
+  mode: "total" | "per-metric"
   totalsByLine: Record<string, number>
+  metricsByLine: Record<string, Record<string, number>>
   updatedAt: Date | null
   updatedBy: EepeManualEstimationSavedBy | null
 }
 
 interface SaveEepeManualEstimationPayload {
   monthKey: string
+  mode: "total" | "per-metric"
   totalsByLine: Record<string, number>
+  metricsByLine?: Record<string, Record<string, number>>
   updatedBy: EepeManualEstimationSavedBy
 }
 
@@ -51,8 +55,11 @@ function parseSavedBy(raw: unknown): EepeManualEstimationSavedBy | null {
 
 function parseDocument(data: DocumentData): EepeManualEstimationDocument {
   const monthKey = typeof data.monthKey === "string" ? data.monthKey : ""
+  const mode = data.mode === "per-metric" ? "per-metric" : "total"
   const rawTotals = isRecord(data.totalsByLine) ? data.totalsByLine : {}
   const totalsByLine: Record<string, number> = {}
+  const rawMetricsByLine = isRecord(data.metricsByLine) ? data.metricsByLine : {}
+  const metricsByLine: Record<string, Record<string, number>> = {}
 
   Object.entries(rawTotals).forEach(([line, value]) => {
     if (typeof value === "number" && Number.isFinite(value)) {
@@ -60,11 +67,24 @@ function parseDocument(data: DocumentData): EepeManualEstimationDocument {
     }
   })
 
+  Object.entries(rawMetricsByLine).forEach(([line, rawMetrics]) => {
+    if (!isRecord(rawMetrics)) return
+    const parsedMetrics: Record<string, number> = {}
+    Object.entries(rawMetrics).forEach(([metric, value]) => {
+      if (typeof value === "number" && Number.isFinite(value)) {
+        parsedMetrics[metric] = value
+      }
+    })
+    metricsByLine[line] = parsedMetrics
+  })
+
   const updatedAt = data.updatedAt instanceof Timestamp ? data.updatedAt.toDate() : null
 
   return {
     monthKey,
+    mode,
     totalsByLine,
+    metricsByLine,
     updatedAt,
     updatedBy: parseSavedBy(data.updatedBy),
   }
@@ -79,7 +99,9 @@ async function saveEepeManualEstimations(
       estimationDocRef(projectId, payload.monthKey),
       {
         monthKey: payload.monthKey,
+        mode: payload.mode,
         totalsByLine: payload.totalsByLine,
+        metricsByLine: payload.metricsByLine ?? {},
         updatedAt: serverTimestamp(),
         updatedBy: payload.updatedBy,
       },

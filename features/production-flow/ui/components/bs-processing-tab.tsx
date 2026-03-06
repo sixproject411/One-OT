@@ -50,11 +50,15 @@ import {
 import {
   filterEepeManualRows,
   getDefaultEepeManualLineTotals,
+  getDefaultEepeManualMetricsByLine,
+  getEepeManualEstimationMetricOrder,
   getEepeManualLineOrder,
   injectEepeManualEstimasiColumn,
   injectEepeManualPercentRows,
   resolveEepeManualSchema,
   type EepeManualLineTotals,
+  type EepeManualMetricsByLine,
+  type EepeManualEstimationMode,
   type EepeManualProcessingDisplayMode,
   type EepeManualRasaMode,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
@@ -210,13 +214,19 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
   const [sectionModeTotal, setSectionModeTotal] = useState<BpSectionMode>("all")
   const [eepeDisplayMode, setEepeDisplayMode] = useState<EepeManualProcessingDisplayMode>("all")
   const [eepeRasaMode, setEepeRasaMode] = useState<EepeManualRasaMode>("detail")
+  const [eepeEstimationMode, setEepeEstimationMode] = useState<EepeManualEstimationMode>("total")
   const [eepeEstimationsDoc, setEepeEstimationsDoc] = useState<EepeManualEstimationDocument | null>(null)
   const [eepeEstimationsLoading, setEepeEstimationsLoading] = useState(false)
   const [lineEstimationInputs, setLineEstimationInputs] = useState<Record<string, string>>({})
+  const [lineMetricEstimationInputs, setLineMetricEstimationInputs] = useState<
+    Record<string, Record<string, string>>
+  >({})
   const [isSavingEstimations, setIsSavingEstimations] = useState(false)
 
   const manualLineOrder = useMemo(() => getEepeManualLineOrder(), [])
+  const manualMetricOrder = useMemo(() => getEepeManualEstimationMetricOrder(), [])
   const defaultLineTotals = useMemo(() => getDefaultEepeManualLineTotals(), [])
+  const defaultMetricsByLine = useMemo(() => getDefaultEepeManualMetricsByLine(), [])
   const manualMonthKey = source === "eepe-manual" ? data?.metadata.monthKey ?? null : null
 
   useEffect(() => {
@@ -255,6 +265,21 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
     return merged
   }, [defaultLineTotals, eepeEstimationsDoc])
 
+  const effectiveMetricsByLine = useMemo<EepeManualMetricsByLine>(() => {
+    const merged: EepeManualMetricsByLine = {}
+    if (eepeEstimationsDoc?.metricsByLine) {
+      Object.entries(eepeEstimationsDoc.metricsByLine).forEach(([line, metrics]) => {
+        merged[line] = { ...(metrics ?? {}) }
+      })
+    }
+    return merged
+  }, [eepeEstimationsDoc])
+
+  useEffect(() => {
+    if (source !== "eepe-manual") return
+    setEepeEstimationMode(eepeEstimationsDoc?.mode ?? "total")
+  }, [eepeEstimationsDoc?.mode, source])
+
   useEffect(() => {
     if (source !== "eepe-manual") {
       return
@@ -267,6 +292,23 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
     })
     setLineEstimationInputs(nextInputs)
   }, [effectiveLineTotals, manualLineOrder, source])
+
+  useEffect(() => {
+    if (source !== "eepe-manual") {
+      return
+    }
+
+    const nextMetricInputs: Record<string, Record<string, string>> = {}
+    manualLineOrder.forEach((lineLabel) => {
+      const row: Record<string, string> = {}
+      manualMetricOrder.forEach((metric) => {
+        const value = effectiveMetricsByLine[lineLabel]?.[metric]
+        row[metric] = typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : ""
+      })
+      nextMetricInputs[lineLabel] = row
+    })
+    setLineMetricEstimationInputs(nextMetricInputs)
+  }, [effectiveMetricsByLine, manualLineOrder, manualMetricOrder, source])
 
   const sourceAoa = useMemo<CellValue[][]>(() => {
     if (!data?.aoa) return []
@@ -285,12 +327,44 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
     () => (source === "eepe-manual" ? injectEepeManualPercentRows(sourceAoa) : sourceAoa),
     [source, sourceAoa],
   )
+
+  const previewLineTotals = useMemo<EepeManualLineTotals>(() => {
+    const nextTotals: EepeManualLineTotals = { ...effectiveLineTotals }
+    if (source !== "eepe-manual") return nextTotals
+
+    manualLineOrder.forEach((lineLabel) => {
+      const fallback = nextTotals[lineLabel] ?? defaultLineTotals[lineLabel] ?? 0
+      nextTotals[lineLabel] = parseLineTotalInput(lineEstimationInputs[lineLabel] ?? "", fallback)
+    })
+
+    return nextTotals
+  }, [defaultLineTotals, effectiveLineTotals, lineEstimationInputs, manualLineOrder, source])
+
+  const previewMetricsByLine = useMemo<EepeManualMetricsByLine>(() => {
+    if (source !== "eepe-manual") return {}
+
+    const next: EepeManualMetricsByLine = {}
+    manualLineOrder.forEach((lineLabel) => {
+      const row = lineMetricEstimationInputs[lineLabel] ?? {}
+      const parsed: Record<string, number> = {}
+      manualMetricOrder.forEach((metric) => {
+        const parsedValue = parseMetricInput(row[metric] ?? "")
+        if (parsedValue !== null) {
+          parsed[metric] = parsedValue
+        }
+      })
+      next[lineLabel] = parsed
+    })
+
+    return next
+  }, [lineMetricEstimationInputs, manualLineOrder, manualMetricOrder, source])
+
   const eepeEstimasiResult = useMemo(
     () =>
       source === "eepe-manual"
-        ? injectEepeManualEstimasiColumn(aoaWithEepePercent, effectiveLineTotals)
+        ? injectEepeManualEstimasiColumn(aoaWithEepePercent, previewLineTotals, eepeEstimationMode, previewMetricsByLine)
         : { aoa: aoaWithEepePercent, missingBaselineLines: [] },
-    [aoaWithEepePercent, effectiveLineTotals, source],
+    [aoaWithEepePercent, eepeEstimationMode, previewLineTotals, previewMetricsByLine, source],
   )
   const aoaWithEepeEstimasi = eepeEstimasiResult.aoa
   const missingBaselineLines = eepeEstimasiResult.missingBaselineLines
@@ -447,21 +521,47 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
     return Math.round(parsed * 100) / 100
   }
 
+  function parseMetricInput(raw: string) {
+    const normalized = raw.trim()
+    if (!normalized) {
+      return null
+    }
+
+    const parsed = Number.parseFloat(normalized.replace(/,/g, "."))
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return null
+    }
+
+    return Math.round(parsed * 100) / 100
+  }
+
   async function handleSaveEstimations() {
     if (source !== "eepe-manual" || !manualMonthKey || !user) {
       return
     }
 
-    const nextTotals: EepeManualLineTotals = {}
-    manualLineOrder.forEach((lineLabel) => {
-      const fallback = effectiveLineTotals[lineLabel] ?? defaultLineTotals[lineLabel] ?? 0
-      nextTotals[lineLabel] = parseLineTotalInput(lineEstimationInputs[lineLabel] ?? "", fallback)
-    })
+    const nextTotals: EepeManualLineTotals = { ...previewLineTotals }
+    const nextMetrics: Record<string, Record<string, number>> = {}
+
+    if (eepeEstimationMode === "per-metric") {
+      manualLineOrder.forEach((lineLabel) => {
+        const row = previewMetricsByLine[lineLabel] ?? {}
+        const cleanRow: Record<string, number> = {}
+        Object.entries(row).forEach(([metric, value]) => {
+          if (typeof value === "number" && Number.isFinite(value)) {
+            cleanRow[metric] = value
+          }
+        })
+        nextMetrics[lineLabel] = cleanRow
+      })
+    }
 
     setIsSavingEstimations(true)
     const { error } = await saveEepeManualEstimations(projectId, {
       monthKey: manualMonthKey,
+      mode: eepeEstimationMode,
       totalsByLine: nextTotals,
+      metricsByLine: nextMetrics,
       updatedBy: {
         uid: user.uid,
         fullName: userProfile?.fullName ?? undefined,
@@ -478,6 +578,20 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
   }
 
   function handleResetEstimationsToDefault() {
+    if (eepeEstimationMode === "per-metric") {
+      const nextMetricInputs: Record<string, Record<string, string>> = {}
+      manualLineOrder.forEach((lineLabel) => {
+        const row: Record<string, string> = {}
+        manualMetricOrder.forEach((metric) => {
+          const value = defaultMetricsByLine[lineLabel]?.[metric]
+          row[metric] = typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : ""
+        })
+        nextMetricInputs[lineLabel] = row
+      })
+      setLineMetricEstimationInputs(nextMetricInputs)
+      return
+    }
+
     const nextInputs: Record<string, string> = {}
     manualLineOrder.forEach((lineLabel) => {
       const value = defaultLineTotals[lineLabel]
@@ -707,7 +821,7 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
           ) : null}
           {source === "eepe-manual" ? (
             <Badge variant="secondary" className="text-[10px] sm:text-xs">
-              Estimasi per line
+              Mode: {eepeEstimationMode === "total" ? "Total saja" : "Per-metric"}
             </Badge>
           ) : null}
           <Badge variant="secondary" className="text-[10px] sm:text-xs">
@@ -859,9 +973,9 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
           <div className="space-y-3 rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-medium">Estimasi Total BS per Line (%)</p>
+                <p className="text-sm font-medium">Estimasi EEPE Manual</p>
                 <p className="text-xs text-muted-foreground">
-                  Dipakai untuk menghitung estimasi metric (RASA TOTAL) dan warna persentase.
+                  Estimasi hanya berlaku untuk RASA TOTAL dan dipakai untuk warna persentase.
                 </p>
               </div>
               <Badge variant="outline" className="text-[10px] sm:text-xs">
@@ -870,27 +984,86 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {manualLineOrder.map((lineLabel) => (
-                <div key={lineLabel} className="space-y-1">
-                  <Label htmlFor={`estimasi-line-${source}-${lineLabel}`} className="text-xs">
-                    Line {lineLabel}
-                  </Label>
-                  <Input
-                    id={`estimasi-line-${source}-${lineLabel}`}
-                    inputMode="decimal"
-                    className="h-8 text-xs"
-                    value={lineEstimationInputs[lineLabel] ?? ""}
-                    onChange={(event) =>
-                      setLineEstimationInputs((prev) => ({
-                        ...prev,
-                        [lineLabel]: event.target.value,
-                      }))
-                    }
-                    placeholder="0.00"
-                  />
-                </div>
-              ))}
+              <div className="space-y-1">
+                <Label className="text-xs">Mode Estimasi</Label>
+                <Select
+                  value={eepeEstimationMode}
+                  onValueChange={(value) => setEepeEstimationMode(value as EepeManualEstimationMode)}
+                >
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="total">Total saja</SelectItem>
+                    <SelectItem value="per-metric">Isi per-metric</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
+
+            {eepeEstimationMode === "total" ? (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {manualLineOrder.map((lineLabel) => (
+                  <div key={lineLabel} className="space-y-1">
+                    <Label htmlFor={`estimasi-line-${source}-${lineLabel}`} className="text-xs">
+                      Line {lineLabel}
+                    </Label>
+                    <Input
+                      id={`estimasi-line-${source}-${lineLabel}`}
+                      inputMode="decimal"
+                      className="h-8 text-xs"
+                      value={lineEstimationInputs[lineLabel] ?? ""}
+                      onChange={(event) =>
+                        setLineEstimationInputs((prev) => ({
+                          ...prev,
+                          [lineLabel]: event.target.value,
+                        }))
+                      }
+                      placeholder="0.00"
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {manualLineOrder.map((lineLabel) => {
+                  const metricRow = lineMetricEstimationInputs[lineLabel] ?? {}
+                  const autoTotal = manualMetricOrder.reduce((sum, metric) => {
+                    const parsed = parseMetricInput(metricRow[metric] ?? "")
+                    return parsed === null ? sum : sum + parsed
+                  }, 0)
+
+                  return (
+                    <div key={`line-metric-${lineLabel}`} className="space-y-2 rounded-md border p-2">
+                      <p className="text-xs font-medium">Line {lineLabel}</p>
+                      <div className="grid grid-cols-1 gap-2">
+                        {manualMetricOrder.map((metric) => (
+                          <div key={`metric-input-${lineLabel}-${metric}`} className="space-y-1">
+                            <Label className="text-[11px] leading-tight">{metric}</Label>
+                            <Input
+                              inputMode="decimal"
+                              className="h-8 text-xs"
+                              value={metricRow[metric] ?? ""}
+                              onChange={(event) =>
+                                setLineMetricEstimationInputs((prev) => ({
+                                  ...prev,
+                                  [lineLabel]: {
+                                    ...(prev[lineLabel] ?? {}),
+                                    [metric]: event.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="0.00"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground">
+                        TOTAL BS (auto): {autoTotal > 0 ? `${autoTotal.toFixed(2)}%` : "-"}
+                      </p>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-2">
               <Button

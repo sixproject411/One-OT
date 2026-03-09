@@ -100,6 +100,7 @@ interface RencanaProduksiPreviewPaneProps {
   rpPlanSource: "update" | "awal"
   rpCustomEndDaysInput: string
   setRpCustomEndDaysInput: (value: string) => void
+  rpNeedsResanitize: boolean
   handleAutoFitColumns: () => void
   handleResetColumnWidths: () => void
   handleExportCsv: (aoaOverride?: CellValue[][]) => void
@@ -174,6 +175,7 @@ export function RencanaProduksiPreviewPane({
   rpPlanSource,
   rpCustomEndDaysInput,
   setRpCustomEndDaysInput,
+  rpNeedsResanitize,
   handleAutoFitColumns,
   handleResetColumnWidths,
   handleExportCsv,
@@ -189,6 +191,7 @@ export function RencanaProduksiPreviewPane({
   const report = active?.report
   const aoa = tablePreviewModel?.aoa
   const hasColoring = activePreset !== "none" && !!aoa
+  const hasDataRows = Boolean(tablePreviewModel && tablePreviewModel.aoa.length > 3)
 
   // ---------------------------------------------------------------------------
   // Hide empty rows & display mode (BP Rekap BS only)
@@ -458,6 +461,17 @@ export function RencanaProduksiPreviewPane({
                       setIsSavingToDb(true)
                       if (!rpSelectedMonth) {
                         toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (rpNeedsResanitize) {
+                        toast.error("Preview RP belum sinkron. Klik Apply Sanitizer dulu.")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (!hasDataRows) {
+                        toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
+                        setIsSavingToDb(false)
                         return
                       }
 
@@ -497,7 +511,7 @@ export function RencanaProduksiPreviewPane({
                         }).catch(() => toast.error("Gagal menyimpan item database"))
                       }
                     }}
-                    disabled={isSavingToDb || !user}
+                    disabled={isSavingToDb || !user || !hasDataRows || rpNeedsResanitize}
                   >
                     {isSavingToDb ? (
                       <span className="inline-flex items-center gap-2">
@@ -519,6 +533,11 @@ export function RencanaProduksiPreviewPane({
                       setIsSavingToDb(true)
                       if (!lhpSelectedMonth) {
                         toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (!hasDataRows) {
+                        toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
                         setIsSavingToDb(false)
                         return
                       }
@@ -553,7 +572,7 @@ export function RencanaProduksiPreviewPane({
                         }).catch(() => toast.error("Gagal menyimpan item database"))
                       }
                     }}
-                    disabled={isSavingToDb || !user}
+                    disabled={isSavingToDb || !user || !hasDataRows}
                   >
                     {isSavingToDb ? (
                       <span className="inline-flex items-center gap-2">
@@ -575,6 +594,11 @@ export function RencanaProduksiPreviewPane({
                       setIsSavingToDb(true)
                       if (!eepeSelectedMonth) {
                         toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (!hasDataRows) {
+                        toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
                         setIsSavingToDb(false)
                         return
                       }
@@ -602,7 +626,7 @@ export function RencanaProduksiPreviewPane({
                         toast.success("Data EEPE berhasil disimpan ke database")
                       }
                     }}
-                    disabled={isSavingToDb || !user}
+                    disabled={isSavingToDb || !user || !hasDataRows}
                   >
                     {isSavingToDb ? (
                       <span className="inline-flex items-center gap-2">
@@ -624,6 +648,11 @@ export function RencanaProduksiPreviewPane({
                       setIsSavingToDb(true)
                       if (!eepeManualSelectedMonth) {
                         toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (!hasDataRows) {
+                        toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
                         setIsSavingToDb(false)
                         return
                       }
@@ -651,7 +680,7 @@ export function RencanaProduksiPreviewPane({
                         toast.success("Data EEPE Manual berhasil disimpan ke database")
                       }
                     }}
-                    disabled={isSavingToDb || !user}
+                    disabled={isSavingToDb || !user || !hasDataRows}
                   >
                     {isSavingToDb ? (
                       <span className="inline-flex items-center gap-2">
@@ -673,6 +702,11 @@ export function RencanaProduksiPreviewPane({
                       setIsSavingToDb(true)
                       if (!bpSelectedMonth) {
                         toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (!hasDataRows) {
+                        toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
                         setIsSavingToDb(false)
                         return
                       }
@@ -700,7 +734,7 @@ export function RencanaProduksiPreviewPane({
                         toast.success("Data BP Rekap BS berhasil disimpan ke database")
                       }
                     }}
-                    disabled={isSavingToDb || !user}
+                    disabled={isSavingToDb || !user || !hasDataRows}
                   >
                     {isSavingToDb ? (
                       <span className="inline-flex items-center gap-2">
@@ -719,6 +753,22 @@ export function RencanaProduksiPreviewPane({
                 <p className="text-xs text-muted-foreground">
                   Auto-fit progress: {autoFitProgress.processed.toLocaleString("id-ID")} / {autoFitProgress.total.toLocaleString("id-ID")} rows
                 </p>
+              ) : null}
+
+              {activePreset === "rp-wafer" && rpNeedsResanitize ? (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>Preview RP belum sinkron</AlertTitle>
+                  <AlertDescription>Pengaturan month/week berubah. Jalankan Apply Sanitizer sebelum simpan ke database.</AlertDescription>
+                </Alert>
+              ) : null}
+
+              {!hasDataRows ? (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>Data bulan kosong</AlertTitle>
+                  <AlertDescription>Tidak ada baris data untuk bulan terpilih. Tombol simpan dinonaktifkan.</AlertDescription>
+                </Alert>
               ) : null}
 
               {report && report.formulaCellsWithoutCachedValue > 0 ? (

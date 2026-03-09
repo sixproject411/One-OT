@@ -64,7 +64,6 @@ import {
   buildRoundedAoAWithDateSum,
   buildSanitizedCsv,
   buildSheetWidthKey,
-  buildYearMonthOptionsFromMonthKey,
   computeAutoFitColumnWidths,
   downloadTextFile,
   parseCustomEndDaysInput,
@@ -162,12 +161,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [rpWeekMode, setRpWeekMode] = useState<RpWaferWeekMode>(DEFAULT_RP_WAFER_WEEKLY_OPTIONS.mode)
   const [rpPlanSource, setRpPlanSource] = useState<RpPlanSource>("update")
   const [rpCustomEndDaysInput, setRpCustomEndDaysInput] = useState("8,15,22")
+  const [rpAppliedBuildSignature, setRpAppliedBuildSignature] = useState("")
 
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
   const activePreset = presetMode === "auto" ? detectedPreset : presetMode
-  const resolveUniversalMonthSelection = useCallback((autoMonth: string, previousMonth: string) => {
-    const monthOptions = buildYearMonthOptionsFromMonthKey(autoMonth)
+  const resolveMonthSelection = useCallback((monthOptionsInput: string[], autoMonth: string, previousMonth: string) => {
+    const monthOptions = monthOptionsInput.length > 0 ? monthOptionsInput : [autoMonth]
     const selectedMonth = monthOptions.includes(previousMonth)
       ? previousMonth
       : monthOptions.includes(autoMonth)
@@ -179,6 +179,15 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       selectedMonth,
     }
   }, [])
+  const rpBuildSignature = useMemo(() => {
+    const customEndDays = rpWeekMode === "custom" ? parseCustomEndDaysInput(rpCustomEndDaysInput).join(",") : ""
+    return `${rpPlanSource}::${rpSelectedMonth}::${rpWeekMode}::${customEndDays}`
+  }, [rpCustomEndDaysInput, rpPlanSource, rpSelectedMonth, rpWeekMode])
+  const rpNeedsResanitize = useMemo(() => {
+    if (activePreset !== "rp-wafer") return false
+    if (!workbook || status !== "ready") return false
+    return rpBuildSignature !== rpAppliedBuildSignature
+  }, [activePreset, rpAppliedBuildSignature, rpBuildSignature, status, workbook])
   const rpWaferWeeklyOptions = useMemo<RpWaferWeeklyOptions>(() => {
     if (rpWeekMode === "custom") {
       return {
@@ -291,7 +300,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       const detectedMonthOptions = listMonthOptions(rows)
       const dominantMonth = pickDominantMonth(rows)
       const autoMonth = dominantMonth || detectedMonthOptions[0] || toMonthKey(new Date())
-      const { monthOptions, selectedMonth } = resolveUniversalMonthSelection(autoMonth, lhpSelectedMonth)
+      const { monthOptions, selectedMonth } = resolveMonthSelection(detectedMonthOptions, autoMonth, lhpSelectedMonth)
 
       setLhpRows(rows)
       setLhpMonthOptions(monthOptions)
@@ -304,6 +313,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
       applyLhpPreview(rows, selectedMonth)
       setDetectedPreset("lhp-input-fg")
+      setRpAppliedBuildSignature("")
     } catch (extractError) {
       setStatus("error")
       setError(extractError instanceof Error ? extractError.message : "Gagal extract Input FG")
@@ -433,7 +443,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     const autoMonth = detectedMonthOptions.includes(eepeSelectedMonth)
       ? eepeSelectedMonth
       : detectedMonthOptions[0] ?? toMonthKey(new Date())
-    const { monthOptions, selectedMonth } = resolveUniversalMonthSelection(autoMonth, eepeSelectedMonth)
+    const { monthOptions, selectedMonth } = resolveMonthSelection(detectedMonthOptions, autoMonth, eepeSelectedMonth)
 
     setEepeRecords(records)
     setEepeMonthOptions(monthOptions)
@@ -451,6 +461,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     applyEepePreview(records, selectedMonth)
+    setRpAppliedBuildSignature("")
   }
 
   const runEepeManualExtraction = async (
@@ -546,7 +557,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     const autoMonth = built.monthOptions.includes(eepeManualSelectedMonth)
       ? eepeManualSelectedMonth
       : built.monthOptions[0] ?? toMonthKey(new Date())
-    const { monthOptions, selectedMonth } = resolveUniversalMonthSelection(autoMonth, eepeManualSelectedMonth)
+    const { monthOptions, selectedMonth } = resolveMonthSelection(built.monthOptions, autoMonth, eepeManualSelectedMonth)
 
     setEepeManualRecords(records)
     setEepeManualMonthOptions(monthOptions)
@@ -564,6 +575,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     applyEepeManualPreview(records, selectedMonth)
+    setRpAppliedBuildSignature("")
   }
 
   const runBpRekapBsExtraction = async (wb: XLSX.WorkBook, preferredMonth?: string) => {
@@ -572,7 +584,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     try {
       const autoMonth = parseMonthKeyFromFilename(fileName) ?? toMonthKey(new Date())
-      const { monthOptions, selectedMonth } = resolveUniversalMonthSelection(autoMonth, preferredMonth ?? bpSelectedMonth)
+      const { monthOptions, selectedMonth } = resolveMonthSelection([autoMonth], autoMonth, preferredMonth ?? bpSelectedMonth)
 
       setBpMonthOptions(monthOptions)
       setBpSelectedMonth(selectedMonth)
@@ -582,6 +594,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
       applyBpPreview(wb, selectedMonth)
       setDetectedPreset("bp-rekap-bs")
+      setRpAppliedBuildSignature("")
     } catch (extractError) {
       setStatus("error")
       setError(extractError instanceof Error ? extractError.message : "Gagal membangun preview BP REKAP_BS")
@@ -638,6 +651,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeManualMonthOptions([])
     setEepeManualSelectedMonth("")
     setEepeManualDisplayMode("detail")
+    setRpAppliedBuildSignature("")
 
     const isLikelyEepeManualBatch = fileList.every((file) => parseEepeManualMetaFromFilename(file.name) !== null)
     const isEepeManualCandidate =
@@ -754,7 +768,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       )
       const autoRpMonth = rpMonthSelection.dominantMonth ?? rpMonthSelection.monthOptions[0] ?? toMonthKey(new Date())
       const { monthOptions: nextRpMonthOptions, selectedMonth: nextRpSelectedMonth } =
-        resolveUniversalMonthSelection(autoRpMonth, rpSelectedMonth)
+        resolveMonthSelection(rpMonthSelection.monthOptions, autoRpMonth, rpSelectedMonth)
 
       setRpMonthOptions(nextRpMonthOptions)
       setRpSelectedMonth(nextRpSelectedMonth)
@@ -779,6 +793,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       setJumpColInput("1")
       setStatus("ready")
       setTab("preview")
+      if (postFiltered.detectedPreset === "rp-wafer") {
+        const appliedCustomEndDays = rpWeekMode === "custom" ? parseCustomEndDaysInput(rpCustomEndDaysInput).join(",") : ""
+        setRpAppliedBuildSignature(`${rpPlanSource}::${nextRpSelectedMonth}::${rpWeekMode}::${appliedCustomEndDays}`)
+      } else {
+        setRpAppliedBuildSignature("")
+      }
     }
 
     processWorkbook().catch((e) => {
@@ -802,6 +822,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setBpWeekMode(DEFAULT_BP_WEEKLY_OPTIONS.mode); setBpCustomEndDaysInput("8,15,22")
     setRpMonthOptions([]); setRpSelectedMonth("")
     setRpPlanSource("update")
+    setRpAppliedBuildSignature("")
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
@@ -1059,6 +1080,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         rpPlanSource={rpPlanSource}
         rpCustomEndDaysInput={rpCustomEndDaysInput}
         setRpCustomEndDaysInput={setRpCustomEndDaysInput}
+        rpNeedsResanitize={rpNeedsResanitize}
         handleAutoFitColumns={handleAutoFitColumns}
         handleResetColumnWidths={handleResetColumnWidths}
         handleExportCsv={handleExportCsv}

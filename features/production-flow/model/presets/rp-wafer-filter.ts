@@ -84,6 +84,25 @@ export function applyRpWaferFilter(preview: SanitizedSheetPreview, monthKey?: st
 
   const selectedDateCols = dateColsInMonth.length > 0 ? dateColsInMonth : dateCols.map((col) => col.colIndex)
 
+  if (monthTarget && dateColsInMonth.length === 0) {
+    const headerRows = filteredRows.filter((rowIndex) => {
+      return (
+        hasMarkerInRow(preview, rowIndex, preview.visibleCols, "TGL") ||
+        hasMarkerInRow(preview, rowIndex, preview.visibleCols, "HARI") ||
+        hasMarkerInRow(preview, rowIndex, preview.visibleCols, "ITEM")
+      )
+    })
+
+    return {
+      ...preview,
+      visibleRows: headerRows.length > 0 ? headerRows : filteredRows.slice(0, 3),
+      report: {
+        ...preview.report,
+        rowsWritten: headerRows.length > 0 ? headerRows.length : Math.min(3, filteredRows.length),
+      },
+    }
+  }
+
   const firstDateVisibleIndex = colInfo.findIndex((col) => selectedDateCols.includes(col.colIndex))
   const itemMarkerCol = colInfo.find((col) => {
     return typeof col.itemValue === "string" && col.itemValue.trim().toUpperCase() === "ITEM"

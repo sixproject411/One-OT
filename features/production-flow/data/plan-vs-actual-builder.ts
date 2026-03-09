@@ -744,7 +744,7 @@ function calcPercentage(plan: CellValue, actual: CellValue): CellValue {
   const p = toFiniteNumber(plan)
   const a = toFiniteNumber(actual)
   if (p === null || a === null || p === 0) return ''
-  return `${((a / p) * 100).toFixed(2)}%`
+  return `${(a / p) * 100}%`
 }
 
 function toFiniteNumber(value: CellValue): number | null {

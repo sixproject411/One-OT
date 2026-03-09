@@ -378,7 +378,7 @@ export function computeRatioPercent(numerator: number | null, denominator: numbe
   if (numerator === null || denominator === null || denominator <= 0) return null
   const pct = (numerator / denominator) * 100
   if (!Number.isFinite(pct)) return null
-  return Number(pct.toFixed(2))
+  return pct
 }
 
 export function findDailyColumnPair(aoa: PlanVsActualCell[][], dateKey: string): { planCol: number; actualCol: number } | null {

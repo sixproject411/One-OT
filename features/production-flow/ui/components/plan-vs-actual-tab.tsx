@@ -272,11 +272,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         if (lbl === '% Awal') {
           const totalAwal = sums[c - 3] ?? 0
           const totalActual = sums[c - 1] ?? 0
-          row[c] = totalAwal === 0 || (!hasVal[c - 3] && !hasVal[c - 1]) ? '' : `${((totalActual / totalAwal) * 100).toFixed(2)}%`
+          row[c] = totalAwal === 0 || (!hasVal[c - 3] && !hasVal[c - 1]) ? '' : `${(totalActual / totalAwal) * 100}%`
         } else if (lbl === '% Update') {
           const totalUpdate = sums[c - 3] ?? 0
           const totalActual = sums[c - 2] ?? 0
-          row[c] = totalUpdate === 0 || (!hasVal[c - 3] && !hasVal[c - 2]) ? '' : `${((totalActual / totalUpdate) * 100).toFixed(2)}%`
+          row[c] = totalUpdate === 0 || (!hasVal[c - 3] && !hasVal[c - 2]) ? '' : `${(totalActual / totalUpdate) * 100}%`
         } else {
           row[c] = hasVal[c] ? sums[c] : null
         }

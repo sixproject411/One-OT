@@ -148,7 +148,7 @@ export function SicRecap({ projectId, reportMonthKey }: SicRecapProps) {
         row.targetQty,
         row.actualQty,
         row.gapQty,
-        Number(row.achievementPct.toFixed(1)),
+        row.achievementPct,
         row.downtimeMin,
         row.scrapQty,
         row.reasonTop,

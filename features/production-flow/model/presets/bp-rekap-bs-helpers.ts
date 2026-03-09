@@ -627,7 +627,7 @@ export function formatRatioPercent(numerator: number, denominator: number) {
     return null
   }
 
-  return `${(ratio * 100).toFixed(2)}%`
+  return `${ratio * 100}%`
 }
 
 export function toNullableNumber(value: number) {

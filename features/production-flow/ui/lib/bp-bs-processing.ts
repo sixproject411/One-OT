@@ -45,7 +45,7 @@ function parseNumericValue(raw: CellValue): number | null {
 
 function formatCalculatedPercent(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return ""
-  return `${value.toFixed(2)}%`
+  return `${value}%`
 }
 
 function sumAtColumn(rowIndexes: number[], aoa: CellValue[][], colIndex: number): number {
@@ -95,7 +95,7 @@ export function getBpEstimasiPercent(
 
 export function formatPercentLabel(value: number | null): string {
   if (value === null) return ""
-  return Number.isInteger(value) ? `${value}%` : `${value.toFixed(1)}%`
+  return `${value}%`
 }
 
 export function injectBpEstimasiColumn(

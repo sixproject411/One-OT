@@ -40,6 +40,7 @@ Public Sub RefreshCompareCalendarTime()
     LoadReportsAgg wbReports, dictReports
 
     WriteCompare dictEntry, dictReports
+    SplitCompareToLineSheets
 
     MsgBox "Compare selesai dibuat di sheet: Compare", vbInformation
 
@@ -62,7 +63,7 @@ End Sub
 ' -----------------------------
 ' Load + aggregate Entry
 ' -----------------------------
-Private Sub LoadEntryAgg(ByVal wb As Workbook, ByVal dict As Object)
+Public Sub LoadEntryAgg(ByVal wb As Workbook, ByVal dict As Object)
     Dim ws As Worksheet
     Set ws = GetWorksheetByAliases(wb, Array("Entry"))
     If ws Is Nothing Then
@@ -73,12 +74,15 @@ Private Sub LoadEntryAgg(ByVal wb As Workbook, ByVal dict As Object)
 
     Const HEADER_ROW As Long = 4 ' 1-based row number in the sheet
     Dim colTanggal As Long, colLine As Long, colShift As Long, colRegu As Long, colCal As Long
+    Dim colItem As Long, colDesc As Long
 
     colTanggal = FindHeaderColumn(ws, HEADER_ROW, "Tanggal")
     colLine = FindHeaderColumn(ws, HEADER_ROW, "Line")
     colShift = FindHeaderColumn(ws, HEADER_ROW, "Shift")
     colRegu = FindHeaderColumn(ws, HEADER_ROW, "Regu")
     colCal = FindHeaderColumn(ws, HEADER_ROW, "Calendar Time")
+    colItem = FindHeaderColumn(ws, HEADER_ROW, "Item No.")
+    colDesc = FindHeaderColumn(ws, HEADER_ROW, "Description")
 
     If colTanggal = 0 Or colLine = 0 Or colShift = 0 Or colRegu = 0 Or colCal = 0 Then
         Err.Raise vbObjectError + 1000, , "Entry: header kolom tidak lengkap (Tanggal/Line/Shift/Regu/Calendar Time)."
@@ -103,10 +107,14 @@ Private Sub LoadEntryAgg(ByVal wb As Workbook, ByVal dict As Object)
         Dim key As String
         key = dateKey & "|" & lineKey & "|" & shiftKey & "|" & reguKey
 
-        Dim cal As Variant
+        Dim cal As Variant, itemVal As String, descVal As String
         cal = ws.Cells(r, colCal).Value2
+        itemVal = ""
+        descVal = ""
+        If colItem > 0 Then itemVal = CleanEntityValue(ws.Cells(r, colItem).Value2)
+        If colDesc > 0 Then descVal = CleanEntityValue(ws.Cells(r, colDesc).Value2)
 
-        AddAgg dict, key, cal
+        AddAgg dict, key, cal, itemVal, descVal
 
 NextRow:
     Next r
@@ -115,7 +123,7 @@ End Sub
 ' -----------------------------
 ' Load + aggregate Reports
 ' -----------------------------
-Private Sub LoadReportsAgg(ByVal wb As Workbook, ByVal dict As Object)
+Public Sub LoadReportsAgg(ByVal wb As Workbook, ByVal dict As Object)
     Dim ws As Worksheet
     Set ws = GetWorksheetByAliases(wb, Array("Sheet1", "Reports", "Report"))
     If ws Is Nothing Then
@@ -126,6 +134,7 @@ Private Sub LoadReportsAgg(ByVal wb As Workbook, ByVal dict As Object)
 
     Const HEADER_ROW As Long = 1
     Dim colTrxTgl As Long, colKodeMesin As Long, colNamaShift As Long, colKodeShift As Long, colRegu As Long, colCal As Long
+    Dim colItem As Long, colDesc As Long
 
     colTrxTgl = FindHeaderColumn(ws, HEADER_ROW, "TrxTgl")
     colKodeMesin = FindHeaderColumn(ws, HEADER_ROW, "KodeMesin")
@@ -133,6 +142,8 @@ Private Sub LoadReportsAgg(ByVal wb As Workbook, ByVal dict As Object)
     colKodeShift = FindHeaderColumn(ws, HEADER_ROW, "KodeShift")
     colRegu = FindHeaderColumn(ws, HEADER_ROW, "Regu")
     colCal = FindHeaderColumn(ws, HEADER_ROW, "CalendarTime")
+    colItem = FindHeaderColumn(ws, HEADER_ROW, "KodeItem")
+    colDesc = FindHeaderColumn(ws, HEADER_ROW, "DescrItem")
 
     If colTrxTgl = 0 Or colKodeMesin = 0 Or colRegu = 0 Or colCal = 0 Then
         Err.Raise vbObjectError + 1001, , "Reports: header kolom tidak lengkap (TrxTgl/KodeMesin/Regu/CalendarTime)."
@@ -162,10 +173,14 @@ Private Sub LoadReportsAgg(ByVal wb As Workbook, ByVal dict As Object)
         Dim key As String
         key = dateKey & "|" & lineKey & "|" & shiftKey & "|" & reguKey
 
-        Dim cal As Variant
+        Dim cal As Variant, itemVal As String, descVal As String
         cal = ws.Cells(r, colCal).Value2
+        itemVal = ""
+        descVal = ""
+        If colItem > 0 Then itemVal = CleanEntityValue(ws.Cells(r, colItem).Value2)
+        If colDesc > 0 Then descVal = CleanEntityValue(ws.Cells(r, colDesc).Value2)
 
-        AddAgg dict, key, cal
+        AddAgg dict, key, cal, itemVal, descVal
 
 NextRow:
     Next r
@@ -175,15 +190,17 @@ End Sub
 ' Aggregation: Max(CalendarTime) + distinct count
 ' dict(key) = Array(maxValue As Double, distinctSet As Scripting.Dictionary, rowCount As Long)
 ' -----------------------------
-Private Sub AddAgg(ByVal dict As Object, ByVal key As String, ByVal calVal As Variant)
+Private Sub AddAgg(ByVal dict As Object, ByVal key As String, ByVal calVal As Variant, ByVal itemVal As String, ByVal descVal As String)
     Dim hasNum As Boolean
     Dim calNum As Double
     hasNum = TryToDouble(calVal, calNum)
 
     Dim rec As Variant
     If Not dict.Exists(key) Then
-        Dim distinctSet As Object
+        Dim distinctSet As Object, itemSet As Object, descSet As Object
         Set distinctSet = CreateObject("Scripting.Dictionary")
+        Set itemSet = CreateObject("Scripting.Dictionary")
+        Set descSet = CreateObject("Scripting.Dictionary")
 
         Dim maxV As Double
         If hasNum Then
@@ -193,7 +210,10 @@ Private Sub AddAgg(ByVal dict As Object, ByVal key As String, ByVal calVal As Va
             maxV = -1 ' sentinel for no numeric seen yet
         End If
 
-        rec = Array(maxV, distinctSet, CLng(1))
+        If Len(itemVal) > 0 Then itemSet(itemVal) = True
+        If Len(descVal) > 0 Then descSet(descVal) = True
+
+        rec = Array(maxV, distinctSet, CLng(1), itemSet, descSet)
         dict.Add key, rec
         Exit Sub
     End If
@@ -208,13 +228,19 @@ Private Sub AddAgg(ByVal dict As Object, ByVal key As String, ByVal calVal As Va
         ds(CStr(calNum)) = True
     End If
 
+    Dim iset As Object, dset As Object
+    Set iset = rec(3)
+    Set dset = rec(4)
+    If Len(itemVal) > 0 Then iset(itemVal) = True
+    If Len(descVal) > 0 Then dset(descVal) = True
+
     dict(key) = rec
 End Sub
 
 ' -----------------------------
 ' Output Compare sheet
 ' -----------------------------
-Private Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
+Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
     Dim ws As Worksheet
     Set ws = GetOrCreateSheet(ThisWorkbook, "Compare")
 
@@ -229,8 +255,17 @@ Private Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
     ws.Range("G1").Value = "Delta"
     ws.Range("H1").Value = "Entry_UniqueCount"
     ws.Range("I1").Value = "Reports_UniqueCount"
-    ws.Range("J1").Value = "Status"
-    ws.Range("K1").Value = "Key"
+    ws.Range("J1").Value = "CalendarStatus"
+    ws.Range("K1").Value = "Entry_ItemCount"
+    ws.Range("L1").Value = "Entry_ItemSample"
+    ws.Range("M1").Value = "Entry_DescCount"
+    ws.Range("N1").Value = "Entry_DescSample"
+    ws.Range("O1").Value = "Reports_ItemCount"
+    ws.Range("P1").Value = "Reports_ItemSample"
+    ws.Range("Q1").Value = "Reports_DescCount"
+    ws.Range("R1").Value = "Reports_DescSample"
+    ws.Range("S1").Value = "DescStatus"
+    ws.Range("T1").Value = "Key"
 
     Dim allKeys As Object
     Set allKeys = CreateObject("Scripting.Dictionary")
@@ -257,15 +292,27 @@ Private Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
 
         Dim entryCal As Variant, rptCal As Variant
         Dim entryUniq As Long, rptUniq As Long
+        Dim entryItemCount As Long, entryDescCount As Long
+        Dim rptItemCount As Long, rptDescCount As Long
+        Dim entryItemSample As String, entryDescSample As String
+        Dim rptItemSample As String, rptDescSample As String
 
         entryCal = Empty: rptCal = Empty
         entryUniq = 0: rptUniq = 0
+        entryItemCount = 0: entryDescCount = 0
+        rptItemCount = 0: rptDescCount = 0
+        entryItemSample = "": entryDescSample = ""
+        rptItemSample = "": rptDescSample = ""
 
         If dictEntry.Exists(k) Then
             Dim recE As Variant
             recE = dictEntry(k)
             If CDbl(recE(0)) >= 0 Then entryCal = CDbl(recE(0))
             entryUniq = CLng(recE(1).Count)
+            entryItemCount = CLng(recE(3).Count)
+            entryDescCount = CLng(recE(4).Count)
+            entryItemSample = SetToSample(recE(3), 3)
+            entryDescSample = SetToSample(recE(4), 3)
         End If
 
         If dictReports.Exists(k) Then
@@ -273,6 +320,10 @@ Private Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
             recR = dictReports(k)
             If CDbl(recR(0)) >= 0 Then rptCal = CDbl(recR(0))
             rptUniq = CLng(recR(1).Count)
+            rptItemCount = CLng(recR(3).Count)
+            rptDescCount = CLng(recR(4).Count)
+            rptItemSample = SetToSample(recR(3), 3)
+            rptDescSample = SetToSample(recR(4), 3)
         End If
 
         ws.Cells(rowOut, 5).Value = entryCal
@@ -287,13 +338,22 @@ Private Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
         ws.Cells(rowOut, 8).Value = entryUniq
         ws.Cells(rowOut, 9).Value = rptUniq
         ws.Cells(rowOut, 10).Value = BuildStatus(entryCal, rptCal, entryUniq, rptUniq)
-        ws.Cells(rowOut, 11).Value = CStr(k)
+        ws.Cells(rowOut, 11).Value = entryItemCount
+        ws.Cells(rowOut, 12).Value = entryItemSample
+        ws.Cells(rowOut, 13).Value = entryDescCount
+        ws.Cells(rowOut, 14).Value = entryDescSample
+        ws.Cells(rowOut, 15).Value = rptItemCount
+        ws.Cells(rowOut, 16).Value = rptItemSample
+        ws.Cells(rowOut, 17).Value = rptDescCount
+        ws.Cells(rowOut, 18).Value = rptDescSample
+        ws.Cells(rowOut, 19).Value = BuildDescStatus(entryItemCount, entryDescCount, rptItemCount, rptDescCount, entryDescSample, rptDescSample)
+        ws.Cells(rowOut, 20).Value = CStr(k)
 
         rowOut = rowOut + 1
     Next k
 
     ws.Rows(1).Font.Bold = True
-    ws.Columns("A:K").EntireColumn.AutoFit
+    ws.Columns("A:T").EntireColumn.AutoFit
 End Sub
 
 Private Function BuildStatus(ByVal entryCal As Variant, ByVal rptCal As Variant, ByVal entryUniq As Long, ByVal rptUniq As Long) As String
@@ -311,6 +371,114 @@ Private Function BuildStatus(ByVal entryCal As Variant, ByVal rptCal As Variant,
         BuildStatus = "Mismatch"
     End If
 End Function
+
+Private Function BuildDescStatus(ByVal entryItemCount As Long, ByVal entryDescCount As Long, ByVal rptItemCount As Long, ByVal rptDescCount As Long, ByVal entryDescSample As String, ByVal rptDescSample As String) As String
+    If entryItemCount > 0 And entryDescCount = 0 And rptItemCount > 0 And rptDescCount = 0 Then
+        BuildDescStatus = "MissingDescBoth"
+    ElseIf entryItemCount > 0 And entryDescCount = 0 Then
+        BuildDescStatus = "MissingDescInEntry"
+    ElseIf rptItemCount > 0 And rptDescCount = 0 Then
+        BuildDescStatus = "MissingDescInReports"
+    ElseIf entryItemCount > 1 Or entryDescCount > 1 Or rptItemCount > 1 Or rptDescCount > 1 Then
+        BuildDescStatus = "Ambiguous"
+    ElseIf entryItemCount = 0 And rptItemCount = 0 Then
+        BuildDescStatus = "NoItemBoth"
+    ElseIf entryItemCount = 0 Or rptItemCount = 0 Then
+        BuildDescStatus = "ItemOnlyOneSide"
+    ElseIf Len(entryDescSample) > 0 And Len(rptDescSample) > 0 And StrComp(entryDescSample, rptDescSample, vbTextCompare) <> 0 Then
+        BuildDescStatus = "DifferentDesc"
+    Else
+        BuildDescStatus = "OK"
+    End If
+End Function
+
+Private Function SetToSample(ByVal dict As Object, ByVal maxItems As Long) As String
+    Dim k As Variant
+    Dim out As String
+    Dim i As Long
+
+    out = ""
+    i = 0
+
+    For Each k In dict.Keys
+        If i > 0 Then out = out & "; "
+        out = out & CStr(k)
+        i = i + 1
+        If i >= maxItems Then Exit For
+    Next k
+
+    If dict.Count > maxItems Then out = out & " ..."
+    SetToSample = out
+End Function
+
+Private Function CleanEntityValue(ByVal v As Variant) As String
+    Dim s As String
+    s = Trim$(CStr(v))
+    If Len(s) = 0 Then
+        CleanEntityValue = ""
+        Exit Function
+    End If
+
+    If StrComp(s, "None", vbTextCompare) = 0 Or s = "-" Or s = "—" Then
+        CleanEntityValue = ""
+    Else
+        CleanEntityValue = s
+    End If
+End Function
+
+Public Sub SplitCompareToLineSheets()
+    Dim wsCompare As Worksheet
+    Set wsCompare = GetOrCreateSheet(ThisWorkbook, "Compare")
+
+    Dim lastRow As Long, lastCol As Long
+    lastRow = wsCompare.Cells(wsCompare.Rows.Count, "A").End(xlUp).Row
+    lastCol = wsCompare.Cells(1, wsCompare.Columns.Count).End(xlToLeft).Column
+    If lastRow < 1 Or lastCol < 1 Then Exit Sub
+
+    Dim lines As Variant
+    lines = Array("LINE09", "LINE18", "LINE19", "LINE20", "LINE21", "LINE22", "LINE23", "LINE24")
+
+    Dim dataRange As Range
+    Set dataRange = wsCompare.Range(wsCompare.Cells(1, 1), wsCompare.Cells(lastRow, lastCol))
+
+    If wsCompare.AutoFilterMode Then
+        On Error Resume Next
+        wsCompare.ShowAllData
+        On Error GoTo 0
+    End If
+
+    Dim i As Long
+    For i = LBound(lines) To UBound(lines)
+        Dim lineName As String
+        lineName = CStr(lines(i))
+
+        Dim wsLine As Worksheet
+        Set wsLine = GetOrCreateSheet(ThisWorkbook, lineName)
+        wsLine.Cells.Clear
+
+        wsCompare.Rows(1).Copy Destination:=wsLine.Rows(1)
+
+        dataRange.AutoFilter Field:=2, Criteria1:=lineName
+
+        Dim vis As Range
+        Set vis = Nothing
+        On Error Resume Next
+        If lastRow > 1 Then
+            Set vis = dataRange.Offset(1, 0).Resize(lastRow - 1, lastCol).SpecialCells(xlCellTypeVisible)
+        End If
+        On Error GoTo 0
+
+        If Not vis Is Nothing Then
+            vis.Copy Destination:=wsLine.Cells(2, 1)
+        End If
+
+        wsLine.Columns("A:T").EntireColumn.AutoFit
+    Next i
+
+    On Error Resume Next
+    wsCompare.ShowAllData
+    On Error GoTo 0
+End Sub
 
 ' -----------------------------
 ' Helpers: headers, parsing, normalization

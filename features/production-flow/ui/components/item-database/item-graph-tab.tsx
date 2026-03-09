@@ -414,17 +414,52 @@ export function ItemGraphTab({
     return nextEdges
   }, [effectiveSelectedLine, mappings, visibleEntityIds])
 
+  const mappingGroups = useMemo(() => {
+    const groups: Array<{ mappingId: string; memberIds: string[] }> = []
+
+    mappings
+      .filter((mapping) => normalizeLineCode(mapping.lineCode) === effectiveSelectedLine)
+      .forEach((mapping) => {
+        const memberIds: string[] = []
+        if (mapping.rpAwalItemNo) {
+          memberIds.push(entityId("rpAwal", effectiveSelectedLine, mapping.rpAwalItemNo))
+        }
+        if (mapping.rpItemNo) {
+          memberIds.push(entityId("rpUpdate", effectiveSelectedLine, mapping.rpItemNo))
+        }
+        if (mapping.lhpItemNo) {
+          memberIds.push(entityId("lhp", effectiveSelectedLine, mapping.lhpItemNo))
+        }
+
+        const visibleMembers = Array.from(new Set(memberIds)).filter((memberId) =>
+          visibleEntityIds.has(memberId),
+        )
+        if (visibleMembers.length >= 2) {
+          groups.push({ mappingId: mapping.id, memberIds: visibleMembers })
+        }
+      })
+
+    return groups
+  }, [effectiveSelectedLine, mappings, visibleEntityIds])
+
   const connectedIds = useMemo(() => {
     if (!selectedNodeId) return new Set<string>()
-    const next = new Set<string>([selectedNodeId])
-    edges.forEach((edge) => {
-      if (edge.source === selectedNodeId || edge.target === selectedNodeId) {
-        next.add(edge.source)
-        next.add(edge.target)
+
+    const next = new Set<string>()
+    mappingGroups.forEach((group) => {
+      if (group.memberIds.includes(selectedNodeId)) {
+        group.memberIds.forEach((memberId) => {
+          next.add(memberId)
+        })
       }
     })
+
+    if (visibleEntityIds.has(selectedNodeId)) {
+      next.add(selectedNodeId)
+    }
+
     return next
-  }, [edges, selectedNodeId])
+  }, [mappingGroups, selectedNodeId, visibleEntityIds])
 
   const nodes = useMemo(() => {
     const grouped = {
@@ -463,7 +498,7 @@ export function ItemGraphTab({
   const emphasizedEdges = useMemo(() => {
     if (!selectedNodeId) return edges
     return edges.map((edge) => {
-      const active = edge.source === selectedNodeId || edge.target === selectedNodeId
+      const active = connectedIds.has(edge.source) && connectedIds.has(edge.target)
       return {
         ...edge,
         animated: active,
@@ -473,21 +508,17 @@ export function ItemGraphTab({
         },
       }
     })
-  }, [edges, selectedNodeId])
+  }, [connectedIds, edges, selectedNodeId])
 
   const selectedEntity = selectedNodeId ? visibleEntityMap.get(selectedNodeId) ?? null : null
   const selectedConnections = useMemo(() => {
     if (!selectedNodeId) return []
-    const ids: string[] = []
-    edges.forEach((edge) => {
-      if (edge.source === selectedNodeId) ids.push(edge.target)
-      if (edge.target === selectedNodeId) ids.push(edge.source)
-    })
-    return Array.from(new Set(ids))
+    return Array.from(connectedIds)
+      .filter((id) => id !== selectedNodeId)
       .map((id) => visibleEntityMap.get(id))
       .filter((entity): entity is ItemEntity => Boolean(entity))
       .sort(sortEntities)
-  }, [edges, selectedNodeId, visibleEntityMap])
+  }, [connectedIds, selectedNodeId, visibleEntityMap])
 
   const fitToNode = (nodeId: string) => {
     const node = nodes.find((item) => item.id === nodeId)

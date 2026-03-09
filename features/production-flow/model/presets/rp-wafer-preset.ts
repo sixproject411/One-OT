@@ -4,6 +4,7 @@ import {
   getSanitizedCellValue,
   type SanitizedSheetPreview,
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, markerMatches } from "@/features/production-flow/input/config"
 
 import { applyRpWaferFilter } from "./rp-wafer-filter"
 import {
@@ -97,7 +98,8 @@ export function getRpWaferMonthSelection(
     return { monthOptions: [], dominantMonth: null }
   }
 
-  const tglIndex = findVisibleRowIndexByMarker(preview, "TGL")
+  const markers = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers
+  const tglIndex = findVisibleRowIndexByMarker(preview, markers.tgl.primary)
   if (tglIndex < 0) {
     return { monthOptions: [], dominantMonth: null }
   }
@@ -159,7 +161,7 @@ function buildRpWaferWeeklyPeriodPreview(
 
   const itemCol = preview.visibleCols.find((colIndex) => {
     const value = getSanitizedCellValue(preview.worksheet, itemRow, colIndex)
-    return typeof value === "string" && value.trim().toUpperCase() === "ITEM"
+    return markerMatches(value, DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers.item)
   })
 
   if (itemCol === undefined) {
@@ -320,11 +322,11 @@ function findRpMarkerRows(preview: SanitizedSheetPreview) {
       }
 
       const marker = value.trim().toUpperCase()
-      if (marker === "TGL") {
+      if (markerMatches(marker, DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers.tgl)) {
         tglRow = rowIndex
-      } else if (marker === "HARI") {
+      } else if (markerMatches(marker, DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers.hari)) {
         hariRow = rowIndex
-      } else if (marker === "ITEM") {
+      } else if (markerMatches(marker, DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers.item)) {
         itemRow = rowIndex
       }
     }
@@ -464,7 +466,10 @@ function findGrandColumn(
     const hariValue = getSanitizedCellValue(preview.worksheet, markerRows.hariRow, colIndex)
     const tglText = typeof tglValue === "string" ? tglValue.trim().toUpperCase() : ""
     const hariText = typeof hariValue === "string" ? hariValue.trim().toUpperCase() : ""
-    if (tglText === "GRAND" || hariText === "TOTAL") {
+    if (
+      markerMatches(tglText, DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers.grand) ||
+      markerMatches(hariText, DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers.total)
+    ) {
       return colIndex
     }
   }

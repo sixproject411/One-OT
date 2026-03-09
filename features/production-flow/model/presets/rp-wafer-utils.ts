@@ -4,6 +4,7 @@ import {
   getSanitizedCellValue,
   type SanitizedSheetPreview,
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, markerMatches } from "@/features/production-flow/input/config"
 
 export function pickRpWaferSheetName(workbook: XLSX.WorkBook): string | null {
   const exact = workbook.SheetNames.find((sheet) => sheet.trim().toLowerCase() === "rp feb 26 revisi")
@@ -101,11 +102,15 @@ export function pickDominantMonthYear(dates: Date[]) {
 
 export function findVisibleRowIndexByMarker(preview: SanitizedSheetPreview, marker: string) {
   const target = marker.trim().toUpperCase()
+  const markerConfig = resolveMarkerConfig(marker)
 
   for (let index = 0; index < preview.visibleRows.length; index += 1) {
     const rowIndex = preview.visibleRows[index]
     const hasMarker = preview.visibleCols.slice(0, Math.min(preview.visibleCols.length, 8)).some((colIndex) => {
       const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
+      if (markerConfig) {
+        return markerMatches(value, markerConfig)
+      }
       return typeof value === "string" && value.trim().toUpperCase() === target
     })
 
@@ -118,9 +123,10 @@ export function findVisibleRowIndexByMarker(preview: SanitizedSheetPreview, mark
 }
 
 export function isItemRow(preview: SanitizedSheetPreview, rowIndex: number, cols: number[]) {
+  const itemMarker = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers.item
   return cols.slice(0, Math.min(cols.length, 8)).some((colIndex) => {
     const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
-    return typeof value === "string" && value.trim().toUpperCase() === "ITEM"
+    return markerMatches(value, itemMarker)
   })
 }
 
@@ -131,9 +137,13 @@ export function hasMarkerInRow(
   marker: string
 ) {
   const target = marker.trim().toUpperCase()
+  const markerConfig = resolveMarkerConfig(marker)
 
   return cols.slice(0, Math.min(cols.length, 8)).some((colIndex) => {
     const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
+    if (markerConfig) {
+      return markerMatches(value, markerConfig)
+    }
     return typeof value === "string" && value.trim().toUpperCase() === target
   })
 }
@@ -143,7 +153,7 @@ export function findDateColumnsFromTglRow(
   rows: number[],
   cols: number[]
 ) {
-  const tglRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "TGL"))
+  const tglRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers.tgl.primary))
 
   if (tglRow === undefined) {
     return []
@@ -176,6 +186,13 @@ export function parseLineNumber(value: string | number | boolean | Date | null) 
   }
 
   return romanToNumber(text)
+}
+
+function resolveMarkerConfig(marker: string) {
+  const normalizedMarker = marker.trim().toUpperCase()
+  const markers = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers
+  const entries = [markers.tgl, markers.hari, markers.item, markers.grand, markers.total]
+  return entries.find((entry) => entry.primary === normalizedMarker) ?? null
 }
 
 export function romanToNumber(value: string) {

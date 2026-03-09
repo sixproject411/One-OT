@@ -4,6 +4,7 @@ import {
   getSanitizedCellValue,
   type SanitizedSheetPreview,
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, markerMatches } from "@/features/production-flow/input/config"
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -368,9 +369,10 @@ function parseDayHeader(raw: string) {
 }
 
 function findTotalCol(worksheet: XLSX.WorkSheet, tanggalRow: number, startCol: number, maxCol: number) {
+  const markers = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers
   for (let col = startCol; col <= maxCol; col += 1) {
     const text = readCellDisplay(worksheet, tanggalRow, col).toUpperCase()
-    if (text === "TOTAL") {
+    if (markerMatches(text, markers.total)) {
       return col
     }
 

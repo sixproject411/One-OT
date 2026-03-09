@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import { type SanitizedSheetPreview, type SanitizedSheetReport } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
 
 const INPUT_FG_SHEET_NAME = "Input FG"
 export interface LhpInputFgRow {
@@ -204,9 +205,10 @@ export function buildPivotPreviewFromInputFgRows(
   const dateGroups = buildLhpDateGroups(dateValues, normalizeLhpWeeklyOptions(weeklyOptions))
   const columnDefs = buildLhpColumnDefs(dateValues, dateGroups)
 
-  const headerRow: Array<string | Date> = ["TGL", "", ""]
-  const dayRow: string[] = ["HARI", "", ""]
-  const itemHeaderRow: string[] = ["LINE", "ITEM NO", "ITEM"]
+  const markers = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers
+  const headerRow: Array<string | Date> = [markers.tgl.primary, "", ""]
+  const dayRow: string[] = [markers.hari.primary, "", ""]
+  const itemHeaderRow: string[] = ["LINE", "ITEM NO", markers.item.primary]
 
   for (const colDef of columnDefs) {
     if (colDef.kind === "date") {
@@ -230,8 +232,8 @@ export function buildPivotPreviewFromInputFgRows(
       continue
     }
 
-    headerRow.push("GRAND")
-    dayRow.push("TOTAL")
+    headerRow.push(markers.grand.primary)
+    dayRow.push(markers.total.primary)
     itemHeaderRow.push("")
   }
 

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { TabsContent } from "@/components/ui/tabs"
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, resolveUploadPolicy } from "@/features/production-flow/input/config"
 import { type BpWeekMode } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import { type EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
 import { type LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
@@ -171,14 +172,13 @@ export function RencanaProduksiUploadPane({
 }: RencanaProduksiUploadPaneProps) {
   const isEepeManual = activePreset === "eepe-manual"
   const isAutoMode = presetMode === "auto"
-  const isEepeLike = activePreset === "eepe" || isEepeManual || isAutoMode
-  const acceptedExtensions = isEepeManual || isAutoMode ? ".xls,.xlsx" : ".xlsx"
-  const browseLabel = isEepeManual || isAutoMode ? "Browse .xls/.xlsx" : "Browse .xlsx"
+  const uploadPolicy = resolveUploadPolicy(isAutoMode ? "auto" : activePreset)
+  const isEepeLike = uploadPolicy.multiple
 
   return (
       <TabsContent value="upload" className="space-y-4">
         <Card>
-          <CardHeader><CardTitle className="text-base sm:text-lg">Upload File</CardTitle><CardDescription>Drag &amp; drop file {acceptedExtensions}. Data akan diproses otomatis — hanya nilai final yang diambil, baris dan kolom tersembunyi dilewati.</CardDescription></CardHeader>
+          <CardHeader><CardTitle className="text-base sm:text-lg">Upload File</CardTitle><CardDescription>Drag &amp; drop file {uploadPolicy.accept}. Data akan diproses otomatis — hanya nilai final yang diambil, baris dan kolom tersembunyi dilewati.</CardDescription></CardHeader>
           <CardContent className="space-y-4">
             <div
               role="button"
@@ -191,20 +191,20 @@ export function RencanaProduksiUploadPane({
               className={cn("rounded-xl border border-dashed p-5 text-center transition-colors", dragActive ? "border-primary bg-primary/5" : "border-border hover:border-primary/50")}
             >
               <UploadCloud className="mx-auto h-6 w-6 text-muted-foreground" />
-              <p className="mt-3 text-sm font-medium">Drop file {acceptedExtensions} di sini</p>
+              <p className="mt-3 text-sm font-medium">Drop file {uploadPolicy.accept} di sini</p>
               <p className="text-xs text-muted-foreground">atau klik untuk pilih file</p>
                 <input
                   ref={inputRef}
                   type="file"
-                  accept={acceptedExtensions}
-                  multiple={isEepeLike}
+                  accept={uploadPolicy.accept}
+                  multiple={uploadPolicy.multiple}
                   className="hidden"
                   onChange={async (e: ChangeEvent<HTMLInputElement>) => handleFiles(e.target.files)}
                 />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => inputRef.current?.click()}>{browseLabel}</Button>
+              <Button variant="outline" onClick={() => inputRef.current?.click()}>{uploadPolicy.browseLabel}</Button>
               <Button variant="ghost" onClick={clear} disabled={status === "reading"}>Clear</Button>
               <Button onClick={() => setTab("preview")} disabled={!canPreview} className="sm:ml-auto">Lihat Preview <ArrowRight className="ml-2 h-4 w-4" /></Button>
             </div>
@@ -268,12 +268,10 @@ export function RencanaProduksiUploadPane({
                       id="lhp-custom-end-days"
                       value={lhpCustomEndDaysInput}
                       onChange={(event) => setLhpCustomEndDaysInput(event.target.value)}
-                      placeholder="8,15,22"
+                      placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
                       disabled={lhpWeekMode !== "custom"}
                     />
-                    <p className="text-[11px] text-muted-foreground">
-                      Format: comma separated (contoh 8,15,22). Sisa otomatis akhir bulan.
-                    </p>
+                      <p className="text-[11px] text-muted-foreground">{DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}</p>
                   </div>
                   <div className="space-y-1 text-xs text-muted-foreground">
                     <Label className="text-xs font-medium text-foreground">Active Line Filter</Label>
@@ -323,12 +321,10 @@ export function RencanaProduksiUploadPane({
                       id={isEepeManual ? "eepe-manual-custom-end-days" : "eepe-custom-end-days"}
                       value={isEepeManual ? eepeManualCustomEndDaysInput : eepeCustomEndDaysInput}
                       onChange={(event) => (isEepeManual ? setEepeManualCustomEndDaysInput(event.target.value) : setEepeCustomEndDaysInput(event.target.value))}
-                      placeholder="8,15,22"
+                      placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
                       disabled={(isEepeManual ? eepeManualWeekMode : eepeWeekMode) !== "custom"}
                     />
-                    <p className="text-[11px] text-muted-foreground">
-                      Format: comma separated (contoh 8,15,22). Sisa otomatis akhir bulan.
-                    </p>
+                    <p className="text-[11px] text-muted-foreground">{DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}</p>
                   </div>
                   {isEepeManual ? (
                     <div className="space-y-1 sm:col-span-2 md:col-span-1">
@@ -403,12 +399,10 @@ export function RencanaProduksiUploadPane({
                       id="bp-custom-end-days"
                       value={bpCustomEndDaysInput}
                       onChange={(event) => setBpCustomEndDaysInput(event.target.value)}
-                      placeholder="8,15,22"
+                      placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
                       disabled={bpWeekMode !== "custom"}
                     />
-                    <p className="text-[11px] text-muted-foreground">
-                      Format: comma separated (contoh 8,15,22). Sisa otomatis akhir bulan.
-                    </p>
+                    <p className="text-[11px] text-muted-foreground">{DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}</p>
                   </div>
                   <div className="space-y-1 text-xs text-muted-foreground">
                     <Label className="text-xs font-medium text-foreground">Mode</Label>
@@ -462,12 +456,10 @@ export function RencanaProduksiUploadPane({
                         id="rp-custom-end-days"
                         value={rpCustomEndDaysInput}
                         onChange={(event) => setRpCustomEndDaysInput(event.target.value)}
-                        placeholder="8,15,22"
+                        placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
                         disabled={rpWeekMode !== "custom"}
                       />
-                      <p className="text-[11px] text-muted-foreground">
-                        Format: comma separated (contoh 8,15,22). Sisa otomatis akhir bulan.
-                      </p>
+                      <p className="text-[11px] text-muted-foreground">{DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}</p>
                     </div>
                   </div>
                 ) : null}

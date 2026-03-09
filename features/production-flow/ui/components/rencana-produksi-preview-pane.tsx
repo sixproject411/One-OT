@@ -31,6 +31,7 @@ import type { MonthlyPlanPresetId } from "@/features/production-flow/model/prese
 import type { RpWaferWeekMode } from "@/features/production-flow/model/presets/rp-wafer-preset"
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, hasMonthlyDataRows } from "@/features/production-flow/input/config"
 import {
   parseCustomEndDaysInput,
   type CellValue,
@@ -191,7 +192,7 @@ export function RencanaProduksiPreviewPane({
   const report = active?.report
   const aoa = tablePreviewModel?.aoa
   const hasColoring = activePreset !== "none" && !!aoa
-  const hasDataRows = Boolean(tablePreviewModel && tablePreviewModel.aoa.length > 3)
+  const hasDataRows = Boolean(tablePreviewModel && hasMonthlyDataRows(activePreset, tablePreviewModel.aoa))
 
   // ---------------------------------------------------------------------------
   // Hide empty rows & display mode (BP Rekap BS only)
@@ -207,8 +208,9 @@ export function RencanaProduksiPreviewPane({
     if (!needsFilter || !active || !aoa) {
       return { filteredPreview: active, hiddenRowCount: 0 }
     }
-    const headerRowCount = 3
-    const metaColCount = 4
+    const bpSchema = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.pivotSchemas["bp-rekap-bs"]
+    const headerRowCount = bpSchema.headerRowCount
+    const metaColCount = bpSchema.metaColCount
     const excludedRows = new Set<number>()
     for (let r = headerRowCount; r < aoa.length; r += 1) {
       const row = aoa[r]
@@ -263,8 +265,9 @@ export function RencanaProduksiPreviewPane({
     const isBp = activePreset === "bp-rekap-bs"
     const needsFilter = isBp && (hideEmptyRows || displayMode !== "all" || sectionModeLine !== "all" || sectionModeTotal !== "all")
     if (!needsFilter || !aoa || hiddenRowCount === 0) return undefined
-    const headerRowCount = 3
-    const metaColCount = 4
+    const bpSchema = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.pivotSchemas["bp-rekap-bs"]
+    const headerRowCount = bpSchema.headerRowCount
+    const metaColCount = bpSchema.metaColCount
     return aoa.filter((row, rowIdx) => {
       if (rowIdx < headerRowCount) return true
       if (!row) return false
@@ -350,27 +353,27 @@ export function RencanaProduksiPreviewPane({
                 {activePreset === "rp-wafer" ? (
                   <>
                     <div className="space-y-1"><Label>RP Week</Label><Select value={rpWeekMode} onValueChange={(value) => setRpWeekMode(value as RpWaferWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
-                    <div className="space-y-1"><Label htmlFor="rp-custom-end-days-preview">Custom End Days</Label><Input id="rp-custom-end-days-preview" value={rpCustomEndDaysInput} onChange={(event) => setRpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={rpWeekMode !== "custom"} /></div>
+                    <div className="space-y-1"><Label htmlFor="rp-custom-end-days-preview">Custom End Days</Label><Input id="rp-custom-end-days-preview" value={rpCustomEndDaysInput} onChange={(event) => setRpCustomEndDaysInput(event.target.value)} placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder} disabled={rpWeekMode !== "custom"} /></div>
                   </>
                 ) : activePreset === "lhp-input-fg" ? (
                   <>
                     <div className="space-y-1"><Label>LHP Week</Label><Select value={lhpWeekMode} onValueChange={(value) => setLhpWeekMode(value as LhpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
-                    <div className="space-y-1"><Label htmlFor="lhp-custom-end-days-preview">Custom End Days</Label><Input id="lhp-custom-end-days-preview" value={lhpCustomEndDaysInput} onChange={(event) => setLhpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={lhpWeekMode !== "custom"} /></div>
+                    <div className="space-y-1"><Label htmlFor="lhp-custom-end-days-preview">Custom End Days</Label><Input id="lhp-custom-end-days-preview" value={lhpCustomEndDaysInput} onChange={(event) => setLhpCustomEndDaysInput(event.target.value)} placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder} disabled={lhpWeekMode !== "custom"} /></div>
                   </>
                 ) : activePreset === "bp-rekap-bs" ? (
                   <>
                     <div className="space-y-1"><Label>BP Week</Label><Select value={bpWeekMode} onValueChange={(value) => setBpWeekMode(value as BpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
-                    <div className="space-y-1"><Label htmlFor="bp-custom-end-days-preview">Custom End Days</Label><Input id="bp-custom-end-days-preview" value={bpCustomEndDaysInput} onChange={(event) => setBpCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={bpWeekMode !== "custom"} /></div>
+                    <div className="space-y-1"><Label htmlFor="bp-custom-end-days-preview">Custom End Days</Label><Input id="bp-custom-end-days-preview" value={bpCustomEndDaysInput} onChange={(event) => setBpCustomEndDaysInput(event.target.value)} placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder} disabled={bpWeekMode !== "custom"} /></div>
                   </>
                 ) : activePreset === "eepe" ? (
                   <>
                     <div className="space-y-1"><Label>EEPE Week</Label><Select value={eepeWeekMode} onValueChange={(value) => setEepeWeekMode(value as EepeWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
-                    <div className="space-y-1"><Label htmlFor="eepe-custom-end-days-preview">Custom End Days</Label><Input id="eepe-custom-end-days-preview" value={eepeCustomEndDaysInput} onChange={(event) => setEepeCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={eepeWeekMode !== "custom"} /></div>
+                    <div className="space-y-1"><Label htmlFor="eepe-custom-end-days-preview">Custom End Days</Label><Input id="eepe-custom-end-days-preview" value={eepeCustomEndDaysInput} onChange={(event) => setEepeCustomEndDaysInput(event.target.value)} placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder} disabled={eepeWeekMode !== "custom"} /></div>
                   </>
                 ) : activePreset === "eepe-manual" ? (
                   <>
                     <div className="space-y-1"><Label>EEPE Manual Week</Label><Select value={eepeManualWeekMode} onValueChange={(value) => setEepeManualWeekMode(value as EepeWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
-                    <div className="space-y-1"><Label htmlFor="eepe-manual-custom-end-days-preview">Custom End Days</Label><Input id="eepe-manual-custom-end-days-preview" value={eepeManualCustomEndDaysInput} onChange={(event) => setEepeManualCustomEndDaysInput(event.target.value)} placeholder="8,15,22" disabled={eepeManualWeekMode !== "custom"} /></div>
+                    <div className="space-y-1"><Label htmlFor="eepe-manual-custom-end-days-preview">Custom End Days</Label><Input id="eepe-manual-custom-end-days-preview" value={eepeManualCustomEndDaysInput} onChange={(event) => setEepeManualCustomEndDaysInput(event.target.value)} placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder} disabled={eepeManualWeekMode !== "custom"} /></div>
                     <div className="space-y-1"><Label>Tampilan</Label><Select value={eepeManualDisplayMode} onValueChange={(value) => setEepeManualDisplayMode(value as "detail" | "total")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="detail">Rasa + Total</SelectItem><SelectItem value="total">Total saja</SelectItem></SelectContent></Select></div>
                   </>
                 ) : null}

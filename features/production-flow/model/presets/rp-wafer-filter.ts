@@ -4,6 +4,7 @@ import {
   getSanitizedCellValue,
   type SanitizedSheetPreview,
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, markerMatches } from "@/features/production-flow/input/config"
 
 import {
   findDateColumnsFromTglRow,
@@ -20,12 +21,17 @@ import {
   sumRoundedDateValues,
 } from "./rp-wafer-utils"
 
+const PRESET_MARKERS = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers
+const MARKER_TGL = PRESET_MARKERS.tgl.primary
+const MARKER_HARI = PRESET_MARKERS.hari.primary
+const MARKER_ITEM = PRESET_MARKERS.item.primary
+
 /**
  * Apply RP Wafer filtering to a sanitized sheet preview.
  * @param allowedLines - Active line numbers to keep. `undefined` = skip LINE filtering (keep all rows).
  */
 export function applyRpWaferFilter(preview: SanitizedSheetPreview, monthKey?: string, allowedLines?: Set<number>): SanitizedSheetPreview {
-  const tglIndex = findVisibleRowIndexByMarker(preview, "TGL")
+  const tglIndex = findVisibleRowIndexByMarker(preview, MARKER_TGL)
   if (tglIndex < 0) {
     return preview
   }
@@ -40,14 +46,14 @@ export function applyRpWaferFilter(preview: SanitizedSheetPreview, monthKey?: st
   const hariRow = filteredRows.find((rowIndex) =>
     preview.visibleCols.slice(0, Math.min(preview.visibleCols.length, 8)).some((colIndex) => {
       const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
-      return typeof value === "string" && value.trim().toUpperCase() === "HARI"
+      return markerMatches(value, PRESET_MARKERS.hari)
     })
   )
 
   const itemRow = filteredRows.find((rowIndex) =>
     preview.visibleCols.slice(0, Math.min(preview.visibleCols.length, 8)).some((colIndex) => {
       const value = getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
-      return typeof value === "string" && value.trim().toUpperCase() === "ITEM"
+      return markerMatches(value, PRESET_MARKERS.item)
     })
   )
 
@@ -87,25 +93,28 @@ export function applyRpWaferFilter(preview: SanitizedSheetPreview, monthKey?: st
   if (monthTarget && dateColsInMonth.length === 0) {
     const headerRows = filteredRows.filter((rowIndex) => {
       return (
-        hasMarkerInRow(preview, rowIndex, preview.visibleCols, "TGL") ||
-        hasMarkerInRow(preview, rowIndex, preview.visibleCols, "HARI") ||
-        hasMarkerInRow(preview, rowIndex, preview.visibleCols, "ITEM")
+        hasMarkerInRow(preview, rowIndex, preview.visibleCols, MARKER_TGL) ||
+        hasMarkerInRow(preview, rowIndex, preview.visibleCols, MARKER_HARI) ||
+        hasMarkerInRow(preview, rowIndex, preview.visibleCols, MARKER_ITEM)
       )
     })
 
     return {
       ...preview,
-      visibleRows: headerRows.length > 0 ? headerRows : filteredRows.slice(0, 3),
+      visibleRows: headerRows.length > 0 ? headerRows : filteredRows.slice(0, DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.pivotSchemas["rp-wafer"].headerRowCount),
       report: {
         ...preview.report,
-        rowsWritten: headerRows.length > 0 ? headerRows.length : Math.min(3, filteredRows.length),
+        rowsWritten:
+          headerRows.length > 0
+            ? headerRows.length
+            : Math.min(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.pivotSchemas["rp-wafer"].headerRowCount, filteredRows.length),
       },
     }
   }
 
   const firstDateVisibleIndex = colInfo.findIndex((col) => selectedDateCols.includes(col.colIndex))
   const itemMarkerCol = colInfo.find((col) => {
-    return typeof col.itemValue === "string" && col.itemValue.trim().toUpperCase() === "ITEM"
+    return markerMatches(col.itemValue, PRESET_MARKERS.item)
   })
 
   const leftMetaCols = itemMarkerCol
@@ -120,7 +129,7 @@ export function applyRpWaferFilter(preview: SanitizedSheetPreview, monthKey?: st
     .filter((col) => {
       const tglText = typeof col.tglValue === "string" ? col.tglValue.trim().toUpperCase() : ""
       const hariText = typeof col.hariValue === "string" ? col.hariValue.trim().toUpperCase() : ""
-      return tglText === "GRAND" || hariText === "TOTAL"
+      return markerMatches(tglText, PRESET_MARKERS.grand) || markerMatches(hariText, PRESET_MARKERS.total)
     })
     .map((col) => col.colIndex)
 
@@ -230,9 +239,9 @@ function normalizeLineValuesToTwoDigits(
 
   for (const rowIndex of rows) {
     if (
-      hasMarkerInRow(preview, rowIndex, cols, "TGL") ||
-      hasMarkerInRow(preview, rowIndex, cols, "HARI") ||
-      hasMarkerInRow(preview, rowIndex, cols, "ITEM")
+      hasMarkerInRow(preview, rowIndex, cols, MARKER_TGL) ||
+      hasMarkerInRow(preview, rowIndex, cols, MARKER_HARI) ||
+      hasMarkerInRow(preview, rowIndex, cols, MARKER_ITEM)
     ) {
       continue
     }
@@ -318,9 +327,9 @@ function removeZeroOrEmptyItemRows(
   rows: number[],
   cols: number[]
 ) {
-  const tglRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "TGL"))
-  const hariRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "HARI"))
-  const itemRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "ITEM"))
+  const tglRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, MARKER_TGL))
+  const hariRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, MARKER_HARI))
+  const itemRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, MARKER_ITEM))
 
   if (itemRow === undefined) {
     return rows
@@ -328,7 +337,7 @@ function removeZeroOrEmptyItemRows(
 
   const itemNameCol = cols.find((colIndex) => {
     const value = getSanitizedCellValue(preview.worksheet, itemRow, colIndex)
-    return typeof value === "string" && value.trim().toUpperCase() === "ITEM"
+    return markerMatches(value, PRESET_MARKERS.item)
   })
 
   if (itemNameCol === undefined) {
@@ -355,14 +364,14 @@ function normalizeItemHeaderRow(
   rows: number[],
   cols: number[]
 ) {
-  const itemRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, "ITEM"))
+  const itemRow = rows.find((rowIndex) => hasMarkerInRow(preview, rowIndex, cols, MARKER_ITEM))
   if (itemRow === undefined || cols.length === 0) {
     return preview.worksheet
   }
 
   const itemCol = cols.find((colIndex) => {
     const value = getSanitizedCellValue(preview.worksheet, itemRow, colIndex)
-    return typeof value === "string" && value.trim().toUpperCase() === "ITEM"
+    return markerMatches(value, PRESET_MARKERS.item)
   })
 
   if (itemCol === undefined) {
@@ -387,7 +396,7 @@ function normalizeItemHeaderRow(
     }
 
     if (colIndex === itemCol) {
-      worksheetCopy[address] = { t: "s", v: "ITEM" }
+      worksheetCopy[address] = { t: "s", v: MARKER_ITEM }
       continue
     }
 
@@ -405,9 +414,9 @@ function removeRowsWithZeroOrEmptyDateSum(
 ) {
   return rows.filter((rowIndex) => {
     if (
-      hasMarkerInRow(preview, rowIndex, cols, "TGL") ||
-      hasMarkerInRow(preview, rowIndex, cols, "HARI") ||
-      hasMarkerInRow(preview, rowIndex, cols, "ITEM")
+      hasMarkerInRow(preview, rowIndex, cols, MARKER_TGL) ||
+      hasMarkerInRow(preview, rowIndex, cols, MARKER_HARI) ||
+      hasMarkerInRow(preview, rowIndex, cols, MARKER_ITEM)
     ) {
       return true
     }
@@ -431,9 +440,9 @@ function filterRowsByAllowedRpWaferLines(
 
   return rows.filter((rowIndex) => {
     if (
-      hasMarkerInRow(preview, rowIndex, cols, "TGL") ||
-      hasMarkerInRow(preview, rowIndex, cols, "HARI") ||
-      hasMarkerInRow(preview, rowIndex, cols, "ITEM")
+      hasMarkerInRow(preview, rowIndex, cols, MARKER_TGL) ||
+      hasMarkerInRow(preview, rowIndex, cols, MARKER_HARI) ||
+      hasMarkerInRow(preview, rowIndex, cols, MARKER_ITEM)
     ) {
       return true
     }

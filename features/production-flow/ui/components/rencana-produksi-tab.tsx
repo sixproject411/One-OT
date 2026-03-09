@@ -58,6 +58,7 @@ import {
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { RencanaProduksiPreviewPane } from "@/features/production-flow/ui/components/rencana-produksi-preview-pane"
 import { RencanaProduksiUploadPane } from "@/features/production-flow/ui/components/rencana-produksi-upload-pane"
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
 import {
   buildExportBaseFilename,
   buildAoAFromPreview,
@@ -136,31 +137,31 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [lhpMonthOptions, setLhpMonthOptions] = useState<string[]>([])
   const [lhpSelectedMonth, setLhpSelectedMonth] = useState("")
   const [lhpWeekMode, setLhpWeekMode] = useState<LhpWeekMode>(DEFAULT_LHP_WEEKLY_OPTIONS.mode)
-  const [lhpCustomEndDaysInput, setLhpCustomEndDaysInput] = useState("8,15,22")
+  const [lhpCustomEndDaysInput, setLhpCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [eepeFiles, setEepeFiles] = useState<File[]>([])
   const [eepeFileSummaries, setEepeFileSummaries] = useState<EepeFileSummary[]>([])
   const [eepeRecords, setEepeRecords] = useState<EepeDayRecord[]>([])
   const [eepeMonthOptions, setEepeMonthOptions] = useState<string[]>([])
   const [eepeSelectedMonth, setEepeSelectedMonth] = useState("")
   const [eepeWeekMode, setEepeWeekMode] = useState<EepeWeekMode>(DEFAULT_EEPE_WEEKLY_OPTIONS.mode)
-  const [eepeCustomEndDaysInput, setEepeCustomEndDaysInput] = useState("8,15,22")
+  const [eepeCustomEndDaysInput, setEepeCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [eepeManualFiles, setEepeManualFiles] = useState<File[]>([])
   const [eepeManualFileSummaries, setEepeManualFileSummaries] = useState<EepeManualFileSummary[]>([])
   const [eepeManualRecords, setEepeManualRecords] = useState<EepeDayRecord[]>([])
   const [eepeManualMonthOptions, setEepeManualMonthOptions] = useState<string[]>([])
   const [eepeManualSelectedMonth, setEepeManualSelectedMonth] = useState("")
   const [eepeManualWeekMode, setEepeManualWeekMode] = useState<EepeWeekMode>(DEFAULT_EEPE_WEEKLY_OPTIONS.mode)
-  const [eepeManualCustomEndDaysInput, setEepeManualCustomEndDaysInput] = useState("8,15,22")
+  const [eepeManualCustomEndDaysInput, setEepeManualCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [eepeManualDisplayMode, setEepeManualDisplayMode] = useState<EepeManualDisplayMode>("detail")
   const [bpMonthOptions, setBpMonthOptions] = useState<string[]>([])
   const [bpSelectedMonth, setBpSelectedMonth] = useState("")
   const [bpWeekMode, setBpWeekMode] = useState<BpWeekMode>(DEFAULT_BP_WEEKLY_OPTIONS.mode)
-  const [bpCustomEndDaysInput, setBpCustomEndDaysInput] = useState("8,15,22")
+  const [bpCustomEndDaysInput, setBpCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [rpMonthOptions, setRpMonthOptions] = useState<string[]>([])
   const [rpSelectedMonth, setRpSelectedMonth] = useState("")
   const [rpWeekMode, setRpWeekMode] = useState<RpWaferWeekMode>(DEFAULT_RP_WAFER_WEEKLY_OPTIONS.mode)
   const [rpPlanSource, setRpPlanSource] = useState<RpPlanSource>("update")
-  const [rpCustomEndDaysInput, setRpCustomEndDaysInput] = useState("8,15,22")
+  const [rpCustomEndDaysInput, setRpCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [rpAppliedBuildSignature, setRpAppliedBuildSignature] = useState("")
 
   const active = previews[sheet]
@@ -812,14 +813,14 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setPendingFiles([])
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
     setLhpRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
-    setLhpWeekMode(DEFAULT_LHP_WEEKLY_OPTIONS.mode); setLhpCustomEndDaysInput("8,15,22")
+    setLhpWeekMode(DEFAULT_LHP_WEEKLY_OPTIONS.mode); setLhpCustomEndDaysInput(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
     setEepeFiles([]); setEepeFileSummaries([]); setEepeRecords([]); setEepeMonthOptions([]); setEepeSelectedMonth("")
-    setEepeWeekMode(DEFAULT_EEPE_WEEKLY_OPTIONS.mode); setEepeCustomEndDaysInput("8,15,22")
+    setEepeWeekMode(DEFAULT_EEPE_WEEKLY_OPTIONS.mode); setEepeCustomEndDaysInput(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
     setEepeManualFiles([]); setEepeManualFileSummaries([]); setEepeManualRecords([]); setEepeManualMonthOptions([]); setEepeManualSelectedMonth("")
-    setEepeManualWeekMode(DEFAULT_EEPE_WEEKLY_OPTIONS.mode); setEepeManualCustomEndDaysInput("8,15,22")
+    setEepeManualWeekMode(DEFAULT_EEPE_WEEKLY_OPTIONS.mode); setEepeManualCustomEndDaysInput(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
     setEepeManualDisplayMode("detail")
     setBpMonthOptions([]); setBpSelectedMonth("")
-    setBpWeekMode(DEFAULT_BP_WEEKLY_OPTIONS.mode); setBpCustomEndDaysInput("8,15,22")
+    setBpWeekMode(DEFAULT_BP_WEEKLY_OPTIONS.mode); setBpCustomEndDaysInput(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
     setRpMonthOptions([]); setRpSelectedMonth("")
     setRpPlanSource("update")
     setRpAppliedBuildSignature("")

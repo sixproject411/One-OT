@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, markerMatches } from "@/features/production-flow/input/config"
+
 export interface EepeDayRecord {
   dateKey: string
   lineOrder: string[]
@@ -93,7 +95,7 @@ export function extractEepePershiftActualTotals(
     const groupLabel = normalizeHeaderLabel(groupRow[colIndex])
     const subLabel = normalizeHeaderLabel(subRow[colIndex])
 
-    if (!groupLabel.startsWith("LINE") || subLabel !== "TOTAL") {
+    if (!groupLabel.startsWith("LINE") || !markerMatches(subLabel, DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers.total)) {
       continue
     }
 

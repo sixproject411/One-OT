@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, markerMatches } from "@/features/production-flow/input/config"
+
 export function isLhpInputFgWorkbook(workbook: XLSX.WorkBook) {
   const worksheet = workbook.Sheets["Input FG"]
   if (!worksheet) {
@@ -13,7 +15,7 @@ export function isLhpInputFgWorkbook(workbook: XLSX.WorkBook) {
   const g1 = readString(worksheet, "G1")
 
   return (
-    a1 === "TGL" &&
+    markerMatches(a1, DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers.tgl) &&
     b1 === "LINE" &&
     d1 === "ITEM NO" &&
     e1 === "DESCRIPTION" &&

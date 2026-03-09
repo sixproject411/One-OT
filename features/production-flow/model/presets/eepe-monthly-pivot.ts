@@ -3,6 +3,7 @@ import * as XLSX from "xlsx-js-style"
 import type { SanitizedSheetPreview, SanitizedSheetReport } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import type { EepeDayRecord } from "@/features/production-flow/model/presets/eepe-pershift-actual-extractor"
 import { EEPE_ACTUAL_METRICS } from "@/features/production-flow/model/presets/eepe-pershift-actual-extractor"
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
 
 export type EepeWeekMode = "auto" | "custom"
 
@@ -76,8 +77,9 @@ export function buildEepeMonthlyPivotPreview(
   const dateGroups = buildEepeDateGroups(dateValues, normalizeEepeWeeklyOptions(weeklyOptions))
   const columnDefs = buildEepeColumnDefs(dateValues, dateGroups, rowHeaderLabels.length)
 
-  const headerRow: Array<string | Date> = ["TGL", ...new Array(rowHeaderPrefixSize).fill("")]
-  const dayRow: string[] = ["HARI", ...new Array(rowHeaderPrefixSize).fill("")]
+  const markers = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers
+  const headerRow: Array<string | Date> = [markers.tgl.primary, ...new Array(rowHeaderPrefixSize).fill("")]
+  const dayRow: string[] = [markers.hari.primary, ...new Array(rowHeaderPrefixSize).fill("")]
   const itemHeaderRow: string[] = [...rowHeaderLabels]
 
   for (const colDef of columnDefs) {
@@ -102,8 +104,8 @@ export function buildEepeMonthlyPivotPreview(
       continue
     }
 
-    headerRow.push("GRAND")
-    dayRow.push("TOTAL")
+    headerRow.push(markers.grand.primary)
+    dayRow.push(markers.total.primary)
     itemHeaderRow.push("")
   }
 

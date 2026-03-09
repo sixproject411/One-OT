@@ -4,6 +4,7 @@ import {
   type SanitizedSheetPreview,
   type SanitizedSheetReport,
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
 
 import {
   REKAP_BS_SHEET,
@@ -128,9 +129,10 @@ export function buildPivotPreviewFromBpRekapBs(
   const dateGroups = buildBpDateGroups(dateValues, normalizeWeeklyOptions(weeklyOptions))
   const columnDefs = buildBpColumnDefs(dateValues, dateGroups)
 
-  const headerRow: Array<string | Date> = ["TGL", "", "", ""]
-  const dayRow: string[] = ["HARI", "", "", ""]
-  const itemHeaderRow: string[] = ["LINE", "SAT", "INFO", "ITEM"]
+  const markers = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers
+  const headerRow: Array<string | Date> = [markers.tgl.primary, "", "", ""]
+  const dayRow: string[] = [markers.hari.primary, "", "", ""]
+  const itemHeaderRow: string[] = ["LINE", "SAT", "INFO", markers.item.primary]
 
   for (const colDef of columnDefs) {
     if (colDef.kind === "date") {
@@ -154,8 +156,8 @@ export function buildPivotPreviewFromBpRekapBs(
       continue
     }
 
-    headerRow.push("GRAND")
-    dayRow.push("TOTAL")
+    headerRow.push(markers.grand.primary)
+    dayRow.push(markers.total.primary)
     itemHeaderRow.push("")
   }
 
@@ -464,7 +466,7 @@ export function buildPivotPreviewFromBpRekapBs(
         }
       }
 
-      dataRows.push(["TOTAL", sat, info, label, ...computedCells])
+      dataRows.push([markers.total.primary, sat, info, label, ...computedCells])
     }
   }
 

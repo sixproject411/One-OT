@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Link2, Loader2, Package, RefreshCw } from "lucide-react"
+import { ChartScatter, Link2, Loader2, Package, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -12,9 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   getLhpInputFgLatest,
-  type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
-import { getRpWaferAwalLatest, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import { getRpWaferAwalLatest } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import {
   subscribeItemMappingsByLine,
   type ItemMappingByLine,
@@ -29,10 +28,11 @@ import {
   subscribeRpWaferItems,
   type ProductionItemsDocument,
 } from "@/features/production-flow/data/production-items-firestore"
-import { getRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
+import { getRpWaferLatest } from "@/features/production-flow/data/rp-wafer-firestore"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 import { MappingEditor } from "./item-database/mapping-editor"
+import { ItemGraphTab } from "./item-database/item-graph-tab"
 import { ItemPresetCard } from "./item-database/item-preset-card"
 import { makeLineItemKey } from "./item-database/shared"
 
@@ -199,6 +199,10 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
               <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">{mappings.length}</Badge>
             )}
           </TabsTrigger>
+          <TabsTrigger value="item-graph" className="h-7 flex-1 gap-1.5 text-xs sm:flex-none">
+            <ChartScatter className="hidden h-3.5 w-3.5 sm:block" />
+            Visualisasi
+          </TabsTrigger>
         </TabsList>
 
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
@@ -270,7 +274,15 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
           mappings={mappings}
         />
       </TabsContent>
+
+      <TabsContent value="item-graph" className="mt-0">
+        <ItemGraphTab
+          rpAwalItems={rpAwalItems?.items ?? []}
+          rpUpdateItems={rpUpdateItems?.items ?? []}
+          lhpItems={lhpItems?.items ?? []}
+          mappings={mappings}
+        />
+      </TabsContent>
     </Tabs>
   )
 }
-

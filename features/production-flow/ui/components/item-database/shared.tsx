@@ -235,7 +235,7 @@ export function buildQtyByLineItemMap(
 
 export function formatQtyDisplay(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "-"
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value)
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value)
 }
 
 export function maxWeightAssignments(weightMatrix: number[][]): Array<[number, number]> {

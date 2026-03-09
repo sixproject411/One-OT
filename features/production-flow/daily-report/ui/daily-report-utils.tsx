@@ -456,7 +456,7 @@ function formatPct(plan: number, actual: number): string {
   return `${pct.toFixed(2)} %`
 }
 
-const twoDecimalFormatter = new Intl.NumberFormat("id-ID", {
+const twoDecimalFormatter = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 0,
   maximumFractionDigits: 2,
 })

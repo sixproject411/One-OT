@@ -208,7 +208,7 @@ function buildProductLabel(row: CellValue[], source: ProductSource): string {
 
 function formatSeriesValue(value: unknown): string {
   const numberValue = typeof value === "number" ? value : Number(value)
-  return Number.isFinite(numberValue) ? numberValue.toLocaleString("id-ID") : "0"
+  return Number.isFinite(numberValue) ? numberValue.toLocaleString("en-US") : "0"
 }
 
 function extractLineName(summaryLabel: string): string {
@@ -421,7 +421,7 @@ export function PlanVsActualCharts({
               <BarChart data={summarySeries.periodSeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                 <CartesianGrid vertical={false} />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
-                <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("id-ID")} />
+                <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("en-US")} />
                 <ChartTooltip
                   cursor={false}
                   content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
@@ -445,7 +445,7 @@ export function PlanVsActualCharts({
               <LineChart data={summarySeries.dailySeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                 <CartesianGrid vertical={false} />
                 <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} interval="preserveStartEnd" />
-                <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("id-ID")} />
+                <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("en-US")} />
                 <ChartTooltip
                   cursor={false}
                   content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
@@ -510,7 +510,7 @@ export function PlanVsActualCharts({
                   <BarChart data={productSeries.periodSeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                     <CartesianGrid vertical={false} />
                     <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} />
-                    <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("id-ID")} />
+                    <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("en-US")} />
                     <ChartTooltip
                       cursor={false}
                       content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
@@ -534,7 +534,7 @@ export function PlanVsActualCharts({
                   <LineChart data={productSeries.dailySeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                     <CartesianGrid vertical={false} />
                     <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8} minTickGap={16} interval="preserveStartEnd" />
-                    <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("id-ID")} />
+                    <YAxis tickLine={false} axisLine={false} tickMargin={8} width={72} tickFormatter={(value: number) => value.toLocaleString("en-US")} />
                     <ChartTooltip
                       cursor={false}
                       content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
@@ -606,7 +606,7 @@ export function PlanVsActualCharts({
               <ChartContainer config={chartConfig} className="w-full" style={{ height: allLinesChartHeight }}>
                 <BarChart data={allLinesSeries} layout="vertical" margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                   <CartesianGrid horizontal={false} />
-                  <XAxis type="number" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => value.toLocaleString("id-ID")} />
+                  <XAxis type="number" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value: number) => value.toLocaleString("en-US")} />
                   <YAxis type="category" dataKey="line" tickLine={false} axisLine={false} width={120} tickMargin={8} />
                   <ChartTooltip
                     cursor={false}

@@ -115,7 +115,7 @@ function getDefaultPeriodLabel(groups: ColumnGroup[]): string {
 }
 
 function formatNum(value: number): string {
-  return value.toLocaleString("id-ID")
+  return value.toLocaleString("en-US")
 }
 
 function formatPct(value: number | null): string {

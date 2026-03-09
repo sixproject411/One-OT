@@ -247,7 +247,7 @@ function parseNumericValue(raw: CellValue): number | null {
 
 function formatCalculatedPercent(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return ""
-  return `${value.toFixed(2)}%`
+  return `${value}%`
 }
 
 function calculatePercent(numerator: number | null, denominator: number | null): number | null {
@@ -571,7 +571,7 @@ function formatEstimation(value: number | null): string {
   if (value === null || !Number.isFinite(value)) {
     return ""
   }
-  return `${value.toFixed(2)}%`
+  return `${value}%`
 }
 
 function getMetricShare(lineLabel: string, metric: string): number | null {

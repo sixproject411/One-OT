@@ -474,7 +474,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
   if (!dbPreview || !dbTableModel) return null
 
   const savedAtLabel = savedData.savedAt
-    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(savedData.savedAt)
+    ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(savedData.savedAt)
     : "-"
   const savedByLabel = savedData.savedBy?.fullName ?? savedData.savedBy?.uid ?? "-"
 

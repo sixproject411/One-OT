@@ -549,5 +549,5 @@ export function buildSanitizedSheetAoA(
 }
 
 export function formatDateJakarta(value: Date) {
-  return value.toLocaleDateString("id-ID", { timeZone: "Asia/Jakarta" })
+  return value.toLocaleDateString("en-US", { timeZone: "Asia/Jakarta" })
 }

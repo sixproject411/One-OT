@@ -941,7 +941,7 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
   }
 
   const savedAtLabel = data.savedAt
-    ? new Intl.DateTimeFormat("id-ID", {
+    ? new Intl.DateTimeFormat("en-US", {
         dateStyle: "long",
         timeStyle: "short",
         timeZone: "Asia/Jakarta",

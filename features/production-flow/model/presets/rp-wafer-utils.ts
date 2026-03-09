@@ -247,7 +247,7 @@ export function sumRoundedDateValues(
 
 export function toRoundedNumber(value: string | number | boolean | Date | null) {
   if (typeof value === "number" && Number.isFinite(value)) {
-    return Number.isInteger(value) ? value : Math.round(value)
+    return value
   }
 
   if (typeof value === "string") {
@@ -258,7 +258,7 @@ export function toRoundedNumber(value: string | number | boolean | Date | null) 
 
     const parsed = Number(normalized)
     if (Number.isFinite(parsed)) {
-      return Number.isInteger(parsed) ? parsed : Math.round(parsed)
+      return parsed
     }
   }
 

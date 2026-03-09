@@ -244,7 +244,7 @@ export function buildPivotPreviewFromInputFgRows(
         return null
       }
 
-      return Number.isInteger(qty) ? qty : Math.round(qty)
+      return qty
     })
 
     const periodSum = new Map<number, number>()
@@ -561,7 +561,7 @@ function parseActualQty(cell: XLSX.CellObject | undefined) {
   }
 
   if (typeof cell.v === "number" && Number.isFinite(cell.v)) {
-    return Number.isInteger(cell.v) ? cell.v : Math.round(cell.v)
+    return cell.v
   }
 
   const text = normalizeText(cell)
@@ -574,7 +574,7 @@ function parseActualQty(cell: XLSX.CellObject | undefined) {
     return null
   }
 
-  return Number.isInteger(numeric) ? numeric : Math.round(numeric)
+  return numeric
 }
 
 function normalizeText(cell: XLSX.CellObject | undefined) {

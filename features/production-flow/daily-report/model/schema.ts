@@ -162,7 +162,7 @@ export function computeLossOutputCtn(stopMinutes: number, targetPerHourCtn: numb
   if (!Number.isFinite(stopMinutes) || stopMinutes <= 0) return 0
   if (!Number.isFinite(targetPerHourCtn) || targetPerHourCtn === null || targetPerHourCtn <= 0) return 0
   const hours = stopMinutes / 60
-  return Math.round(hours * targetPerHourCtn * 100) / 100
+  return hours * targetPerHourCtn
 }
 
 export function todayDateKey(): string {

@@ -389,7 +389,7 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
       if (!normalized) return fallback
       const parsed = Number.parseFloat(normalized.replace(/,/g, "."))
       if (!Number.isFinite(parsed) || parsed < 0) return fallback
-      return Math.round(parsed * 100) / 100
+      return parsed
     }
 
     return {
@@ -614,7 +614,7 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
       return fallback
     }
 
-    return Math.round(parsed * 100) / 100
+    return parsed
   }
 
   function parseMetricInput(raw: string) {
@@ -628,7 +628,7 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
       return null
     }
 
-    return Math.round(parsed * 100) / 100
+    return parsed
   }
 
   function parseBpThresholdInput(raw: string, fallback: number) {
@@ -642,7 +642,7 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
       return fallback
     }
 
-    return Math.round(parsed * 100) / 100
+    return parsed
   }
 
   async function handleSaveBpEstimations() {

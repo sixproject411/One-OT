@@ -209,22 +209,6 @@ export function buildSanitizedCsv(aoa: CellValue[][]) {
 }
 
 export function roundToNearestIntegerIfDecimal(value: string | number | boolean | Date | null) {
-  if (typeof value === "number" && Number.isFinite(value) && !Number.isInteger(value)) {
-    return Math.round(value)
-  }
-
-  if (typeof value === "string") {
-    const normalized = value.trim().replaceAll(",", "")
-    if (normalized === "") {
-      return value
-    }
-
-    const parsed = Number(normalized)
-    if (Number.isFinite(parsed) && !Number.isInteger(parsed)) {
-      return Math.round(parsed)
-    }
-  }
-
   return value
 }
 
@@ -307,7 +291,7 @@ export function getDisplayValue(
   }
 
   const value = tableModel.aoa[rowPos]?.[colPos] ?? null
-  return formatCsvCellValue(value)
+  return formatDisplayCellValue(value)
 }
 
 export function findMarkerRowPosition(aoa: CellValue[][], marker: string) {
@@ -352,7 +336,7 @@ export function findAggregateColumnPosition(
 
 export function toRoundedNumeric(value: CellValue) {
   if (typeof value === "number" && Number.isFinite(value)) {
-    return Number.isInteger(value) ? value : Math.round(value)
+    return value
   }
 
   if (typeof value === "string") {
@@ -362,7 +346,7 @@ export function toRoundedNumeric(value: CellValue) {
     }
     const parsed = Number(normalized)
     if (Number.isFinite(parsed)) {
-      return Number.isInteger(parsed) ? parsed : Math.round(parsed)
+      return parsed
     }
   }
 
@@ -379,7 +363,26 @@ export function formatCsvCellValue(value: string | number | boolean | Date | nul
   }
 
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return value.toLocaleString('en-US')
+    return value.toString()
+  }
+
+  return String(value)
+}
+
+export function formatDisplayCellValue(value: string | number | boolean | Date | null) {
+  if (value === null || value === undefined) {
+    return ""
+  }
+
+  if (value instanceof Date) {
+    return formatDateJakarta(value)
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return new Intl.NumberFormat("id-ID", {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(value)
   }
 
   return String(value)

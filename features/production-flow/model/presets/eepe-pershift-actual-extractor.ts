@@ -73,7 +73,7 @@ export function extractEepePershiftActualTotals(
 
   const aoa = XLSX.utils.sheet_to_json(worksheet, {
     header: 1,
-    raw: false,
+    raw: true,
     blankrows: false,
     defval: null,
   }) as Array<Array<unknown>>

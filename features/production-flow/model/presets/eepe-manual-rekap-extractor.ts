@@ -175,7 +175,7 @@ export function isEepeManualWorkbook(workbook: XLSX.WorkBook) {
 
   const aoa = XLSX.utils.sheet_to_json(sheet, {
     header: 1,
-    raw: false,
+    raw: true,
     blankrows: false,
     defval: null,
   }) as unknown[][]

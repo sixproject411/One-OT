@@ -33,6 +33,7 @@ import {
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useSicBoard } from "@/features/production-flow/hooks/use-sic-board"
 import { type SicInterval, type SicShiftId } from "@/features/production-flow/data/sic-types"
+import { clampDateToRange, getMonthDateRange } from "@/features/production-flow/data/month-key-utils"
 import { cn } from "@/lib/utils"
 
 import { SicRecap } from "./sic-recap"
@@ -40,6 +41,7 @@ import { SicIntervalSheet } from "./sic-interval-sheet"
 
 interface SicTabProps {
   projectId: string
+  reportMonthKey: string
 }
 
 function toJakartaDateKey(date: Date): string {
@@ -86,8 +88,15 @@ function exportBoardCsv(filename: string, rows: string[][]) {
   URL.revokeObjectURL(url)
 }
 
-export function SicTab({ projectId }: SicTabProps) {
+export function SicTab({ projectId, reportMonthKey }: SicTabProps) {
   const { activeLines, loading: linesLoading } = useMasterLines(projectId)
+
+  const monthDateRange = useMemo(() => getMonthDateRange(reportMonthKey), [reportMonthKey])
+  const todayDate = useMemo(() => new Date(), [])
+  const calendarEndDate = useMemo(() => {
+    if (!monthDateRange) return todayDate
+    return monthDateRange.endDate < todayDate ? monthDateRange.endDate : todayDate
+  }, [monthDateRange, todayDate])
 
   const [selectedDate, setSelectedDate] = useState<Date>(new Date())
   const [selectedShiftId, setSelectedShiftId] = useState<SicShiftId>("S1")
@@ -107,7 +116,15 @@ export function SicTab({ projectId }: SicTabProps) {
   const selectedLine =
     selectedLineOverride > 0 ? selectedLineOverride : (activeLines[0]?.lineNumber ?? 0)
 
-  const dateKey = useMemo(() => toJakartaDateKey(selectedDate), [selectedDate])
+  const activeSelectedDate = useMemo(() => {
+    if (!monthDateRange) return selectedDate
+    return clampDateToRange(selectedDate, {
+      startDate: monthDateRange.startDate,
+      endDate: calendarEndDate,
+    })
+  }, [calendarEndDate, monthDateRange, selectedDate])
+
+  const dateKey = useMemo(() => toJakartaDateKey(activeSelectedDate), [activeSelectedDate])
 
   const {
     config,
@@ -289,11 +306,22 @@ export function SicTab({ projectId }: SicTabProps) {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-start font-normal">
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {format(selectedDate, "dd MMM yyyy", { locale: localeId })}
+                    {format(activeSelectedDate, "dd MMM yyyy", { locale: localeId })}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar mode="single" selected={selectedDate} onSelect={(value) => value && setSelectedDate(value)} initialFocus />
+                  <Calendar
+                    mode="single"
+                    selected={activeSelectedDate}
+                    defaultMonth={monthDateRange?.startDate ?? activeSelectedDate}
+                    disabled={(date) => {
+                      if (monthDateRange && (date < monthDateRange.startDate || date > monthDateRange.endDate)) return true
+                      if (date > calendarEndDate) return true
+                      return false
+                    }}
+                    onSelect={(value) => value && setSelectedDate(value)}
+                    initialFocus
+                  />
                 </PopoverContent>
               </Popover>
             </div>
@@ -567,7 +595,7 @@ export function SicTab({ projectId }: SicTabProps) {
 
       {mountedModes.recap ? (
         <div className={cn(viewMode === "recap" ? "" : "hidden")} aria-hidden={viewMode !== "recap"}>
-          <SicRecap projectId={projectId} />
+          <SicRecap projectId={projectId} reportMonthKey={reportMonthKey} />
         </div>
       ) : null}
     </div>

@@ -363,12 +363,12 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
             ) : null}
             {mountedReportViews.sic ? (
               <div className={cn(reportView === "sic" ? "" : "hidden")} aria-hidden={reportView !== "sic"}>
-                <SicTab projectId={projectId} />
+                <SicTab projectId={projectId} reportMonthKey={reportMonthKey} />
               </div>
             ) : null}
             {mountedReportViews["daily-report"] ? (
               <div className={cn(reportView === "daily-report" ? "" : "hidden")} aria-hidden={reportView !== "daily-report"}>
-                <DailyReportTab projectId={projectId} />
+                <DailyReportTab projectId={projectId} reportMonthKey={reportMonthKey} />
               </div>
             ) : null}
           </div>

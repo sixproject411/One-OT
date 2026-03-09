@@ -50,6 +50,7 @@ interface DailyReportSavedContentProps {
   isDeletingSingle: boolean
   handleDeleteSelected: () => Promise<void>
   toDateLabel: (dateKey: string) => string
+  reportMonthKey: string
 }
 
 export function DailyReportSavedContent({
@@ -75,6 +76,7 @@ export function DailyReportSavedContent({
   isDeletingSingle,
   handleDeleteSelected,
   toDateLabel,
+  reportMonthKey,
 }: DailyReportSavedContentProps) {
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
@@ -94,14 +96,14 @@ export function DailyReportSavedContent({
             <AlertDialog open={deleteAllOpen} onOpenChange={setDeleteAllOpen}>
               <AlertDialogTrigger asChild>
                 <Button type="button" variant="destructive" disabled={savedReports.length === 0}>
-                  <Trash2 className="mr-2 h-4 w-4" /> Delete All
+                  <Trash2 className="mr-2 h-4 w-4" /> Delete Bulan
                 </Button>
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Hapus semua report harian?</AlertDialogTitle>
+                  <AlertDialogTitle>Hapus semua report bulan {reportMonthKey}?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Tindakan ini akan menghapus semua laporan yang tersimpan dan tidak dapat dibatalkan.
+                    Tindakan ini akan menghapus semua laporan tersimpan pada bulan {reportMonthKey} dan tidak dapat dibatalkan.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <div className="space-y-2">

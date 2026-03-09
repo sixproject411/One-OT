@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -153,14 +153,10 @@ export function PlanVsActualPareto({
     return extractColumnGroups(mergedAoa).filter((group) => group.kind === "period")
   }, [mergedAoa])
 
-  useEffect(() => {
-    if (periodGroups.length === 0) {
-      setSelectedPeriodLabel("")
-      return
-    }
-
-    if (periodGroups.some((group) => group.label === selectedPeriodLabel)) return
-    setSelectedPeriodLabel(getDefaultPeriodLabel(periodGroups))
+  const effectiveSelectedPeriodLabel = useMemo(() => {
+    if (periodGroups.length === 0) return ""
+    if (periodGroups.some((group) => group.label === selectedPeriodLabel)) return selectedPeriodLabel
+    return getDefaultPeriodLabel(periodGroups)
   }, [periodGroups, selectedPeriodLabel])
 
   const effectiveBaseline = useMemo<ParetoBaseline>(() => {
@@ -170,7 +166,7 @@ export function PlanVsActualPareto({
   }, [baseline, hideAwalMeta, hideUpdateMeta])
 
   const summary = useMemo(() => {
-    const selectedGroup = periodGroups.find((group) => group.label === selectedPeriodLabel) ?? null
+    const selectedGroup = periodGroups.find((group) => group.label === effectiveSelectedPeriodLabel) ?? null
     if (!selectedGroup || mergedAoa.length <= 3) {
       return {
         rows: [] as ParetoRow[],
@@ -238,7 +234,7 @@ export function PlanVsActualPareto({
     }
   }, [
     periodGroups,
-    selectedPeriodLabel,
+    effectiveSelectedPeriodLabel,
     mergedAoa,
     selectedLine,
     hideAwalMeta,
@@ -275,7 +271,7 @@ export function PlanVsActualPareto({
 
           <div className="space-y-1">
             <div className="text-[11px] font-medium text-muted-foreground">Periode</div>
-            <Select value={selectedPeriodLabel} onValueChange={setSelectedPeriodLabel}>
+            <Select value={effectiveSelectedPeriodLabel} onValueChange={setSelectedPeriodLabel}>
               <SelectTrigger className="h-8 text-xs">
                 <SelectValue placeholder="Pilih periode" />
               </SelectTrigger>

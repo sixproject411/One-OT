@@ -20,14 +20,16 @@ import { useIsMobile } from "@/hooks/use-mobile"
 
 interface DailyReportTabProps {
   projectId: string
+  reportMonthKey: string
 }
 
-export function DailyReportTab({ projectId }: DailyReportTabProps) {
+export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProps) {
   const isMobile = useIsMobile()
-  const core = useDailyReportTabCore({ projectId })
+  const core = useDailyReportTabCore({ projectId, reportMonthKey })
   const saved = useDailyReportSaved({
     projectId,
-    savedReports: core.savedReports,
+    reportMonthKey,
+    reportMonthDateKeyRange: core.reportMonthDateKeyRange,
     hydrateValuesFromExternal: core.hydrateValuesFromExternal,
     setActiveTab: core.setActiveTab,
   })
@@ -138,6 +140,8 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
             toDateLabel={toDateLabel}
             dateKeyToDate={dateKeyToDate}
             toDateKey={toDateKey}
+            reportMonthDateRange={core.reportMonthDateRange}
+            effectiveMonthEndDate={core.effectiveMonthEndDate}
             lineNameMap={core.lineNameMap}
             activeLine={core.activeLine}
             activeLineIndex={core.activeLineIndex}
@@ -209,6 +213,7 @@ export function DailyReportTab({ projectId }: DailyReportTabProps) {
             isDeletingSingle={saved.isDeletingSingle}
             handleDeleteSelected={saved.handleDeleteSelected}
             toDateLabel={toDateLabel}
+            reportMonthKey={reportMonthKey}
           />
         </TabsContent>
 

@@ -29,11 +29,13 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { type SicShiftId } from "@/features/production-flow/data/sic-types"
+import { clampDateToRange, getMonthDateRange } from "@/features/production-flow/data/month-key-utils"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useSicRecap } from "@/features/production-flow/hooks/use-sic-recap"
 
 interface SicRecapProps {
   projectId: string
+  reportMonthKey: string
 }
 
 function toJakartaDateKey(date: Date): string {
@@ -76,20 +78,40 @@ function exportCsv(filename: string, rows: Array<Array<string | number>>) {
   URL.revokeObjectURL(url)
 }
 
-export function SicRecap({ projectId }: SicRecapProps) {
+export function SicRecap({ projectId, reportMonthKey }: SicRecapProps) {
   const { activeLines } = useMasterLines(projectId)
+  const monthDateRange = useMemo(() => getMonthDateRange(reportMonthKey), [reportMonthKey])
+  const todayDate = useMemo(() => new Date(), [])
+  const effectiveMonthEndDate = useMemo(() => {
+    if (!monthDateRange) return todayDate
+    return monthDateRange.endDate < todayDate ? monthDateRange.endDate : todayDate
+  }, [monthDateRange, todayDate])
 
-  const [fromDate, setFromDate] = useState(() => {
-    const now = new Date()
-    now.setDate(now.getDate() - 6)
-    return now
-  })
-  const [toDate, setToDate] = useState(() => new Date())
+  const [fromDate, setFromDate] = useState(() => monthDateRange?.startDate ?? new Date())
+  const [toDate, setToDate] = useState(() => effectiveMonthEndDate)
   const [lineFilter, setLineFilter] = useState<number | "all">("all")
   const [shiftFilter, setShiftFilter] = useState<SicShiftId | "all">("all")
 
-  const fromDateKey = useMemo(() => toJakartaDateKey(fromDate), [fromDate])
-  const toDateKey = useMemo(() => toJakartaDateKey(toDate), [toDate])
+  const effectiveFromDate = useMemo(() => {
+    if (!monthDateRange) return fromDate
+    return clampDateToRange(fromDate, {
+      startDate: monthDateRange.startDate,
+      endDate: effectiveMonthEndDate,
+    })
+  }, [effectiveMonthEndDate, fromDate, monthDateRange])
+
+  const effectiveToDate = useMemo(() => {
+    const base = monthDateRange
+      ? clampDateToRange(toDate, {
+          startDate: monthDateRange.startDate,
+          endDate: effectiveMonthEndDate,
+        })
+      : toDate
+    return base < effectiveFromDate ? effectiveFromDate : base
+  }, [effectiveFromDate, effectiveMonthEndDate, monthDateRange, toDate])
+
+  const fromDateKey = useMemo(() => toJakartaDateKey(effectiveFromDate), [effectiveFromDate])
+  const toDateKey = useMemo(() => toJakartaDateKey(effectiveToDate), [effectiveToDate])
 
   const { rows, summary, loading, error } = useSicRecap({
     projectId,
@@ -164,11 +186,26 @@ export function SicRecap({ projectId }: SicRecapProps) {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-start font-normal">
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {format(fromDate, "dd MMM yyyy", { locale: localeId })}
+                    {format(effectiveFromDate, "dd MMM yyyy", { locale: localeId })}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar mode="single" selected={fromDate} onSelect={(value) => value && setFromDate(value)} initialFocus />
+                  <Calendar
+                    mode="single"
+                    selected={effectiveFromDate}
+                    defaultMonth={monthDateRange?.startDate ?? effectiveFromDate}
+                    disabled={(date) => {
+                      if (monthDateRange && (date < monthDateRange.startDate || date > monthDateRange.endDate)) return true
+                      if (date > effectiveMonthEndDate) return true
+                      return false
+                    }}
+                    onSelect={(value) => {
+                      if (!value) return
+                      setFromDate(value)
+                      if (value > effectiveToDate) setToDate(value)
+                    }}
+                    initialFocus
+                  />
                 </PopoverContent>
               </Popover>
             </div>
@@ -179,11 +216,27 @@ export function SicRecap({ projectId }: SicRecapProps) {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-start font-normal">
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {format(toDate, "dd MMM yyyy", { locale: localeId })}
+                    {format(effectiveToDate, "dd MMM yyyy", { locale: localeId })}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar mode="single" selected={toDate} onSelect={(value) => value && setToDate(value)} initialFocus />
+                  <Calendar
+                    mode="single"
+                    selected={effectiveToDate}
+                    defaultMonth={monthDateRange?.startDate ?? effectiveToDate}
+                    disabled={(date) => {
+                      if (monthDateRange && (date < monthDateRange.startDate || date > monthDateRange.endDate)) return true
+                      if (date > effectiveMonthEndDate) return true
+                      if (date < effectiveFromDate) return true
+                      return false
+                    }}
+                    onSelect={(value) => {
+                      if (!value) return
+                      if (value < effectiveFromDate) return
+                      setToDate(value)
+                    }}
+                    initialFocus
+                  />
                 </PopoverContent>
               </Popover>
             </div>

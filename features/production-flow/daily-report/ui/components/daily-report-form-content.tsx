@@ -77,6 +77,8 @@ interface DailyReportFormContentProps {
   productNameSource: "lhp" | "rp"
   setProductNameSource: (source: "lhp" | "rp") => void
   todayDate?: Date
+  reportMonthDateRange?: { startDate: Date; endDate: Date } | null
+  effectiveMonthEndDate?: Date
   toDateLabel: (dateKey: string) => string
   dateKeyToDate: (dateKey: string) => Date | undefined
   toDateKey: (date: Date) => string
@@ -133,6 +135,8 @@ export function DailyReportFormContent({
   productNameSource,
   setProductNameSource,
   todayDate,
+  reportMonthDateRange,
+  effectiveMonthEndDate,
   toDateLabel,
   dateKeyToDate,
   toDateKey,
@@ -190,9 +194,21 @@ export function DailyReportFormContent({
                 <Calendar
                   mode="single"
                   selected={dateKeyToDate(values.meta.date)}
-                  disabled={todayDate ? { after: todayDate } : undefined}
+                  defaultMonth={dateKeyToDate(values.meta.date) ?? reportMonthDateRange?.startDate}
+                  disabled={(date) => {
+                    if (reportMonthDateRange) {
+                      if (date < reportMonthDateRange.startDate || date > reportMonthDateRange.endDate) return true
+                    }
+                    if (effectiveMonthEndDate && date > effectiveMonthEndDate) return true
+                    if (todayDate && date > todayDate) return true
+                    return false
+                  }}
                   onSelect={(selectedDate) => {
                     if (!selectedDate) return
+                    if (reportMonthDateRange) {
+                      if (selectedDate < reportMonthDateRange.startDate || selectedDate > reportMonthDateRange.endDate) return
+                    }
+                    if (effectiveMonthEndDate && selectedDate > effectiveMonthEndDate) return
                     if (todayDate && selectedDate > todayDate) return
                     setValues((prev) => ({
                       ...prev,

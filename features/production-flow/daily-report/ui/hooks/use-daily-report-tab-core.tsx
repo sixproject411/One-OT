@@ -18,13 +18,12 @@ import {
 } from "@/features/production-flow/daily-report/data/draft"
 import {
   saveProductionFlowDailyReportByDate,
-  subscribeProductionFlowDailyReports,
+  subscribeProductionFlowDailyReportsInRange,
   type ProductionFlowSavedReportListItem,
 } from "@/features/production-flow/daily-report/data/reports"
 import {
   computeDailyReportTotals,
   createDefaultDailyReportValues,
-  type DailyReportLine,
   type DailyReportValues,
   validateDailyReportValues,
 } from "@/features/production-flow/daily-report/model/schema"
@@ -32,12 +31,13 @@ import {
   subscribeItemMappingsByLine,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
-import { subscribeLhpInputFgLatest, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { subscribeLhpInputFgByMonth, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-actual-builder"
-import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
-import { subscribeRpWaferAwalLatest, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
-import { subscribeBpRekapBsLatest, type BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-rekap-bs-firestore"
-import { subscribeEepePershiftMonthlyLatest, type EepePershiftSavedDocument } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
+import { subscribeRpWaferByMonth, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
+import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import { subscribeBpRekapBsByMonth, type BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import { subscribeEepePershiftMonthlyByMonth, type EepePershiftSavedDocument } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
+import { clampDateToRange, getMonthDateKeyRange, getMonthDateRange, sanitizeMonthKey } from "@/features/production-flow/data/month-key-utils"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useMasterMesins } from "@/features/production-flow/hooks/use-master-mesins"
 import { useAuth } from "@/lib/firebase/auth-context"
@@ -55,7 +55,6 @@ import {
   isEditableElement,
   listDailyColumnPairsUpToDate,
   mergeLinesWithMaster,
-  padLineNumber,
   toDateKey,
   toDateLabel,
   toNumeric,
@@ -65,9 +64,10 @@ import { useDailyReportLineIssueState } from "@/features/production-flow/daily-r
 
 interface UseDailyReportTabCoreParams {
   projectId: string
+  reportMonthKey: string
 }
 
-export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams) {
+export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyReportTabCoreParams) {
   const { user, userProfile } = useAuth()
   const { activeLines, loading: linesLoading, error: linesError } = useMasterLines(projectId)
   const { activeMesins } = useMasterMesins(projectId)
@@ -104,6 +104,11 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
   const [canRedo, setCanRedo] = useState(false)
   const [changesOpen, setChangesOpen] = useState(false)
   const [baselineSignature, setBaselineSignature] = useState(() => createValuesHistorySignature(values))
+  const [baselineValues, setBaselineValues] = useState<DailyReportValues>(() => cloneDailyReportValues(values))
+
+  const normalizedReportMonthKey = useMemo(() => sanitizeMonthKey(reportMonthKey), [reportMonthKey])
+  const reportMonthDateRange = useMemo(() => getMonthDateRange(normalizedReportMonthKey ?? ""), [normalizedReportMonthKey])
+  const reportMonthDateKeyRange = useMemo(() => getMonthDateKeyRange(normalizedReportMonthKey ?? ""), [normalizedReportMonthKey])
 
   const skipAutosaveRef = useRef(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -114,7 +119,6 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
   const isApplyingUndoRedoRef = useRef(false)
   const lastHistorySignatureRef = useRef(createValuesHistorySignature(values))
   const pendingHistoryResetRef = useRef(false)
-  const baselineValuesRef = useRef<DailyReportValues>(cloneDailyReportValues(values))
   const pendingBaselineResetRef = useRef(false)
   const pendingJumpLineRef = useRef<number | null>(null)
 
@@ -200,14 +204,14 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
 
   const resetDirtyBaseline = useCallback((snapshot: DailyReportValues) => {
     const cloned = cloneDailyReportValues(snapshot)
-    baselineValuesRef.current = cloned
+    setBaselineValues(cloned)
     setBaselineSignature(createValuesHistorySignature(cloned))
   }, [])
 
   const dirtyChanges = useMemo(() => {
     void baselineSignature
-    return buildDirtyChanges(baselineValuesRef.current, values)
-  }, [baselineSignature, values])
+    return buildDirtyChanges(baselineValues, values)
+  }, [baselineSignature, baselineValues, values])
 
   const isDirty = dirtyChanges.length > 0
   const dirtyPathSet = useMemo(() => new Set(dirtyChanges.map((change) => change.rawPath)), [dirtyChanges])
@@ -332,17 +336,21 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
       }, 100)
     })
 
-    const unsubReports = subscribeProductionFlowDailyReports(
-      projectId,
-      (items) => {
-        setSavedReports(items)
-        setSavedReportsStatus("idle")
-      },
-      () => {
-        setSavedReports([])
-        setSavedReportsStatus("error")
-      },
-    )
+    const unsubReports = reportMonthDateKeyRange
+      ? subscribeProductionFlowDailyReportsInRange(
+          projectId,
+          reportMonthDateKeyRange.startDateKey,
+          reportMonthDateKeyRange.endDateKey,
+          (items) => {
+            setSavedReports(items)
+            setSavedReportsStatus("idle")
+          },
+          () => {
+            setSavedReports([])
+            setSavedReportsStatus("error")
+          },
+        )
+      : () => {}
 
     return () => {
       unsubConfig()
@@ -351,11 +359,22 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
       if (debounceRef.current) clearTimeout(debounceRef.current)
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
     }
-  }, [projectId])
+  }, [projectId, reportMonthDateKeyRange])
 
   useEffect(() => {
-    const unsubRp = subscribeRpWaferLatest(
+    if (!normalizedReportMonthKey) {
+      const unsubMappings = subscribeItemMappingsByLine(projectId, (data) => {
+        setMappings(data)
+        setMappingsLoading(false)
+      })
+      return () => {
+        unsubMappings()
+      }
+    }
+
+    const unsubRp = subscribeRpWaferByMonth(
       projectId,
+      normalizedReportMonthKey,
       (data) => {
         setRpUpdateData(data)
         setRpUpdateLoading(false)
@@ -365,8 +384,9 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
       },
     )
 
-    const unsubRpAwal = subscribeRpWaferAwalLatest(
+    const unsubRpAwal = subscribeRpWaferAwalByMonth(
       projectId,
+      normalizedReportMonthKey,
       (data) => {
         setRpAwalData(data)
         setRpAwalLoading(false)
@@ -376,8 +396,9 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
       },
     )
 
-    const unsubLhp = subscribeLhpInputFgLatest(
+    const unsubLhp = subscribeLhpInputFgByMonth(
       projectId,
+      normalizedReportMonthKey,
       (data) => {
         setLhpData(data)
         setLhpLoading(false)
@@ -392,8 +413,9 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
       setMappingsLoading(false)
     })
 
-    const unsubBp = subscribeBpRekapBsLatest(
+    const unsubBp = subscribeBpRekapBsByMonth(
       projectId,
+      normalizedReportMonthKey,
       (data) => {
         setBpData(data)
         setBpLoading(false)
@@ -403,8 +425,9 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
       },
     )
 
-    const unsubEepe = subscribeEepePershiftMonthlyLatest(
+    const unsubEepe = subscribeEepePershiftMonthlyByMonth(
       projectId,
+      normalizedReportMonthKey,
       (data) => {
         setEepeData(data)
         setEepeLoading(false)
@@ -422,9 +445,25 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
       unsubBp()
       unsubEepe()
     }
-  }, [projectId])
+  }, [projectId, normalizedReportMonthKey])
 
-  const rpData = rpSource === "awal" ? rpAwalData : rpUpdateData
+  const scopedSavedReports = useMemo(
+    () => (reportMonthDateKeyRange ? savedReports : []),
+    [reportMonthDateKeyRange, savedReports],
+  )
+  const scopedSavedReportsStatus = reportMonthDateKeyRange ? savedReportsStatus : "idle"
+  const scopedRpUpdateData = normalizedReportMonthKey ? rpUpdateData : null
+  const scopedRpAwalData = normalizedReportMonthKey ? rpAwalData : null
+  const effectiveLhpData = normalizedReportMonthKey ? lhpData : null
+  const scopedBpData = normalizedReportMonthKey ? bpData : null
+  const scopedEepeData = normalizedReportMonthKey ? eepeData : null
+  const scopedRpUpdateLoading = normalizedReportMonthKey ? rpUpdateLoading : false
+  const scopedRpAwalLoading = normalizedReportMonthKey ? rpAwalLoading : false
+  const scopedLhpLoading = normalizedReportMonthKey ? lhpLoading : false
+  const scopedBpLoading = normalizedReportMonthKey ? bpLoading : false
+  const scopedEepeLoading = normalizedReportMonthKey ? eepeLoading : false
+
+  const rpData = rpSource === "awal" ? scopedRpAwalData : scopedRpUpdateData
 
   const effectiveMappings = useMemo<ItemMappingByLine[]>(() => {
     if (rpSource === "awal") {
@@ -460,7 +499,9 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
   useEffect(() => {
     if (!pendingBaselineResetRef.current) return
     pendingBaselineResetRef.current = false
-    resetDirtyBaseline(values)
+    setTimeout(() => {
+      resetDirtyBaseline(values)
+    }, 0)
   }, [resetDirtyBaseline, values])
 
   useEffect(() => {
@@ -527,18 +568,20 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
 
   useEffect(() => {
     if (linesLoading) return
-    setValues((prev) => {
-      const mergedLines = mergeLinesWithMaster(activeLines, prev.lines)
-      if (mergedLines === prev.lines) return prev
-      return { ...prev, lines: mergedLines }
-    })
+    setTimeout(() => {
+      setValues((prev) => {
+        const mergedLines = mergeLinesWithMaster(activeLines, prev.lines)
+        if (mergedLines === prev.lines) return prev
+        return { ...prev, lines: mergedLines }
+      })
+    }, 0)
   }, [activeLines, linesLoading])
 
   const mergedAoa = useMemo<PlanVsActualCell[][] | null>(() => {
-    if (!rpData || !lhpData) return null
-    const result = buildPlanVsActualAoa(rpData.aoa, lhpData.aoa, effectiveMappings)
+    if (!rpData || !effectiveLhpData) return null
+    const result = buildPlanVsActualAoa(rpData.aoa, effectiveLhpData.aoa, effectiveMappings)
     return result.length > 0 ? (result as PlanVsActualCell[][]) : null
-  }, [effectiveMappings, lhpData, rpData])
+  }, [effectiveLhpData, effectiveMappings, rpData])
 
   const dailyColumnPair = useMemo(
     () => (mergedAoa ? findDailyColumnPair(mergedAoa, values.meta.date) : null),
@@ -546,12 +589,12 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
   )
 
   const rekapStatus = useMemo<"loading" | "missing" | "date-missing" | "ready">(() => {
-    if (rpUpdateLoading || rpAwalLoading || lhpLoading || mappingsLoading) return "loading"
-    if (!rpData || !lhpData) return "missing"
+    if (scopedRpUpdateLoading || scopedRpAwalLoading || scopedLhpLoading || mappingsLoading) return "loading"
+    if (!rpData || !effectiveLhpData) return "missing"
     if (!mergedAoa || mergedAoa.length === 0) return "missing"
     if (!dailyColumnPair) return "date-missing"
     return "ready"
-  }, [dailyColumnPair, lhpData, lhpLoading, mappingsLoading, mergedAoa, rpAwalLoading, rpData, rpUpdateLoading])
+  }, [dailyColumnPair, effectiveLhpData, mappingsLoading, mergedAoa, rpData, scopedLhpLoading, scopedRpAwalLoading, scopedRpUpdateLoading])
 
   const totals = useMemo(() => computeDailyReportTotals(values), [values])
   const lineNameMap = useMemo(() => new Map(activeLines.map((line) => [line.lineNumber, line.lineName])), [activeLines])
@@ -626,14 +669,39 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
   }, [accumulationText, values])
   const filteredSavedReports = useMemo(() => {
     const query = savedSearch.trim().toLowerCase()
-    if (!query) return savedReports
-    return savedReports.filter((report) => {
+    if (!query) return scopedSavedReports
+    return scopedSavedReports.filter((report) => {
       const formattedDate = toDateLabel(report.dateKey).toLowerCase()
       const updatedBy = report.updatedBy?.fullName?.toLowerCase() ?? report.updatedBy?.uid?.toLowerCase() ?? ""
       return report.dateKey.toLowerCase().includes(query) || formattedDate.includes(query) || updatedBy.includes(query)
     })
-  }, [savedReports, savedSearch])
+  }, [scopedSavedReports, savedSearch])
   const todayDate = useMemo(() => dateKeyToDate(toDateKey(new Date())), [])
+  const effectiveMonthEndDate = useMemo(() => {
+    if (!reportMonthDateRange) return todayDate
+    if (!todayDate) return reportMonthDateRange.endDate
+    return todayDate < reportMonthDateRange.endDate ? todayDate : reportMonthDateRange.endDate
+  }, [reportMonthDateRange, todayDate])
+
+  useEffect(() => {
+    if (!reportMonthDateRange || !effectiveMonthEndDate) return
+    const currentDate = dateKeyToDate(values.meta.date)
+    if (!currentDate) return
+    const clampedDate = clampDateToRange(currentDate, {
+      startDate: reportMonthDateRange.startDate,
+      endDate: effectiveMonthEndDate,
+    })
+    if (toDateKey(clampedDate) === values.meta.date) return
+    setTimeout(() => {
+      setValues((prev) => ({
+        ...prev,
+        meta: {
+          ...prev.meta,
+          date: toDateKey(clampedDate),
+        },
+      }))
+    }, 0)
+  }, [effectiveMonthEndDate, reportMonthDateRange, setValues, values.meta.date])
 
   const lineActiveMpCodesByLineNumber = useMemo(() => {
     const masterSet = new Set(masterMpCodes)
@@ -717,8 +785,8 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
     values,
     setValues,
     productNames,
-    savedReports,
-    savedReportsStatus,
+    savedReports: scopedSavedReports,
+    savedReportsStatus: scopedSavedReportsStatus,
     savedSearch,
     setSavedSearch,
     isLoading,
@@ -737,10 +805,10 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
     setProductNameSource,
     rpSource,
     setRpSource,
-    bpData,
-    eepeData,
-    bpLoading,
-    eepeLoading,
+    bpData: scopedBpData,
+    eepeData: scopedEepeData,
+    bpLoading: scopedBpLoading,
+    eepeLoading: scopedEepeLoading,
     mergedAoa,
     dailyColumnPair,
     rekapStatus,
@@ -751,6 +819,9 @@ export function useDailyReportTabCore({ projectId }: UseDailyReportTabCoreParams
     previewText,
     filteredSavedReports,
     todayDate,
+    reportMonthDateRange,
+    reportMonthDateKeyRange,
+    effectiveMonthEndDate,
     isLoadingProdukFromRekap,
     setIsLoadingProdukFromRekap,
     isLoadingBsFromRekap,

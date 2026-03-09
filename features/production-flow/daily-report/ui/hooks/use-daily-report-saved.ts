@@ -4,25 +4,26 @@ import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 
 import {
-  deleteAllProductionFlowDailyReportReports,
   deleteProductionFlowDailyReportByDate,
+  deleteProductionFlowDailyReportReportsInRange,
   getProductionFlowDailyReportByDate,
   type ProductionFlowSavedReportItem,
-  type ProductionFlowSavedReportListItem,
 } from "@/features/production-flow/daily-report/data/reports"
 import { buildPreviewText } from "@/features/production-flow/daily-report/ui/daily-report-utils"
 import type { DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
 
 interface UseDailyReportSavedParams {
   projectId: string
-  savedReports: ProductionFlowSavedReportListItem[]
+  reportMonthKey: string
+  reportMonthDateKeyRange: { startDateKey: string; endDateKey: string } | null
   hydrateValuesFromExternal: (nextValues: DailyReportValues) => void
   setActiveTab: (tab: string) => void
 }
 
 export function useDailyReportSaved({
   projectId,
-  savedReports,
+  reportMonthKey,
+  reportMonthDateKeyRange,
   hydrateValuesFromExternal,
   setActiveTab,
 }: UseDailyReportSavedParams) {
@@ -36,12 +37,8 @@ export function useDailyReportSaved({
   const [deleteAllConfirmText, setDeleteAllConfirmText] = useState("")
 
   useEffect(() => {
-    if (!selectedDateKey) {
-      setSelectedReport(null)
-      return
-    }
+    if (!selectedDateKey) return
 
-    setIsLoadingDetail(true)
     getProductionFlowDailyReportByDate(projectId, selectedDateKey)
       .then((item) => {
         if (!item) {
@@ -53,15 +50,6 @@ export function useDailyReportSaved({
       })
       .finally(() => setIsLoadingDetail(false))
   }, [projectId, selectedDateKey])
-
-  useEffect(() => {
-    if (!selectedDateKey) return
-    const exists = savedReports.some((item) => item.dateKey === selectedDateKey)
-    if (!exists) {
-      setSelectedDateKey(null)
-      setSelectedReport(null)
-    }
-  }, [savedReports, selectedDateKey])
 
   const selectedPreviewText = useMemo(() => {
     if (!selectedReport) return ""
@@ -90,8 +78,16 @@ export function useDailyReportSaved({
   }
 
   const handleDeleteAll = async () => {
+    if (!reportMonthDateKeyRange) {
+      toast.error("Bulan laporan belum dipilih.")
+      return
+    }
     setIsDeletingAll(true)
-    const result = await deleteAllProductionFlowDailyReportReports(projectId)
+    const result = await deleteProductionFlowDailyReportReportsInRange(
+      projectId,
+      reportMonthDateKeyRange.startDateKey,
+      reportMonthDateKeyRange.endDateKey,
+    )
     setIsDeletingAll(false)
     if (result.error) {
       toast.error(result.error)
@@ -101,7 +97,7 @@ export function useDailyReportSaved({
     setSelectedReport(null)
     setDeleteAllConfirmText("")
     setDeleteAllOpen(false)
-    toast.success(`Berhasil menghapus ${result.deletedCount} report.`)
+    toast.success(`Berhasil menghapus ${result.deletedCount} report bulan ${reportMonthKey}.`)
   }
 
   return {

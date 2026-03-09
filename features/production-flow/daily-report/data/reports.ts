@@ -122,6 +122,46 @@ export function subscribeProductionFlowDailyReports(
   })
 }
 
+export function subscribeProductionFlowDailyReportsInRange(
+  projectId: string,
+  startDateKey: string,
+  endDateKey: string,
+  onData: (items: ProductionFlowSavedReportListItem[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const q = query(
+    reportsCol(projectId),
+    where("dateKey", ">=", startDateKey),
+    where("dateKey", "<=", endDateKey),
+    orderBy("dateKey", "desc"),
+  )
+  return onSnapshot(q, {
+    next: (snap) => {
+      onData(
+        snap.docs.map((entry) => {
+          const raw = entry.data() as Record<string, unknown>
+          const updatedByRaw = raw.updatedBy && typeof raw.updatedBy === "object" ? (raw.updatedBy as Record<string, unknown>) : null
+          return {
+            dateKey: typeof raw.dateKey === "string" ? raw.dateKey : entry.id,
+            updatedAt: parseDate(raw.updatedAt),
+            updatedBy: updatedByRaw
+              ? {
+                  uid: typeof updatedByRaw.uid === "string" ? updatedByRaw.uid : "",
+                  fullName: typeof updatedByRaw.fullName === "string" ? updatedByRaw.fullName : undefined,
+                }
+              : null,
+          }
+        }),
+      )
+    },
+    error: (error) => {
+      console.error("subscribeProductionFlowDailyReportsInRange error:", error)
+      onData([])
+      onError?.(error)
+    },
+  })
+}
+
 export async function getProductionFlowDailyReportByDate(
   projectId: string,
   dateKey: string,
@@ -182,6 +222,42 @@ export async function deleteAllProductionFlowDailyReportReports(
   } catch (error) {
     console.error("deleteAllProductionFlowDailyReportReports error:", error)
     return { error: "Gagal menghapus semua report harian.", deletedCount: 0 }
+  }
+}
+
+export async function deleteProductionFlowDailyReportReportsInRange(
+  projectId: string,
+  startDateKey: string,
+  endDateKey: string,
+): Promise<{ error: string | null; deletedCount: number }> {
+  try {
+    const q = query(
+      reportsCol(projectId),
+      where("dateKey", ">=", startDateKey),
+      where("dateKey", "<=", endDateKey),
+      orderBy("dateKey", "asc"),
+    )
+    const reportsSnapshot = await getDocs(q)
+    if (reportsSnapshot.empty) {
+      return { error: null, deletedCount: 0 }
+    }
+
+    const refs = reportsSnapshot.docs.map((item) => item.ref)
+    const chunkSize = 450
+    let deletedCount = 0
+
+    for (let index = 0; index < refs.length; index += chunkSize) {
+      const chunk = refs.slice(index, index + chunkSize)
+      const batch = writeBatch(db)
+      chunk.forEach((ref) => batch.delete(ref))
+      await batch.commit()
+      deletedCount += chunk.length
+    }
+
+    return { error: null, deletedCount }
+  } catch (error) {
+    console.error("deleteProductionFlowDailyReportReportsInRange error:", error)
+    return { error: "Gagal menghapus report harian pada rentang bulan.", deletedCount: 0 }
   }
 }
 

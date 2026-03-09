@@ -34,23 +34,16 @@ export function useDailyReportLineIssueState({
   setLineSearch,
   lineActiveMpCodesByLineNumber,
 }: UseDailyReportLineIssueStateParams) {
-  const [activeLineNumber, setActiveLineNumber] = useState<number | null>(null)
+  const [activeLineNumberPref, setActiveLineNumberPref] = useState<number | null>(null)
   const [lineSwitcherOpen, setLineSwitcherOpen] = useState(false)
-  const [issueEditorOpen, setIssueEditorOpen] = useState(false)
   const [editingIssueId, setEditingIssueId] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (values.lines.length === 0) {
-      if (activeLineNumber !== null) setActiveLineNumber(null)
-      return
-    }
-    if (activeLineNumber === null) {
-      setActiveLineNumber(values.lines[0].lineNumber)
-      return
-    }
-    const hasLine = values.lines.some((line) => line.lineNumber === activeLineNumber)
-    if (!hasLine) setActiveLineNumber(values.lines[0].lineNumber)
-  }, [activeLineNumber, values.lines])
+  const activeLineNumber = useMemo(() => {
+    if (values.lines.length === 0) return null
+    if (activeLineNumberPref === null) return values.lines[0].lineNumber
+    const hasLine = values.lines.some((line) => line.lineNumber === activeLineNumberPref)
+    return hasLine ? activeLineNumberPref : values.lines[0].lineNumber
+  }, [activeLineNumberPref, values.lines])
 
   const activeLineIndex = useMemo(
     () => values.lines.findIndex((line) => line.lineNumber === activeLineNumber),
@@ -61,6 +54,7 @@ export function useDailyReportLineIssueState({
     () => activeLine?.issues.find((issue) => issue.id === editingIssueId) ?? null,
     [activeLine?.issues, editingIssueId],
   )
+  const issueEditorOpen = Boolean(editingIssueId && activeLine && activeIssue)
 
   const issueMpCodeOptions = useMemo(() => {
     if (!activeLine) return []
@@ -97,14 +91,6 @@ export function useDailyReportLineIssueState({
   }
 
   useEffect(() => {
-    if (!issueEditorOpen) return
-    if (!activeLine || !activeIssue) {
-      setIssueEditorOpen(false)
-      setEditingIssueId(null)
-    }
-  }, [activeIssue, activeLine, issueEditorOpen])
-
-  useEffect(() => {
     if (values.lines.length === 0) return
 
     const nextLines = values.lines.map((line) => {
@@ -139,21 +125,28 @@ export function useDailyReportLineIssueState({
     const nextIssue = createIssueEntry()
     setLine(activeLine.id, (line) => ({ ...line, issues: [...line.issues, nextIssue] }))
     setEditingIssueId(nextIssue.id)
-    setIssueEditorOpen(true)
   }
 
   const handleDeleteIssue = (issueId: string) => {
     if (!activeLine) return
     setLine(activeLine.id, (line) => ({ ...line, issues: line.issues.filter((issue) => issue.id !== issueId) }))
     if (editingIssueId === issueId) {
-      setIssueEditorOpen(false)
       setEditingIssueId(null)
     }
   }
 
   const handleEditIssue = (issueId: string) => {
     setEditingIssueId(issueId)
-    setIssueEditorOpen(true)
+  }
+
+  const setIssueEditorOpen = (open: boolean) => {
+    if (!open) {
+      setEditingIssueId(null)
+    }
+  }
+
+  const setActiveLineNumber = (lineNumber: number | null) => {
+    setActiveLineNumberPref(lineNumber)
   }
 
   const handleIssueDragEnd = (event: DragEndEvent) => {
@@ -222,18 +215,18 @@ export function useDailyReportLineIssueState({
   }
 
   const handleSelectLine = (lineNumber: number) => {
-    setActiveLineNumber(lineNumber)
+    setActiveLineNumberPref(lineNumber)
     handleLineSwitcherOpenChange(false)
   }
 
   const handlePrevLine = () => {
     if (activeLineIndex <= 0) return
-    setActiveLineNumber(values.lines[activeLineIndex - 1].lineNumber)
+    setActiveLineNumberPref(values.lines[activeLineIndex - 1].lineNumber)
   }
 
   const handleNextLine = () => {
     if (activeLineIndex < 0 || activeLineIndex >= values.lines.length - 1) return
-    setActiveLineNumber(values.lines[activeLineIndex + 1].lineNumber)
+    setActiveLineNumberPref(values.lines[activeLineIndex + 1].lineNumber)
   }
 
   return {

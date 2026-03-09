@@ -177,6 +177,14 @@ function filterBySource(
   return showLhp
 }
 
+function sortMappingsForRows(left: ItemMappingByLine, right: ItemMappingByLine): number {
+  const leftKey = left.lhpItemNo || left.rpItemNo || left.rpAwalItemNo || left.id
+  const rightKey = right.lhpItemNo || right.rpItemNo || right.rpAwalItemNo || right.id
+  const keyCompare = leftKey.localeCompare(rightKey, undefined, { numeric: true })
+  if (keyCompare !== 0) return keyCompare
+  return left.id.localeCompare(right.id)
+}
+
 export function ItemGraphTab({
   rpAwalItems,
   rpUpdateItems,
@@ -376,11 +384,17 @@ export function ItemGraphTab({
     [visibleEntities],
   )
 
+  const lineMappings = useMemo(
+    () =>
+      mappings
+        .filter((mapping) => normalizeLineCode(mapping.lineCode) === effectiveSelectedLine)
+        .sort(sortMappingsForRows),
+    [effectiveSelectedLine, mappings],
+  )
+
   const edges = useMemo(() => {
     const nextEdges: Edge[] = []
-    mappings
-      .filter((mapping) => normalizeLineCode(mapping.lineCode) === effectiveSelectedLine)
-      .forEach((mapping) => {
+    lineMappings.forEach((mapping) => {
         if (mapping.rpAwalItemNo && mapping.lhpItemNo) {
           const source = entityId("rpAwal", effectiveSelectedLine, mapping.rpAwalItemNo)
           const target = entityId("lhp", effectiveSelectedLine, mapping.lhpItemNo)
@@ -389,7 +403,7 @@ export function ItemGraphTab({
               id: `awal:${source}->${target}`,
               source,
               target,
-              type: "smoothstep",
+              type: "step",
               markerEnd: { type: MarkerType.ArrowClosed },
               style: { stroke: "#0ea5e9", strokeWidth: 1.4 },
             })
@@ -404,7 +418,7 @@ export function ItemGraphTab({
               id: `update:${source}->${target}`,
               source,
               target,
-              type: "smoothstep",
+              type: "step",
               markerEnd: { type: MarkerType.ArrowClosed },
               style: { stroke: "#8b5cf6", strokeWidth: 1.4 },
             })
@@ -412,14 +426,12 @@ export function ItemGraphTab({
         }
       })
     return nextEdges
-  }, [effectiveSelectedLine, mappings, visibleEntityIds])
+  }, [effectiveSelectedLine, lineMappings, visibleEntityIds])
 
   const mappingGroups = useMemo(() => {
     const groups: Array<{ mappingId: string; memberIds: string[] }> = []
 
-    mappings
-      .filter((mapping) => normalizeLineCode(mapping.lineCode) === effectiveSelectedLine)
-      .forEach((mapping) => {
+    lineMappings.forEach((mapping) => {
         const memberIds: string[] = []
         if (mapping.rpAwalItemNo) {
           memberIds.push(entityId("rpAwal", effectiveSelectedLine, mapping.rpAwalItemNo))
@@ -440,7 +452,23 @@ export function ItemGraphTab({
       })
 
     return groups
-  }, [effectiveSelectedLine, mappings, visibleEntityIds])
+  }, [effectiveSelectedLine, lineMappings, visibleEntityIds])
+
+  const rowLayout = useMemo(() => {
+    const rowIndexByEntityId = new Map<string, number>()
+    let mappingRowCount = 0
+
+    mappingGroups.forEach((group) => {
+      group.memberIds.forEach((memberId) => {
+        if (!rowIndexByEntityId.has(memberId)) {
+          rowIndexByEntityId.set(memberId, mappingRowCount)
+        }
+      })
+      mappingRowCount += 1
+    })
+
+    return { rowIndexByEntityId, mappingRowCount }
+  }, [mappingGroups])
 
   const connectedIds = useMemo(() => {
     if (!selectedNodeId) return new Set<string>()
@@ -468,14 +496,25 @@ export function ItemGraphTab({
       lhp: visibleEntities.filter((entity) => entity.source === "lhp").sort(sortEntities),
     }
 
-    const xGap = isMobile ? 210 : 270
-    const yGap = isMobile ? 74 : 84
+    const xGap = isMobile ? 208 : 276
+    const yGap = isMobile ? 80 : 92
     const yTop = 16
+    const unmatchedStartRow = rowLayout.mappingRowCount + (rowLayout.mappingRowCount > 0 ? 1 : 0)
+
+    const unmatchedCounter: Record<ItemSource, number> = {
+      rpAwal: 0,
+      rpUpdate: 0,
+      lhp: 0,
+    }
 
     return SOURCE_ORDER.flatMap((source, colIndex) =>
-      grouped[source].map((entity, rowIndex) => {
+      grouped[source].map((entity) => {
         const hasSelection = Boolean(selectedNodeId)
         const muted = hasSelection ? !connectedIds.has(entity.id) : false
+        const mappedRowIndex = rowLayout.rowIndexByEntityId.get(entity.id)
+        const rowIndex =
+          mappedRowIndex ?? unmatchedStartRow + unmatchedCounter[source]++
+
         return {
           id: entity.id,
           type: "item",
@@ -493,7 +532,7 @@ export function ItemGraphTab({
         } satisfies Node<ItemGraphNodeData>
       }),
     )
-  }, [connectedIds, isMobile, selectedNodeId, visibleEntities])
+  }, [connectedIds, isMobile, rowLayout, selectedNodeId, visibleEntities])
 
   const emphasizedEdges = useMemo(() => {
     if (!selectedNodeId) return edges

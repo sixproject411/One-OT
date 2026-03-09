@@ -1,10 +1,13 @@
 import {
+  collection,
   type DocumentData,
+  type QuerySnapshot,
   type Unsubscribe,
   Timestamp,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -12,12 +15,13 @@ import {
 
 import { db } from "@/lib/firebase/config"
 
+import { isValidMonthKey, sanitizeMonthKey, sortMonthKeysDesc } from "@/features/production-flow/data/month-key-utils"
 import { serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
 import type { EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
 
 const COLLECTION_NAME = "productionFlowEepeManualMonthly"
-const DOC_ID = "latest"
+const LATEST_DOC_ID = "latest"
 
 interface EepeManualSavedMetadata {
   fileName: string
@@ -49,7 +53,15 @@ interface SaveEepeManualPayload {
 }
 
 function eepeManualDocRef(projectId: string) {
-  return doc(db, "projects", projectId, COLLECTION_NAME, DOC_ID)
+  return doc(db, "projects", projectId, COLLECTION_NAME, LATEST_DOC_ID)
+}
+
+function eepeManualMonthlyDocRef(projectId: string, monthKey: string) {
+  return doc(db, "projects", projectId, COLLECTION_NAME, monthKey)
+}
+
+function eepeManualCollectionRef(projectId: string) {
+  return collection(db, "projects", projectId, COLLECTION_NAME)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -116,22 +128,68 @@ function parseDocument(data: DocumentData): EepeManualSavedDocument {
   }
 }
 
+function extractMonthKeysFromSnapshot(snapshot: QuerySnapshot<DocumentData>): string[] {
+  const months = new Set<string>()
+  snapshot.docs.forEach((docSnapshot) => {
+    const docId = docSnapshot.id
+    if (isValidMonthKey(docId)) {
+      months.add(docId)
+      return
+    }
+    const parsedMonthKey = sanitizeMonthKey(docSnapshot.data().metadata?.monthKey)
+    if (parsedMonthKey) months.add(parsedMonthKey)
+  })
+  return sortMonthKeysDesc(Array.from(months))
+}
+
 async function saveEepeManualMonthlyLatest(
   projectId: string,
   payload: SaveEepeManualPayload,
 ): Promise<{ error: string | null }> {
+  const monthKey = sanitizeMonthKey(payload.metadata.monthKey)
+  if (!monthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+  return saveEepeManualMonthlyByMonth(projectId, monthKey, payload)
+}
+
+async function saveEepeManualMonthlyByMonth(
+  projectId: string,
+  monthKey: string,
+  payload: SaveEepeManualPayload,
+): Promise<{ error: string | null }> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+
   try {
     const serializedAoa = serializeAoa(payload.aoa)
-    await setDoc(eepeManualDocRef(projectId), {
+    const metadata = {
+      ...payload.metadata,
+      monthKey: normalizedMonthKey,
+      rowCount: serializedAoa.length,
+      colCount: serializedAoa.length > 0 ? serializedAoa[0].length : 0,
+    }
+
+    await setDoc(eepeManualMonthlyDocRef(projectId, normalizedMonthKey), {
       aoa: JSON.stringify(serializedAoa),
-      metadata: {
-        ...payload.metadata,
-        rowCount: serializedAoa.length,
-        colCount: serializedAoa.length > 0 ? serializedAoa[0].length : 0,
-      },
+      metadata,
       savedBy: payload.savedBy,
       savedAt: serverTimestamp(),
     })
+
+    await setDoc(
+      eepeManualDocRef(projectId),
+      {
+        aoa: JSON.stringify(serializedAoa),
+        metadata,
+        savedBy: payload.savedBy,
+        savedAt: serverTimestamp(),
+      },
+      { merge: true },
+    )
+
     return { error: null }
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Unknown error" }
@@ -165,6 +223,82 @@ async function getEepeManualMonthlyLatest(projectId: string) {
   return parseDocument(snap.data())
 }
 
+function subscribeEepeManualMonthlyByMonth(
+  projectId: string,
+  monthKey: string,
+  onData: (data: EepeManualSavedDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    onData(null)
+    return () => {}
+  }
+
+  return onSnapshot(
+    eepeManualMonthlyDocRef(projectId, normalizedMonthKey),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null)
+        return
+      }
+      onData(parseDocument(snap.data()))
+    },
+    (error) => {
+      onData(null)
+      onError?.(error)
+    },
+  )
+}
+
+async function getEepeManualMonthlyByMonth(projectId: string, monthKey: string) {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) return null
+  const snap = await getDoc(eepeManualMonthlyDocRef(projectId, normalizedMonthKey))
+  if (!snap.exists()) return null
+  return parseDocument(snap.data())
+}
+
+async function deleteEepeManualMonthlyByMonth(projectId: string, monthKey: string): Promise<{ error: string | null }> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+
+  try {
+    await deleteDoc(eepeManualMonthlyDocRef(projectId, normalizedMonthKey))
+    return { error: null }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Unknown error" }
+  }
+}
+
+function subscribeEepeManualMonthKeys(
+  projectId: string,
+  onData: (monthKeys: string[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    eepeManualCollectionRef(projectId),
+    (snapshot) => {
+      onData(extractMonthKeysFromSnapshot(snapshot))
+    },
+    (error) => {
+      onError?.(error)
+      onData([])
+    },
+  )
+}
+
+async function listEepeManualMonthKeys(projectId: string): Promise<string[]> {
+  try {
+    const snapshot = await getDocs(eepeManualCollectionRef(projectId))
+    return extractMonthKeysFromSnapshot(snapshot)
+  } catch {
+    return []
+  }
+}
+
 async function deleteEepeManualMonthlyLatest(projectId: string): Promise<{ error: string | null }> {
   try {
     await deleteDoc(eepeManualDocRef(projectId))
@@ -179,6 +313,12 @@ export {
   subscribeEepeManualMonthlyLatest,
   getEepeManualMonthlyLatest,
   deleteEepeManualMonthlyLatest,
+  saveEepeManualMonthlyByMonth,
+  subscribeEepeManualMonthlyByMonth,
+  getEepeManualMonthlyByMonth,
+  deleteEepeManualMonthlyByMonth,
+  subscribeEepeManualMonthKeys,
+  listEepeManualMonthKeys,
 }
 export type {
   EepeManualSavedDocument,

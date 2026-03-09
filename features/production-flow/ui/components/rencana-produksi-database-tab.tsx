@@ -24,33 +24,33 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import {
-  deleteLhpInputFgLatest,
-  subscribeLhpInputFgLatest,
+  deleteLhpInputFgByMonth,
+  subscribeLhpInputFgByMonth,
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import {
-  deleteEepePershiftMonthlyLatest,
-  subscribeEepePershiftMonthlyLatest,
+  deleteEepePershiftMonthlyByMonth,
+  subscribeEepePershiftMonthlyByMonth,
   type EepePershiftSavedDocument,
 } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import {
-  deleteEepeManualMonthlyLatest,
-  subscribeEepeManualMonthlyLatest,
+  deleteEepeManualMonthlyByMonth,
+  subscribeEepeManualMonthlyByMonth,
   type EepeManualSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import {
-  deleteBpRekapBsLatest,
-  subscribeBpRekapBsLatest,
+  deleteBpRekapBsByMonth,
+  subscribeBpRekapBsByMonth,
   type BpRekapBsSavedDocument,
 } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import {
-  deleteRpWaferLatest,
-  subscribeRpWaferLatest,
+  deleteRpWaferByMonth,
+  subscribeRpWaferByMonth,
   type RpWaferSavedDocument,
 } from "@/features/production-flow/data/rp-wafer-firestore"
 import {
-  deleteRpWaferAwalLatest,
-  subscribeRpWaferAwalLatest,
+  deleteRpWaferAwalByMonth,
+  subscribeRpWaferAwalByMonth,
   type RpWaferAwalSavedDocument,
 } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
@@ -67,7 +67,7 @@ import {
   type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
 
-export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string }) {
+export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { projectId: string; reportMonthKey: string }) {
   // RP Wafer subscription
   const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
   const [rpLoading, setRpLoading] = useState(true)
@@ -89,58 +89,76 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
   const [bpLoading, setBpLoading] = useState(true)
 
   useEffect(() => {
-    const unsub = subscribeRpWaferLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeRpWaferByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setRpData(data); setRpLoading(false) },
       () => { setRpLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeRpWaferAwalLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeRpWaferAwalByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setRpAwalData(data); setRpAwalLoading(false) },
       () => { setRpAwalLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeLhpInputFgLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeLhpInputFgByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setLhpData(data); setLhpLoading(false) },
       () => { setLhpLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeEepePershiftMonthlyLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeEepePershiftMonthlyByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setEepeData(data); setEepeLoading(false) },
       () => { setEepeLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeBpRekapBsLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeBpRekapBsByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setBpData(data); setBpLoading(false) },
       () => { setBpLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeEepeManualMonthlyLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeEepeManualMonthlyByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setEepeManualData(data); setEepeManualLoading(false) },
       () => { setEepeManualLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || eepeManualLoading || bpLoading
 
@@ -181,7 +199,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
         <DatabasePresetCard
           label="Rencana Produksi (RP Awal)"
           savedData={rpAwalData}
-          onDelete={() => deleteRpWaferAwalLatest(projectId)}
+          onDelete={() => deleteRpWaferAwalByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data Rencana Produksi RP Awal?"
           colorized
         />
@@ -190,7 +208,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
         <DatabasePresetCard
           label="Rencana Produksi (RP Update)"
           savedData={rpData}
-          onDelete={() => deleteRpWaferLatest(projectId)}
+          onDelete={() => deleteRpWaferByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data Rencana Produksi RP Update?"
           colorized
         />
@@ -199,7 +217,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
         <DatabasePresetCard
           label="LHP Input FG"
           savedData={lhpData}
-          onDelete={() => deleteLhpInputFgLatest(projectId)}
+          onDelete={() => deleteLhpInputFgByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data LHP Input FG?"
           colorized
         />
@@ -208,7 +226,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
         <DatabasePresetCard
           label="EEPE"
           savedData={eepeData}
-          onDelete={() => deleteEepePershiftMonthlyLatest(projectId)}
+          onDelete={() => deleteEepePershiftMonthlyByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data EEPE?"
           colorized
         />
@@ -217,7 +235,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
         <DatabasePresetCard
           label="EEPE Manual"
           savedData={eepeManualData}
-          onDelete={() => deleteEepeManualMonthlyLatest(projectId)}
+          onDelete={() => deleteEepeManualMonthlyByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data EEPE Manual?"
           colorized
         />
@@ -226,7 +244,7 @@ export function RencanaProduksiDatabaseTab({ projectId }: { projectId: string })
         <DatabasePresetCard
           label="BP Rekap BS"
           savedData={bpData}
-          onDelete={() => deleteBpRekapBsLatest(projectId)}
+          onDelete={() => deleteBpRekapBsByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data BP Rekap BS?"
           colorized
           canHideEmptyRows

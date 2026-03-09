@@ -1,10 +1,13 @@
 import {
+  collection,
   type DocumentData,
+  type QuerySnapshot,
   type Unsubscribe,
   Timestamp,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -12,6 +15,7 @@ import {
 
 import { db } from "@/lib/firebase/config"
 
+import { isValidMonthKey, sanitizeMonthKey, sortMonthKeysDesc } from "@/features/production-flow/data/month-key-utils"
 import { serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
 import type { EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
@@ -21,7 +25,7 @@ import type { EepeWeekMode } from "@/features/production-flow/model/presets/eepe
 // ---------------------------------------------------------------------------
 
 const COLLECTION_NAME = "productionFlowEepePershiftMonthly"
-const DOC_ID = "latest"
+const LATEST_DOC_ID = "latest"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -61,7 +65,15 @@ interface SaveEepePershiftPayload {
 // ---------------------------------------------------------------------------
 
 function eepeDocRef(projectId: string) {
-  return doc(db, "projects", projectId, COLLECTION_NAME, DOC_ID)
+  return doc(db, "projects", projectId, COLLECTION_NAME, LATEST_DOC_ID)
+}
+
+function eepeMonthlyDocRef(projectId: string, monthKey: string) {
+  return doc(db, "projects", projectId, COLLECTION_NAME, monthKey)
+}
+
+function eepeCollectionRef(projectId: string) {
+  return collection(db, "projects", projectId, COLLECTION_NAME)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -129,6 +141,20 @@ function parseDocument(data: DocumentData): EepePershiftSavedDocument {
   }
 }
 
+function extractMonthKeysFromSnapshot(snapshot: QuerySnapshot<DocumentData>): string[] {
+  const months = new Set<string>()
+  snapshot.docs.forEach((docSnapshot) => {
+    const docId = docSnapshot.id
+    if (isValidMonthKey(docId)) {
+      months.add(docId)
+      return
+    }
+    const parsedMonthKey = sanitizeMonthKey(docSnapshot.data().metadata?.monthKey)
+    if (parsedMonthKey) months.add(parsedMonthKey)
+  })
+  return sortMonthKeysDesc(Array.from(months))
+}
+
 // ---------------------------------------------------------------------------
 // CRUD Operations
 // ---------------------------------------------------------------------------
@@ -137,18 +163,50 @@ async function saveEepePershiftMonthlyLatest(
   projectId: string,
   payload: SaveEepePershiftPayload,
 ): Promise<{ error: string | null }> {
+  const monthKey = sanitizeMonthKey(payload.metadata.monthKey)
+  if (!monthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+  return saveEepePershiftMonthlyByMonth(projectId, monthKey, payload)
+}
+
+async function saveEepePershiftMonthlyByMonth(
+  projectId: string,
+  monthKey: string,
+  payload: SaveEepePershiftPayload,
+): Promise<{ error: string | null }> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+
   try {
     const serializedAoa = serializeAoa(payload.aoa)
-    await setDoc(eepeDocRef(projectId), {
+    const metadata = {
+      ...payload.metadata,
+      monthKey: normalizedMonthKey,
+      rowCount: serializedAoa.length,
+      colCount: serializedAoa.length > 0 ? serializedAoa[0].length : 0,
+    }
+
+    await setDoc(eepeMonthlyDocRef(projectId, normalizedMonthKey), {
       aoa: JSON.stringify(serializedAoa),
-      metadata: {
-        ...payload.metadata,
-        rowCount: serializedAoa.length,
-        colCount: serializedAoa.length > 0 ? serializedAoa[0].length : 0,
-      },
+      metadata,
       savedBy: payload.savedBy,
       savedAt: serverTimestamp(),
     })
+
+    await setDoc(
+      eepeDocRef(projectId),
+      {
+        aoa: JSON.stringify(serializedAoa),
+        metadata,
+        savedBy: payload.savedBy,
+        savedAt: serverTimestamp(),
+      },
+      { merge: true },
+    )
+
     return { error: null }
   } catch (error) {
     return { error: error instanceof Error ? error.message : "Unknown error" }
@@ -182,6 +240,82 @@ async function getEepePershiftMonthlyLatest(projectId: string) {
   return parseDocument(snap.data())
 }
 
+function subscribeEepePershiftMonthlyByMonth(
+  projectId: string,
+  monthKey: string,
+  onData: (data: EepePershiftSavedDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    onData(null)
+    return () => {}
+  }
+
+  return onSnapshot(
+    eepeMonthlyDocRef(projectId, normalizedMonthKey),
+    (snap) => {
+      if (!snap.exists()) {
+        onData(null)
+        return
+      }
+      onData(parseDocument(snap.data()))
+    },
+    (error) => {
+      onData(null)
+      onError?.(error)
+    },
+  )
+}
+
+async function getEepePershiftMonthlyByMonth(projectId: string, monthKey: string) {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) return null
+  const snap = await getDoc(eepeMonthlyDocRef(projectId, normalizedMonthKey))
+  if (!snap.exists()) return null
+  return parseDocument(snap.data())
+}
+
+async function deleteEepePershiftMonthlyByMonth(projectId: string, monthKey: string): Promise<{ error: string | null }> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+
+  try {
+    await deleteDoc(eepeMonthlyDocRef(projectId, normalizedMonthKey))
+    return { error: null }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Unknown error" }
+  }
+}
+
+function subscribeEepePershiftMonthKeys(
+  projectId: string,
+  onData: (monthKeys: string[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    eepeCollectionRef(projectId),
+    (snapshot) => {
+      onData(extractMonthKeysFromSnapshot(snapshot))
+    },
+    (error) => {
+      onError?.(error)
+      onData([])
+    },
+  )
+}
+
+async function listEepePershiftMonthKeys(projectId: string): Promise<string[]> {
+  try {
+    const snapshot = await getDocs(eepeCollectionRef(projectId))
+    return extractMonthKeysFromSnapshot(snapshot)
+  } catch {
+    return []
+  }
+}
+
 async function deleteEepePershiftMonthlyLatest(projectId: string): Promise<{ error: string | null }> {
   try {
     await deleteDoc(eepeDocRef(projectId))
@@ -200,6 +334,12 @@ export {
   subscribeEepePershiftMonthlyLatest,
   getEepePershiftMonthlyLatest,
   deleteEepePershiftMonthlyLatest,
+  saveEepePershiftMonthlyByMonth,
+  subscribeEepePershiftMonthlyByMonth,
+  getEepePershiftMonthlyByMonth,
+  deleteEepePershiftMonthlyByMonth,
+  subscribeEepePershiftMonthKeys,
+  listEepePershiftMonthKeys,
 }
 export type {
   EepePershiftSavedDocument,

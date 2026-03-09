@@ -1,6 +1,6 @@
 "use client"
 
-import { createElement, useMemo, useState } from "react"
+import { createElement, useEffect, useMemo, useState } from "react"
 import { ArrowLeftRight, ClipboardList, Cog, Database, FileText, GitGraph, ListChecks, Package, Timer, UploadCloud } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
@@ -10,6 +10,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
+import { subscribeBpRekapBsMonthKeys } from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import { subscribeEepeManualMonthKeys } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import { subscribeEepePershiftMonthKeys } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
+import { subscribeLhpInputFgMonthKeys } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { subscribeRpWaferAwalMonthKeys } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import { subscribeRpWaferMonthKeys } from "@/features/production-flow/data/rp-wafer-firestore"
 import { ItemDatabaseTab } from "@/features/production-flow/ui/components/item-database-tab"
 import { MasterItemTab } from "@/features/production-flow/ui/components/master-item-tab"
 import { MasterLineTab } from "@/features/production-flow/ui/components/master-line-tab"
@@ -38,6 +44,9 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const { hasLines, activeLineNumbers, activeLineLabels, loading: linesLoading } = useMasterLines(projectId)
   const [masterView, setMasterView] = useState<"line" | "item" | "mesin">("line")
   const [reportView, setReportView] = useState<"database" | "item-database" | "plan-vs-actual" | "bs-processing" | "sic" | "daily-report">("database")
+  const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
+  const [reportMonthKey, setReportMonthKey] = useState<string>("")
+  const [reportMonthsLoading, setReportMonthsLoading] = useState(true)
   const [mountedMasterViews, setMountedMasterViews] = useState({ line: true, item: false, mesin: false })
   const [mountedReportViews, setMountedReportViews] = useState({
     database: true,
@@ -78,6 +87,70 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     setReportView(value)
     setMountedReportViews((prev) => ({ ...prev, [value]: true }))
   }
+
+  useEffect(() => {
+    const sourceMonths = {
+      rpUpdate: [] as string[],
+      rpAwal: [] as string[],
+      lhp: [] as string[],
+      eepe: [] as string[],
+      eepeManual: [] as string[],
+      bp: [] as string[],
+    }
+
+    const buildAndSet = () => {
+      const merged = Array.from(
+        new Set([
+          ...sourceMonths.rpUpdate,
+          ...sourceMonths.rpAwal,
+          ...sourceMonths.lhp,
+          ...sourceMonths.eepe,
+          ...sourceMonths.eepeManual,
+          ...sourceMonths.bp,
+        ]),
+      ).sort((left, right) => right.localeCompare(left))
+      setReportMonthOptions(merged)
+      setReportMonthKey((previous) => {
+        if (previous && merged.includes(previous)) return previous
+        return merged[0] ?? ""
+      })
+      setReportMonthsLoading(false)
+    }
+
+    const unsubRpUpdate = subscribeRpWaferMonthKeys(projectId, (months) => {
+      sourceMonths.rpUpdate = months
+      buildAndSet()
+    })
+    const unsubRpAwal = subscribeRpWaferAwalMonthKeys(projectId, (months) => {
+      sourceMonths.rpAwal = months
+      buildAndSet()
+    })
+    const unsubLhp = subscribeLhpInputFgMonthKeys(projectId, (months) => {
+      sourceMonths.lhp = months
+      buildAndSet()
+    })
+    const unsubEepe = subscribeEepePershiftMonthKeys(projectId, (months) => {
+      sourceMonths.eepe = months
+      buildAndSet()
+    })
+    const unsubEepeManual = subscribeEepeManualMonthKeys(projectId, (months) => {
+      sourceMonths.eepeManual = months
+      buildAndSet()
+    })
+    const unsubBp = subscribeBpRekapBsMonthKeys(projectId, (months) => {
+      sourceMonths.bp = months
+      buildAndSet()
+    })
+
+    return () => {
+      unsubRpUpdate()
+      unsubRpAwal()
+      unsubLhp()
+      unsubEepe()
+      unsubEepeManual()
+      unsubBp()
+    }
+  }, [projectId])
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 pb-10 pt-6 sm:px-6 lg:px-8">
@@ -203,21 +276,43 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
 
         <TabsContent value="laporan">
           <div className="space-y-4">
-            <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm font-medium">Laporan View</p>
-              <div className="sm:hidden">
-                <Select value={reportView} onValueChange={(value) => handleReportViewChange(value as typeof reportView)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {reportItems.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            <div className="flex flex-col gap-3 rounded-lg border bg-card p-3">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm font-medium">Laporan View</p>
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                  <div className="w-full sm:w-[190px]">
+                    <Select
+                      value={reportMonthKey || undefined}
+                      onValueChange={setReportMonthKey}
+                      disabled={reportMonthOptions.length === 0 || reportMonthsLoading}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue placeholder={reportMonthsLoading ? "Memuat bulan..." : "Pilih bulan laporan"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {reportMonthOptions.map((monthKey) => (
+                          <SelectItem key={monthKey} value={monthKey}>
+                            {monthKey}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="sm:hidden">
+                    <Select value={reportView} onValueChange={(value) => handleReportViewChange(value as typeof reportView)}>
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {reportItems.map((item) => (
+                          <SelectItem key={item.value} value={item.value}>
+                            {item.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
               </div>
               <div className="hidden flex-wrap gap-2 sm:flex">
                 {reportItems.map((item) => {
@@ -240,24 +335,30 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
               </div>
             </div>
 
+            {!reportMonthKey ? (
+              <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+                Belum ada data bulanan. Simpan data dari tab Input terlebih dahulu.
+              </div>
+            ) : null}
+
             {mountedReportViews.database ? (
               <div className={cn(reportView === "database" ? "" : "hidden")} aria-hidden={reportView !== "database"}>
-                <RencanaProduksiDatabaseTab projectId={projectId} />
+                <RencanaProduksiDatabaseTab projectId={projectId} reportMonthKey={reportMonthKey} />
               </div>
             ) : null}
             {mountedReportViews["item-database"] ? (
               <div className={cn(reportView === "item-database" ? "" : "hidden")} aria-hidden={reportView !== "item-database"}>
-                <ItemDatabaseTab projectId={projectId} />
+                <ItemDatabaseTab projectId={projectId} reportMonthKey={reportMonthKey} />
               </div>
             ) : null}
             {mountedReportViews["plan-vs-actual"] ? (
               <div className={cn(reportView === "plan-vs-actual" ? "" : "hidden")} aria-hidden={reportView !== "plan-vs-actual"}>
-                <PlanVsActualTab projectId={projectId} />
+                <PlanVsActualTab projectId={projectId} reportMonthKey={reportMonthKey} />
               </div>
             ) : null}
             {mountedReportViews["bs-processing"] ? (
               <div className={cn(reportView === "bs-processing" ? "" : "hidden")} aria-hidden={reportView !== "bs-processing"}>
-                <BsProcessingTab projectId={projectId} />
+                <BsProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
               </div>
             ) : null}
             {mountedReportViews.sic ? (

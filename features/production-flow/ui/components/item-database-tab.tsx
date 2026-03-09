@@ -11,24 +11,24 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
-  getLhpInputFgLatest,
+  getLhpInputFgByMonth,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
-import { getRpWaferAwalLatest } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import { getRpWaferAwalByMonth } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import {
   subscribeItemMappingsByLine,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
   extractUniqueItems,
-  saveLhpInputFgItems,
-  saveRpWaferAwalItems,
-  saveRpWaferItems,
-  subscribeLhpInputFgItems,
-  subscribeRpWaferAwalItems,
-  subscribeRpWaferItems,
+  saveLhpInputFgItemsByMonth,
+  saveRpWaferAwalItemsByMonth,
+  saveRpWaferItemsByMonth,
+  subscribeLhpInputFgItemsByMonth,
+  subscribeRpWaferAwalItemsByMonth,
+  subscribeRpWaferItemsByMonth,
   type ProductionItemsDocument,
 } from "@/features/production-flow/data/production-items-firestore"
-import { getRpWaferLatest } from "@/features/production-flow/data/rp-wafer-firestore"
+import { getRpWaferByMonth } from "@/features/production-flow/data/rp-wafer-firestore"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 import { MappingEditor } from "./item-database/mapping-editor"
@@ -36,7 +36,7 @@ import { ItemGraphTab } from "./item-database/item-graph-tab"
 import { ItemPresetCard } from "./item-database/item-preset-card"
 import { makeLineItemKey } from "./item-database/shared"
 
-export function ItemDatabaseTab({ projectId }: { projectId: string }) {
+export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: string; reportMonthKey: string }) {
   const { user, userProfile } = useAuth()
   const [rpUpdateItems, setRpUpdateItems] = useState<ProductionItemsDocument | null>(null)
   const [rpAwalItems, setRpAwalItems] = useState<ProductionItemsDocument | null>(null)
@@ -50,31 +50,40 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
   const [rpSource, setRpSource] = useState<"update" | "awal">("update")
 
   useEffect(() => {
-    const unsub = subscribeRpWaferItems(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeRpWaferItemsByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setRpUpdateItems(data); setRpUpdateLoading(false) },
       () => { setRpUpdateLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeRpWaferAwalItems(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeRpWaferAwalItemsByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setRpAwalItems(data); setRpAwalLoading(false) },
       () => { setRpAwalLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeLhpInputFgItems(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeLhpInputFgItemsByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setLhpItems(data); setLhpLoading(false) },
       () => { setLhpLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
     const unsub = subscribeItemMappingsByLine(projectId, (data) => {
@@ -85,20 +94,20 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
   }, [projectId])
 
   async function handleSync() {
-    if (!user) return
+    if (!user || !reportMonthKey) return
     setIsSyncing(true)
     let rpCount = 0
     let lhpCount = 0
 
     try {
-      const rpData = await getRpWaferLatest(projectId)
-      const rpAwalData = rpSource === "awal" ? await getRpWaferAwalLatest(projectId) : null
+      const rpData = await getRpWaferByMonth(projectId, reportMonthKey)
+      const rpAwalData = rpSource === "awal" ? await getRpWaferAwalByMonth(projectId, reportMonthKey) : null
       const rpSelectedData = rpSource === "awal" ? rpAwalData : rpData
       if (rpSelectedData) {
         const items = extractUniqueItems(rpSelectedData.aoa)
         rpCount = items.length
-        const saveRpItems = rpSource === "awal" ? saveRpWaferAwalItems : saveRpWaferItems
-        await saveRpItems(projectId, {
+        const saveRpItems = rpSource === "awal" ? saveRpWaferAwalItemsByMonth : saveRpWaferItemsByMonth
+        await saveRpItems(projectId, reportMonthKey, {
           items,
           metadata: {
             presetId: "rp-wafer",
@@ -110,11 +119,11 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
         })
       }
 
-      const lhpData = await getLhpInputFgLatest(projectId)
+      const lhpData = await getLhpInputFgByMonth(projectId, reportMonthKey)
       if (lhpData) {
         const items = extractUniqueItems(lhpData.aoa)
         lhpCount = items.length
-        await saveLhpInputFgItems(projectId, {
+        await saveLhpInputFgItemsByMonth(projectId, reportMonthKey, {
           items,
           metadata: { presetId: "lhp-input-fg", fileName: lhpData.metadata.fileName, monthKey: lhpData.metadata.monthKey, itemCount: items.length },
           savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
@@ -207,7 +216,7 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
 
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">
-            <Label className="text-xs whitespace-nowrap">Sync Sumber RP</Label>
+              <Label className="text-xs whitespace-nowrap">Sync Sumber RP</Label>
             <Select value={rpSource} onValueChange={(value) => setRpSource(value as "update" | "awal")}> 
               <SelectTrigger className="h-8 w-full text-xs sm:w-[170px]">
                 <SelectValue />
@@ -218,7 +227,7 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
               </SelectContent>
             </Select>
           </div>
-          <Button variant="outline" size="sm" onClick={handleSync} disabled={isSyncing || !user} className="h-8 w-full gap-1.5 sm:w-auto">
+          <Button variant="outline" size="sm" onClick={handleSync} disabled={isSyncing || !user || !reportMonthKey} className="h-8 w-full gap-1.5 sm:w-auto">
             {isSyncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             <span className="text-xs">Sync dari Database</span>
           </Button>
@@ -268,6 +277,7 @@ export function ItemDatabaseTab({ projectId }: { projectId: string }) {
       <TabsContent value="item-mapping" className="mt-0">
         <MappingEditor
           projectId={projectId}
+          reportMonthKey={reportMonthKey}
           rpUpdateItems={rpUpdateItems?.items ?? []}
           rpAwalItems={rpAwalItems?.items ?? []}
           lhpItems={lhpItems?.items ?? []}

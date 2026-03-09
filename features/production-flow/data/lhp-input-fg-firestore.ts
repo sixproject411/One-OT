@@ -1,10 +1,13 @@
 import {
+  collection,
   type DocumentData,
+  type QuerySnapshot,
   type Unsubscribe,
   Timestamp,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -12,6 +15,7 @@ import {
 
 import { db } from "@/lib/firebase/config"
 
+import { isValidMonthKey, sanitizeMonthKey, sortMonthKeysDesc } from "@/features/production-flow/data/month-key-utils"
 import { serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
 import type { LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
@@ -21,7 +25,7 @@ import type { LhpWeekMode } from "@/features/production-flow/model/presets/lhp-i
 // ---------------------------------------------------------------------------
 
 const COLLECTION_NAME = "productionFlowLhpInputFg"
-const DOC_ID = "latest"
+const LATEST_DOC_ID = "latest"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -61,7 +65,15 @@ interface SaveLhpInputFgPayload {
 // ---------------------------------------------------------------------------
 
 function lhpDocRef(projectId: string) {
-  return doc(db, "projects", projectId, COLLECTION_NAME, DOC_ID)
+  return doc(db, "projects", projectId, COLLECTION_NAME, LATEST_DOC_ID)
+}
+
+function lhpMonthlyDocRef(projectId: string, monthKey: string) {
+  return doc(db, "projects", projectId, COLLECTION_NAME, monthKey)
+}
+
+function lhpCollectionRef(projectId: string) {
+  return collection(db, "projects", projectId, COLLECTION_NAME)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -129,6 +141,20 @@ function parseDocument(data: DocumentData): LhpInputFgSavedDocument {
   }
 }
 
+function extractMonthKeysFromSnapshot(snapshot: QuerySnapshot<DocumentData>): string[] {
+  const months = new Set<string>()
+  snapshot.docs.forEach((docSnapshot) => {
+    const docId = docSnapshot.id
+    if (isValidMonthKey(docId)) {
+      months.add(docId)
+      return
+    }
+    const parsedMonthKey = sanitizeMonthKey(docSnapshot.data().metadata?.monthKey)
+    if (parsedMonthKey) months.add(parsedMonthKey)
+  })
+  return sortMonthKeysDesc(Array.from(months))
+}
+
 // ---------------------------------------------------------------------------
 // CRUD Operations
 // ---------------------------------------------------------------------------
@@ -137,29 +163,60 @@ async function saveLhpInputFgLatest(
   projectId: string,
   payload: SaveLhpInputFgPayload,
 ): Promise<{ error: string | null }> {
+  const monthKey = sanitizeMonthKey(payload.metadata.monthKey)
+  if (!monthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+  return saveLhpInputFgByMonth(projectId, monthKey, payload)
+}
+
+async function saveLhpInputFgByMonth(
+  projectId: string,
+  monthKey: string,
+  payload: SaveLhpInputFgPayload,
+): Promise<{ error: string | null }> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+
   try {
-    const ref = lhpDocRef(projectId)
+    const ref = lhpMonthlyDocRef(projectId, normalizedMonthKey)
+    const latestRef = lhpDocRef(projectId)
     const serializedAoa = serializeAoa(payload.aoa as unknown[][])
+    const metadata = {
+      fileName: payload.metadata.fileName,
+      presetId: payload.metadata.presetId,
+      monthKey: normalizedMonthKey,
+      weekMode: payload.metadata.weekMode,
+      customEndDays: payload.metadata.customEndDays,
+      sheetName: payload.metadata.sheetName,
+      rowCount: serializedAoa.length,
+      colCount: serializedAoa.length > 0 ? serializedAoa[0].length : 0,
+    }
+    const savedBy = {
+      uid: payload.savedBy.uid,
+      ...(payload.savedBy.fullName ? { fullName: payload.savedBy.fullName } : {}),
+    }
 
     await setDoc(
       ref,
       {
         aoa: JSON.stringify(serializedAoa),
-        metadata: {
-          fileName: payload.metadata.fileName,
-          presetId: payload.metadata.presetId,
-          monthKey: payload.metadata.monthKey,
-          weekMode: payload.metadata.weekMode,
-          customEndDays: payload.metadata.customEndDays,
-          sheetName: payload.metadata.sheetName,
-          rowCount: serializedAoa.length,
-          colCount: serializedAoa.length > 0 ? serializedAoa[0].length : 0,
-        },
+        metadata,
         savedAt: serverTimestamp(),
-        savedBy: {
-          uid: payload.savedBy.uid,
-          ...(payload.savedBy.fullName ? { fullName: payload.savedBy.fullName } : {}),
-        },
+        savedBy,
+      },
+      { merge: true },
+    )
+
+    await setDoc(
+      latestRef,
+      {
+        aoa: JSON.stringify(serializedAoa),
+        metadata,
+        savedAt: serverTimestamp(),
+        savedBy,
       },
       { merge: true },
     )
@@ -205,6 +262,90 @@ async function getLhpInputFgLatest(projectId: string): Promise<LhpInputFgSavedDo
   }
 }
 
+function subscribeLhpInputFgByMonth(
+  projectId: string,
+  monthKey: string,
+  onData: (data: LhpInputFgSavedDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    onData(null)
+    return () => {}
+  }
+
+  return onSnapshot(
+    lhpMonthlyDocRef(projectId, normalizedMonthKey),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData(null)
+        return
+      }
+      onData(parseDocument(snapshot.data()))
+    },
+    (error) => {
+      onError?.(error)
+      onData(null)
+    },
+  )
+}
+
+async function getLhpInputFgByMonth(projectId: string, monthKey: string): Promise<LhpInputFgSavedDocument | null> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) return null
+
+  try {
+    const ref = lhpMonthlyDocRef(projectId, normalizedMonthKey)
+    const snapshot = await getDoc(ref)
+    if (!snapshot.exists()) return null
+    return parseDocument(snapshot.data())
+  } catch {
+    return null
+  }
+}
+
+async function deleteLhpInputFgByMonth(projectId: string, monthKey: string): Promise<{ error: string | null }> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+
+  try {
+    const ref = lhpMonthlyDocRef(projectId, normalizedMonthKey)
+    await deleteDoc(ref)
+    return { error: null }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "Gagal menghapus data LHP Input FG"
+    return { error: message }
+  }
+}
+
+function subscribeLhpInputFgMonthKeys(
+  projectId: string,
+  onData: (monthKeys: string[]) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return onSnapshot(
+    lhpCollectionRef(projectId),
+    (snapshot) => {
+      onData(extractMonthKeysFromSnapshot(snapshot))
+    },
+    (error) => {
+      onError?.(error)
+      onData([])
+    },
+  )
+}
+
+async function listLhpInputFgMonthKeys(projectId: string): Promise<string[]> {
+  try {
+    const snapshot = await getDocs(lhpCollectionRef(projectId))
+    return extractMonthKeysFromSnapshot(snapshot)
+  } catch {
+    return []
+  }
+}
+
 async function deleteLhpInputFgLatest(projectId: string): Promise<{ error: string | null }> {
   try {
     const ref = lhpDocRef(projectId)
@@ -221,4 +362,12 @@ async function deleteLhpInputFgLatest(projectId: string): Promise<{ error: strin
 // ---------------------------------------------------------------------------
 
 export { saveLhpInputFgLatest, subscribeLhpInputFgLatest, getLhpInputFgLatest, deleteLhpInputFgLatest }
+export {
+  saveLhpInputFgByMonth,
+  subscribeLhpInputFgByMonth,
+  getLhpInputFgByMonth,
+  deleteLhpInputFgByMonth,
+  subscribeLhpInputFgMonthKeys,
+  listLhpInputFgMonthKeys,
+}
 export type { LhpInputFgSavedDocument, LhpInputFgSavedMetadata, LhpInputFgSavedBy, SaveLhpInputFgPayload }

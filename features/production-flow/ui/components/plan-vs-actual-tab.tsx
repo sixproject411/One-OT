@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import {
-  subscribeLhpInputFgLatest,
+  subscribeLhpInputFgByMonth,
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { buildPlanVsActualAoaDualPlan } from "@/features/production-flow/data/plan-vs-actual-builder"
@@ -20,8 +20,8 @@ import {
   subscribeItemMappingsByLine,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
-import { subscribeRpWaferLatest, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
-import { subscribeRpWaferAwalLatest, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import { subscribeRpWaferByMonth, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
+import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { PlanVsActualCharts } from "@/features/production-flow/ui/components/plan-vs-actual-charts"
 import { PlanVsActualPareto } from "@/features/production-flow/ui/components/plan-vs-actual-pareto"
@@ -128,7 +128,7 @@ function rowPassesCrossPairingFilter(
   return (showAwal && hasAwal) || (showUpdate && hasUpdate) || (showLhp && hasLhp)
 }
 
-export function PlanVsActualTab({ projectId }: { projectId: string }) {
+export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: string; reportMonthKey: string }) {
   const [rpUpdateData, setRpUpdateData] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
@@ -153,31 +153,40 @@ export function PlanVsActualTab({ projectId }: { projectId: string }) {
   const [selectedChartLine, setSelectedChartLine] = useState("")
 
   useEffect(() => {
-    const unsub = subscribeRpWaferLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeRpWaferByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setRpUpdateData(data); setRpUpdateLoading(false) },
       () => { setRpUpdateLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeRpWaferAwalLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeRpWaferAwalByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setRpAwalData(data); setRpAwalLoading(false) },
       () => { setRpAwalLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeLhpInputFgLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeLhpInputFgByMonth(
       projectId,
+      reportMonthKey,
       (data) => { setLhpData(data); setLhpLoading(false) },
       () => { setLhpLoading(false) },
     )
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
     const unsub = subscribeItemMappingsByLine(projectId, (data) => {

@@ -12,18 +12,18 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { TabsContent } from "@/components/ui/tabs"
-import { saveLhpInputFgLatest } from "@/features/production-flow/data/lhp-input-fg-firestore"
-import { saveEepeManualMonthlyLatest } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
-import { saveEepePershiftMonthlyLatest } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
+import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import {
   extractUniqueItems,
   saveLhpInputFgItems,
   saveRpWaferAwalItems,
   saveRpWaferItems,
 } from "@/features/production-flow/data/production-items-firestore"
-import { saveRpWaferAwalLatest } from "@/features/production-flow/data/rp-wafer-awal-firestore"
-import { saveRpWaferLatest, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
-import { saveBpRekapBsLatest } from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import { saveRpWaferAwalByMonth } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import { saveRpWaferByMonth, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
+import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import type { BpWeekMode } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import type { EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
 import type { LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
@@ -456,12 +456,17 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
+                      if (!rpSelectedMonth) {
+                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        return
+                      }
+
                       const payload = {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,
-                          monthKey: rpSelectedMonth || null,
+                          monthKey: rpSelectedMonth,
                           weekMode: rpWeekMode,
                           customEndDays: rpWeekMode === "custom" ? parseCustomEndDaysInput(rpCustomEndDaysInput) : [],
                           sheetName: sheet,
@@ -475,8 +480,8 @@ export function RencanaProduksiPreviewPane({
                       }
                       const { error } =
                         rpPlanSource === "awal"
-                          ? await saveRpWaferAwalLatest(projectId, payload)
-                          : await saveRpWaferLatest(projectId, payload)
+                          ? await saveRpWaferAwalByMonth(projectId, rpSelectedMonth, payload)
+                          : await saveRpWaferByMonth(projectId, rpSelectedMonth, payload)
                       setIsSavingToDb(false)
                       if (error) {
                         toast.error("Gagal menyimpan ke database", { description: error })
@@ -487,7 +492,7 @@ export function RencanaProduksiPreviewPane({
                         const saveItems = rpPlanSource === "awal" ? saveRpWaferAwalItems : saveRpWaferItems
                         saveItems(projectId, {
                           items,
-                          metadata: { presetId: activePreset, fileName, monthKey: rpSelectedMonth || null, itemCount: items.length },
+                          metadata: { presetId: activePreset, fileName, monthKey: rpSelectedMonth, itemCount: items.length },
                           savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
                         }).catch(() => toast.error("Gagal menyimpan item database"))
                       }
@@ -512,12 +517,17 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                      const { error } = await saveLhpInputFgLatest(projectId, {
+                      if (!lhpSelectedMonth) {
+                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const { error } = await saveLhpInputFgByMonth(projectId, lhpSelectedMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,
-                          monthKey: lhpSelectedMonth || null,
+                          monthKey: lhpSelectedMonth,
                           weekMode: lhpWeekMode,
                           customEndDays: lhpWeekMode === "custom" ? parseCustomEndDaysInput(lhpCustomEndDaysInput) : [],
                           sheetName: sheet,
@@ -538,7 +548,7 @@ export function RencanaProduksiPreviewPane({
                         const items = extractUniqueItems(serializedAoaData)
                         saveLhpInputFgItems(projectId, {
                           items,
-                          metadata: { presetId: activePreset, fileName, monthKey: lhpSelectedMonth || null, itemCount: items.length },
+                           metadata: { presetId: activePreset, fileName, monthKey: lhpSelectedMonth, itemCount: items.length },
                           savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
                         }).catch(() => toast.error("Gagal menyimpan item database"))
                       }
@@ -563,12 +573,17 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                      const { error } = await saveEepePershiftMonthlyLatest(projectId, {
+                      if (!eepeSelectedMonth) {
+                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const { error } = await saveEepePershiftMonthlyByMonth(projectId, eepeSelectedMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,
-                          monthKey: eepeSelectedMonth || null,
+                          monthKey: eepeSelectedMonth,
                           weekMode: eepeWeekMode,
                           customEndDays: eepeWeekMode === "custom" ? parseCustomEndDaysInput(eepeCustomEndDaysInput) : [],
                           sheetName: sheet,
@@ -607,12 +622,17 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                      const { error } = await saveEepeManualMonthlyLatest(projectId, {
+                      if (!eepeManualSelectedMonth) {
+                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const { error } = await saveEepeManualMonthlyByMonth(projectId, eepeManualSelectedMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,
-                          monthKey: eepeManualSelectedMonth || null,
+                          monthKey: eepeManualSelectedMonth,
                           weekMode: eepeManualWeekMode,
                           customEndDays: eepeManualWeekMode === "custom" ? parseCustomEndDaysInput(eepeManualCustomEndDaysInput) : [],
                           sheetName: sheet,
@@ -651,12 +671,17 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                      const { error } = await saveBpRekapBsLatest(projectId, {
+                      if (!bpSelectedMonth) {
+                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const { error } = await saveBpRekapBsByMonth(projectId, bpSelectedMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,
-                          monthKey: bpSelectedMonth || null,
+                          monthKey: bpSelectedMonth,
                           weekMode: bpWeekMode,
                           customEndDays: bpWeekMode === "custom" ? parseCustomEndDaysInput(bpCustomEndDaysInput) : [],
                           sheetName: sheet,

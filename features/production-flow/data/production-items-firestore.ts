@@ -11,6 +11,7 @@ import {
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
+import { sanitizeMonthKey } from "@/features/production-flow/data/month-key-utils"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
 
 // ---------------------------------------------------------------------------
@@ -20,7 +21,7 @@ import type { MonthlyPlanPresetId } from "@/features/production-flow/model/prese
 const RP_ITEMS_COLLECTION = "productionFlowRpWaferItems"
 const RP_AWAL_ITEMS_COLLECTION = "productionFlowRpWaferAwalItems"
 const LHP_ITEMS_COLLECTION = "productionFlowLhpInputFgItems"
-const DOC_ID = "latest"
+const LATEST_DOC_ID = "latest"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -163,10 +164,11 @@ function parseDocument(data: DocumentData): ProductionItemsDocument {
 async function saveItems(
   projectId: string,
   collectionName: string,
+  docId: string,
   payload: SaveProductionItemsPayload,
 ): Promise<{ error: string | null }> {
   try {
-    const ref = doc(db, "projects", projectId, collectionName, DOC_ID)
+    const ref = doc(db, "projects", projectId, collectionName, docId)
     await setDoc(
       ref,
       {
@@ -194,10 +196,11 @@ async function saveItems(
 function subscribeItems(
   projectId: string,
   collectionName: string,
+  docId: string,
   onData: (data: ProductionItemsDocument | null) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
-  const ref = doc(db, "projects", projectId, collectionName, DOC_ID)
+  const ref = doc(db, "projects", projectId, collectionName, docId)
   return onSnapshot(
     ref,
     (snapshot) => {
@@ -213,7 +216,7 @@ function subscribeItems(
 
 async function deleteItems(projectId: string, collectionName: string): Promise<{ error: string | null }> {
   try {
-    const ref = doc(db, "projects", projectId, collectionName, DOC_ID)
+    const ref = doc(db, "projects", projectId, collectionName, LATEST_DOC_ID)
     await deleteDoc(ref)
     return { error: null }
   } catch (err) {
@@ -221,11 +224,71 @@ async function deleteItems(projectId: string, collectionName: string): Promise<{
   }
 }
 
-async function getItems(projectId: string, collectionName: string): Promise<ProductionItemsDocument | null> {
-  const ref = doc(db, "projects", projectId, collectionName, DOC_ID)
+async function getItems(projectId: string, collectionName: string, docId: string): Promise<ProductionItemsDocument | null> {
+  const ref = doc(db, "projects", projectId, collectionName, docId)
   const snapshot = await getDoc(ref)
   if (!snapshot.exists()) return null
   return parseDocument(snapshot.data())
+}
+
+async function saveItemsByMonth(
+  projectId: string,
+  collectionName: string,
+  monthKey: string,
+  payload: SaveProductionItemsPayload,
+): Promise<{ error: string | null }> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+
+  const normalizedPayload: SaveProductionItemsPayload = {
+    ...payload,
+    metadata: {
+      ...payload.metadata,
+      monthKey: normalizedMonthKey,
+    },
+  }
+
+  const savedMonthly = await saveItems(projectId, collectionName, normalizedMonthKey, normalizedPayload)
+  if (savedMonthly.error) return savedMonthly
+  return saveItems(projectId, collectionName, LATEST_DOC_ID, normalizedPayload)
+}
+
+function subscribeItemsByMonth(
+  projectId: string,
+  collectionName: string,
+  monthKey: string,
+  onData: (data: ProductionItemsDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    onData(null)
+    return () => {}
+  }
+  return subscribeItems(projectId, collectionName, normalizedMonthKey, onData, onError)
+}
+
+function getItemsByMonth(projectId: string, collectionName: string, monthKey: string): Promise<ProductionItemsDocument | null> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) return Promise.resolve(null)
+  return getItems(projectId, collectionName, normalizedMonthKey)
+}
+
+async function deleteItemsByMonth(projectId: string, collectionName: string, monthKey: string): Promise<{ error: string | null }> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    return { error: "Month tidak valid. Gunakan format YYYY-MM." }
+  }
+
+  try {
+    const ref = doc(db, "projects", projectId, collectionName, normalizedMonthKey)
+    await deleteDoc(ref)
+    return { error: null }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : "Unknown error" }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -233,7 +296,11 @@ async function getItems(projectId: string, collectionName: string): Promise<Prod
 // ---------------------------------------------------------------------------
 
 export function saveRpWaferItems(projectId: string, payload: SaveProductionItemsPayload) {
-  return saveItems(projectId, RP_ITEMS_COLLECTION, payload)
+  const monthKey = sanitizeMonthKey(payload.metadata.monthKey)
+  if (monthKey) {
+    return saveItemsByMonth(projectId, RP_ITEMS_COLLECTION, monthKey, payload)
+  }
+  return saveItems(projectId, RP_ITEMS_COLLECTION, LATEST_DOC_ID, payload)
 }
 
 export function subscribeRpWaferItems(
@@ -241,7 +308,7 @@ export function subscribeRpWaferItems(
   onData: (data: ProductionItemsDocument | null) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
-  return subscribeItems(projectId, RP_ITEMS_COLLECTION, onData, onError)
+  return subscribeItems(projectId, RP_ITEMS_COLLECTION, LATEST_DOC_ID, onData, onError)
 }
 
 export function deleteRpWaferItems(projectId: string) {
@@ -249,11 +316,36 @@ export function deleteRpWaferItems(projectId: string) {
 }
 
 export function getRpWaferItems(projectId: string) {
-  return getItems(projectId, RP_ITEMS_COLLECTION)
+  return getItems(projectId, RP_ITEMS_COLLECTION, LATEST_DOC_ID)
+}
+
+export function saveRpWaferItemsByMonth(projectId: string, monthKey: string, payload: SaveProductionItemsPayload) {
+  return saveItemsByMonth(projectId, RP_ITEMS_COLLECTION, monthKey, payload)
+}
+
+export function subscribeRpWaferItemsByMonth(
+  projectId: string,
+  monthKey: string,
+  onData: (data: ProductionItemsDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return subscribeItemsByMonth(projectId, RP_ITEMS_COLLECTION, monthKey, onData, onError)
+}
+
+export function getRpWaferItemsByMonth(projectId: string, monthKey: string) {
+  return getItemsByMonth(projectId, RP_ITEMS_COLLECTION, monthKey)
+}
+
+export function deleteRpWaferItemsByMonth(projectId: string, monthKey: string) {
+  return deleteItemsByMonth(projectId, RP_ITEMS_COLLECTION, monthKey)
 }
 
 export function saveRpWaferAwalItems(projectId: string, payload: SaveProductionItemsPayload) {
-  return saveItems(projectId, RP_AWAL_ITEMS_COLLECTION, payload)
+  const monthKey = sanitizeMonthKey(payload.metadata.monthKey)
+  if (monthKey) {
+    return saveItemsByMonth(projectId, RP_AWAL_ITEMS_COLLECTION, monthKey, payload)
+  }
+  return saveItems(projectId, RP_AWAL_ITEMS_COLLECTION, LATEST_DOC_ID, payload)
 }
 
 export function subscribeRpWaferAwalItems(
@@ -261,7 +353,7 @@ export function subscribeRpWaferAwalItems(
   onData: (data: ProductionItemsDocument | null) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
-  return subscribeItems(projectId, RP_AWAL_ITEMS_COLLECTION, onData, onError)
+  return subscribeItems(projectId, RP_AWAL_ITEMS_COLLECTION, LATEST_DOC_ID, onData, onError)
 }
 
 export function deleteRpWaferAwalItems(projectId: string) {
@@ -269,7 +361,28 @@ export function deleteRpWaferAwalItems(projectId: string) {
 }
 
 export function getRpWaferAwalItems(projectId: string) {
-  return getItems(projectId, RP_AWAL_ITEMS_COLLECTION)
+  return getItems(projectId, RP_AWAL_ITEMS_COLLECTION, LATEST_DOC_ID)
+}
+
+export function saveRpWaferAwalItemsByMonth(projectId: string, monthKey: string, payload: SaveProductionItemsPayload) {
+  return saveItemsByMonth(projectId, RP_AWAL_ITEMS_COLLECTION, monthKey, payload)
+}
+
+export function subscribeRpWaferAwalItemsByMonth(
+  projectId: string,
+  monthKey: string,
+  onData: (data: ProductionItemsDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return subscribeItemsByMonth(projectId, RP_AWAL_ITEMS_COLLECTION, monthKey, onData, onError)
+}
+
+export function getRpWaferAwalItemsByMonth(projectId: string, monthKey: string) {
+  return getItemsByMonth(projectId, RP_AWAL_ITEMS_COLLECTION, monthKey)
+}
+
+export function deleteRpWaferAwalItemsByMonth(projectId: string, monthKey: string) {
+  return deleteItemsByMonth(projectId, RP_AWAL_ITEMS_COLLECTION, monthKey)
 }
 
 // ---------------------------------------------------------------------------
@@ -277,7 +390,11 @@ export function getRpWaferAwalItems(projectId: string) {
 // ---------------------------------------------------------------------------
 
 export function saveLhpInputFgItems(projectId: string, payload: SaveProductionItemsPayload) {
-  return saveItems(projectId, LHP_ITEMS_COLLECTION, payload)
+  const monthKey = sanitizeMonthKey(payload.metadata.monthKey)
+  if (monthKey) {
+    return saveItemsByMonth(projectId, LHP_ITEMS_COLLECTION, monthKey, payload)
+  }
+  return saveItems(projectId, LHP_ITEMS_COLLECTION, LATEST_DOC_ID, payload)
 }
 
 export function subscribeLhpInputFgItems(
@@ -285,7 +402,7 @@ export function subscribeLhpInputFgItems(
   onData: (data: ProductionItemsDocument | null) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
-  return subscribeItems(projectId, LHP_ITEMS_COLLECTION, onData, onError)
+  return subscribeItems(projectId, LHP_ITEMS_COLLECTION, LATEST_DOC_ID, onData, onError)
 }
 
 export function deleteLhpInputFgItems(projectId: string) {
@@ -293,5 +410,26 @@ export function deleteLhpInputFgItems(projectId: string) {
 }
 
 export function getLhpInputFgItems(projectId: string) {
-  return getItems(projectId, LHP_ITEMS_COLLECTION)
+  return getItems(projectId, LHP_ITEMS_COLLECTION, LATEST_DOC_ID)
+}
+
+export function saveLhpInputFgItemsByMonth(projectId: string, monthKey: string, payload: SaveProductionItemsPayload) {
+  return saveItemsByMonth(projectId, LHP_ITEMS_COLLECTION, monthKey, payload)
+}
+
+export function subscribeLhpInputFgItemsByMonth(
+  projectId: string,
+  monthKey: string,
+  onData: (data: ProductionItemsDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  return subscribeItemsByMonth(projectId, LHP_ITEMS_COLLECTION, monthKey, onData, onError)
+}
+
+export function getLhpInputFgItemsByMonth(projectId: string, monthKey: string) {
+  return getItemsByMonth(projectId, LHP_ITEMS_COLLECTION, monthKey)
+}
+
+export function deleteLhpInputFgItemsByMonth(projectId: string, monthKey: string) {
+  return deleteItemsByMonth(projectId, LHP_ITEMS_COLLECTION, monthKey)
 }

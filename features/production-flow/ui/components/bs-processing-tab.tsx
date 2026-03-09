@@ -19,11 +19,11 @@ import {
   type BpBsEstimationDocument,
 } from "@/features/production-flow/data/bp-bs-estimation-firestore"
 import {
-  subscribeBpRekapBsLatest,
+  subscribeBpRekapBsByMonth,
   type BpRekapBsSavedDocument,
 } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import {
-  subscribeEepeManualMonthlyLatest,
+  subscribeEepeManualMonthlyByMonth,
   type EepeManualSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import {
@@ -72,6 +72,7 @@ import {
 
 interface BsProcessingTabProps {
   projectId: string
+  reportMonthKey: string
 }
 
 type BsDataSource = "bp" | "eepe-manual"
@@ -97,7 +98,7 @@ function getBsRowTint(rowIndex: number, row: CellValue[]): BsRowTint {
   return "none"
 }
 
-function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: number, grandColIndex: number): BsCellTint {
+function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: number, _grandColIndex: number): BsCellTint {
   const row = filteredAoa[rowIndex]
   if (!row) return "none"
   if (colIndex < 5) return "none"
@@ -151,15 +152,18 @@ function getBsCellTintClass(tint: BsCellTint): string {
   }
 }
 
-export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
+export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabProps) {
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [bpLoading, setBpLoading] = useState(true)
   const [eepeManualData, setEepeManualData] = useState<EepeManualSavedDocument | null>(null)
   const [eepeManualLoading, setEepeManualLoading] = useState(true)
 
   useEffect(() => {
-    const unsub = subscribeBpRekapBsLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeBpRekapBsByMonth(
       projectId,
+      reportMonthKey,
       (data) => {
         setBpData(data)
         setBpLoading(false)
@@ -171,11 +175,14 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
     )
 
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeEepeManualMonthlyLatest(
+    if (!reportMonthKey) return () => {}
+
+    const unsub = subscribeEepeManualMonthlyByMonth(
       projectId,
+      reportMonthKey,
       (data) => {
         setEepeManualData(data)
         setEepeManualLoading(false)
@@ -187,7 +194,7 @@ export function BsProcessingTab({ projectId }: BsProcessingTabProps) {
     )
 
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   return (
     <div className="space-y-6">

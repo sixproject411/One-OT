@@ -10,15 +10,15 @@ import {
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
-  subscribeLhpInputFgLatest,
+  subscribeLhpInputFgByMonth,
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import {
-  subscribeRpWaferAwalLatest,
+  subscribeRpWaferAwalByMonth,
   type RpWaferAwalSavedDocument,
 } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import {
-  subscribeRpWaferLatest,
+  subscribeRpWaferByMonth,
   type RpWaferSavedDocument,
 } from "@/features/production-flow/data/rp-wafer-firestore"
 import {
@@ -41,12 +41,14 @@ import type { AutoDraftLine, AutoDraftRow, AutoMatchSuggestion, ProductionItem }
 
 export function MappingEditor({
   projectId,
+  reportMonthKey,
   rpUpdateItems,
   rpAwalItems,
   lhpItems,
   mappings,
 }: {
   projectId: string
+  reportMonthKey: string
   rpUpdateItems: ProductionItem[]
   rpAwalItems: ProductionItem[]
   lhpItems: ProductionItem[]
@@ -188,18 +190,28 @@ export function MappingEditor({
   }, [autoLineOptions, selectedAutoLine])
 
   useEffect(() => {
-    const unsubRpUpdate = subscribeRpWaferLatest(
+    if (!reportMonthKey) {
+      setRpUpdateLatest(null)
+      setRpAwalLatest(null)
+      setLhpLatest(null)
+      return () => {}
+    }
+
+    const unsubRpUpdate = subscribeRpWaferByMonth(
       projectId,
+      reportMonthKey,
       (data) => setRpUpdateLatest(data),
       () => setRpUpdateLatest(null),
     )
-    const unsubRpAwal = subscribeRpWaferAwalLatest(
+    const unsubRpAwal = subscribeRpWaferAwalByMonth(
       projectId,
+      reportMonthKey,
       (data) => setRpAwalLatest(data),
       () => setRpAwalLatest(null),
     )
-    const unsubLhp = subscribeLhpInputFgLatest(
+    const unsubLhp = subscribeLhpInputFgByMonth(
       projectId,
+      reportMonthKey,
       (data) => setLhpLatest(data),
       () => setLhpLatest(null),
     )
@@ -209,7 +221,7 @@ export function MappingEditor({
       unsubRpAwal()
       unsubLhp()
     }
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!manualLine && manualLineOptions.length > 0) {

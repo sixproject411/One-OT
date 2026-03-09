@@ -1,6 +1,7 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import { useTheme } from "next-themes"
 import {
   Background,
   Controls,
@@ -105,21 +106,25 @@ function sortEntities(left: ItemEntity, right: ItemEntity): number {
 }
 
 function statusBadgeClass(status: ItemStatus): string {
-  if (status === "matched") return "border-emerald-500/40 bg-emerald-50 text-emerald-700"
-  if (status === "registered") return "border-amber-500/40 bg-amber-50 text-amber-700"
-  return "border-slate-400/40 bg-slate-100 text-slate-700"
+  if (status === "matched") {
+    return "border-emerald-500/40 bg-emerald-50 text-emerald-700 dark:border-emerald-400/40 dark:bg-emerald-950/40 dark:text-emerald-200"
+  }
+  if (status === "registered") {
+    return "border-amber-500/40 bg-amber-50 text-amber-700 dark:border-amber-400/40 dark:bg-amber-950/40 dark:text-amber-200"
+  }
+  return "border-slate-400/40 bg-slate-100 text-slate-700 dark:border-slate-500/40 dark:bg-slate-800/80 dark:text-slate-200"
 }
 
 function sourceBadgeClass(source: ItemSource): string {
-  if (source === "rpAwal") return "bg-sky-100 text-sky-700"
-  if (source === "rpUpdate") return "bg-violet-100 text-violet-700"
-  return "bg-emerald-100 text-emerald-700"
+  if (source === "rpAwal") return "bg-sky-100 text-sky-700 dark:bg-sky-950/50 dark:text-sky-200"
+  if (source === "rpUpdate") return "bg-violet-100 text-violet-700 dark:bg-violet-950/50 dark:text-violet-200"
+  return "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-200"
 }
 
 function sourceNodeClass(source: ItemSource): string {
-  if (source === "rpAwal") return "border-sky-300/70 bg-sky-50"
-  if (source === "rpUpdate") return "border-violet-300/70 bg-violet-50"
-  return "border-emerald-300/70 bg-emerald-50"
+  if (source === "rpAwal") return "border-sky-300/70 bg-sky-50 dark:border-sky-700/70 dark:bg-sky-950/25"
+  if (source === "rpUpdate") return "border-violet-300/70 bg-violet-50 dark:border-violet-700/70 dark:bg-violet-950/25"
+  return "border-emerald-300/70 bg-emerald-50 dark:border-emerald-700/70 dark:bg-emerald-950/25"
 }
 
 function ItemGraphNode({ data }: NodeProps<Node<ItemGraphNodeData>>) {
@@ -138,14 +143,14 @@ function ItemGraphNode({ data }: NodeProps<Node<ItemGraphNodeData>>) {
         <Handle
           type="source"
           position={Position.Right}
-          className="h-2 w-2 border-0 bg-slate-400"
+          className="h-2 w-2 border-0 bg-slate-400 dark:bg-slate-500"
         />
       ) : null}
       {entity.source !== "rpAwal" ? (
         <Handle
           type="target"
           position={Position.Left}
-          className="h-2 w-2 border-0 bg-slate-400"
+          className="h-2 w-2 border-0 bg-slate-400 dark:bg-slate-500"
         />
       ) : null}
       <div className="mb-1 flex items-center gap-1">
@@ -191,6 +196,8 @@ export function ItemGraphTab({
   lhpItems,
   mappings,
 }: ItemGraphTabProps) {
+  const { resolvedTheme } = useTheme()
+  const isDark = resolvedTheme === "dark"
   const isMobile = useIsMobile()
   const [showAwal, setShowAwal] = useState(true)
   const [showUpdate, setShowUpdate] = useState(true)
@@ -698,10 +705,10 @@ export function ItemGraphTab({
               onNodeClick={onNodeSelect}
               onPaneClick={() => setSelectedNodeId(null)}
               onInit={(instance) => setFlowInstance(instance)}
-              colorMode="light"
+              colorMode={isDark ? "dark" : "light"}
             >
               <Controls showInteractive={false} position="bottom-right" />
-              <Background gap={18} size={1} color="#d6d3d1" />
+              <Background gap={18} size={1} color={isDark ? "#334155" : "#d6d3d1"} />
             </ReactFlow>
           </ReactFlowProvider>
           <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap gap-1.5">

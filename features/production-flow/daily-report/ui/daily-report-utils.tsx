@@ -457,7 +457,7 @@ function formatPct(plan: number, actual: number): string {
 }
 
 const twoDecimalFormatter = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 0,
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
 

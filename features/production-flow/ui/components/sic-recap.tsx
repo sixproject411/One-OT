@@ -64,6 +64,11 @@ function achievementVariant(pct: number) {
   return "destructive"
 }
 
+function formatPreviewNumber(value: number): string {
+  if (!Number.isFinite(value)) return "0.00"
+  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 function exportCsv(filename: string, rows: Array<Array<string | number>>) {
   const content = rows
     .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(","))
@@ -278,12 +283,12 @@ export function SicRecap({ projectId, reportMonthKey }: SicRecapProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={achievementVariant(summary.achievementPct)}>{summary.achievementPct.toFixed(1)}%</Badge>
-            <Badge variant="secondary">Target {summary.targetQty}</Badge>
-            <Badge variant="secondary">Actual {summary.actualQty}</Badge>
-            <Badge variant="secondary">Gap {summary.gapQty}</Badge>
-            <Badge variant="secondary">Downtime {summary.downtimeMin}m</Badge>
-            <Badge variant="secondary">Scrap {summary.scrapQty}</Badge>
+            <Badge variant={achievementVariant(summary.achievementPct)}>{formatPreviewNumber(summary.achievementPct)}%</Badge>
+            <Badge variant="secondary">Target {formatPreviewNumber(summary.targetQty)}</Badge>
+            <Badge variant="secondary">Actual {formatPreviewNumber(summary.actualQty)}</Badge>
+            <Badge variant="secondary">Gap {formatPreviewNumber(summary.gapQty)}</Badge>
+            <Badge variant="secondary">Downtime {formatPreviewNumber(summary.downtimeMin)}m</Badge>
+            <Badge variant="secondary">Scrap {formatPreviewNumber(summary.scrapQty)}</Badge>
             <Badge variant="outline">Open {summary.openActions}</Badge>
             <Badge variant="outline">Doing {summary.doingActions}</Badge>
             <Badge variant="outline">Done {summary.doneActions}</Badge>
@@ -344,14 +349,14 @@ export function SicRecap({ projectId, reportMonthKey }: SicRecapProps) {
                       <TableCell>{row.dateKey}</TableCell>
                       <TableCell>{shiftLabel(row.shiftId)}</TableCell>
                       <TableCell>{row.lineName}</TableCell>
-                      <TableCell className="text-right">{row.targetQty}</TableCell>
-                      <TableCell className="text-right">{row.actualQty}</TableCell>
-                      <TableCell className="text-right">{row.gapQty}</TableCell>
+                      <TableCell className="text-right">{formatPreviewNumber(row.targetQty)}</TableCell>
+                      <TableCell className="text-right">{formatPreviewNumber(row.actualQty)}</TableCell>
+                      <TableCell className="text-right">{formatPreviewNumber(row.gapQty)}</TableCell>
                       <TableCell className="text-right">
-                        <Badge variant={achievementVariant(row.achievementPct)}>{row.achievementPct.toFixed(1)}%</Badge>
+                        <Badge variant={achievementVariant(row.achievementPct)}>{formatPreviewNumber(row.achievementPct)}%</Badge>
                       </TableCell>
-                      <TableCell className="text-right">{row.downtimeMin}</TableCell>
-                      <TableCell className="text-right">{row.scrapQty}</TableCell>
+                      <TableCell className="text-right">{formatPreviewNumber(row.downtimeMin)}</TableCell>
+                      <TableCell className="text-right">{formatPreviewNumber(row.scrapQty)}</TableCell>
                       <TableCell>{row.reasonTop}</TableCell>
                       <TableCell className="text-right">
                         {row.openActions}/{row.doingActions}/{row.doneActions}
@@ -369,7 +374,7 @@ export function SicRecap({ projectId, reportMonthKey }: SicRecapProps) {
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between gap-2">
                     <CardTitle className="text-base">{row.dateKey}</CardTitle>
-                    <Badge variant={achievementVariant(row.achievementPct)}>{row.achievementPct.toFixed(1)}%</Badge>
+                    <Badge variant={achievementVariant(row.achievementPct)}>{formatPreviewNumber(row.achievementPct)}%</Badge>
                   </div>
                   <CardDescription>
                     {shiftLabel(row.shiftId)} - {row.lineName}
@@ -377,11 +382,11 @@ export function SicRecap({ projectId, reportMonthKey }: SicRecapProps) {
                 </CardHeader>
                 <CardContent className="space-y-2 text-sm">
                   <div className="grid grid-cols-2 gap-2">
-                    <div>Target: {row.targetQty}</div>
-                    <div>Actual: {row.actualQty}</div>
-                    <div>Gap: {row.gapQty}</div>
-                    <div>Downtime: {row.downtimeMin}m</div>
-                    <div>Scrap: {row.scrapQty}</div>
+                    <div>Target: {formatPreviewNumber(row.targetQty)}</div>
+                    <div>Actual: {formatPreviewNumber(row.actualQty)}</div>
+                    <div>Gap: {formatPreviewNumber(row.gapQty)}</div>
+                    <div>Downtime: {formatPreviewNumber(row.downtimeMin)}m</div>
+                    <div>Scrap: {formatPreviewNumber(row.scrapQty)}</div>
                     <div>Top: {row.reasonTop}</div>
                   </div>
                   <p className="text-xs text-muted-foreground">

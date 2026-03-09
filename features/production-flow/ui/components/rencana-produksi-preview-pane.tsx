@@ -754,7 +754,7 @@ export function RencanaProduksiPreviewPane({
 
               {autoFitProgress ? (
                 <p className="text-xs text-muted-foreground">
-                  Auto-fit progress: {autoFitProgress.processed.toLocaleString("en-US")} / {autoFitProgress.total.toLocaleString("en-US")} rows
+                  Auto-fit progress: {autoFitProgress.processed.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / {autoFitProgress.total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} rows
                 </p>
               ) : null}
 
@@ -775,7 +775,7 @@ export function RencanaProduksiPreviewPane({
               ) : null}
 
               {report && report.formulaCellsWithoutCachedValue > 0 ? (
-                <Alert><AlertCircle className="h-4 w-4" /><AlertTitle>Formula cached value missing</AlertTitle><AlertDescription>Ditemukan {report.formulaCellsWithoutCachedValue.toLocaleString("en-US")} formula cells tanpa cached value.</AlertDescription></Alert>
+                <Alert><AlertCircle className="h-4 w-4" /><AlertTitle>Formula cached value missing</AlertTitle><AlertDescription>Ditemukan {report.formulaCellsWithoutCachedValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} formula cells tanpa cached value.</AlertDescription></Alert>
               ) : null}
 
               {report ? (
@@ -805,7 +805,7 @@ function Stat({ label, value }: { label: string; value: number }) {
   return (
     <>
       <dt className="text-muted-foreground">{label}</dt>
-      <dd className="text-right font-medium text-foreground">{value.toLocaleString("en-US")}</dd>
+      <dd className="text-right font-medium text-foreground">{value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</dd>
     </>
   )
 }

@@ -380,7 +380,7 @@ export function formatDisplayCellValue(value: string | number | boolean | Date |
 
   if (typeof value === "number" && Number.isFinite(value)) {
     return new Intl.NumberFormat("en-US", {
-      minimumFractionDigits: 0,
+      minimumFractionDigits: 2,
       maximumFractionDigits: 2,
     }).format(value)
   }

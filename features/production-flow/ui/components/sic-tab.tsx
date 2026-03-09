@@ -74,6 +74,11 @@ function getAchievementVariant(pct: number, yellowPct: number, greenPct: number)
   return "destructive"
 }
 
+function formatPreviewNumber(value: number): string {
+  if (!Number.isFinite(value)) return "0.00"
+  return value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
 function exportBoardCsv(filename: string, rows: string[][]) {
   const content = rows
     .map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(","))
@@ -371,12 +376,12 @@ export function SicTab({ projectId, reportMonthKey }: SicTabProps) {
             <Badge variant="outline">{selectedLineMeta ? formatLineLabel(selectedLineMeta.lineNumber, selectedLineMeta.lineName) : "-"}</Badge>
             <Badge variant="outline">{shiftConfig.label}</Badge>
             <Badge variant={getAchievementVariant(summary.achievement, config.thresholds.yellowPct, config.thresholds.greenPct)}>
-              {summary.achievement.toFixed(1)}%
+              {formatPreviewNumber(summary.achievement)}%
             </Badge>
-            <Badge variant="secondary">Target {summary.target}</Badge>
-            <Badge variant="secondary">Actual {summary.actual}</Badge>
-            <Badge variant="secondary">Downtime {summary.downtime}m</Badge>
-            <Badge variant="secondary">Scrap {summary.scrap}</Badge>
+            <Badge variant="secondary">Target {formatPreviewNumber(summary.target)}</Badge>
+            <Badge variant="secondary">Actual {formatPreviewNumber(summary.actual)}</Badge>
+            <Badge variant="secondary">Downtime {formatPreviewNumber(summary.downtime)}m</Badge>
+            <Badge variant="secondary">Scrap {formatPreviewNumber(summary.scrap)}</Badge>
             {saving ? (
               <Badge variant="outline" className="gap-1">
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -462,7 +467,7 @@ export function SicTab({ projectId, reportMonthKey }: SicTabProps) {
                             variant={getAchievementVariant(pct, config.thresholds.yellowPct, config.thresholds.greenPct)}
                             className="mx-auto"
                           >
-                            {pct.toFixed(1)}%
+                            {formatPreviewNumber(pct)}%
                           </Badge>
                         </TableCell>
                       )
@@ -503,10 +508,10 @@ export function SicTab({ projectId, reportMonthKey }: SicTabProps) {
                     <div className="flex items-center justify-between gap-2">
                       <CardTitle className="text-base">Interval {interval.startHHmm}</CardTitle>
                       <Badge variant={getAchievementVariant(pct, config.thresholds.yellowPct, config.thresholds.greenPct)}>
-                        {pct.toFixed(1)}%
+                        {formatPreviewNumber(pct)}%
                       </Badge>
                     </div>
-                    <CardDescription>Target {interval.targetQty} | Actual {interval.actualQty}</CardDescription>
+                    <CardDescription>Target {formatPreviewNumber(interval.targetQty)} | Actual {formatPreviewNumber(interval.actualQty)}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <div className="grid grid-cols-2 gap-2">

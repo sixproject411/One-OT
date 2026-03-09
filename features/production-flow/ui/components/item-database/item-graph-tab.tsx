@@ -141,7 +141,7 @@ function ItemGraphNode({ data }: NodeProps<Node<ItemGraphNodeData>>) {
           className="h-2 w-2 border-0 bg-slate-400"
         />
       ) : null}
-      {entity.source === "lhp" ? (
+      {entity.source !== "rpAwal" ? (
         <Handle
           type="target"
           position={Position.Left}
@@ -195,7 +195,7 @@ export function ItemGraphTab({
   const [showAwal, setShowAwal] = useState(true)
   const [showUpdate, setShowUpdate] = useState(true)
   const [showLhp, setShowLhp] = useState(true)
-  const [matchedOnly, setMatchedOnly] = useState(true)
+  const [matchedOnly, setMatchedOnly] = useState(false)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [flowInstance, setFlowInstance] = useState<ReactFlowInstance<Node<ItemGraphNodeData>, Edge> | null>(null)
   const [isSearchOpen, setIsSearchOpen] = useState(false)
@@ -395,12 +395,38 @@ export function ItemGraphTab({
   const edges = useMemo(() => {
     const nextEdges: Edge[] = []
     lineMappings.forEach((mapping) => {
+        const rpAwalId = mapping.rpAwalItemNo
+          ? entityId("rpAwal", effectiveSelectedLine, mapping.rpAwalItemNo)
+          : null
+        const rpUpdateId = mapping.rpItemNo
+          ? entityId("rpUpdate", effectiveSelectedLine, mapping.rpItemNo)
+          : null
+        const lhpId = mapping.lhpItemNo
+          ? entityId("lhp", effectiveSelectedLine, mapping.lhpItemNo)
+          : null
+
+        if (rpAwalId && rpUpdateId && visibleEntityIds.has(rpAwalId) && visibleEntityIds.has(rpUpdateId)) {
+          nextEdges.push({
+            id: `awal-update:${mapping.id}:${rpAwalId}->${rpUpdateId}`,
+            source: rpAwalId,
+            target: rpUpdateId,
+            type: "step",
+            markerEnd: { type: MarkerType.ArrowClosed },
+            style: {
+              stroke: "#64748b",
+              strokeWidth: 1.2,
+              strokeDasharray: "5 4",
+            },
+          })
+        }
+
         if (mapping.rpAwalItemNo && mapping.lhpItemNo) {
-          const source = entityId("rpAwal", effectiveSelectedLine, mapping.rpAwalItemNo)
-          const target = entityId("lhp", effectiveSelectedLine, mapping.lhpItemNo)
+          const source = rpAwalId
+          const target = lhpId
+          if (!source || !target) return
           if (visibleEntityIds.has(source) && visibleEntityIds.has(target)) {
             nextEdges.push({
-              id: `awal:${source}->${target}`,
+              id: `awal-lhp:${mapping.id}:${source}->${target}`,
               source,
               target,
               type: "step",
@@ -411,11 +437,12 @@ export function ItemGraphTab({
         }
 
         if (mapping.rpItemNo && mapping.lhpItemNo) {
-          const source = entityId("rpUpdate", effectiveSelectedLine, mapping.rpItemNo)
-          const target = entityId("lhp", effectiveSelectedLine, mapping.lhpItemNo)
+          const source = rpUpdateId
+          const target = lhpId
+          if (!source || !target) return
           if (visibleEntityIds.has(source) && visibleEntityIds.has(target)) {
             nextEdges.push({
-              id: `update:${source}->${target}`,
+              id: `update-lhp:${mapping.id}:${source}->${target}`,
               source,
               target,
               type: "step",

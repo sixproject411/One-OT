@@ -43,6 +43,22 @@ const VALUE_METRIC_ORDER = [...PERCENT_METRIC_ORDER, "INPUT", "OUTPUT"]
 const BS_METRICS = new Set(PERCENT_METRIC_ORDER)
 const VALUE_METRIC_SET = new Set(VALUE_METRIC_ORDER)
 const PERCENT_COMPONENT_METRICS = PERCENT_METRIC_ORDER.filter((metric) => metric !== "TOTAL BS")
+const ESTIMASI_SNAP_STEP_INT = 5
+const ESTIMASI_BALANCING_ORDER = [
+  "BS Proses",
+  "BS Overweight",
+  "BS Oven Basah",
+  "Co Product Cutting",
+  "Co Product Baik Cutting",
+  "Co Product Baik Packing",
+  "Co Product Book",
+  "BS Lantai",
+  "Co Product 1",
+  "BS Bubuk",
+  "BS Cream",
+  "BS Adonan",
+  "BS Uji Bocor",
+] as const
 
 const EEPE_MANUAL_BASELINE_BY_LINE: Record<string, EepeManualBaselineLine> = {
   "09": {
@@ -470,6 +486,87 @@ function roundTo2(value: number) {
   return Math.round(value * 100) / 100
 }
 
+function toPercentInt(value: number) {
+  return Math.round(value * 100)
+}
+
+function fromPercentInt(value: number) {
+  return value / 100
+}
+
+function snapToStepInt(value: number, step: number) {
+  return Math.round(value / step) * step
+}
+
+function buildSnappedBalancedComponentEstimates(
+  targetTotal: number,
+  rawByMetric: Partial<Record<string, number>>,
+): Partial<Record<string, number>> {
+  if (!Number.isFinite(targetTotal) || targetTotal < 0) {
+    return {}
+  }
+
+  const targetInt = toPercentInt(targetTotal)
+  const snappedByMetric = new Map<string, number>()
+
+  PERCENT_COMPONENT_METRICS.forEach((metric) => {
+    const raw = rawByMetric[metric]
+    if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) {
+      return
+    }
+
+    const rawInt = toPercentInt(raw)
+    const snappedInt = snapToStepInt(rawInt, ESTIMASI_SNAP_STEP_INT)
+    snappedByMetric.set(metric, Math.max(0, snappedInt))
+  })
+
+  if (snappedByMetric.size === 0) {
+    return {}
+  }
+
+  const orderedBalancingMetrics = [
+    ...ESTIMASI_BALANCING_ORDER.filter((metric) => snappedByMetric.has(metric)),
+    ...Array.from(snappedByMetric.keys()).filter((metric) => !ESTIMASI_BALANCING_ORDER.includes(metric as (typeof ESTIMASI_BALANCING_ORDER)[number])),
+  ]
+
+  let sumInt = Array.from(snappedByMetric.values()).reduce((sum, value) => sum + value, 0)
+  let deltaInt = targetInt - sumInt
+
+  if (deltaInt !== 0) {
+    for (const metric of orderedBalancingMetrics) {
+      const current = snappedByMetric.get(metric)
+      if (current === undefined) continue
+
+      const next = current + deltaInt
+      if (next >= 0) {
+        snappedByMetric.set(metric, next)
+        deltaInt = 0
+        break
+      }
+
+      snappedByMetric.set(metric, 0)
+      deltaInt = next
+    }
+  }
+
+  sumInt = Array.from(snappedByMetric.values()).reduce((sum, value) => sum + value, 0)
+  if (sumInt !== targetInt) {
+    const fallbackMetric = orderedBalancingMetrics[0]
+    if (fallbackMetric) {
+      const current = snappedByMetric.get(fallbackMetric) ?? 0
+      const adjusted = Math.max(0, current + (targetInt - sumInt))
+      snappedByMetric.set(fallbackMetric, adjusted)
+    }
+  }
+
+  const out: Partial<Record<string, number>> = {}
+  snappedByMetric.forEach((valueInt, metric) => {
+    out[metric] = roundTo2(fromPercentInt(valueInt))
+  })
+
+  return out
+}
+
 function formatEstimation(value: number | null): string {
   if (value === null || !Number.isFinite(value)) {
     return ""
@@ -580,32 +677,83 @@ export function injectEepeManualEstimasiColumn(
     return totalsByLine[lineLabel] ?? fallbackTotal ?? null
   }
 
-  const getLineMetricEstimate = (lineLabel: string, metricName: string): number | null => {
+  const lineEstimatesByMetric = new Map<string, Partial<Record<string, number>>>()
+
+  const getLineEstimates = (lineLabel: string): Partial<Record<string, number>> => {
+    const cached = lineEstimatesByMetric.get(lineLabel)
+    if (cached) {
+      return cached
+    }
+
     if (mode === "per-metric") {
       const lineMetrics = metricsByLine[lineLabel] ?? {}
-      if (metricName === "TOTAL BS") {
-        const totalFromMetrics = PERCENT_COMPONENT_METRICS.reduce((sum, baseMetric) => {
-          const value = lineMetrics[baseMetric]
-          if (typeof value !== "number" || !Number.isFinite(value)) return sum
-          return sum + value
-        }, 0)
-        return totalFromMetrics > 0 ? roundTo2(totalFromMetrics) : null
+      const rawByMetric: Partial<Record<string, number>> = {}
+
+      let totalFromMetrics = 0
+      PERCENT_COMPONENT_METRICS.forEach((metric) => {
+        const value = lineMetrics[metric]
+        if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+          return
+        }
+
+        rawByMetric[metric] = value
+        totalFromMetrics += value
+      })
+
+      if (totalFromMetrics <= 0) {
+        lineEstimatesByMetric.set(lineLabel, {})
+        return {}
       }
 
-      const metricValue = lineMetrics[metricName]
-      if (typeof metricValue !== "number" || !Number.isFinite(metricValue)) {
-        return null
+      const snapped = buildSnappedBalancedComponentEstimates(totalFromMetrics, rawByMetric)
+      const result: Partial<Record<string, number>> = {
+        ...snapped,
+        "TOTAL BS": roundTo2(totalFromMetrics),
       }
-      return roundTo2(metricValue)
+      lineEstimatesByMetric.set(lineLabel, result)
+      return result
+    }
+
+    if (!EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]) {
+      lineEstimatesByMetric.set(lineLabel, {})
+      return {}
     }
 
     const targetTotal = getLineTotalTarget(lineLabel)
-    const metricShare = getMetricShare(lineLabel, metricName)
-    if (targetTotal === null || !Number.isFinite(targetTotal) || metricShare === null) {
-      return null
+    if (targetTotal === null || !Number.isFinite(targetTotal) || targetTotal < 0) {
+      lineEstimatesByMetric.set(lineLabel, {})
+      return {}
     }
 
-    return roundTo2(targetTotal * metricShare)
+    const rawByMetric: Partial<Record<string, number>> = {}
+    PERCENT_COMPONENT_METRICS.forEach((metric) => {
+      const metricShare = getMetricShare(lineLabel, metric)
+      if (metricShare === null) {
+        return
+      }
+      rawByMetric[metric] = targetTotal * metricShare
+    })
+
+    const snapped = buildSnappedBalancedComponentEstimates(targetTotal, rawByMetric)
+    const hasAnyComponent = Object.keys(snapped).length > 0
+    const result: Partial<Record<string, number>> = hasAnyComponent
+      ? {
+          ...snapped,
+          "TOTAL BS": roundTo2(targetTotal),
+        }
+      : {}
+
+    lineEstimatesByMetric.set(lineLabel, result)
+    return result
+  }
+
+  const getLineMetricEstimate = (lineLabel: string, metricName: string): number | null => {
+    const lineEstimates = getLineEstimates(lineLabel)
+    const value = lineEstimates[metricName]
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      return null
+    }
+    return roundTo2(value)
   }
 
   const totalLineTarget =
@@ -639,27 +787,32 @@ export function injectEepeManualEstimasiColumn(
     })
   }
 
-  const rawTotalBs = totalRawByMetric.get("TOTAL BS") ?? null
-  const totalScale =
-    totalLineTarget !== null && rawTotalBs !== null && Number.isFinite(rawTotalBs) && rawTotalBs > 0
-      ? totalLineTarget / rawTotalBs
-      : 1
+  const totalLineEstimatesByMetric: Partial<Record<string, number>> = {}
+
+  if (totalLineTarget !== null && totalWeight > 0) {
+    const rawByMetric: Partial<Record<string, number>> = {}
+    PERCENT_COMPONENT_METRICS.forEach((metricName) => {
+      const raw = totalRawByMetric.get(metricName)
+      if (raw === undefined || !Number.isFinite(raw) || raw < 0) {
+        return
+      }
+      rawByMetric[metricName] = raw
+    })
+
+    const snapped = buildSnappedBalancedComponentEstimates(totalLineTarget, rawByMetric)
+    const hasAnyComponent = Object.keys(snapped).length > 0
+    if (hasAnyComponent) {
+      Object.assign(totalLineEstimatesByMetric, snapped)
+      totalLineEstimatesByMetric["TOTAL BS"] = roundTo2(totalLineTarget)
+    }
+  }
 
   const totalLineMetricEstimate = (metricName: string): number | null => {
-    if (totalLineTarget === null || totalWeight <= 0) {
+    const value = totalLineEstimatesByMetric[metricName]
+    if (typeof value !== "number" || !Number.isFinite(value)) {
       return null
     }
-
-    if (metricName === "TOTAL BS") {
-      return roundTo2(totalLineTarget)
-    }
-
-    const raw = totalRawByMetric.get(metricName)
-    if (raw === undefined || !Number.isFinite(raw)) {
-      return null
-    }
-
-    return roundTo2(raw * totalScale)
+    return roundTo2(value)
   }
 
   const out = aoa.map((sourceRow, rowIndex) => {

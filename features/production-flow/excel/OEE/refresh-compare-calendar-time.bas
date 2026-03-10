@@ -1,5 +1,7 @@
 Option Explicit
 
+Private Const RATE_TOLERANCE As Double = 0.001
+
 ' Entry vs Reports: compare Calendar Time by (Tanggal+Line+Shift+Regu)
 Public Sub RefreshCompareCalendarTime()
     Dim basePath As String
@@ -76,6 +78,7 @@ Public Sub LoadEntryAgg(ByVal wb As Workbook, ByVal dict As Object)
     Const HEADER_ROW As Long = 4 ' 1-based row number in the sheet
     Dim colTanggal As Long, colLine As Long, colShift As Long, colRegu As Long, colCal As Long
     Dim colItem As Long, colDesc As Long
+    Dim colAR As Long, colPR As Long, colQR As Long, colOEE As Long
 
     colTanggal = FindHeaderColumn(ws, HEADER_ROW, "Tanggal")
     colLine = FindHeaderColumn(ws, HEADER_ROW, "Line")
@@ -84,6 +87,10 @@ Public Sub LoadEntryAgg(ByVal wb As Workbook, ByVal dict As Object)
     colCal = FindHeaderColumn(ws, HEADER_ROW, "Calendar Time")
     colItem = FindHeaderColumn(ws, HEADER_ROW, "Item No.")
     colDesc = FindHeaderColumn(ws, HEADER_ROW, "Description")
+    colAR = FindHeaderColumn(ws, HEADER_ROW, "Availability Rate")
+    colPR = FindHeaderColumn(ws, HEADER_ROW, "Performance Rate")
+    colQR = FindHeaderColumn(ws, HEADER_ROW, "Quality Rate")
+    colOEE = FindHeaderColumn(ws, HEADER_ROW, "OEE")
 
     If colTanggal = 0 Or colLine = 0 Or colShift = 0 Or colRegu = 0 Or colCal = 0 Then
         Err.Raise vbObjectError + 1000, , "Entry: header kolom tidak lengkap (Tanggal/Line/Shift/Regu/Calendar Time)."
@@ -115,7 +122,12 @@ Public Sub LoadEntryAgg(ByVal wb As Workbook, ByVal dict As Object)
         If colItem > 0 Then itemVal = CleanEntityValue(ws.Cells(r, colItem).Value2)
         If colDesc > 0 Then descVal = CleanEntityValue(ws.Cells(r, colDesc).Value2)
 
-        AddAgg dict, key, cal, itemVal, descVal
+        AddAgg dict, key, cal, itemVal, descVal, _
+            GetCellValueOrEmpty(ws, r, colAR), _
+            GetCellValueOrEmpty(ws, r, colPR), _
+            GetCellValueOrEmpty(ws, r, colQR), _
+            GetCellValueOrEmpty(ws, r, colOEE), _
+            "entry"
 
 NextRow:
     Next r
@@ -136,6 +148,7 @@ Public Sub LoadReportsAgg(ByVal wb As Workbook, ByVal dict As Object)
     Const HEADER_ROW As Long = 1
     Dim colTrxTgl As Long, colKodeMesin As Long, colNamaShift As Long, colKodeShift As Long, colRegu As Long, colCal As Long
     Dim colItem As Long, colDesc As Long
+    Dim colAR As Long, colPR As Long, colQR As Long, colOEE As Long
 
     colTrxTgl = FindHeaderColumn(ws, HEADER_ROW, "TrxTgl")
     colKodeMesin = FindHeaderColumn(ws, HEADER_ROW, "KodeMesin")
@@ -145,6 +158,10 @@ Public Sub LoadReportsAgg(ByVal wb As Workbook, ByVal dict As Object)
     colCal = FindHeaderColumn(ws, HEADER_ROW, "CalendarTime")
     colItem = FindHeaderColumn(ws, HEADER_ROW, "KodeItem")
     colDesc = FindHeaderColumn(ws, HEADER_ROW, "DescrItem")
+    colAR = FindHeaderColumn(ws, HEADER_ROW, "AR")
+    colPR = FindHeaderColumn(ws, HEADER_ROW, "PR")
+    colQR = FindHeaderColumn(ws, HEADER_ROW, "QR")
+    colOEE = FindHeaderColumn(ws, HEADER_ROW, "OEE")
 
     If colTrxTgl = 0 Or colKodeMesin = 0 Or colRegu = 0 Or colCal = 0 Then
         Err.Raise vbObjectError + 1001, , "Reports: header kolom tidak lengkap (TrxTgl/KodeMesin/Regu/CalendarTime)."
@@ -181,7 +198,12 @@ Public Sub LoadReportsAgg(ByVal wb As Workbook, ByVal dict As Object)
         If colItem > 0 Then itemVal = CleanEntityValue(ws.Cells(r, colItem).Value2)
         If colDesc > 0 Then descVal = CleanEntityValue(ws.Cells(r, colDesc).Value2)
 
-        AddAgg dict, key, cal, itemVal, descVal
+        AddAgg dict, key, cal, itemVal, descVal, _
+            GetCellValueOrEmpty(ws, r, colAR), _
+            GetCellValueOrEmpty(ws, r, colPR), _
+            GetCellValueOrEmpty(ws, r, colQR), _
+            GetCellValueOrEmpty(ws, r, colOEE), _
+            "reports"
 
 NextRow:
     Next r
@@ -200,7 +222,7 @@ End Sub
 '   - "descSet" : distinct descriptions for this item in this group
 '   - "rowCount": total rows for this item in this group
 ' -----------------------------
-Private Sub AddAgg(ByVal dict As Object, ByVal key As String, ByVal calVal As Variant, ByVal itemVal As String, ByVal descVal As String)
+Private Sub AddAgg(ByVal dict As Object, ByVal key As String, ByVal calVal As Variant, ByVal itemVal As String, ByVal descVal As String, ByVal arVal As Variant, ByVal prVal As Variant, ByVal qrVal As Variant, ByVal oeeVal As Variant, ByVal sourceKind As String)
     Dim grp As Object
     Set grp = GetOrCreateGroupRec(dict, key)
 
@@ -227,6 +249,11 @@ Private Sub AddAgg(ByVal dict As Object, ByVal key As String, ByVal calVal As Va
         itemRec("calSum") = CDbl(itemRec("calSum")) + calNum
     End If
     If Len(descVal) > 0 Then itemRec("descSet")(descVal) = True
+
+    AddRateValue itemRec, "arSet", arVal, sourceKind
+    AddRateValue itemRec, "prSet", prVal, sourceKind
+    AddRateValue itemRec, "qrSet", qrVal, sourceKind
+    AddRateValue itemRec, "oeeSet", oeeVal, sourceKind
 End Sub
 
 Private Function CreateGroupRec() As Object
@@ -245,9 +272,26 @@ Private Function CreateItemRec() As Object
     d.Add "calSet", CreateObject("Scripting.Dictionary")
     d.Add "calSum", CDbl(0)
     d.Add "descSet", CreateObject("Scripting.Dictionary")
+    d.Add "arSet", CreateObject("Scripting.Dictionary")
+    d.Add "prSet", CreateObject("Scripting.Dictionary")
+    d.Add "qrSet", CreateObject("Scripting.Dictionary")
+    d.Add "oeeSet", CreateObject("Scripting.Dictionary")
     d.Add "rowCount", CLng(0)
     Set CreateItemRec = d
 End Function
+
+Private Sub AddRateValue(ByVal itemRec As Object, ByVal setName As String, ByVal rawVal As Variant, ByVal sourceKind As String)
+    Dim hasNum As Boolean
+    Dim n As Double
+    hasNum = TryToDouble(rawVal, n)
+    If Not hasNum Then Exit Sub
+
+    If LCase$(sourceKind) = "reports" Then
+        n = n / 100#
+    End If
+
+    itemRec(setName)(CStr(n)) = True
+End Sub
 
 Private Function GetOrCreateGroupRec(ByVal dict As Object, ByVal key As String) As Object
     If Not dict.Exists(key) Then
@@ -293,7 +337,23 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
     ws.Range("S1").Value = "Reports_DescCount"
     ws.Range("T1").Value = "Reports_DescSample"
     ws.Range("U1").Value = "DescStatus"
-    ws.Range("V1").Value = "Key"
+    ws.Range("V1").Value = "Entry_AR"
+    ws.Range("W1").Value = "Reports_AR"
+    ws.Range("X1").Value = "AR_Delta"
+    ws.Range("Y1").Value = "AR_Status"
+    ws.Range("Z1").Value = "Entry_PR"
+    ws.Range("AA1").Value = "Reports_PR"
+    ws.Range("AB1").Value = "PR_Delta"
+    ws.Range("AC1").Value = "PR_Status"
+    ws.Range("AD1").Value = "Entry_QR"
+    ws.Range("AE1").Value = "Reports_QR"
+    ws.Range("AF1").Value = "QR_Delta"
+    ws.Range("AG1").Value = "QR_Status"
+    ws.Range("AH1").Value = "Entry_OEE"
+    ws.Range("AI1").Value = "Reports_OEE"
+    ws.Range("AJ1").Value = "OEE_Delta"
+    ws.Range("AK1").Value = "OEE_Status"
+    ws.Range("AL1").Value = "Key"
 
     Dim allKeys As Object
     Set allKeys = CreateObject("Scripting.Dictionary")
@@ -361,6 +421,14 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
             Dim entryItemCal As Variant, rptItemCal As Variant
             Dim entryDescCount As Long, reportsDescCount As Long
             Dim entryDescSample As String, reportsDescSample As String
+            Dim entryAR As Variant, reportsAR As Variant
+            Dim entryPR As Variant, reportsPR As Variant
+            Dim entryQR As Variant, reportsQR As Variant
+            Dim entryOEE As Variant, reportsOEE As Variant
+            Dim entryARCount As Long, reportsARCount As Long
+            Dim entryPRCount As Long, reportsPRCount As Long
+            Dim entryQRCount As Long, reportsQRCount As Long
+            Dim entryOEECount As Long, reportsOEECount As Long
 
             entryItemCal = Empty
             rptItemCal = Empty
@@ -368,17 +436,48 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
             reportsDescCount = 0
             entryDescSample = ""
             reportsDescSample = ""
+            entryAR = Empty: reportsAR = Empty
+            entryPR = Empty: reportsPR = Empty
+            entryQR = Empty: reportsQR = Empty
+            entryOEE = Empty: reportsOEE = Empty
+            entryARCount = 0: reportsARCount = 0
+            entryPRCount = 0: reportsPRCount = 0
+            entryQRCount = 0: reportsQRCount = 0
+            entryOEECount = 0: reportsOEECount = 0
 
             If Not eItemRec Is Nothing Then
                 entryItemCal = GetItemCalSum(eItemRec)
                 entryDescCount = CLng(eItemRec("descSet").Count)
                 entryDescSample = SetToSample(eItemRec("descSet"), 3)
+                entryARCount = GetRateSetCount(eItemRec, "arSet")
+                entryPRCount = GetRateSetCount(eItemRec, "prSet")
+                entryQRCount = GetRateSetCount(eItemRec, "qrSet")
+                entryOEECount = GetRateSetCount(eItemRec, "oeeSet")
+                entryAR = GetSingleRateValue(eItemRec, "arSet")
+                entryPR = GetSingleRateValue(eItemRec, "prSet")
+                entryQR = GetSingleRateValue(eItemRec, "qrSet")
+                entryOEE = GetSingleRateValue(eItemRec, "oeeSet")
             End If
 
             If Not rItemRec Is Nothing Then
                 rptItemCal = GetItemCalSum(rItemRec)
                 reportsDescCount = CLng(rItemRec("descSet").Count)
                 reportsDescSample = SetToSample(rItemRec("descSet"), 3)
+                reportsARCount = GetRateSetCount(rItemRec, "arSet")
+                reportsPRCount = GetRateSetCount(rItemRec, "prSet")
+                reportsQRCount = GetRateSetCount(rItemRec, "qrSet")
+                reportsOEECount = GetRateSetCount(rItemRec, "oeeSet")
+                reportsAR = GetSingleRateValue(rItemRec, "arSet")
+                reportsPR = GetSingleRateValue(rItemRec, "prSet")
+                reportsQR = GetSingleRateValue(rItemRec, "qrSet")
+                reportsOEE = GetSingleRateValue(rItemRec, "oeeSet")
+            End If
+
+            If CStr(itemKey) = "(none)" Then
+                entryAR = Empty: reportsAR = Empty
+                entryPR = Empty: reportsPR = Empty
+                entryQR = Empty: reportsQR = Empty
+                entryOEE = Empty: reportsOEE = Empty
             End If
 
             ws.Cells(rowOut, 1).Value = parts(0)
@@ -413,15 +512,103 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
             ws.Cells(rowOut, 19).Value = reportsDescCount
             ws.Cells(rowOut, 20).Value = reportsDescSample
             ws.Cells(rowOut, 21).Value = BuildDescStatus(CStr(itemKey), (Not eItemRec Is Nothing), entryDescCount, (Not rItemRec Is Nothing), reportsDescCount, entryDescSample, reportsDescSample)
-            ws.Cells(rowOut, 22).Value = CStr(k)
+            ws.Cells(rowOut, 22).Value = entryAR
+            ws.Cells(rowOut, 23).Value = reportsAR
+            ws.Cells(rowOut, 24).Value = BuildDelta(entryAR, reportsAR)
+            ws.Cells(rowOut, 25).Value = BuildRateStatus(CStr(itemKey), entryAR, reportsAR, entryARCount, reportsARCount)
+            ws.Cells(rowOut, 26).Value = entryPR
+            ws.Cells(rowOut, 27).Value = reportsPR
+            ws.Cells(rowOut, 28).Value = BuildDelta(entryPR, reportsPR)
+            ws.Cells(rowOut, 29).Value = BuildRateStatus(CStr(itemKey), entryPR, reportsPR, entryPRCount, reportsPRCount)
+            ws.Cells(rowOut, 30).Value = entryQR
+            ws.Cells(rowOut, 31).Value = reportsQR
+            ws.Cells(rowOut, 32).Value = BuildDelta(entryQR, reportsQR)
+            ws.Cells(rowOut, 33).Value = BuildRateStatus(CStr(itemKey), entryQR, reportsQR, entryQRCount, reportsQRCount)
+            ws.Cells(rowOut, 34).Value = entryOEE
+            ws.Cells(rowOut, 35).Value = reportsOEE
+            ws.Cells(rowOut, 36).Value = BuildDelta(entryOEE, reportsOEE)
+            ws.Cells(rowOut, 37).Value = BuildRateStatus(CStr(itemKey), entryOEE, reportsOEE, entryOEECount, reportsOEECount)
+            ws.Cells(rowOut, 38).Value = CStr(k)
 
             rowOut = rowOut + 1
         Next itemKey
     Next k
 
     ws.Rows(1).Font.Bold = True
-    ws.Columns("A:V").EntireColumn.AutoFit
+    ws.Columns("A:AL").EntireColumn.AutoFit
 End Sub
+
+Private Function BuildDelta(ByVal leftVal As Variant, ByVal rightVal As Variant) As Variant
+    If IsEmpty(leftVal) Or IsEmpty(rightVal) Then
+        BuildDelta = Empty
+    Else
+        BuildDelta = CDbl(leftVal) - CDbl(rightVal)
+    End If
+End Function
+
+Private Function BuildRateStatus(ByVal itemKey As String, ByVal entryVal As Variant, ByVal reportsVal As Variant, ByVal entryCount As Long, ByVal reportsCount As Long) As String
+    If itemKey = "(none)" Then
+        BuildRateStatus = "NoItem"
+    ElseIf entryCount > 1 And reportsCount > 1 Then
+        BuildRateStatus = "AmbiguousBoth"
+    ElseIf entryCount > 1 Then
+        BuildRateStatus = "AmbiguousEntry"
+    ElseIf reportsCount > 1 Then
+        BuildRateStatus = "AmbiguousReports"
+    ElseIf IsEmpty(entryVal) And IsEmpty(reportsVal) Then
+        BuildRateStatus = "BothMissing"
+    ElseIf IsEmpty(entryVal) Then
+        BuildRateStatus = "MissingInEntry"
+    ElseIf IsEmpty(reportsVal) Then
+        BuildRateStatus = "MissingInReports"
+    ElseIf Abs(CDbl(entryVal) - CDbl(reportsVal)) <= RATE_TOLERANCE Then
+        BuildRateStatus = "OK"
+    Else
+        BuildRateStatus = "Mismatch"
+    End If
+End Function
+
+Private Function GetRateSetCount(ByVal itemRec As Object, ByVal setName As String) As Long
+    If itemRec Is Nothing Then
+        GetRateSetCount = 0
+    ElseIf Not itemRec.Exists(setName) Then
+        GetRateSetCount = 0
+    Else
+        GetRateSetCount = CLng(itemRec(setName).Count)
+    End If
+End Function
+
+Private Function GetSingleRateValue(ByVal itemRec As Object, ByVal setName As String) As Variant
+    Dim rateSet As Object
+    Set rateSet = Nothing
+
+    If itemRec Is Nothing Then
+        GetSingleRateValue = Empty
+        Exit Function
+    End If
+
+    If Not itemRec.Exists(setName) Then
+        GetSingleRateValue = Empty
+        Exit Function
+    End If
+
+    Set rateSet = itemRec(setName)
+    If rateSet.Count = 0 Then
+        GetSingleRateValue = Empty
+        Exit Function
+    End If
+
+    Dim k As Variant
+    For Each k In rateSet.Keys
+        Dim n As Double
+        If TryToDouble(CStr(k), n) Then
+            GetSingleRateValue = n
+            Exit Function
+        End If
+    Next k
+
+    GetSingleRateValue = Empty
+End Function
 
 Private Function BuildItemCalStatus(ByVal entryItemCal As Variant, ByVal rptItemCal As Variant) As String
     If IsEmpty(entryItemCal) And IsEmpty(rptItemCal) Then
@@ -592,7 +779,7 @@ Public Sub SplitCompareToLineSheets()
             vis.Copy Destination:=wsLine.Cells(2, 1)
         End If
 
-        wsLine.Columns("A:V").EntireColumn.AutoFit
+        wsLine.Columns("A:AL").EntireColumn.AutoFit
     Next i
 
     On Error Resume Next
@@ -623,12 +810,22 @@ Private Sub ApplyDifferenceHighlightingSheet(ByVal ws As Worksheet)
 
     Dim cItemStatus As Long, cGroupStatus As Long, cDescStatus As Long
     Dim cItemDelta As Long, cGroupDelta As Long
+    Dim cArStatus As Long, cPrStatus As Long, cQrStatus As Long, cOeeStatus As Long
+    Dim cArDelta As Long, cPrDelta As Long, cQrDelta As Long, cOeeDelta As Long
 
     cItemStatus = FindHeaderColumn(ws, 1, "ItemCalStatus")
     cGroupStatus = FindHeaderColumn(ws, 1, "GroupCalStatus")
     cDescStatus = FindHeaderColumn(ws, 1, "DescStatus")
     cItemDelta = FindHeaderColumn(ws, 1, "ItemDelta")
     cGroupDelta = FindHeaderColumn(ws, 1, "GroupDelta")
+    cArStatus = FindHeaderColumn(ws, 1, "AR_Status")
+    cPrStatus = FindHeaderColumn(ws, 1, "PR_Status")
+    cQrStatus = FindHeaderColumn(ws, 1, "QR_Status")
+    cOeeStatus = FindHeaderColumn(ws, 1, "OEE_Status")
+    cArDelta = FindHeaderColumn(ws, 1, "AR_Delta")
+    cPrDelta = FindHeaderColumn(ws, 1, "PR_Delta")
+    cQrDelta = FindHeaderColumn(ws, 1, "QR_Delta")
+    cOeeDelta = FindHeaderColumn(ws, 1, "OEE_Delta")
 
     If cItemStatus = 0 Or cGroupStatus = 0 Or cDescStatus = 0 Then Exit Sub
 
@@ -645,18 +842,54 @@ Private Sub ApplyDifferenceHighlightingSheet(ByVal ws As Worksheet)
     ' Highlight entire row when any difference exists.
     Dim rowDiffFormula As String
     rowDiffFormula = "=OR($" & colItemStatus & "2<>""OK"",$" & colGroupStatus & "2<>""OK"",AND($" & colDescStatus & "2<>""OK"",$" & colDescStatus & "2<>""NoItem""))"
+    If cArStatus > 0 Then rowDiffFormula = Left$(rowDiffFormula, Len(rowDiffFormula) - 1) & ",AND($" & ColLetterFromNumber(cArStatus) & "2<>""OK"",$" & ColLetterFromNumber(cArStatus) & "2<>""NoItem""))"
+    If cPrStatus > 0 Then rowDiffFormula = Left$(rowDiffFormula, Len(rowDiffFormula) - 1) & ",AND($" & ColLetterFromNumber(cPrStatus) & "2<>""OK"",$" & ColLetterFromNumber(cPrStatus) & "2<>""NoItem""))"
+    If cQrStatus > 0 Then rowDiffFormula = Left$(rowDiffFormula, Len(rowDiffFormula) - 1) & ",AND($" & ColLetterFromNumber(cQrStatus) & "2<>""OK"",$" & ColLetterFromNumber(cQrStatus) & "2<>""NoItem""))"
+    If cOeeStatus > 0 Then rowDiffFormula = Left$(rowDiffFormula, Len(rowDiffFormula) - 1) & ",AND($" & ColLetterFromNumber(cOeeStatus) & "2<>""OK"",$" & ColLetterFromNumber(cOeeStatus) & "2<>""NoItem""))"
     dataRange.FormatConditions.Add Type:=xlExpression, Formula1:=rowDiffFormula
     dataRange.FormatConditions(dataRange.FormatConditions.Count).Interior.Color = RGB(255, 235, 156)
 
     ' Emphasize hard mismatches on item/group status cells.
     AddEqColorRule ws.Range(ws.Cells(2, cItemStatus), ws.Cells(lastRow, cItemStatus)), "Mismatch", RGB(255, 199, 206)
     AddEqColorRule ws.Range(ws.Cells(2, cGroupStatus), ws.Cells(lastRow, cGroupStatus)), "Mismatch", RGB(255, 199, 206)
+    If cArStatus > 0 Then AddEqColorRule ws.Range(ws.Cells(2, cArStatus), ws.Cells(lastRow, cArStatus)), "Mismatch", RGB(255, 199, 206)
+    If cPrStatus > 0 Then AddEqColorRule ws.Range(ws.Cells(2, cPrStatus), ws.Cells(lastRow, cPrStatus)), "Mismatch", RGB(255, 199, 206)
+    If cQrStatus > 0 Then AddEqColorRule ws.Range(ws.Cells(2, cQrStatus), ws.Cells(lastRow, cQrStatus)), "Mismatch", RGB(255, 199, 206)
+    If cOeeStatus > 0 Then AddEqColorRule ws.Range(ws.Cells(2, cOeeStatus), ws.Cells(lastRow, cOeeStatus)), "Mismatch", RGB(255, 199, 206)
 
     ' Missing one side.
     AddEqColorRule ws.Range(ws.Cells(2, cItemStatus), ws.Cells(lastRow, cItemStatus)), "MissingInEntry", RGB(255, 242, 204)
     AddEqColorRule ws.Range(ws.Cells(2, cItemStatus), ws.Cells(lastRow, cItemStatus)), "MissingInReports", RGB(255, 242, 204)
     AddEqColorRule ws.Range(ws.Cells(2, cGroupStatus), ws.Cells(lastRow, cGroupStatus)), "MissingInEntry", RGB(255, 242, 204)
     AddEqColorRule ws.Range(ws.Cells(2, cGroupStatus), ws.Cells(lastRow, cGroupStatus)), "MissingInReports", RGB(255, 242, 204)
+    If cArStatus > 0 Then
+        AddEqColorRule ws.Range(ws.Cells(2, cArStatus), ws.Cells(lastRow, cArStatus)), "MissingInEntry", RGB(255, 242, 204)
+        AddEqColorRule ws.Range(ws.Cells(2, cArStatus), ws.Cells(lastRow, cArStatus)), "MissingInReports", RGB(255, 242, 204)
+        AddEqColorRule ws.Range(ws.Cells(2, cArStatus), ws.Cells(lastRow, cArStatus)), "AmbiguousEntry", RGB(252, 229, 205)
+        AddEqColorRule ws.Range(ws.Cells(2, cArStatus), ws.Cells(lastRow, cArStatus)), "AmbiguousReports", RGB(252, 229, 205)
+        AddEqColorRule ws.Range(ws.Cells(2, cArStatus), ws.Cells(lastRow, cArStatus)), "AmbiguousBoth", RGB(252, 229, 205)
+    End If
+    If cPrStatus > 0 Then
+        AddEqColorRule ws.Range(ws.Cells(2, cPrStatus), ws.Cells(lastRow, cPrStatus)), "MissingInEntry", RGB(255, 242, 204)
+        AddEqColorRule ws.Range(ws.Cells(2, cPrStatus), ws.Cells(lastRow, cPrStatus)), "MissingInReports", RGB(255, 242, 204)
+        AddEqColorRule ws.Range(ws.Cells(2, cPrStatus), ws.Cells(lastRow, cPrStatus)), "AmbiguousEntry", RGB(252, 229, 205)
+        AddEqColorRule ws.Range(ws.Cells(2, cPrStatus), ws.Cells(lastRow, cPrStatus)), "AmbiguousReports", RGB(252, 229, 205)
+        AddEqColorRule ws.Range(ws.Cells(2, cPrStatus), ws.Cells(lastRow, cPrStatus)), "AmbiguousBoth", RGB(252, 229, 205)
+    End If
+    If cQrStatus > 0 Then
+        AddEqColorRule ws.Range(ws.Cells(2, cQrStatus), ws.Cells(lastRow, cQrStatus)), "MissingInEntry", RGB(255, 242, 204)
+        AddEqColorRule ws.Range(ws.Cells(2, cQrStatus), ws.Cells(lastRow, cQrStatus)), "MissingInReports", RGB(255, 242, 204)
+        AddEqColorRule ws.Range(ws.Cells(2, cQrStatus), ws.Cells(lastRow, cQrStatus)), "AmbiguousEntry", RGB(252, 229, 205)
+        AddEqColorRule ws.Range(ws.Cells(2, cQrStatus), ws.Cells(lastRow, cQrStatus)), "AmbiguousReports", RGB(252, 229, 205)
+        AddEqColorRule ws.Range(ws.Cells(2, cQrStatus), ws.Cells(lastRow, cQrStatus)), "AmbiguousBoth", RGB(252, 229, 205)
+    End If
+    If cOeeStatus > 0 Then
+        AddEqColorRule ws.Range(ws.Cells(2, cOeeStatus), ws.Cells(lastRow, cOeeStatus)), "MissingInEntry", RGB(255, 242, 204)
+        AddEqColorRule ws.Range(ws.Cells(2, cOeeStatus), ws.Cells(lastRow, cOeeStatus)), "MissingInReports", RGB(255, 242, 204)
+        AddEqColorRule ws.Range(ws.Cells(2, cOeeStatus), ws.Cells(lastRow, cOeeStatus)), "AmbiguousEntry", RGB(252, 229, 205)
+        AddEqColorRule ws.Range(ws.Cells(2, cOeeStatus), ws.Cells(lastRow, cOeeStatus)), "AmbiguousReports", RGB(252, 229, 205)
+        AddEqColorRule ws.Range(ws.Cells(2, cOeeStatus), ws.Cells(lastRow, cOeeStatus)), "AmbiguousBoth", RGB(252, 229, 205)
+    End If
 
     ' Description differences.
     AddEqColorRule ws.Range(ws.Cells(2, cDescStatus), ws.Cells(lastRow, cDescStatus)), "DifferentDesc", RGB(244, 204, 204)
@@ -672,7 +905,19 @@ Private Sub ApplyDifferenceHighlightingSheet(ByVal ws As Worksheet)
     If cGroupDelta > 0 Then
         AddNonZeroRule ws.Range(ws.Cells(2, cGroupDelta), ws.Cells(lastRow, cGroupDelta)), RGB(255, 199, 206)
     End If
+    If cArDelta > 0 Then AddNonZeroRule ws.Range(ws.Cells(2, cArDelta), ws.Cells(lastRow, cArDelta)), RGB(255, 199, 206)
+    If cPrDelta > 0 Then AddNonZeroRule ws.Range(ws.Cells(2, cPrDelta), ws.Cells(lastRow, cPrDelta)), RGB(255, 199, 206)
+    If cQrDelta > 0 Then AddNonZeroRule ws.Range(ws.Cells(2, cQrDelta), ws.Cells(lastRow, cQrDelta)), RGB(255, 199, 206)
+    If cOeeDelta > 0 Then AddNonZeroRule ws.Range(ws.Cells(2, cOeeDelta), ws.Cells(lastRow, cOeeDelta)), RGB(255, 199, 206)
 End Sub
+
+Private Function GetCellValueOrEmpty(ByVal ws As Worksheet, ByVal rowIndex As Long, ByVal colIndex As Long) As Variant
+    If colIndex <= 0 Then
+        GetCellValueOrEmpty = Empty
+    Else
+        GetCellValueOrEmpty = ws.Cells(rowIndex, colIndex).Value2
+    End If
+End Function
 
 Private Sub AddEqColorRule(ByVal rng As Range, ByVal textValue As String, ByVal colorValue As Long)
     rng.FormatConditions.Add Type:=xlCellValue, Operator:=xlEqual, Formula1:="=""" & textValue & """"

@@ -174,9 +174,13 @@ NextRow:
         QuickSortKeys keys, LBound(keys), UBound(keys)
     End If
 
-    ' Build output array: 3 header rows + data rows
+    ' Build output array: 3 header rows + item rows + line totals + grand total
     Dim outRows As Long, outCols As Long
-    outRows = 3 + UBound(keys) - LBound(keys) + 1
+    Dim keyCount As Long
+    keyCount = UBound(keys) - LBound(keys) + 1
+    Dim uniqueLineCount As Long
+    uniqueLineCount = CountUniqueLinesFromKeys(keys)
+    outRows = 3 + keyCount + uniqueLineCount + 1
     outCols = 3 + colDefs.Count
 
     Dim outArr() As Variant
@@ -219,9 +223,18 @@ NextRow:
         End If
     Next c
 
-    ' Data rows
+    ' Data rows + subtotal per line + grand total
     Dim rOut As Long
     rOut = 4
+
+    Dim lineAcc() As Double
+    ReDim lineAcc(1 To colDefs.Count)
+
+    Dim grandAcc() As Double
+    ReDim grandAcc(1 To colDefs.Count)
+
+    Dim prevLine As String
+    prevLine = ""
 
     Dim kIdx As Long
     For kIdx = LBound(keys) To UBound(keys)
@@ -234,6 +247,12 @@ NextRow:
         Dim lineLbl As String: lineLbl = parts(0)
         Dim itNo As String: itNo = parts(1)
         Dim itDesc As String: itDesc = parts(2)
+
+        If Len(prevLine) > 0 And lineLbl <> prevLine Then
+            WriteTotalRow outArr, rOut, colDefs.Count, lineAcc, "TOTAL"
+            rOut = rOut + 1
+            ResetAccumulator lineAcc
+        End If
 
         outArr(rOut, 1) = lineLbl
         outArr(rOut, 2) = itNo
@@ -298,10 +317,25 @@ NextRow:
             End If
 
             outArr(rOut, outCol) = v
+
+            If IsNumeric(v) Then
+                lineAcc(c) = lineAcc(c) + CDbl(v)
+                grandAcc(c) = grandAcc(c) + CDbl(v)
+            End If
         Next c
 
+        prevLine = lineLbl
         rOut = rOut + 1
     Next kIdx
+
+    ' subtotal for last line
+    If Len(prevLine) > 0 Then
+        WriteTotalRow outArr, rOut, colDefs.Count, lineAcc, "TOTAL"
+        rOut = rOut + 1
+    End If
+
+    ' grand total all lines
+    WriteTotalRow outArr, rOut, colDefs.Count, grandAcc, "TOTAL SEMUA LINE"
 
     ' Write output in one shot
     wsOut.Cells.Clear
@@ -314,6 +348,24 @@ NextRow:
             wsOut.Cells(1, 3 + c).NumberFormat = "d/m/yyyy"
         End If
     Next c
+
+    ' Highlight TOTAL rows
+    Dim rr As Long
+    For rr = 4 To outRows
+        Dim rowLabel As String
+        rowLabel = CStr(wsOut.Cells(rr, 1).Value2)
+        If rowLabel = "TOTAL" Or rowLabel = "TOTAL SEMUA LINE" Then
+            With wsOut.Range(wsOut.Cells(rr, 1), wsOut.Cells(rr, outCols))
+                .Font.Bold = True
+                .Interior.Color = RGB(242, 242, 242)
+            End With
+        End If
+        If rowLabel = "TOTAL SEMUA LINE" Then
+            With wsOut.Range(wsOut.Cells(rr, 1), wsOut.Cells(rr, outCols))
+                .Interior.Color = RGB(217, 217, 217)
+            End With
+        End If
+    Next rr
 
     ' Freeze panes at D4 (keep top 3 rows and left 3 columns)
     wsOut.Activate
@@ -678,6 +730,50 @@ Private Function DictKeysToArray(ByVal dict As Object) As String()
 
     DictKeysToArray = arr
 End Function
+
+Private Function CountUniqueLinesFromKeys(ByRef keys() As String) As Long
+    Dim count As Long
+    count = 0
+
+    Dim prevLine As String
+    prevLine = ""
+
+    Dim i As Long
+    For i = LBound(keys) To UBound(keys)
+        Dim parts() As String
+        parts = Split(keys(i), "|")
+        Dim lineLbl As String
+        lineLbl = parts(0)
+        If lineLbl <> prevLine Then
+            count = count + 1
+            prevLine = lineLbl
+        End If
+    Next i
+
+    CountUniqueLinesFromKeys = count
+End Function
+
+Private Sub ResetAccumulator(ByRef acc() As Double)
+    Dim i As Long
+    For i = LBound(acc) To UBound(acc)
+        acc(i) = 0#
+    Next i
+End Sub
+
+Private Sub WriteTotalRow(ByRef outArr As Variant, ByVal targetRow As Long, ByVal colDefCount As Long, ByRef acc() As Double, ByVal label As String)
+    outArr(targetRow, 1) = label
+    outArr(targetRow, 2) = ""
+    outArr(targetRow, 3) = ""
+
+    Dim c As Long
+    For c = 1 To colDefCount
+        If acc(c) <> 0# Then
+            outArr(targetRow, 3 + c) = acc(c)
+        Else
+            outArr(targetRow, 3 + c) = ""
+        End If
+    Next c
+End Sub
 
 Private Sub QuickSortKeys(ByRef arr() As String, ByVal first As Long, ByVal last As Long)
     Dim i As Long, j As Long

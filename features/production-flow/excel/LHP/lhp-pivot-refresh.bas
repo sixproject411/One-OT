@@ -9,7 +9,7 @@ Public Sub RefreshPivot()
     Dim wsOut As Worksheet
 
     Set wsCfg = ThisWorkbook.Worksheets("Config")
-    Set wsOut = ThisWorkbook.Worksheets("Pivot")
+    Set wsOut = ThisWorkbook.Worksheets("Pivot LHP")
 
     Dim srcPath As String
     srcPath = Trim$(CStr(wsCfg.Range("B1").Value2))

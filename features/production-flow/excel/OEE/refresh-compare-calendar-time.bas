@@ -227,7 +227,7 @@ Private Function CreateGroupRec() As Object
     d.Add "itemMap", CreateObject("Scripting.Dictionary")
     d.Add "rowCount", CLng(0)
     Set CreateGroupRec = d
-End Sub
+End Function
 
 Private Function CreateItemRec() As Object
     Dim d As Object

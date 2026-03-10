@@ -45,7 +45,6 @@ Public Sub RefreshCompareCalendarTime()
     WriteCompare dictEntry, dictReports
     BuildDiffSheetFromCompare
     SplitCompareToLineSheets
-    ApplyDifferenceHighlightingAll
 
     MsgBox "Compare selesai dibuat di sheet: Compare", vbInformation
 

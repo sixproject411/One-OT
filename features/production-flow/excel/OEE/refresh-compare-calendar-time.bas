@@ -41,6 +41,7 @@ Public Sub RefreshCompareCalendarTime()
 
     WriteCompare dictEntry, dictReports
     SplitCompareToLineSheets
+    ApplyDifferenceHighlightingAll
 
     MsgBox "Compare selesai dibuat di sheet: Compare", vbInformation
 
@@ -190,9 +191,12 @@ End Sub
 ' Aggregation model (group + item split)
 ' dict(groupKey) = groupRec dictionary:
 '   - "calSet"  : distinct calendar values for the group
+'   - "calSum"  : sum calendar values for the group
 '   - "itemMap" : dictionary(itemKey -> itemRec)
 '   - "rowCount": total rows in source for this group
 ' itemRec dictionary:
+'   - "calSet"  : distinct calendar values for this item in this group
+'   - "calSum"  : sum calendar values for this item in this group
 '   - "descSet" : distinct descriptions for this item in this group
 '   - "rowCount": total rows for this item in this group
 ' -----------------------------
@@ -208,6 +212,7 @@ Private Sub AddAgg(ByVal dict As Object, ByVal key As String, ByVal calVal As Va
 
     If hasNum Then
         grp("calSet")(CStr(calNum)) = True
+        grp("calSum") = CDbl(grp("calSum")) + calNum
     End If
 
     Dim itemKey As String
@@ -217,6 +222,10 @@ Private Sub AddAgg(ByVal dict As Object, ByVal key As String, ByVal calVal As Va
     Dim itemRec As Object
     Set itemRec = GetOrCreateItemRec(grp("itemMap"), itemKey)
     itemRec("rowCount") = CLng(itemRec("rowCount")) + 1
+    If hasNum Then
+        itemRec("calSet")(CStr(calNum)) = True
+        itemRec("calSum") = CDbl(itemRec("calSum")) + calNum
+    End If
     If Len(descVal) > 0 Then itemRec("descSet")(descVal) = True
 End Sub
 
@@ -224,6 +233,7 @@ Private Function CreateGroupRec() As Object
     Dim d As Object
     Set d = CreateObject("Scripting.Dictionary")
     d.Add "calSet", CreateObject("Scripting.Dictionary")
+    d.Add "calSum", CDbl(0)
     d.Add "itemMap", CreateObject("Scripting.Dictionary")
     d.Add "rowCount", CLng(0)
     Set CreateGroupRec = d
@@ -232,6 +242,8 @@ End Function
 Private Function CreateItemRec() As Object
     Dim d As Object
     Set d = CreateObject("Scripting.Dictionary")
+    d.Add "calSet", CreateObject("Scripting.Dictionary")
+    d.Add "calSum", CDbl(0)
     d.Add "descSet", CreateObject("Scripting.Dictionary")
     d.Add "rowCount", CLng(0)
     Set CreateItemRec = d
@@ -265,20 +277,23 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
     ws.Range("C1").Value = "ShiftKey"
     ws.Range("D1").Value = "ReguKey"
     ws.Range("E1").Value = "ItemKey"
-    ws.Range("F1").Value = "Entry_CalendarTime"
-    ws.Range("G1").Value = "Reports_CalendarTime"
-    ws.Range("H1").Value = "Delta"
-    ws.Range("I1").Value = "Entry_GroupCalDistinct"
-    ws.Range("J1").Value = "Reports_GroupCalDistinct"
-    ws.Range("K1").Value = "CalendarStatus"
-    ws.Range("L1").Value = "Entry_Item"
-    ws.Range("M1").Value = "Entry_DescCount"
-    ws.Range("N1").Value = "Entry_DescSample"
-    ws.Range("O1").Value = "Reports_Item"
-    ws.Range("P1").Value = "Reports_DescCount"
-    ws.Range("Q1").Value = "Reports_DescSample"
-    ws.Range("R1").Value = "DescStatus"
-    ws.Range("S1").Value = "Key"
+    ws.Range("F1").Value = "Entry_ItemCalSum"
+    ws.Range("G1").Value = "Reports_ItemCalSum"
+    ws.Range("H1").Value = "ItemDelta"
+    ws.Range("I1").Value = "ItemCalStatus"
+    ws.Range("J1").Value = "Entry_GroupCalSum"
+    ws.Range("K1").Value = "Reports_GroupCalSum"
+    ws.Range("L1").Value = "GroupDelta"
+    ws.Range("M1").Value = "GroupCalStatus"
+    ws.Range("N1").Value = "Entry_GroupCalDistinct"
+    ws.Range("O1").Value = "Reports_GroupCalDistinct"
+    ws.Range("P1").Value = "GroupSplitFlag"
+    ws.Range("Q1").Value = "Entry_DescCount"
+    ws.Range("R1").Value = "Entry_DescSample"
+    ws.Range("S1").Value = "Reports_DescCount"
+    ws.Range("T1").Value = "Reports_DescSample"
+    ws.Range("U1").Value = "DescStatus"
+    ws.Range("V1").Value = "Key"
 
     Dim allKeys As Object
     Set allKeys = CreateObject("Scripting.Dictionary")
@@ -304,10 +319,10 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
         If dictEntry.Exists(k) Then Set eGrp = dictEntry(k)
         If dictReports.Exists(k) Then Set rGrp = dictReports(k)
 
-        Dim entryCal As Variant, rptCal As Variant
+        Dim entryGroupCal As Variant, rptGroupCal As Variant
         Dim entryUniq As Long, rptUniq As Long
-        entryCal = GetGroupCalMax(eGrp)
-        rptCal = GetGroupCalMax(rGrp)
+        entryGroupCal = GetGroupCalSum(eGrp)
+        rptGroupCal = GetGroupCalSum(rGrp)
         entryUniq = GetGroupCalDistinctCount(eGrp)
         rptUniq = GetGroupCalDistinctCount(rGrp)
 
@@ -343,25 +358,25 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
                 If rGrp("itemMap").Exists(CStr(itemKey)) Then Set rItemRec = rGrp("itemMap")(CStr(itemKey))
             End If
 
-            Dim entryItemDisplay As String, reportsItemDisplay As String
+            Dim entryItemCal As Variant, rptItemCal As Variant
             Dim entryDescCount As Long, reportsDescCount As Long
             Dim entryDescSample As String, reportsDescSample As String
 
-            entryItemDisplay = ""
-            reportsItemDisplay = ""
+            entryItemCal = Empty
+            rptItemCal = Empty
             entryDescCount = 0
             reportsDescCount = 0
             entryDescSample = ""
             reportsDescSample = ""
 
             If Not eItemRec Is Nothing Then
-                If CStr(itemKey) <> "(none)" Then entryItemDisplay = CStr(itemKey)
+                entryItemCal = GetItemCalSum(eItemRec)
                 entryDescCount = CLng(eItemRec("descSet").Count)
                 entryDescSample = SetToSample(eItemRec("descSet"), 3)
             End If
 
             If Not rItemRec Is Nothing Then
-                If CStr(itemKey) <> "(none)" Then reportsItemDisplay = CStr(itemKey)
+                rptItemCal = GetItemCalSum(rItemRec)
                 reportsDescCount = CLng(rItemRec("descSet").Count)
                 reportsDescSample = SetToSample(rItemRec("descSet"), 3)
             End If
@@ -372,54 +387,79 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
             ws.Cells(rowOut, 4).Value = parts(3)
             ws.Cells(rowOut, 5).Value = CStr(itemKey)
 
-            ws.Cells(rowOut, 6).Value = entryCal
-            ws.Cells(rowOut, 7).Value = rptCal
-            If IsEmpty(entryCal) Or IsEmpty(rptCal) Then
+            ws.Cells(rowOut, 6).Value = entryItemCal
+            ws.Cells(rowOut, 7).Value = rptItemCal
+            If IsEmpty(entryItemCal) Or IsEmpty(rptItemCal) Then
                 ws.Cells(rowOut, 8).Value = Empty
             Else
-                ws.Cells(rowOut, 8).Value = CDbl(entryCal) - CDbl(rptCal)
+                ws.Cells(rowOut, 8).Value = CDbl(entryItemCal) - CDbl(rptItemCal)
             End If
 
-            ws.Cells(rowOut, 9).Value = entryUniq
-            ws.Cells(rowOut, 10).Value = rptUniq
-            ws.Cells(rowOut, 11).Value = BuildStatus(entryCal, rptCal, entryUniq, rptUniq)
-            ws.Cells(rowOut, 12).Value = entryItemDisplay
-            ws.Cells(rowOut, 13).Value = entryDescCount
-            ws.Cells(rowOut, 14).Value = entryDescSample
-            ws.Cells(rowOut, 15).Value = reportsItemDisplay
-            ws.Cells(rowOut, 16).Value = reportsDescCount
-            ws.Cells(rowOut, 17).Value = reportsDescSample
-            ws.Cells(rowOut, 18).Value = BuildDescStatus(CStr(itemKey), entryItemDisplay, entryDescCount, reportsItemDisplay, reportsDescCount, entryDescSample, reportsDescSample)
-            ws.Cells(rowOut, 19).Value = CStr(k)
+            ws.Cells(rowOut, 9).Value = BuildItemCalStatus(entryItemCal, rptItemCal)
+            ws.Cells(rowOut, 10).Value = entryGroupCal
+            ws.Cells(rowOut, 11).Value = rptGroupCal
+            If IsEmpty(entryGroupCal) Or IsEmpty(rptGroupCal) Then
+                ws.Cells(rowOut, 12).Value = Empty
+            Else
+                ws.Cells(rowOut, 12).Value = CDbl(entryGroupCal) - CDbl(rptGroupCal)
+            End If
+
+            ws.Cells(rowOut, 13).Value = BuildGroupCalStatus(entryGroupCal, rptGroupCal)
+            ws.Cells(rowOut, 14).Value = entryUniq
+            ws.Cells(rowOut, 15).Value = rptUniq
+            ws.Cells(rowOut, 16).Value = BuildGroupSplitFlag(entryUniq, rptUniq)
+            ws.Cells(rowOut, 17).Value = entryDescCount
+            ws.Cells(rowOut, 18).Value = entryDescSample
+            ws.Cells(rowOut, 19).Value = reportsDescCount
+            ws.Cells(rowOut, 20).Value = reportsDescSample
+            ws.Cells(rowOut, 21).Value = BuildDescStatus(CStr(itemKey), (Not eItemRec Is Nothing), entryDescCount, (Not rItemRec Is Nothing), reportsDescCount, entryDescSample, reportsDescSample)
+            ws.Cells(rowOut, 22).Value = CStr(k)
 
             rowOut = rowOut + 1
         Next itemKey
     Next k
 
     ws.Rows(1).Font.Bold = True
-    ws.Columns("A:S").EntireColumn.AutoFit
+    ws.Columns("A:V").EntireColumn.AutoFit
 End Sub
 
-Private Function BuildStatus(ByVal entryCal As Variant, ByVal rptCal As Variant, ByVal entryUniq As Long, ByVal rptUniq As Long) As String
-    If IsEmpty(entryCal) And IsEmpty(rptCal) Then
-        BuildStatus = "BothMissing"
-    ElseIf IsEmpty(entryCal) Then
-        BuildStatus = "MissingInEntry"
-    ElseIf IsEmpty(rptCal) Then
-        BuildStatus = "MissingInReports"
-    ElseIf entryUniq > 1 Or rptUniq > 1 Then
-        BuildStatus = "Ambiguous"
-    ElseIf CDbl(entryCal) = CDbl(rptCal) Then
-        BuildStatus = "OK"
+Private Function BuildItemCalStatus(ByVal entryItemCal As Variant, ByVal rptItemCal As Variant) As String
+    If IsEmpty(entryItemCal) And IsEmpty(rptItemCal) Then
+        BuildItemCalStatus = "BothMissing"
+    ElseIf IsEmpty(entryItemCal) Then
+        BuildItemCalStatus = "MissingInEntry"
+    ElseIf IsEmpty(rptItemCal) Then
+        BuildItemCalStatus = "MissingInReports"
+    ElseIf CDbl(entryItemCal) = CDbl(rptItemCal) Then
+        BuildItemCalStatus = "OK"
     Else
-        BuildStatus = "Mismatch"
+        BuildItemCalStatus = "Mismatch"
     End If
 End Function
 
-Private Function BuildDescStatus(ByVal itemKey As String, ByVal entryItem As String, ByVal entryDescCount As Long, ByVal rptItem As String, ByVal rptDescCount As Long, ByVal entryDescSample As String, ByVal rptDescSample As String) As String
-    Dim hasEntryItem As Boolean, hasRptItem As Boolean
-    hasEntryItem = (Len(entryItem) > 0)
-    hasRptItem = (Len(rptItem) > 0)
+Private Function BuildGroupCalStatus(ByVal entryGroupCal As Variant, ByVal rptGroupCal As Variant) As String
+    If IsEmpty(entryGroupCal) And IsEmpty(rptGroupCal) Then
+        BuildGroupCalStatus = "BothMissing"
+    ElseIf IsEmpty(entryGroupCal) Then
+        BuildGroupCalStatus = "MissingInEntry"
+    ElseIf IsEmpty(rptGroupCal) Then
+        BuildGroupCalStatus = "MissingInReports"
+    ElseIf CDbl(entryGroupCal) = CDbl(rptGroupCal) Then
+        BuildGroupCalStatus = "OK"
+    Else
+        BuildGroupCalStatus = "Mismatch"
+    End If
+End Function
+
+Private Function BuildGroupSplitFlag(ByVal entryDistinct As Long, ByVal rptDistinct As Long) As String
+    If entryDistinct > 1 Or rptDistinct > 1 Then
+        BuildGroupSplitFlag = "Split"
+    Else
+        BuildGroupSplitFlag = "Single"
+    End If
+End Function
+
+Private Function BuildDescStatus(ByVal itemKey As String, ByVal hasEntryItem As Boolean, ByVal entryDescCount As Long, ByVal hasRptItem As Boolean, ByVal rptDescCount As Long, ByVal entryDescSample As String, ByVal rptDescSample As String) As String
 
     If itemKey = "(none)" Then
         BuildDescStatus = "NoItem"
@@ -467,39 +507,27 @@ Private Function GetGroupCalDistinctCount(ByVal grp As Object) As Long
     End If
 End Function
 
-Private Function GetGroupCalMax(ByVal grp As Object) As Variant
+Private Function GetGroupCalSum(ByVal grp As Object) As Variant
     If grp Is Nothing Then
-        GetGroupCalMax = Empty
+        GetGroupCalSum = Empty
         Exit Function
     End If
 
-    Dim calSet As Object
-    Set calSet = grp("calSet")
-
-    If calSet.Count = 0 Then
-        GetGroupCalMax = Empty
+    If CLng(grp("rowCount")) = 0 Then
+        GetGroupCalSum = Empty
         Exit Function
     End If
 
-    Dim k As Variant
-    Dim hasVal As Boolean
-    Dim maxV As Double
+    GetGroupCalSum = CDbl(grp("calSum"))
+End Function
 
-    hasVal = False
-    For Each k In calSet.Keys
-        Dim n As Double
-        If TryToDouble(CStr(k), n) Then
-            If (Not hasVal) Or n > maxV Then
-                maxV = n
-                hasVal = True
-            End If
-        End If
-    Next k
-
-    If hasVal Then
-        GetGroupCalMax = maxV
+Private Function GetItemCalSum(ByVal itemRec As Object) As Variant
+    If itemRec Is Nothing Then
+        GetItemCalSum = Empty
+    ElseIf CLng(itemRec("rowCount")) = 0 Then
+        GetItemCalSum = Empty
     Else
-        GetGroupCalMax = Empty
+        GetItemCalSum = CDbl(itemRec("calSum"))
     End If
 End Function
 
@@ -564,13 +592,110 @@ Public Sub SplitCompareToLineSheets()
             vis.Copy Destination:=wsLine.Cells(2, 1)
         End If
 
-        wsLine.Columns("A:S").EntireColumn.AutoFit
+        wsLine.Columns("A:V").EntireColumn.AutoFit
     Next i
 
     On Error Resume Next
     wsCompare.ShowAllData
     On Error GoTo 0
 End Sub
+
+Public Sub ApplyDifferenceHighlightingAll()
+    Dim ws As Worksheet
+    Set ws = GetOrCreateSheet(ThisWorkbook, "Compare")
+    ApplyDifferenceHighlightingSheet ws
+
+    Dim lines As Variant
+    lines = Array("LINE09", "LINE18", "LINE19", "LINE20", "LINE21", "LINE22", "LINE23", "LINE24")
+
+    Dim i As Long
+    For i = LBound(lines) To UBound(lines)
+        Set ws = GetOrCreateSheet(ThisWorkbook, CStr(lines(i)))
+        ApplyDifferenceHighlightingSheet ws
+    Next i
+End Sub
+
+Private Sub ApplyDifferenceHighlightingSheet(ByVal ws As Worksheet)
+    Dim lastRow As Long, lastCol As Long
+    lastRow = ws.Cells(ws.Rows.Count, 1).End(xlUp).Row
+    lastCol = ws.Cells(1, ws.Columns.Count).End(xlToLeft).Column
+    If lastRow < 2 Then Exit Sub
+
+    Dim cItemStatus As Long, cGroupStatus As Long, cDescStatus As Long
+    Dim cItemDelta As Long, cGroupDelta As Long
+
+    cItemStatus = FindHeaderColumn(ws, 1, "ItemCalStatus")
+    cGroupStatus = FindHeaderColumn(ws, 1, "GroupCalStatus")
+    cDescStatus = FindHeaderColumn(ws, 1, "DescStatus")
+    cItemDelta = FindHeaderColumn(ws, 1, "ItemDelta")
+    cGroupDelta = FindHeaderColumn(ws, 1, "GroupDelta")
+
+    If cItemStatus = 0 Or cGroupStatus = 0 Or cDescStatus = 0 Then Exit Sub
+
+    Dim dataRange As Range
+    Set dataRange = ws.Range(ws.Cells(2, 1), ws.Cells(lastRow, lastCol))
+
+    dataRange.FormatConditions.Delete
+
+    Dim colItemStatus As String, colGroupStatus As String, colDescStatus As String
+    colItemStatus = ColLetterFromNumber(cItemStatus)
+    colGroupStatus = ColLetterFromNumber(cGroupStatus)
+    colDescStatus = ColLetterFromNumber(cDescStatus)
+
+    ' Highlight entire row when any difference exists.
+    Dim rowDiffFormula As String
+    rowDiffFormula = "=OR($" & colItemStatus & "2<>\"OK\",$" & colGroupStatus & "2<>\"OK\",AND($" & colDescStatus & "2<>\"OK\",$" & colDescStatus & "2<>\"NoItem\"))"
+    dataRange.FormatConditions.Add Type:=xlExpression, Formula1:=rowDiffFormula
+    dataRange.FormatConditions(dataRange.FormatConditions.Count).Interior.Color = RGB(255, 235, 156)
+
+    ' Emphasize hard mismatches on item/group status cells.
+    AddEqColorRule ws.Range(ws.Cells(2, cItemStatus), ws.Cells(lastRow, cItemStatus)), "Mismatch", RGB(255, 199, 206)
+    AddEqColorRule ws.Range(ws.Cells(2, cGroupStatus), ws.Cells(lastRow, cGroupStatus)), "Mismatch", RGB(255, 199, 206)
+
+    ' Missing one side.
+    AddEqColorRule ws.Range(ws.Cells(2, cItemStatus), ws.Cells(lastRow, cItemStatus)), "MissingInEntry", RGB(255, 242, 204)
+    AddEqColorRule ws.Range(ws.Cells(2, cItemStatus), ws.Cells(lastRow, cItemStatus)), "MissingInReports", RGB(255, 242, 204)
+    AddEqColorRule ws.Range(ws.Cells(2, cGroupStatus), ws.Cells(lastRow, cGroupStatus)), "MissingInEntry", RGB(255, 242, 204)
+    AddEqColorRule ws.Range(ws.Cells(2, cGroupStatus), ws.Cells(lastRow, cGroupStatus)), "MissingInReports", RGB(255, 242, 204)
+
+    ' Description differences.
+    AddEqColorRule ws.Range(ws.Cells(2, cDescStatus), ws.Cells(lastRow, cDescStatus)), "DifferentDesc", RGB(244, 204, 204)
+    AddEqColorRule ws.Range(ws.Cells(2, cDescStatus), ws.Cells(lastRow, cDescStatus)), "AmbiguousDesc", RGB(252, 229, 205)
+    AddEqColorRule ws.Range(ws.Cells(2, cDescStatus), ws.Cells(lastRow, cDescStatus)), "MissingDescInEntry", RGB(255, 242, 204)
+    AddEqColorRule ws.Range(ws.Cells(2, cDescStatus), ws.Cells(lastRow, cDescStatus)), "MissingDescInReports", RGB(255, 242, 204)
+    AddEqColorRule ws.Range(ws.Cells(2, cDescStatus), ws.Cells(lastRow, cDescStatus)), "ItemOnlyOneSide", RGB(255, 242, 204)
+
+    ' Delta columns non-zero.
+    If cItemDelta > 0 Then
+        AddNonZeroRule ws.Range(ws.Cells(2, cItemDelta), ws.Cells(lastRow, cItemDelta)), RGB(255, 199, 206)
+    End If
+    If cGroupDelta > 0 Then
+        AddNonZeroRule ws.Range(ws.Cells(2, cGroupDelta), ws.Cells(lastRow, cGroupDelta)), RGB(255, 199, 206)
+    End If
+End Sub
+
+Private Sub AddEqColorRule(ByVal rng As Range, ByVal textValue As String, ByVal colorValue As Long)
+    rng.FormatConditions.Add Type:=xlCellValue, Operator:=xlEqual, Formula1:="=\"" & textValue & "\""
+    rng.FormatConditions(rng.FormatConditions.Count).Interior.Color = colorValue
+End Sub
+
+Private Sub AddNonZeroRule(ByVal rng As Range, ByVal colorValue As Long)
+    rng.FormatConditions.Add Type:=xlCellValue, Operator:=xlNotEqual, Formula1:="=0"
+    rng.FormatConditions(rng.FormatConditions.Count).Interior.Color = colorValue
+End Sub
+
+Private Function ColLetterFromNumber(ByVal colNum As Long) As String
+    Dim n As Long
+    Dim r As Long
+    n = colNum
+    ColLetterFromNumber = ""
+
+    Do While n > 0
+        r = (n - 1) Mod 26
+        ColLetterFromNumber = Chr$(65 + r) & ColLetterFromNumber
+        n = (n - 1) \ 26
+    Loop
+End Function
 
 ' -----------------------------
 ' Helpers: headers, parsing, normalization

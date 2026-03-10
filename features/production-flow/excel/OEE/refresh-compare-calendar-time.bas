@@ -994,14 +994,29 @@ End Sub
 
 Public Sub BuildDiffSheetFromCompare()
     Dim wsCompare As Worksheet
-    Set wsCompare = GetOrCreateSheet(ThisWorkbook, "Compare")
+    Dim wsDiff As Worksheet
+    Dim lastRow As Long
+    Dim lastCol As Long
+    Dim colDate As Long
+    Dim cLine As Long
+    Dim cShift As Long
+    Dim cRegu As Long
+    Dim cItem As Long
+    Dim cKey As Long
+    Dim statusCols As Collection
+    Dim outRow As Long
+    Dim r As Long
+    Dim statusCol As Variant
+    Dim statusText As String
+    Dim statusHeader As String
+    Dim metricName As String
+    Dim deltaCol As Long
 
-    Dim lastRow As Long, lastCol As Long
+    Set wsCompare = GetOrCreateSheet(ThisWorkbook, "Compare")
     lastRow = wsCompare.Cells(wsCompare.Rows.Count, 1).End(xlUp).Row
     lastCol = wsCompare.Cells(1, wsCompare.Columns.Count).End(xlToLeft).Column
-    If lastRow < 2 Then Exit Sub
+    If lastRow < 2 Or lastCol < 1 Then Exit Sub
 
-    Dim wsDiff As Worksheet
     Set wsDiff = GetOrCreateSheet(ThisWorkbook, "Diff")
     wsDiff.Cells.Clear
 
@@ -1015,41 +1030,35 @@ Public Sub BuildDiffSheetFromCompare()
     wsDiff.Range("H1").Value = "Status"
     wsDiff.Range("I1").Value = "Delta"
 
-    Dim cDate As Long, cLine As Long, cShift As Long, cRegu As Long, cItem As Long, cKey As Long
-    cDate = FindHeaderColumn(wsCompare, 1, "DateKey")
+    colDate = FindHeaderColumn(wsCompare, 1, "DateKey")
     cLine = FindHeaderColumn(wsCompare, 1, "LineKey")
     cShift = FindHeaderColumn(wsCompare, 1, "ShiftKey")
     cRegu = FindHeaderColumn(wsCompare, 1, "ReguKey")
     cItem = FindHeaderColumn(wsCompare, 1, "ItemKey")
     cKey = FindHeaderColumn(wsCompare, 1, "Key")
 
-    If cDate = 0 Or cLine = 0 Or cShift = 0 Or cRegu = 0 Or cItem = 0 Or cKey = 0 Then Exit Sub
+    If colDate = 0 Then Exit Sub
+    If cLine = 0 Then Exit Sub
+    If cShift = 0 Then Exit Sub
+    If cRegu = 0 Then Exit Sub
+    If cItem = 0 Then Exit Sub
+    If cKey = 0 Then Exit Sub
 
-    Dim statusCols As Collection
     Set statusCols = FindColumnsBySuffix(wsCompare, 1, "_Status")
     If statusCols.Count = 0 Then Exit Sub
 
-    Dim outRow As Long
     outRow = 2
 
-    Dim r As Long
     For r = 2 To lastRow
-        Dim statusCol As Variant
         For Each statusCol In statusCols
-            Dim statusText As String
             statusText = Trim$(CStr(wsCompare.Cells(r, CLng(statusCol)).Value2))
 
             If ShouldIncludeDiffStatus(statusText) Then
-                Dim statusHeader As String
                 statusHeader = Trim$(CStr(wsCompare.Cells(1, CLng(statusCol)).Value2))
-
-                Dim metricName As String
                 metricName = Left$(statusHeader, Len(statusHeader) - Len("_Status"))
-
-                Dim deltaCol As Long
                 deltaCol = FindHeaderColumn(wsCompare, 1, metricName & "_Delta")
 
-                wsDiff.Cells(outRow, 1).Value = wsCompare.Cells(r, cDate).Value
+                wsDiff.Cells(outRow, 1).Value = wsCompare.Cells(r, colDate).Value
                 wsDiff.Cells(outRow, 2).Value = wsCompare.Cells(r, cLine).Value
                 wsDiff.Cells(outRow, 3).Value = wsCompare.Cells(r, cShift).Value
                 wsDiff.Cells(outRow, 4).Value = wsCompare.Cells(r, cRegu).Value

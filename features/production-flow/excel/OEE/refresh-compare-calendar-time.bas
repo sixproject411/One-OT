@@ -644,7 +644,7 @@ Private Sub ApplyDifferenceHighlightingSheet(ByVal ws As Worksheet)
 
     ' Highlight entire row when any difference exists.
     Dim rowDiffFormula As String
-    rowDiffFormula = "=OR($" & colItemStatus & "2<>\"OK\",$" & colGroupStatus & "2<>\"OK\",AND($" & colDescStatus & "2<>\"OK\",$" & colDescStatus & "2<>\"NoItem\"))"
+    rowDiffFormula = "=OR($" & colItemStatus & "2<>""OK"",$" & colGroupStatus & "2<>""OK"",AND($" & colDescStatus & "2<>""OK"",$" & colDescStatus & "2<>""NoItem""))"
     dataRange.FormatConditions.Add Type:=xlExpression, Formula1:=rowDiffFormula
     dataRange.FormatConditions(dataRange.FormatConditions.Count).Interior.Color = RGB(255, 235, 156)
 
@@ -675,7 +675,7 @@ Private Sub ApplyDifferenceHighlightingSheet(ByVal ws As Worksheet)
 End Sub
 
 Private Sub AddEqColorRule(ByVal rng As Range, ByVal textValue As String, ByVal colorValue As Long)
-    rng.FormatConditions.Add Type:=xlCellValue, Operator:=xlEqual, Formula1:="=\"" & textValue & "\""
+    rng.FormatConditions.Add Type:=xlCellValue, Operator:=xlEqual, Formula1:="=""" & textValue & """"
     rng.FormatConditions(rng.FormatConditions.Count).Interior.Color = colorValue
 End Sub
 

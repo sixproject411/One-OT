@@ -187,55 +187,69 @@ NextRow:
 End Sub
 
 ' -----------------------------
-' Aggregation: Max(CalendarTime) + distinct count
-' dict(key) = Array(maxValue As Double, distinctSet As Scripting.Dictionary, rowCount As Long)
+' Aggregation model (group + item split)
+' dict(groupKey) = groupRec dictionary:
+'   - "calSet"  : distinct calendar values for the group
+'   - "itemMap" : dictionary(itemKey -> itemRec)
+'   - "rowCount": total rows in source for this group
+' itemRec dictionary:
+'   - "descSet" : distinct descriptions for this item in this group
+'   - "rowCount": total rows for this item in this group
 ' -----------------------------
 Private Sub AddAgg(ByVal dict As Object, ByVal key As String, ByVal calVal As Variant, ByVal itemVal As String, ByVal descVal As String)
+    Dim grp As Object
+    Set grp = GetOrCreateGroupRec(dict, key)
+
+    grp("rowCount") = CLng(grp("rowCount")) + 1
+
     Dim hasNum As Boolean
     Dim calNum As Double
     hasNum = TryToDouble(calVal, calNum)
 
-    Dim rec As Variant
-    If Not dict.Exists(key) Then
-        Dim distinctSet As Object, itemSet As Object, descSet As Object
-        Set distinctSet = CreateObject("Scripting.Dictionary")
-        Set itemSet = CreateObject("Scripting.Dictionary")
-        Set descSet = CreateObject("Scripting.Dictionary")
-
-        Dim maxV As Double
-        If hasNum Then
-            maxV = calNum
-            distinctSet(CStr(calNum)) = True
-        Else
-            maxV = -1 ' sentinel for no numeric seen yet
-        End If
-
-        If Len(itemVal) > 0 Then itemSet(itemVal) = True
-        If Len(descVal) > 0 Then descSet(descVal) = True
-
-        rec = Array(maxV, distinctSet, CLng(1), itemSet, descSet)
-        dict.Add key, rec
-        Exit Sub
-    End If
-
-    rec = dict(key)
-    rec(2) = CLng(rec(2)) + 1
-
     If hasNum Then
-        If CDbl(rec(0)) < 0 Or calNum > CDbl(rec(0)) Then rec(0) = calNum
-        Dim ds As Object
-        Set ds = rec(1)
-        ds(CStr(calNum)) = True
+        grp("calSet")(CStr(calNum)) = True
     End If
 
-    Dim iset As Object, dset As Object
-    Set iset = rec(3)
-    Set dset = rec(4)
-    If Len(itemVal) > 0 Then iset(itemVal) = True
-    If Len(descVal) > 0 Then dset(descVal) = True
+    Dim itemKey As String
+    itemKey = itemVal
+    If Len(itemKey) = 0 Then itemKey = "(none)"
 
-    dict(key) = rec
+    Dim itemRec As Object
+    Set itemRec = GetOrCreateItemRec(grp("itemMap"), itemKey)
+    itemRec("rowCount") = CLng(itemRec("rowCount")) + 1
+    If Len(descVal) > 0 Then itemRec("descSet")(descVal) = True
 End Sub
+
+Private Function CreateGroupRec() As Object
+    Dim d As Object
+    Set d = CreateObject("Scripting.Dictionary")
+    d.Add "calSet", CreateObject("Scripting.Dictionary")
+    d.Add "itemMap", CreateObject("Scripting.Dictionary")
+    d.Add "rowCount", CLng(0)
+    Set CreateGroupRec = d
+End Sub
+
+Private Function CreateItemRec() As Object
+    Dim d As Object
+    Set d = CreateObject("Scripting.Dictionary")
+    d.Add "descSet", CreateObject("Scripting.Dictionary")
+    d.Add "rowCount", CLng(0)
+    Set CreateItemRec = d
+End Function
+
+Private Function GetOrCreateGroupRec(ByVal dict As Object, ByVal key As String) As Object
+    If Not dict.Exists(key) Then
+        dict.Add key, CreateGroupRec()
+    End If
+    Set GetOrCreateGroupRec = dict(key)
+End Function
+
+Private Function GetOrCreateItemRec(ByVal itemMap As Object, ByVal itemKey As String) As Object
+    If Not itemMap.Exists(itemKey) Then
+        itemMap.Add itemKey, CreateItemRec()
+    End If
+    Set GetOrCreateItemRec = itemMap(itemKey)
+End Function
 
 ' -----------------------------
 ' Output Compare sheet
@@ -250,22 +264,21 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
     ws.Range("B1").Value = "LineKey"
     ws.Range("C1").Value = "ShiftKey"
     ws.Range("D1").Value = "ReguKey"
-    ws.Range("E1").Value = "Entry_CalendarTime"
-    ws.Range("F1").Value = "Reports_CalendarTime"
-    ws.Range("G1").Value = "Delta"
-    ws.Range("H1").Value = "Entry_UniqueCount"
-    ws.Range("I1").Value = "Reports_UniqueCount"
-    ws.Range("J1").Value = "CalendarStatus"
-    ws.Range("K1").Value = "Entry_ItemCount"
-    ws.Range("L1").Value = "Entry_ItemSample"
+    ws.Range("E1").Value = "ItemKey"
+    ws.Range("F1").Value = "Entry_CalendarTime"
+    ws.Range("G1").Value = "Reports_CalendarTime"
+    ws.Range("H1").Value = "Delta"
+    ws.Range("I1").Value = "Entry_GroupCalDistinct"
+    ws.Range("J1").Value = "Reports_GroupCalDistinct"
+    ws.Range("K1").Value = "CalendarStatus"
+    ws.Range("L1").Value = "Entry_Item"
     ws.Range("M1").Value = "Entry_DescCount"
     ws.Range("N1").Value = "Entry_DescSample"
-    ws.Range("O1").Value = "Reports_ItemCount"
-    ws.Range("P1").Value = "Reports_ItemSample"
-    ws.Range("Q1").Value = "Reports_DescCount"
-    ws.Range("R1").Value = "Reports_DescSample"
-    ws.Range("S1").Value = "DescStatus"
-    ws.Range("T1").Value = "Key"
+    ws.Range("O1").Value = "Reports_Item"
+    ws.Range("P1").Value = "Reports_DescCount"
+    ws.Range("Q1").Value = "Reports_DescSample"
+    ws.Range("R1").Value = "DescStatus"
+    ws.Range("S1").Value = "Key"
 
     Dim allKeys As Object
     Set allKeys = CreateObject("Scripting.Dictionary")
@@ -285,75 +298,106 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
         Dim parts() As String
         parts = Split(CStr(k), "|")
 
-        ws.Cells(rowOut, 1).Value = parts(0)
-        ws.Cells(rowOut, 2).Value = parts(1)
-        ws.Cells(rowOut, 3).Value = parts(2)
-        ws.Cells(rowOut, 4).Value = parts(3)
+        Dim eGrp As Object, rGrp As Object
+        Set eGrp = Nothing
+        Set rGrp = Nothing
+        If dictEntry.Exists(k) Then Set eGrp = dictEntry(k)
+        If dictReports.Exists(k) Then Set rGrp = dictReports(k)
 
         Dim entryCal As Variant, rptCal As Variant
         Dim entryUniq As Long, rptUniq As Long
-        Dim entryItemCount As Long, entryDescCount As Long
-        Dim rptItemCount As Long, rptDescCount As Long
-        Dim entryItemSample As String, entryDescSample As String
-        Dim rptItemSample As String, rptDescSample As String
+        entryCal = GetGroupCalMax(eGrp)
+        rptCal = GetGroupCalMax(rGrp)
+        entryUniq = GetGroupCalDistinctCount(eGrp)
+        rptUniq = GetGroupCalDistinctCount(rGrp)
 
-        entryCal = Empty: rptCal = Empty
-        entryUniq = 0: rptUniq = 0
-        entryItemCount = 0: entryDescCount = 0
-        rptItemCount = 0: rptDescCount = 0
-        entryItemSample = "": entryDescSample = ""
-        rptItemSample = "": rptDescSample = ""
+        Dim itemKeys As Object
+        Set itemKeys = CreateObject("Scripting.Dictionary")
 
-        If dictEntry.Exists(k) Then
-            Dim recE As Variant
-            recE = dictEntry(k)
-            If CDbl(recE(0)) >= 0 Then entryCal = CDbl(recE(0))
-            entryUniq = CLng(recE(1).Count)
-            entryItemCount = CLng(recE(3).Count)
-            entryDescCount = CLng(recE(4).Count)
-            entryItemSample = SetToSample(recE(3), 3)
-            entryDescSample = SetToSample(recE(4), 3)
+        If Not eGrp Is Nothing Then
+            Dim ek As Variant
+            For Each ek In eGrp("itemMap").Keys
+                itemKeys(CStr(ek)) = True
+            Next ek
         End If
 
-        If dictReports.Exists(k) Then
-            Dim recR As Variant
-            recR = dictReports(k)
-            If CDbl(recR(0)) >= 0 Then rptCal = CDbl(recR(0))
-            rptUniq = CLng(recR(1).Count)
-            rptItemCount = CLng(recR(3).Count)
-            rptDescCount = CLng(recR(4).Count)
-            rptItemSample = SetToSample(recR(3), 3)
-            rptDescSample = SetToSample(recR(4), 3)
+        If Not rGrp Is Nothing Then
+            Dim rk As Variant
+            For Each rk In rGrp("itemMap").Keys
+                itemKeys(CStr(rk)) = True
+            Next rk
         End If
 
-        ws.Cells(rowOut, 5).Value = entryCal
-        ws.Cells(rowOut, 6).Value = rptCal
+        If itemKeys.Count = 0 Then itemKeys("(none)") = True
 
-        If IsEmpty(entryCal) Or IsEmpty(rptCal) Then
-            ws.Cells(rowOut, 7).Value = Empty
-        Else
-            ws.Cells(rowOut, 7).Value = CDbl(entryCal) - CDbl(rptCal)
-        End If
+        Dim itemKey As Variant
+        For Each itemKey In itemKeys.Keys
+            Dim eItemRec As Object, rItemRec As Object
+            Set eItemRec = Nothing
+            Set rItemRec = Nothing
 
-        ws.Cells(rowOut, 8).Value = entryUniq
-        ws.Cells(rowOut, 9).Value = rptUniq
-        ws.Cells(rowOut, 10).Value = BuildStatus(entryCal, rptCal, entryUniq, rptUniq)
-        ws.Cells(rowOut, 11).Value = entryItemCount
-        ws.Cells(rowOut, 12).Value = entryItemSample
-        ws.Cells(rowOut, 13).Value = entryDescCount
-        ws.Cells(rowOut, 14).Value = entryDescSample
-        ws.Cells(rowOut, 15).Value = rptItemCount
-        ws.Cells(rowOut, 16).Value = rptItemSample
-        ws.Cells(rowOut, 17).Value = rptDescCount
-        ws.Cells(rowOut, 18).Value = rptDescSample
-        ws.Cells(rowOut, 19).Value = BuildDescStatus(entryItemCount, entryDescCount, rptItemCount, rptDescCount, entryDescSample, rptDescSample)
-        ws.Cells(rowOut, 20).Value = CStr(k)
+            If Not eGrp Is Nothing Then
+                If eGrp("itemMap").Exists(CStr(itemKey)) Then Set eItemRec = eGrp("itemMap")(CStr(itemKey))
+            End If
+            If Not rGrp Is Nothing Then
+                If rGrp("itemMap").Exists(CStr(itemKey)) Then Set rItemRec = rGrp("itemMap")(CStr(itemKey))
+            End If
 
-        rowOut = rowOut + 1
+            Dim entryItemDisplay As String, reportsItemDisplay As String
+            Dim entryDescCount As Long, reportsDescCount As Long
+            Dim entryDescSample As String, reportsDescSample As String
+
+            entryItemDisplay = ""
+            reportsItemDisplay = ""
+            entryDescCount = 0
+            reportsDescCount = 0
+            entryDescSample = ""
+            reportsDescSample = ""
+
+            If Not eItemRec Is Nothing Then
+                If CStr(itemKey) <> "(none)" Then entryItemDisplay = CStr(itemKey)
+                entryDescCount = CLng(eItemRec("descSet").Count)
+                entryDescSample = SetToSample(eItemRec("descSet"), 3)
+            End If
+
+            If Not rItemRec Is Nothing Then
+                If CStr(itemKey) <> "(none)" Then reportsItemDisplay = CStr(itemKey)
+                reportsDescCount = CLng(rItemRec("descSet").Count)
+                reportsDescSample = SetToSample(rItemRec("descSet"), 3)
+            End If
+
+            ws.Cells(rowOut, 1).Value = parts(0)
+            ws.Cells(rowOut, 2).Value = parts(1)
+            ws.Cells(rowOut, 3).Value = parts(2)
+            ws.Cells(rowOut, 4).Value = parts(3)
+            ws.Cells(rowOut, 5).Value = CStr(itemKey)
+
+            ws.Cells(rowOut, 6).Value = entryCal
+            ws.Cells(rowOut, 7).Value = rptCal
+            If IsEmpty(entryCal) Or IsEmpty(rptCal) Then
+                ws.Cells(rowOut, 8).Value = Empty
+            Else
+                ws.Cells(rowOut, 8).Value = CDbl(entryCal) - CDbl(rptCal)
+            End If
+
+            ws.Cells(rowOut, 9).Value = entryUniq
+            ws.Cells(rowOut, 10).Value = rptUniq
+            ws.Cells(rowOut, 11).Value = BuildStatus(entryCal, rptCal, entryUniq, rptUniq)
+            ws.Cells(rowOut, 12).Value = entryItemDisplay
+            ws.Cells(rowOut, 13).Value = entryDescCount
+            ws.Cells(rowOut, 14).Value = entryDescSample
+            ws.Cells(rowOut, 15).Value = reportsItemDisplay
+            ws.Cells(rowOut, 16).Value = reportsDescCount
+            ws.Cells(rowOut, 17).Value = reportsDescSample
+            ws.Cells(rowOut, 18).Value = BuildDescStatus(CStr(itemKey), entryItemDisplay, entryDescCount, reportsItemDisplay, reportsDescCount, entryDescSample, reportsDescSample)
+            ws.Cells(rowOut, 19).Value = CStr(k)
+
+            rowOut = rowOut + 1
+        Next itemKey
     Next k
 
     ws.Rows(1).Font.Bold = True
-    ws.Columns("A:T").EntireColumn.AutoFit
+    ws.Columns("A:S").EntireColumn.AutoFit
 End Sub
 
 Private Function BuildStatus(ByVal entryCal As Variant, ByVal rptCal As Variant, ByVal entryUniq As Long, ByVal rptUniq As Long) As String
@@ -372,18 +416,22 @@ Private Function BuildStatus(ByVal entryCal As Variant, ByVal rptCal As Variant,
     End If
 End Function
 
-Private Function BuildDescStatus(ByVal entryItemCount As Long, ByVal entryDescCount As Long, ByVal rptItemCount As Long, ByVal rptDescCount As Long, ByVal entryDescSample As String, ByVal rptDescSample As String) As String
-    If entryItemCount > 0 And entryDescCount = 0 And rptItemCount > 0 And rptDescCount = 0 Then
+Private Function BuildDescStatus(ByVal itemKey As String, ByVal entryItem As String, ByVal entryDescCount As Long, ByVal rptItem As String, ByVal rptDescCount As Long, ByVal entryDescSample As String, ByVal rptDescSample As String) As String
+    Dim hasEntryItem As Boolean, hasRptItem As Boolean
+    hasEntryItem = (Len(entryItem) > 0)
+    hasRptItem = (Len(rptItem) > 0)
+
+    If itemKey = "(none)" Then
+        BuildDescStatus = "NoItem"
+    ElseIf entryDescCount > 1 Or rptDescCount > 1 Then
+        BuildDescStatus = "AmbiguousDesc"
+    ElseIf hasEntryItem And entryDescCount = 0 And hasRptItem And rptDescCount = 0 Then
         BuildDescStatus = "MissingDescBoth"
-    ElseIf entryItemCount > 0 And entryDescCount = 0 Then
+    ElseIf hasEntryItem And entryDescCount = 0 Then
         BuildDescStatus = "MissingDescInEntry"
-    ElseIf rptItemCount > 0 And rptDescCount = 0 Then
+    ElseIf hasRptItem And rptDescCount = 0 Then
         BuildDescStatus = "MissingDescInReports"
-    ElseIf entryItemCount > 1 Or entryDescCount > 1 Or rptItemCount > 1 Or rptDescCount > 1 Then
-        BuildDescStatus = "Ambiguous"
-    ElseIf entryItemCount = 0 And rptItemCount = 0 Then
-        BuildDescStatus = "NoItemBoth"
-    ElseIf entryItemCount = 0 Or rptItemCount = 0 Then
+    ElseIf Not hasEntryItem Or Not hasRptItem Then
         BuildDescStatus = "ItemOnlyOneSide"
     ElseIf Len(entryDescSample) > 0 And Len(rptDescSample) > 0 And StrComp(entryDescSample, rptDescSample, vbTextCompare) <> 0 Then
         BuildDescStatus = "DifferentDesc"
@@ -409,6 +457,50 @@ Private Function SetToSample(ByVal dict As Object, ByVal maxItems As Long) As St
 
     If dict.Count > maxItems Then out = out & " ..."
     SetToSample = out
+End Function
+
+Private Function GetGroupCalDistinctCount(ByVal grp As Object) As Long
+    If grp Is Nothing Then
+        GetGroupCalDistinctCount = 0
+    Else
+        GetGroupCalDistinctCount = CLng(grp("calSet").Count)
+    End If
+End Function
+
+Private Function GetGroupCalMax(ByVal grp As Object) As Variant
+    If grp Is Nothing Then
+        GetGroupCalMax = Empty
+        Exit Function
+    End If
+
+    Dim calSet As Object
+    Set calSet = grp("calSet")
+
+    If calSet.Count = 0 Then
+        GetGroupCalMax = Empty
+        Exit Function
+    End If
+
+    Dim k As Variant
+    Dim hasVal As Boolean
+    Dim maxV As Double
+
+    hasVal = False
+    For Each k In calSet.Keys
+        Dim n As Double
+        If TryToDouble(CStr(k), n) Then
+            If (Not hasVal) Or n > maxV Then
+                maxV = n
+                hasVal = True
+            End If
+        End If
+    Next k
+
+    If hasVal Then
+        GetGroupCalMax = maxV
+    Else
+        GetGroupCalMax = Empty
+    End If
 End Function
 
 Private Function CleanEntityValue(ByVal v As Variant) As String
@@ -472,7 +564,7 @@ Public Sub SplitCompareToLineSheets()
             vis.Copy Destination:=wsLine.Cells(2, 1)
         End If
 
-        wsLine.Columns("A:T").EntireColumn.AutoFit
+        wsLine.Columns("A:S").EntireColumn.AutoFit
     Next i
 
     On Error Resume Next

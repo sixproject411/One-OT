@@ -43,6 +43,7 @@ Public Sub RefreshCompareCalendarTime()
     LoadReportsAgg wbReports, dictReports
 
     WriteCompare dictEntry, dictReports
+    BuildDiffSheetFromCompare
     SplitCompareToLineSheets
     ApplyDifferenceHighlightingAll
 
@@ -991,6 +992,100 @@ Public Sub SplitCompareToLineSheets()
     wsCompare.ShowAllData
     On Error GoTo 0
 End Sub
+
+Public Sub BuildDiffSheetFromCompare()
+    Dim wsCompare As Worksheet
+    Set wsCompare = GetOrCreateSheet(ThisWorkbook, "Compare")
+
+    Dim lastRow As Long, lastCol As Long
+    lastRow = wsCompare.Cells(wsCompare.Rows.Count, 1).End(xlUp).Row
+    lastCol = wsCompare.Cells(1, wsCompare.Columns.Count).End(xlToLeft).Column
+    If lastRow < 2 Then Exit Sub
+
+    Dim wsDiff As Worksheet
+    Set wsDiff = GetOrCreateSheet(ThisWorkbook, "Diff")
+    wsDiff.Cells.Clear
+
+    wsDiff.Range("A1").Value = "DateKey"
+    wsDiff.Range("B1").Value = "LineKey"
+    wsDiff.Range("C1").Value = "ShiftKey"
+    wsDiff.Range("D1").Value = "ReguKey"
+    wsDiff.Range("E1").Value = "ItemKey"
+    wsDiff.Range("F1").Value = "Key"
+    wsDiff.Range("G1").Value = "Metric"
+    wsDiff.Range("H1").Value = "Status"
+    wsDiff.Range("I1").Value = "Delta"
+
+    Dim cDate As Long, cLine As Long, cShift As Long, cRegu As Long, cItem As Long, cKey As Long
+    cDate = FindHeaderColumn(wsCompare, 1, "DateKey")
+    cLine = FindHeaderColumn(wsCompare, 1, "LineKey")
+    cShift = FindHeaderColumn(wsCompare, 1, "ShiftKey")
+    cRegu = FindHeaderColumn(wsCompare, 1, "ReguKey")
+    cItem = FindHeaderColumn(wsCompare, 1, "ItemKey")
+    cKey = FindHeaderColumn(wsCompare, 1, "Key")
+
+    If cDate = 0 Or cLine = 0 Or cShift = 0 Or cRegu = 0 Or cItem = 0 Or cKey = 0 Then Exit Sub
+
+    Dim statusCols As Collection
+    Set statusCols = FindColumnsBySuffix(wsCompare, 1, "_Status")
+    If statusCols.Count = 0 Then Exit Sub
+
+    Dim outRow As Long
+    outRow = 2
+
+    Dim r As Long
+    For r = 2 To lastRow
+        Dim statusCol As Variant
+        For Each statusCol In statusCols
+            Dim statusText As String
+            statusText = Trim$(CStr(wsCompare.Cells(r, CLng(statusCol)).Value2))
+
+            If ShouldIncludeDiffStatus(statusText) Then
+                Dim statusHeader As String
+                statusHeader = Trim$(CStr(wsCompare.Cells(1, CLng(statusCol)).Value2))
+
+                Dim metricName As String
+                metricName = Left$(statusHeader, Len(statusHeader) - Len("_Status"))
+
+                Dim deltaCol As Long
+                deltaCol = FindHeaderColumn(wsCompare, 1, metricName & "_Delta")
+
+                wsDiff.Cells(outRow, 1).Value = wsCompare.Cells(r, cDate).Value
+                wsDiff.Cells(outRow, 2).Value = wsCompare.Cells(r, cLine).Value
+                wsDiff.Cells(outRow, 3).Value = wsCompare.Cells(r, cShift).Value
+                wsDiff.Cells(outRow, 4).Value = wsCompare.Cells(r, cRegu).Value
+                wsDiff.Cells(outRow, 5).Value = wsCompare.Cells(r, cItem).Value
+                wsDiff.Cells(outRow, 6).Value = wsCompare.Cells(r, cKey).Value
+                wsDiff.Cells(outRow, 7).Value = metricName
+                wsDiff.Cells(outRow, 8).Value = statusText
+
+                If deltaCol > 0 Then
+                    wsDiff.Cells(outRow, 9).Value = wsCompare.Cells(r, deltaCol).Value
+                Else
+                    wsDiff.Cells(outRow, 9).Value = Empty
+                End If
+
+                outRow = outRow + 1
+            End If
+        Next statusCol
+    Next r
+
+    wsDiff.Rows(1).Font.Bold = True
+    wsDiff.Columns("A:I").EntireColumn.AutoFit
+End Sub
+
+Private Function ShouldIncludeDiffStatus(ByVal statusText As String) As Boolean
+    Dim s As String
+    s = LCase$(Trim$(statusText))
+
+    If Len(s) = 0 Then
+        ShouldIncludeDiffStatus = False
+    ElseIf s = "ok" Or s = "noitem" Or s = "bothmissing" Then
+        ShouldIncludeDiffStatus = False
+    Else
+        ShouldIncludeDiffStatus = True
+    End If
+End Function
 
 Public Sub ApplyDifferenceHighlightingAll()
     Dim ws As Worksheet

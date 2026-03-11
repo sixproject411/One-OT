@@ -40,6 +40,7 @@ import { runBulkMapping } from "./bulk-mapping"
 import { appendManualDraftRow, getItemShortLabel as getShortLabel } from "./draft-helpers"
 import { MappingEditorView } from "./mapping-editor-view"
 import type {
+  AutoMatchMode,
   AutoDraftLine,
   AutoDraftRow,
   AutoMatchSuggestion,
@@ -75,6 +76,7 @@ export function MappingEditor({
   const [autoSuggestions, setAutoSuggestions] = useState<AutoMatchSuggestion[]>([])
   const [autoDraftLines, setAutoDraftLines] = useState<Record<string, AutoDraftLine>>({})
   const [selectedAutoLine, setSelectedAutoLine] = useState<string>("all")
+  const [autoMatchMode, setAutoMatchMode] = useState<AutoMatchMode>("with-lhp")
   const [cutoffInput, setCutoffInput] = useState("")
   const [isGeneratingAuto, setIsGeneratingAuto] = useState(false)
   const [isApplyingAuto, setIsApplyingAuto] = useState(false)
@@ -347,6 +349,50 @@ export function MappingEditor({
         && !mappedLhpLineKeys.has(makeLineItemKey(lineCode, item.itemNo))
         && !usedLhpGlobal.has(makeLineItemKey(lineCode, item.itemNo)),
     )
+
+    if (autoMatchMode === "plan-only") {
+      if (rpAwalPool.length === 0 || rpUpdatePool.length === 0) {
+        return []
+      }
+
+      const assignments = maxWeightAssignments(
+        rpAwalPool.map((rpAwal) => rpUpdatePool.map((rpUpdate) => pairScore(rpAwal, rpUpdate, "rp-rp"))),
+      )
+
+      const suggestions: AutoMatchSuggestion[] = []
+      assignments.forEach(([awalIndex, updateIndex]) => {
+        const rpAwal = rpAwalPool[awalIndex]
+        const rpUpdate = rpUpdatePool[updateIndex]
+        if (!rpAwal || !rpUpdate) return
+
+        const score = pairScore(rpAwal, rpUpdate, "rp-rp")
+        if (score < 0.42) return
+
+        const reasons: string[] = [`Strict LINE ${lineCode}`, "Mode tanpa LHP (RP Awal ↔ RP Update)"]
+        if (codeSimilarity(rpAwal.itemNo, rpUpdate.itemNo) >= 0.99) {
+          reasons.push("Kode RP Awal dan RP Update sama")
+        }
+        if (nameSimilarity(rpAwal.item, rpUpdate.item) >= 0.52) {
+          reasons.push("Nama RP Awal dan RP Update mirip")
+        }
+
+        suggestions.push({
+          id: `${lineCode}__${rpAwal.itemNo}__${rpUpdate.itemNo}__plan-only`,
+          line: lineCode,
+          rpAwal,
+          rpUpdate,
+          lhp: null,
+          score,
+          confidence: confidenceFromScore(score),
+          reasons,
+        })
+
+        usedRpAwalGlobal.add(makeLineItemKey(lineCode, rpAwal.itemNo))
+        usedRpUpdateGlobal.add(makeLineItemKey(lineCode, rpUpdate.itemNo))
+      })
+
+      return suggestions.sort((left, right) => right.score - left.score)
+    }
 
     if (lhpPool.length === 0 || (rpAwalPool.length === 0 && rpUpdatePool.length === 0)) {
       return []
@@ -924,6 +970,8 @@ export function MappingEditor({
       hasUser={Boolean(user)}
       selectedAutoLine={selectedAutoLine}
       setSelectedAutoLine={setSelectedAutoLine}
+      autoMatchMode={autoMatchMode}
+      setAutoMatchMode={setAutoMatchMode}
       autoLineOptions={autoLineOptions}
       cutoffInput={cutoffInput}
       setCutoffInput={setCutoffInput}

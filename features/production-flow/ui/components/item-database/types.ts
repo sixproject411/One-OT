@@ -2,6 +2,8 @@ export interface ProductionItem { itemNo: string; item: string; lines: string[] 
 
 export type AutoMatchConfidence = "high" | "medium" | "low"
 
+export type AutoMatchMode = "with-lhp" | "plan-only"
+
 export interface AutoMatchSuggestion {
   id: string
   line: string
@@ -50,6 +52,7 @@ export interface MappingDnDChipMeta {
   slot: MappingSlotType
   itemNo: string
   itemName: string
+  qty: number | null
 }
 
 export interface MappingDnDSlotMeta {

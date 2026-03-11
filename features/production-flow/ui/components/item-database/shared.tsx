@@ -538,9 +538,16 @@ export function MappingDraggableChip({
       {...attributes}
       className="cursor-grab rounded-md border bg-background px-2 py-1 active:cursor-grabbing"
     >
-      <div className="flex flex-col gap-0.5">
-        <span className="font-mono text-[11px] text-muted-foreground">{meta.itemNo}</span>
-        <span className="break-words text-xs leading-snug">{meta.itemName || "Tanpa nama"}</span>
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant="outline" className="px-1.5 py-0 font-mono text-[10px] text-muted-foreground">
+            {meta.itemNo}
+          </Badge>
+          <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+            QTY {formatQtyDisplay(meta.qty)}
+          </Badge>
+        </div>
+        <span className="line-clamp-2 break-words text-xs leading-snug">{meta.itemName || "Tanpa nama"}</span>
       </div>
     </div>
   )

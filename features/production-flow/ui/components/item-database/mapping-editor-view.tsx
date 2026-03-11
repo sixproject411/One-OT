@@ -29,6 +29,7 @@ import type { ItemMappingByLine } from "@/features/production-flow/data/item-map
 
 import { AutoDraggableChip, AutoDropSlot, ItemCombobox, MappingDraggableChip, MappingDropSlot, confidenceBadgeClass } from "./shared"
 import type {
+  AutoMatchMode,
   AutoDraftLine,
   AutoMatchSuggestion,
   MappingDnDChipMeta,
@@ -61,6 +62,8 @@ interface MappingEditorViewProps {
   hasUser: boolean
   selectedAutoLine: string
   setSelectedAutoLine: (value: string) => void
+  autoMatchMode: AutoMatchMode
+  setAutoMatchMode: (value: AutoMatchMode) => void
   autoLineOptions: string[]
   cutoffInput: string
   setCutoffInput: (value: string) => void
@@ -115,6 +118,8 @@ export function MappingEditorView({
   hasUser,
   selectedAutoLine,
   setSelectedAutoLine,
+  autoMatchMode,
+  setAutoMatchMode,
   autoLineOptions,
   cutoffInput,
   setCutoffInput,
@@ -164,6 +169,7 @@ export function MappingEditorView({
       slot,
       itemNo: pair.itemNo,
       itemName: pair.itemName,
+      qty: getChipQty(slot, mapping.lineCode, pair.itemNo),
     }
   }
 
@@ -310,11 +316,24 @@ export function MappingEditorView({
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="space-y-0.5">
                     <p className="text-xs font-medium">Auto-Match (Rekomendasi)</p>
-                    <p className="text-[11px] text-muted-foreground">Sistem mencocokkan RP Awal, RP Update, dan LHP dengan constraint strict per LINE.</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {autoMatchMode === "with-lhp"
+                        ? "Sistem mencocokkan RP Awal, RP Update, dan LHP dengan constraint strict per LINE."
+                        : "Sistem mencocokkan RP Awal dan RP Update per LINE tanpa mewajibkan LHP."}
+                    </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex w-full flex-col gap-1.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+                    <Select value={autoMatchMode} onValueChange={(value) => setAutoMatchMode(value as AutoMatchMode)}>
+                      <SelectTrigger className="h-8 w-full text-xs sm:w-[220px]">
+                        <SelectValue placeholder="Mode Auto-Match" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="with-lhp">Dengan LHP (Default)</SelectItem>
+                        <SelectItem value="plan-only">Tanpa LHP (RP Awal ↔ RP Update)</SelectItem>
+                      </SelectContent>
+                    </Select>
                     <Select value={selectedAutoLine} onValueChange={setSelectedAutoLine}>
-                      <SelectTrigger className="h-8 w-[150px] text-xs sm:w-[190px]">
+                      <SelectTrigger className="h-8 w-full text-xs sm:w-[190px]">
                         <SelectValue placeholder="Pilih LINE" />
                       </SelectTrigger>
                       <SelectContent>
@@ -328,7 +347,7 @@ export function MappingEditorView({
                       value={cutoffInput}
                       onChange={(event: ChangeEvent<HTMLInputElement>) => setCutoffInput(event.target.value)}
                       placeholder="Cutoff (1-31)"
-                      className="h-8 w-[120px] text-xs"
+                      className="h-8 w-full text-xs sm:w-[120px]"
                       inputMode="numeric"
                     />
                     <Button
@@ -336,7 +355,7 @@ export function MappingEditorView({
                       variant="outline"
                       onClick={handleGenerateAutoMatch}
                       disabled={isGeneratingAuto || !hasUser}
-                      className="h-8 gap-1.5 text-xs"
+                      className="h-8 w-full gap-1.5 text-xs sm:w-auto"
                     >
                       {isGeneratingAuto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
                       Generate
@@ -345,7 +364,7 @@ export function MappingEditorView({
                       size="sm"
                       onClick={handleApplyAutoMatch}
                       disabled={isApplyingAuto || selectedAutoSuggestions.length === 0 || !hasUser}
-                      className="h-8 gap-1.5 text-xs"
+                      className="h-8 w-full gap-1.5 text-xs sm:w-auto"
                     >
                       {isApplyingAuto ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                       Apply ({selectedAutoSuggestions.length})
@@ -605,13 +624,9 @@ export function MappingEditorView({
                     <TableRow>
                       <TableHead className="whitespace-nowrap text-xs">#</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">LINE</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">RP Awal No</TableHead>
-                      <TableHead className="text-xs">Nama RP Awal</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">RP Update No</TableHead>
-                      <TableHead className="text-xs">Nama RP Update</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">LINE LHP</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">LHP Item No</TableHead>
-                      <TableHead className="text-xs">Nama LHP</TableHead>
+                      <TableHead className="text-xs">RP Awal</TableHead>
+                      <TableHead className="text-xs">RP Update</TableHead>
+                      <TableHead className="text-xs">LHP</TableHead>
                       <TableHead className="whitespace-nowrap text-xs" />
                     </TableRow>
                   </TableHeader>
@@ -624,34 +639,14 @@ export function MappingEditorView({
                             <Badge variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{m.lineCode}</Badge>
                           ) : <span className="text-muted-foreground/40">—</span>}
                         </TableCell>
-                        <TableCell className="align-top">
+                        <TableCell className="min-w-[240px] align-top">
                           {renderMappingSlot(m, "rpAwal")}
                         </TableCell>
-                        <TableCell className="text-xs leading-snug">
-                          {m.rpAwalItemName || (
-                            <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="align-top">
+                        <TableCell className="min-w-[240px] align-top">
                           {renderMappingSlot(m, "rpUpdate")}
                         </TableCell>
-                        <TableCell className="text-xs leading-snug">
-                          {m.rpItemName || (
-                            <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
-                          {m.lineCode ? (
-                            <Badge variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{m.lineCode}</Badge>
-                          ) : <span className="text-muted-foreground/40">—</span>}
-                        </TableCell>
-                        <TableCell className="align-top">
+                        <TableCell className="min-w-[240px] align-top">
                           {renderMappingSlot(m, "lhp")}
-                        </TableCell>
-                        <TableCell className="text-xs leading-snug">
-                          {m.lhpItemName || (
-                            <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
-                          )}
                         </TableCell>
                         <TableCell>
                           <Button

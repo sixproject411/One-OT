@@ -2,6 +2,9 @@ Option Explicit
 
 Private Const RATE_TOLERANCE As Double = 0.001
 Private Const STDOUT_TOLERANCE As Double = 2
+Private Const GOODKG_TOLERANCE As Double = 0.5
+Private Const DESC_MATCH_THRESHOLD As Double = 0.72
+Private Const DESC_MATCH_MARGIN As Double = 0.08
 
 ' Entry vs Reports: compare Calendar Time by (Tanggal+Line+Shift+Regu)
 Public Sub RefreshCompareCalendarTime()
@@ -42,11 +45,12 @@ Public Sub RefreshCompareCalendarTime()
     LoadEntryAgg wbEntry, dictEntry
     LoadReportsAgg wbReports, dictReports
 
-    WriteCompare dictEntry, dictReports
+    WriteCompareGroup dictEntry, dictReports
     BuildDiffSheetFromCompare
     SplitCompareToLineSheets
+    ApplyDifferenceHighlightingAll
 
-    MsgBox "Compare selesai dibuat di sheet: Compare", vbInformation
+    MsgBox "Compare (group-level) selesai dibuat di sheet: Compare", vbInformation
 
 CleanUp:
     On Error Resume Next
@@ -381,6 +385,202 @@ End Function
 ' -----------------------------
 ' Output Compare sheet
 ' -----------------------------
+Public Sub WriteCompareGroup(ByVal dictEntry As Object, ByVal dictReports As Object)
+    Dim ws As Worksheet
+    Set ws = GetOrCreateSheet(ThisWorkbook, "Compare")
+
+    ws.Cells.Clear
+
+    ws.Range("A1").Value = "DateKey"
+    ws.Range("B1").Value = "LineKey"
+    ws.Range("C1").Value = "ShiftKey"
+    ws.Range("D1").Value = "ReguKey"
+    ws.Range("E1").Value = "ItemKey"
+    ws.Range("F1").Value = "GroupCal_Entry"
+    ws.Range("G1").Value = "GroupCal_Reports"
+    ws.Range("H1").Value = "GroupCal_Delta"
+    ws.Range("I1").Value = "GroupCal_Status"
+    ws.Range("J1").Value = "Entry_ItemDistinct"
+    ws.Range("K1").Value = "Reports_ItemDistinct"
+    ws.Range("L1").Value = "GroupSplitFlag"
+
+    ws.Range("M1").Value = "NoOrder_Entry"
+    ws.Range("N1").Value = "NoOrder_Reports"
+    ws.Range("O1").Value = "NoOrder_Delta"
+    ws.Range("P1").Value = "NoOrder_Status"
+
+    ws.Range("Q1").Value = "BreakTime_Entry"
+    ws.Range("R1").Value = "BreakTime_Reports"
+    ws.Range("S1").Value = "BreakTime_Delta"
+    ws.Range("T1").Value = "BreakTime_Status"
+
+    ws.Range("U1").Value = "Maintenance_Entry"
+    ws.Range("V1").Value = "Maintenance_Reports"
+    ws.Range("W1").Value = "Maintenance_Delta"
+    ws.Range("X1").Value = "Maintenance_Status"
+
+    ws.Range("Y1").Value = "Trial_Entry"
+    ws.Range("Z1").Value = "Trial_Reports"
+    ws.Range("AA1").Value = "Trial_Delta"
+    ws.Range("AB1").Value = "Trial_Status"
+
+    ws.Range("AC1").Value = "ScheduleLoss_Entry"
+    ws.Range("AD1").Value = "ScheduleLoss_Reports"
+    ws.Range("AE1").Value = "ScheduleLoss_Delta"
+    ws.Range("AF1").Value = "ScheduleLoss_Status"
+
+    ws.Range("AG1").Value = "PlannedDT_Entry"
+    ws.Range("AH1").Value = "PlannedDT_Reports"
+    ws.Range("AI1").Value = "PlannedDT_Delta"
+    ws.Range("AJ1").Value = "PlannedDT_Status"
+
+    ws.Range("AK1").Value = "UnplannedDT_Entry"
+    ws.Range("AL1").Value = "UnplannedDT_Reports"
+    ws.Range("AM1").Value = "UnplannedDT_Delta"
+    ws.Range("AN1").Value = "UnplannedDT_Status"
+
+    ws.Range("AO1").Value = "StandardOutput_Entry"
+    ws.Range("AP1").Value = "StandardOutput_Reports"
+    ws.Range("AQ1").Value = "StandardOutput_Delta"
+    ws.Range("AR1").Value = "StandardOutput_Status"
+
+    ws.Range("AS1").Value = "GoodOutputKg_Entry"
+    ws.Range("AT1").Value = "GoodOutputKg_Reports"
+    ws.Range("AU1").Value = "GoodOutputKg_Delta"
+    ws.Range("AV1").Value = "GoodOutputKg_Status"
+    ws.Range("AW1").Value = "Key"
+
+    Dim allKeys As Object
+    Set allKeys = CreateObject("Scripting.Dictionary")
+
+    Dim k As Variant
+    For Each k In dictEntry.Keys
+        allKeys(CStr(k)) = True
+    Next k
+    For Each k In dictReports.Keys
+        allKeys(CStr(k)) = True
+    Next k
+
+    Dim rowOut As Long
+    rowOut = 2
+
+    For Each k In allKeys.Keys
+        Dim parts() As String
+        parts = Split(CStr(k), "|")
+        If UBound(parts) < 3 Then GoTo NextGroup
+
+        Dim eGrp As Object, rGrp As Object
+        Set eGrp = Nothing
+        Set rGrp = Nothing
+
+        If dictEntry.Exists(CStr(k)) Then Set eGrp = dictEntry(CStr(k))
+        If dictReports.Exists(CStr(k)) Then Set rGrp = dictReports(CStr(k))
+
+        Dim entryGroupCal As Variant, rptGroupCal As Variant
+        Dim entryDistinct As Long, reportsDistinct As Long
+
+        entryGroupCal = GetGroupCalSum(eGrp)
+        rptGroupCal = GetGroupCalSum(rGrp)
+        entryDistinct = GetGroupItemDistinctCount(eGrp)
+        reportsDistinct = GetGroupItemDistinctCount(rGrp)
+
+        Dim entryNoOrder As Variant, reportsNoOrder As Variant
+        Dim entryBreakTime As Variant, reportsBreakTime As Variant
+        Dim entryMaintenance As Variant, reportsMaintenance As Variant
+        Dim entryTrial As Variant, reportsTrial As Variant
+        Dim entryScheduleLoss As Variant, reportsScheduleLoss As Variant
+        Dim entryPlannedDT As Variant, reportsPlannedDT As Variant
+        Dim entryUnplannedDT As Variant, reportsUnplannedDT As Variant
+        Dim entryStdOut As Variant, reportsStdOut As Variant
+        Dim entryGoodKg As Variant, reportsGoodKg As Variant
+
+        entryNoOrder = GetGroupMetricSum(eGrp, "noOrderSum")
+        reportsNoOrder = GetGroupMetricSum(rGrp, "noOrderSum")
+        entryBreakTime = GetGroupMetricSum(eGrp, "breakTimeSum")
+        reportsBreakTime = GetGroupMetricSum(rGrp, "breakTimeSum")
+        entryMaintenance = GetGroupMetricSum(eGrp, "maintenanceSum")
+        reportsMaintenance = GetGroupMetricSum(rGrp, "maintenanceSum")
+        entryTrial = GetGroupMetricSum(eGrp, "trialSum")
+        reportsTrial = GetGroupMetricSum(rGrp, "trialSum")
+        entryScheduleLoss = GetGroupMetricSum(eGrp, "scheduleLossSum")
+        reportsScheduleLoss = GetGroupMetricSum(rGrp, "scheduleLossSum")
+        entryPlannedDT = GetGroupMetricSum(eGrp, "plannedDTSum")
+        reportsPlannedDT = GetGroupMetricSum(rGrp, "plannedDTSum")
+        entryUnplannedDT = GetGroupMetricSum(eGrp, "unplannedDTSum")
+        reportsUnplannedDT = GetGroupMetricSum(rGrp, "unplannedDTSum")
+        entryStdOut = GetGroupMetricSum(eGrp, "standardOutputSum")
+        reportsStdOut = GetGroupMetricSum(rGrp, "standardOutputSum")
+        entryGoodKg = GetGroupMetricSum(eGrp, "goodKgSum")
+        reportsGoodKg = GetGroupMetricSum(rGrp, "goodKgSum")
+
+        ws.Cells(rowOut, 1).Value = parts(0)
+        ws.Cells(rowOut, 2).Value = parts(1)
+        ws.Cells(rowOut, 3).Value = parts(2)
+        ws.Cells(rowOut, 4).Value = parts(3)
+        ws.Cells(rowOut, 5).Value = "(group)"
+
+        ws.Cells(rowOut, 6).Value = entryGroupCal
+        ws.Cells(rowOut, 7).Value = rptGroupCal
+        ws.Cells(rowOut, 8).Value = BuildDelta(entryGroupCal, rptGroupCal)
+        ws.Cells(rowOut, 9).Value = BuildGroupCalStatus(entryGroupCal, rptGroupCal)
+        ws.Cells(rowOut, 10).Value = entryDistinct
+        ws.Cells(rowOut, 11).Value = reportsDistinct
+        ws.Cells(rowOut, 12).Value = BuildGroupSplitFlag(GetGroupCalDistinctCount(eGrp), GetGroupCalDistinctCount(rGrp))
+
+        ws.Cells(rowOut, 13).Value = entryNoOrder
+        ws.Cells(rowOut, 14).Value = reportsNoOrder
+        ws.Cells(rowOut, 15).Value = BuildDelta(entryNoOrder, reportsNoOrder)
+        ws.Cells(rowOut, 16).Value = BuildMetricStatus(entryNoOrder, reportsNoOrder, 0)
+
+        ws.Cells(rowOut, 17).Value = entryBreakTime
+        ws.Cells(rowOut, 18).Value = reportsBreakTime
+        ws.Cells(rowOut, 19).Value = BuildDelta(entryBreakTime, reportsBreakTime)
+        ws.Cells(rowOut, 20).Value = BuildMetricStatus(entryBreakTime, reportsBreakTime, 0)
+
+        ws.Cells(rowOut, 21).Value = entryMaintenance
+        ws.Cells(rowOut, 22).Value = reportsMaintenance
+        ws.Cells(rowOut, 23).Value = BuildDelta(entryMaintenance, reportsMaintenance)
+        ws.Cells(rowOut, 24).Value = BuildMetricStatus(entryMaintenance, reportsMaintenance, 0)
+
+        ws.Cells(rowOut, 25).Value = entryTrial
+        ws.Cells(rowOut, 26).Value = reportsTrial
+        ws.Cells(rowOut, 27).Value = BuildDelta(entryTrial, reportsTrial)
+        ws.Cells(rowOut, 28).Value = BuildMetricStatus(entryTrial, reportsTrial, 0)
+
+        ws.Cells(rowOut, 29).Value = entryScheduleLoss
+        ws.Cells(rowOut, 30).Value = reportsScheduleLoss
+        ws.Cells(rowOut, 31).Value = BuildDelta(entryScheduleLoss, reportsScheduleLoss)
+        ws.Cells(rowOut, 32).Value = BuildMetricStatus(entryScheduleLoss, reportsScheduleLoss, 0)
+
+        ws.Cells(rowOut, 33).Value = entryPlannedDT
+        ws.Cells(rowOut, 34).Value = reportsPlannedDT
+        ws.Cells(rowOut, 35).Value = BuildDelta(entryPlannedDT, reportsPlannedDT)
+        ws.Cells(rowOut, 36).Value = BuildMetricStatus(entryPlannedDT, reportsPlannedDT, 0)
+
+        ws.Cells(rowOut, 37).Value = entryUnplannedDT
+        ws.Cells(rowOut, 38).Value = reportsUnplannedDT
+        ws.Cells(rowOut, 39).Value = BuildDelta(entryUnplannedDT, reportsUnplannedDT)
+        ws.Cells(rowOut, 40).Value = BuildMetricStatus(entryUnplannedDT, reportsUnplannedDT, 0)
+
+        ws.Cells(rowOut, 41).Value = entryStdOut
+        ws.Cells(rowOut, 42).Value = reportsStdOut
+        ws.Cells(rowOut, 43).Value = BuildDelta(entryStdOut, reportsStdOut)
+        ws.Cells(rowOut, 44).Value = BuildMetricStatus(entryStdOut, reportsStdOut, STDOUT_TOLERANCE)
+
+        ws.Cells(rowOut, 45).Value = entryGoodKg
+        ws.Cells(rowOut, 46).Value = reportsGoodKg
+        ws.Cells(rowOut, 47).Value = BuildDelta(entryGoodKg, reportsGoodKg)
+        ws.Cells(rowOut, 48).Value = BuildMetricStatus(entryGoodKg, reportsGoodKg, GOODKG_TOLERANCE)
+        ws.Cells(rowOut, 49).Value = CStr(k)
+
+        rowOut = rowOut + 1
+NextGroup:
+    Next k
+
+    ws.Rows(1).Font.Bold = True
+    ws.Columns("A:AW").EntireColumn.AutoFit
+End Sub
+
 Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
     Dim ws As Worksheet
     Set ws = GetOrCreateSheet(ThisWorkbook, "Compare")
@@ -512,17 +712,53 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
 
         If itemKeys.Count = 0 Then itemKeys("(none)") = True
 
+        Dim mapEntryToReport As Object, mapReportToEntry As Object
+        Set mapEntryToReport = CreateObject("Scripting.Dictionary")
+        Set mapReportToEntry = CreateObject("Scripting.Dictionary")
+        Dim suppressEntryRows As Object
+        Set suppressEntryRows = CreateObject("Scripting.Dictionary")
+
+        If Not eGrp Is Nothing And Not rGrp Is Nothing Then
+            BuildAutoDescPairs eGrp("itemMap"), rGrp("itemMap"), mapEntryToReport, mapReportToEntry
+            MarkMirrorPairsToSuppressEntryRows eGrp("itemMap"), rGrp("itemMap"), mapEntryToReport, suppressEntryRows
+        End If
+
         Dim itemKey As Variant
         For Each itemKey In itemKeys.Keys
+            Dim itemKeyText As String
+            Dim entryLookupKey As String, reportsLookupKey As String
+            Dim displayItemKey As String
+            Dim isAutoDescMatch As Boolean
+
+            itemKeyText = CStr(itemKey)
+
+            If suppressEntryRows.Exists(itemKeyText) Then
+                GoTo NextItemKey
+            End If
+
+            If mapReportToEntry.Exists(itemKeyText) Then
+                GoTo NextItemKey
+            End If
+
+            entryLookupKey = itemKeyText
+            reportsLookupKey = itemKeyText
+            displayItemKey = itemKeyText
+            isAutoDescMatch = False
+
+            If mapEntryToReport.Exists(itemKeyText) Then
+                reportsLookupKey = CStr(mapEntryToReport(itemKeyText))
+                isAutoDescMatch = True
+            End If
+
             Dim eItemRec As Object, rItemRec As Object
             Set eItemRec = Nothing
             Set rItemRec = Nothing
 
             If Not eGrp Is Nothing Then
-                If eGrp("itemMap").Exists(CStr(itemKey)) Then Set eItemRec = eGrp("itemMap")(CStr(itemKey))
+                If eGrp("itemMap").Exists(entryLookupKey) Then Set eItemRec = eGrp("itemMap")(entryLookupKey)
             End If
             If Not rGrp Is Nothing Then
-                If rGrp("itemMap").Exists(CStr(itemKey)) Then Set rItemRec = rGrp("itemMap")(CStr(itemKey))
+                If rGrp("itemMap").Exists(reportsLookupKey) Then Set rItemRec = rGrp("itemMap")(reportsLookupKey)
             End If
 
             Dim entryItemCal As Variant, rptItemCal As Variant
@@ -545,6 +781,13 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
             Dim entryPRCount As Long, reportsPRCount As Long
             Dim entryQRCount As Long, reportsQRCount As Long
             Dim entryOEECount As Long, reportsOEECount As Long
+            Dim hasEntryItem As Boolean, hasReportsItem As Boolean
+            Dim itemCalStatus As String, descStatus As String
+            Dim arStatus As String, prStatus As String, qrStatus As String, oeeStatus As String
+            Dim noOrderStatus As String, breakTimeStatus As String, maintenanceStatus As String
+            Dim trialStatus As String, scheduleLossStatus As String, plannedDTStatus As String
+            Dim unplannedDTStatus As String, stdOutStatus As String, goodKgStatus As String
+            Dim expectedConsolidation As Boolean
 
             entryItemCal = Empty
             rptItemCal = Empty
@@ -616,18 +859,60 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
                 reportsGoodKg = GetItemMetricSum(rItemRec, "goodKgSum")
             End If
 
-            If CStr(itemKey) = "(none)" Then
+            If displayItemKey = "(none)" Then
                 entryAR = Empty: reportsAR = Empty
                 entryPR = Empty: reportsPR = Empty
                 entryQR = Empty: reportsQR = Empty
                 entryOEE = Empty: reportsOEE = Empty
             End If
 
+            hasEntryItem = Not eItemRec Is Nothing
+            hasReportsItem = Not rItemRec Is Nothing
+
+            itemCalStatus = BuildItemCalStatus(entryItemCal, rptItemCal)
+            descStatus = BuildDescStatus(displayItemKey, hasEntryItem, entryDescCount, hasReportsItem, reportsDescCount, entryDescSample, reportsDescSample)
+            arStatus = BuildRateStatus(displayItemKey, entryAR, reportsAR, entryARCount, reportsARCount)
+            prStatus = BuildRateStatus(displayItemKey, entryPR, reportsPR, entryPRCount, reportsPRCount)
+            qrStatus = BuildRateStatus(displayItemKey, entryQR, reportsQR, entryQRCount, reportsQRCount)
+            oeeStatus = BuildRateStatus(displayItemKey, entryOEE, reportsOEE, entryOEECount, reportsOEECount)
+            noOrderStatus = BuildMetricStatus(entryNoOrder, reportsNoOrder, 0)
+            breakTimeStatus = BuildMetricStatus(entryBreakTime, reportsBreakTime, 0)
+            maintenanceStatus = BuildMetricStatus(entryMaintenance, reportsMaintenance, 0)
+            trialStatus = BuildMetricStatus(entryTrial, reportsTrial, 0)
+            scheduleLossStatus = BuildMetricStatus(entryScheduleLoss, reportsScheduleLoss, 0)
+            plannedDTStatus = BuildMetricStatus(entryPlannedDT, reportsPlannedDT, 0)
+            unplannedDTStatus = BuildMetricStatus(entryUnplannedDT, reportsUnplannedDT, 0)
+            stdOutStatus = BuildMetricStatus(entryStdOut, reportsStdOut, STDOUT_TOLERANCE)
+            goodKgStatus = BuildMetricStatus(entryGoodKg, reportsGoodKg, GOODKG_TOLERANCE)
+
+            expectedConsolidation = IsExpectedItemOnlyDifference(displayItemKey, hasEntryItem, hasReportsItem, entryGroupCal, rptGroupCal)
+            If expectedConsolidation Then
+                itemCalStatus = "ExpectedConsolidation"
+                descStatus = "ExpectedConsolidation"
+                arStatus = "ExpectedConsolidation"
+                prStatus = "ExpectedConsolidation"
+                qrStatus = "ExpectedConsolidation"
+                oeeStatus = "ExpectedConsolidation"
+                noOrderStatus = "ExpectedConsolidation"
+                breakTimeStatus = "ExpectedConsolidation"
+                maintenanceStatus = "ExpectedConsolidation"
+                trialStatus = "ExpectedConsolidation"
+                scheduleLossStatus = "ExpectedConsolidation"
+                plannedDTStatus = "ExpectedConsolidation"
+                unplannedDTStatus = "ExpectedConsolidation"
+                stdOutStatus = "ExpectedConsolidation"
+                goodKgStatus = "ExpectedConsolidation"
+            End If
+
+            If isAutoDescMatch Then
+                descStatus = "AutoDescMatch"
+            End If
+
             ws.Cells(rowOut, 1).Value = parts(0)
             ws.Cells(rowOut, 2).Value = parts(1)
             ws.Cells(rowOut, 3).Value = parts(2)
             ws.Cells(rowOut, 4).Value = parts(3)
-            ws.Cells(rowOut, 5).Value = CStr(itemKey)
+            ws.Cells(rowOut, 5).Value = displayItemKey
 
             ws.Cells(rowOut, 6).Value = entryItemCal
             ws.Cells(rowOut, 7).Value = rptItemCal
@@ -637,7 +922,7 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
                 ws.Cells(rowOut, 8).Value = CDbl(entryItemCal) - CDbl(rptItemCal)
             End If
 
-            ws.Cells(rowOut, 9).Value = BuildItemCalStatus(entryItemCal, rptItemCal)
+            ws.Cells(rowOut, 9).Value = itemCalStatus
             ws.Cells(rowOut, 10).Value = entryGroupCal
             ws.Cells(rowOut, 11).Value = rptGroupCal
             If IsEmpty(entryGroupCal) Or IsEmpty(rptGroupCal) Then
@@ -654,62 +939,63 @@ Public Sub WriteCompare(ByVal dictEntry As Object, ByVal dictReports As Object)
             ws.Cells(rowOut, 18).Value = entryDescSample
             ws.Cells(rowOut, 19).Value = reportsDescCount
             ws.Cells(rowOut, 20).Value = reportsDescSample
-            ws.Cells(rowOut, 21).Value = BuildDescStatus(CStr(itemKey), (Not eItemRec Is Nothing), entryDescCount, (Not rItemRec Is Nothing), reportsDescCount, entryDescSample, reportsDescSample)
+            ws.Cells(rowOut, 21).Value = descStatus
             ws.Cells(rowOut, 22).Value = entryAR
             ws.Cells(rowOut, 23).Value = reportsAR
             ws.Cells(rowOut, 24).Value = BuildDelta(entryAR, reportsAR)
-            ws.Cells(rowOut, 25).Value = BuildRateStatus(CStr(itemKey), entryAR, reportsAR, entryARCount, reportsARCount)
+            ws.Cells(rowOut, 25).Value = arStatus
             ws.Cells(rowOut, 26).Value = entryPR
             ws.Cells(rowOut, 27).Value = reportsPR
             ws.Cells(rowOut, 28).Value = BuildDelta(entryPR, reportsPR)
-            ws.Cells(rowOut, 29).Value = BuildRateStatus(CStr(itemKey), entryPR, reportsPR, entryPRCount, reportsPRCount)
+            ws.Cells(rowOut, 29).Value = prStatus
             ws.Cells(rowOut, 30).Value = entryQR
             ws.Cells(rowOut, 31).Value = reportsQR
             ws.Cells(rowOut, 32).Value = BuildDelta(entryQR, reportsQR)
-            ws.Cells(rowOut, 33).Value = BuildRateStatus(CStr(itemKey), entryQR, reportsQR, entryQRCount, reportsQRCount)
+            ws.Cells(rowOut, 33).Value = qrStatus
             ws.Cells(rowOut, 34).Value = entryOEE
             ws.Cells(rowOut, 35).Value = reportsOEE
             ws.Cells(rowOut, 36).Value = BuildDelta(entryOEE, reportsOEE)
-            ws.Cells(rowOut, 37).Value = BuildRateStatus(CStr(itemKey), entryOEE, reportsOEE, entryOEECount, reportsOEECount)
+            ws.Cells(rowOut, 37).Value = oeeStatus
             ws.Cells(rowOut, 38).Value = entryNoOrder
             ws.Cells(rowOut, 39).Value = reportsNoOrder
             ws.Cells(rowOut, 40).Value = BuildDelta(entryNoOrder, reportsNoOrder)
-            ws.Cells(rowOut, 41).Value = BuildMetricStatus(entryNoOrder, reportsNoOrder, 0)
+            ws.Cells(rowOut, 41).Value = noOrderStatus
             ws.Cells(rowOut, 42).Value = entryBreakTime
             ws.Cells(rowOut, 43).Value = reportsBreakTime
             ws.Cells(rowOut, 44).Value = BuildDelta(entryBreakTime, reportsBreakTime)
-            ws.Cells(rowOut, 45).Value = BuildMetricStatus(entryBreakTime, reportsBreakTime, 0)
+            ws.Cells(rowOut, 45).Value = breakTimeStatus
             ws.Cells(rowOut, 46).Value = entryMaintenance
             ws.Cells(rowOut, 47).Value = reportsMaintenance
             ws.Cells(rowOut, 48).Value = BuildDelta(entryMaintenance, reportsMaintenance)
-            ws.Cells(rowOut, 49).Value = BuildMetricStatus(entryMaintenance, reportsMaintenance, 0)
+            ws.Cells(rowOut, 49).Value = maintenanceStatus
             ws.Cells(rowOut, 50).Value = entryTrial
             ws.Cells(rowOut, 51).Value = reportsTrial
             ws.Cells(rowOut, 52).Value = BuildDelta(entryTrial, reportsTrial)
-            ws.Cells(rowOut, 53).Value = BuildMetricStatus(entryTrial, reportsTrial, 0)
+            ws.Cells(rowOut, 53).Value = trialStatus
             ws.Cells(rowOut, 54).Value = entryScheduleLoss
             ws.Cells(rowOut, 55).Value = reportsScheduleLoss
             ws.Cells(rowOut, 56).Value = BuildDelta(entryScheduleLoss, reportsScheduleLoss)
-            ws.Cells(rowOut, 57).Value = BuildMetricStatus(entryScheduleLoss, reportsScheduleLoss, 0)
+            ws.Cells(rowOut, 57).Value = scheduleLossStatus
             ws.Cells(rowOut, 58).Value = entryPlannedDT
             ws.Cells(rowOut, 59).Value = reportsPlannedDT
             ws.Cells(rowOut, 60).Value = BuildDelta(entryPlannedDT, reportsPlannedDT)
-            ws.Cells(rowOut, 61).Value = BuildMetricStatus(entryPlannedDT, reportsPlannedDT, 0)
+            ws.Cells(rowOut, 61).Value = plannedDTStatus
             ws.Cells(rowOut, 62).Value = entryUnplannedDT
             ws.Cells(rowOut, 63).Value = reportsUnplannedDT
             ws.Cells(rowOut, 64).Value = BuildDelta(entryUnplannedDT, reportsUnplannedDT)
-            ws.Cells(rowOut, 65).Value = BuildMetricStatus(entryUnplannedDT, reportsUnplannedDT, 0)
+            ws.Cells(rowOut, 65).Value = unplannedDTStatus
             ws.Cells(rowOut, 66).Value = entryStdOut
             ws.Cells(rowOut, 67).Value = reportsStdOut
             ws.Cells(rowOut, 68).Value = BuildDelta(entryStdOut, reportsStdOut)
-            ws.Cells(rowOut, 69).Value = BuildMetricStatus(entryStdOut, reportsStdOut, STDOUT_TOLERANCE)
+            ws.Cells(rowOut, 69).Value = stdOutStatus
             ws.Cells(rowOut, 70).Value = entryGoodKg
             ws.Cells(rowOut, 71).Value = reportsGoodKg
             ws.Cells(rowOut, 72).Value = BuildDelta(entryGoodKg, reportsGoodKg)
-            ws.Cells(rowOut, 73).Value = BuildMetricStatus(entryGoodKg, reportsGoodKg, RATE_TOLERANCE)
+            ws.Cells(rowOut, 73).Value = goodKgStatus
             ws.Cells(rowOut, 74).Value = CStr(k)
 
             rowOut = rowOut + 1
+NextItemKey:
         Next itemKey
     Next k
 
@@ -872,6 +1158,211 @@ Private Function BuildDescStatus(ByVal itemKey As String, ByVal hasEntryItem As 
     End If
 End Function
 
+Private Function IsWipItem(ByVal itemKey As String) As Boolean
+    Dim s As String
+    s = Trim$(itemKey)
+    If Len(s) = 0 Then Exit Function
+    IsWipItem = (Left$(s, 5) = "1215-")
+End Function
+
+Private Function IsExpectedItemOnlyDifference(ByVal itemKey As String, ByVal hasEntryItem As Boolean, ByVal hasRptItem As Boolean, ByVal entryGroupCal As Variant, ByVal rptGroupCal As Variant) As Boolean
+    If hasEntryItem = hasRptItem Then Exit Function
+    If IsEmpty(entryGroupCal) Or IsEmpty(rptGroupCal) Then Exit Function
+    If CDbl(entryGroupCal) <> CDbl(rptGroupCal) Then Exit Function
+
+    If itemKey = "(none)" Or IsWipItem(itemKey) Then
+        IsExpectedItemOnlyDifference = True
+    End If
+End Function
+
+Private Sub BuildAutoDescPairs(ByVal entryItemMap As Object, ByVal reportsItemMap As Object, ByRef mapEntryToReport As Object, ByRef mapReportToEntry As Object)
+    Dim eKey As Variant
+    For Each eKey In entryItemMap.Keys
+        Dim eKeyText As String
+        eKeyText = CStr(eKey)
+
+        If reportsItemMap.Exists(eKeyText) Then GoTo NextEntryKey
+        If eKeyText = "(none)" Or IsWipItem(eKeyText) Then GoTo NextEntryKey
+
+        Dim eDesc As String
+        eDesc = GetItemDescForMatch(entryItemMap(eKeyText))
+        If Len(eDesc) = 0 Then GoTo NextEntryKey
+
+        Dim bestRKey As String
+        Dim bestScore As Double, secondScore As Double
+        bestRKey = ""
+        bestScore = -1#
+        secondScore = -1#
+
+        Dim rKey As Variant
+        For Each rKey In reportsItemMap.Keys
+            Dim rKeyText As String
+            rKeyText = CStr(rKey)
+
+            If mapReportToEntry.Exists(rKeyText) Then GoTo NextReportKey
+            If entryItemMap.Exists(rKeyText) Then GoTo NextReportKey
+            If rKeyText = "(none)" Or IsWipItem(rKeyText) Then GoTo NextReportKey
+
+            Dim rDesc As String
+            rDesc = GetItemDescForMatch(reportsItemMap(rKeyText))
+            If Len(rDesc) = 0 Then GoTo NextReportKey
+
+            Dim score As Double
+            score = CalcDescSimilarity(eDesc, rDesc)
+
+            If score > bestScore Then
+                secondScore = bestScore
+                bestScore = score
+                bestRKey = rKeyText
+            ElseIf score > secondScore Then
+                secondScore = score
+            End If
+NextReportKey:
+        Next rKey
+
+        If Len(bestRKey) > 0 Then
+            If bestScore >= DESC_MATCH_THRESHOLD Then
+                If secondScore < 0# Or (bestScore - secondScore) >= DESC_MATCH_MARGIN Then
+                    mapEntryToReport(eKeyText) = bestRKey
+                    mapReportToEntry(bestRKey) = eKeyText
+                End If
+            End If
+        End If
+NextEntryKey:
+    Next eKey
+End Sub
+
+Private Sub MarkMirrorPairsToSuppressEntryRows(ByVal entryItemMap As Object, ByVal reportsItemMap As Object, ByVal mapEntryToReport As Object, ByRef suppressEntryRows As Object)
+    Dim entryOnly As Collection, reportsOnly As Collection
+    Set entryOnly = New Collection
+    Set reportsOnly = New Collection
+
+    Dim eKey As Variant
+    For Each eKey In entryItemMap.Keys
+        Dim eKeyText As String
+        eKeyText = CStr(eKey)
+
+        If reportsItemMap.Exists(eKeyText) Then GoTo NextEntryKey
+        If mapEntryToReport.Exists(eKeyText) Then GoTo NextEntryKey
+
+        entryOnly.Add eKeyText
+NextEntryKey:
+    Next eKey
+
+    Dim rKey As Variant
+    For Each rKey In reportsItemMap.Keys
+        Dim rKeyText As String
+        rKeyText = CStr(rKey)
+
+        If entryItemMap.Exists(rKeyText) Then GoTo NextReportKey
+
+        Dim isMapped As Boolean
+        isMapped = False
+        Dim k As Variant
+        For Each k In mapEntryToReport.Keys
+            If StrComp(CStr(mapEntryToReport(k)), rKeyText, vbTextCompare) = 0 Then
+                isMapped = True
+                Exit For
+            End If
+        Next k
+
+        If isMapped Then GoTo NextReportKey
+
+        reportsOnly.Add rKeyText
+NextReportKey:
+    Next rKey
+
+    If entryOnly.Count = 1 And reportsOnly.Count = 1 Then
+        suppressEntryRows(CStr(entryOnly(1))) = True
+    End If
+End Sub
+
+Private Function GetItemDescForMatch(ByVal itemRec As Object) As String
+    If itemRec Is Nothing Then Exit Function
+    If Not itemRec.Exists("descSet") Then Exit Function
+    If itemRec("descSet") Is Nothing Then Exit Function
+
+    GetItemDescForMatch = Trim$(SetToSample(itemRec("descSet"), 1))
+End Function
+
+Private Function CalcDescSimilarity(ByVal leftDesc As String, ByVal rightDesc As String) As Double
+    Dim leftSet As Object, rightSet As Object
+    Set leftSet = BuildDescTokenSet(leftDesc)
+    Set rightSet = BuildDescTokenSet(rightDesc)
+
+    If leftSet.Count = 0 Or rightSet.Count = 0 Then
+        CalcDescSimilarity = 0#
+        Exit Function
+    End If
+
+    Dim k As Variant
+    Dim interCount As Long
+    interCount = 0
+
+    If leftSet.Count <= rightSet.Count Then
+        For Each k In leftSet.Keys
+            If rightSet.Exists(CStr(k)) Then interCount = interCount + 1
+        Next k
+    Else
+        For Each k In rightSet.Keys
+            If leftSet.Exists(CStr(k)) Then interCount = interCount + 1
+        Next k
+    End If
+
+    Dim unionCount As Long
+    unionCount = leftSet.Count + rightSet.Count - interCount
+    If unionCount <= 0 Then
+        CalcDescSimilarity = 0#
+    Else
+        CalcDescSimilarity = CDbl(interCount) / CDbl(unionCount)
+    End If
+End Function
+
+Private Function BuildDescTokenSet(ByVal textValue As String) As Object
+    Dim dict As Object
+    Set dict = CreateObject("Scripting.Dictionary")
+
+    Dim s As String
+    s = UCase$(textValue)
+    s = Replace$(s, vbTab, " ")
+    s = Replace$(s, "(", " ")
+    s = Replace$(s, ")", " ")
+    s = Replace$(s, "/", " ")
+    s = Replace$(s, "-", " ")
+    s = Replace$(s, ".", " ")
+    s = Replace$(s, ",", " ")
+
+    Do While InStr(1, s, "  ", vbBinaryCompare) > 0
+        s = Replace$(s, "  ", " ")
+    Loop
+    s = Trim$(s)
+
+    If Len(s) > 0 Then
+        Dim parts() As String
+        parts = Split(s, " ")
+
+        Dim i As Long
+        For i = LBound(parts) To UBound(parts)
+            Dim token As String
+            token = Trim$(parts(i))
+            If Len(token) >= 2 Then
+                If Not IsDescStopToken(token) Then
+                    If Not IsNumeric(token) Then dict(token) = True
+                End If
+            End If
+        Next i
+    End If
+
+    Set BuildDescTokenSet = dict
+End Function
+
+Private Function IsDescStopToken(ByVal token As String) As Boolean
+    Select Case token
+        Case "PND", "REG", "KALENG", "GRAM", "PACK", "PACKING", "ASSORTED"
+            IsDescStopToken = True
+    End Select
+End Function
+
 Private Function SetToSample(ByVal dict As Object, ByVal maxItems As Long) As String
     Dim k As Variant
     Dim out As String
@@ -911,6 +1402,51 @@ Private Function GetGroupCalSum(ByVal grp As Object) As Variant
     End If
 
     GetGroupCalSum = CDbl(grp("calSum"))
+End Function
+
+Private Function GetGroupItemDistinctCount(ByVal grp As Object) As Long
+    If grp Is Nothing Then
+        GetGroupItemDistinctCount = 0
+    Else
+        GetGroupItemDistinctCount = CLng(grp("itemMap").Count)
+    End If
+End Function
+
+Private Function GetGroupMetricSum(ByVal grp As Object, ByVal metricKey As String) As Variant
+    If grp Is Nothing Then
+        GetGroupMetricSum = Empty
+        Exit Function
+    End If
+
+    If grp("itemMap") Is Nothing Then
+        GetGroupMetricSum = Empty
+        Exit Function
+    End If
+
+    Dim total As Double
+    total = 0#
+
+    Dim hasValue As Boolean
+    hasValue = False
+
+    Dim itemKey As Variant
+    For Each itemKey In grp("itemMap").Keys
+        Dim itemRec As Object
+        Set itemRec = grp("itemMap")(CStr(itemKey))
+
+        If Not itemRec Is Nothing Then
+            If itemRec.Exists(metricKey) Then
+                total = total + CDbl(itemRec(metricKey))
+                hasValue = True
+            End If
+        End If
+    Next itemKey
+
+    If hasValue Then
+        GetGroupMetricSum = total
+    Else
+        GetGroupMetricSum = Empty
+    End If
 End Function
 
 Private Function GetItemCalSum(ByVal itemRec As Object) As Variant
@@ -1088,7 +1624,7 @@ Private Function ShouldIncludeDiffStatus(ByVal statusText As String) As Boolean
 
     If Len(s) = 0 Then
         ShouldIncludeDiffStatus = False
-    ElseIf s = "ok" Or s = "noitem" Or s = "bothmissing" Then
+    ElseIf s = "ok" Or s = "noitem" Or s = "bothmissing" Or s = "expectedconsolidation" Or s = "autodescmatch" Then
         ShouldIncludeDiffStatus = False
     Else
         ShouldIncludeDiffStatus = True
@@ -1134,7 +1670,7 @@ Private Sub ApplyDifferenceHighlightingSheet(ByVal ws As Worksheet)
         Dim colLetter As String
         colLetter = ColLetterFromNumber(CLng(colNum))
         If Len(rowDiffFormula) > 0 Then rowDiffFormula = rowDiffFormula & ","
-        rowDiffFormula = rowDiffFormula & "AND($" & colLetter & "2<>""OK"",$" & colLetter & "2<>""NoItem"")"
+        rowDiffFormula = rowDiffFormula & "AND($" & colLetter & "2<>""OK"",$" & colLetter & "2<>""NoItem"",$" & colLetter & "2<>""BothMissing"",$" & colLetter & "2<>""ExpectedConsolidation"",$" & colLetter & "2<>""AutoDescMatch"")"
     Next colNum
 
     If Len(rowDiffFormula) > 0 Then
@@ -1147,6 +1683,7 @@ Private Sub ApplyDifferenceHighlightingSheet(ByVal ws As Worksheet)
         Dim statusRange As Range
         Set statusRange = ws.Range(ws.Cells(2, CLng(colNum)), ws.Cells(lastRow, CLng(colNum)))
 
+        AddEqColorRule statusRange, "OK", RGB(226, 239, 218)
         AddEqColorRule statusRange, "Mismatch", RGB(255, 199, 206)
         AddEqColorRule statusRange, "MissingInEntry", RGB(255, 242, 204)
         AddEqColorRule statusRange, "MissingInReports", RGB(255, 242, 204)
@@ -1158,10 +1695,13 @@ Private Sub ApplyDifferenceHighlightingSheet(ByVal ws As Worksheet)
         AddEqColorRule statusRange, "MissingDescInEntry", RGB(255, 242, 204)
         AddEqColorRule statusRange, "MissingDescInReports", RGB(255, 242, 204)
         AddEqColorRule statusRange, "ItemOnlyOneSide", RGB(255, 242, 204)
+        AddEqColorRule statusRange, "ExpectedConsolidation", RGB(217, 234, 211)
+        AddEqColorRule statusRange, "AutoDescMatch", RGB(198, 239, 206)
     Next colNum
 
     For Each colNum In deltaCols
-        AddNonZeroRule ws.Range(ws.Cells(2, CLng(colNum)), ws.Cells(lastRow, CLng(colNum))), RGB(255, 199, 206)
+        AddPositiveRule ws.Range(ws.Cells(2, CLng(colNum)), ws.Cells(lastRow, CLng(colNum))), RGB(255, 242, 204)
+        AddNegativeRule ws.Range(ws.Cells(2, CLng(colNum)), ws.Cells(lastRow, CLng(colNum))), RGB(221, 235, 247)
     Next colNum
 End Sub
 
@@ -1197,8 +1737,13 @@ Private Sub AddEqColorRule(ByVal rng As Range, ByVal textValue As String, ByVal 
     rng.FormatConditions(rng.FormatConditions.Count).Interior.Color = colorValue
 End Sub
 
-Private Sub AddNonZeroRule(ByVal rng As Range, ByVal colorValue As Long)
-    rng.FormatConditions.Add Type:=xlCellValue, Operator:=xlNotEqual, Formula1:="=0"
+Private Sub AddPositiveRule(ByVal rng As Range, ByVal colorValue As Long)
+    rng.FormatConditions.Add Type:=xlCellValue, Operator:=xlGreater, Formula1:="=0"
+    rng.FormatConditions(rng.FormatConditions.Count).Interior.Color = colorValue
+End Sub
+
+Private Sub AddNegativeRule(ByVal rng As Range, ByVal colorValue As Long)
+    rng.FormatConditions.Add Type:=xlCellValue, Operator:=xlLess, Formula1:="=0"
     rng.FormatConditions(rng.FormatConditions.Count).Interior.Color = colorValue
 End Sub
 

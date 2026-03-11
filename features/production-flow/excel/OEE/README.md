@@ -40,6 +40,10 @@ Folder ini dipakai untuk membandingkan data OEE antara file `Entry` (template an
 - Nilai kosong untuk metrik menit/output diperlakukan sebagai `0`.
 - `Good Output` yang dipakai untuk compare adalah `Good Output [kg]` (Entry) vs `TotalGoodQty` (Reports).
 - AR/PR/QR/OEE dari Reports dinormalisasi ke rasio (`/100`) sebelum dibandingkan.
+- Selisih item yang dianggap konsolidasi wajar (`Item No.` kosong menjadi `(none)` atau item WIP prefix `1215-`) akan diberi status `ExpectedConsolidation` bila total `Calendar Time` group tetap match.
+- Selisih kode item FG dalam group yang sama akan dicoba dipasangkan otomatis dari kemiripan `Description` dan diberi status `AutoDescMatch` (tidak dianggap missing murni).
+- Toleransi `GoodOutputKg` memakai ambang khusus `0.5` (bukan toleransi rate) agar mismatch kecil karena rounding tidak terlalu noisy.
+- Output utama sekarang berbasis group key `Tanggal|Line|Shift|Regu` (sheet `Compare`) agar tidak muncul double-row akibat mismatch item.
 
 ## Jika nama file sumber berubah
 

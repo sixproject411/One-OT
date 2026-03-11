@@ -1,3 +1,5 @@
+import * as XLSX from "xlsx-js-style"
+
 import {
   buildSanitizedSheetAoA,
   formatDateJakarta,
@@ -280,18 +282,135 @@ export function getDisplayValue(
   actualRow: number,
   actualCol: number
 ) {
+  const cellAddress = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
+  const cell = preview.worksheet[cellAddress]
+
   if (!tableModel) {
-    return getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
+    const fallbackValue = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
+    return formatPreviewDisplayValue(fallbackValue, null, null, cell)
   }
 
   const rowPos = tableModel.rowPosByActual.get(actualRow)
   const colPos = tableModel.colPosByActual.get(actualCol)
   if (rowPos === undefined || colPos === undefined) {
-    return getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
+    const fallbackValue = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
+    return formatPreviewDisplayValue(fallbackValue, null, null, cell)
   }
 
   const value = tableModel.aoa[rowPos]?.[colPos] ?? null
+  return formatPreviewDisplayValue(value, tableModel, { rowPos, colPos }, cell)
+}
+
+function formatPreviewDisplayValue(
+  value: string | number | boolean | Date | null,
+  tableModel: PreviewTableModel | null,
+  position: { rowPos: number; colPos: number } | null,
+  cell: XLSX.CellObject | undefined,
+) {
+  if (typeof value === "string") {
+    const normalizedPercent = normalizePercentString(value)
+    if (normalizedPercent !== null) {
+      return formatPercentDisplay(normalizedPercent)
+    }
+    return value
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const fromCellDisplay = normalizePercentString(typeof cell?.w === "string" ? cell.w : "")
+    if (fromCellDisplay !== null) {
+      return formatPercentDisplay(fromCellDisplay)
+    }
+
+    if (cellHasPercentFormat(cell)) {
+      return formatPercentDisplay(value * 100)
+    }
+
+    if (isPercentContext(tableModel, position)) {
+      const asPercent = Math.abs(value) <= 1.5 ? value * 100 : value
+      return formatPercentDisplay(asPercent)
+    }
+  }
+
   return formatDisplayCellValue(value)
+}
+
+function formatPercentDisplay(value: number) {
+  return `${value.toFixed(2)}%`
+}
+
+function normalizePercentString(raw: string) {
+  const trimmed = raw.trim()
+  if (!trimmed.includes("%")) {
+    return null
+  }
+
+  const compact = trimmed.replace(/\s+/g, "")
+  const withoutPercent = compact.replaceAll("%", "")
+  if (!withoutPercent) {
+    return null
+  }
+
+  let normalized = withoutPercent
+  const hasDot = normalized.includes(".")
+  const hasComma = normalized.includes(",")
+
+  if (hasDot && hasComma) {
+    normalized = normalized.replace(/\./g, "").replace(/,/g, ".")
+  } else if (hasComma) {
+    normalized = normalized.replace(/,/g, ".")
+  }
+
+  const parsed = Number.parseFloat(normalized)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function cellHasPercentFormat(cell: XLSX.CellObject | undefined) {
+  if (!cell) {
+    return false
+  }
+
+  if (typeof cell.w === "string" && cell.w.includes("%")) {
+    return true
+  }
+
+  return typeof cell.z === "string" && cell.z.includes("%")
+}
+
+function isPercentContext(
+  tableModel: PreviewTableModel | null,
+  position: { rowPos: number; colPos: number } | null,
+) {
+  if (!tableModel || !position) {
+    return false
+  }
+
+  const row = tableModel.aoa[position.rowPos] ?? []
+  const sampleCells = row.slice(0, Math.min(8, row.length))
+  const rowHint = sampleCells.some((cellValue) => {
+    if (typeof cellValue !== "string") {
+      return false
+    }
+    const normalized = cellValue.trim().toUpperCase()
+    return normalized === "%" || normalized.includes("PERSENTASE") || normalized.includes("PERCENT") || normalized.endsWith("(%)")
+  })
+  if (rowHint) {
+    return true
+  }
+
+  const columnHintRows = Math.min(3, tableModel.aoa.length)
+  for (let rowIndex = 0; rowIndex < columnHintRows; rowIndex += 1) {
+    const headerValue = tableModel.aoa[rowIndex]?.[position.colPos]
+    if (typeof headerValue !== "string") {
+      continue
+    }
+
+    const normalized = headerValue.trim().toUpperCase()
+    if (normalized.includes("%") || normalized.includes("PERSENTASE") || normalized.includes("PERCENT")) {
+      return true
+    }
+  }
+
+  return false
 }
 
 export function findMarkerRowPosition(aoa: CellValue[][], marker: string) {

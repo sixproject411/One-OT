@@ -12,7 +12,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
-import type { AutoDnDMeta, AutoMatchConfidence, ProductionItem } from "./types"
+import type {
+  AutoDnDMeta,
+  AutoMatchConfidence,
+  MappingDnDChipMeta,
+  MappingDnDSlotMeta,
+  ProductionItem,
+} from "./types"
 
 export const NAME_TOKEN_REPLACEMENTS: Record<string, string> = {
   CH: "CHOCOLATE",
@@ -502,6 +508,70 @@ export function AutoDropSlot({
   const { setNodeRef, isOver } = useDroppable({ id, data })
   return (
     <div ref={setNodeRef} className={cn("min-h-9 rounded-md border border-dashed p-1.5", isOver && "border-primary bg-primary/5")}>
+      {children}
+    </div>
+  )
+}
+
+export function MappingDraggableChip({
+  id,
+  meta,
+}: {
+  id: string
+  meta: MappingDnDChipMeta
+}) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id,
+    data: meta,
+  })
+
+  const style = {
+    transform: CSS.Translate.toString(transform),
+    opacity: isDragging ? 0.65 : 1,
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      {...listeners}
+      {...attributes}
+      className="cursor-grab rounded-md border bg-background px-2 py-1 active:cursor-grabbing"
+    >
+      <div className="flex flex-col gap-0.5">
+        <span className="font-mono text-[11px] text-muted-foreground">{meta.itemNo}</span>
+        <span className="break-words text-xs leading-snug">{meta.itemName || "Tanpa nama"}</span>
+      </div>
+    </div>
+  )
+}
+
+export function MappingDropSlot({
+  id,
+  data,
+  disabled,
+  children,
+}: {
+  id: string
+  data: MappingDnDSlotMeta
+  disabled?: boolean
+  children: ReactNode
+}) {
+  const { setNodeRef, isOver } = useDroppable({
+    id,
+    data,
+    disabled,
+  })
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={cn(
+        "min-h-10 rounded-md border border-dashed p-1.5",
+        !disabled && isOver && "border-primary bg-primary/5",
+        disabled && "opacity-70",
+      )}
+    >
       {children}
     </div>
   )

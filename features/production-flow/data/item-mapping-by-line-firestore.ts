@@ -8,6 +8,7 @@ import {
   orderBy,
   query,
   Unsubscribe,
+  updateDoc,
   writeBatch,
 } from "firebase/firestore"
 
@@ -38,6 +39,15 @@ interface ItemMappingByLineFirestore {
   lhpItemNo: string
   lhpItemName: string
   createdAt: string
+}
+
+export interface ItemMappingByLinePatch {
+  rpItemNo?: string
+  rpItemName?: string
+  rpAwalItemNo?: string
+  rpAwalItemName?: string
+  lhpItemNo?: string
+  lhpItemName?: string
 }
 
 function collectionRef(projectId: string) {
@@ -89,6 +99,32 @@ export async function addItemMappingByLine(
 
 export async function deleteItemMappingByLine(projectId: string, id: string): Promise<void> {
   await deleteDoc(doc(collectionRef(projectId), id))
+}
+
+export async function updateItemMappingByLine(
+  projectId: string,
+  id: string,
+  patch: ItemMappingByLinePatch,
+): Promise<void> {
+  const payload = Object.fromEntries(
+    Object.entries(patch).map(([key, value]) => [key, typeof value === "string" ? value : ""]),
+  )
+  await updateDoc(doc(collectionRef(projectId), id), payload)
+}
+
+export async function updateItemMappingsByLineBatch(
+  projectId: string,
+  updates: Array<{ id: string; patch: ItemMappingByLinePatch }>,
+): Promise<void> {
+  if (updates.length === 0) return
+  const batch = writeBatch(db)
+  updates.forEach(({ id, patch }) => {
+    const payload = Object.fromEntries(
+      Object.entries(patch).map(([key, value]) => [key, typeof value === "string" ? value : ""]),
+    )
+    batch.update(doc(collectionRef(projectId), id), payload)
+  })
+  await batch.commit()
 }
 
 export function subscribeItemMappingsByLine(

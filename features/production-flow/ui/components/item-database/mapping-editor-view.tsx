@@ -1,6 +1,6 @@
 "use client"
 
-import type { ChangeEvent } from "react"
+import { useMemo, type ChangeEvent } from "react"
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core"
 import { ArrowRight, Check, Link2, Loader2, Plus, Sparkles, Trash2, Unlink2, Upload } from "lucide-react"
 
@@ -27,8 +27,15 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import type { ItemMappingByLine } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 
-import { AutoDraggableChip, AutoDropSlot, ItemCombobox, confidenceBadgeClass } from "./shared"
-import type { AutoDraftLine, AutoMatchSuggestion, ProductionItem } from "./types"
+import { AutoDraggableChip, AutoDropSlot, ItemCombobox, MappingDraggableChip, MappingDropSlot, confidenceBadgeClass } from "./shared"
+import type {
+  AutoDraftLine,
+  AutoMatchSuggestion,
+  MappingDnDChipMeta,
+  MappingDnDSlotMeta,
+  MappingSlotType,
+  ProductionItem,
+} from "./types"
 
 interface MappingEditorViewProps {
   noItemsAtAll: boolean
@@ -72,6 +79,12 @@ interface MappingEditorViewProps {
   cutoffDay: number | null
   mappings: ItemMappingByLine[]
   sortedMappings: ItemMappingByLine[]
+  selectedMappingLine: string
+  setSelectedMappingLine: (value: string) => void
+  mappingLineOptions: string[]
+  mappingListDnDEnabled: boolean
+  isSavingMappingDnD: boolean
+  handleMappingListDragEnd: (event: DragEndEvent) => void
   deletingId: string | null
   handleDelete: (id: string) => void
   isDeletingAllMappings: boolean
@@ -120,11 +133,66 @@ export function MappingEditorView({
   cutoffDay,
   mappings,
   sortedMappings,
+  selectedMappingLine,
+  setSelectedMappingLine,
+  mappingLineOptions,
+  mappingListDnDEnabled,
+  isSavingMappingDnD,
+  handleMappingListDragEnd,
   deletingId,
   handleDelete,
   isDeletingAllMappings,
   handleDeleteAllMappings,
 }: MappingEditorViewProps) {
+  const visibleMappings = useMemo(
+    () => (selectedMappingLine === "all" ? sortedMappings : sortedMappings.filter((mapping) => mapping.lineCode === selectedMappingLine)),
+    [selectedMappingLine, sortedMappings],
+  )
+
+  function buildChipMeta(mapping: ItemMappingByLine, slot: MappingSlotType): MappingDnDChipMeta | null {
+    const pair = slot === "rpAwal"
+      ? { itemNo: mapping.rpAwalItemNo, itemName: mapping.rpAwalItemName }
+      : slot === "rpUpdate"
+        ? { itemNo: mapping.rpItemNo, itemName: mapping.rpItemName }
+        : { itemNo: mapping.lhpItemNo, itemName: mapping.lhpItemName }
+
+    if (!pair.itemNo) return null
+    return {
+      kind: "mapping-chip",
+      mappingId: mapping.id,
+      lineCode: mapping.lineCode,
+      slot,
+      itemNo: pair.itemNo,
+      itemName: pair.itemName,
+    }
+  }
+
+  function buildSlotMeta(mapping: ItemMappingByLine, slot: MappingSlotType): MappingDnDSlotMeta {
+    return {
+      kind: "mapping-slot",
+      mappingId: mapping.id,
+      lineCode: mapping.lineCode,
+      slot,
+    }
+  }
+
+  function renderMappingSlot(mapping: ItemMappingByLine, slot: MappingSlotType) {
+    const slotId = `mapslot:${mapping.id}:${slot}`
+    const chipMeta = buildChipMeta(mapping, slot)
+    const chipId = chipMeta ? `mapchip:${mapping.id}:${slot}` : null
+    const emptyLabel = slot === "rpAwal" ? "Drop RP Awal" : slot === "rpUpdate" ? "Drop RP Update" : "Drop LHP"
+
+    return (
+      <MappingDropSlot id={slotId} data={buildSlotMeta(mapping, slot)} disabled={!mappingListDnDEnabled}>
+        {chipMeta && chipId ? (
+          <MappingDraggableChip id={chipId} meta={chipMeta} />
+        ) : (
+          <div className="flex h-full min-h-8 items-center px-1 text-[11px] text-muted-foreground/60">{emptyLabel}</div>
+        )}
+      </MappingDropSlot>
+    )
+  }
+
   return (
     <div className="space-y-4 sm:space-y-5">
       {/* Editor card */}
@@ -458,52 +526,78 @@ export function MappingEditorView({
             <div className="space-y-0.5">
               <CardTitle className="text-sm sm:text-base">
                 Daftar Mapping
-                {mappings.length > 0 && (
-                  <Badge variant="secondary" className="ml-2 text-[10px]">{mappings.length} pasangan</Badge>
+                {visibleMappings.length > 0 && (
+                  <Badge variant="secondary" className="ml-2 text-[10px]">{visibleMappings.length} pasangan</Badge>
                 )}
               </CardTitle>
               <CardDescription className="text-xs">
                 Pasangan item RP Awal ↔ RP Update ↔ LHP yang sudah dikonfigurasi
               </CardDescription>
             </div>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={isDeletingAllMappings || mappings.length === 0}
-                  className="h-8 w-full gap-1.5 text-xs sm:w-auto"
-                >
-                  {isDeletingAllMappings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                  Hapus Semua Pasangan
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Hapus semua pasangan mapping?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Aksi ini akan menghapus {mappings.length} pasangan mapping pada project ini. Setelah dihapus, Anda bisa mapping ulang dari awal.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Batal</AlertDialogCancel>
-                  <AlertDialogAction onClick={handleDeleteAllMappings}>
-                    Ya, hapus semua
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <Select value={selectedMappingLine} onValueChange={setSelectedMappingLine}>
+                <SelectTrigger className="h-8 w-full text-xs sm:w-[180px]">
+                  <SelectValue placeholder="Filter line" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua LINE</SelectItem>
+                  {mappingLineOptions.map((lineCode) => (
+                    <SelectItem key={lineCode} value={lineCode}>LINE {lineCode}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    size="sm"
+                    disabled={isDeletingAllMappings || mappings.length === 0}
+                    className="h-8 w-full gap-1.5 text-xs sm:w-auto"
+                  >
+                    {isDeletingAllMappings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    Hapus Semua Pasangan
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Hapus semua pasangan mapping?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Aksi ini akan menghapus {mappings.length} pasangan mapping pada project ini. Setelah dihapus, Anda bisa mapping ulang dari awal.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Batal</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleDeleteAllMappings}>
+                      Ya, hapus semua
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
           </div>
         </CardHeader>
         <CardContent>
-          {mappings.length === 0 ? (
+          {selectedMappingLine === "all" ? (
+            <div className="mb-3 rounded-md border border-amber-500/30 bg-amber-50/60 px-3 py-2 text-xs text-amber-800">
+              Mode drag & drop untuk edit mapping aktif setelah Anda memilih satu LINE.
+            </div>
+          ) : null}
+
+          {isSavingMappingDnD ? (
+            <div className="mb-3 rounded-md border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-primary">
+              Menyimpan perubahan mapping...
+            </div>
+          ) : null}
+
+          {visibleMappings.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-10 text-center">
               <Unlink2 className="h-8 w-8 text-muted-foreground/40" />
-              <p className="text-xs text-muted-foreground">Belum ada mapping. Tambahkan pasangan item di atas.</p>
+              <p className="text-xs text-muted-foreground">Belum ada mapping untuk line ini.</p>
             </div>
           ) : (
-            <>
+            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleMappingListDragEnd}>
               {/* Desktop (≥ 1024px): horizontal table */}
               <div className="hidden overflow-x-auto rounded-md border lg:block">
                 <Table>
@@ -522,7 +616,7 @@ export function MappingEditorView({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {sortedMappings.map((m, idx) => (
+                    {visibleMappings.map((m, idx) => (
                       <TableRow key={m.id}>
                         <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{idx + 1}</TableCell>
                         <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
@@ -530,16 +624,16 @@ export function MappingEditorView({
                             <Badge variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{m.lineCode}</Badge>
                           ) : <span className="text-muted-foreground/40">—</span>}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono text-[11px]">
-                          {m.rpAwalItemNo || <span className="text-muted-foreground/50">—</span>}
+                        <TableCell className="align-top">
+                          {renderMappingSlot(m, "rpAwal")}
                         </TableCell>
                         <TableCell className="text-xs leading-snug">
                           {m.rpAwalItemName || (
                             <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Tanpa pasangan</Badge>
                           )}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono text-[11px]">
-                          {m.rpItemNo || <span className="text-muted-foreground/50">—</span>}
+                        <TableCell className="align-top">
+                          {renderMappingSlot(m, "rpUpdate")}
                         </TableCell>
                         <TableCell className="text-xs leading-snug">
                           {m.rpItemName || (
@@ -551,8 +645,8 @@ export function MappingEditorView({
                             <Badge variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{m.lineCode}</Badge>
                           ) : <span className="text-muted-foreground/40">—</span>}
                         </TableCell>
-                        <TableCell className="whitespace-nowrap font-mono text-[11px]">
-                          {m.lhpItemNo || <span className="text-muted-foreground/50">—</span>}
+                        <TableCell className="align-top">
+                          {renderMappingSlot(m, "lhp")}
                         </TableCell>
                         <TableCell className="text-xs leading-snug">
                           {m.lhpItemName || (
@@ -582,7 +676,7 @@ export function MappingEditorView({
 
               {/* Mobile & Tablet (< 1024px): card layout */}
               <div className="space-y-3 lg:hidden">
-                {sortedMappings.map((m, idx) => (
+                {visibleMappings.map((m, idx) => (
                   <div key={m.id} className="rounded-lg border bg-card p-3 sm:p-4">
                     {/* Header: number + delete */}
                     <div className="mb-3 flex items-center justify-between">
@@ -608,20 +702,7 @@ export function MappingEditorView({
                     {/* RP Awal section */}
                     <div className="space-y-1 rounded-md bg-muted/40 p-2.5">
                       <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">RP Awal</p>
-                      {m.rpAwalItemNo ? (
-                        <div className="space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-[11px]">{m.rpAwalItemNo}</span>
-                            {m.lineCode ? <Badge variant="secondary" className="px-1 py-0 text-[10px]">{m.lineCode}</Badge> : null}
-                          </div>
-                          <p className="break-words text-xs leading-snug">{m.rpAwalItemName}</p>
-                        </div>
-                      ) : (
-                        <div className="space-y-0.5">
-                          {m.lineCode ? <Badge variant="outline" className="px-1 py-0 text-[10px] opacity-50">{m.lineCode}</Badge> : null}
-                          <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
-                        </div>
-                      )}
+                      {renderMappingSlot(m, "rpAwal")}
                     </div>
 
                     {/* RP Update section */}
@@ -631,20 +712,7 @@ export function MappingEditorView({
 
                     <div className="space-y-1 rounded-md bg-muted/40 p-2.5">
                       <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">RP Update</p>
-                      {m.rpItemNo ? (
-                        <div className="space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-[11px]">{m.rpItemNo}</span>
-                            {m.lineCode ? <Badge variant="secondary" className="px-1 py-0 text-[10px]">{m.lineCode}</Badge> : null}
-                          </div>
-                          <p className="break-words text-xs leading-snug">{m.rpItemName}</p>
-                        </div>
-                      ) : (
-                        <div className="space-y-0.5">
-                          {m.lineCode ? <Badge variant="outline" className="px-1 py-0 text-[10px] opacity-50">{m.lineCode}</Badge> : null}
-                          <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
-                        </div>
-                      )}
+                      {renderMappingSlot(m, "rpUpdate")}
                     </div>
 
                     {/* Arrow divider */}
@@ -655,25 +723,12 @@ export function MappingEditorView({
                     {/* LHP section */}
                     <div className="space-y-1 rounded-md bg-muted/40 p-2.5">
                       <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">LHP (Aktual Oracle)</p>
-                      {m.lhpItemNo ? (
-                        <div className="space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-mono text-[11px]">{m.lhpItemNo}</span>
-                            {m.lineCode ? <Badge variant="secondary" className="px-1 py-0 text-[10px]">{m.lineCode}</Badge> : null}
-                          </div>
-                          <p className="break-words text-xs leading-snug">{m.lhpItemName}</p>
-                        </div>
-                      ) : (
-                        <div className="space-y-0.5">
-                          {m.lineCode ? <Badge variant="outline" className="px-1 py-0 text-[10px] opacity-50">{m.lineCode}</Badge> : null}
-                          <p className="text-xs text-muted-foreground/50">— Tanpa pasangan</p>
-                        </div>
-                      )}
+                      {renderMappingSlot(m, "lhp")}
                     </div>
                   </div>
                 ))}
               </div>
-            </>
+            </DndContext>
           )}
         </CardContent>
       </Card>

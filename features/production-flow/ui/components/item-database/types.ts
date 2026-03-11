@@ -40,3 +40,21 @@ export interface AutoDnDMeta {
   rowId?: string
   itemNo: string
 }
+
+export type MappingSlotType = "rpAwal" | "rpUpdate" | "lhp"
+
+export interface MappingDnDChipMeta {
+  kind: "mapping-chip"
+  mappingId: string
+  lineCode: string
+  slot: MappingSlotType
+  itemNo: string
+  itemName: string
+}
+
+export interface MappingDnDSlotMeta {
+  kind: "mapping-slot"
+  mappingId: string
+  lineCode: string
+  slot: MappingSlotType
+}

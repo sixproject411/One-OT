@@ -8,6 +8,7 @@ import {
   addItemMappingByLine,
   deleteAllItemMappingsByLine,
   deleteItemMappingByLine,
+  updateItemMappingsByLineBatch,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
@@ -38,7 +39,15 @@ import {
 import { runBulkMapping } from "./bulk-mapping"
 import { appendManualDraftRow, getItemShortLabel as getShortLabel } from "./draft-helpers"
 import { MappingEditorView } from "./mapping-editor-view"
-import type { AutoDraftLine, AutoDraftRow, AutoMatchSuggestion, ProductionItem } from "./types"
+import type {
+  AutoDraftLine,
+  AutoDraftRow,
+  AutoMatchSuggestion,
+  MappingDnDChipMeta,
+  MappingDnDSlotMeta,
+  MappingSlotType,
+  ProductionItem,
+} from "./types"
 
 export function MappingEditor({
   projectId,
@@ -71,6 +80,8 @@ export function MappingEditor({
   const [isApplyingAuto, setIsApplyingAuto] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [isDeletingAllMappings, setIsDeletingAllMappings] = useState(false)
+  const [selectedMappingLine, setSelectedMappingLine] = useState<string>("all")
+  const [isSavingMappingDnD, setIsSavingMappingDnD] = useState(false)
   const [rpUpdateLatest, setRpUpdateLatest] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalLatest, setRpAwalLatest] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpLatest, setLhpLatest] = useState<LhpInputFgSavedDocument | null>(null)
@@ -139,6 +150,11 @@ export function MappingEditor({
     return Array.from(lineSet).sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))
   }, [availableLhp, availableRpAwal, availableRpUpdate])
 
+  const mappingLineOptions = useMemo(
+    () => Array.from(new Set(sortedMappings.map((mapping) => mapping.lineCode).filter(Boolean))).sort((left, right) => left.localeCompare(right, undefined, { numeric: true })),
+    [sortedMappings],
+  )
+
   const manualLineOptions = autoLineOptions
 
   const availableRpAwalManual = useMemo(
@@ -190,6 +206,12 @@ export function MappingEditor({
       setSelectedAutoLine("all")
     }
   }, [autoLineOptions, selectedAutoLine])
+
+  useEffect(() => {
+    if (selectedMappingLine !== "all" && !mappingLineOptions.includes(selectedMappingLine)) {
+      setSelectedMappingLine("all")
+    }
+  }, [mappingLineOptions, selectedMappingLine])
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -616,6 +638,98 @@ export function MappingEditor({
     })
   }
 
+  function getSlotPair(
+    mapping: ItemMappingByLine,
+    slot: MappingSlotType,
+  ): { itemNo: string; itemName: string } {
+    if (slot === "rpAwal") {
+      return { itemNo: mapping.rpAwalItemNo ?? "", itemName: mapping.rpAwalItemName ?? "" }
+    }
+    if (slot === "rpUpdate") {
+      return { itemNo: mapping.rpItemNo ?? "", itemName: mapping.rpItemName ?? "" }
+    }
+    return { itemNo: mapping.lhpItemNo ?? "", itemName: mapping.lhpItemName ?? "" }
+  }
+
+  function toSlotPatch(
+    slot: MappingSlotType,
+    pair: { itemNo: string; itemName: string },
+  ) {
+    if (slot === "rpAwal") {
+      return {
+        rpAwalItemNo: pair.itemNo,
+        rpAwalItemName: pair.itemName,
+      }
+    }
+    if (slot === "rpUpdate") {
+      return {
+        rpItemNo: pair.itemNo,
+        rpItemName: pair.itemName,
+      }
+    }
+    return {
+      lhpItemNo: pair.itemNo,
+      lhpItemName: pair.itemName,
+    }
+  }
+
+  async function handleMappingListDragEnd(event: DragEndEvent): Promise<void> {
+    if (!user || selectedMappingLine === "all" || isSavingMappingDnD) return
+
+    const { active, over } = event
+    if (!over) return
+
+    const activeData = active.data.current as MappingDnDChipMeta | undefined
+    const overData = over.data.current as MappingDnDSlotMeta | undefined
+    if (!activeData || !overData) return
+    if (activeData.kind !== "mapping-chip" || overData.kind !== "mapping-slot") return
+    if (activeData.slot !== overData.slot) return
+    if (activeData.mappingId === overData.mappingId) return
+    if (activeData.lineCode !== overData.lineCode) return
+    if (activeData.lineCode !== selectedMappingLine || overData.lineCode !== selectedMappingLine) return
+
+    const sourceMapping = mappings.find((mapping) => mapping.id === activeData.mappingId)
+    const targetMapping = mappings.find((mapping) => mapping.id === overData.mappingId)
+    if (!sourceMapping || !targetMapping) return
+
+    const sourcePair = getSlotPair(sourceMapping, activeData.slot)
+    const targetPair = getSlotPair(targetMapping, overData.slot)
+    if (!sourcePair.itemNo) return
+
+    setIsSavingMappingDnD(true)
+    try {
+      if (targetPair.itemNo) {
+        await updateItemMappingsByLineBatch(projectId, [
+          {
+            id: sourceMapping.id,
+            patch: toSlotPatch(activeData.slot, targetPair),
+          },
+          {
+            id: targetMapping.id,
+            patch: toSlotPatch(overData.slot, sourcePair),
+          },
+        ])
+        toast.success("Pasangan mapping ditukar")
+      } else {
+        await updateItemMappingsByLineBatch(projectId, [
+          {
+            id: sourceMapping.id,
+            patch: toSlotPatch(activeData.slot, { itemNo: "", itemName: "" }),
+          },
+          {
+            id: targetMapping.id,
+            patch: toSlotPatch(overData.slot, sourcePair),
+          },
+        ])
+        toast.success("Item dipindahkan ke pasangan baru")
+      }
+    } catch {
+      toast.error("Gagal memperbarui mapping via drag & drop")
+    } finally {
+      setIsSavingMappingDnD(false)
+    }
+  }
+
   async function handleGenerateAutoMatch() {
     setIsGeneratingAuto(true)
     try {
@@ -783,6 +897,7 @@ export function MappingEditor({
   const canAdd = (!!selectedRpUpdate || !!selectedRpAwal || !!selectedLhp) && !isAdding
 
   const noItemsAtAll = rpUpdateItems.length === 0 && rpAwalItems.length === 0 && lhpItems.length === 0
+  const mappingListDnDEnabled = Boolean(user) && selectedMappingLine !== "all" && !isSavingMappingDnD
 
   return (
     <MappingEditorView
@@ -827,6 +942,12 @@ export function MappingEditor({
       cutoffDay={cutoffDay}
       mappings={mappings}
       sortedMappings={sortedMappings}
+      selectedMappingLine={selectedMappingLine}
+      setSelectedMappingLine={setSelectedMappingLine}
+      mappingLineOptions={mappingLineOptions}
+      mappingListDnDEnabled={mappingListDnDEnabled}
+      isSavingMappingDnD={isSavingMappingDnD}
+      handleMappingListDragEnd={handleMappingListDragEnd}
       deletingId={deletingId}
       handleDelete={handleDelete}
       isDeletingAllMappings={isDeletingAllMappings}

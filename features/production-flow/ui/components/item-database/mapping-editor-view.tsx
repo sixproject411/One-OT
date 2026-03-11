@@ -1,7 +1,12 @@
 "use client"
 
-import { useMemo, type ChangeEvent } from "react"
-import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core"
+import { useEffect, useMemo, useState, type ChangeEvent } from "react"
+import {
+  DndContext,
+  closestCenter,
+  type DragEndEvent,
+  type DragStartEvent,
+} from "@dnd-kit/core"
 import { ArrowRight, Check, Link2, Loader2, Plus, Sparkles, Trash2, Unlink2, Upload } from "lucide-react"
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -149,6 +154,17 @@ export function MappingEditorView({
   isDeletingAllMappings,
   handleDeleteAllMappings,
 }: MappingEditorViewProps) {
+  const [activeMappingSlot, setActiveMappingSlot] = useState<MappingSlotType | null>(null)
+  const [isDesktop, setIsDesktop] = useState(false)
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia("(min-width: 1024px)")
+    const update = () => setIsDesktop(mediaQuery.matches)
+    update()
+    mediaQuery.addEventListener("change", update)
+    return () => mediaQuery.removeEventListener("change", update)
+  }, [])
+
   const visibleMappings = useMemo(
     () => (selectedMappingLine === "all" ? sortedMappings : sortedMappings.filter((mapping) => mapping.lineCode === selectedMappingLine)),
     [selectedMappingLine, sortedMappings],
@@ -188,8 +204,10 @@ export function MappingEditorView({
     const chipId = chipMeta ? `mapchip:${mapping.id}:${slot}` : null
     const emptyLabel = slot === "rpAwal" ? "Drop RP Awal" : slot === "rpUpdate" ? "Drop RP Update" : "Drop LHP"
 
+    const slotDisabled = !mappingListDnDEnabled || (activeMappingSlot !== null && activeMappingSlot !== slot)
+
     return (
-      <MappingDropSlot id={slotId} data={buildSlotMeta(mapping, slot)} disabled={!mappingListDnDEnabled}>
+      <MappingDropSlot id={slotId} data={buildSlotMeta(mapping, slot)} disabled={slotDisabled}>
         {chipMeta && chipId ? (
           <MappingDraggableChip id={chipId} meta={chipMeta} />
         ) : (
@@ -197,6 +215,22 @@ export function MappingEditorView({
         )}
       </MappingDropSlot>
     )
+  }
+
+  function handleMappingDragStart(event: DragStartEvent) {
+    const meta = event.active.data.current as MappingDnDChipMeta | undefined
+    if (meta?.kind === "mapping-chip") {
+      setActiveMappingSlot(meta.slot)
+    }
+  }
+
+  function handleMappingDragEnd(event: DragEndEvent) {
+    setActiveMappingSlot(null)
+    handleMappingListDragEnd(event)
+  }
+
+  function handleMappingDragCancel() {
+    setActiveMappingSlot(null)
   }
 
   return (
@@ -616,63 +650,68 @@ export function MappingEditorView({
               <p className="text-xs text-muted-foreground">Belum ada mapping untuk line ini.</p>
             </div>
           ) : (
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleMappingListDragEnd}>
-              {/* Desktop (≥ 1024px): horizontal table */}
-              <div className="hidden overflow-x-auto rounded-md border lg:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="whitespace-nowrap text-xs">#</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">LINE</TableHead>
-                      <TableHead className="text-xs">RP Awal</TableHead>
-                      <TableHead className="text-xs">RP Update</TableHead>
-                      <TableHead className="text-xs">LHP</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs" />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {visibleMappings.map((m, idx) => (
-                      <TableRow key={m.id}>
-                        <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{idx + 1}</TableCell>
-                        <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
-                          {m.lineCode ? (
-                            <Badge variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{m.lineCode}</Badge>
-                          ) : <span className="text-muted-foreground/40">—</span>}
-                        </TableCell>
-                        <TableCell className="min-w-[240px] align-top">
-                          {renderMappingSlot(m, "rpAwal")}
-                        </TableCell>
-                        <TableCell className="min-w-[240px] align-top">
-                          {renderMappingSlot(m, "rpUpdate")}
-                        </TableCell>
-                        <TableCell className="min-w-[240px] align-top">
-                          {renderMappingSlot(m, "lhp")}
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                            disabled={deletingId === m.id}
-                            onClick={() => handleDelete(m.id)}
-                          >
-                            {deletingId === m.id ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-3.5 w-3.5" />
-                            )}
-                          </Button>
-                        </TableCell>
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragStart={handleMappingDragStart}
+              onDragEnd={handleMappingDragEnd}
+              onDragCancel={handleMappingDragCancel}
+            >
+              {isDesktop ? (
+                <div className="overflow-x-auto rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="whitespace-nowrap text-xs">#</TableHead>
+                        <TableHead className="whitespace-nowrap text-xs">LINE</TableHead>
+                        <TableHead className="text-xs">RP Awal</TableHead>
+                        <TableHead className="text-xs">RP Update</TableHead>
+                        <TableHead className="text-xs">LHP</TableHead>
+                        <TableHead className="whitespace-nowrap text-xs" />
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-
-              {/* Mobile & Tablet (< 1024px): card layout */}
-              <div className="space-y-3 lg:hidden">
-                {visibleMappings.map((m, idx) => (
-                  <div key={m.id} className="rounded-lg border bg-card p-3 sm:p-4">
+                    </TableHeader>
+                    <TableBody>
+                      {visibleMappings.map((m, idx) => (
+                        <TableRow key={m.id}>
+                          <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{idx + 1}</TableCell>
+                          <TableCell className="whitespace-nowrap text-[11px] text-muted-foreground">
+                            {m.lineCode ? (
+                              <Badge variant="secondary" className="mr-0.5 px-1 py-0 text-[10px]">{m.lineCode}</Badge>
+                            ) : <span className="text-muted-foreground/40">—</span>}
+                          </TableCell>
+                          <TableCell className="min-w-[240px] align-top">
+                            {renderMappingSlot(m, "rpAwal")}
+                          </TableCell>
+                          <TableCell className="min-w-[240px] align-top">
+                            {renderMappingSlot(m, "rpUpdate")}
+                          </TableCell>
+                          <TableCell className="min-w-[240px] align-top">
+                            {renderMappingSlot(m, "lhp")}
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                              disabled={deletingId === m.id}
+                              onClick={() => handleDelete(m.id)}
+                            >
+                              {deletingId === m.id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Trash2 className="h-3.5 w-3.5" />
+                              )}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {visibleMappings.map((m, idx) => (
+                    <div key={m.id} className="rounded-lg border bg-card p-3 sm:p-4">
                     {/* Header: number + delete */}
                     <div className="mb-3 flex items-center justify-between">
                       <div className="flex items-center gap-1.5">
@@ -720,9 +759,10 @@ export function MappingEditorView({
                       <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">LHP (Aktual Oracle)</p>
                       {renderMappingSlot(m, "lhp")}
                     </div>
-                  </div>
-                ))}
-              </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </DndContext>
           )}
         </CardContent>

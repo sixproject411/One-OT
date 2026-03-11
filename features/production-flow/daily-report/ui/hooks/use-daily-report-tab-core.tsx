@@ -91,13 +91,13 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [eepeData, setEepeData] = useState<EepePershiftSavedDocument | null>(null)
+  const [rpUpdateSnapshotKey, setRpUpdateSnapshotKey] = useState("")
+  const [rpAwalSnapshotKey, setRpAwalSnapshotKey] = useState("")
+  const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
+  const [bpSnapshotKey, setBpSnapshotKey] = useState("")
+  const [eepeSnapshotKey, setEepeSnapshotKey] = useState("")
   const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
-  const [rpUpdateLoading, setRpUpdateLoading] = useState(true)
-  const [rpAwalLoading, setRpAwalLoading] = useState(true)
-  const [lhpLoading, setLhpLoading] = useState(true)
-  const [bpLoading, setBpLoading] = useState(true)
-  const [eepeLoading, setEepeLoading] = useState(true)
-  const [mappingsLoading, setMappingsLoading] = useState(true)
+  const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
   const [isLoadingProdukFromRekap, setIsLoadingProdukFromRekap] = useState(false)
   const [isLoadingBsFromRekap, setIsLoadingBsFromRekap] = useState(false)
   const [canUndo, setCanUndo] = useState(false)
@@ -107,6 +107,8 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
   const [baselineValues, setBaselineValues] = useState<DailyReportValues>(() => cloneDailyReportValues(values))
 
   const normalizedReportMonthKey = useMemo(() => sanitizeMonthKey(reportMonthKey), [reportMonthKey])
+  const activeMonthSnapshotKey = normalizedReportMonthKey ? `${projectId}:${normalizedReportMonthKey}` : ""
+  const activeMappingsSnapshotKey = projectId
   const reportMonthDateRange = useMemo(() => getMonthDateRange(normalizedReportMonthKey ?? ""), [normalizedReportMonthKey])
   const reportMonthDateKeyRange = useMemo(() => getMonthDateKeyRange(normalizedReportMonthKey ?? ""), [normalizedReportMonthKey])
 
@@ -365,22 +367,25 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     if (!normalizedReportMonthKey) {
       const unsubMappings = subscribeItemMappingsByLine(projectId, (data) => {
         setMappings(data)
-        setMappingsLoading(false)
+        setMappingsSnapshotKey(projectId)
       })
       return () => {
         unsubMappings()
       }
     }
 
+    const monthSnapshotKey = `${projectId}:${normalizedReportMonthKey}`
+
     const unsubRp = subscribeRpWaferByMonth(
       projectId,
       normalizedReportMonthKey,
       (data) => {
         setRpUpdateData(data)
-        setRpUpdateLoading(false)
+        setRpUpdateSnapshotKey(monthSnapshotKey)
       },
       () => {
-        setRpUpdateLoading(false)
+        setRpUpdateData(null)
+        setRpUpdateSnapshotKey(monthSnapshotKey)
       },
     )
 
@@ -389,10 +394,11 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       normalizedReportMonthKey,
       (data) => {
         setRpAwalData(data)
-        setRpAwalLoading(false)
+        setRpAwalSnapshotKey(monthSnapshotKey)
       },
       () => {
-        setRpAwalLoading(false)
+        setRpAwalData(null)
+        setRpAwalSnapshotKey(monthSnapshotKey)
       },
     )
 
@@ -401,16 +407,17 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       normalizedReportMonthKey,
       (data) => {
         setLhpData(data)
-        setLhpLoading(false)
+        setLhpSnapshotKey(monthSnapshotKey)
       },
       () => {
-        setLhpLoading(false)
+        setLhpData(null)
+        setLhpSnapshotKey(monthSnapshotKey)
       },
     )
 
     const unsubMappings = subscribeItemMappingsByLine(projectId, (data) => {
       setMappings(data)
-      setMappingsLoading(false)
+      setMappingsSnapshotKey(projectId)
     })
 
     const unsubBp = subscribeBpRekapBsByMonth(
@@ -418,10 +425,11 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       normalizedReportMonthKey,
       (data) => {
         setBpData(data)
-        setBpLoading(false)
+        setBpSnapshotKey(monthSnapshotKey)
       },
       () => {
-        setBpLoading(false)
+        setBpData(null)
+        setBpSnapshotKey(monthSnapshotKey)
       },
     )
 
@@ -430,10 +438,11 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       normalizedReportMonthKey,
       (data) => {
         setEepeData(data)
-        setEepeLoading(false)
+        setEepeSnapshotKey(monthSnapshotKey)
       },
       () => {
-        setEepeLoading(false)
+        setEepeData(null)
+        setEepeSnapshotKey(monthSnapshotKey)
       },
     )
 
@@ -452,30 +461,36 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     [reportMonthDateKeyRange, savedReports],
   )
   const scopedSavedReportsStatus = reportMonthDateKeyRange ? savedReportsStatus : "idle"
-  const scopedRpUpdateData = normalizedReportMonthKey ? rpUpdateData : null
-  const scopedRpAwalData = normalizedReportMonthKey ? rpAwalData : null
-  const effectiveLhpData = normalizedReportMonthKey ? lhpData : null
-  const scopedBpData = normalizedReportMonthKey ? bpData : null
-  const scopedEepeData = normalizedReportMonthKey ? eepeData : null
-  const scopedRpUpdateLoading = normalizedReportMonthKey ? rpUpdateLoading : false
-  const scopedRpAwalLoading = normalizedReportMonthKey ? rpAwalLoading : false
-  const scopedLhpLoading = normalizedReportMonthKey ? lhpLoading : false
-  const scopedBpLoading = normalizedReportMonthKey ? bpLoading : false
-  const scopedEepeLoading = normalizedReportMonthKey ? eepeLoading : false
+  const scopedRpUpdateData = rpUpdateSnapshotKey === activeMonthSnapshotKey ? rpUpdateData : null
+  const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
+  const effectiveLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
+  const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
+  const scopedEepeData = eepeSnapshotKey === activeMonthSnapshotKey ? eepeData : null
+  const scopedMappings = useMemo(
+    () => (mappingsSnapshotKey === activeMappingsSnapshotKey ? mappings : []),
+    [activeMappingsSnapshotKey, mappings, mappingsSnapshotKey],
+  )
+
+  const scopedRpUpdateLoading = Boolean(activeMonthSnapshotKey) && rpUpdateSnapshotKey !== activeMonthSnapshotKey
+  const scopedRpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
+  const scopedLhpLoading = Boolean(activeMonthSnapshotKey) && lhpSnapshotKey !== activeMonthSnapshotKey
+  const scopedBpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
+  const scopedEepeLoading = Boolean(activeMonthSnapshotKey) && eepeSnapshotKey !== activeMonthSnapshotKey
+  const mappingsLoading = mappingsSnapshotKey !== activeMappingsSnapshotKey
 
   const rpData = rpSource === "awal" ? scopedRpAwalData : scopedRpUpdateData
 
   const effectiveMappings = useMemo<ItemMappingByLine[]>(() => {
     if (rpSource === "awal") {
-      return mappings.map((mapping) => ({
+      return scopedMappings.map((mapping) => ({
         ...mapping,
         rpItemNo: mapping.rpAwalItemNo,
         rpItemName: mapping.rpAwalItemName,
         rpLines: mapping.rpAwalLines,
       }))
     }
-    return mappings
-  }, [mappings, rpSource])
+    return scopedMappings
+  }, [scopedMappings, rpSource])
 
   useEffect(() => {
     if (skipAutosaveRef.current || !user) return

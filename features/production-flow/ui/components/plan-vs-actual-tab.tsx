@@ -132,11 +132,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [rpUpdateData, setRpUpdateData] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
+  const [rpUpdateSnapshotKey, setRpUpdateSnapshotKey] = useState("")
+  const [rpAwalSnapshotKey, setRpAwalSnapshotKey] = useState("")
+  const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
   const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
-  const [rpUpdateLoading, setRpUpdateLoading] = useState(true)
-  const [rpAwalLoading, setRpAwalLoading] = useState(true)
-  const [lhpLoading, setLhpLoading] = useState(true)
-  const [mappingsLoading, setMappingsLoading] = useState(true)
+  const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
 
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
@@ -152,38 +152,44 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [cutoffDay, setCutoffDay] = useState<number | null>(null)
   const [selectedChartLine, setSelectedChartLine] = useState("")
 
+  const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
+  const activeMappingsSnapshotKey = projectId
+
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeRpWaferByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setRpUpdateData(data); setRpUpdateLoading(false) },
-      () => { setRpUpdateLoading(false) },
+      (data) => { setRpUpdateData(data); setRpUpdateSnapshotKey(snapshotKey) },
+      () => { setRpUpdateData(null); setRpUpdateSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeRpWaferAwalByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setRpAwalData(data); setRpAwalLoading(false) },
-      () => { setRpAwalLoading(false) },
+      (data) => { setRpAwalData(data); setRpAwalSnapshotKey(snapshotKey) },
+      () => { setRpAwalData(null); setRpAwalSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeLhpInputFgByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setLhpData(data); setLhpLoading(false) },
-      () => { setLhpLoading(false) },
+      (data) => { setLhpData(data); setLhpSnapshotKey(snapshotKey) },
+      () => { setLhpData(null); setLhpSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -191,22 +197,35 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   useEffect(() => {
     const unsub = subscribeItemMappingsByLine(projectId, (data) => {
       setMappings(data)
-      setMappingsLoading(false)
+      setMappingsSnapshotKey(projectId)
     })
     return unsub
   }, [projectId])
 
+  const scopedRpUpdateData = rpUpdateSnapshotKey === activeMonthSnapshotKey ? rpUpdateData : null
+  const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
+  const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
+  const scopedMappings = useMemo(
+    () => (mappingsSnapshotKey === activeMappingsSnapshotKey ? mappings : []),
+    [activeMappingsSnapshotKey, mappings, mappingsSnapshotKey],
+  )
+
+  const rpUpdateLoading = Boolean(activeMonthSnapshotKey) && rpUpdateSnapshotKey !== activeMonthSnapshotKey
+  const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
+  const lhpLoading = Boolean(activeMonthSnapshotKey) && lhpSnapshotKey !== activeMonthSnapshotKey
+  const mappingsLoading = mappingsSnapshotKey !== activeMappingsSnapshotKey
+
   const mergedAoa = useMemo(() => {
-    if (!lhpData && !rpAwalData && !rpUpdateData) return null
+    if (!scopedLhpData && !scopedRpAwalData && !scopedRpUpdateData) return null
     const result = buildPlanVsActualAoaDualPlan(
-      rpAwalData?.aoa ?? [],
-      rpUpdateData?.aoa ?? [],
-      lhpData?.aoa ?? [],
-      mappings,
+      scopedRpAwalData?.aoa ?? [],
+      scopedRpUpdateData?.aoa ?? [],
+      scopedLhpData?.aoa ?? [],
+      scopedMappings,
       cutoffDay ?? undefined,
     )
     return result.length > 0 ? result : null
-  }, [cutoffDay, lhpData, mappings, rpAwalData, rpUpdateData])
+  }, [cutoffDay, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
 
   // Apply hide-meta filters:
   // 1) Keep rows that still have at least one visible entity (Awal/Update/LHP)

@@ -41,46 +41,52 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
   const [rpUpdateItems, setRpUpdateItems] = useState<ProductionItemsDocument | null>(null)
   const [rpAwalItems, setRpAwalItems] = useState<ProductionItemsDocument | null>(null)
   const [lhpItems, setLhpItems] = useState<ProductionItemsDocument | null>(null)
+  const [rpUpdateSnapshotKey, setRpUpdateSnapshotKey] = useState("")
+  const [rpAwalSnapshotKey, setRpAwalSnapshotKey] = useState("")
+  const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
   const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
-  const [rpUpdateLoading, setRpUpdateLoading] = useState(true)
-  const [rpAwalLoading, setRpAwalLoading] = useState(true)
-  const [lhpLoading, setLhpLoading] = useState(true)
-  const [mappingsLoading, setMappingsLoading] = useState(true)
+  const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
   const [isSyncing, setIsSyncing] = useState(false)
   const [rpSource, setRpSource] = useState<"update" | "awal">("update")
 
+  const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
+  const activeMappingsSnapshotKey = projectId
+
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeRpWaferItemsByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setRpUpdateItems(data); setRpUpdateLoading(false) },
-      () => { setRpUpdateLoading(false) },
+      (data) => { setRpUpdateItems(data); setRpUpdateSnapshotKey(snapshotKey) },
+      () => { setRpUpdateItems(null); setRpUpdateSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeRpWaferAwalItemsByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setRpAwalItems(data); setRpAwalLoading(false) },
-      () => { setRpAwalLoading(false) },
+      (data) => { setRpAwalItems(data); setRpAwalSnapshotKey(snapshotKey) },
+      () => { setRpAwalItems(null); setRpAwalSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeLhpInputFgItemsByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setLhpItems(data); setLhpLoading(false) },
-      () => { setLhpLoading(false) },
+      (data) => { setLhpItems(data); setLhpSnapshotKey(snapshotKey) },
+      () => { setLhpItems(null); setLhpSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -88,10 +94,20 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
   useEffect(() => {
     const unsub = subscribeItemMappingsByLine(projectId, (data) => {
       setMappings(data)
-      setMappingsLoading(false)
+      setMappingsSnapshotKey(projectId)
     })
     return unsub
   }, [projectId])
+
+  const scopedRpUpdateItems = rpUpdateSnapshotKey === activeMonthSnapshotKey ? rpUpdateItems : null
+  const scopedRpAwalItems = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalItems : null
+  const scopedLhpItems = lhpSnapshotKey === activeMonthSnapshotKey ? lhpItems : null
+  const scopedMappings = mappingsSnapshotKey === activeMappingsSnapshotKey ? mappings : []
+
+  const rpUpdateLoading = Boolean(activeMonthSnapshotKey) && rpUpdateSnapshotKey !== activeMonthSnapshotKey
+  const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
+  const lhpLoading = Boolean(activeMonthSnapshotKey) && lhpSnapshotKey !== activeMonthSnapshotKey
+  const mappingsLoading = mappingsSnapshotKey !== activeMappingsSnapshotKey
 
   async function handleSync() {
     if (!user || !reportMonthKey) return
@@ -163,32 +179,32 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
   }
 
   const matchedRpUpdateKeys = new Set(
-    mappings
+    scopedMappings
       .filter((m) => m.rpItemNo && m.lhpItemNo)
       .map((m) => makeLineItemKey(m.lineCode, m.rpItemNo)),
   )
   const registeredRpUpdateKeys = new Set(
-    mappings
+    scopedMappings
       .filter((m) => m.rpItemNo && !m.lhpItemNo)
       .map((m) => makeLineItemKey(m.lineCode, m.rpItemNo)),
   )
   const matchedRpAwalKeys = new Set(
-    mappings
+    scopedMappings
       .filter((m) => m.rpAwalItemNo && m.lhpItemNo)
       .map((m) => makeLineItemKey(m.lineCode, m.rpAwalItemNo)),
   )
   const registeredRpAwalKeys = new Set(
-    mappings
+    scopedMappings
       .filter((m) => m.rpAwalItemNo && !m.lhpItemNo)
       .map((m) => makeLineItemKey(m.lineCode, m.rpAwalItemNo)),
   )
   const matchedLhpKeys = new Set(
-    mappings
+    scopedMappings
       .filter((m) => (m.rpItemNo || m.rpAwalItemNo) && m.lhpItemNo)
       .map((m) => makeLineItemKey(m.lineCode, m.lhpItemNo)),
   )
   const registeredLhpKeys = new Set(
-    mappings
+    scopedMappings
       .filter((m) => !m.rpItemNo && !m.rpAwalItemNo && m.lhpItemNo)
       .map((m) => makeLineItemKey(m.lineCode, m.lhpItemNo)),
   )
@@ -204,8 +220,8 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
           <TabsTrigger value="item-mapping" className="h-7 flex-1 gap-1.5 text-xs sm:flex-none">
             <Link2 className="hidden h-3.5 w-3.5 sm:block" />
             Mapping
-            {mappings.length > 0 && (
-              <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">{mappings.length}</Badge>
+            {scopedMappings.length > 0 && (
+              <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">{scopedMappings.length}</Badge>
             )}
           </TabsTrigger>
           <TabsTrigger value="item-graph" className="h-7 flex-1 gap-1.5 text-xs sm:flex-none">
@@ -236,7 +252,7 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
 
       {/* Sub-tab: Daftar Item */}
       <TabsContent value="item-list" className="mt-0 space-y-4">
-        {!rpUpdateItems && !rpAwalItems && !lhpItems ? (
+        {!scopedRpUpdateItems && !scopedRpAwalItems && !scopedLhpItems ? (
           <Card>
             <CardContent className="flex items-center justify-center py-16 sm:py-20">
               <div className="flex flex-col items-center gap-4 text-center">
@@ -252,23 +268,23 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
           </Card>
         ) : (
           <>
-            {rpAwalItems ? (
+            {scopedRpAwalItems ? (
               <ItemPresetCard
                 label="Item RP Awal"
-                data={rpAwalItems}
+                data={scopedRpAwalItems}
                 matchedKeys={matchedRpAwalKeys}
                 registeredKeys={registeredRpAwalKeys}
               />
             ) : null}
-            {rpUpdateItems ? (
+            {scopedRpUpdateItems ? (
               <ItemPresetCard
                 label="Item RP Update"
-                data={rpUpdateItems}
+                data={scopedRpUpdateItems}
                 matchedKeys={matchedRpUpdateKeys}
                 registeredKeys={registeredRpUpdateKeys}
               />
             ) : null}
-            {lhpItems ? <ItemPresetCard label="Item LHP Input FG" data={lhpItems} matchedKeys={matchedLhpKeys} registeredKeys={registeredLhpKeys} /> : null}
+            {scopedLhpItems ? <ItemPresetCard label="Item LHP Input FG" data={scopedLhpItems} matchedKeys={matchedLhpKeys} registeredKeys={registeredLhpKeys} /> : null}
           </>
         )}
       </TabsContent>
@@ -278,19 +294,19 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
         <MappingEditor
           projectId={projectId}
           reportMonthKey={reportMonthKey}
-          rpUpdateItems={rpUpdateItems?.items ?? []}
-          rpAwalItems={rpAwalItems?.items ?? []}
-          lhpItems={lhpItems?.items ?? []}
-          mappings={mappings}
+          rpUpdateItems={scopedRpUpdateItems?.items ?? []}
+          rpAwalItems={scopedRpAwalItems?.items ?? []}
+          lhpItems={scopedLhpItems?.items ?? []}
+          mappings={scopedMappings}
         />
       </TabsContent>
 
       <TabsContent value="item-graph" className="mt-0">
         <ItemGraphTab
-          rpAwalItems={rpAwalItems?.items ?? []}
-          rpUpdateItems={rpUpdateItems?.items ?? []}
-          lhpItems={lhpItems?.items ?? []}
-          mappings={mappings}
+          rpAwalItems={scopedRpAwalItems?.items ?? []}
+          rpUpdateItems={scopedRpUpdateItems?.items ?? []}
+          lhpItems={scopedLhpItems?.items ?? []}
+          mappings={scopedMappings}
         />
       </TabsContent>
     </Tabs>

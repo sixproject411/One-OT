@@ -70,95 +70,117 @@ import {
 export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { projectId: string; reportMonthKey: string }) {
   // RP Wafer subscription
   const [rpData, setRpData] = useState<RpWaferSavedDocument | null>(null)
-  const [rpLoading, setRpLoading] = useState(true)
+  const [rpSnapshotKey, setRpSnapshotKey] = useState("")
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
-  const [rpAwalLoading, setRpAwalLoading] = useState(true)
+  const [rpAwalSnapshotKey, setRpAwalSnapshotKey] = useState("")
 
   // LHP Input FG subscription
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
-  const [lhpLoading, setLhpLoading] = useState(true)
+  const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
 
   // EEPE Pershift Monthly subscription
   const [eepeData, setEepeData] = useState<EepePershiftSavedDocument | null>(null)
-  const [eepeLoading, setEepeLoading] = useState(true)
+  const [eepeSnapshotKey, setEepeSnapshotKey] = useState("")
   const [eepeManualData, setEepeManualData] = useState<EepeManualSavedDocument | null>(null)
-  const [eepeManualLoading, setEepeManualLoading] = useState(true)
+  const [eepeManualSnapshotKey, setEepeManualSnapshotKey] = useState("")
 
   // BP Rekap BS subscription
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
-  const [bpLoading, setBpLoading] = useState(true)
+  const [bpSnapshotKey, setBpSnapshotKey] = useState("")
+
+  const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeRpWaferByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setRpData(data); setRpLoading(false) },
-      () => { setRpLoading(false) },
+      (data) => { setRpData(data); setRpSnapshotKey(snapshotKey) },
+      () => { setRpData(null); setRpSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeRpWaferAwalByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setRpAwalData(data); setRpAwalLoading(false) },
-      () => { setRpAwalLoading(false) },
+      (data) => { setRpAwalData(data); setRpAwalSnapshotKey(snapshotKey) },
+      () => { setRpAwalData(null); setRpAwalSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeLhpInputFgByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setLhpData(data); setLhpLoading(false) },
-      () => { setLhpLoading(false) },
+      (data) => { setLhpData(data); setLhpSnapshotKey(snapshotKey) },
+      () => { setLhpData(null); setLhpSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeEepePershiftMonthlyByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setEepeData(data); setEepeLoading(false) },
-      () => { setEepeLoading(false) },
+      (data) => { setEepeData(data); setEepeSnapshotKey(snapshotKey) },
+      () => { setEepeData(null); setEepeSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeBpRekapBsByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setBpData(data); setBpLoading(false) },
-      () => { setBpLoading(false) },
+      (data) => { setBpData(data); setBpSnapshotKey(snapshotKey) },
+      () => { setBpData(null); setBpSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeEepeManualMonthlyByMonth(
       projectId,
       reportMonthKey,
-      (data) => { setEepeManualData(data); setEepeManualLoading(false) },
-      () => { setEepeManualLoading(false) },
+      (data) => { setEepeManualData(data); setEepeManualSnapshotKey(snapshotKey) },
+      () => { setEepeManualData(null); setEepeManualSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
+
+  const scopedRpData = rpSnapshotKey === activeMonthSnapshotKey ? rpData : null
+  const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
+  const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
+  const scopedEepeData = eepeSnapshotKey === activeMonthSnapshotKey ? eepeData : null
+  const scopedEepeManualData = eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null
+  const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
+
+  const rpLoading = Boolean(activeMonthSnapshotKey) && rpSnapshotKey !== activeMonthSnapshotKey
+  const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
+  const lhpLoading = Boolean(activeMonthSnapshotKey) && lhpSnapshotKey !== activeMonthSnapshotKey
+  const eepeLoading = Boolean(activeMonthSnapshotKey) && eepeSnapshotKey !== activeMonthSnapshotKey
+  const eepeManualLoading = Boolean(activeMonthSnapshotKey) && eepeManualSnapshotKey !== activeMonthSnapshotKey
+  const bpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
 
   const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || eepeManualLoading || bpLoading
 
@@ -175,7 +197,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     )
   }
 
-  if (!rpData && !rpAwalData && !lhpData && !eepeData && !eepeManualData && !bpData) {
+  if (!scopedRpData && !scopedRpAwalData && !scopedLhpData && !scopedEepeData && !scopedEepeManualData && !scopedBpData) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
@@ -195,55 +217,55 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
 
   return (
     <div className="space-y-6">
-      {rpAwalData ? (
+      {scopedRpAwalData ? (
         <DatabasePresetCard
           label="Rencana Produksi (RP Awal)"
-          savedData={rpAwalData}
+          savedData={scopedRpAwalData}
           onDelete={() => deleteRpWaferAwalByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data Rencana Produksi RP Awal?"
           colorized
         />
       ) : null}
-      {rpData ? (
+      {scopedRpData ? (
         <DatabasePresetCard
           label="Rencana Produksi (RP Update)"
-          savedData={rpData}
+          savedData={scopedRpData}
           onDelete={() => deleteRpWaferByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data Rencana Produksi RP Update?"
           colorized
         />
       ) : null}
-      {lhpData ? (
+      {scopedLhpData ? (
         <DatabasePresetCard
           label="LHP Input FG"
-          savedData={lhpData}
+          savedData={scopedLhpData}
           onDelete={() => deleteLhpInputFgByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data LHP Input FG?"
           colorized
         />
       ) : null}
-      {eepeData ? (
+      {scopedEepeData ? (
         <DatabasePresetCard
           label="EEPE"
-          savedData={eepeData}
+          savedData={scopedEepeData}
           onDelete={() => deleteEepePershiftMonthlyByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data EEPE?"
           colorized
         />
       ) : null}
-      {eepeManualData ? (
+      {scopedEepeManualData ? (
         <DatabasePresetCard
           label="EEPE Manual"
-          savedData={eepeManualData}
+          savedData={scopedEepeManualData}
           onDelete={() => deleteEepeManualMonthlyByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data EEPE Manual?"
           colorized
         />
       ) : null}
-      {bpData ? (
+      {scopedBpData ? (
         <DatabasePresetCard
           label="BP Rekap BS"
-          savedData={bpData}
+          savedData={scopedBpData}
           onDelete={() => deleteBpRekapBsByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data BP Rekap BS?"
           colorized

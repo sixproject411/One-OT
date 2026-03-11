@@ -154,23 +154,26 @@ function getBsCellTintClass(tint: BsCellTint): string {
 
 export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabProps) {
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
-  const [bpLoading, setBpLoading] = useState(true)
+  const [bpSnapshotKey, setBpSnapshotKey] = useState("")
   const [eepeManualData, setEepeManualData] = useState<EepeManualSavedDocument | null>(null)
-  const [eepeManualLoading, setEepeManualLoading] = useState(true)
+  const [eepeManualSnapshotKey, setEepeManualSnapshotKey] = useState("")
+
+  const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeBpRekapBsByMonth(
       projectId,
       reportMonthKey,
       (data) => {
         setBpData(data)
-        setBpLoading(false)
+        setBpSnapshotKey(snapshotKey)
       },
       () => {
         setBpData(null)
-        setBpLoading(false)
+        setBpSnapshotKey(snapshotKey)
       },
     )
 
@@ -179,27 +182,34 @@ export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabPr
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
 
     const unsub = subscribeEepeManualMonthlyByMonth(
       projectId,
       reportMonthKey,
       (data) => {
         setEepeManualData(data)
-        setEepeManualLoading(false)
+        setEepeManualSnapshotKey(snapshotKey)
       },
       () => {
         setEepeManualData(null)
-        setEepeManualLoading(false)
+        setEepeManualSnapshotKey(snapshotKey)
       },
     )
 
     return unsub
   }, [projectId, reportMonthKey])
 
+  const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
+  const scopedEepeManualData = eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null
+
+  const bpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
+  const eepeManualLoading = Boolean(activeMonthSnapshotKey) && eepeManualSnapshotKey !== activeMonthSnapshotKey
+
   return (
     <div className="space-y-6">
-      <BsProcessingPanel source="bp" data={bpData} loading={bpLoading} projectId={projectId} />
-      <BsProcessingPanel source="eepe-manual" data={eepeManualData} loading={eepeManualLoading} projectId={projectId} />
+      <BsProcessingPanel source="bp" data={scopedBpData} loading={bpLoading} projectId={projectId} />
+      <BsProcessingPanel source="eepe-manual" data={scopedEepeManualData} loading={eepeManualLoading} projectId={projectId} />
     </div>
   )
 }

@@ -594,9 +594,15 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
 
   const mergedAoa = useMemo<PlanVsActualCell[][] | null>(() => {
     if (!rpData || !effectiveLhpData) return null
-    const result = buildPlanVsActualAoa(rpData.aoa, effectiveLhpData.aoa, effectiveMappings)
+    const result = buildPlanVsActualAoa(
+      rpData.aoa,
+      effectiveLhpData.aoa,
+      effectiveMappings,
+      undefined,
+      normalizedReportMonthKey ?? undefined,
+    )
     return result.length > 0 ? (result as PlanVsActualCell[][]) : null
-  }, [effectiveLhpData, effectiveMappings, rpData])
+  }, [effectiveLhpData, effectiveMappings, normalizedReportMonthKey, rpData])
 
   const dailyColumnPair = useMemo(
     () => (mergedAoa ? findDailyColumnPair(mergedAoa, values.meta.date) : null),

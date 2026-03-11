@@ -1,6 +1,20 @@
 import type { ItemMappingByLine } from './item-mapping-by-line-firestore'
 
-type CellValue = string | number | null
+type CellValue = string | number | Date | null
+
+interface TimestampLike {
+  toDate: () => Date
+}
+
+interface DateParts {
+  day: number
+  month: number
+  year: number
+}
+
+interface DateParseOptions {
+  preferredMonth?: number
+}
 
 /**
  * Merge RP (plan) and LHP (actual) AoA into a unified horizontal Plan vs Actual view.
@@ -26,20 +40,22 @@ export function buildPlanVsActualAoa(
   lhpAoa: CellValue[][],
   mappings: ItemMappingByLine[],
   cutoffDay?: number,
+  reportMonthKey?: string,
 ): CellValue[][] {
   if (rpAoa.length < 3 || lhpAoa.length < 3) return []
 
   // ── 1. Build column descriptors & headers ─────────────────────────────
   const dataColCount = (rpAoa[0]?.length ?? 40) - 3
   const tglRow = rpAoa[0] ?? []
-  const descriptors = buildColDescriptors(tglRow, dataColCount, cutoffDay)
+  const preferredMonth = parseMonthFromMonthKey(reportMonthKey)
+  const descriptors = buildColDescriptors(tglRow, dataColCount, cutoffDay, preferredMonth)
   const headers = buildHeaders(rpAoa, descriptors)
 
   // ── 2. Index data rows by itemNo ──────────────────────────────────────
   const rpRowMap = indexRowsByItemNo(rpAoa)
   const lhpRowMap = indexRowsByItemNo(lhpAoa)
-  const rpDateIndexByKey = indexDateColsByKey(rpAoa[0] ?? [])
-  const lhpDateIndexByKey = indexDateColsByKey(lhpAoa[0] ?? [])
+  const rpDateIndexByKey = indexDateColsByKey(rpAoa[0] ?? [], preferredMonth)
+  const lhpDateIndexByKey = indexDateColsByKey(lhpAoa[0] ?? [], preferredMonth)
 
   // ── 3. Build item groups ──────────────────────────────────────────────
   const usedRpNos = new Set<string>()
@@ -172,6 +188,7 @@ export function buildPlanVsActualAoaDualPlan(
   lhpAoa: CellValue[][],
   mappings: ItemMappingByLine[],
   cutoffDay?: number,
+  reportMonthKey?: string,
 ): CellValue[][] {
   const hasRpAwal = rpAwalAoa.length >= 3
   const hasRpUpdate = rpUpdateAoa.length >= 3
@@ -181,15 +198,16 @@ export function buildPlanVsActualAoaDualPlan(
   const baseAoa = hasRpUpdate ? rpUpdateAoa : hasRpAwal ? rpAwalAoa : lhpAoa
   const dataColCount = Math.max((baseAoa[0]?.length ?? 3) - 3, 0)
   const tglRow = baseAoa[0] ?? []
-  const descriptors = buildColDescriptors(tglRow, dataColCount, cutoffDay)
+  const preferredMonth = parseMonthFromMonthKey(reportMonthKey)
+  const descriptors = buildColDescriptors(tglRow, dataColCount, cutoffDay, preferredMonth)
   const headers = buildHeadersDual(baseAoa, descriptors)
 
   const rpAwalRowMap = hasRpAwal ? indexRowsByItemNo(rpAwalAoa) : new Map<string, CellValue[][]>()
   const rpUpdateRowMap = hasRpUpdate ? indexRowsByItemNo(rpUpdateAoa) : new Map<string, CellValue[][]>()
   const lhpRowMap = hasLhp ? indexRowsByItemNo(lhpAoa) : new Map<string, CellValue[][]>()
-  const rpAwalDateIndexByKey = hasRpAwal ? indexDateColsByKey(rpAwalAoa[0] ?? []) : new Map<string, number>()
-  const rpUpdateDateIndexByKey = hasRpUpdate ? indexDateColsByKey(rpUpdateAoa[0] ?? []) : new Map<string, number>()
-  const lhpDateIndexByKey = hasLhp ? indexDateColsByKey(lhpAoa[0] ?? []) : new Map<string, number>()
+  const rpAwalDateIndexByKey = hasRpAwal ? indexDateColsByKey(rpAwalAoa[0] ?? [], preferredMonth) : new Map<string, number>()
+  const rpUpdateDateIndexByKey = hasRpUpdate ? indexDateColsByKey(rpUpdateAoa[0] ?? [], preferredMonth) : new Map<string, number>()
+  const lhpDateIndexByKey = hasLhp ? indexDateColsByKey(lhpAoa[0] ?? [], preferredMonth) : new Map<string, number>()
 
   const usedAwalKeys = new Set<string>()
   const usedUpdateKeys = new Set<string>()
@@ -375,33 +393,111 @@ const PERIOD_ONLY_LABELS = new Set(['P1', 'P2', 'P3', 'P4'])
 // ── Helpers ────────────────────────────────────────────────────────────────
 
 /** Parse day number from TGL header value like "22/2/2026" → 22. Returns null for non-date labels. */
-function parseDayFromTgl(tglVal: CellValue): number | null {
-  if (tglVal == null) return null
-  const s = String(tglVal).trim()
-  const match = s.match(/^(\d{1,2})\//)
-  if (!match) return null
-  return parseInt(match[1], 10)
+function parseDayFromTgl(tglVal: CellValue, options?: DateParseOptions): number | null {
+  const parts = getDatePartsFromTgl(tglVal, options)
+  return parts?.day ?? null
 }
 
 /** Parse date key from TGL cell like "28/2/2026" -> "2026-02-28". */
-function parseDateKeyFromTgl(tglVal: CellValue): string | null {
+function parseDateKeyFromTgl(tglVal: CellValue, options?: DateParseOptions): string | null {
+  const parts = getDatePartsFromTgl(tglVal, options)
+  if (!parts) return null
+  return `${String(parts.year).padStart(4, '0')}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`
+}
+
+function getDatePartsFromTgl(tglVal: CellValue, options?: DateParseOptions): DateParts | null {
   if (tglVal == null) return null
+
+  const fromDate = asValidDate(tglVal)
+  if (fromDate) {
+    return {
+      day: fromDate.getDate(),
+      month: fromDate.getMonth() + 1,
+      year: fromDate.getFullYear(),
+    }
+  }
+
   const s = String(tglVal).trim()
-  const match = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
-  if (!match) return null
-  const day = Number(match[1])
-  const month = Number(match[2])
-  const year = Number(match[3])
-  if (!Number.isFinite(day) || !Number.isFinite(month) || !Number.isFinite(year)) return null
-  if (day < 1 || day > 31 || month < 1 || month > 12) return null
-  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  if (!s) return null
+
+  const slash = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (slash) {
+    const left = Number(slash[1])
+    const right = Number(slash[2])
+    const year = Number(slash[3])
+    const parsed = parseSlashDateParts(left, right, year, options)
+    if (parsed) return parsed
+  }
+
+  const ymd = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  if (ymd) {
+    const year = Number(ymd[1])
+    const month = Number(ymd[2])
+    const day = Number(ymd[3])
+    return isValidDateParts(day, month, year) ? { day, month, year } : null
+  }
+
+  return null
+}
+
+function isTimestampLike(value: unknown): value is TimestampLike {
+  return typeof value === 'object' && value !== null && 'toDate' in value && typeof value.toDate === 'function'
+}
+
+function asValidDate(value: unknown): Date | null {
+  if (value instanceof Date) {
+    return Number.isFinite(value.getTime()) ? value : null
+  }
+
+  if (isTimestampLike(value)) {
+    const parsed = value.toDate()
+    return parsed instanceof Date && Number.isFinite(parsed.getTime()) ? parsed : null
+  }
+
+  return null
+}
+
+function isValidDateParts(day: number, month: number, year: number): boolean {
+  if (!Number.isFinite(day) || !Number.isFinite(month) || !Number.isFinite(year)) return false
+  if (day < 1 || day > 31 || month < 1 || month > 12) return false
+  return true
+}
+
+function parseSlashDateParts(left: number, right: number, year: number, options?: DateParseOptions): DateParts | null {
+  const asDmy: DateParts = { day: left, month: right, year }
+  const asMdy: DateParts = { day: right, month: left, year }
+  const dmyValid = isValidDateParts(asDmy.day, asDmy.month, asDmy.year)
+  const mdyValid = isValidDateParts(asMdy.day, asMdy.month, asMdy.year)
+
+  if (!dmyValid && !mdyValid) return null
+  if (dmyValid && !mdyValid) return asDmy
+  if (!dmyValid && mdyValid) return asMdy
+
+  const preferredMonth = options?.preferredMonth
+  if (preferredMonth != null) {
+    const dmyMonthMatch = asDmy.month === preferredMonth
+    const mdyMonthMatch = asMdy.month === preferredMonth
+    if (dmyMonthMatch && !mdyMonthMatch) return asDmy
+    if (!dmyMonthMatch && mdyMonthMatch) return asMdy
+  }
+
+  return asMdy
+}
+
+function parseMonthFromMonthKey(monthKey?: string): number | undefined {
+  if (!monthKey) return undefined
+  const match = monthKey.match(/^\d{4}-(\d{2})$/)
+  if (!match) return undefined
+  const month = Number(match[1])
+  if (!Number.isFinite(month) || month < 1 || month > 12) return undefined
+  return month
 }
 
 /** Index daily data columns by date key for a source AOA header row. */
-function indexDateColsByKey(tglRow: CellValue[]): Map<string, number> {
+function indexDateColsByKey(tglRow: CellValue[], preferredMonth?: number): Map<string, number> {
   const map = new Map<string, number>()
   for (let i = 3; i < tglRow.length; i += 1) {
-    const dateKey = parseDateKeyFromTgl(tglRow[i] ?? null)
+    const dateKey = parseDateKeyFromTgl(tglRow[i] ?? null, { preferredMonth })
     if (!dateKey) continue
     const originalIndex = i - 3
     if (!map.has(dateKey)) {
@@ -437,7 +533,7 @@ function readValueByDescriptor(
  * recalculated from daily values to avoid cross-source period-layout drift.
  * When cutoffDay is set: dailies > cutoff excluded, P/YTD/GRAND recalculated from included dailies.
  */
-function buildColDescriptors(tglRow: CellValue[], dataColCount: number, cutoffDay?: number): ColDescriptor[] {
+function buildColDescriptors(tglRow: CellValue[], dataColCount: number, cutoffDay?: number, preferredMonth?: number): ColDescriptor[] {
   const hasCutoff = cutoffDay != null
   const descriptors: ColDescriptor[] = []
   const currentPeriodDailies: number[] = []
@@ -484,13 +580,13 @@ function buildColDescriptors(tglRow: CellValue[], dataColCount: number, cutoffDa
     } else {
       // Daily column
       const rawTgl = tglRow[3 + i]
-      const day = parseDayFromTgl(rawTgl)
+      const day = parseDayFromTgl(rawTgl, { preferredMonth })
       const include = !hasCutoff || (day != null && day <= cutoffDay)
       descriptors.push({
         originalIndex: i,
         type: 'daily',
         day: day ?? undefined,
-        dateKey: parseDateKeyFromTgl(rawTgl) ?? undefined,
+        dateKey: parseDateKeyFromTgl(rawTgl, { preferredMonth }) ?? undefined,
         include,
         recalcDailyIndices: [],
       })

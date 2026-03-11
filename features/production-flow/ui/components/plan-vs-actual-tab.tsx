@@ -223,9 +223,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       scopedLhpData?.aoa ?? [],
       scopedMappings,
       cutoffDay ?? undefined,
+      reportMonthKey,
     )
     return result.length > 0 ? result : null
-  }, [cutoffDay, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
+  }, [cutoffDay, reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
 
   // Apply hide-meta filters:
   // 1) Keep rows that still have at least one visible entity (Awal/Update/LHP)

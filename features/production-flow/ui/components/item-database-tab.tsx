@@ -1,14 +1,23 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { ChartScatter, Link2, Loader2, Package, RefreshCw } from "lucide-react"
+import { ChartScatter, Link2, Loader2, Package, RefreshCw, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   getLhpInputFgByMonth,
@@ -20,6 +29,9 @@ import {
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
   extractUniqueItems,
+  deleteLhpInputFgItemsByMonth,
+  deleteRpWaferAwalItemsByMonth,
+  deleteRpWaferItemsByMonth,
   saveLhpInputFgItemsByMonth,
   saveRpWaferAwalItemsByMonth,
   saveRpWaferItemsByMonth,
@@ -47,7 +59,7 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
   const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
   const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
   const [isSyncing, setIsSyncing] = useState(false)
-  const [rpSource, setRpSource] = useState<"update" | "awal">("update")
+  const [isDeletingItems, setIsDeletingItems] = useState(false)
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const activeMappingsSnapshotKey = projectId
@@ -112,23 +124,37 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
   async function handleSync() {
     if (!user || !reportMonthKey) return
     setIsSyncing(true)
-    let rpCount = 0
+    let rpUpdateCount = 0
+    let rpAwalCount = 0
     let lhpCount = 0
 
     try {
       const rpData = await getRpWaferByMonth(projectId, reportMonthKey)
-      const rpAwalData = rpSource === "awal" ? await getRpWaferAwalByMonth(projectId, reportMonthKey) : null
-      const rpSelectedData = rpSource === "awal" ? rpAwalData : rpData
-      if (rpSelectedData) {
-        const items = extractUniqueItems(rpSelectedData.aoa)
-        rpCount = items.length
-        const saveRpItems = rpSource === "awal" ? saveRpWaferAwalItemsByMonth : saveRpWaferItemsByMonth
-        await saveRpItems(projectId, reportMonthKey, {
+      if (rpData) {
+        const items = extractUniqueItems(rpData.aoa)
+        rpUpdateCount = items.length
+        await saveRpWaferItemsByMonth(projectId, reportMonthKey, {
           items,
           metadata: {
             presetId: "rp-wafer",
-            fileName: rpSelectedData.metadata.fileName,
-            monthKey: rpSelectedData.metadata.monthKey,
+            fileName: rpData.metadata.fileName,
+            monthKey: rpData.metadata.monthKey,
+            itemCount: items.length,
+          },
+          savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
+        })
+      }
+
+      const rpAwalData = await getRpWaferAwalByMonth(projectId, reportMonthKey)
+      if (rpAwalData) {
+        const items = extractUniqueItems(rpAwalData.aoa)
+        rpAwalCount = items.length
+        await saveRpWaferAwalItemsByMonth(projectId, reportMonthKey, {
+          items,
+          metadata: {
+            presetId: "rp-wafer",
+            fileName: rpAwalData.metadata.fileName,
+            monthKey: rpAwalData.metadata.monthKey,
             itemCount: items.length,
           },
           savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
@@ -153,13 +179,47 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
 
     setIsSyncing(false)
 
-    if (rpCount === 0 && lhpCount === 0) {
+    if (rpUpdateCount === 0 && rpAwalCount === 0 && lhpCount === 0) {
       toast.error("Tidak ada data pivot di database untuk di-sync")
     } else {
       const parts: string[] = []
-      if (rpCount > 0) parts.push(`${rpCount} item RP ${rpSource === "awal" ? "Awal" : "Update"}`)
+      if (rpUpdateCount > 0) parts.push(`${rpUpdateCount} item RP Update`)
+      if (rpAwalCount > 0) parts.push(`${rpAwalCount} item RP Awal`)
       if (lhpCount > 0) parts.push(`${lhpCount} item LHP`)
       toast.success("Sync berhasil", { description: parts.join(", ") })
+    }
+  }
+
+  async function handleDeleteAllItemsByMonth() {
+    if (!reportMonthKey) {
+      toast.error("Pilih bulan laporan terlebih dahulu")
+      return
+    }
+
+    if (scopedMappings.length > 0) {
+      toast.error("Hapus semua mapping terlebih dahulu sebelum menghapus item")
+      return
+    }
+
+    setIsDeletingItems(true)
+    try {
+      const [rpUpdateResult, rpAwalResult, lhpResult] = await Promise.all([
+        deleteRpWaferItemsByMonth(projectId, reportMonthKey),
+        deleteRpWaferAwalItemsByMonth(projectId, reportMonthKey),
+        deleteLhpInputFgItemsByMonth(projectId, reportMonthKey),
+      ])
+
+      const errors = [rpUpdateResult.error, rpAwalResult.error, lhpResult.error].filter(Boolean)
+      if (errors.length > 0) {
+        toast.error("Sebagian item gagal dihapus", { description: errors.join(" | ") })
+        return
+      }
+
+      toast.success("Semua item bulan ini berhasil dihapus")
+    } catch {
+      toast.error("Gagal menghapus item bulan ini")
+    } finally {
+      setIsDeletingItems(false)
     }
   }
 
@@ -231,24 +291,45 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
         </TabsList>
 
         <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2">
-              <Label className="text-xs whitespace-nowrap">Sync Sumber RP</Label>
-            <Select value={rpSource} onValueChange={(value) => setRpSource(value as "update" | "awal")}> 
-              <SelectTrigger className="h-8 w-full text-xs sm:w-[170px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="update">RP Update (Default)</SelectItem>
-                <SelectItem value="awal">RP Awal</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
           <Button variant="outline" size="sm" onClick={handleSync} disabled={isSyncing || !user || !reportMonthKey} className="h-8 w-full gap-1.5 sm:w-auto">
             {isSyncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-            <span className="text-xs">Sync dari Database</span>
+            <span className="text-xs">Sync RP Update + RP Awal + LHP</span>
           </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="destructive"
+                size="sm"
+                disabled={isDeletingItems || isSyncing || !user || !reportMonthKey || scopedMappings.length > 0}
+                className="h-8 w-full gap-1.5 sm:w-auto"
+              >
+                {isDeletingItems ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                <span className="text-xs">Hapus Semua Item</span>
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Hapus semua item bulan ini?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Aksi ini akan menghapus item RP Update, RP Awal, dan LHP untuk bulan {reportMonthKey || "aktif"}. Mapping harus kosong terlebih dahulu.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Batal</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDeleteAllItemsByMonth}>
+                  Ya, hapus semua
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </div>
+
+      {scopedMappings.length > 0 ? (
+        <div className="rounded-md border border-amber-500/30 bg-amber-50/60 px-3 py-2 text-xs text-amber-800">
+          Hapus semua pasangan pada tab Mapping terlebih dahulu untuk mengaktifkan aksi Hapus Semua Item.
+        </div>
+      ) : null}
 
       {/* Sub-tab: Daftar Item */}
       <TabsContent value="item-list" className="mt-0 space-y-4">

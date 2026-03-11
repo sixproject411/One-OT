@@ -8,6 +8,7 @@ import {
   orderBy,
   query,
   Unsubscribe,
+  writeBatch,
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
@@ -105,4 +106,24 @@ export async function getItemMappingsByLine(projectId: string): Promise<ItemMapp
   const q = query(collectionRef(projectId), orderBy("createdAt", "asc"))
   const snap = await getDocs(q)
   return snap.docs.map((d) => fromFirestore(d.id, d.data() as ItemMappingByLineFirestore))
+}
+
+export async function deleteAllItemMappingsByLine(projectId: string): Promise<{ deletedCount: number }> {
+  const snap = await getDocs(collectionRef(projectId))
+  if (snap.empty) {
+    return { deletedCount: 0 }
+  }
+
+  const docs = snap.docs
+  const chunkSize = 450
+  for (let index = 0; index < docs.length; index += chunkSize) {
+    const batch = writeBatch(db)
+    const chunk = docs.slice(index, index + chunkSize)
+    chunk.forEach((item) => {
+      batch.delete(item.ref)
+    })
+    await batch.commit()
+  }
+
+  return { deletedCount: docs.length }
 }

@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { useAuth } from "@/lib/firebase/auth-context"
 import {
   addItemMappingByLine,
+  deleteAllItemMappingsByLine,
   deleteItemMappingByLine,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
@@ -69,6 +70,7 @@ export function MappingEditor({
   const [isGeneratingAuto, setIsGeneratingAuto] = useState(false)
   const [isApplyingAuto, setIsApplyingAuto] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [isDeletingAllMappings, setIsDeletingAllMappings] = useState(false)
   const [rpUpdateLatest, setRpUpdateLatest] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalLatest, setRpAwalLatest] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpLatest, setLhpLatest] = useState<LhpInputFgSavedDocument | null>(null)
@@ -724,6 +726,26 @@ export function MappingEditor({
     }
   }
 
+  async function handleDeleteAllMappings() {
+    if (!user) return
+    if (mappings.length === 0) {
+      toast.info("Tidak ada mapping untuk dihapus")
+      return
+    }
+
+    setIsDeletingAllMappings(true)
+    try {
+      const result = await deleteAllItemMappingsByLine(projectId)
+      toast.success("Semua mapping dihapus", {
+        description: `${result.deletedCount} pasangan berhasil dihapus`,
+      })
+    } catch {
+      toast.error("Gagal menghapus semua mapping")
+    } finally {
+      setIsDeletingAllMappings(false)
+    }
+  }
+
   async function handleBulkAdd() {
     if (!user) return
 
@@ -807,6 +829,8 @@ export function MappingEditor({
       sortedMappings={sortedMappings}
       deletingId={deletingId}
       handleDelete={handleDelete}
+      isDeletingAllMappings={isDeletingAllMappings}
+      handleDeleteAllMappings={handleDeleteAllMappings}
     />
   )
 }

@@ -5,6 +5,17 @@ import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core"
 import { ArrowRight, Check, Link2, Loader2, Plus, Sparkles, Trash2, Unlink2, Upload } from "lucide-react"
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -63,6 +74,8 @@ interface MappingEditorViewProps {
   sortedMappings: ItemMappingByLine[]
   deletingId: string | null
   handleDelete: (id: string) => void
+  isDeletingAllMappings: boolean
+  handleDeleteAllMappings: () => void
 }
 
 export function MappingEditorView({
@@ -109,6 +122,8 @@ export function MappingEditorView({
   sortedMappings,
   deletingId,
   handleDelete,
+  isDeletingAllMappings,
+  handleDeleteAllMappings,
 }: MappingEditorViewProps) {
   return (
     <div className="space-y-4 sm:space-y-5">
@@ -439,7 +454,7 @@ export function MappingEditorView({
       {/* Mapping list card */}
       <Card>
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-0.5">
               <CardTitle className="text-sm sm:text-base">
                 Daftar Mapping
@@ -451,6 +466,34 @@ export function MappingEditorView({
                 Pasangan item RP Awal ↔ RP Update ↔ LHP yang sudah dikonfigurasi
               </CardDescription>
             </div>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={isDeletingAllMappings || mappings.length === 0}
+                  className="h-8 w-full gap-1.5 text-xs sm:w-auto"
+                >
+                  {isDeletingAllMappings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                  Hapus Semua Pasangan
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Hapus semua pasangan mapping?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Aksi ini akan menghapus {mappings.length} pasangan mapping pada project ini. Setelah dihapus, Anda bisa mapping ulang dari awal.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Batal</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleDeleteAllMappings}>
+                    Ya, hapus semua
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </div>
         </CardHeader>
         <CardContent>

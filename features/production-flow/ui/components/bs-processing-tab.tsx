@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react"
 import * as XLSX from "xlsx-js-style"
-import { Database, FileSpreadsheet, Loader2 } from "lucide-react"
+import { Database, FileSpreadsheet, Loader2, Palette } from "lucide-react"
 import { toast } from "sonner"
 import { useAuth } from "@/lib/firebase/auth-context"
 
@@ -11,8 +11,18 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import {
+  DEFAULT_BS_PROCESSING_STYLE_CONFIG,
+  saveBsProcessingStyleConfig,
+  subscribeBsProcessingStyleConfig,
+  type BsProcessingStyleConfig,
+  type BsProcessingTableCellStyleConfig,
+  type BsProcessingTableRowStyleConfig,
+  type BsProcessingTableStyleConfig,
+} from "@/features/production-flow/data/bs-processing-style-firestore"
 import {
   saveBpBsEstimations,
   subscribeBpBsEstimations,
@@ -80,6 +90,118 @@ type BsDataSource = "bp" | "eepe-manual"
 type BsRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
 type BsCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
 
+type BsRowStyleKey = keyof BsProcessingTableRowStyleConfig
+type BsCellStyleKey = keyof BsProcessingTableCellStyleConfig
+
+interface BsStyleItem<T extends string> {
+  key: T
+  label: string
+}
+
+const ROW_STYLE_ITEMS: BsStyleItem<BsRowStyleKey>[] = [
+  { key: "headerLight", label: "Header Row 1-2" },
+  { key: "headerMedium", label: "Header Row 3" },
+  { key: "subtotal", label: "Subtotal" },
+  { key: "total", label: "Grand Total" },
+]
+
+const CELL_STYLE_ITEMS: BsStyleItem<BsCellStyleKey>[] = [
+  { key: "period", label: "Period (P1/P2/...)" },
+  { key: "ytd", label: "YTD" },
+  { key: "grand", label: "GRAND" },
+  { key: "pctGood", label: "% < Estimasi" },
+  { key: "pctBad", label: "% >= Estimasi" },
+]
+
+const HEX6_REGEX = /^#[0-9a-fA-F]{6}$/
+
+function isPeriodLabel(label: string): boolean {
+  return /^P\d+$/i.test(label.trim())
+}
+
+function normalizeColorInputToHex(input: string): string | null {
+  const value = input.trim()
+  if (!value) return null
+
+  if (/^#[0-9a-fA-F]{3}$/.test(value)) {
+    const short = value.slice(1)
+    return `#${short[0]}${short[0]}${short[1]}${short[1]}${short[2]}${short[2]}`.toUpperCase()
+  }
+
+  if (HEX6_REGEX.test(value)) {
+    return value.toUpperCase()
+  }
+
+  const rgbMatch = value.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i)
+  const commaMatch = value.match(/^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})$/)
+  const channels = rgbMatch ?? commaMatch
+  if (!channels) return null
+
+  const r = Number(channels[1])
+  const g = Number(channels[2])
+  const b = Number(channels[3])
+  if (![r, g, b].every((channel) => Number.isFinite(channel) && channel >= 0 && channel <= 255)) return null
+
+  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`.toUpperCase()
+}
+
+function hexToExcelRgb(hex: string): string {
+  return hex.replace("#", "").toUpperCase()
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const normalized = normalizeColorInputToHex(hex)
+  if (!normalized) return `rgba(239, 246, 255, ${alpha})`
+  const r = Number.parseInt(normalized.slice(1, 3), 16)
+  const g = Number.parseInt(normalized.slice(3, 5), 16)
+  const b = Number.parseInt(normalized.slice(5, 7), 16)
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+}
+
+function toColorInputHex(value: string, fallback: string): string {
+  const normalized = normalizeColorInputToHex(value)
+  if (normalized) return normalized
+  return normalizeColorInputToHex(fallback) ?? "#000000"
+}
+
+function cloneTableStyle(config: BsProcessingTableStyleConfig): BsProcessingTableStyleConfig {
+  return {
+    row: {
+      headerLight: { ...config.row.headerLight },
+      headerMedium: { ...config.row.headerMedium },
+      subtotal: { ...config.row.subtotal },
+      total: { ...config.row.total },
+    },
+    cell: {
+      period: { ...config.cell.period },
+      ytd: { ...config.cell.ytd },
+      grand: { ...config.cell.grand },
+      pctGood: { ...config.cell.pctGood },
+      pctBad: { ...config.cell.pctBad },
+    },
+  }
+}
+
+function normalizeTableStyleDraft(draft: BsProcessingTableStyleConfig): BsProcessingTableStyleConfig | null {
+  const next = cloneTableStyle(draft)
+
+  for (const item of ROW_STYLE_ITEMS) {
+    const bg = normalizeColorInputToHex(next.row[item.key].bg)
+    const text = normalizeColorInputToHex(next.row[item.key].text)
+    if (!bg || !text) return null
+    next.row[item.key] = { bg, text }
+  }
+
+  for (const item of CELL_STYLE_ITEMS) {
+    const bg = normalizeColorInputToHex(next.cell[item.key].bg)
+    const text = normalizeColorInputToHex(next.cell[item.key].text)
+    if (!bg || !text) return null
+    next.cell[item.key] = { bg, text }
+  }
+
+  return next
+}
+
 function getBsRowTint(rowIndex: number, row: CellValue[]): BsRowTint {
   if (rowIndex <= 1) return "header-light"
   if (rowIndex === 2) return "header-medium"
@@ -105,7 +227,7 @@ function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: n
 
   if (rowIndex <= 2) {
     const headerVal = String(filteredAoa[0]?.[colIndex] ?? "").trim()
-    if (/^P[1-5]$/.test(headerVal)) return "period"
+    if (isPeriodLabel(headerVal)) return "period"
     if (headerVal.startsWith("YTD")) return "ytd"
     if (headerVal === "GRAND") return "grand"
     return "none"
@@ -123,13 +245,13 @@ function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: n
 function getBsRowTintClass(tint: BsRowTint): string {
   switch (tint) {
     case "header-light":
-      return "bg-primary/5"
+      return "[background-color:var(--bs-row-header-light-bg)] [color:var(--bs-row-header-light-text)]"
     case "header-medium":
-      return "bg-primary/10 font-medium"
+      return "[background-color:var(--bs-row-header-medium-bg)] [color:var(--bs-row-header-medium-text)] font-medium"
     case "total":
-      return "bg-blue-200 dark:bg-blue-900/60 font-semibold"
+      return "[background-color:var(--bs-row-total-bg)] [color:var(--bs-row-total-text)] font-semibold"
     case "subtotal":
-      return "bg-blue-100 dark:bg-blue-900/40 font-medium"
+      return "[background-color:var(--bs-row-subtotal-bg)] [color:var(--bs-row-subtotal-text)] font-medium"
     default:
       return ""
   }
@@ -138,15 +260,15 @@ function getBsRowTintClass(tint: BsRowTint): string {
 function getBsCellTintClass(tint: BsCellTint): string {
   switch (tint) {
     case "period":
-      return "bg-blue-50/70 dark:bg-blue-950/20"
+      return "[background-color:var(--bs-cell-period-bg)] [color:var(--bs-cell-period-text)]"
     case "ytd":
-      return "bg-green-50/70 dark:bg-green-950/20"
+      return "[background-color:var(--bs-cell-ytd-bg)] [color:var(--bs-cell-ytd-text)]"
     case "grand":
-      return "bg-amber-50/70 dark:bg-amber-950/20"
+      return "[background-color:var(--bs-cell-grand-bg)] [color:var(--bs-cell-grand-text)]"
     case "pct-bad":
-      return "bg-red-100/70 text-red-700 dark:bg-red-950/30 dark:text-red-400"
+      return "[background-color:var(--bs-cell-pct-bad-bg)] [color:var(--bs-cell-pct-bad-text)]"
     case "pct-good":
-      return "bg-green-100/70 text-green-700 dark:bg-green-950/30 dark:text-green-400"
+      return "[background-color:var(--bs-cell-pct-good-bg)] [color:var(--bs-cell-pct-good-text)]"
     default:
       return ""
   }
@@ -157,8 +279,11 @@ export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabPr
   const [bpSnapshotKey, setBpSnapshotKey] = useState("")
   const [eepeManualData, setEepeManualData] = useState<EepeManualSavedDocument | null>(null)
   const [eepeManualSnapshotKey, setEepeManualSnapshotKey] = useState("")
+  const [styleConfig, setStyleConfig] = useState<BsProcessingStyleConfig>(DEFAULT_BS_PROCESSING_STYLE_CONFIG)
+  const [styleSnapshotKey, setStyleSnapshotKey] = useState("")
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
+  const activeStyleSnapshotKey = projectId
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -179,6 +304,14 @@ export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabPr
 
     return unsub
   }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    const unsub = subscribeBsProcessingStyleConfig(projectId, (config) => {
+      setStyleConfig(config)
+      setStyleSnapshotKey(projectId)
+    })
+    return unsub
+  }, [projectId])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -202,14 +335,27 @@ export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabPr
 
   const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
   const scopedEepeManualData = eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null
+  const scopedStyleConfig = styleSnapshotKey === activeStyleSnapshotKey ? styleConfig : DEFAULT_BS_PROCESSING_STYLE_CONFIG
 
   const bpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
   const eepeManualLoading = Boolean(activeMonthSnapshotKey) && eepeManualSnapshotKey !== activeMonthSnapshotKey
 
   return (
     <div className="space-y-6">
-      <BsProcessingPanel source="bp" data={scopedBpData} loading={bpLoading} projectId={projectId} />
-      <BsProcessingPanel source="eepe-manual" data={scopedEepeManualData} loading={eepeManualLoading} projectId={projectId} />
+      <BsProcessingPanel
+        source="bp"
+        data={scopedBpData}
+        loading={bpLoading}
+        projectId={projectId}
+        styleConfig={scopedStyleConfig}
+      />
+      <BsProcessingPanel
+        source="eepe-manual"
+        data={scopedEepeManualData}
+        loading={eepeManualLoading}
+        projectId={projectId}
+        styleConfig={scopedStyleConfig}
+      />
     </div>
   )
 }
@@ -219,9 +365,10 @@ interface BsProcessingPanelProps {
   data: BpRekapBsSavedDocument | EepeManualSavedDocument | null
   loading: boolean
   projectId: string
+  styleConfig: BsProcessingStyleConfig
 }
 
-function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPanelProps) {
+function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: BsProcessingPanelProps) {
   const { user, userProfile } = useAuth()
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
@@ -231,6 +378,8 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
   const [isAutoFitting, setIsAutoFitting] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [isStyleOpen, setIsStyleOpen] = useState(false)
+  const [isSavingStyle, setIsSavingStyle] = useState(false)
 
   const [hideEmptyRows, setHideEmptyRows] = useState(false)
   const [bpDisplayMode, setBpDisplayMode] = useState<BpDisplayMode>("all")
@@ -251,6 +400,39 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
     Record<string, Record<string, string>>
   >({})
   const [isSavingEstimations, setIsSavingEstimations] = useState(false)
+
+  const activeTableStyle = source === "bp" ? styleConfig.bp : styleConfig.eepeManual
+  const defaultTableStyle = source === "bp" ? DEFAULT_BS_PROCESSING_STYLE_CONFIG.bp : DEFAULT_BS_PROCESSING_STYLE_CONFIG.eepeManual
+  const [styleDraft, setStyleDraft] = useState<BsProcessingTableStyleConfig>(cloneTableStyle(activeTableStyle))
+
+  useEffect(() => {
+    setStyleDraft(cloneTableStyle(activeTableStyle))
+  }, [activeTableStyle])
+
+  const bsStyleCssVars = useMemo<CSSProperties>(
+    () =>
+      ({
+        "--bs-row-header-light-bg": hexToRgba(activeTableStyle.row.headerLight.bg, 1),
+        "--bs-row-header-light-text": activeTableStyle.row.headerLight.text,
+        "--bs-row-header-medium-bg": hexToRgba(activeTableStyle.row.headerMedium.bg, 1),
+        "--bs-row-header-medium-text": activeTableStyle.row.headerMedium.text,
+        "--bs-row-subtotal-bg": hexToRgba(activeTableStyle.row.subtotal.bg, 1),
+        "--bs-row-subtotal-text": activeTableStyle.row.subtotal.text,
+        "--bs-row-total-bg": hexToRgba(activeTableStyle.row.total.bg, 1),
+        "--bs-row-total-text": activeTableStyle.row.total.text,
+        "--bs-cell-period-bg": hexToRgba(activeTableStyle.cell.period.bg, 0.7),
+        "--bs-cell-period-text": activeTableStyle.cell.period.text,
+        "--bs-cell-ytd-bg": hexToRgba(activeTableStyle.cell.ytd.bg, 0.7),
+        "--bs-cell-ytd-text": activeTableStyle.cell.ytd.text,
+        "--bs-cell-grand-bg": hexToRgba(activeTableStyle.cell.grand.bg, 0.7),
+        "--bs-cell-grand-text": activeTableStyle.cell.grand.text,
+        "--bs-cell-pct-good-bg": hexToRgba(activeTableStyle.cell.pctGood.bg, 0.7),
+        "--bs-cell-pct-good-text": activeTableStyle.cell.pctGood.text,
+        "--bs-cell-pct-bad-bg": hexToRgba(activeTableStyle.cell.pctBad.bg, 0.7),
+        "--bs-cell-pct-bad-text": activeTableStyle.cell.pctBad.text,
+      }) as CSSProperties,
+    [activeTableStyle],
+  )
 
   const manualLineOrder = useMemo(() => getEepeManualLineOrder(), [])
   const manualMetricOrder = useMemo(() => getEepeManualEstimationMetricOrder(), [])
@@ -590,7 +772,7 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
       if (colIndex < eepeSchema.dataStartCol) return ""
       if (rowIndex <= 2) {
         const headerVal = String(filteredAoa[0]?.[colIndex] ?? "").trim()
-        if (/^P[1-5]$/.test(headerVal)) return getBsCellTintClass("period")
+        if (isPeriodLabel(headerVal)) return getBsCellTintClass("period")
         if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd")
         if (headerVal === "GRAND") return getBsCellTintClass("grand")
       }
@@ -765,6 +947,66 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
     setIsAutoFitting(false)
   }
 
+  function updateRowStyleDraft(key: BsRowStyleKey, field: "bg" | "text", value: string) {
+    setStyleDraft((prev) => ({
+      ...prev,
+      row: {
+        ...prev.row,
+        [key]: {
+          ...prev.row[key],
+          [field]: value,
+        },
+      },
+    }))
+  }
+
+  function updateCellStyleDraft(key: BsCellStyleKey, field: "bg" | "text", value: string) {
+    setStyleDraft((prev) => ({
+      ...prev,
+      cell: {
+        ...prev.cell,
+        [key]: {
+          ...prev.cell[key],
+          [field]: value,
+        },
+      },
+    }))
+  }
+
+  function handleResetStyleDraft() {
+    setStyleDraft(cloneTableStyle(defaultTableStyle))
+  }
+
+  async function handleSaveStyle() {
+    const normalized = normalizeTableStyleDraft(styleDraft)
+    if (!normalized) {
+      toast.error("Format warna tidak valid. Gunakan HEX (#RRGGBB) atau RGB (rgb(r,g,b)).")
+      return
+    }
+
+    const nextConfig: BsProcessingStyleConfig =
+      source === "bp"
+        ? {
+            ...styleConfig,
+            bp: normalized,
+          }
+        : {
+            ...styleConfig,
+            eepeManual: normalized,
+          }
+
+    setIsSavingStyle(true)
+    const { error } = await saveBsProcessingStyleConfig(projectId, nextConfig)
+    setIsSavingStyle(false)
+    if (error) {
+      toast.error(error)
+      return
+    }
+
+    toast.success(`Style ${source === "bp" ? "BP Rekap BS" : "EEPE Manual"} berhasil disimpan.`)
+    setIsStyleOpen(false)
+  }
+
   async function handleExportCsv() {
     if (!data || filteredAoa.length === 0) return
     setIsExportingCsv(true)
@@ -792,17 +1034,27 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
       left: { style: "thin" as const, color: { rgb: "B0B0B0" } },
       right: { style: "thin" as const, color: { rgb: "B0B0B0" } },
     }
-    const headerFont = { bold: true, sz: 10, color: { rgb: "1E3A5F" } }
+    const headerLightTextRgb = hexToExcelRgb(activeTableStyle.row.headerLight.text)
+    const headerMediumTextRgb = hexToExcelRgb(activeTableStyle.row.headerMedium.text)
+    const subtotalTextRgb = hexToExcelRgb(activeTableStyle.row.subtotal.text)
+    const totalTextRgb = hexToExcelRgb(activeTableStyle.row.total.text)
+    const periodTextRgb = hexToExcelRgb(activeTableStyle.cell.period.text)
+    const ytdTextRgb = hexToExcelRgb(activeTableStyle.cell.ytd.text)
+    const grandTextRgb = hexToExcelRgb(activeTableStyle.cell.grand.text)
+    const pctGoodTextRgb = hexToExcelRgb(activeTableStyle.cell.pctGood.text)
+    const pctBadTextRgb = hexToExcelRgb(activeTableStyle.cell.pctBad.text)
+
+    const headerFont = { bold: true, sz: 10 }
     const centerAlign = { horizontal: "center" as const, vertical: "center" as const, wrapText: true }
-    const fillHeaderL = { fgColor: { rgb: "EBF5FF" } }
-    const fillHeaderM = { fgColor: { rgb: "DBEAFE" } }
-    const fillSubtotal = { fgColor: { rgb: "DBEAFE" } }
-    const fillTotal = { fgColor: { rgb: "BFDBFE" } }
-    const fillPeriod = { fgColor: { rgb: "EFF6FF" } }
-    const fillYtd = { fgColor: { rgb: "F0FDF4" } }
-    const fillGrand = { fgColor: { rgb: "FFFBEB" } }
-    const fillPctBad = { fgColor: { rgb: "FEE2E2" } }
-    const fillPctGood = { fgColor: { rgb: "DCFCE7" } }
+    const fillHeaderL = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.headerLight.bg) } }
+    const fillHeaderM = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.headerMedium.bg) } }
+    const fillSubtotal = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.subtotal.bg) } }
+    const fillTotal = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.total.bg) } }
+    const fillPeriod = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.period.bg) } }
+    const fillYtd = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.ytd.bg) } }
+    const fillGrand = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.grand.bg) } }
+    const fillPctBad = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctBad.bg) } }
+    const fillPctGood = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctGood.bg) } }
 
     for (let r = 0; r < rows; r++) {
       const rowTint =
@@ -831,18 +1083,18 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
 
         if (rowTint === "header-light") {
           s.fill = fillHeaderL
-          s.font = headerFont
+          s.font = { ...headerFont, color: { rgb: headerLightTextRgb } }
           s.alignment = centerAlign
         } else if (rowTint === "header-medium") {
           s.fill = fillHeaderM
-          s.font = headerFont
+          s.font = { ...headerFont, color: { rgb: headerMediumTextRgb } }
           s.alignment = centerAlign
         } else if (rowTint === "total") {
           s.fill = fillTotal
-          s.font = { bold: true, sz: 10 }
+          s.font = { bold: true, sz: 10, color: { rgb: totalTextRgb } }
         } else if (rowTint === "subtotal") {
           s.fill = fillSubtotal
-          s.font = { bold: true, sz: 10 }
+          s.font = { bold: true, sz: 10, color: { rgb: subtotalTextRgb } }
         }
 
         const cellTint =
@@ -852,8 +1104,8 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
               ? "none"
               : r <= 2
                 ? (() => {
-                    const headerVal = String(filteredAoa[0]?.[c] ?? "").trim()
-                    if (/^P[1-5]$/.test(headerVal)) return "period" as const
+                  const headerVal = String(filteredAoa[0]?.[c] ?? "").trim()
+                    if (isPeriodLabel(headerVal)) return "period" as const
                     if (headerVal.startsWith("YTD")) return "ytd" as const
                     if (headerVal === "GRAND") return "grand" as const
                     return "none" as const
@@ -876,14 +1128,24 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
           else if (cellTint === "grand") s.fill = fillGrand
           else if (cellTint === "pct-bad") {
             s.fill = fillPctBad
-            s.font = { ...(s.font ?? {}), color: { rgb: "B91C1C" } }
+            s.font = { ...(s.font ?? {}), color: { rgb: pctBadTextRgb } }
           } else if (cellTint === "pct-good") {
             s.fill = fillPctGood
-            s.font = { ...(s.font ?? {}), color: { rgb: "15803D" } }
+            s.font = { ...(s.font ?? {}), color: { rgb: pctGoodTextRgb } }
+          }
+
+          if (cellTint === "period") {
+            s.font = { ...(s.font ?? {}), color: { rgb: periodTextRgb } }
+          } else if (cellTint === "ytd") {
+            s.font = { ...(s.font ?? {}), color: { rgb: ytdTextRgb } }
+          } else if (cellTint === "grand") {
+            s.font = { ...(s.font ?? {}), color: { rgb: grandTextRgb } }
           }
 
           if (r <= 2) {
-            s.font = headerFont
+            s.font = rowTint === "header-medium"
+              ? { ...headerFont, color: { rgb: headerMediumTextRgb } }
+              : { ...headerFont, color: { rgb: headerLightTextRgb } }
             s.alignment = centerAlign
           }
         }
@@ -1364,6 +1626,121 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
             <span className="text-xs">Reset</span>
           </Button>
 
+          <Popover open={isStyleOpen} onOpenChange={setIsStyleOpen}>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 px-2 sm:px-3">
+                <Palette className="h-3.5 w-3.5" />
+                <span className="hidden text-xs sm:inline">Style</span>
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold">Style {source === "bp" ? "BP Rekap BS" : "EEPE Manual"}</p>
+                <p className="text-xs text-muted-foreground">Gunakan HEX (#RRGGBB) atau RGB (rgb(r,g,b)).</p>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground">Header & Total</p>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {ROW_STYLE_ITEMS.map((item) => (
+                    <div key={`row-style-${item.key}`} className="space-y-2 rounded-md border p-2.5">
+                      <p className="text-xs font-medium">{item.label}</p>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Background</Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="color"
+                            value={toColorInputHex(styleDraft.row[item.key].bg, activeTableStyle.row[item.key].bg)}
+                            onChange={(event) => updateRowStyleDraft(item.key, "bg", event.target.value)}
+                            className="h-8 w-10 shrink-0 p-1"
+                          />
+                          <Input
+                            value={styleDraft.row[item.key].bg}
+                            onChange={(event) => updateRowStyleDraft(item.key, "bg", event.target.value)}
+                            placeholder={defaultTableStyle.row[item.key].bg}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Font</Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="color"
+                            value={toColorInputHex(styleDraft.row[item.key].text, activeTableStyle.row[item.key].text)}
+                            onChange={(event) => updateRowStyleDraft(item.key, "text", event.target.value)}
+                            className="h-8 w-10 shrink-0 p-1"
+                          />
+                          <Input
+                            value={styleDraft.row[item.key].text}
+                            onChange={(event) => updateRowStyleDraft(item.key, "text", event.target.value)}
+                            placeholder={defaultTableStyle.row[item.key].text}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground">Period, YTD, GRAND, Persentase</p>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {CELL_STYLE_ITEMS.map((item) => (
+                    <div key={`cell-style-${item.key}`} className="space-y-2 rounded-md border p-2.5">
+                      <p className="text-xs font-medium">{item.label}</p>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Background</Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="color"
+                            value={toColorInputHex(styleDraft.cell[item.key].bg, activeTableStyle.cell[item.key].bg)}
+                            onChange={(event) => updateCellStyleDraft(item.key, "bg", event.target.value)}
+                            className="h-8 w-10 shrink-0 p-1"
+                          />
+                          <Input
+                            value={styleDraft.cell[item.key].bg}
+                            onChange={(event) => updateCellStyleDraft(item.key, "bg", event.target.value)}
+                            placeholder={defaultTableStyle.cell[item.key].bg}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Font</Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="color"
+                            value={toColorInputHex(styleDraft.cell[item.key].text, activeTableStyle.cell[item.key].text)}
+                            onChange={(event) => updateCellStyleDraft(item.key, "text", event.target.value)}
+                            className="h-8 w-10 shrink-0 p-1"
+                          />
+                          <Input
+                            value={styleDraft.cell[item.key].text}
+                            onChange={(event) => updateCellStyleDraft(item.key, "text", event.target.value)}
+                            placeholder={defaultTableStyle.cell[item.key].text}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button variant="outline" size="sm" onClick={handleResetStyleDraft} className="h-8 text-xs">
+                  Default
+                </Button>
+                <Button size="sm" onClick={handleSaveStyle} disabled={isSavingStyle} className="h-8 text-xs">
+                  {isSavingStyle ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+                  Simpan
+                </Button>
+              </div>
+            </PopoverContent>
+          </Popover>
+
           <Button
             type="button"
             variant="outline"
@@ -1398,17 +1775,19 @@ function BsProcessingPanel({ source, data, loading, projectId }: BsProcessingPan
         </div>
 
         {preview && tableModel ? (
-          <VirtualizedGrid
-            preview={preview}
-            density={density}
-            jumpRowInput={jumpRowInput}
-            jumpColInput={jumpColInput}
-            headerMode={headerMode}
-            columnWidths={columnWidths}
-            tableModel={tableModel}
-            getRowClassName={getRowClassName}
-            getCellClassName={getCellClassName}
-          />
+          <div style={bsStyleCssVars}>
+            <VirtualizedGrid
+              preview={preview}
+              density={density}
+              jumpRowInput={jumpRowInput}
+              jumpColInput={jumpColInput}
+              headerMode={headerMode}
+              columnWidths={columnWidths}
+              tableModel={tableModel}
+              getRowClassName={getRowClassName}
+              getCellClassName={getCellClassName}
+            />
+          </div>
         ) : (
           <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
             Tidak ada data yang bisa ditampilkan untuk filter saat ini.

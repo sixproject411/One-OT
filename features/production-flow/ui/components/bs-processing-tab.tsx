@@ -22,6 +22,7 @@ import {
   type BsProcessingTableCellStyleConfig,
   type BsProcessingTableRowStyleConfig,
   type BsProcessingTableStyleConfig,
+  type EepeManualTotalPlacement,
 } from "@/features/production-flow/data/bs-processing-style-firestore"
 import {
   saveBpBsEstimations,
@@ -289,6 +290,11 @@ function formatEepeLineTotalMetric(lineLabel: string): string {
   return `BS LINE ${normalized} (TOTAL)`
 }
 
+function isEepeTotalMetricLabel(metric: string): boolean {
+  const normalized = metric.trim().toUpperCase()
+  return normalized === "BS ALL LINE (TOTAL)" || /^BS LINE .+ \(TOTAL\)$/.test(normalized)
+}
+
 function transformEepeAoaForDisplay(aoa: CellValue[][]): CellValue[][] {
   if (aoa.length === 0) return []
   const schema = resolveEepeManualSchema(aoa)
@@ -299,8 +305,9 @@ function transformEepeAoaForDisplay(aoa: CellValue[][]): CellValue[][] {
     const metricRaw = String(sourceRow[schema.metricCol] ?? "").trim()
     const existingUnit =
       schema.unitCol !== null ? String(sourceRow[schema.unitCol] ?? "").trim().toUpperCase() : ""
-    const isPercent = isEepePercentMetricLabel(metricRaw) || existingUnit === "%"
-    const metricBase = (isPercent ? metricRaw.slice(0, -4) : metricRaw).trim()
+    const hasPercentSuffix = isEepePercentMetricLabel(metricRaw)
+    const isPercent = hasPercentSuffix || existingUnit === "%"
+    const metricBase = (hasPercentSuffix ? metricRaw.slice(0, -4) : metricRaw).trim()
 
     const withUnit = hasUnitCol
       ? sourceRow.slice()
@@ -336,6 +343,86 @@ function transformEepeAoaForDisplay(aoa: CellValue[][]): CellValue[][] {
 
     return withUnit
   })
+}
+
+function reorderEepeTotalRows(aoa: CellValue[][], placement: EepeManualTotalPlacement): CellValue[][] {
+  if (aoa.length === 0 || placement === "bottom") {
+    return aoa.map((row) => row.slice())
+  }
+
+  const schema = resolveEepeManualSchema(aoa)
+  const headerRows = aoa.slice(0, schema.headerRows).map((row) => row.slice())
+
+  const lineOrder: string[] = []
+  const groupMap = new Map<string, CellValue[][]>()
+
+  for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
+    const row = (aoa[rowIndex] ?? []).slice()
+    const lineLabel = String(row[schema.lineCol] ?? "").trim().toUpperCase()
+
+    if (!groupMap.has(lineLabel)) {
+      lineOrder.push(lineLabel)
+      groupMap.set(lineLabel, [])
+    }
+
+    const group = groupMap.get(lineLabel)
+    if (!group) continue
+    group.push(row)
+  }
+
+  const reordered: CellValue[][] = [...headerRows]
+  lineOrder.forEach((lineLabel) => {
+    const group = groupMap.get(lineLabel)
+    if (!group) return
+
+    const unitOrder: string[] = []
+    const unitBuckets = new Map<string, { totals: CellValue[][]; regular: CellValue[][] }>()
+
+    group.forEach((row) => {
+      const metricLabel = String(row[schema.metricCol] ?? "").trim().toUpperCase()
+      const rasaLabel = schema.rasaCol !== null ? String(row[schema.rasaCol] ?? "").trim().toUpperCase() : "TOTAL"
+      const unitLabel =
+        schema.unitCol !== null ? String(row[schema.unitCol] ?? "").trim().toUpperCase() || "(EMPTY)" : "(EMPTY)"
+
+      if (!unitBuckets.has(unitLabel)) {
+        unitOrder.push(unitLabel)
+        unitBuckets.set(unitLabel, { totals: [], regular: [] })
+      }
+
+      const bucket = unitBuckets.get(unitLabel)
+      if (!bucket) return
+
+      const isTotalRow = rasaLabel === "TOTAL" && isEepeTotalMetricLabel(metricLabel)
+      if (isTotalRow) {
+        bucket.totals.push(row)
+      } else {
+        bucket.regular.push(row)
+      }
+    })
+
+    unitOrder.forEach((unitLabel) => {
+      const bucket = unitBuckets.get(unitLabel)
+      if (!bucket) return
+
+      const insertAt = bucket.regular.findIndex((row) => {
+        const rasaLabel =
+          schema.rasaCol !== null ? String(row[schema.rasaCol] ?? "").trim().toUpperCase() : "TOTAL"
+        return rasaLabel === "TOTAL"
+      })
+
+      if (insertAt >= 0) {
+        reordered.push(
+          ...bucket.regular.slice(0, insertAt),
+          ...bucket.totals,
+          ...bucket.regular.slice(insertAt),
+        )
+      } else {
+        reordered.push(...bucket.totals, ...bucket.regular)
+      }
+    })
+  })
+
+  return reordered
 }
 
 export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabProps) {
@@ -444,6 +531,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [isStyleOpen, setIsStyleOpen] = useState(false)
   const [isSavingStyle, setIsSavingStyle] = useState(false)
+  const [isSavingTotalPlacement, setIsSavingTotalPlacement] = useState(false)
 
   const [hideEmptyRows, setHideEmptyRows] = useState(false)
   const [bpDisplayMode, setBpDisplayMode] = useState<BpDisplayMode>("all")
@@ -456,6 +544,9 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   const [isSavingBpEstimation, setIsSavingBpEstimation] = useState(false)
   const [eepeDisplayMode, setEepeDisplayMode] = useState<EepeManualProcessingDisplayMode>("all")
   const [eepeRasaMode, setEepeRasaMode] = useState<EepeManualRasaMode>("detail")
+  const [eepeTotalPlacement, setEepeTotalPlacement] = useState<EepeManualTotalPlacement>(
+    styleConfig.eepeManualTotalPlacement,
+  )
   const [eepeEstimationMode, setEepeEstimationMode] = useState<EepeManualEstimationMode>("total")
   const [eepeEstimationsDoc, setEepeEstimationsDoc] = useState<EepeManualEstimationDocument | null>(null)
   const [eepeEstimationsLoading, setEepeEstimationsLoading] = useState(false)
@@ -472,6 +563,11 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   useEffect(() => {
     setStyleDraft(cloneTableStyle(activeTableStyle))
   }, [activeTableStyle])
+
+  useEffect(() => {
+    if (source !== "eepe-manual") return
+    setEepeTotalPlacement(styleConfig.eepeManualTotalPlacement)
+  }, [source, styleConfig.eepeManualTotalPlacement])
 
   const bsStyleCssVars = useMemo<CSSProperties>(
     () =>
@@ -726,12 +822,16 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     }
 
     if (aoaWithEepeEstimasi.length === 0) return []
-    return transformEepeAoaForDisplay(filterEepeManualRows(aoaWithEepeEstimasi, hideEmptyRows, eepeDisplayMode, eepeRasaMode))
+    const displayed = transformEepeAoaForDisplay(
+      filterEepeManualRows(aoaWithEepeEstimasi, hideEmptyRows, eepeDisplayMode, eepeRasaMode),
+    )
+    return reorderEepeTotalRows(displayed, eepeTotalPlacement)
   }, [
     aoaWithAggregates,
     aoaWithEepeEstimasi,
     bpDisplayMode,
     eepeDisplayMode,
+    eepeTotalPlacement,
     eepeRasaMode,
     hideEmptyRows,
     sectionModeLine,
@@ -1039,6 +1139,28 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
 
   function handleResetStyleDraft() {
     setStyleDraft(cloneTableStyle(defaultTableStyle))
+  }
+
+  async function handleEepeTotalPlacementChange(value: EepeManualTotalPlacement) {
+    setEepeTotalPlacement(value)
+
+    if (source !== "eepe-manual") return
+
+    setIsSavingTotalPlacement(true)
+    const nextConfig: BsProcessingStyleConfig = {
+      ...styleConfig,
+      eepeManualTotalPlacement: value,
+    }
+
+    const { error } = await saveBsProcessingStyleConfig(projectId, nextConfig)
+    setIsSavingTotalPlacement(false)
+
+    if (error) {
+      toast.error(error)
+      return
+    }
+
+    toast.success("Posisi total EEPE berhasil disimpan.")
   }
 
   async function handleSaveStyle() {
@@ -1436,16 +1558,33 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
               </div>
             </>
           ) : (
-            <div className="space-y-1">
-              <Label className="text-xs">Mode Rasa</Label>
-              <Select value={eepeRasaMode} onValueChange={(value) => setEepeRasaMode(value as EepeManualRasaMode)}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="detail">Rasa + Total</SelectItem>
-                  <SelectItem value="total">Total saja</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+            <>
+              <div className="space-y-1">
+                <Label className="text-xs">Mode Rasa</Label>
+                <Select value={eepeRasaMode} onValueChange={(value) => setEepeRasaMode(value as EepeManualRasaMode)}>
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="detail">Rasa + Total</SelectItem>
+                    <SelectItem value="total">Total saja</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs">Posisi Total BS</Label>
+                <Select
+                  value={eepeTotalPlacement}
+                  onValueChange={(value) => void handleEepeTotalPlacementChange(value as EepeManualTotalPlacement)}
+                  disabled={isSavingTotalPlacement}
+                >
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="bottom">Bawah per satuan</SelectItem>
+                    <SelectItem value="top">Atas per satuan</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </>
           )}
 
           <div className="flex items-center gap-2 self-end pb-1">

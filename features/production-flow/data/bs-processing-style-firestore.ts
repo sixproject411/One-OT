@@ -33,7 +33,10 @@ export interface BsProcessingTableStyleConfig {
 export interface BsProcessingStyleConfig {
   bp: BsProcessingTableStyleConfig
   eepeManual: BsProcessingTableStyleConfig
+  eepeManualTotalPlacement: EepeManualTotalPlacement
 }
+
+export type EepeManualTotalPlacement = "top" | "bottom"
 
 const DEFAULT_TABLE_STYLE: BsProcessingTableStyleConfig = {
   row: {
@@ -82,6 +85,7 @@ export const DEFAULT_BS_PROCESSING_STYLE_CONFIG: BsProcessingStyleConfig = {
       pctBad: { ...DEFAULT_TABLE_STYLE.cell.pctBad },
     },
   },
+  eepeManualTotalPlacement: "bottom",
 }
 
 function docRef(projectId: string) {
@@ -129,6 +133,10 @@ function parseConfig(raw: unknown): BsProcessingStyleConfig {
   return {
     bp: parseTableStyle(source.bp, DEFAULT_BS_PROCESSING_STYLE_CONFIG.bp),
     eepeManual: parseTableStyle(source.eepeManual, DEFAULT_BS_PROCESSING_STYLE_CONFIG.eepeManual),
+    eepeManualTotalPlacement:
+      source.eepeManualTotalPlacement === "top" || source.eepeManualTotalPlacement === "bottom"
+        ? source.eepeManualTotalPlacement
+        : DEFAULT_BS_PROCESSING_STYLE_CONFIG.eepeManualTotalPlacement,
   }
 }
 

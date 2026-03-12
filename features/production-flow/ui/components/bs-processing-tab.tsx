@@ -203,10 +203,28 @@ function normalizeTableStyleDraft(draft: BsProcessingTableStyleConfig): BsProces
   return next
 }
 
-function getBsRowTint(rowIndex: number, row: CellValue[]): BsRowTint {
-  if (rowIndex <= 1) return "header-light"
-  if (rowIndex === 2) return "header-medium"
+function normalizeHeaderCell(value: CellValue): string {
+  return String(value ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase()
+}
 
+function findBpMetricHeaderRowIndex(aoa: CellValue[][]): number {
+  const searchLimit = Math.min(aoa.length, 20)
+  for (let i = 0; i < searchLimit; i += 1) {
+    const row = aoa[i] ?? []
+    if (normalizeHeaderCell(row[0]) !== "LINE") continue
+    const itemHeader = normalizeHeaderCell(row[3])
+    if (itemHeader === "ITEM" || itemHeader === "ITEM NO" || itemHeader === "ITEM NAME") {
+      return i
+    }
+  }
+
+  return 2
+}
+
+function getBsDataRowTint(row: CellValue[]): BsRowTint {
   const lineLabel = String(row[0] ?? "").trim()
   const itemLabel = String(row[3] ?? "").trim()
   const isBlueTotalItem =
@@ -241,6 +259,30 @@ function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: n
   const actualPercent = parsePercentValue(row[colIndex] ?? null)
   if (actualPercent === null) return "none"
   return actualPercent >= estimasiValue ? "pct-bad" : "pct-good"
+}
+
+function getBpCellTint(
+  filteredAoa: CellValue[][],
+  rowIndex: number,
+  colIndex: number,
+  grandColIndex: number,
+  metricHeaderRowIndex: number,
+): BsCellTint {
+  const titleStartRowIndex = Math.max(2, metricHeaderRowIndex - 2)
+
+  if (rowIndex <= metricHeaderRowIndex) {
+    if (rowIndex >= titleStartRowIndex && rowIndex < metricHeaderRowIndex) {
+      return "none"
+    }
+
+    const headerVal = String(filteredAoa[0]?.[colIndex] ?? "").trim()
+    if (isPeriodLabel(headerVal)) return "period"
+    if (headerVal.startsWith("YTD")) return "ytd"
+    if (headerVal === "GRAND") return "grand"
+    return "none"
+  }
+
+  return getBsCellTint(filteredAoa, rowIndex, colIndex, grandColIndex)
 }
 
 function getBsRowTintClass(tint: BsRowTint): string {
@@ -461,6 +503,26 @@ function insertEepeTitleRows(aoa: CellValue[][]): CellValue[][] {
 
   title1[schema.metricCol] = "UPA WAFER"
   title2[schema.metricCol] = "SITE: PANDAAN"
+
+  const rows = aoa.map((row) => row.slice())
+  return [
+    ...rows.slice(0, metricHeaderRowIndex),
+    title1,
+    title2,
+    ...rows.slice(metricHeaderRowIndex),
+  ]
+}
+
+function insertBpTitleRows(aoa: CellValue[][]): CellValue[][] {
+  if (aoa.length === 0) return []
+
+  const metricHeaderRowIndex = Math.max(0, findBpMetricHeaderRowIndex(aoa))
+  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0)
+  const title1: CellValue[] = Array.from({ length: columnCount }, () => "")
+  const title2: CellValue[] = Array.from({ length: columnCount }, () => "")
+
+  title1[3] = "UPA WAFER"
+  title2[3] = "SITE: PANDAAN"
 
   const rows = aoa.map((row) => row.slice())
   return [
@@ -866,7 +928,8 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   const filteredAoa = useMemo(() => {
     if (source === "bp") {
       if (aoaWithAggregates.length === 0) return []
-      return filterBpRows(aoaWithAggregates, 3, 5, hideEmptyRows, bpDisplayMode, sectionModeLine, sectionModeTotal)
+      const filtered = filterBpRows(aoaWithAggregates, 3, 5, hideEmptyRows, bpDisplayMode, sectionModeLine, sectionModeTotal)
+      return insertBpTitleRows(filtered)
     }
 
     if (aoaWithEepeEstimasi.length === 0) return []
@@ -951,12 +1014,16 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   }, [density, headerMode, preview, tableModel])
 
   const eepeSchema = useMemo(() => resolveEepeManualSchema(filteredAoa), [filteredAoa])
+  const bpMetricHeaderRowIndex = useMemo(() => findBpMetricHeaderRowIndex(filteredAoa), [filteredAoa])
+  const bpHeaderRows = Math.max(3, bpMetricHeaderRowIndex + 1)
 
   const getRowClassName = useCallback(
     (rowIndex: number) => {
       const row = filteredAoa[rowIndex] ?? []
       if (source === "bp") {
-        return getBsRowTintClass(getBsRowTint(rowIndex, row))
+        if (rowIndex < bpMetricHeaderRowIndex) return getBsRowTintClass("header-light")
+        if (rowIndex === bpMetricHeaderRowIndex) return getBsRowTintClass("header-medium")
+        return getBsRowTintClass(getBsDataRowTint(row))
       }
 
       const headerLastRowIndex = eepeSchema.headerRows - 1
@@ -972,7 +1039,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
 
       return ""
     },
-    [eepeSchema.headerRows, eepeSchema.lineCol, eepeSchema.rasaCol, filteredAoa, source],
+    [bpMetricHeaderRowIndex, eepeSchema.headerRows, eepeSchema.lineCol, eepeSchema.rasaCol, filteredAoa, source],
   )
 
   const grandColIndex = useMemo(
@@ -983,7 +1050,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   const getCellClassName = useCallback(
     (rowIndex: number, colIndex: number) => {
       if (source === "bp") {
-        return getBsCellTintClass(getBsCellTint(filteredAoa, rowIndex, colIndex, grandColIndex))
+        return getBsCellTintClass(getBpCellTint(filteredAoa, rowIndex, colIndex, grandColIndex, bpMetricHeaderRowIndex))
       }
 
       if (colIndex < eepeSchema.dataStartCol) return ""
@@ -1011,7 +1078,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
 
       return ""
     },
-    [eepeSchema.dataStartCol, eepeSchema.estimasiCol, eepeSchema.headerRows, eepeSchema.rasaCol, eepeSchema.unitCol, filteredAoa, grandColIndex, source],
+    [bpMetricHeaderRowIndex, eepeSchema.dataStartCol, eepeSchema.estimasiCol, eepeSchema.headerRows, eepeSchema.rasaCol, eepeSchema.unitCol, filteredAoa, grandColIndex, source],
   )
 
   function parseLineTotalInput(raw: string, fallback: number) {
@@ -1300,7 +1367,11 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     for (let r = 0; r < rows; r++) {
       const rowTint =
         source === "bp"
-          ? getBsRowTint(r, filteredAoa[r] ?? [])
+          ? r < bpMetricHeaderRowIndex
+            ? "header-light"
+            : r === bpMetricHeaderRowIndex
+              ? "header-medium"
+              : getBsDataRowTint(filteredAoa[r] ?? [])
           : r < eepeSchema.headerRows - 1
             ? "header-light"
             : r === eepeSchema.headerRows - 1
@@ -1340,7 +1411,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
 
         const cellTint =
           source === "bp"
-            ? getBsCellTint(filteredAoa, r, c, grandColIndex)
+            ? getBpCellTint(filteredAoa, r, c, grandColIndex, bpMetricHeaderRowIndex)
               : c < eepeSchema.dataStartCol
                 ? "none"
                 : r < eepeSchema.headerRows
@@ -1387,7 +1458,8 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
             s.font = { ...(s.font ?? {}), color: { rgb: grandTextRgb } }
           }
 
-          if (r < eepeSchema.headerRows) {
+          const currentHeaderRows = source === "bp" ? bpHeaderRows : eepeSchema.headerRows
+          if (r < currentHeaderRows) {
             s.font = rowTint === "header-medium"
               ? { ...headerFont, color: { rgb: headerMediumTextRgb } }
               : { ...headerFont, color: { rgb: headerLightTextRgb } }
@@ -1409,7 +1481,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
       colInfos.push({ wch: Math.min(max, 40) })
     }
     ws["!cols"] = colInfos
-    ws["!freeze"] = { xSplit: 0, ySplit: source === "eepe-manual" ? eepeSchema.headerRows : 3 }
+    ws["!freeze"] = { xSplit: 0, ySplit: source === "eepe-manual" ? eepeSchema.headerRows : bpHeaderRows }
 
     const sheetLabel = data.metadata.sheetName || defaultSheetName
     const sheetName = sanitizeSheetNameForExcel(`${sheetLabel}_Olah`)

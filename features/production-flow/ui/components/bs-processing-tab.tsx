@@ -274,6 +274,70 @@ function getBsCellTintClass(tint: BsCellTint): string {
   }
 }
 
+function isEepePercentMetricLabel(metric: string): boolean {
+  return metric.trim().endsWith("(%)")
+}
+
+function formatEepeLineTotalMetric(lineLabel: string): string {
+  const normalized = lineLabel.trim().toUpperCase()
+  if (normalized === "TOTAL") {
+    return "BS ALL LINE (TOTAL)"
+  }
+  if (/^\d+$/.test(normalized)) {
+    return `BS LINE ${normalized.padStart(2, "0")} (TOTAL)`
+  }
+  return `BS LINE ${normalized} (TOTAL)`
+}
+
+function transformEepeAoaForDisplay(aoa: CellValue[][]): CellValue[][] {
+  if (aoa.length === 0) return []
+  const schema = resolveEepeManualSchema(aoa)
+  const hasUnitCol = schema.unitCol !== null
+
+  return aoa.map((row, rowIndex) => {
+    const sourceRow = row.slice()
+    const metricRaw = String(sourceRow[schema.metricCol] ?? "").trim()
+    const existingUnit =
+      schema.unitCol !== null ? String(sourceRow[schema.unitCol] ?? "").trim().toUpperCase() : ""
+    const isPercent = isEepePercentMetricLabel(metricRaw) || existingUnit === "%"
+    const metricBase = (isPercent ? metricRaw.slice(0, -4) : metricRaw).trim()
+
+    const withUnit = hasUnitCol
+      ? sourceRow.slice()
+      : (() => {
+          const next = sourceRow.slice()
+          next.splice(schema.metricCol + 1, 0, "")
+          return next
+        })()
+
+    const unitCol = hasUnitCol ? (schema.unitCol as number) : schema.metricCol + 1
+    const metricCol = schema.metricCol
+    const lineLabel = String(withUnit[schema.lineCol] ?? "").trim()
+    const rasaLabel =
+      schema.rasaCol !== null ? String(withUnit[schema.rasaCol] ?? "").trim().toUpperCase() : "TOTAL"
+
+    if (rowIndex < schema.headerRows) {
+      if (rowIndex === 2) {
+        withUnit[metricCol] = String(withUnit[metricCol] ?? "METRIC").trim().toUpperCase() || "METRIC"
+        withUnit[unitCol] = "SATUAN"
+      } else {
+        withUnit[unitCol] = ""
+      }
+      return withUnit
+    }
+
+    let metricLabel = metricBase.toUpperCase()
+    if (rasaLabel === "TOTAL" && metricLabel === "TOTAL BS") {
+      metricLabel = formatEepeLineTotalMetric(lineLabel)
+    }
+
+    withUnit[metricCol] = metricLabel
+    withUnit[unitCol] = isPercent ? "%" : "KG"
+
+    return withUnit
+  })
+}
+
 export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabProps) {
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [bpSnapshotKey, setBpSnapshotKey] = useState("")
@@ -662,7 +726,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     }
 
     if (aoaWithEepeEstimasi.length === 0) return []
-    return filterEepeManualRows(aoaWithEepeEstimasi, hideEmptyRows, eepeDisplayMode, eepeRasaMode)
+    return transformEepeAoaForDisplay(filterEepeManualRows(aoaWithEepeEstimasi, hideEmptyRows, eepeDisplayMode, eepeRasaMode))
   }, [
     aoaWithAggregates,
     aoaWithEepeEstimasi,
@@ -780,8 +844,8 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
       const row = filteredAoa[rowIndex] ?? []
       if (eepeSchema.rasaCol !== null && eepeSchema.estimasiCol !== null) {
         const rasa = String(row[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
-        const metric = String(row[eepeSchema.metricCol] ?? "").trim()
-        if (rasa === "TOTAL" && metric.endsWith("(%)")) {
+        const unit = eepeSchema.unitCol !== null ? String(row[eepeSchema.unitCol] ?? "").trim().toUpperCase() : ""
+        if (rasa === "TOTAL" && unit === "%") {
           const estimasi = parsePercentValue(row[eepeSchema.estimasiCol] ?? null)
           const actual = parsePercentValue(row[colIndex] ?? null)
           if (estimasi !== null && actual !== null) {
@@ -792,7 +856,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
 
       return ""
     },
-    [eepeSchema.dataStartCol, eepeSchema.estimasiCol, eepeSchema.metricCol, eepeSchema.rasaCol, filteredAoa, grandColIndex, source],
+    [eepeSchema.dataStartCol, eepeSchema.estimasiCol, eepeSchema.rasaCol, eepeSchema.unitCol, filteredAoa, grandColIndex, source],
   )
 
   function parseLineTotalInput(raw: string, fallback: number) {
@@ -1113,8 +1177,10 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
                 : (() => {
                     if (eepeSchema.rasaCol === null || eepeSchema.estimasiCol === null) return "none" as const
                     const rasa = String(filteredAoa[r]?.[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
-                    const metric = String(filteredAoa[r]?.[eepeSchema.metricCol] ?? "").trim()
-                    if (rasa !== "TOTAL" || !metric.endsWith("(%)")) return "none" as const
+                    const unit = eepeSchema.unitCol !== null
+                      ? String(filteredAoa[r]?.[eepeSchema.unitCol] ?? "").trim().toUpperCase()
+                      : ""
+                    if (rasa !== "TOTAL" || unit !== "%") return "none" as const
 
                     const estimasi = parsePercentValue(filteredAoa[r]?.[eepeSchema.estimasiCol] ?? null)
                     const actual = parsePercentValue(filteredAoa[r]?.[c] ?? null)

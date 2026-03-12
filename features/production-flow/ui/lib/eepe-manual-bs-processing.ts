@@ -8,6 +8,7 @@ interface EepeManualSchema {
   lineCol: number
   rasaCol: number | null
   metricCol: number
+  unitCol: number | null
   estimasiCol: number | null
   dataStartCol: number
   headerRows: number
@@ -271,15 +272,19 @@ export function resolveEepeManualSchema(aoa: CellValue[][]): EepeManualSchema {
   const hasRasa = normalizeText(header[1]) === "RASA"
   const rasaCol = hasRasa ? 1 : null
   const metricCol = hasRasa ? 2 : 1
-  const estimasiColCandidate = metricCol + 1
+  const unitColCandidate = metricCol + 1
+  const hasUnit = normalizeText(header[unitColCandidate]) === "SATUAN" || normalizeText(header[unitColCandidate]) === "UNIT"
+  const unitCol = hasUnit ? unitColCandidate : null
+  const estimasiColCandidate = metricCol + (hasUnit ? 2 : 1)
   const hasEstimasi = normalizeText(header[estimasiColCandidate]) === "ESTIMASI"
   const estimasiCol = hasEstimasi ? estimasiColCandidate : null
-  const dataStartCol = (estimasiCol ?? metricCol) + 1
+  const dataStartCol = (estimasiCol ?? unitCol ?? metricCol) + 1
 
   return {
     lineCol,
     rasaCol,
     metricCol,
+    unitCol,
     estimasiCol,
     dataStartCol,
     headerRows: HEADER_ROWS,

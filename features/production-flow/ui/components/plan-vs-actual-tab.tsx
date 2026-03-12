@@ -23,10 +23,12 @@ import {
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
-  DEFAULT_PVA_PERCENT_STYLE_CONFIG,
-  savePvaPercentStyleConfig,
-  subscribePvaPercentStyleConfig,
-  type PvaPercentStyleConfig,
+  DEFAULT_PVA_STYLE_CONFIG,
+  savePvaStyleConfig,
+  subscribePvaStyleConfig,
+  type PvaCellStyleConfig,
+  type PvaRowStyleConfig,
+  type PvaStyleConfig,
 } from "@/features/production-flow/data/pva-percent-style-firestore"
 import { subscribeRpWaferByMonth, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
@@ -60,12 +62,28 @@ function isPeriodLabel(label: string): boolean {
 type PvaRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
 type PvaCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
 
-interface PvaPercentStyleDraft {
-  goodBg: string
-  goodText: string
-  badBg: string
-  badText: string
+type PvaRowStyleKey = keyof PvaRowStyleConfig
+type PvaCellStyleKey = keyof PvaCellStyleConfig
+
+interface PvaStyleItem<T extends string> {
+  key: T
+  label: string
 }
+
+const ROW_STYLE_ITEMS: PvaStyleItem<PvaRowStyleKey>[] = [
+  { key: "headerLight", label: "Header Row 1-2" },
+  { key: "headerMedium", label: "Header Row 3" },
+  { key: "subtotal", label: "Subtotal (TOTAL LINE)" },
+  { key: "total", label: "Grand Total (TOTAL)" },
+]
+
+const CELL_STYLE_ITEMS: PvaStyleItem<PvaCellStyleKey>[] = [
+  { key: "period", label: "Period (P1/P2/...)" },
+  { key: "ytd", label: "YTD" },
+  { key: "grand", label: "GRAND" },
+  { key: "pctGood", label: "% GOOD (>= 100)" },
+  { key: "pctBad", label: "% BAD (< 100)" },
+]
 
 const HEX6_REGEX = /^#[0-9a-fA-F]{6}$/
 
@@ -117,12 +135,21 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`
 }
 
-function configToDraft(config: PvaPercentStyleConfig): PvaPercentStyleDraft {
+function configToDraft(config: PvaStyleConfig): PvaStyleConfig {
   return {
-    goodBg: config.good.bg,
-    goodText: config.good.text,
-    badBg: config.bad.bg,
-    badText: config.bad.text,
+    row: {
+      headerLight: { ...config.row.headerLight },
+      headerMedium: { ...config.row.headerMedium },
+      subtotal: { ...config.row.subtotal },
+      total: { ...config.row.total },
+    },
+    cell: {
+      period: { ...config.cell.period },
+      ytd: { ...config.cell.ytd },
+      grand: { ...config.cell.grand },
+      pctGood: { ...config.cell.pctGood },
+      pctBad: { ...config.cell.pctBad },
+    },
   }
 }
 
@@ -166,13 +193,13 @@ function getPvaCellTint(displayAoa: CellValue[][] | null, rowIndex: number, colI
 function getPvaRowTintClass(tint: PvaRowTint): string {
   switch (tint) {
     case "header-light":
-      return "bg-primary/5"
+      return "[background-color:var(--pva-row-header-light-bg)] [color:var(--pva-row-header-light-text)]"
     case "header-medium":
-      return "bg-primary/10 font-medium"
+      return "[background-color:var(--pva-row-header-medium-bg)] [color:var(--pva-row-header-medium-text)] font-medium"
     case "total":
-      return "bg-blue-200 dark:bg-blue-900/60 font-semibold"
+      return "[background-color:var(--pva-row-total-bg)] [color:var(--pva-row-total-text)] font-semibold"
     case "subtotal":
-      return "bg-blue-100 dark:bg-blue-900/40 font-medium"
+      return "[background-color:var(--pva-row-subtotal-bg)] [color:var(--pva-row-subtotal-text)] font-medium"
     default:
       return ""
   }
@@ -181,11 +208,11 @@ function getPvaRowTintClass(tint: PvaRowTint): string {
 function getPvaCellTintClass(tint: PvaCellTint): string {
   switch (tint) {
     case "period":
-      return "bg-blue-50/70 dark:bg-blue-950/20"
+      return "[background-color:var(--pva-cell-period-bg)] [color:var(--pva-cell-period-text)]"
     case "ytd":
-      return "bg-green-50/70 dark:bg-green-950/20"
+      return "[background-color:var(--pva-cell-ytd-bg)] [color:var(--pva-cell-ytd-text)]"
     case "grand":
-      return "bg-amber-50/70 dark:bg-amber-950/20"
+      return "[background-color:var(--pva-cell-grand-bg)] [color:var(--pva-cell-grand-text)]"
     case "pct-bad":
       return "[background-color:var(--pva-pct-bad-bg)] [color:var(--pva-pct-bad-text)]"
     case "pct-good":
@@ -235,17 +262,17 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [hideLhpMeta, setHideLhpMeta] = useState(false)
   const [cutoffDay, setCutoffDay] = useState<number | null>(null)
   const [selectedChartLine, setSelectedChartLine] = useState("")
-  const [isPercentStyleOpen, setIsPercentStyleOpen] = useState(false)
-  const [isSavingPercentStyle, setIsSavingPercentStyle] = useState(false)
-  const [percentStyleConfig, setPercentStyleConfig] = useState<PvaPercentStyleConfig>(DEFAULT_PVA_PERCENT_STYLE_CONFIG)
-  const [percentStyleSnapshotKey, setPercentStyleSnapshotKey] = useState("")
-  const [percentStyleDraft, setPercentStyleDraft] = useState<PvaPercentStyleDraft>(
-    configToDraft(DEFAULT_PVA_PERCENT_STYLE_CONFIG),
+  const [isPvaStyleOpen, setIsPvaStyleOpen] = useState(false)
+  const [isSavingPvaStyle, setIsSavingPvaStyle] = useState(false)
+  const [pvaStyleConfig, setPvaStyleConfig] = useState<PvaStyleConfig>(DEFAULT_PVA_STYLE_CONFIG)
+  const [pvaStyleSnapshotKey, setPvaStyleSnapshotKey] = useState("")
+  const [pvaStyleDraft, setPvaStyleDraft] = useState<PvaStyleConfig>(
+    configToDraft(DEFAULT_PVA_STYLE_CONFIG),
   )
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const activeMappingsSnapshotKey = projectId
-  const activePercentStyleSnapshotKey = projectId
+  const activePvaStyleSnapshotKey = projectId
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -295,9 +322,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   }, [projectId])
 
   useEffect(() => {
-    const unsub = subscribePvaPercentStyleConfig(projectId, (config) => {
-      setPercentStyleConfig(config)
-      setPercentStyleSnapshotKey(projectId)
+    const unsub = subscribePvaStyleConfig(projectId, (config) => {
+      setPvaStyleConfig(config)
+      setPvaStyleSnapshotKey(projectId)
     })
     return unsub
   }, [projectId])
@@ -309,23 +336,37 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     () => (mappingsSnapshotKey === activeMappingsSnapshotKey ? mappings : []),
     [activeMappingsSnapshotKey, mappings, mappingsSnapshotKey],
   )
-  const scopedPercentStyle = useMemo(
-    () => (percentStyleSnapshotKey === activePercentStyleSnapshotKey ? percentStyleConfig : DEFAULT_PVA_PERCENT_STYLE_CONFIG),
-    [activePercentStyleSnapshotKey, percentStyleConfig, percentStyleSnapshotKey],
+  const scopedPvaStyle = useMemo(
+    () => (pvaStyleSnapshotKey === activePvaStyleSnapshotKey ? pvaStyleConfig : DEFAULT_PVA_STYLE_CONFIG),
+    [activePvaStyleSnapshotKey, pvaStyleConfig, pvaStyleSnapshotKey],
   )
 
   useEffect(() => {
-    setPercentStyleDraft(configToDraft(scopedPercentStyle))
-  }, [scopedPercentStyle])
+    setPvaStyleDraft(configToDraft(scopedPvaStyle))
+  }, [scopedPvaStyle])
 
-  const pvaPercentCssVars = useMemo<CSSProperties>(
+  const pvaStyleCssVars = useMemo<CSSProperties>(
     () => ({
-      "--pva-pct-good-bg": hexToRgba(scopedPercentStyle.good.bg, 0.7),
-      "--pva-pct-good-text": scopedPercentStyle.good.text,
-      "--pva-pct-bad-bg": hexToRgba(scopedPercentStyle.bad.bg, 0.7),
-      "--pva-pct-bad-text": scopedPercentStyle.bad.text,
+      "--pva-row-header-light-bg": hexToRgba(scopedPvaStyle.row.headerLight.bg, 1),
+      "--pva-row-header-light-text": scopedPvaStyle.row.headerLight.text,
+      "--pva-row-header-medium-bg": hexToRgba(scopedPvaStyle.row.headerMedium.bg, 1),
+      "--pva-row-header-medium-text": scopedPvaStyle.row.headerMedium.text,
+      "--pva-row-subtotal-bg": hexToRgba(scopedPvaStyle.row.subtotal.bg, 1),
+      "--pva-row-subtotal-text": scopedPvaStyle.row.subtotal.text,
+      "--pva-row-total-bg": hexToRgba(scopedPvaStyle.row.total.bg, 1),
+      "--pva-row-total-text": scopedPvaStyle.row.total.text,
+      "--pva-cell-period-bg": hexToRgba(scopedPvaStyle.cell.period.bg, 0.7),
+      "--pva-cell-period-text": scopedPvaStyle.cell.period.text,
+      "--pva-cell-ytd-bg": hexToRgba(scopedPvaStyle.cell.ytd.bg, 0.7),
+      "--pva-cell-ytd-text": scopedPvaStyle.cell.ytd.text,
+      "--pva-cell-grand-bg": hexToRgba(scopedPvaStyle.cell.grand.bg, 0.7),
+      "--pva-cell-grand-text": scopedPvaStyle.cell.grand.text,
+      "--pva-pct-good-bg": hexToRgba(scopedPvaStyle.cell.pctGood.bg, 0.7),
+      "--pva-pct-good-text": scopedPvaStyle.cell.pctGood.text,
+      "--pva-pct-bad-bg": hexToRgba(scopedPvaStyle.cell.pctBad.bg, 0.7),
+      "--pva-pct-bad-text": scopedPvaStyle.cell.pctBad.text,
     }) as CSSProperties,
-    [scopedPercentStyle.bad.bg, scopedPercentStyle.bad.text, scopedPercentStyle.good.bg, scopedPercentStyle.good.text],
+    [scopedPvaStyle],
   )
 
   const rpUpdateLoading = Boolean(activeMonthSnapshotKey) && rpUpdateSnapshotKey !== activeMonthSnapshotKey
@@ -549,42 +590,75 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     setIsAutoFitting(false)
   }
 
-  function updatePercentStyleDraft(field: keyof PvaPercentStyleDraft, value: string) {
-    setPercentStyleDraft((prev) => ({ ...prev, [field]: value }))
+  function updatePvaStyleDraftRow(key: PvaRowStyleKey, field: "bg" | "text", value: string) {
+    setPvaStyleDraft((prev) => ({
+      ...prev,
+      row: {
+        ...prev.row,
+        [key]: {
+          ...prev.row[key],
+          [field]: value,
+        },
+      },
+    }))
   }
 
-  function resetPercentStyleDraft() {
-    setPercentStyleDraft(configToDraft(DEFAULT_PVA_PERCENT_STYLE_CONFIG))
+  function updatePvaStyleDraftCell(key: PvaCellStyleKey, field: "bg" | "text", value: string) {
+    setPvaStyleDraft((prev) => ({
+      ...prev,
+      cell: {
+        ...prev.cell,
+        [key]: {
+          ...prev.cell[key],
+          [field]: value,
+        },
+      },
+    }))
   }
 
-  async function handleSavePercentStyle() {
-    const goodBg = normalizeColorInputToHex(percentStyleDraft.goodBg)
-    const goodText = normalizeColorInputToHex(percentStyleDraft.goodText)
-    const badBg = normalizeColorInputToHex(percentStyleDraft.badBg)
-    const badText = normalizeColorInputToHex(percentStyleDraft.badText)
+  function resetPvaStyleDraft() {
+    setPvaStyleDraft(configToDraft(DEFAULT_PVA_STYLE_CONFIG))
+  }
 
-    if (!goodBg || !goodText || !badBg || !badText) {
+  function normalizePvaStyleDraft(draft: PvaStyleConfig): PvaStyleConfig | null {
+    const next = configToDraft(draft)
+
+    for (const item of ROW_STYLE_ITEMS) {
+      const bg = normalizeColorInputToHex(next.row[item.key].bg)
+      const text = normalizeColorInputToHex(next.row[item.key].text)
+      if (!bg || !text) return null
+      next.row[item.key] = { bg, text }
+    }
+
+    for (const item of CELL_STYLE_ITEMS) {
+      const bg = normalizeColorInputToHex(next.cell[item.key].bg)
+      const text = normalizeColorInputToHex(next.cell[item.key].text)
+      if (!bg || !text) return null
+      next.cell[item.key] = { bg, text }
+    }
+
+    return next
+  }
+
+  async function handleSavePvaStyle() {
+    const config = normalizePvaStyleDraft(pvaStyleDraft)
+    if (!config) {
       toast.error("Format warna tidak valid. Gunakan HEX (#RRGGBB) atau RGB (rgb(r,g,b)).")
       return
     }
 
-    const config: PvaPercentStyleConfig = {
-      good: { bg: goodBg, text: goodText },
-      bad: { bg: badBg, text: badText },
-    }
-
-    setIsSavingPercentStyle(true)
-    const { error } = await savePvaPercentStyleConfig(projectId, config)
-    setIsSavingPercentStyle(false)
+    setIsSavingPvaStyle(true)
+    const { error } = await savePvaStyleConfig(projectId, config)
+    setIsSavingPvaStyle(false)
 
     if (error) {
       toast.error(error)
       return
     }
 
-    setPercentStyleDraft(configToDraft(config))
-    toast.success("Warna persentase PvA berhasil disimpan.")
-    setIsPercentStyleOpen(false)
+    setPvaStyleDraft(configToDraft(config))
+    toast.success("Style PvA berhasil disimpan.")
+    setIsPvaStyleOpen(false)
   }
 
   async function handleExportCsv() {
@@ -618,17 +692,24 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       }
       const headerFont   = { bold: true, sz: 10, color: { rgb: "1E3A5F" } }
       const centerAlign   = { horizontal: "center" as const, vertical: "center" as const, wrapText: true }
-      const fillHeaderL   = { fgColor: { rgb: "EBF5FF" } }   // header row 0-1 (primary/5 approximation)
-      const fillHeaderM   = { fgColor: { rgb: "DBEAFE" } }   // header row 2
-      const fillSubtotal  = { fgColor: { rgb: "DBEAFE" } }   // blue-100 subtotal
-      const fillTotal     = { fgColor: { rgb: "BFDBFE" } }   // blue-200 grand total
-      const fillPeriod    = { fgColor: { rgb: "EFF6FF" } }   // P1+ header
-      const fillYtd       = { fgColor: { rgb: "F0FDF4" } }   // YTD header
-      const fillGrand     = { fgColor: { rgb: "FFFBEB" } }   // GRAND header
-      const fillPctBad    = { fgColor: { rgb: hexToExcelRgb(scopedPercentStyle.bad.bg) } }   // % < 100
-      const fillPctGood   = { fgColor: { rgb: hexToExcelRgb(scopedPercentStyle.good.bg) } }  // % >= 100
-      const fontPctBadRgb = hexToExcelRgb(scopedPercentStyle.bad.text)
-      const fontPctGoodRgb = hexToExcelRgb(scopedPercentStyle.good.text)
+      const fillHeaderL   = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.row.headerLight.bg) } }
+      const fillHeaderM   = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.row.headerMedium.bg) } }
+      const fillSubtotal  = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.row.subtotal.bg) } }
+      const fillTotal     = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.row.total.bg) } }
+      const fillPeriod    = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.cell.period.bg) } }
+      const fillYtd       = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.cell.ytd.bg) } }
+      const fillGrand     = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.cell.grand.bg) } }
+      const fillPctBad    = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.cell.pctBad.bg) } }
+      const fillPctGood   = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.cell.pctGood.bg) } }
+      const fontHeaderLRgb = hexToExcelRgb(scopedPvaStyle.row.headerLight.text)
+      const fontHeaderMRgb = hexToExcelRgb(scopedPvaStyle.row.headerMedium.text)
+      const fontSubtotalRgb = hexToExcelRgb(scopedPvaStyle.row.subtotal.text)
+      const fontTotalRgb = hexToExcelRgb(scopedPvaStyle.row.total.text)
+      const fontPeriodRgb = hexToExcelRgb(scopedPvaStyle.cell.period.text)
+      const fontYtdRgb = hexToExcelRgb(scopedPvaStyle.cell.ytd.text)
+      const fontGrandRgb = hexToExcelRgb(scopedPvaStyle.cell.grand.text)
+      const fontPctBadRgb = hexToExcelRgb(scopedPvaStyle.cell.pctBad.text)
+      const fontPctGoodRgb = hexToExcelRgb(scopedPvaStyle.cell.pctGood.text)
 
       // ── Apply cell styling ──
       for (let r = 0; r < rows; r++) {
@@ -644,25 +725,32 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
           // ── Row-level styling ──
           if (rowTint === "header-light") {
             s.fill = fillHeaderL
-            s.font = headerFont
+            s.font = { ...headerFont, color: { rgb: fontHeaderLRgb } }
             s.alignment = centerAlign
           } else if (rowTint === "header-medium") {
             s.fill = fillHeaderM
-            s.font = headerFont
+            s.font = { ...headerFont, color: { rgb: fontHeaderMRgb } }
             s.alignment = centerAlign
           } else if (rowTint === "total") {
             s.fill = fillTotal
-            s.font = { bold: true, sz: 10 }
+            s.font = { bold: true, sz: 10, color: { rgb: fontTotalRgb } }
           } else if (rowTint === "subtotal") {
             s.fill = fillSubtotal
-            s.font = { bold: true, sz: 10 }
+            s.font = { bold: true, sz: 10, color: { rgb: fontSubtotalRgb } }
           }
 
           const cellTint = getPvaCellTint(displayAoa, r, c, metaCount)
           if (cellTint !== "none") {
-            if (cellTint === "period") s.fill = fillPeriod
-            else if (cellTint === "ytd") s.fill = fillYtd
-            else if (cellTint === "grand") s.fill = fillGrand
+            if (cellTint === "period") {
+              s.fill = fillPeriod
+              s.font = { ...(s.font ?? {}), color: { rgb: fontPeriodRgb } }
+            } else if (cellTint === "ytd") {
+              s.fill = fillYtd
+              s.font = { ...(s.font ?? {}), color: { rgb: fontYtdRgb } }
+            } else if (cellTint === "grand") {
+              s.fill = fillGrand
+              s.font = { ...(s.font ?? {}), color: { rgb: fontGrandRgb } }
+            }
             else if (cellTint === "pct-bad") {
               s.fill = fillPctBad
               s.font = { ...(s.font ?? {}), color: { rgb: fontPctBadRgb } }
@@ -672,7 +760,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             }
 
             if (r <= 2) {
-              s.font = headerFont
+              s.font = rowTint === "header-medium"
+                ? { ...headerFont, color: { rgb: fontHeaderMRgb } }
+                : { ...headerFont, color: { rgb: fontHeaderLRgb } }
               s.alignment = centerAlign
             }
           }
@@ -879,103 +969,115 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             />
           </div>
 
-          <Popover open={isPercentStyleOpen} onOpenChange={setIsPercentStyleOpen}>
+          <Popover open={isPvaStyleOpen} onOpenChange={setIsPvaStyleOpen}>
             <PopoverTrigger asChild>
               <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
                 <Palette className="h-3 w-3" />
-                <span className="hidden sm:inline">Warna %</span>
+                <span className="hidden sm:inline">Style PvA</span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="start" className="w-[min(96vw,440px)] space-y-3 p-3">
+            <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
               <div className="space-y-1">
-                <p className="text-sm font-semibold">Warna Persentase PvA</p>
+                <p className="text-sm font-semibold">Pengaturan Warna PvA</p>
                 <p className="text-xs text-muted-foreground">Mendukung HEX (#RRGGBB) atau RGB (rgb(r,g,b)).</p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-2 rounded-md border p-2.5">
-                  <p className="text-xs font-medium text-emerald-700">GOOD (&gt;= 100)</p>
-                  <div className="space-y-1">
-                    <Label className="text-[11px] text-muted-foreground">Background</Label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="color"
-                        value={toColorInputHex(percentStyleDraft.goodBg, scopedPercentStyle.good.bg)}
-                        onChange={(e) => updatePercentStyleDraft("goodBg", e.target.value)}
-                        className="h-8 w-10 shrink-0 p-1"
-                      />
-                      <Input
-                        value={percentStyleDraft.goodBg}
-                        onChange={(e) => updatePercentStyleDraft("goodBg", e.target.value)}
-                        placeholder="#DCFCE7"
-                        className="h-8 text-xs"
-                      />
+              <div className="space-y-2">
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground">Header & Total</p>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {ROW_STYLE_ITEMS.map((item) => (
+                    <div key={item.key} className="space-y-2 rounded-md border p-2.5">
+                      <p className="text-xs font-medium">{item.label}</p>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Background</Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="color"
+                            value={toColorInputHex(pvaStyleDraft.row[item.key].bg, scopedPvaStyle.row[item.key].bg)}
+                            onChange={(e) => updatePvaStyleDraftRow(item.key, "bg", e.target.value)}
+                            className="h-8 w-10 shrink-0 p-1"
+                          />
+                          <Input
+                            value={pvaStyleDraft.row[item.key].bg}
+                            onChange={(e) => updatePvaStyleDraftRow(item.key, "bg", e.target.value)}
+                            placeholder={DEFAULT_PVA_STYLE_CONFIG.row[item.key].bg}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Font</Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="color"
+                            value={toColorInputHex(pvaStyleDraft.row[item.key].text, scopedPvaStyle.row[item.key].text)}
+                            onChange={(e) => updatePvaStyleDraftRow(item.key, "text", e.target.value)}
+                            className="h-8 w-10 shrink-0 p-1"
+                          />
+                          <Input
+                            value={pvaStyleDraft.row[item.key].text}
+                            onChange={(e) => updatePvaStyleDraftRow(item.key, "text", e.target.value)}
+                            placeholder={DEFAULT_PVA_STYLE_CONFIG.row[item.key].text}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-[11px] text-muted-foreground">Font</Label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="color"
-                        value={toColorInputHex(percentStyleDraft.goodText, scopedPercentStyle.good.text)}
-                        onChange={(e) => updatePercentStyleDraft("goodText", e.target.value)}
-                        className="h-8 w-10 shrink-0 p-1"
-                      />
-                      <Input
-                        value={percentStyleDraft.goodText}
-                        onChange={(e) => updatePercentStyleDraft("goodText", e.target.value)}
-                        placeholder="#15803D"
-                        className="h-8 text-xs"
-                      />
-                    </div>
-                  </div>
+                  ))}
                 </div>
+              </div>
 
-                <div className="space-y-2 rounded-md border p-2.5">
-                  <p className="text-xs font-medium text-red-700">BAD (&lt; 100)</p>
-                  <div className="space-y-1">
-                    <Label className="text-[11px] text-muted-foreground">Background</Label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="color"
-                        value={toColorInputHex(percentStyleDraft.badBg, scopedPercentStyle.bad.bg)}
-                        onChange={(e) => updatePercentStyleDraft("badBg", e.target.value)}
-                        className="h-8 w-10 shrink-0 p-1"
-                      />
-                      <Input
-                        value={percentStyleDraft.badBg}
-                        onChange={(e) => updatePercentStyleDraft("badBg", e.target.value)}
-                        placeholder="#FEE2E2"
-                        className="h-8 text-xs"
-                      />
+              <div className="space-y-2">
+                <p className="text-xs font-semibold tracking-wide text-muted-foreground">Period, YTD, GRAND, Persentase</p>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  {CELL_STYLE_ITEMS.map((item) => (
+                    <div key={item.key} className="space-y-2 rounded-md border p-2.5">
+                      <p className="text-xs font-medium">{item.label}</p>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Background</Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="color"
+                            value={toColorInputHex(pvaStyleDraft.cell[item.key].bg, scopedPvaStyle.cell[item.key].bg)}
+                            onChange={(e) => updatePvaStyleDraftCell(item.key, "bg", e.target.value)}
+                            className="h-8 w-10 shrink-0 p-1"
+                          />
+                          <Input
+                            value={pvaStyleDraft.cell[item.key].bg}
+                            onChange={(e) => updatePvaStyleDraftCell(item.key, "bg", e.target.value)}
+                            placeholder={DEFAULT_PVA_STYLE_CONFIG.cell[item.key].bg}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Font</Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="color"
+                            value={toColorInputHex(pvaStyleDraft.cell[item.key].text, scopedPvaStyle.cell[item.key].text)}
+                            onChange={(e) => updatePvaStyleDraftCell(item.key, "text", e.target.value)}
+                            className="h-8 w-10 shrink-0 p-1"
+                          />
+                          <Input
+                            value={pvaStyleDraft.cell[item.key].text}
+                            onChange={(e) => updatePvaStyleDraftCell(item.key, "text", e.target.value)}
+                            placeholder={DEFAULT_PVA_STYLE_CONFIG.cell[item.key].text}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div className="space-y-1">
-                    <Label className="text-[11px] text-muted-foreground">Font</Label>
-                    <div className="flex items-center gap-2">
-                      <Input
-                        type="color"
-                        value={toColorInputHex(percentStyleDraft.badText, scopedPercentStyle.bad.text)}
-                        onChange={(e) => updatePercentStyleDraft("badText", e.target.value)}
-                        className="h-8 w-10 shrink-0 p-1"
-                      />
-                      <Input
-                        value={percentStyleDraft.badText}
-                        onChange={(e) => updatePercentStyleDraft("badText", e.target.value)}
-                        placeholder="#B91C1C"
-                        className="h-8 text-xs"
-                      />
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
 
               <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={resetPercentStyleDraft} className="h-8 text-xs">
+                <Button variant="outline" size="sm" onClick={resetPvaStyleDraft} className="h-8 text-xs">
                   Default
                 </Button>
-                <Button size="sm" onClick={handleSavePercentStyle} disabled={isSavingPercentStyle} className="h-8 text-xs">
-                  {isSavingPercentStyle ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+                <Button size="sm" onClick={handleSavePvaStyle} disabled={isSavingPvaStyle} className="h-8 text-xs">
+                  {isSavingPvaStyle ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
                   Simpan
                 </Button>
               </div>
@@ -1017,7 +1119,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         </div>
 
         {/* Grid */}
-        <div style={pvaPercentCssVars}>
+        <div style={pvaStyleCssVars}>
           <VirtualizedGrid
             preview={pvaPreview}
             density={density}

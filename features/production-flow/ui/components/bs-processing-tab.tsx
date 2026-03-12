@@ -450,6 +450,27 @@ function insertBlankRowBetweenEepeLines(aoa: CellValue[][]): CellValue[][] {
   return output
 }
 
+function insertEepeTitleRows(aoa: CellValue[][]): CellValue[][] {
+  if (aoa.length === 0) return []
+
+  const schema = resolveEepeManualSchema(aoa)
+  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0)
+  const metricHeaderRowIndex = Math.max(0, schema.headerRows - 1)
+  const title1: CellValue[] = Array.from({ length: columnCount }, () => "")
+  const title2: CellValue[] = Array.from({ length: columnCount }, () => "")
+
+  title1[schema.metricCol] = "UPA WAFER"
+  title2[schema.metricCol] = "SITE: PANDAAN"
+
+  const rows = aoa.map((row) => row.slice())
+  return [
+    ...rows.slice(0, metricHeaderRowIndex),
+    title1,
+    title2,
+    ...rows.slice(metricHeaderRowIndex),
+  ]
+}
+
 export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabProps) {
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [bpSnapshotKey, setBpSnapshotKey] = useState("")
@@ -853,7 +874,8 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
       filterEepeManualRows(aoaWithEepeEstimasi, hideEmptyRows, eepeDisplayMode, eepeRasaMode, showEepeInputOutput),
     )
     const reordered = reorderEepeTotalRows(displayed, eepeTotalPlacement)
-    return showEepeLineSeparator ? insertBlankRowBetweenEepeLines(reordered) : reordered
+    const separated = showEepeLineSeparator ? insertBlankRowBetweenEepeLines(reordered) : reordered
+    return insertEepeTitleRows(separated)
   }, [
     aoaWithAggregates,
     aoaWithEepeEstimasi,
@@ -937,8 +959,9 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
         return getBsRowTintClass(getBsRowTint(rowIndex, row))
       }
 
-      if (rowIndex <= 1) return getBsRowTintClass("header-light")
-      if (rowIndex === 2) return getBsRowTintClass("header-medium")
+      const headerLastRowIndex = eepeSchema.headerRows - 1
+      if (rowIndex < headerLastRowIndex) return getBsRowTintClass("header-light")
+      if (rowIndex === headerLastRowIndex) return getBsRowTintClass("header-medium")
 
       if (eepeSchema.rasaCol !== null) {
         const lineLabel = String(row[eepeSchema.lineCol] ?? "").trim().toUpperCase()
@@ -949,7 +972,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
 
       return ""
     },
-    [eepeSchema.lineCol, eepeSchema.rasaCol, filteredAoa, source],
+    [eepeSchema.headerRows, eepeSchema.lineCol, eepeSchema.rasaCol, filteredAoa, source],
   )
 
   const grandColIndex = useMemo(
@@ -964,8 +987,10 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
       }
 
       if (colIndex < eepeSchema.dataStartCol) return ""
-      if (rowIndex <= 2) {
-        const headerVal = String(filteredAoa[0]?.[colIndex] ?? "").trim()
+      if (rowIndex < eepeSchema.headerRows) {
+        const metricHeaderRowIndex = Math.max(0, eepeSchema.headerRows - 1)
+        if (rowIndex < metricHeaderRowIndex) return ""
+        const headerVal = String(filteredAoa[metricHeaderRowIndex]?.[colIndex] ?? "").trim()
         if (isPeriodLabel(headerVal)) return getBsCellTintClass("period")
         if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd")
         if (headerVal === "GRAND") return getBsCellTintClass("grand")
@@ -986,7 +1011,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
 
       return ""
     },
-    [eepeSchema.dataStartCol, eepeSchema.estimasiCol, eepeSchema.rasaCol, eepeSchema.unitCol, filteredAoa, grandColIndex, source],
+    [eepeSchema.dataStartCol, eepeSchema.estimasiCol, eepeSchema.headerRows, eepeSchema.rasaCol, eepeSchema.unitCol, filteredAoa, grandColIndex, source],
   )
 
   function parseLineTotalInput(raw: string, fallback: number) {
@@ -1276,9 +1301,9 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
       const rowTint =
         source === "bp"
           ? getBsRowTint(r, filteredAoa[r] ?? [])
-          : r <= 1
+          : r < eepeSchema.headerRows - 1
             ? "header-light"
-            : r === 2
+            : r === eepeSchema.headerRows - 1
               ? "header-medium"
               : eepeSchema.rasaCol !== null
                 ? (() => {
@@ -1316,11 +1341,13 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
         const cellTint =
           source === "bp"
             ? getBsCellTint(filteredAoa, r, c, grandColIndex)
-            : c < eepeSchema.dataStartCol
-              ? "none"
-              : r <= 2
-                ? (() => {
-                  const headerVal = String(filteredAoa[0]?.[c] ?? "").trim()
+              : c < eepeSchema.dataStartCol
+                ? "none"
+                : r < eepeSchema.headerRows
+                  ? (() => {
+                      const metricHeaderRowIndex = Math.max(0, eepeSchema.headerRows - 1)
+                      if (r < metricHeaderRowIndex) return "none" as const
+                      const headerVal = String(filteredAoa[metricHeaderRowIndex]?.[c] ?? "").trim()
                     if (isPeriodLabel(headerVal)) return "period" as const
                     if (headerVal.startsWith("YTD")) return "ytd" as const
                     if (headerVal === "GRAND") return "grand" as const
@@ -1360,7 +1387,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
             s.font = { ...(s.font ?? {}), color: { rgb: grandTextRgb } }
           }
 
-          if (r <= 2) {
+          if (r < eepeSchema.headerRows) {
             s.font = rowTint === "header-medium"
               ? { ...headerFont, color: { rgb: headerMediumTextRgb } }
               : { ...headerFont, color: { rgb: headerLightTextRgb } }
@@ -1382,7 +1409,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
       colInfos.push({ wch: Math.min(max, 40) })
     }
     ws["!cols"] = colInfos
-    ws["!freeze"] = { xSplit: 0, ySplit: 3 }
+    ws["!freeze"] = { xSplit: 0, ySplit: source === "eepe-manual" ? eepeSchema.headerRows : 3 }
 
     const sheetLabel = data.metadata.sheetName || defaultSheetName
     const sheetName = sanitizeSheetNameForExcel(`${sheetLabel}_Olah`)

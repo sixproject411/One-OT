@@ -266,8 +266,24 @@ function isPercentMetric(metricLabel: string) {
   return metricLabel.trim().endsWith("(%)")
 }
 
+function findEepeHeaderRowIndex(aoa: CellValue[][]): number {
+  const searchLimit = Math.min(aoa.length, 24)
+  for (let i = 0; i < searchLimit; i += 1) {
+    const row = aoa[i] ?? []
+    if (normalizeText(row[0]) !== "LINE") continue
+    const hasRasa = normalizeText(row[1]) === "RASA"
+    const metricCol = hasRasa ? 2 : 1
+    if (normalizeText(row[metricCol]) === "METRIC") {
+      return i
+    }
+  }
+
+  return 2
+}
+
 export function resolveEepeManualSchema(aoa: CellValue[][]): EepeManualSchema {
-  const header = aoa[2] ?? []
+  const headerRowIndex = findEepeHeaderRowIndex(aoa)
+  const header = aoa[headerRowIndex] ?? []
   const lineCol = 0
   const hasRasa = normalizeText(header[1]) === "RASA"
   const rasaCol = hasRasa ? 1 : null
@@ -287,7 +303,7 @@ export function resolveEepeManualSchema(aoa: CellValue[][]): EepeManualSchema {
     unitCol,
     estimasiCol,
     dataStartCol,
-    headerRows: HEADER_ROWS,
+    headerRows: headerRowIndex + 1,
   }
 }
 

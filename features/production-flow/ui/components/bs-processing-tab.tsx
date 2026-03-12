@@ -425,6 +425,31 @@ function reorderEepeTotalRows(aoa: CellValue[][], placement: EepeManualTotalPlac
   return reordered
 }
 
+function insertBlankRowBetweenEepeLines(aoa: CellValue[][]): CellValue[][] {
+  if (aoa.length === 0) return []
+
+  const schema = resolveEepeManualSchema(aoa)
+  const headerRows = aoa.slice(0, schema.headerRows).map((row) => row.slice())
+  const dataRows = aoa.slice(schema.headerRows)
+  if (dataRows.length === 0) return headerRows
+
+  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0)
+  const blankRow: CellValue[] = Array.from({ length: columnCount }, () => "")
+  const output: CellValue[][] = [...headerRows]
+
+  let previousLine: string | null = null
+  dataRows.forEach((row, rowIndex) => {
+    const currentLine = String(row[schema.lineCol] ?? "").trim().toUpperCase()
+    if (rowIndex > 0 && previousLine !== null && currentLine !== previousLine) {
+      output.push(blankRow.slice())
+    }
+    output.push(row.slice())
+    previousLine = currentLine
+  })
+
+  return output
+}
+
 export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabProps) {
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [bpSnapshotKey, setBpSnapshotKey] = useState("")
@@ -545,6 +570,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   const [eepeDisplayMode, setEepeDisplayMode] = useState<EepeManualProcessingDisplayMode>("all")
   const [eepeRasaMode, setEepeRasaMode] = useState<EepeManualRasaMode>("detail")
   const [showEepeInputOutput, setShowEepeInputOutput] = useState(true)
+  const [showEepeLineSeparator, setShowEepeLineSeparator] = useState(true)
   const [eepeTotalPlacement, setEepeTotalPlacement] = useState<EepeManualTotalPlacement>(
     styleConfig.eepeManualTotalPlacement,
   )
@@ -826,13 +852,15 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     const displayed = transformEepeAoaForDisplay(
       filterEepeManualRows(aoaWithEepeEstimasi, hideEmptyRows, eepeDisplayMode, eepeRasaMode, showEepeInputOutput),
     )
-    return reorderEepeTotalRows(displayed, eepeTotalPlacement)
+    const reordered = reorderEepeTotalRows(displayed, eepeTotalPlacement)
+    return showEepeLineSeparator ? insertBlankRowBetweenEepeLines(reordered) : reordered
   }, [
     aoaWithAggregates,
     aoaWithEepeEstimasi,
     bpDisplayMode,
     eepeDisplayMode,
     showEepeInputOutput,
+    showEepeLineSeparator,
     eepeTotalPlacement,
     eepeRasaMode,
     hideEmptyRows,
@@ -1595,6 +1623,17 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
                 />
                 <Label htmlFor={`show-eepe-input-output-${source}`} className="cursor-pointer text-xs leading-tight">
                   Tampilkan INPUT/OUTPUT
+                </Label>
+              </div>
+
+              <div className="flex items-center gap-2 self-end pb-1">
+                <Switch
+                  id={`show-eepe-line-separator-${source}`}
+                  checked={showEepeLineSeparator}
+                  onCheckedChange={setShowEepeLineSeparator}
+                />
+                <Label htmlFor={`show-eepe-line-separator-${source}`} className="cursor-pointer text-xs leading-tight">
+                  Pisah antar line (1 baris kosong)
                 </Label>
               </div>
             </>

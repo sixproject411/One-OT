@@ -533,6 +533,37 @@ function insertBpTitleRows(aoa: CellValue[][]): CellValue[][] {
   ]
 }
 
+function insertBlankRowBetweenBpLines(aoa: CellValue[][]): CellValue[][] {
+  if (aoa.length === 0) return []
+
+  const metricHeaderRowIndex = Math.max(0, findBpMetricHeaderRowIndex(aoa))
+  const headerRows = metricHeaderRowIndex + 1
+  const header = aoa.slice(0, headerRows).map((row) => row.slice())
+  const dataRows = aoa.slice(headerRows)
+  if (dataRows.length === 0) return header
+
+  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0)
+  const blankRow: CellValue[] = Array.from({ length: columnCount }, () => "")
+  const output: CellValue[][] = [...header]
+
+  let previousLine: string | null = null
+  dataRows.forEach((row, index) => {
+    const currentRaw = String(row[0] ?? "").trim().toUpperCase()
+    const currentLine = currentRaw || previousLine
+
+    if (index > 0 && previousLine && currentLine && currentLine !== previousLine) {
+      output.push(blankRow.slice())
+    }
+
+    output.push(row.slice())
+    if (currentRaw) {
+      previousLine = currentRaw
+    }
+  })
+
+  return output
+}
+
 export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabProps) {
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [bpSnapshotKey, setBpSnapshotKey] = useState("")
@@ -642,6 +673,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   const [isSavingTotalPlacement, setIsSavingTotalPlacement] = useState(false)
 
   const [hideEmptyRows, setHideEmptyRows] = useState(false)
+  const [showBpLineSeparator, setShowBpLineSeparator] = useState(true)
   const [bpDisplayMode, setBpDisplayMode] = useState<BpDisplayMode>("all")
   const [sectionModeLine, setSectionModeLine] = useState<BpSectionMode>("all")
   const [sectionModeTotal, setSectionModeTotal] = useState<BpSectionMode>("all")
@@ -929,7 +961,8 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     if (source === "bp") {
       if (aoaWithAggregates.length === 0) return []
       const filtered = filterBpRows(aoaWithAggregates, 3, 5, hideEmptyRows, bpDisplayMode, sectionModeLine, sectionModeTotal)
-      return insertBpTitleRows(filtered)
+      const withTitles = insertBpTitleRows(filtered)
+      return showBpLineSeparator ? insertBlankRowBetweenBpLines(withTitles) : withTitles
     }
 
     if (aoaWithEepeEstimasi.length === 0) return []
@@ -943,6 +976,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     aoaWithAggregates,
     aoaWithEepeEstimasi,
     bpDisplayMode,
+    showBpLineSeparator,
     eepeDisplayMode,
     showEepeInputOutput,
     showEepeLineSeparator,
@@ -1684,6 +1718,17 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
                     <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="flex items-center gap-2 self-end pb-1">
+                <Switch
+                  id={`show-bp-line-separator-${source}`}
+                  checked={showBpLineSeparator}
+                  onCheckedChange={setShowBpLineSeparator}
+                />
+                <Label htmlFor={`show-bp-line-separator-${source}`} className="cursor-pointer text-xs leading-tight">
+                  Pisah antar line (1 baris kosong)
+                </Label>
               </div>
             </>
           ) : (

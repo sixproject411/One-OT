@@ -222,7 +222,14 @@ function getPreferredPeriodLabel(periodGroups: ColumnGroup[]): string {
   if (labels.includes("GRAND")) return "GRAND"
   const ytdLabel = labels.find((label) => label.startsWith("YTD"))
   if (ytdLabel) return ytdLabel
-  if (labels.includes("P4")) return "P4"
+  const latestPeriod = labels
+    .map((label) => {
+      const match = label.trim().match(/^P(\d+)$/i)
+      return match ? { label, number: Number(match[1]) } : null
+    })
+    .filter((value): value is { label: string; number: number } => value !== null)
+    .sort((a, b) => b.number - a.number)[0]
+  if (latestPeriod) return latestPeriod.label
   return labels[0] ?? ""
 }
 

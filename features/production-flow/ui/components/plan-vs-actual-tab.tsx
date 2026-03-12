@@ -45,6 +45,10 @@ function parsePercentValue(raw: CellValue): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+function isPeriodLabel(label: string): boolean {
+  return /^P\d+$/i.test(label.trim())
+}
+
 type PvaRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
 type PvaCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
 
@@ -66,7 +70,7 @@ function getPvaCellTint(displayAoa: CellValue[][] | null, rowIndex: number, colI
 
   if (rowIndex <= 2) {
     const tgl = String(displayAoa[0]?.[colIndex] ?? "").trim()
-    if (tgl === "P1" || tgl === "P2" || tgl === "P3" || tgl === "P4") return "period"
+    if (isPeriodLabel(tgl)) return "period"
     if (tgl.startsWith("YTD")) return "ytd"
     if (tgl === "GRAND") return "grand"
     return "none"
@@ -466,7 +470,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       const fillHeaderM   = { fgColor: { rgb: "DBEAFE" } }   // header row 2
       const fillSubtotal  = { fgColor: { rgb: "DBEAFE" } }   // blue-100 subtotal
       const fillTotal     = { fgColor: { rgb: "BFDBFE" } }   // blue-200 grand total
-      const fillPeriod    = { fgColor: { rgb: "EFF6FF" } }   // P1-P4 header
+      const fillPeriod    = { fgColor: { rgb: "EFF6FF" } }   // P1+ header
       const fillYtd       = { fgColor: { rgb: "F0FDF4" } }   // YTD header
       const fillGrand     = { fgColor: { rgb: "FFFBEB" } }   // GRAND header
       const fillPctBad    = { fgColor: { rgb: "FEE2E2" } }   // % >= 100

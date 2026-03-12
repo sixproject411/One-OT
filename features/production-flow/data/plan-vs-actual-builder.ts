@@ -25,7 +25,7 @@ interface DateParseOptions {
  *   [3] Actual ITEM NO [4] Actual ITEM
  *   [5..] interleaved data:
  *     - Daily cols: Plan, Actual (2 sub-cols)
- *     - Period cols (P1-P4, YTD P1-P4, GRAND): Plan, Actual, % (3 sub-cols)
+ *     - Period cols (P1+, YTD P1+, GRAND): Plan, Actual, % (3 sub-cols)
  *
  * When cutoffDay is set, daily cols beyond the cutoff are removed.
  * Period subtotals (P/YTD) are recalculated from included dailies (partial periods kept).
@@ -388,7 +388,9 @@ interface ColDescriptor {
   recalcDailyIndices: number[]
 }
 
-const PERIOD_ONLY_LABELS = new Set(['P1', 'P2', 'P3', 'P4'])
+function isPeriodLabel(label: string): boolean {
+  return /^P\d+$/i.test(label.trim())
+}
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -560,7 +562,7 @@ function buildColDescriptors(tglRow: CellValue[], dataColCount: number, cutoffDa
         recalcDailyIndices: [...allIncludedDailies],
       })
       currentPeriodDailies.length = 0
-    } else if (PERIOD_ONLY_LABELS.has(label)) {
+    } else if (isPeriodLabel(label)) {
       if (hasCutoff) {
         const includedInPeriod = currentPeriodDailies.filter(idx => descriptors[idx].include)
         descriptors.push({

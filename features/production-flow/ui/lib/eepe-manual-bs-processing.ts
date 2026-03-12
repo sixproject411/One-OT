@@ -888,6 +888,7 @@ export function filterEepeManualRows(
   hideEmpty: boolean,
   displayMode: EepeManualProcessingDisplayMode,
   rasaMode: EepeManualRasaMode,
+  showInputOutput = true,
 ): CellValue[][] {
   const schema = resolveEepeManualSchema(aoa)
 
@@ -897,6 +898,9 @@ export function filterEepeManualRows(
 
     const metric = String(row[schema.metricCol] ?? "").trim()
     const isPercentRow = isPercentMetric(metric)
+    const metricBase = metric.endsWith(" (%)") ? metric.slice(0, -4).trim().toUpperCase() : metric.toUpperCase()
+
+    if (!showInputOutput && (metricBase === "INPUT" || metricBase === "OUTPUT")) return false
 
     if (displayMode === "values" && isPercentRow) return false
     if (displayMode === "percent" && !isPercentRow) return false

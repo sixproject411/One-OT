@@ -544,6 +544,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   const [isSavingBpEstimation, setIsSavingBpEstimation] = useState(false)
   const [eepeDisplayMode, setEepeDisplayMode] = useState<EepeManualProcessingDisplayMode>("all")
   const [eepeRasaMode, setEepeRasaMode] = useState<EepeManualRasaMode>("detail")
+  const [showEepeInputOutput, setShowEepeInputOutput] = useState(true)
   const [eepeTotalPlacement, setEepeTotalPlacement] = useState<EepeManualTotalPlacement>(
     styleConfig.eepeManualTotalPlacement,
   )
@@ -823,7 +824,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
 
     if (aoaWithEepeEstimasi.length === 0) return []
     const displayed = transformEepeAoaForDisplay(
-      filterEepeManualRows(aoaWithEepeEstimasi, hideEmptyRows, eepeDisplayMode, eepeRasaMode),
+      filterEepeManualRows(aoaWithEepeEstimasi, hideEmptyRows, eepeDisplayMode, eepeRasaMode, showEepeInputOutput),
     )
     return reorderEepeTotalRows(displayed, eepeTotalPlacement)
   }, [
@@ -831,6 +832,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     aoaWithEepeEstimasi,
     bpDisplayMode,
     eepeDisplayMode,
+    showEepeInputOutput,
     eepeTotalPlacement,
     eepeRasaMode,
     hideEmptyRows,
@@ -1583,6 +1585,17 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
                     <SelectItem value="top">Atas per satuan</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+
+              <div className="flex items-center gap-2 self-end pb-1">
+                <Switch
+                  id={`show-eepe-input-output-${source}`}
+                  checked={showEepeInputOutput}
+                  onCheckedChange={setShowEepeInputOutput}
+                />
+                <Label htmlFor={`show-eepe-input-output-${source}`} className="cursor-pointer text-xs leading-tight">
+                  Tampilkan INPUT/OUTPUT
+                </Label>
               </div>
             </>
           )}

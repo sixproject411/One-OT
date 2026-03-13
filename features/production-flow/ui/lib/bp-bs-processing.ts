@@ -14,6 +14,13 @@ const DEFAULT_BP_BS_THRESHOLDS: BpBsThresholds = {
 }
 const NON_ALLU_KEYWORDS = ["kotak", "karton", "kaleng", "bucket", "sealware"] as const
 const META_COL_COUNT_WITH_ESTIMASI = 5
+const BP_SUMMARY_METRICS = new Set([
+  "total pakai",
+  "total bs",
+  "total % bs (overall)",
+  "persentase bs total allu",
+  "persentase bs total non-allu",
+])
 
 function parseNumericValue(raw: CellValue): number | null {
   if (typeof raw === "number") {
@@ -235,6 +242,7 @@ export function filterBpRows(
   displayMode: BpDisplayMode,
   sectionModeLine: BpSectionMode,
   sectionModeTotal: BpSectionMode,
+  showSummaryMetrics = true,
 ): CellValue[][] {
   return aoa.filter((row, rowIdx) => {
     if (rowIdx < headerRowCount) return true
@@ -242,12 +250,14 @@ export function filterBpRows(
     const isTotalBlock = String(row[0] ?? "").trim() === "TOTAL"
     const isPersentase = String(row[1] ?? "").trim() === "%"
     const infoVal = String(row[2] ?? "").trim()
+    const itemVal = String(row[3] ?? "").trim().toLowerCase()
     const sectionMode = isTotalBlock ? sectionModeTotal : sectionModeLine
 
     if (displayMode === "values" && isPersentase) return false
     if (displayMode === "percent" && !isPersentase) return false
     if (sectionMode === "total" && infoVal === "Per Gramasi") return false
     if (sectionMode === "gramasi" && infoVal === "Total") return false
+    if (!showSummaryMetrics && BP_SUMMARY_METRICS.has(itemVal)) return false
 
     if (hideEmpty) {
       for (let col = metaColCount; col < row.length; col += 1) {

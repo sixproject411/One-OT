@@ -674,6 +674,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
 
   const [hideEmptyRows, setHideEmptyRows] = useState(false)
   const [showBpLineSeparator, setShowBpLineSeparator] = useState(true)
+  const [showBpSummaryMetrics, setShowBpSummaryMetrics] = useState(true)
   const [bpDisplayMode, setBpDisplayMode] = useState<BpDisplayMode>("all")
   const [sectionModeLine, setSectionModeLine] = useState<BpSectionMode>("all")
   const [sectionModeTotal, setSectionModeTotal] = useState<BpSectionMode>("all")
@@ -960,7 +961,16 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   const filteredAoa = useMemo(() => {
     if (source === "bp") {
       if (aoaWithAggregates.length === 0) return []
-      const filtered = filterBpRows(aoaWithAggregates, 3, 5, hideEmptyRows, bpDisplayMode, sectionModeLine, sectionModeTotal)
+      const filtered = filterBpRows(
+        aoaWithAggregates,
+        3,
+        5,
+        hideEmptyRows,
+        bpDisplayMode,
+        sectionModeLine,
+        sectionModeTotal,
+        showBpSummaryMetrics,
+      )
       const withTitles = insertBpTitleRows(filtered)
       return showBpLineSeparator ? insertBlankRowBetweenBpLines(withTitles) : withTitles
     }
@@ -977,6 +987,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     aoaWithEepeEstimasi,
     bpDisplayMode,
     showBpLineSeparator,
+    showBpSummaryMetrics,
     eepeDisplayMode,
     showEepeInputOutput,
     showEepeLineSeparator,
@@ -1728,6 +1739,17 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
                 />
                 <Label htmlFor={`show-bp-line-separator-${source}`} className="cursor-pointer text-xs leading-tight">
                   Pisah antar line (1 baris kosong)
+                </Label>
+              </div>
+
+              <div className="flex items-center gap-2 self-end pb-1">
+                <Switch
+                  id={`show-bp-summary-metrics-${source}`}
+                  checked={showBpSummaryMetrics}
+                  onCheckedChange={setShowBpSummaryMetrics}
+                />
+                <Label htmlFor={`show-bp-summary-metrics-${source}`} className="cursor-pointer text-xs leading-tight">
+                  Tampilkan metric ringkasan TOTAL
                 </Label>
               </div>
             </>

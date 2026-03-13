@@ -1,0 +1,85 @@
+section,subsection,metric,cell,value,unit_or_note,source_type,formula,depends_on
+Production Wafer,Machine Group,Machine No set-1,C6,1,,hardcoded,,
+Production Wafer,Machine Group,Machine No set-1,D6,2 s/d 6,,hardcoded,,
+Production Wafer,Machine Group,Machine No set-2,F6,1,,hardcoded,,
+Production Wafer,Machine Group,Machine No set-2,G6,2s/d 6,,hardcoded,,
+Production Wafer,Baking Plate,Length,C7,288,mm,hardcoded,,
+Production Wafer,Baking Plate,Length,D7,347,mm,hardcoded,,
+Production Wafer,Baking Plate,Width,C9,468,mm,hardcoded,,
+Production Wafer,Baking Plate,Width,D9,486,mm,hardcoded,,
+Production Wafer,Oven,Speed,C10,32,sheet/min,hardcoded,,
+Production Wafer,Oven,Speed,D10,44,sheet/min,hardcoded,,
+Production Wafer,Ratio,Sheet:Cream,C11,40.15:59.85,ratio,hardcoded,,
+Production Wafer,Sheet,Thickness,C12,2.7,mm,hardcoded,,
+Production Wafer,Sheet,Weight baseline,D13,62.50,g,hardcoded,,
+Production Wafer,Book,#Sheet,C16,4,sheet,hardcoded,,
+Production Wafer,Book,#Sheet,F16,5,sheet,hardcoded,,
+Production Wafer,Book,Thickness,C18,11,mm,hardcoded,,
+Production Wafer,Book,Thickness,F18,14,mm,hardcoded,,
+Production Wafer,Piece,Length,C20,37,mm,hardcoded,,
+Production Wafer,Piece,Width,C21,39,mm,hardcoded,,
+Production Wafer,Piece,Width alt,F21,23,mm,hardcoded,,
+Production Wafer,Packaging,Piece/Pack target,B26,32,piece,hardcoded,,
+Production Wafer,Packaging,Piece/Pack target alt,B27,192,piece,hardcoded,,
+Production Wafer,Packaging,Pack/Inner target,B28,32,pack,hardcoded,,
+Production Wafer,Packaging,Inner/Outer target,B31,32,inner,hardcoded,,
+Production Wafer,Packaging,Inner/Outer target alt,B32,192,outer,hardcoded,,
+Stock Specification,Adonan,Holding,K7,4.3,kg/cm,hardcoded,,
+Stock Specification,Adonan,Holding,L7,6.9,kg/cm,hardcoded,,
+Stock Specification,Adonan,Pipe,K9,4,kg,hardcoded,,
+Stock Specification,Adonan,Pipe,L9,30,kg,hardcoded,,
+Stock Specification,Cream,Density,K31,1.28,kg/l,hardcoded,,
+Stock Specification,Cream,Tube scale,P21,24.27,kg/cm,hardcoded,,
+BS Standard,BS,BS ADONAN,T7,0.2,%,hardcoded,,
+BS Standard,BS,BS OVEN BASAH,T9,5,%,hardcoded,,
+BS Standard,BS,BS SHEET,T10,0.6,%,hardcoded,,
+BS Standard,BS,BS CREAM,T11,0.5,%,hardcoded,,
+BS Standard,BS,BS BOOK,T12,0.5,%,hardcoded,,
+BS Standard,BS,BS WAFER BAIK,T14,2,%,hardcoded,,
+Line Weight Standard,Header,First line index,AD3,1,line_no,hardcoded,,
+ALU & Packing Notes,ALU,Roll 32G nominal,C40,BERAT 1 ROLL ALLU 32 G = 11.4 KG,note,hardcoded,,
+ALU & Packing Notes,ALU,Roll 32G actual,G40,11.23,kg,hardcoded,,
+ALU & Packing Notes,ALU,Roll 85G nominal,C41,BERAT 1 ROLL ALLU 85 G = 17.28 KG,note,hardcoded,,
+ALU & Packing Notes,ALU,Roll 85G actual,G41,17.42,kg,hardcoded,,
+ALU & Packing Notes,ALU,Roll 192G nominal,C42,BERAT 1 ROLL ALLU 192 G = 18.75 KG,note,hardcoded,,
+ALU & Packing Notes,ALU,Roll 192G actual,G42,19.1,kg,hardcoded,,
+Line Weight Standard,Header,Auto line numbering start,AH3,2,line_no,formula,1+SPEC!AD3,AD3
+Line Weight Standard,Header,Auto line numbering end,ET3,31,line_no,formula,1+SPEC!EP3,EP3
+Stock Specification,Header,Auto product index,L5,2,index,formula,SPEC!K5+1,K5
+Stock Specification,Header,Auto BS index,R9,2,index,formula,SPEC!R7+1,R7
+Production Wafer,Sheet Weight,Sheet weight derived set-1,C13,49.95,g,formula,PRODUCT(SPEC!C7,SPEC!C9)/PRODUCT(SPEC!D7,SPEC!D9)*SPEC!D13,C7|C9|D7|D9|D13
+Production Wafer,Sheet Weight,Sheet weight derived set-2,F13,50.0,g,formula,PRODUCT(SPEC!F7,SPEC!F9)/PRODUCT(SPEC!G7,SPEC!G9)*SPEC!G13,F7|F9|G7|G9|G13
+Production Wafer,Book Layer,Cream layer count set-1,C17,3,layer,formula,SPEC!C16-1,C16
+Production Wafer,Book Layer,Cream layer count set-2,F17,4,layer,formula,SPEC!F16-1,F16
+Production Wafer,Book Weight,Book weight set-1,C19,497.7,g,formula,"(1+(MID(SPEC!$C$11,7,5)/MID(SPEC!$C$11,1,5)))*SPEC!C13*SPEC!$C$16",C11|C13|C16
+Production Wafer,Book Weight,Book weight set-2,F19,622.1,g,formula,"(1+(MID(SPEC!$C$11,7,5)/MID(SPEC!$C$11,1,5)))*SPEC!F13*SPEC!$F$16",C11|F13|F16
+Production Wafer,Cutting Geometry,Piece/length set-1,C22,7,piece,formula,INT(SPEC!C7/SPEC!$C21),C7|C21
+Production Wafer,Cutting Geometry,Piece/width set-1,C23,12,piece,formula,INT(SPEC!C9/SPEC!$C20),C9|C20
+Production Wafer,Cutting Geometry,Piece/length set-2,F22,12,piece,formula,INT(SPEC!F7/SPEC!$F21),F7|F21
+Production Wafer,Cutting Geometry,Piece/width set-2,F23,12,piece,formula,INT(SPEC!F9/SPEC!$F20),F9|F20
+Production Wafer,Piece Weight,Piece weight set-1,C25,5.33,g,formula,PRODUCT(SPEC!C20,SPEC!C21)/PRODUCT(SPEC!C7,SPEC!C9)*SPEC!C19,C20|C21|C7|C9|C19
+Production Wafer,Piece Weight,Piece weight set-2,F25,3.93,g,formula,PRODUCT(SPEC!F20,SPEC!F21)/PRODUCT(SPEC!F7,SPEC!F9)*SPEC!F19,F20|F21|F7|F9|F19
+Production Wafer,Packaging Calc,Piece/pack count set-1,C26,6,piece,formula,INT(SPEC!B26/SPEC!$C$25),B26|C25
+Production Wafer,Packaging Calc,Piece/pack count set-2,F26,8,piece,formula,INT(SPEC!B26/SPEC!$F$25),B26|F25
+Production Wafer,Packaging Calc,Piece/pack count 192,C27,36,piece,formula,INT(SPEC!B27/SPEC!$C$25),B27|C25
+Production Wafer,Packaging Calc,Inner/outer conversion set-1,C32,24,count,formula,INT(SPEC!B31/SPEC!B32*SPEC!C31*SPEC!C28),B31|B32|C31|C28
+Production Wafer,Packaging Calc,Inner/outer conversion set-2,F32,24,count,formula,INT(SPEC!B31/SPEC!B32*SPEC!F31*SPEC!F28),B31|B32|F31|F28
+BS Standard,BS Cutting,BS cutting set-1,T13,10.07,%,formula,"(PRODUCT(SPEC!C7,SPEC!C9)-PRODUCT(SPEC!C20,SPEC!C21,SPEC!C22,SPEC!C23))/PRODUCT(SPEC!C7,SPEC!C9)*100",C7|C9|C20|C21|C22|C23
+BS Standard,BS Cutting,BS cutting set-2,U13,7.59,%,formula,"(PRODUCT(SPEC!D7,SPEC!D9)-PRODUCT(SPEC!C20,SPEC!C21,SPEC!D22,SPEC!D23))/PRODUCT(SPEC!D7,SPEC!D9)*100",D7|D9|C20|C21|D22|D23
+BS Standard,BS Cutting,BS cutting set-1 alt,W13,9.08,%,formula,"(PRODUCT(SPEC!F7,SPEC!F9)-PRODUCT(SPEC!F20,SPEC!F21,SPEC!F22,SPEC!F23))/PRODUCT(SPEC!F7,SPEC!F9)*100",F7|F9|F20|F21|F22|F23
+BS Standard,BS Cutting,BS cutting set-2 alt,X13,4.63,%,formula,"(PRODUCT(SPEC!G7,SPEC!G9)-PRODUCT(SPEC!F20,SPEC!F21,SPEC!G22,SPEC!G23))/PRODUCT(SPEC!G7,SPEC!G9)*100",G7|G9|F20|F21|G22|G23
+BS Standard,BS Cutting,BS cutting invalid slot,V13,#DIV/0!,error,formula,"(PRODUCT(SPEC!E7,SPEC!E9)-PRODUCT(SPEC!D20,SPEC!D21,SPEC!E22,SPEC!E23))/PRODUCT(SPEC!E7,SPEC!E9)*100",E7|E9|D20|D21|E22|E23
+Stock Specification,Vessel Calc,Holding volume estimate,K18,"4,224.00",derived,formula,22/7*80*80*210/1000,
+Stock Specification,Vessel Calc,Pipe volume estimate,K19,54.36,derived,formula,22/7*1.9*1.9*4791/1000,
+Stock Specification,Cream Calc,Tube-derived output,O21,946.53,derived,formula,39*P21,P21
+Stock Specification,Vessel Calc,Volume tabung,K29,"4,492.12",dm3,formula,22/7*83.5*83.5*205/1000,
+Stock Specification,Vessel Calc,Volume kerucut,K30,255.65,dm3,formula,1/3*22/7*83.5*83.5*35/1000,
+Stock Specification,Cream Calc,Berat cream from tabung,K32,28.04836571,kg/cm,formula,(+SPEC!K29)*SPEC!K31/205,K29|K31
+Stock Specification,Pipe Calc,Pipe volume,K33,119.94,dm3,formula,3.14*3*3*4244/1000,
+Stock Specification,Pipe Calc,Pipe mass,M33,153.5173632,derived,formula,+SPEC!K33*SPEC!K31,K33|K31
+Stock Specification,Vessel Calc,Volume tabung line-3,K39,"4,481.52",dm3,formula,22/7*97.5*97.5*150/1000,
+Stock Specification,Vessel Calc,Mass from tabung line-3,M39,5601.897321,derived,formula,SPEC!K39*1.25,K39
+Stock Specification,Vessel Calc,Volume kerucut line-3,K40,448.15,dm3,formula,1/3*22/7*97.5*97.5*45/1000,
+Stock Specification,Vessel Calc,Mass from kerucut line-3,M40,560.1897321,derived,formula,SPEC!K40*1.25,K40
+Stock Specification,Cream Calc,Berat cream line-3,K42,38.24228571,kg/cm,formula,+SPEC!K39*SPEC!K41/150,K39|K41
+Stock Specification,Pipe Calc,Pipe volume line-3,K43,85.46,dm3,formula,3.14*3.175*3.175*2700/1000,

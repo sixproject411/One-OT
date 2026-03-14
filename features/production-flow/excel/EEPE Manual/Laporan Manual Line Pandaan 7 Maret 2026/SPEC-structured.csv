@@ -1,85 +1,78 @@
-section,subsection,metric,cell,value,unit_or_note,source_type,formula,depends_on
-Production Wafer,Machine Group,Machine No set-1,C6,1,,hardcoded,,
-Production Wafer,Machine Group,Machine No set-1,D6,2 s/d 6,,hardcoded,,
-Production Wafer,Machine Group,Machine No set-2,F6,1,,hardcoded,,
-Production Wafer,Machine Group,Machine No set-2,G6,2s/d 6,,hardcoded,,
-Production Wafer,Baking Plate,Length,C7,288,mm,hardcoded,,
-Production Wafer,Baking Plate,Length,D7,347,mm,hardcoded,,
-Production Wafer,Baking Plate,Width,C9,468,mm,hardcoded,,
-Production Wafer,Baking Plate,Width,D9,486,mm,hardcoded,,
-Production Wafer,Oven,Speed,C10,32,sheet/min,hardcoded,,
-Production Wafer,Oven,Speed,D10,44,sheet/min,hardcoded,,
-Production Wafer,Ratio,Sheet:Cream,C11,40.15:59.85,ratio,hardcoded,,
-Production Wafer,Sheet,Thickness,C12,2.7,mm,hardcoded,,
-Production Wafer,Sheet,Weight baseline,D13,62.50,g,hardcoded,,
-Production Wafer,Book,#Sheet,C16,4,sheet,hardcoded,,
-Production Wafer,Book,#Sheet,F16,5,sheet,hardcoded,,
-Production Wafer,Book,Thickness,C18,11,mm,hardcoded,,
-Production Wafer,Book,Thickness,F18,14,mm,hardcoded,,
-Production Wafer,Piece,Length,C20,37,mm,hardcoded,,
-Production Wafer,Piece,Width,C21,39,mm,hardcoded,,
-Production Wafer,Piece,Width alt,F21,23,mm,hardcoded,,
-Production Wafer,Packaging,Piece/Pack target,B26,32,piece,hardcoded,,
-Production Wafer,Packaging,Piece/Pack target alt,B27,192,piece,hardcoded,,
-Production Wafer,Packaging,Pack/Inner target,B28,32,pack,hardcoded,,
-Production Wafer,Packaging,Inner/Outer target,B31,32,inner,hardcoded,,
-Production Wafer,Packaging,Inner/Outer target alt,B32,192,outer,hardcoded,,
-Stock Specification,Adonan,Holding,K7,4.3,kg/cm,hardcoded,,
-Stock Specification,Adonan,Holding,L7,6.9,kg/cm,hardcoded,,
-Stock Specification,Adonan,Pipe,K9,4,kg,hardcoded,,
-Stock Specification,Adonan,Pipe,L9,30,kg,hardcoded,,
-Stock Specification,Cream,Density,K31,1.28,kg/l,hardcoded,,
-Stock Specification,Cream,Tube scale,P21,24.27,kg/cm,hardcoded,,
-BS Standard,BS,BS ADONAN,T7,0.2,%,hardcoded,,
-BS Standard,BS,BS OVEN BASAH,T9,5,%,hardcoded,,
-BS Standard,BS,BS SHEET,T10,0.6,%,hardcoded,,
-BS Standard,BS,BS CREAM,T11,0.5,%,hardcoded,,
-BS Standard,BS,BS BOOK,T12,0.5,%,hardcoded,,
-BS Standard,BS,BS WAFER BAIK,T14,2,%,hardcoded,,
-Line Weight Standard,Header,First line index,AD3,1,line_no,hardcoded,,
-ALU & Packing Notes,ALU,Roll 32G nominal,C40,BERAT 1 ROLL ALLU 32 G = 11.4 KG,note,hardcoded,,
-ALU & Packing Notes,ALU,Roll 32G actual,G40,11.23,kg,hardcoded,,
-ALU & Packing Notes,ALU,Roll 85G nominal,C41,BERAT 1 ROLL ALLU 85 G = 17.28 KG,note,hardcoded,,
-ALU & Packing Notes,ALU,Roll 85G actual,G41,17.42,kg,hardcoded,,
-ALU & Packing Notes,ALU,Roll 192G nominal,C42,BERAT 1 ROLL ALLU 192 G = 18.75 KG,note,hardcoded,,
-ALU & Packing Notes,ALU,Roll 192G actual,G42,19.1,kg,hardcoded,,
-Line Weight Standard,Header,Auto line numbering start,AH3,2,line_no,formula,1+SPEC!AD3,AD3
-Line Weight Standard,Header,Auto line numbering end,ET3,31,line_no,formula,1+SPEC!EP3,EP3
-Stock Specification,Header,Auto product index,L5,2,index,formula,SPEC!K5+1,K5
-Stock Specification,Header,Auto BS index,R9,2,index,formula,SPEC!R7+1,R7
-Production Wafer,Sheet Weight,Sheet weight derived set-1,C13,49.95,g,formula,PRODUCT(SPEC!C7,SPEC!C9)/PRODUCT(SPEC!D7,SPEC!D9)*SPEC!D13,C7|C9|D7|D9|D13
-Production Wafer,Sheet Weight,Sheet weight derived set-2,F13,50.0,g,formula,PRODUCT(SPEC!F7,SPEC!F9)/PRODUCT(SPEC!G7,SPEC!G9)*SPEC!G13,F7|F9|G7|G9|G13
-Production Wafer,Book Layer,Cream layer count set-1,C17,3,layer,formula,SPEC!C16-1,C16
-Production Wafer,Book Layer,Cream layer count set-2,F17,4,layer,formula,SPEC!F16-1,F16
-Production Wafer,Book Weight,Book weight set-1,C19,497.7,g,formula,"(1+(MID(SPEC!$C$11,7,5)/MID(SPEC!$C$11,1,5)))*SPEC!C13*SPEC!$C$16",C11|C13|C16
-Production Wafer,Book Weight,Book weight set-2,F19,622.1,g,formula,"(1+(MID(SPEC!$C$11,7,5)/MID(SPEC!$C$11,1,5)))*SPEC!F13*SPEC!$F$16",C11|F13|F16
-Production Wafer,Cutting Geometry,Piece/length set-1,C22,7,piece,formula,INT(SPEC!C7/SPEC!$C21),C7|C21
-Production Wafer,Cutting Geometry,Piece/width set-1,C23,12,piece,formula,INT(SPEC!C9/SPEC!$C20),C9|C20
-Production Wafer,Cutting Geometry,Piece/length set-2,F22,12,piece,formula,INT(SPEC!F7/SPEC!$F21),F7|F21
-Production Wafer,Cutting Geometry,Piece/width set-2,F23,12,piece,formula,INT(SPEC!F9/SPEC!$F20),F9|F20
-Production Wafer,Piece Weight,Piece weight set-1,C25,5.33,g,formula,PRODUCT(SPEC!C20,SPEC!C21)/PRODUCT(SPEC!C7,SPEC!C9)*SPEC!C19,C20|C21|C7|C9|C19
-Production Wafer,Piece Weight,Piece weight set-2,F25,3.93,g,formula,PRODUCT(SPEC!F20,SPEC!F21)/PRODUCT(SPEC!F7,SPEC!F9)*SPEC!F19,F20|F21|F7|F9|F19
-Production Wafer,Packaging Calc,Piece/pack count set-1,C26,6,piece,formula,INT(SPEC!B26/SPEC!$C$25),B26|C25
-Production Wafer,Packaging Calc,Piece/pack count set-2,F26,8,piece,formula,INT(SPEC!B26/SPEC!$F$25),B26|F25
-Production Wafer,Packaging Calc,Piece/pack count 192,C27,36,piece,formula,INT(SPEC!B27/SPEC!$C$25),B27|C25
-Production Wafer,Packaging Calc,Inner/outer conversion set-1,C32,24,count,formula,INT(SPEC!B31/SPEC!B32*SPEC!C31*SPEC!C28),B31|B32|C31|C28
-Production Wafer,Packaging Calc,Inner/outer conversion set-2,F32,24,count,formula,INT(SPEC!B31/SPEC!B32*SPEC!F31*SPEC!F28),B31|B32|F31|F28
-BS Standard,BS Cutting,BS cutting set-1,T13,10.07,%,formula,"(PRODUCT(SPEC!C7,SPEC!C9)-PRODUCT(SPEC!C20,SPEC!C21,SPEC!C22,SPEC!C23))/PRODUCT(SPEC!C7,SPEC!C9)*100",C7|C9|C20|C21|C22|C23
-BS Standard,BS Cutting,BS cutting set-2,U13,7.59,%,formula,"(PRODUCT(SPEC!D7,SPEC!D9)-PRODUCT(SPEC!C20,SPEC!C21,SPEC!D22,SPEC!D23))/PRODUCT(SPEC!D7,SPEC!D9)*100",D7|D9|C20|C21|D22|D23
-BS Standard,BS Cutting,BS cutting set-1 alt,W13,9.08,%,formula,"(PRODUCT(SPEC!F7,SPEC!F9)-PRODUCT(SPEC!F20,SPEC!F21,SPEC!F22,SPEC!F23))/PRODUCT(SPEC!F7,SPEC!F9)*100",F7|F9|F20|F21|F22|F23
-BS Standard,BS Cutting,BS cutting set-2 alt,X13,4.63,%,formula,"(PRODUCT(SPEC!G7,SPEC!G9)-PRODUCT(SPEC!F20,SPEC!F21,SPEC!G22,SPEC!G23))/PRODUCT(SPEC!G7,SPEC!G9)*100",G7|G9|F20|F21|G22|G23
-BS Standard,BS Cutting,BS cutting invalid slot,V13,#DIV/0!,error,formula,"(PRODUCT(SPEC!E7,SPEC!E9)-PRODUCT(SPEC!D20,SPEC!D21,SPEC!E22,SPEC!E23))/PRODUCT(SPEC!E7,SPEC!E9)*100",E7|E9|D20|D21|E22|E23
-Stock Specification,Vessel Calc,Holding volume estimate,K18,"4,224.00",derived,formula,22/7*80*80*210/1000,
-Stock Specification,Vessel Calc,Pipe volume estimate,K19,54.36,derived,formula,22/7*1.9*1.9*4791/1000,
-Stock Specification,Cream Calc,Tube-derived output,O21,946.53,derived,formula,39*P21,P21
-Stock Specification,Vessel Calc,Volume tabung,K29,"4,492.12",dm3,formula,22/7*83.5*83.5*205/1000,
-Stock Specification,Vessel Calc,Volume kerucut,K30,255.65,dm3,formula,1/3*22/7*83.5*83.5*35/1000,
-Stock Specification,Cream Calc,Berat cream from tabung,K32,28.04836571,kg/cm,formula,(+SPEC!K29)*SPEC!K31/205,K29|K31
-Stock Specification,Pipe Calc,Pipe volume,K33,119.94,dm3,formula,3.14*3*3*4244/1000,
-Stock Specification,Pipe Calc,Pipe mass,M33,153.5173632,derived,formula,+SPEC!K33*SPEC!K31,K33|K31
-Stock Specification,Vessel Calc,Volume tabung line-3,K39,"4,481.52",dm3,formula,22/7*97.5*97.5*150/1000,
-Stock Specification,Vessel Calc,Mass from tabung line-3,M39,5601.897321,derived,formula,SPEC!K39*1.25,K39
-Stock Specification,Vessel Calc,Volume kerucut line-3,K40,448.15,dm3,formula,1/3*22/7*97.5*97.5*45/1000,
-Stock Specification,Vessel Calc,Mass from kerucut line-3,M40,560.1897321,derived,formula,SPEC!K40*1.25,K40
-Stock Specification,Cream Calc,Berat cream line-3,K42,38.24228571,kg/cm,formula,+SPEC!K39*SPEC!K41/150,K39|K41
-Stock Specification,Pipe Calc,Pipe volume line-3,K43,85.46,dm3,formula,3.14*3.175*3.175*2700/1000,
+workbook_name,sheet_name,section,subsection,group_name,metric_name,cell_ref,value,evaluated_value,value_type,unit
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BAKING PLATE,TANGO - Mesin 1,Panjang Baking Plate,C7,288,288,hardcoded,mm
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BAKING PLATE,TANGO - Mesin 2 s/d 6,Panjang Baking Plate,D7,347,347,hardcoded,mm
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BAKING PLATE,TANGO - Mesin 1,Lebar Baking Plate,C9,468,468,hardcoded,mm
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BAKING PLATE,TANGO - Mesin 2 s/d 6,Lebar Baking Plate,D9,486,486,hardcoded,mm
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,OVEN,TANGO - Mesin 1,Speed Oven,C10,32,32,hardcoded,sheet/min
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,OVEN,TANGO - Mesin 2 s/d 6,Speed Oven,D10,44,44,hardcoded,sheet/min
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,RATIO,TANGO,Rasio Sheet:Cream,C11,40.15:59.85,40.15:59.85,hardcoded,ratio
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,SHEET,TANGO - Mesin 1,Ketebalan Sheet,C12,2.7,2.7,hardcoded,mm
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,SHEET,TANGO - Mesin 2 s/d 6,Berat Sheet Acuan,D13,62.5,62.50,hardcoded,g
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BOOK,TANGO - Mesin 1,Jumlah Sheet per Book,C16,4,4,hardcoded,sheet
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BOOK,TANGO - Mesin 7,Jumlah Sheet per Book,F16,5,5,hardcoded,sheet
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BOOK,TANGO - Mesin 1,Ketebalan Book,C18,11,11,hardcoded,mm
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BOOK,TANGO - Mesin 7,Ketebalan Book,F18,14,14,hardcoded,mm
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PIECE,TANGO - Mesin 1,Panjang Piece,C20,37,37,hardcoded,mm
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PIECE,TANGO - Mesin 1,Lebar Piece,C21,39,39,hardcoded,mm
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PIECE,TANGO - Mesin 7,Lebar Piece,F21,23,23,hardcoded,mm
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PACKAGING,Kemasan,Target Piece per Pack Kecil,B26,32,32,hardcoded,piece
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PACKAGING,Kemasan,Target Piece per Pack Besar,B27,192,192,hardcoded,piece
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PACKAGING,Kemasan,Target Pack per Inner Box,B28,32,32,hardcoded,pack
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PACKAGING,Kemasan,Target Inner per Outer Box,B31,32,32,hardcoded,inner
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PACKAGING,Kemasan,Pembagi Konversi Outer,B32,192,192,hardcoded,outer
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,SHEET,TANGO - Mesin 1,Berat Sheet Turunan,C13,"PRODUCT(SPEC!C7,SPEC!C9)/PRODUCT(SPEC!D7,SPEC!D9)*SPEC!D13",49.95,formula,g
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,SHEET,TANGO - Mesin 1 alt,Berat Sheet Turunan Alt,F13,"PRODUCT(SPEC!F7,SPEC!F9)/PRODUCT(SPEC!G7,SPEC!G9)*SPEC!G13",50.0,formula,g
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BOOK,TANGO - Mesin 1,Jumlah Cream Layer,C17,SPEC!C16-1,3,formula,layer
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BOOK,TANGO - Mesin 7,Jumlah Cream Layer,F17,SPEC!F16-1,4,formula,layer
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BOOK,TANGO - Mesin 1,Berat Book,C19,"(1+(MID(SPEC!$C$11,7,5)/MID(SPEC!$C$11,1,5)))*SPEC!C13*SPEC!$C$16",497.7,formula,g
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,BOOK,TANGO - Mesin 7,Berat Book,F19,"(1+(MID(SPEC!$C$11,7,5)/MID(SPEC!$C$11,1,5)))*SPEC!F13*SPEC!$F$16",622.1,formula,g
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PIECE,TANGO - Mesin 1,Piece per Length,C22,INT(SPEC!C7/SPEC!$C21),7,formula,piece
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PIECE,TANGO - Mesin 1,Piece per Width,C23,INT(SPEC!C9/SPEC!$C20),12,formula,piece
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PIECE,TANGO - Mesin 7,Piece per Length,F22,INT(SPEC!F7/SPEC!$F21),12,formula,piece
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PIECE,TANGO - Mesin 7,Piece per Width,F23,INT(SPEC!F9/SPEC!$F20),12,formula,piece
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PIECE,TANGO - Mesin 1,Berat Piece,C25,"PRODUCT(SPEC!C20,SPEC!C21)/PRODUCT(SPEC!C7,SPEC!C9)*SPEC!C19",5.33,formula,g
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PIECE,TANGO - Mesin 7,Berat Piece,F25,"PRODUCT(SPEC!F20,SPEC!F21)/PRODUCT(SPEC!F7,SPEC!F9)*SPEC!F19",3.93,formula,g
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PACKAGING,Kemasan 32g,Piece per Pack Aktual,C26,INT(SPEC!B26/SPEC!$C$25),6,formula,piece
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PACKAGING,Kemasan 32g alt,Piece per Pack Aktual,F26,INT(SPEC!B26/SPEC!$F$25),8,formula,piece
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PACKAGING,Kemasan 192g,Piece per Pack Aktual,C27,INT(SPEC!B27/SPEC!$C$25),36,formula,piece
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PACKAGING,Kemasan,Konversi Inner-Outer,C32,INT(SPEC!B31/SPEC!B32*SPEC!C31*SPEC!C28),24,formula,count
+L19032026CH.xls,SPEC,SPESIFICATION PRODUCTION WAFER,PACKAGING,Kemasan alt,Konversi Inner-Outer,F32,INT(SPEC!B31/SPEC!B32*SPEC!F31*SPEC!F28),24,formula,count
+L19032026CH.xls,SPEC,BS STANDARD,BS,Mesin 1,BS Adonan,T7,0.2,0.2,hardcoded,%
+L19032026CH.xls,SPEC,BS STANDARD,BS,Mesin 1,BS Oven Basah,T9,5,5,hardcoded,%
+L19032026CH.xls,SPEC,BS STANDARD,BS,Mesin 1,BS Sheet,T10,0.6,0.6,hardcoded,%
+L19032026CH.xls,SPEC,BS STANDARD,BS,Mesin 1,BS Cream,T11,0.5,0.5,hardcoded,%
+L19032026CH.xls,SPEC,BS STANDARD,BS,Mesin 1,BS Book,T12,0.5,0.5,hardcoded,%
+L19032026CH.xls,SPEC,BS STANDARD,BS CUTTING,Mesin 1,Standar BS Cutting,T13,"(PRODUCT(SPEC!C7,SPEC!C9)-PRODUCT(SPEC!C20,SPEC!C21,SPEC!C22,SPEC!C23))/PRODUCT(SPEC!C7,SPEC!C9)*100",10.07,formula,%
+L19032026CH.xls,SPEC,BS STANDARD,BS CUTTING,Mesin 2 s/d 6,Standar BS Cutting,U13,"(PRODUCT(SPEC!D7,SPEC!D9)-PRODUCT(SPEC!C20,SPEC!C21,SPEC!D22,SPEC!D23))/PRODUCT(SPEC!D7,SPEC!D9)*100",7.59,formula,%
+L19032026CH.xls,SPEC,BS STANDARD,BS CUTTING,Mesin 1 alt,Standar BS Cutting,W13,"(PRODUCT(SPEC!F7,SPEC!F9)-PRODUCT(SPEC!F20,SPEC!F21,SPEC!F22,SPEC!F23))/PRODUCT(SPEC!F7,SPEC!F9)*100",9.08,formula,%
+L19032026CH.xls,SPEC,BS STANDARD,BS CUTTING,Mesin 2 s/d 6 alt,Standar BS Cutting,X13,"(PRODUCT(SPEC!G7,SPEC!G9)-PRODUCT(SPEC!F20,SPEC!F21,SPEC!G22,SPEC!G23))/PRODUCT(SPEC!G7,SPEC!G9)*100",4.63,formula,%
+L19032026CH.xls,SPEC,BS STANDARD,BS CUTTING,Mesin 7,Standar BS Cutting (slot kosong),V13,"(PRODUCT(SPEC!E7,SPEC!E9)-PRODUCT(SPEC!D20,SPEC!D21,SPEC!E22,SPEC!E23))/PRODUCT(SPEC!E7,SPEC!E9)*100",#DIV/0!,formula,error
+L19032026CH.xls,SPEC,BS STANDARD,BS CUTTING,Mesin 7 alt,Standar BS Cutting (slot kosong),Y13,"(PRODUCT(SPEC!H7,SPEC!H9)-PRODUCT(SPEC!H20,SPEC!H21,SPEC!H22,SPEC!H23))/PRODUCT(SPEC!H7,SPEC!H9)*100",#DIV/0!,formula,error
+L19032026CH.xls,SPEC,BS STANDARD,BS,Mesin 1,BS Wafer Baik,T14,2,2,hardcoded,%
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,ADONAN,Mesin 1,Holding Adonan,K7,4.3,4.3,hardcoded,kg/cm
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,ADONAN,Mesin 2,Holding Adonan,L7,6.9,6.9,hardcoded,kg/cm
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,ADONAN,Mesin 1,Pipe Adonan,K9,4,4,hardcoded,kg
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,ADONAN,Mesin 2,Pipe Adonan,L9,30,30,hardcoded,kg
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,CREAM,Umum,Berat Jenis Conche,K31,1.28,1.28,hardcoded,kg/l
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,CREAM,Line 9,Skala Tube,P21,24.27,24.27,hardcoded,kg/cm
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,CREAM,Line 9,Pipe Cream,P22,184.194738,184.194738,hardcoded,kg
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,VOLUME,Line 9,Volume Holding (estimasi),K18,22/7*80*80*210/1000," 4,224.00 ",formula,dm3
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,VOLUME,Line 9,Volume Pipe (estimasi),K19,22/7*1.9*1.9*4791/1000, 54.36 ,formula,dm3
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,VOLUME,Line 9,Output Tube Turunan,O21,39*P21,946.53,formula,kg
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,VOLUME,Line 9,Volume Tabung,K29,22/7*83.5*83.5*205/1000," 4,492.12 ",formula,dm3
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,VOLUME,Line 9,Volume Kerucut,K30,1/3*22/7*83.5*83.5*35/1000, 255.65 ,formula,dm3
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,CREAM,Line 9,Berat Cream per cm,K32,(+SPEC!K29)*SPEC!K31/205,28.04836571,formula,kg/cm
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,PIPA,Line 9,Volume Pipa,K33,3.14*3*3*4244/1000,119.94,formula,dm3
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,PIPA,Line 9,Massa Pipa,M33,+SPEC!K33*SPEC!K31,153.5173632,formula,kg
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,VOLUME,Line 3,Volume Tabung,K39,22/7*97.5*97.5*150/1000," 4,481.52 ",formula,dm3
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,VOLUME,Line 3,Massa dari Tabung,M39,SPEC!K39*1.25,5601.897321,formula,kg
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,VOLUME,Line 3,Volume Kerucut,K40,1/3*22/7*97.5*97.5*45/1000, 448.15 ,formula,dm3
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,VOLUME,Line 3,Massa dari Kerucut,M40,SPEC!K40*1.25,560.1897321,formula,kg
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,CREAM,Line 3,Berat Cream per cm,K42,+SPEC!K39*SPEC!K41/150,38.24228571,formula,kg/cm
+L19032026CH.xls,SPEC,SPESIFICATION STOCK,PIPA,Line 3,Volume Pipa,K43,3.14*3.175*3.175*2700/1000,85.46,formula,dm3
+L19032026CH.xls,SPEC,ALU NOTES,ALLU,32G,Berat Roll Nominal,C40,BERAT 1 ROLL ALLU 32 G = 11.4 KG,BERAT 1 ROLL ALLU 32 G = 11.4 KG,hardcoded,kg
+L19032026CH.xls,SPEC,ALU NOTES,ALLU,32G,Berat Roll Aktual,G40,11.23,11.23,hardcoded,kg
+L19032026CH.xls,SPEC,ALU NOTES,ALLU,85G,Berat Roll Nominal,C41,BERAT 1 ROLL ALLU 85 G = 17.28 KG,BERAT 1 ROLL ALLU 85 G = 17.28 KG,hardcoded,kg
+L19032026CH.xls,SPEC,ALU NOTES,ALLU,85G,Berat Roll Aktual,G41,17.42,17.42,hardcoded,kg
+L19032026CH.xls,SPEC,ALU NOTES,ALLU,192G,Berat Roll Nominal,C42,BERAT 1 ROLL ALLU 192 G = 18.75 KG,BERAT 1 ROLL ALLU 192 G = 18.75 KG,hardcoded,kg
+L19032026CH.xls,SPEC,ALU NOTES,ALLU,192G,Berat Roll Aktual,G42,19.1,19.1,hardcoded,kg

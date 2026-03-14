@@ -7,12 +7,13 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   updateDoc,
   where,
   Unsubscribe,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
-import { formatDateJakarta } from '@/features/production-flow/model/xlsx-preview-sanitizer'
+import { parseFirestoreDate } from '@/features/production-flow/data/firestore-date-utils'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -23,8 +24,8 @@ export interface MasterItem {
   lines: number[]
   category: string
   isActive: boolean
-  createdAt: string
-  updatedAt: string
+  createdAt: Date | null
+  updatedAt: Date | null
 }
 
 interface MasterItemFirestore {
@@ -33,8 +34,8 @@ interface MasterItemFirestore {
   lines: number[]
   category: string
   isActive: boolean
-  createdAt: string
-  updatedAt: string
+  createdAt?: unknown
+  updatedAt?: unknown
 }
 
 export type MasterItemFormData = Omit<MasterItem, 'id' | 'createdAt' | 'updatedAt'>
@@ -55,8 +56,8 @@ function fromFirestore(id: string, data: MasterItemFirestore): MasterItem {
     lines: Array.isArray(data.lines) ? data.lines : [],
     category: data.category ?? '',
     isActive: typeof data.isActive === 'boolean' ? data.isActive : true,
-    createdAt: data.createdAt ?? '',
-    updatedAt: data.updatedAt ?? '',
+    createdAt: parseFirestoreDate(data.createdAt),
+    updatedAt: parseFirestoreDate(data.updatedAt),
   }
 }
 
@@ -71,15 +72,14 @@ export async function addMasterItem(
     return { id: null, error: `Item No "${data.itemNo}" sudah ada.` }
   }
 
-  const now = formatDateJakarta(new Date())
   const payload: MasterItemFirestore = {
     itemNo: data.itemNo.trim(),
     itemName: data.itemName.trim(),
     lines: data.lines,
     category: data.category.trim(),
     isActive: data.isActive,
-    createdAt: now,
-    updatedAt: now,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   }
 
   try {
@@ -112,7 +112,7 @@ export async function updateMasterItem(
       lines: data.lines,
       category: data.category.trim(),
       isActive: data.isActive,
-      updatedAt: formatDateJakarta(new Date()),
+      updatedAt: serverTimestamp(),
     })
     return { error: null }
   } catch (error) {

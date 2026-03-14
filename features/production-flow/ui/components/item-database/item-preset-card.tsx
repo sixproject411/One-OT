@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { ProductionItemsDocument } from "@/features/production-flow/data/production-items-firestore"
+import { formatDateTimeIndonesia } from "@/features/production-flow/ui/lib/date-display"
 
 import { normalizeLineCode } from "./shared"
 
@@ -22,9 +23,7 @@ export function ItemPresetCard({
   registeredKeys: Set<string>
 }) {
   const meta = data.metadata
-  const savedAtLabel = data.savedAt
-    ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(data.savedAt)
-    : "-"
+  const savedAtLabel = data.savedAt ? formatDateTimeIndonesia(data.savedAt) : "-"
 
   const expandedRows = useMemo(() => {
     const rows: Array<{ lineCode: string; itemNo: string; item: string }> = []

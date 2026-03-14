@@ -1,8 +1,6 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { format } from "date-fns"
-import { id as localeId } from "date-fns/locale"
 import { CalendarIcon, Download, Loader2 } from "lucide-react"
 import * as XLSX from "xlsx-js-style"
 
@@ -32,6 +30,7 @@ import { type SicShiftId } from "@/features/production-flow/data/sic-types"
 import { clampDateToRange, getMonthDateRange } from "@/features/production-flow/data/month-key-utils"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useSicRecap } from "@/features/production-flow/hooks/use-sic-recap"
+import { formatDateIndonesia } from "@/features/production-flow/ui/lib/date-display"
 
 interface SicRecapProps {
   projectId: string
@@ -191,7 +190,7 @@ export function SicRecap({ projectId, reportMonthKey }: SicRecapProps) {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-start font-normal">
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {format(effectiveFromDate, "dd MMM yyyy", { locale: localeId })}
+                    {formatDateIndonesia(effectiveFromDate)}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
@@ -221,7 +220,7 @@ export function SicRecap({ projectId, reportMonthKey }: SicRecapProps) {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-start font-normal">
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {format(effectiveToDate, "dd MMM yyyy", { locale: localeId })}
+                    {formatDateIndonesia(effectiveToDate)}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">

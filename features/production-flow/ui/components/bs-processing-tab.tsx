@@ -55,6 +55,7 @@ import {
   type HeaderMode,
   type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { formatDateTimeIndonesia } from "@/features/production-flow/ui/lib/date-display"
 import {
   filterBpRows,
   injectBpAggregateRows,
@@ -1574,13 +1575,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     )
   }
 
-  const savedAtLabel = data.savedAt
-    ? new Intl.DateTimeFormat("en-US", {
-        dateStyle: "long",
-        timeStyle: "short",
-        timeZone: "Asia/Jakarta",
-      }).format(data.savedAt)
-    : "-"
+  const savedAtLabel = data.savedAt ? formatDateTimeIndonesia(data.savedAt) : "-"
   const savedByLabel = data.savedBy?.fullName ?? data.savedBy?.uid ?? "-"
 
   return (

@@ -9,12 +9,13 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   updateDoc,
   where,
   type Unsubscribe,
 } from "firebase/firestore"
 
-import { formatDateJakarta } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { parseFirestoreDate } from "@/features/production-flow/data/firestore-date-utils"
 import { db } from "@/lib/firebase/config"
 
 export interface MasterMesinType {
@@ -22,16 +23,16 @@ export interface MasterMesinType {
   typeName: string
   typeKey: string
   isActive: boolean
-  createdAt: string
-  updatedAt: string
+  createdAt: Date | null
+  updatedAt: Date | null
 }
 
 interface MasterMesinTypeFirestore {
   typeName: string
   typeKey: string
   isActive: boolean
-  createdAt: string
-  updatedAt: string
+  createdAt?: unknown
+  updatedAt?: unknown
 }
 
 export interface MasterMesinTypeFormData {
@@ -64,8 +65,8 @@ function fromFirestore(id: string, data: MasterMesinTypeFirestore): MasterMesinT
     typeName: data.typeName ?? "",
     typeKey: data.typeKey ?? "",
     isActive: typeof data.isActive === "boolean" ? data.isActive : true,
-    createdAt: data.createdAt ?? "",
-    updatedAt: data.updatedAt ?? "",
+    createdAt: parseFirestoreDate(data.createdAt),
+    updatedAt: parseFirestoreDate(data.updatedAt),
   }
 }
 
@@ -89,14 +90,13 @@ export async function addMasterMesinType(
     return { id: null, error: `Tipe mesin "${typeName}" sudah ada.` }
   }
 
-  const now = formatDateJakarta(new Date())
   try {
     const ref = await addDoc(typeCollectionRef(projectId), {
       typeName,
       typeKey,
       isActive: data.isActive,
-      createdAt: now,
-      updatedAt: now,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     } as MasterMesinTypeFirestore)
     return { id: ref.id, error: null }
   } catch (error) {
@@ -124,7 +124,7 @@ export async function updateMasterMesinType(
       typeName,
       typeKey,
       isActive: data.isActive,
-      updatedAt: formatDateJakarta(new Date()),
+      updatedAt: serverTimestamp(),
     })
     return { error: null }
   } catch (error) {

@@ -7,12 +7,13 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   updateDoc,
   where,
   Unsubscribe,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
-import { formatDateJakarta } from '@/features/production-flow/model/xlsx-preview-sanitizer'
+import { parseFirestoreDate } from '@/features/production-flow/data/firestore-date-utils'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -22,8 +23,8 @@ export interface MasterLine {
   lineName: string
   category: string
   isActive: boolean
-  createdAt: string
-  updatedAt: string
+  createdAt: Date | null
+  updatedAt: Date | null
 }
 
 interface MasterLineFirestore {
@@ -31,8 +32,8 @@ interface MasterLineFirestore {
   lineName: string
   category: string
   isActive: boolean
-  createdAt: string
-  updatedAt: string
+  createdAt?: unknown
+  updatedAt?: unknown
 }
 
 export type MasterLineFormData = Omit<MasterLine, 'id' | 'createdAt' | 'updatedAt'>
@@ -52,8 +53,8 @@ function fromFirestore(id: string, data: MasterLineFirestore): MasterLine {
     lineName: data.lineName ?? '',
     category: data.category ?? '',
     isActive: typeof data.isActive === 'boolean' ? data.isActive : true,
-    createdAt: data.createdAt ?? '',
-    updatedAt: data.updatedAt ?? '',
+    createdAt: parseFirestoreDate(data.createdAt),
+    updatedAt: parseFirestoreDate(data.updatedAt),
   }
 }
 
@@ -68,14 +69,13 @@ export async function addMasterLine(
     return { id: null, error: `LINE ${data.lineNumber} sudah ada.` }
   }
 
-  const now = formatDateJakarta(new Date())
   const payload: MasterLineFirestore = {
     lineNumber: data.lineNumber,
     lineName: data.lineName.trim(),
     category: data.category.trim(),
     isActive: data.isActive,
-    createdAt: now,
-    updatedAt: now,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   }
 
   try {
@@ -107,7 +107,7 @@ export async function updateMasterLine(
       lineName: data.lineName.trim(),
       category: data.category.trim(),
       isActive: data.isActive,
-      updatedAt: formatDateJakarta(new Date()),
+      updatedAt: serverTimestamp(),
     })
     return { error: null }
   } catch (error) {

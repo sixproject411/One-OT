@@ -7,10 +7,11 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   Unsubscribe,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
-import { formatDateJakarta } from '@/features/production-flow/model/xlsx-preview-sanitizer'
+import { parseFirestoreDate } from '@/features/production-flow/data/firestore-date-utils'
 
 export interface ItemMapping {
   id: string
@@ -25,7 +26,7 @@ export interface ItemMapping {
   lhpItemNo: string
   lhpItemName: string
   lhpLines: string[]
-  createdAt: string
+  createdAt: Date | null
 }
 
 interface ItemMappingFirestore {
@@ -40,7 +41,7 @@ interface ItemMappingFirestore {
   lhpItemNo: string
   lhpItemName: string
   lhpLines: string[]
-  createdAt: string
+  createdAt?: unknown
 }
 
 function collectionRef(projectId: string) {
@@ -59,7 +60,7 @@ function fromFirestore(id: string, data: ItemMappingFirestore): ItemMapping {
     lhpItemNo: data.lhpItemNo ?? '',
     lhpItemName: data.lhpItemName ?? '',
     lhpLines: Array.isArray(data.lhpLines) ? data.lhpLines : [],
-    createdAt: data.createdAt ?? '',
+    createdAt: parseFirestoreDate(data.createdAt),
   }
 }
 
@@ -69,7 +70,7 @@ export async function addItemMapping(
 ): Promise<string> {
   const payload: ItemMappingFirestore = {
     ...mapping,
-    createdAt: formatDateJakarta(new Date()),
+    createdAt: serverTimestamp(),
   }
   const ref = await addDoc(collectionRef(projectId), payload)
   return ref.id

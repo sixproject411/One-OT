@@ -1,8 +1,6 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { format } from "date-fns"
-import { id as localeId } from "date-fns/locale"
 import { CalendarIcon, Download, Loader2, Save } from "lucide-react"
 import { toast } from "sonner"
 import * as XLSX from "xlsx-js-style"
@@ -34,6 +32,7 @@ import { useMasterLines } from "@/features/production-flow/hooks/use-master-line
 import { useSicBoard } from "@/features/production-flow/hooks/use-sic-board"
 import { type SicInterval, type SicShiftId } from "@/features/production-flow/data/sic-types"
 import { clampDateToRange, getMonthDateRange } from "@/features/production-flow/data/month-key-utils"
+import { formatDateIndonesia } from "@/features/production-flow/ui/lib/date-display"
 import { cn } from "@/lib/utils"
 
 import { SicRecap } from "./sic-recap"
@@ -311,7 +310,7 @@ export function SicTab({ projectId, reportMonthKey }: SicTabProps) {
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-start font-normal">
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {format(activeSelectedDate, "dd MMM yyyy", { locale: localeId })}
+                    {formatDateIndonesia(activeSelectedDate)}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">

@@ -7,13 +7,14 @@ import {
   onSnapshot,
   orderBy,
   query,
+  serverTimestamp,
   updateDoc,
   where,
   writeBatch,
   Unsubscribe,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
-import { formatDateJakarta } from '@/features/production-flow/model/xlsx-preview-sanitizer'
+import { parseFirestoreDate } from '@/features/production-flow/data/firestore-date-utils'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -26,8 +27,8 @@ export interface MasterMesin {
   sortOrder: number
   color: string
   isActive: boolean
-  createdAt: string
-  updatedAt: string
+  createdAt: Date | null
+  updatedAt: Date | null
 }
 
 interface MasterMesinFirestore {
@@ -38,8 +39,8 @@ interface MasterMesinFirestore {
   sortOrder: number
   color: string
   isActive: boolean
-  createdAt: string
-  updatedAt: string
+  createdAt?: unknown
+  updatedAt?: unknown
 }
 
 export type MasterMesinFormData = Omit<MasterMesin, 'id' | 'createdAt' | 'updatedAt'>
@@ -62,8 +63,8 @@ function fromFirestore(id: string, data: MasterMesinFirestore): MasterMesin {
     sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 0,
     color: data.color ?? '',
     isActive: typeof data.isActive === 'boolean' ? data.isActive : true,
-    createdAt: data.createdAt ?? '',
-    updatedAt: data.updatedAt ?? '',
+    createdAt: parseFirestoreDate(data.createdAt),
+    updatedAt: parseFirestoreDate(data.updatedAt),
   }
 }
 
@@ -78,7 +79,6 @@ export async function addMasterMesin(
     return { id: null, error: `Kode mesin "${data.mesinCode}" sudah ada.` }
   }
 
-  const now = formatDateJakarta(new Date())
   const payload: MasterMesinFirestore = {
     mesinCode: data.mesinCode.trim(),
     mesinName: data.mesinName.trim(),
@@ -87,8 +87,8 @@ export async function addMasterMesin(
     sortOrder: data.sortOrder,
     color: data.color,
     isActive: data.isActive,
-    createdAt: now,
-    updatedAt: now,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   }
 
   try {
@@ -123,7 +123,7 @@ export async function updateMasterMesin(
       sortOrder: data.sortOrder,
       color: data.color,
       isActive: data.isActive,
-      updatedAt: formatDateJakarta(new Date()),
+      updatedAt: serverTimestamp(),
     })
     return { error: null }
   } catch (error) {
@@ -196,10 +196,9 @@ export async function batchUpdateSortOrders(
 
   try {
     const batch = writeBatch(db)
-    const now = formatDateJakarta(new Date())
     for (const { id, sortOrder } of updates) {
       const docRef = doc(collectionRef(projectId), id)
-      batch.update(docRef, { sortOrder, updatedAt: now })
+      batch.update(docRef, { sortOrder, updatedAt: serverTimestamp() })
     }
     await batch.commit()
     return { error: null }

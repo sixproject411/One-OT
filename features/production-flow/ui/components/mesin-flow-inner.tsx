@@ -309,8 +309,8 @@ export function LineFlowInner({
         sortOrder: maxSortOrder + 1,
         color: copiedNode.color,
         isActive: copiedNode.isActive,
-        createdAt: "",
-        updatedAt: "",
+        createdAt: null,
+        updatedAt: null,
       }
 
       const nextNode: Node<MesinNodeData> = {

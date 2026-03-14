@@ -4,6 +4,7 @@ import {
   getDocs,
   orderBy,
   query,
+  serverTimestamp,
   writeBatch,
 } from "firebase/firestore"
 
@@ -14,7 +15,6 @@ import {
   type MesinGraphEdge,
   type MesinGraphNode,
 } from "@/features/production-flow/data/mesin-graph-firestore"
-import { formatDateJakarta } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { db } from "@/lib/firebase/config"
 
 interface MasterMesinFirestore {
@@ -25,8 +25,8 @@ interface MasterMesinFirestore {
   sortOrder: number
   color: string
   isActive: boolean
-  createdAt: string
-  updatedAt: string
+  createdAt?: unknown
+  updatedAt?: unknown
 }
 
 export interface CopyLineMesinsResult {
@@ -130,7 +130,6 @@ export async function copyLineMesinsToLine(
       }
     }
 
-    const now = formatDateJakarta(new Date())
     const existingCodes = new Set(
       allMesins
         .filter((item) => overwriteTarget ? item.lineNumber !== targetLineNumber : true)
@@ -159,8 +158,8 @@ export async function copyLineMesinsToLine(
         sortOrder: source.sortOrder,
         color: source.color,
         isActive: source.isActive,
-        createdAt: now,
-        updatedAt: now,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       } as MasterMesinFirestore)
     }
 

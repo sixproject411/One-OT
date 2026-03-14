@@ -66,6 +66,7 @@ import {
   type HeaderMode,
   type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { formatDateTimeIndonesia } from "@/features/production-flow/ui/lib/date-display"
 
 export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { projectId: string; reportMonthKey: string }) {
   // RP Wafer subscription
@@ -495,9 +496,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
 
   if (!dbPreview || !dbTableModel) return null
 
-  const savedAtLabel = savedData.savedAt
-    ? new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(savedData.savedAt)
-    : "-"
+  const savedAtLabel = savedData.savedAt ? formatDateTimeIndonesia(savedData.savedAt) : "-"
   const savedByLabel = savedData.savedBy?.fullName ?? savedData.savedBy?.uid ?? "-"
 
   async function handleAutoFit() {

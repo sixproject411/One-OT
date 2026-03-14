@@ -3,11 +3,12 @@ import {
   doc,
   getDoc,
   onSnapshot,
+  serverTimestamp,
   setDoc,
   Unsubscribe,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
-import { formatDateJakarta } from '@/features/production-flow/model/xlsx-preview-sanitizer'
+import { parseFirestoreDate } from '@/features/production-flow/data/firestore-date-utils'
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -34,7 +35,7 @@ export interface MesinGraph {
   nodes: MesinGraphNode[]
   edges: MesinGraphEdge[]
   gridSettings: MesinGraphGridSettings
-  updatedAt: string
+  updatedAt: Date | null
 }
 
 export interface MesinGraphGridSettings {
@@ -91,7 +92,7 @@ function parseGraph(lineNumber: number, data: Record<string, unknown>): MesinGra
           ? rawGridSettings.snapWaypointGridSize
           : 16,
     },
-    updatedAt: String(data.updatedAt ?? ''),
+    updatedAt: parseFirestoreDate(data.updatedAt),
   }
 }
 
@@ -120,7 +121,7 @@ export async function saveMesinGraph(
         snapNodeGridSize: gridSettings?.snapNodeGridSize ?? 16,
         snapWaypointGridSize: gridSettings?.snapWaypointGridSize ?? 16,
       },
-      updatedAt: formatDateJakarta(new Date()),
+      updatedAt: serverTimestamp(),
     }, { merge: true })
     return { error: null }
   } catch (error) {

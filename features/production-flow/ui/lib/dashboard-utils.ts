@@ -303,6 +303,44 @@ export function buildAoAFromPreview(preview: SanitizedSheetPreview): PreviewTabl
   }
 }
 
+export function buildOeeEntryAoAFromPreview(preview: SanitizedSheetPreview): PreviewTableModel {
+  const base = buildAoAFromPreview(preview)
+  const { aoa } = base
+
+  const headerRowPos = findOeeHeaderRowPosition(aoa)
+  if (headerRowPos === null) {
+    return base
+  }
+
+  const tanggalColPos = findOeeTanggalColumnPosition(aoa, headerRowPos)
+  if (tanggalColPos === null) {
+    return base
+  }
+
+  for (let rowPos = headerRowPos + 1; rowPos < aoa.length; rowPos += 1) {
+    const actualRow = preview.visibleRows[rowPos]
+    const actualCol = preview.visibleCols[tanggalColPos]
+    if (actualRow === undefined || actualCol === undefined) {
+      continue
+    }
+
+    const cellAddress = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
+    const displayValue = preview.worksheet[cellAddress]?.w
+    if (typeof displayValue !== "string" || !displayValue.trim()) {
+      continue
+    }
+
+    const normalizedIsoDate = parseExcelDisplayDateToIso(displayValue)
+    if (!normalizedIsoDate) {
+      continue
+    }
+
+    aoa[rowPos][tanggalColPos] = normalizedIsoDate
+  }
+
+  return base
+}
+
 export function getDisplayValue(
   preview: SanitizedSheetPreview,
   tableModel: PreviewTableModel | null,
@@ -422,6 +460,149 @@ function parseStoredDateString(raw: string): Date | null {
   }
 
   return null
+}
+
+function parseExcelDisplayDateToIso(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return null
+  }
+
+  const dashMonthMatch = trimmed.match(/^(\d{1,2})[-\s]([A-Za-z]+)[-\s](\d{2,4})$/)
+  if (dashMonthMatch) {
+    const day = Number(dashMonthMatch[1])
+    const month = mapMonthTextToNumber(dashMonthMatch[2])
+    const year = toFourDigitYear(Number(dashMonthMatch[3]))
+    if (month && Number.isFinite(year)) {
+      return toIsoDateString(year, month, day)
+    }
+  }
+
+  const slashMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/)
+  if (slashMatch) {
+    const first = Number(slashMatch[1])
+    const second = Number(slashMatch[2])
+    const year = toFourDigitYear(Number(slashMatch[3]))
+    if (!Number.isFinite(year)) {
+      return null
+    }
+
+    if (first > 12) {
+      return toIsoDateString(year, second, first)
+    }
+
+    if (second > 12) {
+      return toIsoDateString(year, first, second)
+    }
+
+    return toIsoDateString(year, second, first)
+  }
+
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (isoMatch) {
+    return trimmed
+  }
+
+  return null
+}
+
+function findOeeHeaderRowPosition(aoa: CellValue[][]): number | null {
+  const maxScanRows = Math.min(aoa.length, 25)
+
+  for (let rowPos = 0; rowPos < maxScanRows; rowPos += 1) {
+    const row = aoa[rowPos] ?? []
+    const hasTanggal = row.some((value) => normalizeHeaderToken(value) === "TANGGAL")
+    const hasLine = row.some((value) => normalizeHeaderToken(value) === "LINE")
+    if (hasTanggal && hasLine) {
+      return rowPos
+    }
+  }
+
+  return null
+}
+
+function findOeeTanggalColumnPosition(aoa: CellValue[][], headerRowPos: number): number | null {
+  const headerRow = aoa[headerRowPos] ?? []
+
+  for (let colPos = 0; colPos < headerRow.length; colPos += 1) {
+    if (normalizeHeaderToken(headerRow[colPos]) === "TANGGAL") {
+      return colPos
+    }
+  }
+
+  return null
+}
+
+function normalizeHeaderToken(value: CellValue): string {
+  if (typeof value !== "string") {
+    return ""
+  }
+
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/[._:/\\-]+/g, " ")
+    .replace(/\s+/g, " ")
+}
+
+function mapMonthTextToNumber(rawMonth: string): number | null {
+  const normalized = rawMonth.trim().toUpperCase()
+  const map: Record<string, number> = {
+    JAN: 1,
+    JANUARI: 1,
+    FEB: 2,
+    FEBRUARI: 2,
+    MAR: 3,
+    MARET: 3,
+    APR: 4,
+    APRIL: 4,
+    MAY: 5,
+    MEI: 5,
+    JUN: 6,
+    JUNI: 6,
+    JUL: 7,
+    JULI: 7,
+    AUG: 8,
+    AGU: 8,
+    AGUSTUS: 8,
+    SEP: 9,
+    SEPT: 9,
+    SEPTEMBER: 9,
+    OCT: 10,
+    OKT: 10,
+    OKTOBER: 10,
+    NOV: 11,
+    NOVEMBER: 11,
+    DEC: 12,
+    DES: 12,
+    DESEMBER: 12,
+  }
+
+  return map[normalized] ?? null
+}
+
+function toFourDigitYear(year: number): number {
+  if (!Number.isInteger(year)) {
+    return Number.NaN
+  }
+
+  if (year >= 100) {
+    return year
+  }
+
+  return year >= 70 ? 1900 + year : 2000 + year
+}
+
+function toIsoDateString(year: number, month: number, day: number): string | null {
+  const parsedDate = buildUtcDate(year, month, day)
+  if (!parsedDate) {
+    return null
+  }
+
+  const yyyy = parsedDate.getUTCFullYear()
+  const mm = String(parsedDate.getUTCMonth() + 1).padStart(2, "0")
+  const dd = String(parsedDate.getUTCDate()).padStart(2, "0")
+  return `${yyyy}-${mm}-${dd}`
 }
 
 function buildUtcDate(year: number, month: number, day: number): Date | null {

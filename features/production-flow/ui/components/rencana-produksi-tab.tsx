@@ -62,6 +62,7 @@ import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow
 import {
   buildExportBaseFilename,
   buildAoAFromPreview,
+  buildOeeEntryAoAFromPreview,
   buildDateFormattedAoA,
   buildRoundedAoAWithDateSum,
   buildSanitizedCsv,
@@ -281,7 +282,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     if (activePreset === "oee-entry") {
-      return buildAoAFromPreview(active)
+      return buildOeeEntryAoAFromPreview(active)
     }
 
     return buildRoundedAoAWithDateSum(active)

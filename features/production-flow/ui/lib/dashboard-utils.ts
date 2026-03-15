@@ -2,11 +2,14 @@ import * as XLSX from "xlsx-js-style"
 
 import {
   buildSanitizedSheetAoA,
-  formatDateJakarta,
   getPreviewCellDisplay,
   type SanitizedSheetPreview,
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { type MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
+import {
+  formatDateByMode,
+  type DateDisplayMode,
+} from "@/features/production-flow/ui/lib/date-display"
 
 export type Density = "compact" | "comfortable"
 export type HeaderMode = "excel" | "sequential"
@@ -44,7 +47,8 @@ export async function computeAutoFitColumnWidths(
   tableModel: PreviewTableModel | null,
   density: Density,
   onProgress: (processed: number, total: number) => void,
-  headerMode: HeaderMode
+  headerMode: HeaderMode,
+  dateDisplayMode: DateDisplayMode = "full"
 ) {
   const dims = DIM[density]
   const canvas = document.createElement("canvas")
@@ -72,7 +76,7 @@ export async function computeAutoFitColumnWidths(
 
       for (let colIndex = 0; colIndex < preview.visibleCols.length; colIndex += 1) {
         const actualCol = preview.visibleCols[colIndex]
-        const value = getDisplayValue(preview, tableModel, actualRow, actualCol)
+        const value = getDisplayValue(preview, tableModel, actualRow, actualCol, dateDisplayMode)
         if (!value) {
           continue
         }
@@ -197,17 +201,36 @@ export function parseCustomEndDaysInput(raw: string) {
   return unique.slice(0, 4)
 }
 
-export function buildSanitizedCsv(aoa: CellValue[][]) {
+export function buildSanitizedCsv(aoa: CellValue[][], dateDisplayMode: DateDisplayMode = "full") {
   return aoa
     .map((row) => {
       return row
         .map((cell) => {
-          const value = formatCsvCellValue(cell)
+          const value = formatCsvCellValue(cell, dateDisplayMode)
           return `"${value.replaceAll("\"", "\"\"")}"`
         })
         .join(",")
     })
     .join("\n")
+}
+
+export function buildDateFormattedAoA(aoa: CellValue[][], dateDisplayMode: DateDisplayMode = "full") {
+  return aoa.map((row) =>
+    row.map((cell) => {
+      if (cell instanceof Date) {
+        return formatDateByMode(cell, dateDisplayMode)
+      }
+
+      if (typeof cell === "string") {
+        const parsedLegacyDate = parseStoredDateString(cell)
+        if (parsedLegacyDate) {
+          return formatDateByMode(parsedLegacyDate, dateDisplayMode)
+        }
+      }
+
+      return cell
+    })
+  )
 }
 
 export function roundToNearestIntegerIfDecimal(value: string | number | boolean | Date | null) {
@@ -280,25 +303,26 @@ export function getDisplayValue(
   preview: SanitizedSheetPreview,
   tableModel: PreviewTableModel | null,
   actualRow: number,
-  actualCol: number
+  actualCol: number,
+  dateDisplayMode: DateDisplayMode = "full"
 ) {
   const cellAddress = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
   const cell = preview.worksheet[cellAddress]
 
   if (!tableModel) {
     const fallbackValue = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
-    return formatPreviewDisplayValue(fallbackValue, null, null, cell)
+    return formatPreviewDisplayValue(fallbackValue, null, null, cell, dateDisplayMode)
   }
 
   const rowPos = tableModel.rowPosByActual.get(actualRow)
   const colPos = tableModel.colPosByActual.get(actualCol)
   if (rowPos === undefined || colPos === undefined) {
     const fallbackValue = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
-    return formatPreviewDisplayValue(fallbackValue, null, null, cell)
+    return formatPreviewDisplayValue(fallbackValue, null, null, cell, dateDisplayMode)
   }
 
   const value = tableModel.aoa[rowPos]?.[colPos] ?? null
-  return formatPreviewDisplayValue(value, tableModel, { rowPos, colPos }, cell)
+  return formatPreviewDisplayValue(value, tableModel, { rowPos, colPos }, cell, dateDisplayMode)
 }
 
 function formatPreviewDisplayValue(
@@ -306,12 +330,19 @@ function formatPreviewDisplayValue(
   tableModel: PreviewTableModel | null,
   position: { rowPos: number; colPos: number } | null,
   cell: XLSX.CellObject | undefined,
+  dateDisplayMode: DateDisplayMode,
 ) {
   if (typeof value === "string") {
     const normalizedPercent = normalizePercentString(value)
     if (normalizedPercent !== null) {
       return formatPercentDisplay(normalizedPercent)
     }
+
+    const parsedLegacyDate = parseStoredDateString(value)
+    if (parsedLegacyDate) {
+      return formatDateByMode(parsedLegacyDate, dateDisplayMode)
+    }
+
     return value
   }
 
@@ -331,7 +362,7 @@ function formatPreviewDisplayValue(
     }
   }
 
-  return formatDisplayCellValue(value)
+  return formatDisplayCellValue(value, dateDisplayMode)
 }
 
 function formatPercentDisplay(value: number) {
@@ -362,6 +393,45 @@ function normalizePercentString(raw: string) {
 
   const parsed = Number.parseFloat(normalized)
   return Number.isFinite(parsed) ? parsed : null
+}
+
+function parseStoredDateString(raw: string): Date | null {
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    return null
+  }
+
+  const legacyUsMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+  if (legacyUsMatch) {
+    const month = Number(legacyUsMatch[1])
+    const day = Number(legacyUsMatch[2])
+    const year = Number(legacyUsMatch[3])
+    return buildUtcDate(year, month, day)
+  }
+
+  const isoDateMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (isoDateMatch) {
+    const year = Number(isoDateMatch[1])
+    const month = Number(isoDateMatch[2])
+    const day = Number(isoDateMatch[3])
+    return buildUtcDate(year, month, day)
+  }
+
+  return null
+}
+
+function buildUtcDate(year: number, month: number, day: number): Date | null {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
+    return null
+  }
+
+  const parsed = new Date(Date.UTC(year, month - 1, day))
+  const isValidDate =
+    parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() + 1 === month &&
+    parsed.getUTCDate() === day
+
+  return isValidDate ? parsed : null
 }
 
 function cellHasPercentFormat(cell: XLSX.CellObject | undefined) {
@@ -472,13 +542,23 @@ export function toRoundedNumeric(value: CellValue) {
   return null
 }
 
-export function formatCsvCellValue(value: string | number | boolean | Date | null) {
+export function formatCsvCellValue(
+  value: string | number | boolean | Date | null,
+  dateDisplayMode: DateDisplayMode = "full"
+) {
   if (value === null || value === undefined) {
     return ""
   }
 
   if (value instanceof Date) {
-    return formatDateJakarta(value)
+    return formatDateByMode(value, dateDisplayMode)
+  }
+
+  if (typeof value === "string") {
+    const parsedLegacyDate = parseStoredDateString(value)
+    if (parsedLegacyDate) {
+      return formatDateByMode(parsedLegacyDate, dateDisplayMode)
+    }
   }
 
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -488,13 +568,23 @@ export function formatCsvCellValue(value: string | number | boolean | Date | nul
   return String(value)
 }
 
-export function formatDisplayCellValue(value: string | number | boolean | Date | null) {
+export function formatDisplayCellValue(
+  value: string | number | boolean | Date | null,
+  dateDisplayMode: DateDisplayMode = "full"
+) {
   if (value === null || value === undefined) {
     return ""
   }
 
   if (value instanceof Date) {
-    return formatDateJakarta(value)
+    return formatDateByMode(value, dateDisplayMode)
+  }
+
+  if (typeof value === "string") {
+    const parsedLegacyDate = parseStoredDateString(value)
+    if (parsedLegacyDate) {
+      return formatDateByMode(parsedLegacyDate, dateDisplayMode)
+    }
   }
 
   if (typeof value === "number" && Number.isFinite(value)) {

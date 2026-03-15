@@ -56,6 +56,7 @@ import {
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
+  buildDateFormattedAoA,
   buildExportBaseFilename,
   buildSanitizedCsv,
   computeAutoFitColumnWidths,
@@ -66,7 +67,11 @@ import {
   type HeaderMode,
   type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
-import { formatDateTimeIndonesia } from "@/features/production-flow/ui/lib/date-display"
+import {
+  DATE_DISPLAY_MODE_OPTIONS,
+  formatDateTimeIndonesia,
+  type DateDisplayMode,
+} from "@/features/production-flow/ui/lib/date-display"
 
 export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { projectId: string; reportMonthKey: string }) {
   // RP Wafer subscription
@@ -344,6 +349,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
   const [isDeleting, setIsDeleting] = useState(false)
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
+  const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("full")
   const [jumpRowInput, setJumpRowInput] = useState("")
   const [jumpColInput, setJumpColInput] = useState("")
   const [columnWidths, setColumnWidths] = useState<number[]>([])
@@ -454,12 +460,11 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
   useEffect(() => {
     if (!dbPreview || !dbTableModel) return
     let cancelled = false
-    computeAutoFitColumnWidths(dbPreview, dbTableModel, density, () => {}, headerMode).then((widths) => {
+    computeAutoFitColumnWidths(dbPreview, dbTableModel, density, () => {}, headerMode, dateDisplayMode).then((widths) => {
       if (!cancelled) setColumnWidths(widths)
     })
     return () => { cancelled = true }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dbPreview, dbTableModel])
+  }, [dateDisplayMode, dbPreview, dbTableModel, density, headerMode])
 
   // ---------------------------------------------------------------------------
   // Colorized grid callbacks (RP Wafer & LHP only)
@@ -502,7 +507,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
   async function handleAutoFit() {
     setIsAutoFitting(true)
     await new Promise((r) => setTimeout(r, 50))
-    const widths = await computeAutoFitColumnWidths(dbPreview!, dbTableModel, density, () => {}, headerMode)
+    const widths = await computeAutoFitColumnWidths(dbPreview!, dbTableModel, density, () => {}, headerMode, dateDisplayMode)
     setColumnWidths(widths)
     setIsAutoFitting(false)
   }
@@ -514,7 +519,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
     const sourceAoa = hideEmptyRows || displayMode !== "all" || sectionModeLine !== "all" || sectionModeTotal !== "all"
       ? filterDataRows(dbTableModel.aoa as (string | number | null)[][], 3, 4, hideEmptyRows && !!canHideEmptyRows, displayMode, sectionModeLine, sectionModeTotal)
       : dbTableModel.aoa
-    const csv = buildSanitizedCsv(sourceAoa)
+    const csv = buildSanitizedCsv(sourceAoa, dateDisplayMode)
     downloadTextFile(buildExportBaseFilename(meta.fileName, meta.sheetName) + ".csv", `\uFEFF${csv}`, "text/csv;charset=utf-8")
     setIsExportingCsv(false)
     toast.success("CSV berhasil di-export")
@@ -528,11 +533,12 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
       ? filterDataRows(dbTableModel.aoa as (string | number | null)[][], 3, 4, hideEmptyRows && !!canHideEmptyRows, displayMode, sectionModeLine, sectionModeTotal)
       : dbTableModel.aoa
     const wb = XLSX.utils.book_new()
-    const ws = XLSX.utils.aoa_to_sheet(sourceAoa)
+    const exportAoa = buildDateFormattedAoA(sourceAoa, dateDisplayMode)
+    const ws = XLSX.utils.aoa_to_sheet(exportAoa)
 
     if (colorized) {
-      const rows = sourceAoa.length
-      const cols = sourceAoa[0]?.length ?? 0
+      const rows = exportAoa.length
+      const cols = exportAoa[0]?.length ?? 0
       const border = {
         top: { style: "thin" as const, color: { rgb: "B0B0B0" } },
         bottom: { style: "thin" as const, color: { rgb: "B0B0B0" } },
@@ -597,7 +603,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
       for (let c = 0; c < cols; c += 1) {
         let max = 8
         for (let r = 0; r < rows; r += 1) {
-          const len = String(sourceAoa[r]?.[c] ?? "").length
+          const len = String(exportAoa[r]?.[c] ?? "").length
           if (len + 2 > max) max = len + 2
         }
         colInfos.push({ wch: Math.min(max, 40) })
@@ -688,6 +694,19 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
             </Select>
           </div>
           <div className="space-y-1">
+            <Label className="text-xs">Format Tanggal</Label>
+            <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
             <Label className="text-xs">Jump Row</Label>
             <Input className="h-8 min-w-0 text-xs" type="text" value={jumpRowInput} onChange={(e) => setJumpRowInput(e.target.value)} placeholder="e.g. 10" />
           </div>
@@ -764,6 +783,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
           jumpRowInput={jumpRowInput}
           jumpColInput={jumpColInput}
           headerMode={headerMode}
+          dateDisplayMode={dateDisplayMode}
           columnWidths={columnWidths}
           tableModel={dbTableModel}
           getRowClassName={colorizedGetRowClassName}

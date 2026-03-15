@@ -45,6 +45,7 @@ import {
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
+  buildDateFormattedAoA,
   buildExportBaseFilename,
   buildSanitizedCsv,
   computeAutoFitColumnWidths,
@@ -55,7 +56,11 @@ import {
   type HeaderMode,
   type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
-import { formatDateTimeIndonesia } from "@/features/production-flow/ui/lib/date-display"
+import {
+  DATE_DISPLAY_MODE_OPTIONS,
+  formatDateTimeIndonesia,
+  type DateDisplayMode,
+} from "@/features/production-flow/ui/lib/date-display"
 import {
   filterBpRows,
   injectBpAggregateRows,
@@ -663,6 +668,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
   const { user, userProfile } = useAuth()
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
+  const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("full")
   const [jumpRowInput, setJumpRowInput] = useState("")
   const [jumpColInput, setJumpColInput] = useState("")
   const [columnWidths, setColumnWidths] = useState<number[]>([])
@@ -1050,14 +1056,14 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     if (!preview || !tableModel) return
     let cancelled = false
 
-    computeAutoFitColumnWidths(preview, tableModel, density, () => {}, headerMode).then((widths) => {
+    computeAutoFitColumnWidths(preview, tableModel, density, () => {}, headerMode, dateDisplayMode).then((widths) => {
       if (!cancelled) setColumnWidths(widths)
     })
 
     return () => {
       cancelled = true
     }
-  }, [density, headerMode, preview, tableModel])
+  }, [dateDisplayMode, density, headerMode, preview, tableModel])
 
   const eepeSchema = useMemo(() => resolveEepeManualSchema(filteredAoa), [filteredAoa])
   const bpMetricHeaderRowIndex = useMemo(() => findBpMetricHeaderRowIndex(filteredAoa), [filteredAoa])
@@ -1274,7 +1280,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     if (!preview || !tableModel) return
     setIsAutoFitting(true)
     await new Promise((resolve) => setTimeout(resolve, 50))
-    const widths = await computeAutoFitColumnWidths(preview, tableModel, density, () => {}, headerMode)
+    const widths = await computeAutoFitColumnWidths(preview, tableModel, density, () => {}, headerMode, dateDisplayMode)
     setColumnWidths(widths)
     setIsAutoFitting(false)
   }
@@ -1365,7 +1371,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     if (!data || filteredAoa.length === 0) return
     setIsExportingCsv(true)
     await new Promise((resolve) => setTimeout(resolve, 50))
-    const csv = buildSanitizedCsv(filteredAoa)
+    const csv = buildSanitizedCsv(filteredAoa, dateDisplayMode)
     const sheetLabel = data.metadata.sheetName || defaultSheetName
     const baseFileName = buildExportBaseFilename(data.metadata.fileName, `${sheetLabel} - Pengolahan BS`)
     downloadTextFile(`${baseFileName}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
@@ -1378,9 +1384,10 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     setIsExportingExcel(true)
     await new Promise((resolve) => setTimeout(resolve, 50))
     const wb = XLSX.utils.book_new()
-    const ws = XLSX.utils.aoa_to_sheet(filteredAoa)
-    const rows = filteredAoa.length
-    const cols = filteredAoa[0]?.length ?? 0
+    const exportAoa = buildDateFormattedAoA(filteredAoa, dateDisplayMode)
+    const ws = XLSX.utils.aoa_to_sheet(exportAoa)
+    const rows = exportAoa.length
+    const cols = exportAoa[0]?.length ?? 0
 
     const border = {
       top: { style: "thin" as const, color: { rgb: "B0B0B0" } },
@@ -1521,9 +1528,9 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     for (let c = 0; c < cols; c++) {
       let max = 8
       for (let r = 0; r < rows; r++) {
-        const len = String(filteredAoa[r]?.[c] ?? "").length
-        if (len + 2 > max) max = len + 2
-      }
+          const len = String(exportAoa[r]?.[c] ?? "").length
+          if (len + 2 > max) max = len + 2
+        }
       colInfos.push({ wch: Math.min(max, 40) })
     }
     ws["!cols"] = colInfos
@@ -1648,6 +1655,20 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
               <SelectContent>
                 <SelectItem value="excel">Excel</SelectItem>
                 <SelectItem value="sequential">Sequential</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-xs">Format Tanggal</Label>
+            <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -2200,6 +2221,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
               jumpRowInput={jumpRowInput}
               jumpColInput={jumpColInput}
               headerMode={headerMode}
+              dateDisplayMode={dateDisplayMode}
               columnWidths={columnWidths}
               tableModel={tableModel}
               getRowClassName={getRowClassName}

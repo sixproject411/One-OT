@@ -14,7 +14,6 @@ import {
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
-import { formatDateJakarta } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { isValidMonthKey, sanitizeMonthKey, sortMonthKeysDesc } from "@/features/production-flow/data/month-key-utils"
 
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
@@ -60,6 +59,13 @@ interface SaveRpWaferPayload {
   savedBy: RpWaferSavedBy
 }
 
+const DATE_KEY_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+})
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -82,7 +88,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Serialize AoA for Firestore storage.
- * - Date -> ISO string
+ * - Date -> YYYY-MM-DD (Asia/Jakarta)
  * - boolean -> string
  * - undefined -> null
  * - number/string -> as-is
@@ -91,7 +97,7 @@ function serializeAoa(aoa: unknown[][]): (string | number | null)[][] {
   return aoa.map((row) =>
     row.map((cell) => {
       if (cell === null || cell === undefined) return null
-      if (cell instanceof Date) return formatDateJakarta(cell)
+      if (cell instanceof Date) return DATE_KEY_FORMATTER.format(cell)
       if (typeof cell === "boolean") return cell ? "true" : "false"
       if (typeof cell === "number") return Number.isFinite(cell) ? cell : null
       if (typeof cell === "string") return cell

@@ -14,7 +14,6 @@ import {
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
-import { formatDateJakarta } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { isValidMonthKey, sanitizeMonthKey, sortMonthKeysDesc } from "@/features/production-flow/data/month-key-utils"
 
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
@@ -52,6 +51,13 @@ interface SaveRpWaferAwalPayload {
   savedBy: RpWaferAwalSavedBy
 }
 
+const DATE_KEY_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+})
+
 function rpWaferAwalDocRef(projectId: string) {
   return doc(db, "projects", projectId, COLLECTION_NAME, LATEST_DOC_ID)
 }
@@ -72,7 +78,7 @@ function serializeAoa(aoa: unknown[][]): (string | number | null)[][] {
   return aoa.map((row) =>
     row.map((cell) => {
       if (cell === null || cell === undefined) return null
-      if (cell instanceof Date) return formatDateJakarta(cell)
+      if (cell instanceof Date) return DATE_KEY_FORMATTER.format(cell)
       if (typeof cell === "boolean") return cell ? "true" : "false"
       if (typeof cell === "number") return Number.isFinite(cell) ? cell : null
       if (typeof cell === "string") return cell

@@ -37,6 +37,7 @@ import { PlanVsActualCharts } from "@/features/production-flow/ui/components/pla
 import { PlanVsActualPareto } from "@/features/production-flow/ui/components/plan-vs-actual-pareto"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
+  buildDateFormattedAoA,
   buildSanitizedCsv,
   computeAutoFitColumnWidths,
   downloadTextFile,
@@ -45,6 +46,10 @@ import {
   type HeaderMode,
   type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
+import {
+  DATE_DISPLAY_MODE_OPTIONS,
+  type DateDisplayMode,
+} from "@/features/production-flow/ui/lib/date-display"
 
 function parsePercentValue(raw: CellValue): number | null {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw
@@ -251,6 +256,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
 
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
+  const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("full")
   const [jumpRowInput, setJumpRowInput] = useState("")
   const [jumpColInput, setJumpColInput] = useState("")
   const [columnWidths, setColumnWidths] = useState<number[]>([])
@@ -566,7 +572,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     if (!pvaTableModel || !pvaPreview || columnWidths.length > 0) return
     let cancelled = false
     setIsAutoFitting(true)
-    computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode).then((widths) => {
+    computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode, dateDisplayMode).then((widths) => {
       if (!cancelled) {
         setColumnWidths(widths)
         setIsAutoFitting(false)
@@ -574,7 +580,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pvaTableModel, pvaPreview])
+  }, [dateDisplayMode, pvaTableModel, pvaPreview])
 
   // Stats
   const rpAwalItemCount = rpAwalData ? rpAwalData.aoa.length - 3 : 0
@@ -585,7 +591,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   async function handleAutoFit() {
     if (!pvaTableModel || !pvaPreview) return
     setIsAutoFitting(true)
-    const widths = await computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode)
+    const widths = await computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode, dateDisplayMode)
     setColumnWidths(widths)
     setIsAutoFitting(false)
   }
@@ -665,7 +671,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     if (!pvaTableModel) return
     setIsExportingCsv(true)
     try {
-      const csv = buildSanitizedCsv(pvaTableModel.aoa)
+      const csv = buildSanitizedCsv(pvaTableModel.aoa, dateDisplayMode)
       downloadTextFile("plan-vs-actual.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
     } finally {
       setIsExportingCsv(false)
@@ -677,10 +683,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     setIsExportingExcel(true)
     try {
       const wb = XLSX.utils.book_new()
-      const ws = XLSX.utils.aoa_to_sheet(displayAoa)
+      const exportAoa = buildDateFormattedAoA(displayAoa, dateDisplayMode)
+      const ws = XLSX.utils.aoa_to_sheet(exportAoa)
 
-      const rows = displayAoa.length
-      const cols = displayAoa[0]?.length ?? 0
+      const rows = exportAoa.length
+      const cols = exportAoa[0]?.length ?? 0
       const metaCount = getPvaMetaCount(hideAwalMeta, hideUpdateMeta, hideLhpMeta)
 
       // ── Style constants ──
@@ -776,7 +783,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       for (let c = 0; c < cols; c++) {
         let max = 8
         for (let r = 0; r < rows; r++) {
-          const len = String(displayAoa[r]?.[c] ?? "").length
+          const len = String(exportAoa[r]?.[c] ?? "").length
           if (len + 2 > max) max = len + 2
         }
         colInfos.push({ wch: Math.min(max, 40) })
@@ -897,6 +904,19 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             <SelectContent>
               <SelectItem value="excel">Excel Header</SelectItem>
               <SelectItem value="sequential">Sequential</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
+            <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
 
@@ -1126,6 +1146,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             jumpRowInput={jumpRowInput}
             jumpColInput={jumpColInput}
             headerMode={headerMode}
+            dateDisplayMode={dateDisplayMode}
             columnWidths={columnWidths}
             tableModel={pvaTableModel}
             getRowClassName={(rowIndex) => getPvaRowTintClass(getPvaRowTint(displayAoa, rowIndex))}

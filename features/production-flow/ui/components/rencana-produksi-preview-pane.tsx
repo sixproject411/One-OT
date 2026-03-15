@@ -39,6 +39,10 @@ import {
   type HeaderMode,
   type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
+import {
+  DATE_DISPLAY_MODE_OPTIONS,
+  type DateDisplayMode,
+} from "@/features/production-flow/ui/lib/date-display"
 
 interface RencanaProduksiPreviewPaneProps {
   projectId: string
@@ -59,6 +63,8 @@ interface RencanaProduksiPreviewPaneProps {
   setDensity: (value: Density) => void
   headerMode: HeaderMode
   setHeaderMode: (value: HeaderMode) => void
+  dateDisplayMode: DateDisplayMode
+  setDateDisplayMode: (value: DateDisplayMode) => void
   jumpRowInput: string
   setJumpRowInput: (value: string) => void
   jumpColInput: string
@@ -134,6 +140,8 @@ export function RencanaProduksiPreviewPane({
   setDensity,
   headerMode,
   setHeaderMode,
+  dateDisplayMode,
+  setDateDisplayMode,
   jumpRowInput,
   setJumpRowInput,
   jumpColInput,
@@ -337,6 +345,7 @@ export function RencanaProduksiPreviewPane({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-1"><Label>Sheet</Label><Select value={sheet} onValueChange={(value) => { setSheet(value); setJumpRowInput("1"); setJumpColInput("1") }}><SelectTrigger><SelectValue placeholder="Pilih sheet" /></SelectTrigger><SelectContent>{order.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></div>
                 <div className="space-y-1"><Label>Density</Label><Select value={density} onValueChange={(v) => setDensity(v as Density)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="compact">Compact</SelectItem><SelectItem value="comfortable">Comfortable</SelectItem></SelectContent></Select></div>
+                <div className="space-y-1"><Label>Format Tanggal</Label><Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{DATE_DISPLAY_MODE_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select></div>
                 {activePreset === "lhp-input-fg" ? (
                   <div className="space-y-1"><Label>Month</Label><Select value={lhpSelectedMonth || undefined} onValueChange={setLhpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{lhpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                 ) : activePreset === "bp-rekap-bs" ? (
@@ -788,6 +797,7 @@ export function RencanaProduksiPreviewPane({
                 jumpRowInput={jumpRowInput}
                 jumpColInput={jumpColInput}
                 headerMode={headerMode}
+                dateDisplayMode={dateDisplayMode}
                 columnWidths={columnWidths}
                 tableModel={tablePreviewModel}
                 getRowClassName={previewGetRowClassName}

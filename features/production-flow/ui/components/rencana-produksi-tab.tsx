@@ -62,6 +62,7 @@ import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow
 import {
   buildExportBaseFilename,
   buildAoAFromPreview,
+  buildDateFormattedAoA,
   buildRoundedAoAWithDateSum,
   buildSanitizedCsv,
   buildSheetWidthKey,
@@ -74,6 +75,7 @@ import {
   toMonthKey,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
+import type { DateDisplayMode } from "@/features/production-flow/ui/lib/date-display"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 type LoadStatus = "idle" | "reading" | "ready" | "error"
@@ -124,6 +126,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [dragActive, setDragActive] = useState(false)
   const [density, setDensity] = useState<Density>("comfortable")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("sequential")
+  const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("full")
   const [jumpRowInput, setJumpRowInput] = useState("1")
   const [jumpColInput, setJumpColInput] = useState("1")
   const [columnWidthsByKey, setColumnWidthsByKey] = useState<Record<string, number[]>>({})
@@ -871,7 +874,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     try {
       const widths = await computeAutoFitColumnWidths(active, tablePreviewModel, density, (processed, total) => {
         setAutoFitProgress({ processed, total })
-      }, headerMode)
+      }, headerMode, dateDisplayMode)
 
       setColumnWidthsByKey((prev) => ({
         ...prev,
@@ -880,7 +883,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     } finally {
       setIsAutoFitting(false)
     }
-  }, [active, density, headerMode, isAutoFitting, sheet, tablePreviewModel])
+  }, [active, dateDisplayMode, density, headerMode, isAutoFitting, sheet, tablePreviewModel])
 
   const handleResetColumnWidths = () => {
     if (!sheet) {
@@ -901,7 +904,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     setIsExportingCsv(true)
     try {
-      const csv = buildSanitizedCsv(aoaOverride ?? tablePreviewModel.aoa)
+      const csv = buildSanitizedCsv(aoaOverride ?? tablePreviewModel.aoa, dateDisplayMode)
       const filename = buildExportBaseFilename(fileName, sheet)
       downloadTextFile(`${filename}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
     } finally {
@@ -916,7 +919,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     setIsExportingExcel(true)
     try {
-      const worksheet = XLSX.utils.aoa_to_sheet(aoaOverride ?? tablePreviewModel.aoa)
+      const worksheet = XLSX.utils.aoa_to_sheet(buildDateFormattedAoA(aoaOverride ?? tablePreviewModel.aoa, dateDisplayMode))
 
       const widths = columnWidthsByKey[widthKey]
       if (widths && widths.length > 0) {
@@ -1039,6 +1042,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         setDensity={setDensity}
         headerMode={headerMode}
         setHeaderMode={setHeaderMode}
+        dateDisplayMode={dateDisplayMode}
+        setDateDisplayMode={setDateDisplayMode}
         jumpRowInput={jumpRowInput}
         setJumpRowInput={setJumpRowInput}
         jumpColInput={jumpColInput}

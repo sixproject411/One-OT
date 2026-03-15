@@ -14,6 +14,7 @@ import {
   type HeaderMode,
   type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { type DateDisplayMode } from "@/features/production-flow/ui/lib/date-display"
 import { cn } from "@/lib/utils"
 
 export function VirtualizedGrid({
@@ -22,6 +23,7 @@ export function VirtualizedGrid({
   jumpRowInput,
   jumpColInput,
   headerMode,
+  dateDisplayMode = "full",
   columnWidths,
   tableModel,
   getRowClassName,
@@ -32,6 +34,7 @@ export function VirtualizedGrid({
   jumpRowInput: string
   jumpColInput: string
   headerMode: HeaderMode
+  dateDisplayMode?: DateDisplayMode
   columnWidths?: number[]
   tableModel: PreviewTableModel | null
   getRowClassName?: (rowIndex: number) => string
@@ -108,7 +111,7 @@ export function VirtualizedGrid({
                 const actualRow = preview.visibleRows[row.index]
                 return virtualCols.map((col) => {
                   const actualCol = preview.visibleCols[col.index]
-                  const value = getDisplayValue(preview, tableModel, actualRow, actualCol)
+                  const value = getDisplayValue(preview, tableModel, actualRow, actualCol, dateDisplayMode)
                   return (
                   <div key={`c-${row.key}-${col.key}`} className={cn("absolute border-b border-r px-2 text-xs sm:text-sm", getRowClassName?.(actualRow), getCellClassName?.(actualRow, actualCol))} style={{ transform: `translate(${col.start}px, ${row.start}px)`, width: col.size, height: row.size, lineHeight: `${row.size}px` }}>
                     <span className="block truncate">{value}</span>

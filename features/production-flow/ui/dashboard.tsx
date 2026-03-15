@@ -14,6 +14,7 @@ import { subscribeBpRekapBsMonthKeys } from "@/features/production-flow/data/bp-
 import { subscribeEepeManualMonthKeys } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import { subscribeEepePershiftMonthKeys } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { subscribeLhpInputFgMonthKeys } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { subscribeOeeEntryMonthKeys } from "@/features/production-flow/data/oee-entry-firestore"
 import { subscribeRpWaferAwalMonthKeys } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { subscribeRpWaferMonthKeys } from "@/features/production-flow/data/rp-wafer-firestore"
 import { ItemDatabaseTab } from "@/features/production-flow/ui/components/item-database-tab"
@@ -96,6 +97,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       eepe: [] as string[],
       eepeManual: [] as string[],
       bp: [] as string[],
+      oee: [] as string[],
     }
 
     const buildAndSet = () => {
@@ -107,6 +109,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
           ...sourceMonths.eepe,
           ...sourceMonths.eepeManual,
           ...sourceMonths.bp,
+          ...sourceMonths.oee,
         ]),
       ).sort((left, right) => right.localeCompare(left))
       setReportMonthOptions(merged)
@@ -141,6 +144,10 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       sourceMonths.bp = months
       buildAndSet()
     })
+    const unsubOee = subscribeOeeEntryMonthKeys(projectId, (months) => {
+      sourceMonths.oee = months
+      buildAndSet()
+    })
 
     return () => {
       unsubRpUpdate()
@@ -149,6 +156,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       unsubEepe()
       unsubEepeManual()
       unsubBp()
+      unsubOee()
     }
   }, [projectId])
 

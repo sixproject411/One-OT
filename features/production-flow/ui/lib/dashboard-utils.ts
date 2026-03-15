@@ -138,6 +138,10 @@ export function getPresetLabel(preset: MonthlyPlanPresetId) {
     return "BP Packing - REKAP_BS"
   }
 
+  if (preset === "oee-entry") {
+    return "OEE Entry"
+  }
+
   return "None"
 }
 

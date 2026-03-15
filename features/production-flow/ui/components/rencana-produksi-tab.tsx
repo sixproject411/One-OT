@@ -280,6 +280,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return buildBpRekapBsPreviewTableModel(active)
     }
 
+    if (activePreset === "oee-entry") {
+      return buildAoAFromPreview(active)
+    }
+
     return buildRoundedAoAWithDateSum(active)
   }, [active, activePreset, isEepeManualMonthlyPivot, isEepeMonthlyPivot])
 

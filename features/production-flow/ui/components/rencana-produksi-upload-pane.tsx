@@ -204,9 +204,9 @@ export function RencanaProduksiUploadPane({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => inputRef.current?.click()}>{uploadPolicy.browseLabel}</Button>
-              <Button variant="ghost" onClick={clear} disabled={status === "reading"}>Clear</Button>
-              <Button onClick={() => setTab("preview")} disabled={!canPreview} className="sm:ml-auto">Lihat Preview <ArrowRight className="ml-2 h-4 w-4" /></Button>
+              <Button variant="outline" onClick={() => inputRef.current?.click()} className="w-full justify-center sm:w-auto">{uploadPolicy.browseLabel}</Button>
+              <Button variant="ghost" onClick={clear} disabled={status === "reading"} className="w-full justify-center sm:w-auto">Clear</Button>
+              <Button onClick={() => setTab("preview")} disabled={!canPreview} className="w-full justify-center sm:ml-auto sm:w-auto">Lihat Preview <ArrowRight className="ml-2 h-4 w-4" /></Button>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[220px_1fr] sm:items-end">
@@ -221,6 +221,7 @@ export function RencanaProduksiUploadPane({
                     <SelectItem value="eepe">EEPE</SelectItem>
                     <SelectItem value="eepe-manual">EEPE Manual</SelectItem>
                     <SelectItem value="bp-rekap-bs">BP Packing - REKAP_BS</SelectItem>
+                    <SelectItem value="oee-entry">OEE Entry</SelectItem>
                     <SelectItem value="none">None (Raw Sanitized)</SelectItem>
                   </SelectContent>
                 </Select>

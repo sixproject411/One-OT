@@ -26,6 +26,25 @@ interface UseDailyReportTabActionsParams {
   previewText: string
 }
 
+const AUTO_OFF_EPSILON = 0.001
+
+function hasAnyProductData(products: DailyReportValues["lines"][number]["products"]): boolean {
+  return products.some((product) => {
+    if (product.name.trim()) return true
+    if (Math.abs(product.plan) > AUTO_OFF_EPSILON) return true
+    if (Math.abs(product.actual) > AUTO_OFF_EPSILON) return true
+    return false
+  })
+}
+
+function hasAnyBadstockData(badstock: DailyReportValues["lines"][number]["badstock"]): boolean {
+  return (
+    Math.abs(badstock.bb) > AUTO_OFF_EPSILON ||
+    Math.abs(badstock.allu) > AUTO_OFF_EPSILON ||
+    Math.abs(badstock.karton) > AUTO_OFF_EPSILON
+  )
+}
+
 export function useDailyReportTabActions({
   values,
   setValues,
@@ -85,7 +104,6 @@ export function useDailyReportTabActions({
       setValues((prev) => ({
         ...prev,
         lines: prev.lines.map((line) => {
-          if (line.isOff) return line
           const items = Array.from(productsByLine.get(line.lineNumber)?.values() ?? []).filter((item) =>
             productNameSource === "lhp" ? item.actual > 0 : item.plan > 0,
           )
@@ -95,7 +113,13 @@ export function useDailyReportTabActions({
                 return { ...row, name: item.name, plan: item.plan, actual: item.actual }
               })
             : [createEmptyProductRow()]
-          return { ...line, products: rows }
+
+          const nextLine = { ...line, products: rows }
+          const shouldAutoOff = !hasAnyProductData(nextLine.products) && !hasAnyBadstockData(nextLine.badstock)
+          return {
+            ...nextLine,
+            isOff: shouldAutoOff,
+          }
         }),
       }))
       toast.success(`Produk dimuat untuk ${toDateLabel(values.meta.date)}.`)
@@ -131,7 +155,6 @@ export function useDailyReportTabActions({
       const bbMissingLines: number[] = []
 
       const nextLines = values.lines.map((line) => {
-        if (line.isOff) return line
         const current = line.badstock
         let nextBb = current.bb
         let nextAllu = current.allu
@@ -141,7 +164,7 @@ export function useDailyReportTabActions({
           const bb = getEepeManualDailyTotalPercent(transformedEepeAoa, dateKey, line.lineNumber)
           if (bb !== null) {
             bbResolvedCount += 1
-            if (Math.abs(bb - current.bb) > 0.001) {
+            if (Math.abs(bb - current.bb) > AUTO_OFF_EPSILON) {
               nextBb = bb
             }
           } else {
@@ -158,7 +181,7 @@ export function useDailyReportTabActions({
           const allu = computeRatioPercent(bsAllu, alluDenom)
           if (allu !== null) {
             alluResolvedCount += 1
-            if (Math.abs(allu - current.allu) > 0.001) {
+            if (Math.abs(allu - current.allu) > AUTO_OFF_EPSILON) {
               nextAllu = allu
             }
           }
@@ -169,21 +192,30 @@ export function useDailyReportTabActions({
           const karton = computeRatioPercent(bsKarton, kartonDenom)
           if (karton !== null) {
             kartonResolvedCount += 1
-            if (Math.abs(karton - current.karton) > 0.001) {
+            if (Math.abs(karton - current.karton) > AUTO_OFF_EPSILON) {
               nextKarton = karton
             }
           }
         }
 
-        if (nextBb !== current.bb || nextAllu !== current.allu || nextKarton !== current.karton) {
+        const nextBadstock = {
+          bb: nextBb,
+          allu: nextAllu,
+          karton: nextKarton,
+        }
+        const shouldAutoOff = !hasAnyProductData(line.products) && !hasAnyBadstockData(nextBadstock)
+
+        if (
+          nextBb !== current.bb ||
+          nextAllu !== current.allu ||
+          nextKarton !== current.karton ||
+          line.isOff !== shouldAutoOff
+        ) {
           hasChange = true
           return {
             ...line,
-            badstock: {
-              bb: nextBb,
-              allu: nextAllu,
-              karton: nextKarton,
-            },
+            isOff: shouldAutoOff,
+            badstock: nextBadstock,
           }
         }
 

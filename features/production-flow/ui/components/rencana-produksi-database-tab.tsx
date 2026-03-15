@@ -53,6 +53,11 @@ import {
   subscribeRpWaferAwalByMonth,
   type RpWaferAwalSavedDocument,
 } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import {
+  deleteOeeEntryByMonth,
+  subscribeOeeEntryByMonth,
+  type OeeEntrySavedDocument,
+} from "@/features/production-flow/data/oee-entry-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -94,6 +99,10 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [bpSnapshotKey, setBpSnapshotKey] = useState("")
 
+  // OEE Entry subscription
+  const [oeeData, setOeeData] = useState<OeeEntrySavedDocument | null>(null)
+  const [oeeSnapshotKey, setOeeSnapshotKey] = useState("")
+
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
   useEffect(() => {
@@ -105,6 +114,18 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
       reportMonthKey,
       (data) => { setRpData(data); setRpSnapshotKey(snapshotKey) },
       () => { setRpData(null); setRpSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeOeeEntryByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setOeeData(data); setOeeSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -180,6 +201,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const scopedEepeData = eepeSnapshotKey === activeMonthSnapshotKey ? eepeData : null
   const scopedEepeManualData = eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null
   const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
+  const scopedOeeData = oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null
 
   const rpLoading = Boolean(activeMonthSnapshotKey) && rpSnapshotKey !== activeMonthSnapshotKey
   const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
@@ -187,8 +209,9 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const eepeLoading = Boolean(activeMonthSnapshotKey) && eepeSnapshotKey !== activeMonthSnapshotKey
   const eepeManualLoading = Boolean(activeMonthSnapshotKey) && eepeManualSnapshotKey !== activeMonthSnapshotKey
   const bpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
+  const oeeLoading = Boolean(activeMonthSnapshotKey) && oeeSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || eepeManualLoading || bpLoading
+  const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || eepeManualLoading || bpLoading || oeeLoading
 
   if (isLoading) {
     return (
@@ -203,7 +226,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     )
   }
 
-  if (!scopedRpData && !scopedRpAwalData && !scopedLhpData && !scopedEepeData && !scopedEepeManualData && !scopedBpData) {
+  if (!scopedRpData && !scopedRpAwalData && !scopedLhpData && !scopedEepeData && !scopedEepeManualData && !scopedBpData && !scopedOeeData) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
@@ -276,6 +299,14 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           deleteTitle="Hapus Data BP Rekap BS?"
           colorized
           canHideEmptyRows
+        />
+      ) : null}
+      {scopedOeeData ? (
+        <DatabasePresetCard
+          label="OEE Entry"
+          savedData={scopedOeeData}
+          onDelete={() => deleteOeeEntryByMonth(projectId, reportMonthKey)}
+          deleteTitle="Hapus Data OEE Entry?"
         />
       ) : null}
     </div>

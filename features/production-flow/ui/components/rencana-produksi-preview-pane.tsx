@@ -24,6 +24,7 @@ import {
 import { saveRpWaferAwalByMonth } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { saveRpWaferByMonth, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import type { BpWeekMode } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import type { EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
 import type { LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
@@ -34,6 +35,7 @@ import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtua
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, hasMonthlyDataRows } from "@/features/production-flow/input/config"
 import {
   parseCustomEndDaysInput,
+  parseMonthKeyFromFilename,
   type CellValue,
   type Density,
   type HeaderMode,
@@ -342,7 +344,7 @@ export function RencanaProduksiPreviewPane({
             <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">Upload file pada tab Input terlebih dahulu untuk melihat preview.</div>
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 <div className="space-y-1"><Label>Sheet</Label><Select value={sheet} onValueChange={(value) => { setSheet(value); setJumpRowInput("1"); setJumpColInput("1") }}><SelectTrigger><SelectValue placeholder="Pilih sheet" /></SelectTrigger><SelectContent>{order.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></div>
                 <div className="space-y-1"><Label>Density</Label><Select value={density} onValueChange={(v) => setDensity(v as Density)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="compact">Compact</SelectItem><SelectItem value="comfortable">Comfortable</SelectItem></SelectContent></Select></div>
                 <div className="space-y-1"><Label>Format Tanggal</Label><Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{DATE_DISPLAY_MODE_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select></div>
@@ -434,7 +436,7 @@ export function RencanaProduksiPreviewPane({
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" onClick={handleAutoFitColumns} disabled={isAutoFitting}>
+                <Button type="button" variant="outline" onClick={handleAutoFitColumns} disabled={isAutoFitting} className="w-full justify-center sm:w-auto">
                   {isAutoFitting ? (
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" /> Auto-fitting...
@@ -443,10 +445,10 @@ export function RencanaProduksiPreviewPane({
                     "Auto-fit Columns (All Sanitized)"
                   )}
                 </Button>
-                <Button type="button" variant="ghost" onClick={handleResetColumnWidths} disabled={isAutoFitting || !columnWidths}>
+                <Button type="button" variant="ghost" onClick={handleResetColumnWidths} disabled={isAutoFitting || !columnWidths} className="w-full justify-center sm:w-auto">
                   Reset Widths
                 </Button>
-                <Button type="button" variant="outline" onClick={() => handleExportCsv(filteredAoa)} disabled={isExportingCsv || isAutoFitting}>
+                <Button type="button" variant="outline" onClick={() => handleExportCsv(filteredAoa)} disabled={isExportingCsv || isAutoFitting} className="w-full justify-center sm:w-auto">
                   {isExportingCsv ? (
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" /> Exporting CSV...
@@ -455,7 +457,7 @@ export function RencanaProduksiPreviewPane({
                     "Export CSV"
                   )}
                 </Button>
-                <Button type="button" variant="outline" onClick={() => handleExportExcel(filteredAoa)} disabled={isExportingExcel || isAutoFitting}>
+                <Button type="button" variant="outline" onClick={() => handleExportExcel(filteredAoa)} disabled={isExportingExcel || isAutoFitting} className="w-full justify-center sm:w-auto">
                   {isExportingExcel ? (
                     <span className="inline-flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" /> Exporting Excel...
@@ -524,6 +526,7 @@ export function RencanaProduksiPreviewPane({
                       }
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows || rpNeedsResanitize}
+                    className="w-full justify-center sm:w-auto"
                   >
                     {isSavingToDb ? (
                       <span className="inline-flex items-center gap-2">
@@ -585,6 +588,7 @@ export function RencanaProduksiPreviewPane({
                       }
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
                   >
                     {isSavingToDb ? (
                       <span className="inline-flex items-center gap-2">
@@ -639,6 +643,7 @@ export function RencanaProduksiPreviewPane({
                       }
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
                   >
                     {isSavingToDb ? (
                       <span className="inline-flex items-center gap-2">
@@ -693,6 +698,7 @@ export function RencanaProduksiPreviewPane({
                       }
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
                   >
                     {isSavingToDb ? (
                       <span className="inline-flex items-center gap-2">
@@ -747,6 +753,63 @@ export function RencanaProduksiPreviewPane({
                       }
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "oee-entry" && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      const selectedMonth = parseMonthKeyFromFilename(fileName)
+                      if (!selectedMonth) {
+                        toast.error("Month OEE tidak ditemukan dari nama file")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (!hasDataRows) {
+                        toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const { error } = await saveOeeEntryByMonth(projectId, selectedMonth, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName: fileName,
+                          presetId: activePreset,
+                          monthKey: selectedMonth,
+                          weekMode: "auto",
+                          customEndDays: [],
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy: {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        },
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data OEE Entry berhasil disimpan ke database")
+                      }
+                    }}
+                    disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
                   >
                     {isSavingToDb ? (
                       <span className="inline-flex items-center gap-2">

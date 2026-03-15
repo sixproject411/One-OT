@@ -166,6 +166,11 @@ export function DailyReportFormContent({
   handleEditIssue,
   handleDeleteIssue,
 }: DailyReportFormContentProps) {
+  const formatPercentDisplayValue = (value: number): string => {
+    if (!Number.isFinite(value)) return "0.00"
+    return value.toFixed(2)
+  }
+
   return (
     <Card>
       <CardContent className="space-y-4 pt-6">
@@ -592,7 +597,8 @@ export function DailyReportFormContent({
                         <Input
                           type="number"
                           className={cn(isDirtyPath(`lines.${activeLine.id}.badstock.bb`) && DIRTY_FIELD_CLASS)}
-                          value={activeLine.badstock.bb}
+                          step="0.01"
+                          value={formatPercentDisplayValue(activeLine.badstock.bb)}
                           onChange={(event) =>
                             setLine(activeLine.id, (item) => ({
                               ...item,
@@ -606,7 +612,8 @@ export function DailyReportFormContent({
                         <Input
                           type="number"
                           className={cn(isDirtyPath(`lines.${activeLine.id}.badstock.allu`) && DIRTY_FIELD_CLASS)}
-                          value={activeLine.badstock.allu}
+                          step="0.01"
+                          value={formatPercentDisplayValue(activeLine.badstock.allu)}
                           onChange={(event) =>
                             setLine(activeLine.id, (item) => ({
                               ...item,
@@ -620,7 +627,8 @@ export function DailyReportFormContent({
                         <Input
                           type="number"
                           className={cn(isDirtyPath(`lines.${activeLine.id}.badstock.karton`) && DIRTY_FIELD_CLASS)}
-                          value={activeLine.badstock.karton}
+                          step="0.01"
+                          value={formatPercentDisplayValue(activeLine.badstock.karton)}
                           onChange={(event) =>
                             setLine(activeLine.id, (item) => ({
                               ...item,

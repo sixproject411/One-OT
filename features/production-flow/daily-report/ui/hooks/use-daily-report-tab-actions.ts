@@ -5,7 +5,8 @@ import { toast } from "sonner"
 import * as XLSX from "xlsx-js-style"
 
 import { createEmptyProductRow, type DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
-import { computeRatioPercent, getBpDailyValue, getEepeDailyValue, toDateLabel, toNumeric, type PlanVsActualCell } from "@/features/production-flow/daily-report/ui/daily-report-utils"
+import { computeRatioPercent, getBpDailyValue, getEepeManualDailyTotalPercent, toDateLabel, toNumeric, type PlanVsActualCell } from "@/features/production-flow/daily-report/ui/daily-report-utils"
+import { injectEepeManualAllLinesTotalRows, injectEepeManualPercentRows } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
 
 interface UseDailyReportTabActionsParams {
   values: DailyReportValues
@@ -111,77 +112,110 @@ export function useDailyReportTabActions({
       return
     }
     if (!hasBpData && !hasEepeData) {
-      toast.error("Data BS belum tersedia. Simpan EEPE/BP ke Rekap Data terlebih dahulu.")
+      toast.error("Data BS belum tersedia. Simpan EEPE Manual/BP ke Rekap Data terlebih dahulu.")
       return
     }
 
     setIsLoadingBsFromRekap(true)
     try {
       const dateKey = values.meta.date
+      const transformedEepeAoa: PlanVsActualCell[][] =
+        eepeAoa.length > 0
+          ? (injectEepeManualAllLinesTotalRows(injectEepeManualPercentRows(eepeAoa)) as PlanVsActualCell[][])
+          : eepeAoa
 
-      setValues((prev) => {
-        let hasChange = false
+      let hasChange = false
+      let bbResolvedCount = 0
+      let alluResolvedCount = 0
+      let kartonResolvedCount = 0
+      const bbMissingLines: number[] = []
 
-        const nextLines = prev.lines.map((line) => {
-          if (line.isOff) return line
-          const current = line.badstock
-          let nextBb = current.bb
-          let nextAllu = current.allu
-          let nextKarton = current.karton
+      const nextLines = values.lines.map((line) => {
+        if (line.isOff) return line
+        const current = line.badstock
+        let nextBb = current.bb
+        let nextAllu = current.allu
+        let nextKarton = current.karton
 
-          if (eepeAoa.length > 0) {
-            const totalBs = getEepeDailyValue(eepeAoa, dateKey, line.lineNumber, "TOTAL BS")
-            const input = getEepeDailyValue(eepeAoa, dateKey, line.lineNumber, "INPUT")
-            const bb = computeRatioPercent(totalBs, input)
-            if (bb !== null && Math.abs(bb - current.bb) > 0.001) {
+        if (transformedEepeAoa.length > 0) {
+          const bb = getEepeManualDailyTotalPercent(transformedEepeAoa, dateKey, line.lineNumber)
+          if (bb !== null) {
+            bbResolvedCount += 1
+            if (Math.abs(bb - current.bb) > 0.001) {
               nextBb = bb
+            }
+          } else {
+            bbMissingLines.push(line.lineNumber)
+          }
+        } else {
+          bbMissingLines.push(line.lineNumber)
+        }
+
+        if (bpAoa.length > 0) {
+          const pakaiAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai allu")
+          const bsAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS allu")
+          const alluDenom = (pakaiAllu ?? 0) + (bsAllu ?? 0)
+          const allu = computeRatioPercent(bsAllu, alluDenom)
+          if (allu !== null) {
+            alluResolvedCount += 1
+            if (Math.abs(allu - current.allu) > 0.001) {
+              nextAllu = allu
             }
           }
 
-          if (bpAoa.length > 0) {
-            const pakaiAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai allu")
-            const bsAllu = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS allu")
-            const alluDenom = (pakaiAllu ?? 0) + (bsAllu ?? 0)
-            const allu = computeRatioPercent(bsAllu, alluDenom)
-            if (allu !== null && Math.abs(allu - current.allu) > 0.001) {
-              nextAllu = allu
-            }
-
-            const pakaiKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai karton")
-            const bsKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS karton")
-            const kartonDenom = (pakaiKarton ?? 0) + (bsKarton ?? 0)
-            const karton = computeRatioPercent(bsKarton, kartonDenom)
-            if (karton !== null && Math.abs(karton - current.karton) > 0.001) {
+          const pakaiKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai karton")
+          const bsKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "BS karton")
+          const kartonDenom = (pakaiKarton ?? 0) + (bsKarton ?? 0)
+          const karton = computeRatioPercent(bsKarton, kartonDenom)
+          if (karton !== null) {
+            kartonResolvedCount += 1
+            if (Math.abs(karton - current.karton) > 0.001) {
               nextKarton = karton
             }
           }
+        }
 
-          if (nextBb !== current.bb || nextAllu !== current.allu || nextKarton !== current.karton) {
-            hasChange = true
-            return {
-              ...line,
-              badstock: {
-                bb: nextBb,
-                allu: nextAllu,
-                karton: nextKarton,
-              },
-            }
+        if (nextBb !== current.bb || nextAllu !== current.allu || nextKarton !== current.karton) {
+          hasChange = true
+          return {
+            ...line,
+            badstock: {
+              bb: nextBb,
+              allu: nextAllu,
+              karton: nextKarton,
+            },
           }
+        }
 
-          return line
-        })
-
-        if (!hasChange) return prev
-        return { ...prev, lines: nextLines }
+        return line
       })
 
-      toast.success(`BS dimuat untuk ${toDateLabel(values.meta.date)}.`)
+      if (hasChange) {
+        setValues({ ...values, lines: nextLines })
+      }
+
+      const dateLabel = toDateLabel(values.meta.date)
+      const bpLoaded = alluResolvedCount > 0 || kartonResolvedCount > 0
+      if (bbResolvedCount === 0) {
+        if (bpLoaded) {
+          toast.warning(`BS Allu/Karton dimuat, tapi BS BB dari EEPE Manual tidak ditemukan untuk ${dateLabel}.`)
+        } else {
+          toast.error(`BS BB dari EEPE Manual tidak ditemukan untuk ${dateLabel}.`)
+        }
+      } else if (bbMissingLines.length > 0) {
+        const uniqueLines = Array.from(new Set(bbMissingLines)).sort((a, b) => a - b)
+        const lineText = uniqueLines.slice(0, 6).map((lineNumber) => `Line ${lineNumber}`).join(", ")
+        const suffix = uniqueLines.length > 6 ? ", ..." : ""
+        toast.warning(`Sebagian BS BB tidak ditemukan dari EEPE Manual (${lineText}${suffix}).`)
+      } else {
+        toast.success(`BS dimuat untuk ${dateLabel}.`)
+      }
     } catch (_error) {
       toast.error("Gagal memuat BS.")
     } finally {
       setIsLoadingBsFromRekap(false)
     }
-  }, [bpAoa, bpLoading, eepeAoa, eepeLoading, hasBpData, hasEepeData, setIsLoadingBsFromRekap, setValues, values.meta.date])
+  }, [bpAoa, bpLoading, eepeAoa, eepeLoading, hasBpData, hasEepeData, setIsLoadingBsFromRekap, setValues, values])
 
   const exportPreviewXlsx = useCallback(() => {
     const workbook = XLSX.utils.book_new()

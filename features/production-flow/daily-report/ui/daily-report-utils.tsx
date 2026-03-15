@@ -374,6 +374,143 @@ export function getEepeDailyValue(
   return null
 }
 
+function parsePercentLikeCell(value: PlanVsActualCell): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null
+  }
+  if (value == null) return null
+
+  const raw = String(value).trim().replace(/,/g, "")
+  if (!raw) return null
+  const normalized = raw.endsWith("%") ? raw.slice(0, -1).trim() : raw
+  if (!normalized) return null
+
+  const parsed = Number(normalized)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function parseLineNumberCell(value: PlanVsActualCell): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? Math.trunc(value) : null
+  }
+  if (value == null) return null
+
+  const raw = String(value).trim()
+  if (!raw) return null
+
+  const direct = Number(raw)
+  if (Number.isFinite(direct)) return Math.trunc(direct)
+
+  const match = raw.match(/(\d{1,3})/)
+  if (!match) return null
+  const parsed = Number(match[1])
+  return Number.isFinite(parsed) ? Math.trunc(parsed) : null
+}
+
+interface EepeManualLookupSchema {
+  headerRowIndex: number
+  lineCol: number
+  rasaCol: number | null
+  metricCol: number
+  unitCol: number | null
+}
+
+function resolveEepeManualLookupSchema(aoa: PlanVsActualCell[][]): EepeManualLookupSchema {
+  for (let rowIndex = 0; rowIndex < aoa.length; rowIndex += 1) {
+    const row = aoa[rowIndex] ?? []
+    const col0 = normalizeCellText(row[0] ?? null)
+    if (col0 !== "LINE") continue
+
+    const hasRasa = normalizeCellText(row[1] ?? null) === "RASA"
+    const metricCol = hasRasa ? 2 : 1
+    if (normalizeCellText(row[metricCol] ?? null) !== "METRIC") continue
+
+    const unitColCandidate = metricCol + 1
+    const unitColHeader = normalizeCellText(row[unitColCandidate] ?? null)
+    const unitCol = unitColHeader === "SATUAN" || unitColHeader === "UNIT" ? unitColCandidate : null
+
+    return {
+      headerRowIndex: rowIndex,
+      lineCol: 0,
+      rasaCol: hasRasa ? 1 : null,
+      metricCol,
+      unitCol,
+    }
+  }
+
+  return {
+    headerRowIndex: -1,
+    lineCol: 0,
+    rasaCol: 1,
+    metricCol: 2,
+    unitCol: null,
+  }
+}
+
+export function getEepeManualDailyTotalPercent(aoa: PlanVsActualCell[][], dateKey: string, lineNumber: number): number | null {
+  if (aoa.length < 2) return null
+  const dateCol = findDateColumnIndex(aoa, dateKey)
+  if (dateCol < 0) return null
+
+  const schema = resolveEepeManualLookupSchema(aoa)
+
+  const targetLineNumber = Math.trunc(lineNumber)
+  const targetRasa = "TOTAL"
+  const preferredMetrics = new Set([
+    normalizeCellText(`BS LINE ${padLineNumber(targetLineNumber)} (TOTAL)`),
+    normalizeCellText(`BS LINE ${targetLineNumber} (TOTAL)`),
+  ])
+  const fallbackMetric = normalizeCellText("TOTAL BS")
+  const startIndex = schema.headerRowIndex >= 0 ? schema.headerRowIndex + 1 : 0
+  let fallbackValue: number | null = null
+  let totalBsValue: number | null = null
+  let inputValue: number | null = null
+
+  for (const row of aoa.slice(startIndex)) {
+    const lineCellNumber = parseLineNumberCell(row[schema.lineCol] ?? null)
+    if (lineCellNumber === null || lineCellNumber !== targetLineNumber) continue
+
+    const rasaCell = normalizeCellText(schema.rasaCol !== null ? (row[schema.rasaCol] ?? null) : "TOTAL")
+    if (rasaCell !== targetRasa) continue
+
+    const metricRaw = String(row[schema.metricCol] ?? "").trim()
+    if (!metricRaw) continue
+    const metricBase = normalizeCellText(metricRaw.endsWith("(%)") ? metricRaw.slice(0, -4).trim() : metricRaw)
+    const unitCell = normalizeCellText(schema.unitCol !== null ? (row[schema.unitCol] ?? null) : null)
+    const isPercentRow = metricRaw.endsWith("(%)") || unitCell === "%"
+
+    if (isPercentRow) {
+      const value = parsePercentLikeCell(row[dateCol] ?? null)
+      if (value === null) continue
+
+      if (preferredMetrics.has(metricBase)) {
+        return value
+      }
+
+      if (metricBase === fallbackMetric) {
+        fallbackValue = value
+      }
+
+      continue
+    }
+
+    const rawValue = toNumeric(row[dateCol] ?? null)
+    if (!Number.isFinite(rawValue)) continue
+
+    if (metricBase === fallbackMetric) {
+      totalBsValue = rawValue
+    } else if (metricBase === "INPUT") {
+      inputValue = rawValue
+    }
+  }
+
+  if (totalBsValue !== null && inputValue !== null && inputValue > 0) {
+    return (totalBsValue / inputValue) * 100
+  }
+
+  return fallbackValue
+}
+
 export function computeRatioPercent(numerator: number | null, denominator: number | null): number | null {
   if (numerator === null || denominator === null || denominator <= 0) return null
   const pct = (numerator / denominator) * 100

@@ -36,7 +36,7 @@ import { buildPlanVsActualAoa } from "@/features/production-flow/data/plan-vs-ac
 import { subscribeRpWaferByMonth, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { subscribeBpRekapBsByMonth, type BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-rekap-bs-firestore"
-import { subscribeEepePershiftMonthlyByMonth, type EepePershiftSavedDocument } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
+import { subscribeEepeManualMonthlyByMonth, type EepeManualSavedDocument } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import { clampDateToRange, getMonthDateKeyRange, getMonthDateRange, sanitizeMonthKey } from "@/features/production-flow/data/month-key-utils"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useMasterMesins } from "@/features/production-flow/hooks/use-master-mesins"
@@ -90,7 +90,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
-  const [eepeData, setEepeData] = useState<EepePershiftSavedDocument | null>(null)
+  const [eepeData, setEepeData] = useState<EepeManualSavedDocument | null>(null)
   const [rpUpdateSnapshotKey, setRpUpdateSnapshotKey] = useState("")
   const [rpAwalSnapshotKey, setRpAwalSnapshotKey] = useState("")
   const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
@@ -433,7 +433,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       },
     )
 
-    const unsubEepe = subscribeEepePershiftMonthlyByMonth(
+    const unsubEepe = subscribeEepeManualMonthlyByMonth(
       projectId,
       normalizedReportMonthKey,
       (data) => {

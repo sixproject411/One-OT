@@ -624,7 +624,6 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     const pairs = listDailyColumnPairsUpToDate(mergedAoa, values.meta.date)
     if (pairs.length === 0) return null
 
-    const offLineSet = new Set(values.lines.filter((line) => line.isOff).map((line) => line.lineNumber))
     const productsByLine = new Map<number, Map<string, { name: string; plan: number; actual: number }>>()
 
     for (const row of mergedAoa.slice(3)) {
@@ -634,7 +633,6 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       if (!lineMatch) continue
       const lineNumber = Number(lineMatch[1])
       if (!Number.isFinite(lineNumber)) continue
-      if (offLineSet.has(lineNumber)) continue
 
       const planName = String(row[2] ?? "").trim()
       const actualName = String(row[4] ?? "").trim()
@@ -680,7 +678,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     }
 
     return { lines, totalPlan, totalActual }
-  }, [mergedAoa, productNameSource, values.meta.date, values.lines])
+  }, [mergedAoa, productNameSource, values.meta.date])
 
   const accumulationText = useMemo(() => buildAccumulationText(accumulation, values.meta.date), [accumulation, values.meta.date])
   const masterMpCodes = useMemo(() => normalizeMpCodeList(activeMesins.map((mesin) => mesin.mesinCode)), [activeMesins])

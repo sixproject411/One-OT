@@ -311,13 +311,63 @@ function buildGroupKey(dateKey: string, lineNumber: number, shiftNumber: number,
   return `${dateKey}__${lineNumber}__${shiftNumber}__${reguKey}`
 }
 
-function selectHeaderColumn(row: CellValue[], tokens: string[]): number {
+function collectHeaderMatches(row: CellValue[], tokens: string[]): number[] {
+  const matches: number[] = []
   for (let colIndex = 0; colIndex < row.length; colIndex += 1) {
     const token = normalizeHeaderToken(row[colIndex])
     if (tokens.some((candidate) => token === candidate || token.includes(candidate))) {
-      return colIndex
+      matches.push(colIndex)
     }
   }
+  return matches
+}
+
+function selectHeaderColumn(row: CellValue[], tokens: string[]): number {
+  const matches = collectHeaderMatches(row, tokens)
+  return matches[0] ?? -1
+}
+
+function hasUnitTokenInColumn(
+  aoa: CellValue[][],
+  headerRowIndex: number,
+  columnIndex: number,
+  unitTokens: string[],
+  lookbackRows: number
+): boolean {
+  const headerToken = normalizeHeaderToken(aoa[headerRowIndex]?.[columnIndex] ?? null)
+  if (unitTokens.some((token) => headerToken === token || headerToken.includes(token))) {
+    return true
+  }
+
+  const startRow = Math.max(0, headerRowIndex - lookbackRows)
+  for (let rowIndex = headerRowIndex - 1; rowIndex >= startRow; rowIndex -= 1) {
+    const unitCellToken = normalizeHeaderToken(aoa[rowIndex]?.[columnIndex] ?? null)
+    if (!unitCellToken) continue
+    if (unitTokens.some((token) => unitCellToken === token || unitCellToken.includes(token))) {
+      return true
+    }
+  }
+
+  return false
+}
+
+function selectHeaderColumnWithUnit(
+  aoa: CellValue[][],
+  headerRowIndex: number,
+  headerTokens: string[],
+  unitTokens: string[],
+  lookbackRows = 3
+): number {
+  const row = aoa[headerRowIndex] ?? []
+  const matches = collectHeaderMatches(row, headerTokens)
+  if (matches.length === 0) return -1
+
+  const matchedWithUnit = matches.find((columnIndex) =>
+    hasUnitTokenInColumn(aoa, headerRowIndex, columnIndex, unitTokens, lookbackRows)
+  )
+
+  if (matchedWithUnit !== undefined) return matchedWithUnit
+  if (matches.length === 1) return matches[0]
   return -1
 }
 
@@ -335,7 +385,13 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
     const plannedDtCol = selectHeaderColumn(row, ["PLANNED DOWNTIME"])
     const unplannedDtCol = selectHeaderColumn(row, ["UNPLANNED DOWNTIME"])
     const standardOutputCol = selectHeaderColumn(row, ["STANDARD OUPUT", "STANDARD OUTPUT"])
-    const goodOutputKgCol = selectHeaderColumn(row, ["GOOD OUTPUT KG", "GOOD OUTPUT"])
+    const goodOutputKgCol = selectHeaderColumnWithUnit(
+      aoa,
+      rowIndex,
+      ["GOOD OUTPUT KG", "GOOD OUTPUT"],
+      ["KG"],
+      3
+    )
 
     if (
       tanggalCol >= 0 &&

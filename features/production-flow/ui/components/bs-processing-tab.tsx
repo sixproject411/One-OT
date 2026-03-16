@@ -14,6 +14,8 @@ import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   DEFAULT_BS_PROCESSING_STYLE_CONFIG,
   saveBsProcessingStyleConfig,
@@ -38,10 +40,15 @@ import {
   type EepeManualSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import {
+  subscribeOeeEntryByMonth,
+  type OeeEntrySavedDocument,
+} from "@/features/production-flow/data/oee-entry-firestore"
+import {
   saveEepeManualEstimations,
   subscribeEepeManualEstimations,
   type EepeManualEstimationDocument,
 } from "@/features/production-flow/data/eepe-manual-estimation-firestore"
+import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -86,6 +93,12 @@ import {
   type EepeManualProcessingDisplayMode,
   type EepeManualRasaMode,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
+import {
+  buildBsRejectComparison,
+  filterBsRejectComparisonRows,
+  type BsRejectComparisonRow,
+  type BsRejectComparisonStatus,
+} from "@/features/production-flow/ui/lib/bs-reject-comparison"
 
 interface BsProcessingTabProps {
   projectId: string
@@ -96,6 +109,8 @@ type BsDataSource = "bp" | "eepe-manual"
 
 type BsRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
 type BsCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
+type BsEepeSubTab = "processing" | "reject-comparison"
+type BsComparisonStatusFilter = "all" | "gap" | "missing" | "duplicate" | "match"
 
 type BsRowStyleKey = keyof BsProcessingTableRowStyleConfig
 type BsCellStyleKey = keyof BsProcessingTableCellStyleConfig
@@ -214,6 +229,51 @@ function normalizeHeaderCell(value: CellValue): string {
     .trim()
     .replace(/\s+/g, " ")
     .toUpperCase()
+}
+
+function formatComparisonNumber(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "-"
+  return new Intl.NumberFormat("id-ID", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(value)
+}
+
+function formatComparisonDate(dateKey: string): string {
+  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return dateKey
+  return `${match[3]}/${match[2]}/${match[1]}`
+}
+
+function getComparisonStatusLabel(status: BsRejectComparisonStatus): string {
+  switch (status) {
+    case "match":
+      return "Match"
+    case "gap":
+      return "Selisih"
+    case "missing-oee":
+      return "Missing OEE"
+    case "missing-eepe":
+      return "Missing EEPE"
+    case "duplicate":
+      return "Duplikat"
+    default:
+      return status
+  }
+}
+
+function getComparisonStatusBadgeVariant(status: BsRejectComparisonStatus): "outline" | "secondary" | "destructive" {
+  switch (status) {
+    case "match":
+      return "secondary"
+    case "gap":
+    case "missing-oee":
+    case "missing-eepe":
+    case "duplicate":
+      return "destructive"
+    default:
+      return "outline"
+  }
 }
 
 function findBpMetricHeaderRowIndex(aoa: CellValue[][]): number {
@@ -575,8 +635,11 @@ export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabPr
   const [bpSnapshotKey, setBpSnapshotKey] = useState("")
   const [eepeManualData, setEepeManualData] = useState<EepeManualSavedDocument | null>(null)
   const [eepeManualSnapshotKey, setEepeManualSnapshotKey] = useState("")
+  const [oeeData, setOeeData] = useState<OeeEntrySavedDocument | null>(null)
+  const [oeeSnapshotKey, setOeeSnapshotKey] = useState("")
   const [styleConfig, setStyleConfig] = useState<BsProcessingStyleConfig>(DEFAULT_BS_PROCESSING_STYLE_CONFIG)
   const [styleSnapshotKey, setStyleSnapshotKey] = useState("")
+  const { activeLineNumbers } = useMasterLines(projectId)
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const activeStyleSnapshotKey = projectId
@@ -629,12 +692,26 @@ export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabPr
     return unsub
   }, [projectId, reportMonthKey])
 
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeOeeEntryByMonth(projectId, reportMonthKey, (monthlyData) => {
+      setOeeData(monthlyData)
+      setOeeSnapshotKey(snapshotKey)
+    })
+
+    return unsub
+  }, [projectId, reportMonthKey])
+
   const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
   const scopedEepeManualData = eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null
+  const scopedOeeData = oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null
   const scopedStyleConfig = styleSnapshotKey === activeStyleSnapshotKey ? styleConfig : DEFAULT_BS_PROCESSING_STYLE_CONFIG
 
   const bpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
   const eepeManualLoading = Boolean(activeMonthSnapshotKey) && eepeManualSnapshotKey !== activeMonthSnapshotKey
+  const oeeLoading = Boolean(activeMonthSnapshotKey) && oeeSnapshotKey !== activeMonthSnapshotKey
 
   return (
     <div className="space-y-6">
@@ -651,6 +728,9 @@ export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabPr
         loading={eepeManualLoading}
         projectId={projectId}
         styleConfig={scopedStyleConfig}
+        oeeData={scopedOeeData}
+        oeeLoading={oeeLoading}
+        activeLineNumbers={activeLineNumbers}
       />
     </div>
   )
@@ -662,9 +742,21 @@ interface BsProcessingPanelProps {
   loading: boolean
   projectId: string
   styleConfig: BsProcessingStyleConfig
+  oeeData?: OeeEntrySavedDocument | null
+  oeeLoading?: boolean
+  activeLineNumbers?: Set<number>
 }
 
-function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: BsProcessingPanelProps) {
+function BsProcessingPanel({
+  source,
+  data,
+  loading,
+  projectId,
+  styleConfig,
+  oeeData = null,
+  oeeLoading = false,
+  activeLineNumbers,
+}: BsProcessingPanelProps) {
   const { user, userProfile } = useAuth()
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
@@ -705,6 +797,10 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     Record<string, Record<string, string>>
   >({})
   const [isSavingEstimations, setIsSavingEstimations] = useState(false)
+  const [eepeSubTab, setEepeSubTab] = useState<BsEepeSubTab>("processing")
+  const [comparisonStatusFilter, setComparisonStatusFilter] = useState<BsComparisonStatusFilter>("all")
+  const [hideMatchedRows, setHideMatchedRows] = useState(false)
+  const [hideZeroRows, setHideZeroRows] = useState(false)
 
   const activeTableStyle = source === "bp" ? styleConfig.bp : styleConfig.eepeManual
   const defaultTableStyle = source === "bp" ? DEFAULT_BS_PROCESSING_STYLE_CONFIG.bp : DEFAULT_BS_PROCESSING_STYLE_CONFIG.eepeManual
@@ -884,6 +980,39 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
     if (!data?.aoa) return []
     return data.aoa as CellValue[][]
   }, [data])
+
+  const comparisonResult = useMemo(() => {
+    if (source !== "eepe-manual") return null
+    if (!data?.aoa || !oeeData?.aoa) return null
+    return buildBsRejectComparison({
+      oeeAoa: oeeData.aoa as CellValue[][],
+      eepeAoa: data.aoa as CellValue[][],
+      activeLineNumbers,
+    })
+  }, [activeLineNumbers, data?.aoa, oeeData?.aoa, source])
+
+  const comparisonRows = useMemo<BsRejectComparisonRow[]>(
+    () => comparisonResult?.rows ?? [],
+    [comparisonResult?.rows],
+  )
+
+  const filteredComparisonRows = useMemo(
+    () =>
+      filterBsRejectComparisonRows(comparisonRows, {
+        status: comparisonStatusFilter,
+        hideMatched: hideMatchedRows,
+        hideZero: hideZeroRows,
+      }),
+    [comparisonRows, comparisonStatusFilter, hideMatchedRows, hideZeroRows],
+  )
+
+  const isComparisonLoading = source === "eepe-manual" ? loading || oeeLoading : false
+
+  useEffect(() => {
+    if (source !== "eepe-manual") {
+      setEepeSubTab("processing")
+    }
+  }, [source])
 
   const previewBpThresholds = useMemo<BpBsThresholds>(() => {
     const parseWithFallback = (raw: string, fallback: number) => {
@@ -1636,6 +1765,20 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {source === "eepe-manual" ? (
+          <Tabs value={eepeSubTab} onValueChange={(value) => setEepeSubTab(value as BsEepeSubTab)}>
+            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 bg-muted/50 p-1">
+              <TabsTrigger value="processing" className="text-xs">
+                Pengolahan BS
+              </TabsTrigger>
+              <TabsTrigger value="reject-comparison" className="text-xs">
+                Banding Reject
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        ) : null}
+
+        {(source === "bp" || eepeSubTab === "processing") ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-1">
             <Label className="text-xs">Density</Label>
@@ -1835,6 +1978,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
             </Label>
           </div>
         </div>
+        ) : null}
 
         {source === "bp" ? (
           <div className="space-y-3 rounded-lg border p-3">
@@ -1904,7 +2048,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
           </div>
         ) : null}
 
-        {source === "eepe-manual" ? (
+        {source === "eepe-manual" && eepeSubTab === "processing" ? (
           <div className="space-y-3 rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -2042,6 +2186,154 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
           </div>
         ) : null}
 
+        {source === "eepe-manual" && eepeSubTab === "reject-comparison" ? (
+          <div className="space-y-4 rounded-lg border p-3">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Banding Reject OEE vs TOTAL BS EEPE</p>
+              <p className="text-xs text-muted-foreground">
+                Perbandingan dilakukan per hari dan per line. OEE Reject diakumulasi dari level shift.
+              </p>
+            </div>
+
+            {isComparisonLoading ? (
+              <div className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Memuat data OEE Entry untuk perbandingan...
+              </div>
+            ) : null}
+
+            {comparisonResult ? (
+              <>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                  <div className="rounded-md border p-2">
+                    <p className="text-[11px] text-muted-foreground">Overlap Hari</p>
+                    <p className="text-sm font-semibold">{comparisonResult.summary.overlapDateCount}</p>
+                  </div>
+                  <div className="rounded-md border p-2">
+                    <p className="text-[11px] text-muted-foreground">Match</p>
+                    <p className="text-sm font-semibold">{comparisonResult.summary.matchCount}</p>
+                  </div>
+                  <div className="rounded-md border p-2">
+                    <p className="text-[11px] text-muted-foreground">Selisih</p>
+                    <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.gapCount}</p>
+                  </div>
+                  <div className="rounded-md border p-2">
+                    <p className="text-[11px] text-muted-foreground">Missing OEE</p>
+                    <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.missingOeeCount}</p>
+                  </div>
+                  <div className="rounded-md border p-2">
+                    <p className="text-[11px] text-muted-foreground">Missing EEPE</p>
+                    <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.missingEepeCount}</p>
+                  </div>
+                  <div className="rounded-md border p-2">
+                    <p className="text-[11px] text-muted-foreground">Duplikat</p>
+                    <p className="text-sm font-semibold">{comparisonResult.summary.duplicateCount}</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Status</Label>
+                    <Select
+                      value={comparisonStatusFilter}
+                      onValueChange={(value) => setComparisonStatusFilter(value as BsComparisonStatusFilter)}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">Semua</SelectItem>
+                        <SelectItem value="gap">Selisih saja</SelectItem>
+                        <SelectItem value="missing">Missing saja</SelectItem>
+                        <SelectItem value="duplicate">Duplikat saja</SelectItem>
+                        <SelectItem value="match">Match saja</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-end pb-1">
+                    <Switch
+                      id={`hide-matched-comparison-${source}`}
+                      checked={hideMatchedRows}
+                      onCheckedChange={setHideMatchedRows}
+                    />
+                    <Label htmlFor={`hide-matched-comparison-${source}`} className="cursor-pointer text-xs leading-tight">
+                      Sembunyikan match
+                    </Label>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-end pb-1">
+                    <Switch
+                      id={`hide-zero-comparison-${source}`}
+                      checked={hideZeroRows}
+                      onCheckedChange={setHideZeroRows}
+                    />
+                    <Label htmlFor={`hide-zero-comparison-${source}`} className="cursor-pointer text-xs leading-tight">
+                      Sembunyikan nol-nol
+                    </Label>
+                  </div>
+
+                  <div className="flex items-end">
+                    <Badge variant="outline" className="text-[10px] sm:text-xs">
+                      Ditampilkan: {filteredComparisonRows.length} / {comparisonRows.length}
+                    </Badge>
+                  </div>
+                </div>
+
+                <div className="rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="whitespace-nowrap text-xs">Tanggal</TableHead>
+                        <TableHead className="whitespace-nowrap text-xs">Line</TableHead>
+                        <TableHead className="whitespace-nowrap text-xs text-right">Reject OEE</TableHead>
+                        <TableHead className="whitespace-nowrap text-xs text-right">TOTAL BS EEPE</TableHead>
+                        <TableHead className="whitespace-nowrap text-xs text-right">Selisih</TableHead>
+                        <TableHead className="whitespace-nowrap text-xs">Status</TableHead>
+                        <TableHead className="whitespace-nowrap text-xs">Catatan</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredComparisonRows.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
+                            Tidak ada data perbandingan untuk filter saat ini.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        filteredComparisonRows.map((row) => (
+                          <TableRow key={`${row.dateKey}-${row.lineNumber}`}>
+                            <TableCell className="text-xs">{formatComparisonDate(row.dateKey)}</TableCell>
+                            <TableCell className="text-xs">{row.lineLabel}</TableCell>
+                            <TableCell className="text-right text-xs">{formatComparisonNumber(row.oeeRejects)}</TableCell>
+                            <TableCell className="text-right text-xs">{formatComparisonNumber(row.eepeTotalBs)}</TableCell>
+                            <TableCell className="text-right text-xs">
+                              {row.gap === null ? "-" : formatComparisonNumber(row.gap)}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant={getComparisonStatusBadgeVariant(row.status)} className="text-[10px] sm:text-xs">
+                                {getComparisonStatusLabel(row.status)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell className="text-xs text-muted-foreground">
+                              {row.notes.length > 0 ? row.notes.join(", ") : "-"}
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </>
+            ) : (
+              <div className="rounded-md border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">
+                Data OEE Entry atau EEPE Manual belum lengkap untuk dibandingkan.
+              </div>
+            )}
+          </div>
+        ) : null}
+
+        {(source === "bp" || eepeSubTab === "processing") ? (
         <div className="flex flex-wrap gap-1.5 sm:gap-2">
           <Button
             type="button"
@@ -2212,8 +2504,9 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
             <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
           </Button>
         </div>
+        ) : null}
 
-        {preview && tableModel ? (
+        {(source === "bp" || eepeSubTab === "processing") ? (preview && tableModel ? (
           <div style={bsStyleCssVars}>
             <VirtualizedGrid
               preview={preview}
@@ -2232,7 +2525,7 @@ function BsProcessingPanel({ source, data, loading, projectId, styleConfig }: Bs
           <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
             Tidak ada data yang bisa ditampilkan untuk filter saat ini.
           </div>
-        )}
+        )) : null}
       </CardContent>
     </Card>
   )

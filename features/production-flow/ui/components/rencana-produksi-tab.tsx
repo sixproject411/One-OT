@@ -285,6 +285,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return buildOeeEntryAoAFromPreview(active)
     }
 
+    if (activePreset === "oee-report") {
+      return buildAoAFromPreview(active)
+    }
+
     return buildRoundedAoAWithDateSum(active)
   }, [active, activePreset, isEepeManualMonthlyPivot, isEepeMonthlyPivot])
 
@@ -622,7 +626,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return
     }
 
-    const allowsXls = presetMode === "eepe-manual" || presetMode === "auto"
+    const allowsXls = presetMode === "eepe-manual" || presetMode === "oee-report" || presetMode === "auto"
     for (const file of fileList) {
       const lowerName = file.name.toLowerCase()
       const isXlsx = lowerName.endsWith(".xlsx")

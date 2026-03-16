@@ -142,6 +142,10 @@ export function getPresetLabel(preset: MonthlyPlanPresetId) {
     return "OEE Entry"
   }
 
+  if (preset === "oee-report") {
+    return "OEE Report"
+  }
+
   return "None"
 }
 

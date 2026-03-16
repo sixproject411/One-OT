@@ -13,6 +13,10 @@ import {
   isOeeEntryWorkbook,
 } from "@/features/production-flow/model/presets/oee-entry-preset"
 import {
+  applyOeeReportPreset,
+  isOeeReportWorkbook,
+} from "@/features/production-flow/model/presets/oee-report-preset"
+import {
   applyRpWaferPreset,
   DEFAULT_RP_WAFER_WEEKLY_OPTIONS,
   isRpWaferWorkbook,
@@ -28,6 +32,7 @@ export type MonthlyPlanPresetMode =
   | "eepe-manual"
   | "bp-rekap-bs"
   | "oee-entry"
+  | "oee-report"
 export type MonthlyPlanPresetId =
   | "none"
   | "rp-wafer"
@@ -36,6 +41,7 @@ export type MonthlyPlanPresetId =
   | "eepe-manual"
   | "bp-rekap-bs"
   | "oee-entry"
+  | "oee-report"
 
 interface ApplyPresetParams {
   workbook: XLSX.WorkBook
@@ -92,6 +98,15 @@ export function applyPresetPostFilter({
     }
   }
 
+  if (detectedPreset === "oee-report") {
+    const oeeReportResult = applyOeeReportPreset(workbook, previewsBySheet, defaultSheetName)
+    return {
+      previewsBySheet: oeeReportResult.previewsBySheet,
+      defaultSheetName: oeeReportResult.defaultSheetName,
+      detectedPreset,
+    }
+  }
+
   return {
     previewsBySheet,
     defaultSheetName,
@@ -110,6 +125,10 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
 
   if (isOeeEntryWorkbook(workbook)) {
     return "oee-entry"
+  }
+
+  if (isOeeReportWorkbook(workbook)) {
+    return "oee-report"
   }
 
   if (isEepeManualWorkbook(workbook)) {

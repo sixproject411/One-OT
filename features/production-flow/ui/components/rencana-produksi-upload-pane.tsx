@@ -222,6 +222,7 @@ export function RencanaProduksiUploadPane({
                     <SelectItem value="eepe-manual">EEPE Manual</SelectItem>
                     <SelectItem value="bp-rekap-bs">BP Packing - REKAP_BS</SelectItem>
                     <SelectItem value="oee-entry">OEE Entry</SelectItem>
+                    <SelectItem value="oee-report">OEE Report</SelectItem>
                     <SelectItem value="none">None (Raw Sanitized)</SelectItem>
                   </SelectContent>
                 </Select>

@@ -110,7 +110,7 @@ type BsDataSource = "bp" | "eepe-manual"
 type BsRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
 type BsCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
 type BsEepeSubTab = "processing" | "reject-comparison"
-type BsComparisonStatusFilter = "all" | "gap" | "missing" | "duplicate" | "match"
+type BsComparisonStatusFilter = "all" | "gap" | "missing" | "duplicate-note" | "match"
 
 type BsRowStyleKey = keyof BsProcessingTableRowStyleConfig
 type BsCellStyleKey = keyof BsProcessingTableCellStyleConfig
@@ -255,8 +255,6 @@ function getComparisonStatusLabel(status: BsRejectComparisonStatus): string {
       return "Missing OEE"
     case "missing-eepe":
       return "Missing EEPE"
-    case "duplicate":
-      return "Duplikat"
     default:
       return status
   }
@@ -269,7 +267,6 @@ function getComparisonStatusBadgeVariant(status: BsRejectComparisonStatus): "out
     case "gap":
     case "missing-oee":
     case "missing-eepe":
-    case "duplicate":
       return "destructive"
     default:
       return "outline"
@@ -767,6 +764,8 @@ function BsProcessingPanel({
   const [isAutoFitting, setIsAutoFitting] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [isExportingComparisonCsv, setIsExportingComparisonCsv] = useState(false)
+  const [isExportingComparisonExcel, setIsExportingComparisonExcel] = useState(false)
   const [isStyleOpen, setIsStyleOpen] = useState(false)
   const [isSavingStyle, setIsSavingStyle] = useState(false)
   const [isSavingTotalPlacement, setIsSavingTotalPlacement] = useState(false)
@@ -1007,6 +1006,38 @@ function BsProcessingPanel({
   )
 
   const isComparisonLoading = source === "eepe-manual" ? loading || oeeLoading : false
+
+  const comparisonExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "Tanggal",
+      "Line",
+      "Reject OEE",
+      "TOTAL BS EEPE",
+      "Selisih",
+      "Status",
+      "Catatan",
+      "Jumlah Row OEE",
+      "Jumlah Row EEPE",
+    ]
+
+    if (filteredComparisonRows.length === 0) {
+      return [header]
+    }
+
+    const rows = filteredComparisonRows.map<CellValue[]>((row) => [
+      row.dateKey,
+      row.lineLabel,
+      row.oeeRejects,
+      row.eepeTotalBs,
+      row.gap,
+      getComparisonStatusLabel(row.status),
+      row.notes.length > 0 ? row.notes.join("; ") : "",
+      row.oeeRowCount,
+      row.eepeRowCount,
+    ])
+
+    return [header, ...rows]
+  }, [filteredComparisonRows])
 
   useEffect(() => {
     if (source !== "eepe-manual") {
@@ -1674,6 +1705,50 @@ function BsProcessingPanel({
     toast.success("Excel berhasil di-export")
   }
 
+  async function handleExportComparisonCsv() {
+    if (source !== "eepe-manual" || !data || filteredComparisonRows.length === 0) return
+    setIsExportingComparisonCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    const csv = buildSanitizedCsv(comparisonExportAoa, dateDisplayMode)
+    const baseFileName = buildExportBaseFilename(data.metadata.fileName, "Banding Reject OEE vs EEPE")
+    downloadTextFile(`${baseFileName}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
+
+    setIsExportingComparisonCsv(false)
+    toast.success("CSV Banding Reject berhasil di-export")
+  }
+
+  async function handleExportComparisonExcel() {
+    if (source !== "eepe-manual" || !data || filteredComparisonRows.length === 0) return
+    setIsExportingComparisonExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    const wb = XLSX.utils.book_new()
+    const exportAoa = buildDateFormattedAoA(comparisonExportAoa, dateDisplayMode)
+    const ws = XLSX.utils.aoa_to_sheet(exportAoa)
+    ws["!freeze"] = { xSplit: 0, ySplit: 1 }
+
+    const rows = exportAoa.length
+    const cols = exportAoa[0]?.length ?? 0
+    const colInfos: XLSX.ColInfo[] = []
+    for (let c = 0; c < cols; c += 1) {
+      let max = 10
+      for (let r = 0; r < rows; r += 1) {
+        const len = String(exportAoa[r]?.[c] ?? "").length
+        if (len + 2 > max) max = len + 2
+      }
+      colInfos.push({ wch: Math.min(max, 44) })
+    }
+    ws["!cols"] = colInfos
+
+    XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel("Banding Reject"))
+    const baseFileName = buildExportBaseFilename(data.metadata.fileName, "Banding Reject OEE vs EEPE")
+    XLSX.writeFile(wb, `${baseFileName}.xlsx`)
+
+    setIsExportingComparisonExcel(false)
+    toast.success("Excel Banding Reject berhasil di-export")
+  }
+
   if (loading) {
     return (
       <Card>
@@ -2245,7 +2320,7 @@ function BsProcessingPanel({
                         <SelectItem value="all">Semua</SelectItem>
                         <SelectItem value="gap">Selisih saja</SelectItem>
                         <SelectItem value="missing">Missing saja</SelectItem>
-                        <SelectItem value="duplicate">Duplikat saja</SelectItem>
+                        <SelectItem value="duplicate-note">Ada catatan duplikat</SelectItem>
                         <SelectItem value="match">Match saja</SelectItem>
                       </SelectContent>
                     </Select>
@@ -2278,6 +2353,40 @@ function BsProcessingPanel({
                       Ditampilkan: {filteredComparisonRows.length} / {comparisonRows.length}
                     </Badge>
                   </div>
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportComparisonCsv}
+                    disabled={isComparisonLoading || filteredComparisonRows.length === 0 || isExportingComparisonCsv}
+                    className="h-8 w-full justify-center gap-1.5 sm:w-auto"
+                  >
+                    {isExportingComparisonCsv ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                    )}
+                    <span className="text-xs">Export CSV</span>
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportComparisonExcel}
+                    disabled={isComparisonLoading || filteredComparisonRows.length === 0 || isExportingComparisonExcel}
+                    className="h-8 w-full justify-center gap-1.5 sm:w-auto"
+                  >
+                    {isExportingComparisonExcel ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                    )}
+                    <span className="text-xs">Export Excel</span>
+                  </Button>
                 </div>
 
                 <div className="rounded-md border">

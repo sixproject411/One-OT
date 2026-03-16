@@ -1,7 +1,7 @@
 import { resolveEepeManualSchema } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 
-export type BsRejectComparisonStatus = "match" | "gap" | "missing-oee" | "missing-eepe" | "duplicate"
+export type BsRejectComparisonStatus = "match" | "gap" | "missing-oee" | "missing-eepe"
 
 export interface BsRejectComparisonRow {
   dateKey: string
@@ -55,7 +55,7 @@ interface OeeHeaderColumns {
 }
 
 interface FilterBsRejectComparisonOptions {
-  status: "all" | "gap" | "missing" | "duplicate" | "match"
+  status: "all" | "gap" | "missing" | "duplicate-note" | "match"
   hideMatched: boolean
   hideZero: boolean
 }
@@ -251,8 +251,8 @@ function collectOeeRejectsByDateLine(aoa: CellValue[][]): {
     const row = aoa[rowIndex] ?? []
     const dateKey = normalizeDateKey(row[columns.tanggalCol] ?? null)
     const lineNumber = normalizeLineNumber(row[columns.lineCol] ?? null)
-    const rejects = parseNumber(row[columns.rejectsCol] ?? null)
-    if (!dateKey || lineNumber === null || rejects === null) continue
+    const rejects = parseNumber(row[columns.rejectsCol] ?? null) ?? 0
+    if (!dateKey || lineNumber === null) continue
     dates.add(dateKey)
     const key = buildKey(dateKey, lineNumber)
     const prev = result.get(key)
@@ -372,8 +372,6 @@ export function buildBsRejectComparison({
       status = "missing-oee"
     } else if (oeeValue !== null && eepeValue === null) {
       status = "missing-eepe"
-    } else if ((oeeMetric?.rowCount ?? 0) > 1 || (eepeMetric?.rowCount ?? 0) > 1) {
-      status = "duplicate"
     } else if (oeeValue !== null && eepeValue !== null && Math.abs(oeeValue - eepeValue) > epsilon) {
       status = "gap"
     } else {
@@ -406,7 +404,7 @@ export function buildBsRejectComparison({
     gapCount: rows.filter((row) => row.status === "gap").length,
     missingOeeCount: rows.filter((row) => row.status === "missing-oee").length,
     missingEepeCount: rows.filter((row) => row.status === "missing-eepe").length,
-    duplicateCount: rows.filter((row) => row.status === "duplicate").length,
+    duplicateCount: rows.filter((row) => row.oeeRowCount > 1 || row.eepeRowCount > 1).length,
     excludedInactiveLineCount: excludedInactiveLines.size,
     nonOverlappingOeeDateCount: Array.from(oee.dates).filter((dateKey) => !eepe.dates.has(dateKey)).length,
     nonOverlappingEepeDateCount: Array.from(eepe.dates).filter((dateKey) => !oee.dates.has(dateKey)).length,
@@ -429,6 +427,7 @@ export function filterBsRejectComparisonRows(
 
     if (options.status === "all") return true
     if (options.status === "missing") return row.status === "missing-oee" || row.status === "missing-eepe"
+    if (options.status === "duplicate-note") return row.oeeRowCount > 1 || row.eepeRowCount > 1
     return row.status === options.status
   })
 }

@@ -1,0 +1,256 @@
+"use client"
+
+import { Badge } from "@/components/ui/badge"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Separator } from "@/components/ui/separator"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useIsMobile } from "@/hooks/use-mobile"
+
+import type { OeeComparisonMetricDetail, OeeComparisonMetricOutcome, OeeComparisonRow } from "@/features/production-flow/ui/lib/oee-comparison"
+
+interface OeeComparisonDetailViewProps {
+  row: OeeComparisonRow | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+function formatComparisonDate(dateKey: string): string {
+  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return dateKey
+  return `${match[3]}/${match[2]}/${match[1]}`
+}
+
+function formatNumber(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "-"
+  return new Intl.NumberFormat("id-ID", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 3,
+  }).format(value)
+}
+
+function getStatusLabel(status: OeeComparisonRow["status"]): string {
+  switch (status) {
+    case "ok":
+      return "OK"
+    case "mismatch":
+      return "Selisih"
+    case "missing-entry":
+      return "Missing Entry"
+    case "missing-report":
+      return "Missing Report"
+    default:
+      return status
+  }
+}
+
+function getStatusBadgeVariant(status: OeeComparisonRow["status"]): "outline" | "secondary" | "destructive" {
+  switch (status) {
+    case "ok":
+      return "secondary"
+    case "mismatch":
+    case "missing-entry":
+    case "missing-report":
+      return "destructive"
+    default:
+      return "outline"
+  }
+}
+
+function getMetricOutcomeLabel(outcome: OeeComparisonMetricOutcome): string {
+  switch (outcome) {
+    case "match":
+      return "Match"
+    case "mismatch":
+      return "Tidak Match"
+    case "missing-entry":
+      return "Missing Entry"
+    case "missing-report":
+      return "Missing Report"
+    default:
+      return outcome
+  }
+}
+
+function getMetricOutcomeVariant(outcome: OeeComparisonMetricOutcome): "outline" | "secondary" | "destructive" {
+  switch (outcome) {
+    case "match":
+      return "secondary"
+    case "mismatch":
+    case "missing-entry":
+    case "missing-report":
+      return "destructive"
+    default:
+      return "outline"
+  }
+}
+
+function getMetricUnitLabel(metric: OeeComparisonMetricDetail): string {
+  switch (metric.unit) {
+    case "minute":
+      return "menit"
+    case "kg":
+      return "kg"
+    case "count":
+      return "qty"
+    default:
+      return ""
+  }
+}
+
+function DetailBody({ row }: { row: OeeComparisonRow }) {
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant={getStatusBadgeVariant(row.status)} className="text-[10px] sm:text-xs">
+          {getStatusLabel(row.status)}
+        </Badge>
+        {row.hasSplitItem ? (
+          <Badge variant="outline" className="text-[10px] sm:text-xs">
+            Item Split
+          </Badge>
+        ) : null}
+        {row.hasDuplicateEntry ? (
+          <Badge variant="outline" className="text-[10px] sm:text-xs">
+            Duplikat Entry
+          </Badge>
+        ) : null}
+        {row.hasDuplicateReport ? (
+          <Badge variant="outline" className="text-[10px] sm:text-xs">
+            Duplikat Report
+          </Badge>
+        ) : null}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="rounded-md border p-2">
+          <p className="text-[11px] text-muted-foreground">Matched</p>
+          <p className="text-sm font-semibold">{row.matchedMetricCount}</p>
+        </div>
+        <div className="rounded-md border p-2">
+          <p className="text-[11px] text-muted-foreground">Mismatch</p>
+          <p className="text-sm font-semibold text-destructive">{row.mismatchedMetricCount}</p>
+        </div>
+        <div className="rounded-md border p-2">
+          <p className="text-[11px] text-muted-foreground">Row Entry/Report</p>
+          <p className="text-sm font-semibold">
+            {row.entryRowCount} / {row.reportRowCount}
+          </p>
+        </div>
+        <div className="rounded-md border p-2">
+          <p className="text-[11px] text-muted-foreground">Item Distinct</p>
+          <p className="text-sm font-semibold">
+            {row.entryItemDistinctCount} / {row.reportItemDistinctCount}
+          </p>
+        </div>
+      </div>
+
+      <div className="rounded-md border">
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-xs">Parameter</TableHead>
+                <TableHead className="text-xs text-right">Entry</TableHead>
+                <TableHead className="text-xs text-right">Report</TableHead>
+                <TableHead className="text-xs text-right">Selisih</TableHead>
+                <TableHead className="text-xs text-right">Tolerance</TableHead>
+                <TableHead className="text-xs">Hasil</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {row.metricDetails.map((metric) => (
+                <TableRow key={metric.key}>
+                  <TableCell className="text-xs">
+                    <div className="space-y-0.5">
+                      <p>{metric.label}</p>
+                      <p className="text-[10px] text-muted-foreground">{getMetricUnitLabel(metric)}</p>
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right text-xs">{formatNumber(metric.entryValue)}</TableCell>
+                  <TableCell className="text-right text-xs">{formatNumber(metric.reportValue)}</TableCell>
+                  <TableCell className="text-right text-xs">{formatNumber(metric.gapValue)}</TableCell>
+                  <TableCell className="text-right text-xs">{formatNumber(metric.tolerance)}</TableCell>
+                  <TableCell>
+                    <Badge variant={getMetricOutcomeVariant(metric.outcome)} className="text-[10px] sm:text-xs">
+                      {getMetricOutcomeLabel(metric.outcome)}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+
+      <Separator />
+
+      <div className="space-y-2">
+        <p className="text-xs font-medium">Item Breakdown</p>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="rounded-md border p-2">
+            <p className="text-[11px] text-muted-foreground">Hanya di Entry</p>
+            <p className="mt-1 break-words text-xs">{row.itemBreakdown.onlyInEntryItems.join(", ") || "-"}</p>
+          </div>
+          <div className="rounded-md border p-2">
+            <p className="text-[11px] text-muted-foreground">Hanya di Report</p>
+            <p className="mt-1 break-words text-xs">{row.itemBreakdown.onlyInReportItems.join(", ") || "-"}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <p className="text-xs font-medium">Catatan</p>
+        {row.notes.length > 0 ? (
+          <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+            {row.notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-muted-foreground">Tidak ada catatan tambahan.</p>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function OeeComparisonDetailView({ row, open, onOpenChange }: OeeComparisonDetailViewProps) {
+  const isMobile = useIsMobile()
+
+  if (!row) return null
+
+  const title = `Detail ${row.lineLabel} - ${row.shiftLabel}`
+  const description = `${formatComparisonDate(row.dateKey)} • Regu ${row.reguKey}`
+
+  if (isMobile) {
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent side="bottom" className="h-[90svh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>{title}</SheetTitle>
+            <SheetDescription>{description}</SheetDescription>
+          </SheetHeader>
+          <div className="mt-4">
+            <DetailBody row={row} />
+          </div>
+        </SheetContent>
+      </Sheet>
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
+        <ScrollArea className="max-h-[70svh] pr-3">
+          <DetailBody row={row} />
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  )
+}

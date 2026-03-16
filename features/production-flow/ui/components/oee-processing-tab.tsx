@@ -36,6 +36,7 @@ import {
   type OeeComparisonStatus,
   type OeeComparisonStatusFilter,
 } from "@/features/production-flow/ui/lib/oee-comparison"
+import { OeeComparisonDetailView } from "@/features/production-flow/ui/components/oee-comparison-detail-view"
 
 interface OeeProcessingTabProps {
   projectId: string
@@ -96,6 +97,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [hideZeroRows, setHideZeroRows] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [selectedDetailRowKey, setSelectedDetailRowKey] = useState<string | null>(null)
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
@@ -150,6 +152,21 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       }),
     [comparisonRows, hideMatchedRows, hideZeroRows, statusFilter],
   )
+
+  const selectedDetailRow = useMemo(
+    () => comparisonRows.find((row) => row.key === selectedDetailRowKey) ?? null,
+    [comparisonRows, selectedDetailRowKey]
+  )
+
+  function handleOpenDetail(rowKey: string) {
+    setSelectedDetailRowKey(rowKey)
+  }
+
+  function handleDetailOpenChange(open: boolean) {
+    if (!open) {
+      setSelectedDetailRowKey(null)
+    }
+  }
 
   const comparisonExportAoa = useMemo<CellValue[][]>(() => {
     const header: CellValue[] = [
@@ -479,9 +496,16 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                             {row.entryItemDistinctCount} / {row.reportItemDistinctCount}
                           </TableCell>
                           <TableCell>
-                            <Badge variant={getStatusBadgeVariant(row.status)} className="text-[10px] sm:text-xs">
-                              {getStatusLabel(row.status)}
-                            </Badge>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenDetail(row.key)}
+                              className="inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                              aria-label={`Lihat detail ${getStatusLabel(row.status)} untuk ${row.lineLabel} ${row.shiftLabel} Regu ${row.reguKey}`}
+                            >
+                              <Badge variant={getStatusBadgeVariant(row.status)} className="cursor-pointer text-[10px] hover:opacity-90 sm:text-xs">
+                                {getStatusLabel(row.status)}
+                              </Badge>
+                            </button>
                           </TableCell>
                           <TableCell className="max-w-[14rem] text-xs text-muted-foreground">
                             {row.notes.length > 0 ? row.notes.join(", ") : "-"}
@@ -499,6 +523,12 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
             Struktur data OEE Entry/OEE Report belum sesuai untuk dibandingkan.
           </div>
         )}
+
+        <OeeComparisonDetailView
+          row={selectedDetailRow}
+          open={Boolean(selectedDetailRow)}
+          onOpenChange={handleDetailOpenChange}
+        />
       </CardContent>
     </Card>
   )

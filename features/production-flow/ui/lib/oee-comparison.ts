@@ -11,6 +11,36 @@ export type OeeComparisonStatus = "ok" | "mismatch" | "missing-entry" | "missing
 
 export type OeeComparisonStatusFilter = "all" | "mismatch" | "missing" | "split-item" | "duplicate-note" | "ok"
 
+export type OeeComparisonMetricKey =
+  | "calendarTime"
+  | "scheduleLoss"
+  | "plannedDt"
+  | "unplannedDt"
+  | "standardOutput"
+  | "goodOutputKg"
+  | "itemDistinctCount"
+
+export type OeeComparisonMetricOutcome = "match" | "mismatch" | "missing-entry" | "missing-report"
+
+export interface OeeComparisonMetricDetail {
+  key: OeeComparisonMetricKey
+  label: string
+  unit: "minute" | "kg" | "count"
+  entryValue: number | null
+  reportValue: number | null
+  gapValue: number | null
+  tolerance: number
+  outcome: OeeComparisonMetricOutcome
+  affectsStatus: boolean
+}
+
+export interface OeeComparisonItemBreakdown {
+  entryItems: string[]
+  reportItems: string[]
+  onlyInEntryItems: string[]
+  onlyInReportItems: string[]
+}
+
 export interface OeeComparisonRow {
   key: string
   dateKey: string
@@ -41,6 +71,13 @@ export interface OeeComparisonRow {
   entryGoodOutputKg: number | null
   reportGoodOutputKg: number | null
   gapGoodOutputKg: number | null
+  metricDetails: OeeComparisonMetricDetail[]
+  matchedMetricCount: number
+  mismatchedMetricCount: number
+  hasDuplicateEntry: boolean
+  hasDuplicateReport: boolean
+  hasSplitItem: boolean
+  itemBreakdown: OeeComparisonItemBreakdown
   status: OeeComparisonStatus
   notes: string[]
 }
@@ -561,11 +598,68 @@ function isNearZero(value: number | null): boolean {
   return value === null || Math.abs(value) < 1e-9
 }
 
-function isMismatch(left: number | null, right: number | null, tolerance: number): boolean {
-  if (left === null && right === null) return false
-  const l = left ?? 0
-  const r = right ?? 0
-  return Math.abs(l - r) > tolerance
+function buildMetricDetail(params: {
+  key: OeeComparisonMetricKey
+  label: string
+  unit: "minute" | "kg" | "count"
+  entryValue: number | null
+  reportValue: number | null
+  tolerance: number
+  affectsStatus: boolean
+}): OeeComparisonMetricDetail {
+  const { key, label, unit, entryValue, reportValue, tolerance, affectsStatus } = params
+  if (entryValue === null && reportValue === null) {
+    return {
+      key,
+      label,
+      unit,
+      entryValue,
+      reportValue,
+      gapValue: null,
+      tolerance,
+      outcome: "match",
+      affectsStatus,
+    }
+  }
+  if (entryValue === null) {
+    return {
+      key,
+      label,
+      unit,
+      entryValue,
+      reportValue,
+      gapValue: null,
+      tolerance,
+      outcome: "missing-entry",
+      affectsStatus,
+    }
+  }
+  if (reportValue === null) {
+    return {
+      key,
+      label,
+      unit,
+      entryValue,
+      reportValue,
+      gapValue: null,
+      tolerance,
+      outcome: "missing-report",
+      affectsStatus,
+    }
+  }
+
+  const gapValue = entryValue - reportValue
+  return {
+    key,
+    label,
+    unit,
+    entryValue,
+    reportValue,
+    gapValue,
+    tolerance,
+    outcome: Math.abs(gapValue) > tolerance ? "mismatch" : "match",
+    affectsStatus,
+  }
 }
 
 export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: BuildOeeComparisonParams): BuildOeeComparisonResult {
@@ -618,11 +712,93 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
       entryGoodOutputKg !== null && reportGoodOutputKg !== null ? entryGoodOutputKg - reportGoodOutputKg : null
 
     const notes: string[] = []
-    if ((entryGroup?.rowCount ?? 0) > 1) notes.push(`Duplikat Entry (${entryGroup?.rowCount})`)
-    if ((reportGroup?.rowCount ?? 0) > 1) notes.push(`Duplikat Report (${reportGroup?.rowCount})`)
-    if (entryGroup && reportGroup && entryGroup.itemSet.size !== reportGroup.itemSet.size) {
+    const hasDuplicateEntry = (entryGroup?.rowCount ?? 0) > 1
+    const hasDuplicateReport = (reportGroup?.rowCount ?? 0) > 1
+    const hasSplitItem = Boolean(entryGroup && reportGroup && entryGroup.itemSet.size !== reportGroup.itemSet.size)
+
+    if (hasDuplicateEntry) notes.push(`Duplikat Entry (${entryGroup?.rowCount})`)
+    if (hasDuplicateReport) notes.push(`Duplikat Report (${reportGroup?.rowCount})`)
+    if (hasSplitItem && entryGroup && reportGroup) {
       notes.push(`Item split (${entryGroup.itemSet.size} vs ${reportGroup.itemSet.size})`)
     }
+
+    const entryItems = Array.from(entryGroup?.itemSet ?? []).sort()
+    const reportItems = Array.from(reportGroup?.itemSet ?? []).sort()
+    const reportItemSet = new Set(reportItems)
+    const entryItemSet = new Set(entryItems)
+    const onlyInEntryItems = entryItems.filter((item) => !reportItemSet.has(item))
+    const onlyInReportItems = reportItems.filter((item) => !entryItemSet.has(item))
+
+    const metricDetails: OeeComparisonMetricDetail[] = [
+      buildMetricDetail({
+        key: "calendarTime",
+        label: "Calendar Time",
+        unit: "minute",
+        entryValue: entryCalendarTime,
+        reportValue: reportCalendarTime,
+        tolerance: TIME_TOLERANCE,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
+        key: "scheduleLoss",
+        label: "Schedule Loss",
+        unit: "minute",
+        entryValue: entryScheduleLoss,
+        reportValue: reportScheduleLoss,
+        tolerance: TIME_TOLERANCE,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
+        key: "plannedDt",
+        label: "Planned DT",
+        unit: "minute",
+        entryValue: entryPlannedDt,
+        reportValue: reportPlannedDt,
+        tolerance: TIME_TOLERANCE,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
+        key: "unplannedDt",
+        label: "Unplanned DT",
+        unit: "minute",
+        entryValue: entryUnplannedDt,
+        reportValue: reportUnplannedDt,
+        tolerance: TIME_TOLERANCE,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
+        key: "standardOutput",
+        label: "Standard Output",
+        unit: "count",
+        entryValue: entryStandardOutput,
+        reportValue: reportStandardOutput,
+        tolerance: STDOUT_TOLERANCE,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
+        key: "goodOutputKg",
+        label: "Good Output Kg",
+        unit: "kg",
+        entryValue: entryGoodOutputKg,
+        reportValue: reportGoodOutputKg,
+        tolerance: GOODKG_TOLERANCE,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
+        key: "itemDistinctCount",
+        label: "Item Distinct",
+        unit: "count",
+        entryValue: entryGroup?.itemSet.size ?? null,
+        reportValue: reportGroup?.itemSet.size ?? null,
+        tolerance: 0,
+        affectsStatus: false,
+      }),
+    ]
+
+    const matchedMetricCount = metricDetails.filter((metric) => metric.outcome === "match").length
+    const mismatchedMetricCount = metricDetails.filter(
+      (metric) => metric.outcome === "mismatch" && metric.affectsStatus
+    ).length
 
     let status: OeeComparisonStatus = "ok"
     if (!entryGroup && reportGroup) {
@@ -630,13 +806,7 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
     } else if (entryGroup && !reportGroup) {
       status = "missing-report"
     } else {
-      const hasMismatch =
-        isMismatch(entryCalendarTime, reportCalendarTime, TIME_TOLERANCE) ||
-        isMismatch(entryScheduleLoss, reportScheduleLoss, TIME_TOLERANCE) ||
-        isMismatch(entryPlannedDt, reportPlannedDt, TIME_TOLERANCE) ||
-        isMismatch(entryUnplannedDt, reportUnplannedDt, TIME_TOLERANCE) ||
-        isMismatch(entryStandardOutput, reportStandardOutput, STDOUT_TOLERANCE) ||
-        isMismatch(entryGoodOutputKg, reportGoodOutputKg, GOODKG_TOLERANCE)
+      const hasMismatch = metricDetails.some((metric) => metric.affectsStatus && metric.outcome === "mismatch")
       status = hasMismatch ? "mismatch" : "ok"
     }
 
@@ -670,6 +840,18 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
       entryGoodOutputKg,
       reportGoodOutputKg,
       gapGoodOutputKg,
+      metricDetails,
+      matchedMetricCount,
+      mismatchedMetricCount,
+      hasDuplicateEntry,
+      hasDuplicateReport,
+      hasSplitItem,
+      itemBreakdown: {
+        entryItems,
+        reportItems,
+        onlyInEntryItems,
+        onlyInReportItems,
+      },
       status,
       notes,
     })

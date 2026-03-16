@@ -375,7 +375,7 @@ export function buildOeeEntryAoAFromPreview(preview: SanitizedSheetPreview): Pre
     }
 
     const cellAddress = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
-    const normalizedIsoDate = normalizeExcelDateCellToIso(preview.worksheet[cellAddress])
+    const normalizedIsoDate = normalizeOeeEntryDateCellToIso(preview.worksheet[cellAddress])
     if (!normalizedIsoDate) {
       continue
     }
@@ -408,7 +408,7 @@ export function buildOeeReportAoAFromPreview(preview: SanitizedSheetPreview): Pr
     }
 
     const cellAddress = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
-    const normalizedIsoDate = normalizeExcelDateCellToIso(preview.worksheet[cellAddress])
+    const normalizedIsoDate = normalizeOeeReportDateCellToIso(preview.worksheet[cellAddress])
     if (!normalizedIsoDate) {
       continue
     }
@@ -636,7 +636,40 @@ function parseExcelDisplayDateToIso(raw: string): string | null {
   return null
 }
 
-function normalizeExcelDateCellToIso(cell: XLSX.CellObject | undefined): string | null {
+function normalizeOeeEntryDateCellToIso(cell: XLSX.CellObject | undefined): string | null {
+  if (!cell) {
+    return null
+  }
+
+  if (typeof cell.w === "string" && cell.w.trim()) {
+    const parsedFromDisplay = parseExcelDisplayDateToIso(cell.w)
+    if (parsedFromDisplay) {
+      return parsedFromDisplay
+    }
+  }
+
+  if (typeof cell.v === "number" && Number.isFinite(cell.v)) {
+    const parsedSerial = XLSX.SSF.parse_date_code(cell.v)
+    if (parsedSerial) {
+      return toIsoDateString(parsedSerial.y, parsedSerial.m, parsedSerial.d)
+    }
+  }
+
+  if (typeof cell.v === "string" && cell.v.trim()) {
+    const parsedFromRaw = parseExcelDisplayDateToIso(cell.v)
+    if (parsedFromRaw) {
+      return parsedFromRaw
+    }
+  }
+
+  if (cell.v instanceof Date) {
+    return toJakartaIsoDateString(cell.v)
+  }
+
+  return null
+}
+
+function normalizeOeeReportDateCellToIso(cell: XLSX.CellObject | undefined): string | null {
   if (!cell) {
     return null
   }

@@ -28,23 +28,6 @@ interface UseDailyReportTabActionsParams {
 
 const AUTO_OFF_EPSILON = 0.001
 
-function hasAnyProductData(products: DailyReportValues["lines"][number]["products"]): boolean {
-  return products.some((product) => {
-    if (product.name.trim()) return true
-    if (Math.abs(product.plan) > AUTO_OFF_EPSILON) return true
-    if (Math.abs(product.actual) > AUTO_OFF_EPSILON) return true
-    return false
-  })
-}
-
-function hasAnyBadstockData(badstock: DailyReportValues["lines"][number]["badstock"]): boolean {
-  return (
-    Math.abs(badstock.bb) > AUTO_OFF_EPSILON ||
-    Math.abs(badstock.allu) > AUTO_OFF_EPSILON ||
-    Math.abs(badstock.karton) > AUTO_OFF_EPSILON
-  )
-}
-
 export function useDailyReportTabActions({
   values,
   setValues,
@@ -115,7 +98,7 @@ export function useDailyReportTabActions({
             : [createEmptyProductRow()]
 
           const nextLine = { ...line, products: rows }
-          const shouldAutoOff = !hasAnyProductData(nextLine.products) && !hasAnyBadstockData(nextLine.badstock)
+          const shouldAutoOff = items.length === 0
           return {
             ...nextLine,
             isOff: shouldAutoOff,
@@ -203,18 +186,11 @@ export function useDailyReportTabActions({
           allu: nextAllu,
           karton: nextKarton,
         }
-        const shouldAutoOff = !hasAnyProductData(line.products) && !hasAnyBadstockData(nextBadstock)
 
-        if (
-          nextBb !== current.bb ||
-          nextAllu !== current.allu ||
-          nextKarton !== current.karton ||
-          line.isOff !== shouldAutoOff
-        ) {
+        if (nextBb !== current.bb || nextAllu !== current.allu || nextKarton !== current.karton) {
           hasChange = true
           return {
             ...line,
-            isOff: shouldAutoOff,
             badstock: nextBadstock,
           }
         }

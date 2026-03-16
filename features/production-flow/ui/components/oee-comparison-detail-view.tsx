@@ -155,7 +155,7 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
                 <TableHead className="text-xs text-right">Entry</TableHead>
                 <TableHead className="text-xs text-right">Report</TableHead>
                 <TableHead className="text-xs text-right">Selisih</TableHead>
-                <TableHead className="text-xs text-right">Tolerance</TableHead>
+                <TableHead className="text-xs text-right">Threshold Aktif</TableHead>
                 <TableHead className="text-xs">Hasil</TableHead>
               </TableRow>
             </TableHeader>

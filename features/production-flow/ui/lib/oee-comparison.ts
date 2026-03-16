@@ -2,16 +2,66 @@ import * as XLSX from "xlsx-js-style"
 
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 
-const RATE_TOLERANCE = 0.001
-const STDOUT_TOLERANCE = 2
-const GOODKG_TOLERANCE = 0.5
-const TIME_TOLERANCE = 0.001
+export type OeeComparisonThresholdKey =
+  | "noOrder"
+  | "breakTime"
+  | "maintenance"
+  | "trial"
+  | "calendarTime"
+  | "scheduleLoss"
+  | "plannedDt"
+  | "unplannedDt"
+  | "standardOutput"
+  | "goodOutputKg"
+
+export interface OeeComparisonThresholds {
+  noOrder: number
+  breakTime: number
+  maintenance: number
+  trial: number
+  calendarTime: number
+  scheduleLoss: number
+  plannedDt: number
+  unplannedDt: number
+  standardOutput: number
+  goodOutputKg: number
+}
+
+export const DEFAULT_OEE_COMPARISON_THRESHOLDS: OeeComparisonThresholds = {
+  noOrder: 0,
+  breakTime: 0,
+  maintenance: 0,
+  trial: 0,
+  calendarTime: 0.001,
+  scheduleLoss: 0.001,
+  plannedDt: 0.001,
+  unplannedDt: 0.001,
+  standardOutput: 2,
+  goodOutputKg: 0.5,
+}
+
+const THRESHOLD_KEYS: OeeComparisonThresholdKey[] = [
+  "noOrder",
+  "breakTime",
+  "maintenance",
+  "trial",
+  "calendarTime",
+  "scheduleLoss",
+  "plannedDt",
+  "unplannedDt",
+  "standardOutput",
+  "goodOutputKg",
+]
 
 export type OeeComparisonStatus = "ok" | "mismatch" | "missing-entry" | "missing-report"
 
 export type OeeComparisonStatusFilter = "all" | "mismatch" | "missing" | "split-item" | "duplicate-note" | "ok"
 
 export type OeeComparisonMetricKey =
+  | "noOrder"
+  | "breakTime"
+  | "maintenance"
+  | "trial"
   | "calendarTime"
   | "scheduleLoss"
   | "plannedDt"
@@ -56,6 +106,18 @@ export interface OeeComparisonRow {
   entryCalendarTime: number | null
   reportCalendarTime: number | null
   gapCalendarTime: number | null
+  entryNoOrder: number | null
+  reportNoOrder: number | null
+  gapNoOrder: number | null
+  entryBreakTime: number | null
+  reportBreakTime: number | null
+  gapBreakTime: number | null
+  entryMaintenance: number | null
+  reportMaintenance: number | null
+  gapMaintenance: number | null
+  entryTrial: number | null
+  reportTrial: number | null
+  gapTrial: number | null
   entryScheduleLoss: number | null
   reportScheduleLoss: number | null
   gapScheduleLoss: number | null
@@ -106,6 +168,7 @@ interface BuildOeeComparisonParams {
   entryAoa: CellValue[][]
   reportAoa: CellValue[][]
   activeLineNumbers?: Set<number>
+  thresholds?: Partial<OeeComparisonThresholds>
 }
 
 interface FilterOeeComparisonOptions {
@@ -122,6 +185,10 @@ interface EntryColumns {
   reguCol: number
   itemCol: number
   calendarTimeCol: number
+  noOrderCol: number
+  breakTimeCol: number
+  maintenanceCol: number
+  trialCol: number
   scheduleLossCol: number
   plannedDtCol: number
   unplannedDtCol: number
@@ -139,6 +206,10 @@ interface ReportColumns {
   reguCol: number
   itemCol: number
   calendarTimeCol: number
+  noOrderCol: number
+  breakTimeCol: number
+  maintenanceCol: number
+  trialCol: number
   scheduleLossCol: number
   plannedDtCol: number
   unplannedDtCol: number
@@ -154,6 +225,10 @@ interface GroupAggregate {
   rowCount: number
   itemSet: Set<string>
   calendarTimeSum: number
+  noOrderSum: number
+  breakTimeSum: number
+  maintenanceSum: number
+  trialSum: number
   scheduleLossSum: number
   plannedDtSum: number
   unplannedDtSum: number
@@ -191,6 +266,20 @@ function parseLocalizedNumber(value: CellValue): number | null {
 
   const parsed = Number(normalized)
   return Number.isFinite(parsed) ? parsed : null
+}
+
+function resolveOeeComparisonThresholds(thresholds?: Partial<OeeComparisonThresholds>): OeeComparisonThresholds {
+  const merged: OeeComparisonThresholds = { ...DEFAULT_OEE_COMPARISON_THRESHOLDS }
+  if (!thresholds) return merged
+
+  for (const key of THRESHOLD_KEYS) {
+    const value = thresholds[key]
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+      merged[key] = value
+    }
+  }
+
+  return merged
 }
 
 function toFourDigitYear(raw: number): number {
@@ -418,6 +507,10 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
     const reguCol = selectHeaderColumn(row, ["REGU"])
     const itemCol = selectHeaderColumn(row, ["ITEM NO", "ITEM"])
     const calendarTimeCol = selectHeaderColumn(row, ["CALENDAR TIME"])
+    const noOrderCol = selectHeaderColumn(row, ["NO ORDER"])
+    const breakTimeCol = selectHeaderColumn(row, ["BREAK TIME"])
+    const maintenanceCol = selectHeaderColumn(row, ["MAINTENANCE OVERHAUL", "MAINTE NANCE OVERHAUL", "MAINTENANCE"])
+    const trialCol = selectHeaderColumn(row, ["TRIAL"])
     const scheduleLossCol = selectHeaderColumn(row, ["SCHEDULE LOSS"])
     const plannedDtCol = selectHeaderColumn(row, ["PLANNED DOWNTIME"])
     const unplannedDtCol = selectHeaderColumn(row, ["UNPLANNED DOWNTIME"])
@@ -437,6 +530,10 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
       reguCol >= 0 &&
       itemCol >= 0 &&
       calendarTimeCol >= 0 &&
+      noOrderCol >= 0 &&
+      breakTimeCol >= 0 &&
+      maintenanceCol >= 0 &&
+      trialCol >= 0 &&
       scheduleLossCol >= 0 &&
       plannedDtCol >= 0 &&
       unplannedDtCol >= 0 &&
@@ -451,6 +548,10 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
         reguCol,
         itemCol,
         calendarTimeCol,
+        noOrderCol,
+        breakTimeCol,
+        maintenanceCol,
+        trialCol,
         scheduleLossCol,
         plannedDtCol,
         unplannedDtCol,
@@ -474,6 +575,10 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
     const reguCol = selectHeaderColumn(row, ["REGU"])
     const itemCol = selectHeaderColumn(row, ["KODEITEM"])
     const calendarTimeCol = selectHeaderColumn(row, ["CALENDARTIME"])
+    const noOrderCol = selectHeaderColumn(row, ["TIDAK ADA ORDER", "NO ORDER"])
+    const breakTimeCol = selectHeaderColumn(row, ["ISTIRAHAT", "BREAK TIME"])
+    const maintenanceCol = selectHeaderColumn(row, ["MAINTENANCE"])
+    const trialCol = selectHeaderColumn(row, ["TRIAL"])
     const scheduleLossCol = selectHeaderColumn(row, ["TOTALSCHEDULELOSS"])
     const plannedDtCol = selectHeaderColumn(row, ["TOTALPLANNEDDT"])
     const unplannedDtCol = selectHeaderColumn(row, ["TOTALUNPLANNEDDT"])
@@ -487,6 +592,10 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
       reguCol >= 0 &&
       itemCol >= 0 &&
       calendarTimeCol >= 0 &&
+      noOrderCol >= 0 &&
+      breakTimeCol >= 0 &&
+      maintenanceCol >= 0 &&
+      trialCol >= 0 &&
       scheduleLossCol >= 0 &&
       plannedDtCol >= 0 &&
       unplannedDtCol >= 0 &&
@@ -503,6 +612,10 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
         reguCol,
         itemCol,
         calendarTimeCol,
+        noOrderCol,
+        breakTimeCol,
+        maintenanceCol,
+        trialCol,
         scheduleLossCol,
         plannedDtCol,
         unplannedDtCol,
@@ -514,7 +627,25 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
   return null
 }
 
-function getOrCreateGroup(map: Map<string, GroupAggregate>, key: string, seed: Omit<GroupAggregate, "rowCount" | "itemSet" | "calendarTimeSum" | "scheduleLossSum" | "plannedDtSum" | "unplannedDtSum" | "standardOutputSum" | "goodOutputKgSum">): GroupAggregate {
+function getOrCreateGroup(
+  map: Map<string, GroupAggregate>,
+  key: string,
+  seed: Omit<
+    GroupAggregate,
+    | "rowCount"
+    | "itemSet"
+    | "calendarTimeSum"
+    | "noOrderSum"
+    | "breakTimeSum"
+    | "maintenanceSum"
+    | "trialSum"
+    | "scheduleLossSum"
+    | "plannedDtSum"
+    | "unplannedDtSum"
+    | "standardOutputSum"
+    | "goodOutputKgSum"
+  >
+): GroupAggregate {
   const existing = map.get(key)
   if (existing) return existing
   const created: GroupAggregate = {
@@ -522,6 +653,10 @@ function getOrCreateGroup(map: Map<string, GroupAggregate>, key: string, seed: O
     rowCount: 0,
     itemSet: new Set<string>(),
     calendarTimeSum: 0,
+    noOrderSum: 0,
+    breakTimeSum: 0,
+    maintenanceSum: 0,
+    trialSum: 0,
     scheduleLossSum: 0,
     plannedDtSum: 0,
     unplannedDtSum: 0,
@@ -551,6 +686,10 @@ function collectEntryGroups(aoa: CellValue[][]): { map: Map<string, GroupAggrega
     group.rowCount += 1
     group.itemSet.add(normalizeItemCode(row[columns.itemCol] ?? null))
     group.calendarTimeSum += parseLocalizedNumber(row[columns.calendarTimeCol] ?? null) ?? 0
+    group.noOrderSum += parseLocalizedNumber(row[columns.noOrderCol] ?? null) ?? 0
+    group.breakTimeSum += parseLocalizedNumber(row[columns.breakTimeCol] ?? null) ?? 0
+    group.maintenanceSum += parseLocalizedNumber(row[columns.maintenanceCol] ?? null) ?? 0
+    group.trialSum += parseLocalizedNumber(row[columns.trialCol] ?? null) ?? 0
     group.scheduleLossSum += parseLocalizedNumber(row[columns.scheduleLossCol] ?? null) ?? 0
     group.plannedDtSum += parseLocalizedNumber(row[columns.plannedDtCol] ?? null) ?? 0
     group.unplannedDtSum += parseLocalizedNumber(row[columns.unplannedDtCol] ?? null) ?? 0
@@ -583,6 +722,10 @@ function collectReportGroups(aoa: CellValue[][]): { map: Map<string, GroupAggreg
     group.rowCount += 1
     group.itemSet.add(normalizeItemCode(row[columns.itemCol] ?? null))
     group.calendarTimeSum += parseLocalizedNumber(row[columns.calendarTimeCol] ?? null) ?? 0
+    group.noOrderSum += parseLocalizedNumber(row[columns.noOrderCol] ?? null) ?? 0
+    group.breakTimeSum += parseLocalizedNumber(row[columns.breakTimeCol] ?? null) ?? 0
+    group.maintenanceSum += parseLocalizedNumber(row[columns.maintenanceCol] ?? null) ?? 0
+    group.trialSum += parseLocalizedNumber(row[columns.trialCol] ?? null) ?? 0
     group.scheduleLossSum += parseLocalizedNumber(row[columns.scheduleLossCol] ?? null) ?? 0
     group.plannedDtSum += parseLocalizedNumber(row[columns.plannedDtCol] ?? null) ?? 0
     group.unplannedDtSum += parseLocalizedNumber(row[columns.unplannedDtCol] ?? null) ?? 0
@@ -662,9 +805,15 @@ function buildMetricDetail(params: {
   }
 }
 
-export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: BuildOeeComparisonParams): BuildOeeComparisonResult {
+export function buildOeeComparison({
+  entryAoa,
+  reportAoa,
+  activeLineNumbers,
+  thresholds,
+}: BuildOeeComparisonParams): BuildOeeComparisonResult {
   const entry = collectEntryGroups(entryAoa)
   const report = collectReportGroups(reportAoa)
+  const resolvedThresholds = resolveOeeComparisonThresholds(thresholds)
 
   const overlapDates = Array.from(entry.dates)
     .filter((dateKey) => report.dates.has(dateKey))
@@ -690,6 +839,14 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
 
     const entryCalendarTime = entryGroup ? entryGroup.calendarTimeSum : null
     const reportCalendarTime = reportGroup ? reportGroup.calendarTimeSum : null
+    const entryNoOrder = entryGroup ? entryGroup.noOrderSum : null
+    const reportNoOrder = reportGroup ? reportGroup.noOrderSum : null
+    const entryBreakTime = entryGroup ? entryGroup.breakTimeSum : null
+    const reportBreakTime = reportGroup ? reportGroup.breakTimeSum : null
+    const entryMaintenance = entryGroup ? entryGroup.maintenanceSum : null
+    const reportMaintenance = reportGroup ? reportGroup.maintenanceSum : null
+    const entryTrial = entryGroup ? entryGroup.trialSum : null
+    const reportTrial = reportGroup ? reportGroup.trialSum : null
     const entryScheduleLoss = entryGroup ? entryGroup.scheduleLossSum : null
     const reportScheduleLoss = reportGroup ? reportGroup.scheduleLossSum : null
     const entryPlannedDt = entryGroup ? entryGroup.plannedDtSum : null
@@ -702,6 +859,11 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
     const reportGoodOutputKg = reportGroup ? reportGroup.goodOutputKgSum : null
 
     const gapCalendarTime = entryCalendarTime !== null && reportCalendarTime !== null ? entryCalendarTime - reportCalendarTime : null
+    const gapNoOrder = entryNoOrder !== null && reportNoOrder !== null ? entryNoOrder - reportNoOrder : null
+    const gapBreakTime = entryBreakTime !== null && reportBreakTime !== null ? entryBreakTime - reportBreakTime : null
+    const gapMaintenance =
+      entryMaintenance !== null && reportMaintenance !== null ? entryMaintenance - reportMaintenance : null
+    const gapTrial = entryTrial !== null && reportTrial !== null ? entryTrial - reportTrial : null
     const gapScheduleLoss = entryScheduleLoss !== null && reportScheduleLoss !== null ? entryScheduleLoss - reportScheduleLoss : null
     const gapPlannedDt = entryPlannedDt !== null && reportPlannedDt !== null ? entryPlannedDt - reportPlannedDt : null
     const gapUnplannedDt =
@@ -731,12 +893,48 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
 
     const metricDetails: OeeComparisonMetricDetail[] = [
       buildMetricDetail({
+        key: "noOrder",
+        label: "No Order",
+        unit: "minute",
+        entryValue: entryNoOrder,
+        reportValue: reportNoOrder,
+        tolerance: resolvedThresholds.noOrder,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
+        key: "breakTime",
+        label: "Break Time",
+        unit: "minute",
+        entryValue: entryBreakTime,
+        reportValue: reportBreakTime,
+        tolerance: resolvedThresholds.breakTime,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
+        key: "maintenance",
+        label: "Maintenance",
+        unit: "minute",
+        entryValue: entryMaintenance,
+        reportValue: reportMaintenance,
+        tolerance: resolvedThresholds.maintenance,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
+        key: "trial",
+        label: "Trial",
+        unit: "minute",
+        entryValue: entryTrial,
+        reportValue: reportTrial,
+        tolerance: resolvedThresholds.trial,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
         key: "calendarTime",
         label: "Calendar Time",
         unit: "minute",
         entryValue: entryCalendarTime,
         reportValue: reportCalendarTime,
-        tolerance: TIME_TOLERANCE,
+        tolerance: resolvedThresholds.calendarTime,
         affectsStatus: true,
       }),
       buildMetricDetail({
@@ -745,7 +943,7 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
         unit: "minute",
         entryValue: entryScheduleLoss,
         reportValue: reportScheduleLoss,
-        tolerance: TIME_TOLERANCE,
+        tolerance: resolvedThresholds.scheduleLoss,
         affectsStatus: true,
       }),
       buildMetricDetail({
@@ -754,7 +952,7 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
         unit: "minute",
         entryValue: entryPlannedDt,
         reportValue: reportPlannedDt,
-        tolerance: TIME_TOLERANCE,
+        tolerance: resolvedThresholds.plannedDt,
         affectsStatus: true,
       }),
       buildMetricDetail({
@@ -763,7 +961,7 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
         unit: "minute",
         entryValue: entryUnplannedDt,
         reportValue: reportUnplannedDt,
-        tolerance: TIME_TOLERANCE,
+        tolerance: resolvedThresholds.unplannedDt,
         affectsStatus: true,
       }),
       buildMetricDetail({
@@ -772,7 +970,7 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
         unit: "count",
         entryValue: entryStandardOutput,
         reportValue: reportStandardOutput,
-        tolerance: STDOUT_TOLERANCE,
+        tolerance: resolvedThresholds.standardOutput,
         affectsStatus: true,
       }),
       buildMetricDetail({
@@ -781,7 +979,7 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
         unit: "kg",
         entryValue: entryGoodOutputKg,
         reportValue: reportGoodOutputKg,
-        tolerance: GOODKG_TOLERANCE,
+        tolerance: resolvedThresholds.goodOutputKg,
         affectsStatus: true,
       }),
       buildMetricDetail({
@@ -825,6 +1023,18 @@ export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: B
       entryCalendarTime,
       reportCalendarTime,
       gapCalendarTime,
+      entryNoOrder,
+      reportNoOrder,
+      gapNoOrder,
+      entryBreakTime,
+      reportBreakTime,
+      gapBreakTime,
+      entryMaintenance,
+      reportMaintenance,
+      gapMaintenance,
+      entryTrial,
+      reportTrial,
+      gapTrial,
       entryScheduleLoss,
       reportScheduleLoss,
       gapScheduleLoss,
@@ -889,6 +1099,14 @@ export function filterOeeComparisonRows(rows: OeeComparisonRow[], options: Filte
       if (
         isNearZero(row.entryCalendarTime) &&
         isNearZero(row.reportCalendarTime) &&
+        isNearZero(row.entryNoOrder) &&
+        isNearZero(row.reportNoOrder) &&
+        isNearZero(row.entryBreakTime) &&
+        isNearZero(row.reportBreakTime) &&
+        isNearZero(row.entryMaintenance) &&
+        isNearZero(row.reportMaintenance) &&
+        isNearZero(row.entryTrial) &&
+        isNearZero(row.reportTrial) &&
         isNearZero(row.entryScheduleLoss) &&
         isNearZero(row.reportScheduleLoss) &&
         isNearZero(row.entryPlannedDt) &&
@@ -918,8 +1136,4 @@ export function filterOeeComparisonRows(rows: OeeComparisonRow[], options: Filte
   })
 }
 
-export const OEE_COMPARISON_TOLERANCE = {
-  rate: RATE_TOLERANCE,
-  standardOutput: STDOUT_TOLERANCE,
-  goodOutputKg: GOODKG_TOLERANCE,
-} as const
+export const OEE_COMPARISON_TOLERANCE = { ...DEFAULT_OEE_COMPARISON_THRESHOLDS } as const

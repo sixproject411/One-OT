@@ -2,16 +2,25 @@
 
 import { useEffect, useMemo, useState } from "react"
 import * as XLSX from "xlsx-js-style"
-import { Database, FileSpreadsheet, Loader2 } from "lucide-react"
+import { Database, FileSpreadsheet, Loader2, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Input } from "@/components/ui/input"
+import {
+  DEFAULT_OEE_COMPARISON_THRESHOLDS,
+  sanitizeOeeComparisonThresholds,
+  saveOeeComparisonThresholdConfig,
+  subscribeOeeComparisonThresholdConfig,
+  type OeeComparisonThresholds,
+} from "@/features/production-flow/data/oee-comparison-threshold-firestore"
 import {
   subscribeOeeEntryByMonth,
   type OeeEntrySavedDocument,
@@ -86,6 +95,52 @@ function getStatusBadgeVariant(status: OeeComparisonStatus): "outline" | "second
   }
 }
 
+const THRESHOLD_FIELDS: Array<{ key: keyof OeeComparisonThresholds; label: string; unit: string }> = [
+  { key: "noOrder", label: "No Order", unit: "menit" },
+  { key: "breakTime", label: "Break Time", unit: "menit" },
+  { key: "maintenance", label: "Maintenance", unit: "menit" },
+  { key: "trial", label: "Trial", unit: "menit" },
+  { key: "calendarTime", label: "Calendar Time", unit: "menit" },
+  { key: "scheduleLoss", label: "Schedule Loss", unit: "menit" },
+  { key: "plannedDt", label: "Planned DT", unit: "menit" },
+  { key: "unplannedDt", label: "Unplanned DT", unit: "menit" },
+  { key: "standardOutput", label: "Standard Output", unit: "qty" },
+  { key: "goodOutputKg", label: "Good Output Kg", unit: "kg" },
+]
+
+function formatThresholdInput(value: number): string {
+  if (!Number.isFinite(value)) return ""
+  return String(value)
+}
+
+function parseThresholdInput(raw: string): number | undefined {
+  const trimmed = raw.trim()
+  if (!trimmed) return undefined
+  const normalized = trimmed.replace(/,/g, ".")
+  const parsed = Number(normalized)
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined
+  return parsed
+}
+
+function thresholdsToInputs(thresholds: OeeComparisonThresholds): Record<keyof OeeComparisonThresholds, string> {
+  return {
+    noOrder: formatThresholdInput(thresholds.noOrder),
+    breakTime: formatThresholdInput(thresholds.breakTime),
+    maintenance: formatThresholdInput(thresholds.maintenance),
+    trial: formatThresholdInput(thresholds.trial),
+    calendarTime: formatThresholdInput(thresholds.calendarTime),
+    scheduleLoss: formatThresholdInput(thresholds.scheduleLoss),
+    plannedDt: formatThresholdInput(thresholds.plannedDt),
+    unplannedDt: formatThresholdInput(thresholds.unplannedDt),
+    standardOutput: formatThresholdInput(thresholds.standardOutput),
+    goodOutputKg: formatThresholdInput(thresholds.goodOutputKg),
+  }
+}
+
+function isSameThresholds(left: OeeComparisonThresholds, right: OeeComparisonThresholds): boolean {
+  return THRESHOLD_FIELDS.every((field) => Math.abs(left[field.key] - right[field.key]) < 1e-12)
+}
+
 export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers }: OeeProcessingTabProps) {
   const [entryData, setEntryData] = useState<OeeEntrySavedDocument | null>(null)
   const [entrySnapshotKey, setEntrySnapshotKey] = useState("")
@@ -98,6 +153,12 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [selectedDetailRowKey, setSelectedDetailRowKey] = useState<string | null>(null)
+  const [isSavingThresholds, setIsSavingThresholds] = useState(false)
+  const [thresholdUpdatedAt, setThresholdUpdatedAt] = useState<Date | null>(null)
+  const [savedThresholds, setSavedThresholds] = useState<OeeComparisonThresholds>(DEFAULT_OEE_COMPARISON_THRESHOLDS)
+  const [thresholdInputs, setThresholdInputs] = useState<Record<keyof OeeComparisonThresholds, string>>(
+    thresholdsToInputs(DEFAULT_OEE_COMPARISON_THRESHOLDS)
+  )
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
@@ -112,6 +173,43 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
     return unsub
   }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    const unsub = subscribeOeeComparisonThresholdConfig(
+      projectId,
+      (config) => {
+        setSavedThresholds(config.thresholds)
+        setThresholdInputs(thresholdsToInputs(config.thresholds))
+        setThresholdUpdatedAt(config.updatedAt)
+      },
+      () => {
+        toast.error("Gagal memuat pengaturan threshold OEE")
+      }
+    )
+
+    return unsub
+  }, [projectId])
+
+  const effectiveThresholds = useMemo<OeeComparisonThresholds>(() => {
+    const parsed: Partial<OeeComparisonThresholds> = {}
+    for (const field of THRESHOLD_FIELDS) {
+      const value = parseThresholdInput(thresholdInputs[field.key])
+      if (value !== undefined) {
+        parsed[field.key] = value
+      }
+    }
+    return sanitizeOeeComparisonThresholds(parsed)
+  }, [thresholdInputs])
+
+  const isThresholdDirty = useMemo(
+    () => !isSameThresholds(effectiveThresholds, savedThresholds),
+    [effectiveThresholds, savedThresholds]
+  )
+
+  const isUsingDefaultThreshold = useMemo(
+    () => isSameThresholds(effectiveThresholds, DEFAULT_OEE_COMPARISON_THRESHOLDS),
+    [effectiveThresholds]
+  )
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -138,8 +236,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       entryAoa: scopedEntryData.aoa as CellValue[][],
       reportAoa: scopedReportData.aoa as CellValue[][],
       activeLineNumbers,
+      thresholds: effectiveThresholds,
     })
-  }, [activeLineNumbers, scopedEntryData?.aoa, scopedReportData?.aoa])
+  }, [activeLineNumbers, effectiveThresholds, scopedEntryData?.aoa, scopedReportData?.aoa])
 
   const comparisonRows = useMemo<OeeComparisonRow[]>(() => comparisonResult?.rows ?? [], [comparisonResult?.rows])
 
@@ -168,6 +267,25 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     }
   }
 
+  function handleThresholdInputChange(key: keyof OeeComparisonThresholds, value: string) {
+    setThresholdInputs((current) => ({ ...current, [key]: value }))
+  }
+
+  function handleResetThresholdToDefault() {
+    setThresholdInputs(thresholdsToInputs(DEFAULT_OEE_COMPARISON_THRESHOLDS))
+  }
+
+  async function handleSaveThresholds() {
+    setIsSavingThresholds(true)
+    const result = await saveOeeComparisonThresholdConfig(projectId, effectiveThresholds)
+    setIsSavingThresholds(false)
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+    toast.success("Threshold OEE berhasil disimpan")
+  }
+
   const comparisonExportAoa = useMemo<CellValue[][]>(() => {
     const header: CellValue[] = [
       "Tanggal",
@@ -177,6 +295,18 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       "Calendar Time Entry",
       "Calendar Time Report",
       "Selisih Calendar Time",
+      "No Order Entry",
+      "No Order Report",
+      "Selisih No Order",
+      "Break Time Entry",
+      "Break Time Report",
+      "Selisih Break Time",
+      "Maintenance Entry",
+      "Maintenance Report",
+      "Selisih Maintenance",
+      "Trial Entry",
+      "Trial Report",
+      "Selisih Trial",
       "Schedule Loss Entry",
       "Schedule Loss Report",
       "Selisih Schedule Loss",
@@ -212,6 +342,18 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       row.entryCalendarTime,
       row.reportCalendarTime,
       row.gapCalendarTime,
+      row.entryNoOrder,
+      row.reportNoOrder,
+      row.gapNoOrder,
+      row.entryBreakTime,
+      row.reportBreakTime,
+      row.gapBreakTime,
+      row.entryMaintenance,
+      row.reportMaintenance,
+      row.gapMaintenance,
+      row.entryTrial,
+      row.reportTrial,
+      row.gapTrial,
       row.entryScheduleLoss,
       row.reportScheduleLoss,
       row.gapScheduleLoss,
@@ -284,6 +426,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
   const savedAtEntry = scopedEntryData?.savedAt ? formatDateTimeIndonesia(scopedEntryData.savedAt) : "-"
   const savedAtReport = scopedReportData?.savedAt ? formatDateTimeIndonesia(scopedReportData.savedAt) : "-"
+  const thresholdSavedAtLabel = thresholdUpdatedAt ? formatDateTimeIndonesia(thresholdUpdatedAt) : "-"
 
   if (isLoading) {
     return (
@@ -341,6 +484,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           </Badge>
           <Badge variant="outline" className="text-[10px] sm:text-xs">
             Report: {savedAtReport}
+          </Badge>
+          <Badge variant="outline" className="text-[10px] sm:text-xs">
+            Threshold: {thresholdSavedAtLabel}
           </Badge>
         </div>
       </CardHeader>
@@ -408,9 +554,72 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               </div>
 
               <div className="flex items-end">
-                <Badge variant="outline" className="text-[10px] sm:text-xs">
-                  Ditampilkan: {filteredComparisonRows.length} / {comparisonRows.length}
-                </Badge>
+                <div className="flex w-full flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-end">
+                  <Badge variant="outline" className="text-[10px] sm:text-xs">
+                    Ditampilkan: {filteredComparisonRows.length} / {comparisonRows.length}
+                  </Badge>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" size="sm" className="h-8 w-full gap-1.5 text-xs sm:w-auto">
+                        <Settings2 className="h-3.5 w-3.5" />
+                        Pengaturan
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-[min(92vw,360px)] space-y-3 p-3">
+                      <div className="space-y-1">
+                        <p className="text-sm font-medium">Threshold / Tolerance</p>
+                        <p className="text-xs text-muted-foreground">Ubah ambang per parameter untuk status Match/Selisih.</p>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {THRESHOLD_FIELDS.map((field) => (
+                          <div key={field.key} className="space-y-1">
+                            <Label htmlFor={`oee-threshold-${field.key}`} className="text-[11px]">
+                              {field.label}
+                            </Label>
+                            <div className="flex items-center gap-1.5">
+                              <Input
+                                id={`oee-threshold-${field.key}`}
+                                inputMode="decimal"
+                                value={thresholdInputs[field.key]}
+                                onChange={(event) => handleThresholdInputChange(field.key, event.target.value)}
+                                className="h-8 text-xs"
+                                placeholder={formatThresholdInput(DEFAULT_OEE_COMPARISON_THRESHOLDS[field.key])}
+                              />
+                              <span className="text-[11px] text-muted-foreground">{field.unit}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={handleResetThresholdToDefault}
+                          className="h-8 justify-start px-2 text-xs sm:justify-center"
+                        >
+                          Reset default
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={handleSaveThresholds}
+                          disabled={!isThresholdDirty || isSavingThresholds}
+                          className="h-8 text-xs"
+                        >
+                          {isSavingThresholds ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                          Simpan
+                        </Button>
+                      </div>
+
+                      <p className="text-[11px] text-muted-foreground">
+                        Mode: {isUsingDefaultThreshold ? "Default" : "Custom"}
+                      </p>
+                    </PopoverContent>
+                  </Popover>
+                </div>
               </div>
             </div>
 
@@ -450,6 +659,10 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                       <TableHead className="whitespace-nowrap text-xs">Shift</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">Regu</TableHead>
                       <TableHead className="whitespace-nowrap text-xs text-right">Calendar (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">No Order (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Break Time (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Maintenance (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Trial (E/R)</TableHead>
                       <TableHead className="whitespace-nowrap text-xs text-right">Schedule Loss (E/R)</TableHead>
                       <TableHead className="whitespace-nowrap text-xs text-right">Planned DT (E/R)</TableHead>
                       <TableHead className="whitespace-nowrap text-xs text-right">Unplanned DT (E/R)</TableHead>
@@ -463,7 +676,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                   <TableBody>
                     {filteredComparisonRows.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={13} className="py-8 text-center text-xs text-muted-foreground">
+                        <TableCell colSpan={17} className="py-8 text-center text-xs text-muted-foreground">
                           Tidak ada data perbandingan untuk filter saat ini.
                         </TableCell>
                       </TableRow>
@@ -476,6 +689,18 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                           <TableCell className="text-xs">{row.reguKey}</TableCell>
                           <TableCell className="text-right text-xs">
                             {formatOutputNumber(row.entryCalendarTime)} / {formatOutputNumber(row.reportCalendarTime)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs">
+                            {formatOutputNumber(row.entryNoOrder)} / {formatOutputNumber(row.reportNoOrder)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs">
+                            {formatOutputNumber(row.entryBreakTime)} / {formatOutputNumber(row.reportBreakTime)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs">
+                            {formatOutputNumber(row.entryMaintenance)} / {formatOutputNumber(row.reportMaintenance)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs">
+                            {formatOutputNumber(row.entryTrial)} / {formatOutputNumber(row.reportTrial)}
                           </TableCell>
                           <TableCell className="text-right text-xs">
                             {formatOutputNumber(row.entryScheduleLoss)} / {formatOutputNumber(row.reportScheduleLoss)}

@@ -63,6 +63,7 @@ import {
   buildExportBaseFilename,
   buildAoAFromPreview,
   buildOeeEntryAoAFromPreview,
+  buildOeeReportAoAFromPreview,
   buildDateFormattedAoA,
   buildRoundedAoAWithDateSum,
   buildSanitizedCsv,
@@ -286,7 +287,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     if (activePreset === "oee-report") {
-      return buildAoAFromPreview(active)
+      return buildOeeReportAoAFromPreview(active)
     }
 
     return buildRoundedAoAWithDateSum(active)

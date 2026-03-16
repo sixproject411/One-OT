@@ -25,6 +25,7 @@ import { saveRpWaferAwalByMonth } from "@/features/production-flow/data/rp-wafer
 import { saveRpWaferByMonth, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
+import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
 import type { BpWeekMode } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import type { EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
 import type { LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
@@ -35,6 +36,7 @@ import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtua
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, hasMonthlyDataRows } from "@/features/production-flow/input/config"
 import {
   parseCustomEndDaysInput,
+  deriveSingleMonthKeyFromOeeReportAoA,
   parseMonthKeyFromFilename,
   type CellValue,
   type Density,
@@ -806,6 +808,64 @@ export function RencanaProduksiPreviewPane({
                         toast.error("Gagal menyimpan ke database", { description: error })
                       } else {
                         toast.success("Data OEE Entry berhasil disimpan ke database")
+                      }
+                    }}
+                    disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "oee-report" && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      const { monthKey: selectedMonth, error: monthError } = deriveSingleMonthKeyFromOeeReportAoA(
+                        tablePreviewModel.aoa,
+                      )
+                      if (!selectedMonth) {
+                        toast.error(monthError ?? "Month OEE Report tidak ditemukan dari TrxTgl")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (!hasDataRows) {
+                        toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const { error } = await saveOeeReportByMonth(projectId, selectedMonth, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName: fileName,
+                          presetId: activePreset,
+                          monthKey: selectedMonth,
+                          weekMode: "auto",
+                          customEndDays: [],
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy: {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        },
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data OEE Report berhasil disimpan ke database")
                       }
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows}

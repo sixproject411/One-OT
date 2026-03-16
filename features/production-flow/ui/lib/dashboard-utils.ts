@@ -189,6 +189,52 @@ export function toMonthKey(date: Date) {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`
 }
 
+export function deriveSingleMonthKeyFromOeeReportAoA(aoa: CellValue[][]): {
+  monthKey: string | null
+  error: string | null
+} {
+  if (!Array.isArray(aoa) || aoa.length === 0) {
+    return { monthKey: null, error: "Preview OEE Report kosong" }
+  }
+
+  const headerRowIndex = aoa.findIndex((row) =>
+    Array.isArray(row) && row.some((cell) => normalizeHeaderToken(cell) === "TRXTGL"),
+  )
+  if (headerRowIndex < 0) {
+    return { monthKey: null, error: "Kolom TrxTgl tidak ditemukan di OEE Report" }
+  }
+
+  const trxTglColIndex = (aoa[headerRowIndex] ?? []).findIndex((cell) => normalizeHeaderToken(cell) === "TRXTGL")
+  if (trxTglColIndex < 0) {
+    return { monthKey: null, error: "Kolom TrxTgl tidak ditemukan di OEE Report" }
+  }
+
+  const monthKeys = new Set<string>()
+  for (let rowIndex = headerRowIndex + 1; rowIndex < aoa.length; rowIndex += 1) {
+    const row = aoa[rowIndex]
+    if (!Array.isArray(row)) continue
+
+    const cellValue = row[trxTglColIndex] ?? null
+    const monthKey = parseMonthKeyFromOeeReportCell(cellValue)
+    if (monthKey) {
+      monthKeys.add(monthKey)
+    }
+  }
+
+  if (monthKeys.size === 0) {
+    return { monthKey: null, error: "Tidak ada tanggal TrxTgl valid pada OEE Report" }
+  }
+
+  if (monthKeys.size > 1) {
+    return {
+      monthKey: null,
+      error: `OEE Report berisi lebih dari satu bulan (${Array.from(monthKeys).sort().join(", ")})`,
+    }
+  }
+
+  return { monthKey: Array.from(monthKeys)[0] ?? null, error: null }
+}
+
 export function buildYearMonthOptionsFromMonthKey(monthKey: string) {
   const match = monthKey.match(/^(\d{4})-(\d{2})$/)
   const year = match ? Number(match[1]) : new Date().getUTCFullYear()
@@ -329,17 +375,45 @@ export function buildOeeEntryAoAFromPreview(preview: SanitizedSheetPreview): Pre
     }
 
     const cellAddress = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
-    const displayValue = preview.worksheet[cellAddress]?.w
-    if (typeof displayValue !== "string" || !displayValue.trim()) {
-      continue
-    }
-
-    const normalizedIsoDate = parseExcelDisplayDateToIso(displayValue)
+    const normalizedIsoDate = normalizeExcelDateCellToIso(preview.worksheet[cellAddress])
     if (!normalizedIsoDate) {
       continue
     }
 
     aoa[rowPos][tanggalColPos] = normalizedIsoDate
+  }
+
+  return base
+}
+
+export function buildOeeReportAoAFromPreview(preview: SanitizedSheetPreview): PreviewTableModel {
+  const base = buildAoAFromPreview(preview)
+  const { aoa } = base
+
+  const headerRowPos = findOeeReportHeaderRowPosition(aoa)
+  if (headerRowPos === null) {
+    return base
+  }
+
+  const trxTglColPos = findOeeReportTrxTglColumnPosition(aoa, headerRowPos)
+  if (trxTglColPos === null) {
+    return base
+  }
+
+  for (let rowPos = headerRowPos + 1; rowPos < aoa.length; rowPos += 1) {
+    const actualRow = preview.visibleRows[rowPos]
+    const actualCol = preview.visibleCols[trxTglColPos]
+    if (actualRow === undefined || actualCol === undefined) {
+      continue
+    }
+
+    const cellAddress = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
+    const normalizedIsoDate = normalizeExcelDateCellToIso(preview.worksheet[cellAddress])
+    if (!normalizedIsoDate) {
+      continue
+    }
+
+    aoa[rowPos][trxTglColPos] = normalizedIsoDate
   }
 
   return base
@@ -466,6 +540,58 @@ function parseStoredDateString(raw: string): Date | null {
   return null
 }
 
+function parseMonthKeyFromOeeReportCell(value: CellValue): string | null {
+  if (value instanceof Date) {
+    const jakartaIso = toJakartaIsoDateString(value)
+    if (jakartaIso) {
+      return jakartaIso.slice(0, 7)
+    }
+
+    return toMonthKey(value)
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const parsedSerial = XLSX.SSF.parse_date_code(value)
+    if (!parsedSerial) {
+      return null
+    }
+
+    const serialDate = buildUtcDate(parsedSerial.y, parsedSerial.m, parsedSerial.d)
+    if (!serialDate) {
+      return null
+    }
+
+    return toMonthKey(serialDate)
+  }
+
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (!trimmed) return null
+
+    const isoMonthMatch = trimmed.match(/^(\d{4})-(\d{2})(?:-\d{2})?$/)
+    if (isoMonthMatch) {
+      return `${isoMonthMatch[1]}-${isoMonthMatch[2]}`
+    }
+
+    const parsedExcelDate = parseExcelDisplayDateToIso(trimmed)
+    if (parsedExcelDate) {
+      return parsedExcelDate.slice(0, 7)
+    }
+
+    const parsedStoredDate = parseStoredDateString(trimmed)
+    if (parsedStoredDate) {
+      return toMonthKey(parsedStoredDate)
+    }
+
+    const parsedNativeDate = new Date(trimmed)
+    if (!Number.isNaN(parsedNativeDate.getTime())) {
+      return toMonthKey(parsedNativeDate)
+    }
+  }
+
+  return null
+}
+
 function parseExcelDisplayDateToIso(raw: string): string | null {
   const trimmed = raw.trim()
   if (!trimmed) {
@@ -510,6 +636,62 @@ function parseExcelDisplayDateToIso(raw: string): string | null {
   return null
 }
 
+function normalizeExcelDateCellToIso(cell: XLSX.CellObject | undefined): string | null {
+  if (!cell) {
+    return null
+  }
+
+  if (cell.v instanceof Date) {
+    return toJakartaIsoDateString(cell.v)
+  }
+
+  if (typeof cell.w === "string" && cell.w.trim()) {
+    const parsedFromDisplay = parseExcelDisplayDateToIso(cell.w)
+    if (parsedFromDisplay) {
+      return parsedFromDisplay
+    }
+  }
+
+  if (typeof cell.v === "number" && Number.isFinite(cell.v)) {
+    const parsedSerial = XLSX.SSF.parse_date_code(cell.v)
+    if (parsedSerial) {
+      return toIsoDateString(parsedSerial.y, parsedSerial.m, parsedSerial.d)
+    }
+  }
+
+  if (typeof cell.v === "string" && cell.v.trim()) {
+    const parsedFromRaw = parseExcelDisplayDateToIso(cell.v)
+    if (parsedFromRaw) {
+      return parsedFromRaw
+    }
+  }
+
+  return null
+}
+
+function toJakartaIsoDateString(value: Date): string | null {
+  if (Number.isNaN(value.getTime())) {
+    return null
+  }
+
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+  const parts = formatter.formatToParts(value)
+  const year = parts.find((part) => part.type === "year")?.value
+  const month = parts.find((part) => part.type === "month")?.value
+  const day = parts.find((part) => part.type === "day")?.value
+
+  if (!year || !month || !day) {
+    return null
+  }
+
+  return `${year}-${month}-${day}`
+}
+
 function findOeeHeaderRowPosition(aoa: CellValue[][]): number | null {
   const maxScanRows = Math.min(aoa.length, 25)
 
@@ -525,11 +707,37 @@ function findOeeHeaderRowPosition(aoa: CellValue[][]): number | null {
   return null
 }
 
+function findOeeReportHeaderRowPosition(aoa: CellValue[][]): number | null {
+  const maxScanRows = Math.min(aoa.length, 25)
+
+  for (let rowPos = 0; rowPos < maxScanRows; rowPos += 1) {
+    const row = aoa[rowPos] ?? []
+    const hasTrxTgl = row.some((value) => normalizeHeaderToken(value) === "TRXTGL")
+    if (hasTrxTgl) {
+      return rowPos
+    }
+  }
+
+  return null
+}
+
 function findOeeTanggalColumnPosition(aoa: CellValue[][], headerRowPos: number): number | null {
   const headerRow = aoa[headerRowPos] ?? []
 
   for (let colPos = 0; colPos < headerRow.length; colPos += 1) {
     if (normalizeHeaderToken(headerRow[colPos]) === "TANGGAL") {
+      return colPos
+    }
+  }
+
+  return null
+}
+
+function findOeeReportTrxTglColumnPosition(aoa: CellValue[][], headerRowPos: number): number | null {
+  const headerRow = aoa[headerRowPos] ?? []
+
+  for (let colPos = 0; colPos < headerRow.length; colPos += 1) {
+    if (normalizeHeaderToken(headerRow[colPos]) === "TRXTGL") {
       return colPos
     }
   }

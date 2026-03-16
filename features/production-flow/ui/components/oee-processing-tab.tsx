@@ -53,20 +53,15 @@ function formatOutputNumber(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "-"
   return new Intl.NumberFormat("id-ID", {
     minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 3,
   }).format(value)
-}
-
-function formatRatePercent(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "-"
-  return `${(value * 100).toFixed(2)}%`
 }
 
 function getStatusLabel(status: OeeComparisonStatus): string {
   switch (status) {
-    case "match":
-      return "Match"
-    case "gap":
+    case "ok":
+      return "OK"
+    case "mismatch":
       return "Selisih"
     case "missing-entry":
       return "Missing Entry"
@@ -79,9 +74,9 @@ function getStatusLabel(status: OeeComparisonStatus): string {
 
 function getStatusBadgeVariant(status: OeeComparisonStatus): "outline" | "secondary" | "destructive" {
   switch (status) {
-    case "match":
+    case "ok":
       return "secondary"
-    case "gap":
+    case "mismatch":
     case "missing-entry":
     case "missing-report":
       return "destructive"
@@ -161,18 +156,27 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       "Tanggal",
       "Line",
       "Shift",
-      "Item",
-      "Actual Output Entry",
-      "Total Input Report",
-      "Selisih Output",
-      "OEE Entry",
-      "OEE Report",
-      "Selisih OEE",
-      "Utilization Entry",
-      "Utilization Report",
-      "Selisih Utilization",
-      "Regu Entry",
-      "Regu Report",
+      "Regu",
+      "Calendar Time Entry",
+      "Calendar Time Report",
+      "Selisih Calendar Time",
+      "Schedule Loss Entry",
+      "Schedule Loss Report",
+      "Selisih Schedule Loss",
+      "Planned DT Entry",
+      "Planned DT Report",
+      "Selisih Planned DT",
+      "Unplanned DT Entry",
+      "Unplanned DT Report",
+      "Selisih Unplanned DT",
+      "Standard Output Entry",
+      "Standard Output Report",
+      "Selisih Standard Output",
+      "Good Output Kg Entry",
+      "Good Output Kg Report",
+      "Selisih Good Output Kg",
+      "Item Distinct Entry",
+      "Item Distinct Report",
       "Status",
       "Catatan",
       "Jumlah Row Entry",
@@ -187,18 +191,27 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       row.dateKey,
       row.lineLabel,
       row.shiftLabel,
-      row.itemCode,
-      row.entryActualOutput,
-      row.reportTotalInput,
-      row.gapActualOutput,
-      row.entryOee,
-      row.reportOee,
-      row.gapOee,
-      row.entryUtilization,
-      row.reportUtilization,
-      row.gapUtilization,
-      row.entryRegu ?? "",
-      row.reportRegu ?? "",
+      row.reguKey,
+      row.entryCalendarTime,
+      row.reportCalendarTime,
+      row.gapCalendarTime,
+      row.entryScheduleLoss,
+      row.reportScheduleLoss,
+      row.gapScheduleLoss,
+      row.entryPlannedDt,
+      row.reportPlannedDt,
+      row.gapPlannedDt,
+      row.entryUnplannedDt,
+      row.reportUnplannedDt,
+      row.gapUnplannedDt,
+      row.entryStandardOutput,
+      row.reportStandardOutput,
+      row.gapStandardOutput,
+      row.entryGoodOutputKg,
+      row.reportGoodOutputKg,
+      row.gapGoodOutputKg,
+      row.entryItemDistinctCount,
+      row.reportItemDistinctCount,
       getStatusLabel(row.status),
       row.notes.join("; "),
       row.entryRowCount,
@@ -214,7 +227,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     await new Promise((resolve) => setTimeout(resolve, 50))
 
     const csv = buildSanitizedCsv(comparisonExportAoa, "full" as DateDisplayMode)
-    const baseFileName = buildExportBaseFilename(scopedEntryData.metadata.fileName, "Banding OEE Entry vs Report")
+    const baseFileName = buildExportBaseFilename(scopedEntryData.metadata.fileName, "Banding OEE Group Compare")
     downloadTextFile(`${baseFileName}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
 
     setIsExportingCsv(false)
@@ -244,8 +257,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     }
     ws["!cols"] = colInfos
 
-    XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel("Banding OEE"))
-    const baseFileName = buildExportBaseFilename(scopedEntryData.metadata.fileName, "Banding OEE Entry vs Report")
+    XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel("Banding OEE Compare"))
+    const baseFileName = buildExportBaseFilename(scopedEntryData.metadata.fileName, "Banding OEE Group Compare")
     XLSX.writeFile(wb, `${baseFileName}.xlsx`)
 
     setIsExportingExcel(false)
@@ -291,9 +304,11 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       <CardHeader className="space-y-3 pb-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
           <div className="min-w-0 flex-1 space-y-1">
-            <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">Pengolahan OEE - Entry vs Report</CardTitle>
+            <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">
+              Pengolahan OEE - Group Compare
+            </CardTitle>
             <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
-              Perbandingan pada level Tanggal + Line + Shift + Item untuk melihat mismatch output, OEE, utilization, dan regu.
+              Perbandingan level grup Tanggal + Line + Shift + Regu sesuai workbook OEE. Item dipakai sebagai breakdown diagnostik.
             </CardDescription>
           </div>
         </div>
@@ -322,12 +337,12 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                 <p className="text-sm font-semibold">{comparisonResult.summary.overlapDateCount}</p>
               </div>
               <div className="rounded-md border p-2">
-                <p className="text-[11px] text-muted-foreground">Match</p>
-                <p className="text-sm font-semibold">{comparisonResult.summary.matchCount}</p>
+                <p className="text-[11px] text-muted-foreground">OK</p>
+                <p className="text-sm font-semibold">{comparisonResult.summary.okCount}</p>
               </div>
               <div className="rounded-md border p-2">
                 <p className="text-[11px] text-muted-foreground">Selisih</p>
-                <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.gapCount}</p>
+                <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.mismatchCount}</p>
               </div>
               <div className="rounded-md border p-2">
                 <p className="text-[11px] text-muted-foreground">Missing Entry</p>
@@ -338,8 +353,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                 <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.missingReportCount}</p>
               </div>
               <div className="rounded-md border p-2">
-                <p className="text-[11px] text-muted-foreground">Regu Mismatch</p>
-                <p className="text-sm font-semibold">{comparisonResult.summary.reguMismatchCount}</p>
+                <p className="text-[11px] text-muted-foreground">Split Item</p>
+                <p className="text-sm font-semibold">{comparisonResult.summary.splitItemCount}</p>
               </div>
             </div>
 
@@ -352,11 +367,11 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">Semua</SelectItem>
-                    <SelectItem value="gap">Selisih saja</SelectItem>
+                    <SelectItem value="mismatch">Selisih saja</SelectItem>
                     <SelectItem value="missing">Missing saja</SelectItem>
+                    <SelectItem value="split-item">Split item</SelectItem>
                     <SelectItem value="duplicate-note">Ada catatan duplikat</SelectItem>
-                    <SelectItem value="regu-mismatch">Regu mismatch</SelectItem>
-                    <SelectItem value="match">Match saja</SelectItem>
+                    <SelectItem value="ok">OK saja</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -364,7 +379,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               <div className="flex items-center gap-2 self-end pb-1">
                 <Switch id="hide-matched-oee-comparison" checked={hideMatchedRows} onCheckedChange={setHideMatchedRows} />
                 <Label htmlFor="hide-matched-oee-comparison" className="cursor-pointer text-xs leading-tight">
-                  Sembunyikan match
+                  Sembunyikan OK
                 </Label>
               </div>
 
@@ -416,12 +431,14 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                       <TableHead className="whitespace-nowrap text-xs">Tanggal</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">Line</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">Shift</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">Item</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Actual / Total Input</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Selisih Output</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">OEE Entry / Report</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Util Entry / Report</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">Regu</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Calendar (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Schedule Loss (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Planned DT (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Unplanned DT (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Std Output (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Good Kg (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Item Distinct (E/R)</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">Status</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">Catatan</TableHead>
                     </TableRow>
@@ -429,7 +446,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                   <TableBody>
                     {filteredComparisonRows.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={11} className="py-8 text-center text-xs text-muted-foreground">
+                        <TableCell colSpan={13} className="py-8 text-center text-xs text-muted-foreground">
                           Tidak ada data perbandingan untuk filter saat ini.
                         </TableCell>
                       </TableRow>
@@ -439,21 +456,27 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                           <TableCell className="text-xs">{formatComparisonDate(row.dateKey)}</TableCell>
                           <TableCell className="text-xs">{row.lineLabel}</TableCell>
                           <TableCell className="text-xs">{row.shiftLabel}</TableCell>
-                          <TableCell className="max-w-[12rem] truncate text-xs" title={row.itemCode}>
-                            {row.itemCode}
+                          <TableCell className="text-xs">{row.reguKey}</TableCell>
+                          <TableCell className="text-right text-xs">
+                            {formatOutputNumber(row.entryCalendarTime)} / {formatOutputNumber(row.reportCalendarTime)}
                           </TableCell>
                           <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryActualOutput)} / {formatOutputNumber(row.reportTotalInput)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">{formatOutputNumber(row.gapActualOutput)}</TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatRatePercent(row.entryOee)} / {formatRatePercent(row.reportOee)}
+                            {formatOutputNumber(row.entryScheduleLoss)} / {formatOutputNumber(row.reportScheduleLoss)}
                           </TableCell>
                           <TableCell className="text-right text-xs">
-                            {formatRatePercent(row.entryUtilization)} / {formatRatePercent(row.reportUtilization)}
+                            {formatOutputNumber(row.entryPlannedDt)} / {formatOutputNumber(row.reportPlannedDt)}
                           </TableCell>
-                          <TableCell className="text-xs">
-                            {row.entryRegu ?? "-"} / {row.reportRegu ?? "-"}
+                          <TableCell className="text-right text-xs">
+                            {formatOutputNumber(row.entryUnplannedDt)} / {formatOutputNumber(row.reportUnplannedDt)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs">
+                            {formatOutputNumber(row.entryStandardOutput)} / {formatOutputNumber(row.reportStandardOutput)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs">
+                            {formatOutputNumber(row.entryGoodOutputKg)} / {formatOutputNumber(row.reportGoodOutputKg)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs">
+                            {row.entryItemDistinctCount} / {row.reportItemDistinctCount}
                           </TableCell>
                           <TableCell>
                             <Badge variant={getStatusBadgeVariant(row.status)} className="text-[10px] sm:text-xs">

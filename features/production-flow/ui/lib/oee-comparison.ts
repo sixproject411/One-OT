@@ -2,43 +2,58 @@ import * as XLSX from "xlsx-js-style"
 
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 
-export type OeeComparisonStatus = "match" | "gap" | "missing-entry" | "missing-report"
+const RATE_TOLERANCE = 0.001
+const STDOUT_TOLERANCE = 2
+const GOODKG_TOLERANCE = 0.5
+const TIME_TOLERANCE = 0.001
 
-export type OeeComparisonStatusFilter = "all" | "gap" | "missing" | "duplicate-note" | "regu-mismatch" | "match"
+export type OeeComparisonStatus = "ok" | "mismatch" | "missing-entry" | "missing-report"
+
+export type OeeComparisonStatusFilter = "all" | "mismatch" | "missing" | "split-item" | "duplicate-note" | "ok"
 
 export interface OeeComparisonRow {
   key: string
   dateKey: string
   lineNumber: number
   lineLabel: string
+  shiftNumber: number
   shiftLabel: string
-  itemCode: string
-  entryActualOutput: number | null
-  reportTotalInput: number | null
-  gapActualOutput: number | null
-  entryOee: number | null
-  reportOee: number | null
-  gapOee: number | null
-  entryUtilization: number | null
-  reportUtilization: number | null
-  gapUtilization: number | null
-  entryRegu: string | null
-  reportRegu: string | null
-  status: OeeComparisonStatus
+  reguKey: string
   entryRowCount: number
   reportRowCount: number
+  entryItemDistinctCount: number
+  reportItemDistinctCount: number
+  entryCalendarTime: number | null
+  reportCalendarTime: number | null
+  gapCalendarTime: number | null
+  entryScheduleLoss: number | null
+  reportScheduleLoss: number | null
+  gapScheduleLoss: number | null
+  entryPlannedDt: number | null
+  reportPlannedDt: number | null
+  gapPlannedDt: number | null
+  entryUnplannedDt: number | null
+  reportUnplannedDt: number | null
+  gapUnplannedDt: number | null
+  entryStandardOutput: number | null
+  reportStandardOutput: number | null
+  gapStandardOutput: number | null
+  entryGoodOutputKg: number | null
+  reportGoodOutputKg: number | null
+  gapGoodOutputKg: number | null
+  status: OeeComparisonStatus
   notes: string[]
 }
 
 export interface OeeComparisonSummary {
   overlapDateCount: number
   rowCount: number
-  matchCount: number
-  gapCount: number
+  okCount: number
+  mismatchCount: number
   missingEntryCount: number
   missingReportCount: number
+  splitItemCount: number
   duplicateCount: number
-  reguMismatchCount: number
   excludedInactiveLineCount: number
   nonOverlappingEntryDateCount: number
   nonOverlappingReportDateCount: number
@@ -54,8 +69,12 @@ interface BuildOeeComparisonParams {
   entryAoa: CellValue[][]
   reportAoa: CellValue[][]
   activeLineNumbers?: Set<number>
-  outputEpsilon?: number
-  rateEpsilon?: number
+}
+
+interface FilterOeeComparisonOptions {
+  status: OeeComparisonStatusFilter
+  hideMatched: boolean
+  hideZero: boolean
 }
 
 interface EntryColumns {
@@ -63,11 +82,14 @@ interface EntryColumns {
   tanggalCol: number
   lineCol: number
   shiftCol: number
-  itemCol: number
-  actualOutputCol: number
-  oeeCol: number
-  utilizationCol: number
   reguCol: number
+  itemCol: number
+  calendarTimeCol: number
+  scheduleLossCol: number
+  plannedDtCol: number
+  unplannedDtCol: number
+  standardOutputCol: number
+  goodOutputKgCol: number
 }
 
 interface ReportColumns {
@@ -77,46 +99,29 @@ interface ReportColumns {
   namaMesinCol: number
   kodeShiftCol: number
   namaShiftCol: number
-  kodeItemCol: number
-  totalInputCol: number
-  oeeCol: number
-  calendarTimeCol: number
-  totalScheduleLossCol: number
   reguCol: number
+  itemCol: number
+  calendarTimeCol: number
+  scheduleLossCol: number
+  plannedDtCol: number
+  unplannedDtCol: number
+  standardOutputCol: number
+  goodOutputKgCol: number
 }
 
-interface AggregatedEntryMetric {
+interface GroupAggregate {
   dateKey: string
   lineNumber: number
   shiftNumber: number
-  itemCode: string
-  actualOutputSum: number
-  oeeSum: number
-  oeeCount: number
-  utilizationSum: number
-  utilizationCount: number
-  reguSet: Set<string>
+  reguKey: string
   rowCount: number
-}
-
-interface AggregatedReportMetric {
-  dateKey: string
-  lineNumber: number
-  shiftNumber: number
-  itemCode: string
-  totalInputSum: number
-  oeeSum: number
-  oeeCount: number
-  utilizationSum: number
-  utilizationCount: number
-  reguSet: Set<string>
-  rowCount: number
-}
-
-interface FilterOeeComparisonOptions {
-  status: OeeComparisonStatusFilter
-  hideMatched: boolean
-  hideZero: boolean
+  itemSet: Set<string>
+  calendarTimeSum: number
+  scheduleLossSum: number
+  plannedDtSum: number
+  unplannedDtSum: number
+  standardOutputSum: number
+  goodOutputKgSum: number
 }
 
 function normalizeHeaderToken(value: CellValue): string {
@@ -131,20 +136,16 @@ function parseLocalizedNumber(value: CellValue): number | null {
   if (typeof value === "number") {
     return Number.isFinite(value) ? value : null
   }
-
   if (typeof value !== "string") {
     return null
   }
 
   const compact = value.trim().replace(/\s+/g, "")
-  if (!compact) {
-    return null
-  }
+  if (!compact) return null
 
   let normalized = compact
   const hasDot = normalized.includes(".")
   const hasComma = normalized.includes(",")
-
   if (hasDot && hasComma) {
     normalized = normalized.replace(/\./g, "").replace(/,/g, ".")
   } else if (hasComma) {
@@ -208,11 +209,7 @@ function toIsoDate(year: number, month: number, day: number): string | null {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null
   if (month < 1 || month > 12 || day < 1 || day > 31) return null
   const date = new Date(Date.UTC(year, month - 1, day))
-  if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day
-  ) {
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
     return null
   }
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
@@ -228,11 +225,9 @@ function normalizeDateKey(value: CellValue): string | null {
   if (value instanceof Date) {
     return toIsoDate(value.getFullYear(), value.getMonth() + 1, value.getDate())
   }
-
   if (typeof value === "number" && Number.isFinite(value)) {
     return xlsxSerialToIso(value)
   }
-
   if (typeof value !== "string") return null
   const trimmed = value.trim()
   if (!trimmed) return null
@@ -247,12 +242,8 @@ function normalizeDateKey(value: CellValue): string | null {
     const first = Number(slashMatch[1])
     const second = Number(slashMatch[2])
     const year = toFourDigitYear(Number(slashMatch[3]))
-    if (first > 12) {
-      return toIsoDate(year, second, first)
-    }
-    if (second > 12) {
-      return toIsoDate(year, first, second)
-    }
+    if (first > 12) return toIsoDate(year, second, first)
+    if (second > 12) return toIsoDate(year, first, second)
     return toIsoDate(year, second, first)
   }
 
@@ -290,95 +281,88 @@ function normalizeShiftNumber(value: CellValue): number | null {
 
   const raw = String(value ?? "").trim().toUpperCase()
   if (!raw) return null
+  if (raw.includes("SHF0005")) return 1
+  if (raw.includes("SHF0006")) return 2
+  if (raw.includes("SHF0007")) return 3
   const match = raw.match(/(\d{1,2})/)
   if (!match) return null
   const parsed = Number(match[1])
   return Number.isFinite(parsed) && parsed >= 1 && parsed <= 3 ? parsed : null
 }
 
-function normalizeItemCode(value: CellValue): string {
-  const raw = String(value ?? "").trim()
-  if (!raw || raw.toUpperCase() === "NONE" || raw === "-") {
-    return "(NO-ITEM)"
-  }
-  return raw.toUpperCase()
-}
-
-function normalizeRate(value: number | null): number | null {
-  if (value === null || !Number.isFinite(value)) return null
-  if (Math.abs(value) > 1.5) {
-    return value / 100
-  }
-  return value
-}
-
-function normalizeRegu(value: CellValue): string | null {
+function normalizeRegu(value: CellValue): string {
   const raw = String(value ?? "").trim().toUpperCase()
-  if (!raw || raw === "NONE" || raw === "-") return null
-
+  if (!raw || raw === "NONE" || raw === "-") return "0"
   if (raw === "G") return "1"
   if (raw === "H") return "2"
   if (raw === "I") return "3"
-
   const match = raw.match(/(\d{1,2})/)
   if (match) return String(Number(match[1]))
-
   return raw
 }
 
-function buildKey(dateKey: string, lineNumber: number, shiftNumber: number, itemCode: string): string {
-  return `${dateKey}__${lineNumber}__${shiftNumber}__${itemCode}`
+function normalizeItemCode(value: CellValue): string {
+  const raw = String(value ?? "").trim()
+  if (!raw || raw.toUpperCase() === "NONE" || raw === "-") return "(NONE)"
+  return raw.toUpperCase()
 }
 
-function avg(sum: number, count: number): number | null {
-  if (count <= 0) return null
-  return sum / count
+function buildGroupKey(dateKey: string, lineNumber: number, shiftNumber: number, reguKey: string): string {
+  return `${dateKey}__${lineNumber}__${shiftNumber}__${reguKey}`
+}
+
+function selectHeaderColumn(row: CellValue[], tokens: string[]): number {
+  for (let colIndex = 0; colIndex < row.length; colIndex += 1) {
+    const token = normalizeHeaderToken(row[colIndex])
+    if (tokens.some((candidate) => token === candidate || token.includes(candidate))) {
+      return colIndex
+    }
+  }
+  return -1
 }
 
 function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
-  const maxRows = Math.min(aoa.length, 40)
+  const maxRows = Math.min(aoa.length, 60)
   for (let rowIndex = 0; rowIndex < maxRows; rowIndex += 1) {
     const row = aoa[rowIndex] ?? []
-    let tanggalCol = -1
-    let lineCol = -1
-    let shiftCol = -1
-    let itemCol = -1
-    let actualOutputCol = -1
-    let oeeCol = -1
-    let utilizationCol = -1
-    let reguCol = -1
-
-    for (let colIndex = 0; colIndex < row.length; colIndex += 1) {
-      const token = normalizeHeaderToken(row[colIndex])
-      if (token === "TANGGAL") tanggalCol = colIndex
-      if (token === "LINE") lineCol = colIndex
-      if (token === "SHIFT") shiftCol = colIndex
-      if (token === "REGU") reguCol = colIndex
-      if (token === "ITEM NO" || token === "ITEM NO ") itemCol = colIndex
-      if (token === "ACTUAL OUTPUT") actualOutputCol = colIndex
-      if (token === "UTILIZATION RATE") utilizationCol = colIndex
-      if (token === "OEE") oeeCol = colIndex
-    }
+    const tanggalCol = selectHeaderColumn(row, ["TANGGAL"])
+    const lineCol = selectHeaderColumn(row, ["LINE"])
+    const shiftCol = selectHeaderColumn(row, ["SHIFT"])
+    const reguCol = selectHeaderColumn(row, ["REGU"])
+    const itemCol = selectHeaderColumn(row, ["ITEM NO", "ITEM"])
+    const calendarTimeCol = selectHeaderColumn(row, ["CALENDAR TIME"])
+    const scheduleLossCol = selectHeaderColumn(row, ["SCHEDULE LOSS"])
+    const plannedDtCol = selectHeaderColumn(row, ["PLANNED DOWNTIME"])
+    const unplannedDtCol = selectHeaderColumn(row, ["UNPLANNED DOWNTIME"])
+    const standardOutputCol = selectHeaderColumn(row, ["STANDARD OUPUT", "STANDARD OUTPUT"])
+    const goodOutputKgCol = selectHeaderColumn(row, ["GOOD OUTPUT KG", "GOOD OUTPUT"])
 
     if (
       tanggalCol >= 0 &&
       lineCol >= 0 &&
       shiftCol >= 0 &&
+      reguCol >= 0 &&
       itemCol >= 0 &&
-      actualOutputCol >= 0 &&
-      oeeCol >= 0 &&
-      utilizationCol >= 0
+      calendarTimeCol >= 0 &&
+      scheduleLossCol >= 0 &&
+      plannedDtCol >= 0 &&
+      unplannedDtCol >= 0 &&
+      standardOutputCol >= 0 &&
+      goodOutputKgCol >= 0
     ) {
       return {
         headerRowIndex: rowIndex,
         tanggalCol,
         lineCol,
         shiftCol,
-        itemCol,
-        actualOutputCol,
-        oeeCol,
-        utilizationCol,
         reguCol,
+        itemCol,
+        calendarTimeCol,
+        scheduleLossCol,
+        plannedDtCol,
+        unplannedDtCol,
+        standardOutputCol,
+        goodOutputKgCol,
       }
     }
   }
@@ -386,45 +370,35 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
 }
 
 function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
-  const maxRows = Math.min(aoa.length, 20)
+  const maxRows = Math.min(aoa.length, 30)
   for (let rowIndex = 0; rowIndex < maxRows; rowIndex += 1) {
     const row = aoa[rowIndex] ?? []
-    let trxTglCol = -1
-    let kodeMesinCol = -1
-    let namaMesinCol = -1
-    let kodeShiftCol = -1
-    let namaShiftCol = -1
-    let kodeItemCol = -1
-    let totalInputCol = -1
-    let oeeCol = -1
-    let calendarTimeCol = -1
-    let totalScheduleLossCol = -1
-    let reguCol = -1
-
-    for (let colIndex = 0; colIndex < row.length; colIndex += 1) {
-      const token = normalizeHeaderToken(row[colIndex])
-      if (token === "TRXTGL") trxTglCol = colIndex
-      if (token === "KODEMESIN") kodeMesinCol = colIndex
-      if (token === "NAMAMESIN") namaMesinCol = colIndex
-      if (token === "KODESHIFT") kodeShiftCol = colIndex
-      if (token === "NAMASHIFT") namaShiftCol = colIndex
-      if (token === "KODEITEM") kodeItemCol = colIndex
-      if (token === "TOTALINPUT") totalInputCol = colIndex
-      if (token === "OEE") oeeCol = colIndex
-      if (token === "CALENDARTIME") calendarTimeCol = colIndex
-      if (token === "TOTALSCHEDULELOSS") totalScheduleLossCol = colIndex
-      if (token === "REGU") reguCol = colIndex
-    }
+    const trxTglCol = selectHeaderColumn(row, ["TRXTGL"])
+    const kodeMesinCol = selectHeaderColumn(row, ["KODEMESIN"])
+    const namaMesinCol = selectHeaderColumn(row, ["NAMAMESIN"])
+    const kodeShiftCol = selectHeaderColumn(row, ["KODESHIFT"])
+    const namaShiftCol = selectHeaderColumn(row, ["NAMASHIFT"])
+    const reguCol = selectHeaderColumn(row, ["REGU"])
+    const itemCol = selectHeaderColumn(row, ["KODEITEM"])
+    const calendarTimeCol = selectHeaderColumn(row, ["CALENDARTIME"])
+    const scheduleLossCol = selectHeaderColumn(row, ["TOTALSCHEDULELOSS"])
+    const plannedDtCol = selectHeaderColumn(row, ["TOTALPLANNEDDT"])
+    const unplannedDtCol = selectHeaderColumn(row, ["TOTALUNPLANNEDDT"])
+    const standardOutputCol = selectHeaderColumn(row, ["STANDARDOUTPUT"])
+    const goodOutputKgCol = selectHeaderColumn(row, ["TOTALGOODQTY"])
 
     if (
       trxTglCol >= 0 &&
       (kodeMesinCol >= 0 || namaMesinCol >= 0) &&
       (kodeShiftCol >= 0 || namaShiftCol >= 0) &&
-      kodeItemCol >= 0 &&
-      totalInputCol >= 0 &&
-      oeeCol >= 0 &&
+      reguCol >= 0 &&
+      itemCol >= 0 &&
       calendarTimeCol >= 0 &&
-      totalScheduleLossCol >= 0
+      scheduleLossCol >= 0 &&
+      plannedDtCol >= 0 &&
+      unplannedDtCol >= 0 &&
+      standardOutputCol >= 0 &&
+      goodOutputKgCol >= 0
     ) {
       return {
         headerRowIndex: rowIndex,
@@ -433,23 +407,40 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
         namaMesinCol,
         kodeShiftCol,
         namaShiftCol,
-        kodeItemCol,
-        totalInputCol,
-        oeeCol,
-        calendarTimeCol,
-        totalScheduleLossCol,
         reguCol,
+        itemCol,
+        calendarTimeCol,
+        scheduleLossCol,
+        plannedDtCol,
+        unplannedDtCol,
+        standardOutputCol,
+        goodOutputKgCol,
       }
     }
   }
   return null
 }
 
-function collectEntryMetrics(aoa: CellValue[][]): {
-  map: Map<string, AggregatedEntryMetric>
-  dates: Set<string>
-} {
-  const map = new Map<string, AggregatedEntryMetric>()
+function getOrCreateGroup(map: Map<string, GroupAggregate>, key: string, seed: Omit<GroupAggregate, "rowCount" | "itemSet" | "calendarTimeSum" | "scheduleLossSum" | "plannedDtSum" | "unplannedDtSum" | "standardOutputSum" | "goodOutputKgSum">): GroupAggregate {
+  const existing = map.get(key)
+  if (existing) return existing
+  const created: GroupAggregate = {
+    ...seed,
+    rowCount: 0,
+    itemSet: new Set<string>(),
+    calendarTimeSum: 0,
+    scheduleLossSum: 0,
+    plannedDtSum: 0,
+    unplannedDtSum: 0,
+    standardOutputSum: 0,
+    goodOutputKgSum: 0,
+  }
+  map.set(key, created)
+  return created
+}
+
+function collectEntryGroups(aoa: CellValue[][]): { map: Map<string, GroupAggregate>; dates: Set<string> } {
+  const map = new Map<string, GroupAggregate>()
   const dates = new Set<string>()
   const columns = findEntryColumns(aoa)
   if (!columns) return { map, dates }
@@ -460,55 +451,26 @@ function collectEntryMetrics(aoa: CellValue[][]): {
     const lineNumber = normalizeLineNumber(row[columns.lineCol] ?? null)
     const shiftNumber = normalizeShiftNumber(row[columns.shiftCol] ?? null)
     if (!dateKey || lineNumber === null || shiftNumber === null) continue
+    const reguKey = normalizeRegu(row[columns.reguCol] ?? null)
+    const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey)
 
-    const itemCode = normalizeItemCode(row[columns.itemCol] ?? null)
-    const key = buildKey(dateKey, lineNumber, shiftNumber, itemCode)
-    const existing = map.get(key)
-    const actualOutput = parseLocalizedNumber(row[columns.actualOutputCol] ?? null)
-    const oee = normalizeRate(parseLocalizedNumber(row[columns.oeeCol] ?? null))
-    const utilization = normalizeRate(parseLocalizedNumber(row[columns.utilizationCol] ?? null))
-    const regu = normalizeRegu(columns.reguCol >= 0 ? row[columns.reguCol] ?? null : null)
-
-    if (existing) {
-      if (actualOutput !== null) existing.actualOutputSum += actualOutput
-      if (oee !== null) {
-        existing.oeeSum += oee
-        existing.oeeCount += 1
-      }
-      if (utilization !== null) {
-        existing.utilizationSum += utilization
-        existing.utilizationCount += 1
-      }
-      if (regu) existing.reguSet.add(regu)
-      existing.rowCount += 1
-      dates.add(dateKey)
-      continue
-    }
-
-    map.set(key, {
-      dateKey,
-      lineNumber,
-      shiftNumber,
-      itemCode,
-      actualOutputSum: actualOutput ?? 0,
-      oeeSum: oee ?? 0,
-      oeeCount: oee === null ? 0 : 1,
-      utilizationSum: utilization ?? 0,
-      utilizationCount: utilization === null ? 0 : 1,
-      reguSet: regu ? new Set([regu]) : new Set<string>(),
-      rowCount: 1,
-    })
+    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey })
+    group.rowCount += 1
+    group.itemSet.add(normalizeItemCode(row[columns.itemCol] ?? null))
+    group.calendarTimeSum += parseLocalizedNumber(row[columns.calendarTimeCol] ?? null) ?? 0
+    group.scheduleLossSum += parseLocalizedNumber(row[columns.scheduleLossCol] ?? null) ?? 0
+    group.plannedDtSum += parseLocalizedNumber(row[columns.plannedDtCol] ?? null) ?? 0
+    group.unplannedDtSum += parseLocalizedNumber(row[columns.unplannedDtCol] ?? null) ?? 0
+    group.standardOutputSum += parseLocalizedNumber(row[columns.standardOutputCol] ?? null) ?? 0
+    group.goodOutputKgSum += parseLocalizedNumber(row[columns.goodOutputKgCol] ?? null) ?? 0
     dates.add(dateKey)
   }
 
   return { map, dates }
 }
 
-function collectReportMetrics(aoa: CellValue[][]): {
-  map: Map<string, AggregatedReportMetric>
-  dates: Set<string>
-} {
-  const map = new Map<string, AggregatedReportMetric>()
+function collectReportGroups(aoa: CellValue[][]): { map: Map<string, GroupAggregate>; dates: Set<string> } {
+  const map = new Map<string, GroupAggregate>()
   const dates = new Set<string>()
   const columns = findReportColumns(aoa)
   if (!columns) return { map, dates }
@@ -516,177 +478,143 @@ function collectReportMetrics(aoa: CellValue[][]): {
   for (let rowIndex = columns.headerRowIndex + 1; rowIndex < aoa.length; rowIndex += 1) {
     const row = aoa[rowIndex] ?? []
     const dateKey = normalizeDateKey(row[columns.trxTglCol] ?? null)
-    const lineValue = columns.namaMesinCol >= 0 ? row[columns.namaMesinCol] : row[columns.kodeMesinCol]
-    const shiftValue = columns.namaShiftCol >= 0 ? row[columns.namaShiftCol] : row[columns.kodeShiftCol]
-    const lineNumber = normalizeLineNumber(lineValue ?? null)
-    const shiftNumber = normalizeShiftNumber(shiftValue ?? null)
+    const lineRaw = columns.namaMesinCol >= 0 ? row[columns.namaMesinCol] : row[columns.kodeMesinCol]
+    const shiftRaw = columns.namaShiftCol >= 0 ? row[columns.namaShiftCol] : row[columns.kodeShiftCol]
+    const lineNumber = normalizeLineNumber(lineRaw ?? null)
+    const shiftNumber = normalizeShiftNumber(shiftRaw ?? null)
     if (!dateKey || lineNumber === null || shiftNumber === null) continue
+    const reguKey = normalizeRegu(row[columns.reguCol] ?? null)
+    const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey)
 
-    const itemCode = normalizeItemCode(row[columns.kodeItemCol] ?? null)
-    const key = buildKey(dateKey, lineNumber, shiftNumber, itemCode)
-    const existing = map.get(key)
-
-    const totalInput = parseLocalizedNumber(row[columns.totalInputCol] ?? null)
-    const oee = normalizeRate(parseLocalizedNumber(row[columns.oeeCol] ?? null))
-    const calendarTime = parseLocalizedNumber(row[columns.calendarTimeCol] ?? null)
-    const totalScheduleLoss = parseLocalizedNumber(row[columns.totalScheduleLossCol] ?? null)
-    const utilization =
-      calendarTime !== null && calendarTime > 0 && totalScheduleLoss !== null
-        ? (calendarTime - totalScheduleLoss) / calendarTime
-        : null
-    const regu = normalizeRegu(columns.reguCol >= 0 ? row[columns.reguCol] ?? null : null)
-
-    if (existing) {
-      if (totalInput !== null) existing.totalInputSum += totalInput
-      if (oee !== null) {
-        existing.oeeSum += oee
-        existing.oeeCount += 1
-      }
-      if (utilization !== null) {
-        existing.utilizationSum += utilization
-        existing.utilizationCount += 1
-      }
-      if (regu) existing.reguSet.add(regu)
-      existing.rowCount += 1
-      dates.add(dateKey)
-      continue
-    }
-
-    map.set(key, {
-      dateKey,
-      lineNumber,
-      shiftNumber,
-      itemCode,
-      totalInputSum: totalInput ?? 0,
-      oeeSum: oee ?? 0,
-      oeeCount: oee === null ? 0 : 1,
-      utilizationSum: utilization ?? 0,
-      utilizationCount: utilization === null ? 0 : 1,
-      reguSet: regu ? new Set([regu]) : new Set<string>(),
-      rowCount: 1,
-    })
+    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey })
+    group.rowCount += 1
+    group.itemSet.add(normalizeItemCode(row[columns.itemCol] ?? null))
+    group.calendarTimeSum += parseLocalizedNumber(row[columns.calendarTimeCol] ?? null) ?? 0
+    group.scheduleLossSum += parseLocalizedNumber(row[columns.scheduleLossCol] ?? null) ?? 0
+    group.plannedDtSum += parseLocalizedNumber(row[columns.plannedDtCol] ?? null) ?? 0
+    group.unplannedDtSum += parseLocalizedNumber(row[columns.unplannedDtCol] ?? null) ?? 0
+    group.standardOutputSum += parseLocalizedNumber(row[columns.standardOutputCol] ?? null) ?? 0
+    group.goodOutputKgSum += parseLocalizedNumber(row[columns.goodOutputKgCol] ?? null) ?? 0
     dates.add(dateKey)
   }
 
   return { map, dates }
 }
 
-function pickSingleRegu(reguSet: Set<string>): string | null {
-  if (reguSet.size === 0) return null
-  const values = Array.from(reguSet).sort()
-  return values[0] ?? null
-}
-
 function isNearZero(value: number | null): boolean {
   return value === null || Math.abs(value) < 1e-9
 }
 
-export function buildOeeComparison({
-  entryAoa,
-  reportAoa,
-  activeLineNumbers,
-  outputEpsilon = 1,
-  rateEpsilon = 0.01,
-}: BuildOeeComparisonParams): BuildOeeComparisonResult {
-  const entry = collectEntryMetrics(entryAoa)
-  const report = collectReportMetrics(reportAoa)
+function isMismatch(left: number | null, right: number | null, tolerance: number): boolean {
+  if (left === null && right === null) return false
+  const l = left ?? 0
+  const r = right ?? 0
+  return Math.abs(l - r) > tolerance
+}
+
+export function buildOeeComparison({ entryAoa, reportAoa, activeLineNumbers }: BuildOeeComparisonParams): BuildOeeComparisonResult {
+  const entry = collectEntryGroups(entryAoa)
+  const report = collectReportGroups(reportAoa)
 
   const overlapDates = Array.from(entry.dates)
     .filter((dateKey) => report.dates.has(dateKey))
     .sort()
-  const overlapDateSet = new Set(overlapDates)
 
   const keys = new Set<string>()
-  const collectKeys = (map: Map<string, AggregatedEntryMetric | AggregatedReportMetric>) => {
-    map.forEach((_value, key) => {
-      const [dateKey] = key.split("__")
-      if (overlapDateSet.has(dateKey)) {
-        keys.add(key)
-      }
-    })
-  }
-  collectKeys(entry.map)
-  collectKeys(report.map)
+  entry.map.forEach((_value, key) => keys.add(key))
+  report.map.forEach((_value, key) => keys.add(key))
 
   const rows: OeeComparisonRow[] = []
   const excludedInactiveLines = new Set<number>()
 
   keys.forEach((key) => {
-    const [dateKey, lineRaw, shiftRaw, itemCode] = key.split("__")
-    const lineNumber = Number(lineRaw)
-    const shiftNumber = Number(shiftRaw)
-    if (!Number.isFinite(lineNumber) || !Number.isFinite(shiftNumber)) return
+    const entryGroup = entry.map.get(key) ?? null
+    const reportGroup = report.map.get(key) ?? null
+    const seed = entryGroup ?? reportGroup
+    if (!seed) return
 
-    if (activeLineNumbers && activeLineNumbers.size > 0 && !activeLineNumbers.has(lineNumber)) {
-      excludedInactiveLines.add(lineNumber)
+    if (activeLineNumbers && activeLineNumbers.size > 0 && !activeLineNumbers.has(seed.lineNumber)) {
+      excludedInactiveLines.add(seed.lineNumber)
       return
     }
 
-    const entryMetric = entry.map.get(key) ?? null
-    const reportMetric = report.map.get(key) ?? null
-    const entryRegu = entryMetric ? pickSingleRegu(entryMetric.reguSet) : null
-    const reportRegu = reportMetric ? pickSingleRegu(reportMetric.reguSet) : null
+    const entryCalendarTime = entryGroup ? entryGroup.calendarTimeSum : null
+    const reportCalendarTime = reportGroup ? reportGroup.calendarTimeSum : null
+    const entryScheduleLoss = entryGroup ? entryGroup.scheduleLossSum : null
+    const reportScheduleLoss = reportGroup ? reportGroup.scheduleLossSum : null
+    const entryPlannedDt = entryGroup ? entryGroup.plannedDtSum : null
+    const reportPlannedDt = reportGroup ? reportGroup.plannedDtSum : null
+    const entryUnplannedDt = entryGroup ? entryGroup.unplannedDtSum : null
+    const reportUnplannedDt = reportGroup ? reportGroup.unplannedDtSum : null
+    const entryStandardOutput = entryGroup ? entryGroup.standardOutputSum : null
+    const reportStandardOutput = reportGroup ? reportGroup.standardOutputSum : null
+    const entryGoodOutputKg = entryGroup ? entryGroup.goodOutputKgSum : null
+    const reportGoodOutputKg = reportGroup ? reportGroup.goodOutputKgSum : null
 
-    const entryActualOutput = entryMetric ? entryMetric.actualOutputSum : null
-    const reportTotalInput = reportMetric ? reportMetric.totalInputSum : null
-    const entryOee = entryMetric ? avg(entryMetric.oeeSum, entryMetric.oeeCount) : null
-    const reportOee = reportMetric ? avg(reportMetric.oeeSum, reportMetric.oeeCount) : null
-    const entryUtilization = entryMetric ? avg(entryMetric.utilizationSum, entryMetric.utilizationCount) : null
-    const reportUtilization = reportMetric ? avg(reportMetric.utilizationSum, reportMetric.utilizationCount) : null
-
-    const gapActualOutput =
-      entryActualOutput !== null && reportTotalInput !== null ? entryActualOutput - reportTotalInput : null
-    const gapOee = entryOee !== null && reportOee !== null ? entryOee - reportOee : null
-    const gapUtilization =
-      entryUtilization !== null && reportUtilization !== null ? entryUtilization - reportUtilization : null
+    const gapCalendarTime = entryCalendarTime !== null && reportCalendarTime !== null ? entryCalendarTime - reportCalendarTime : null
+    const gapScheduleLoss = entryScheduleLoss !== null && reportScheduleLoss !== null ? entryScheduleLoss - reportScheduleLoss : null
+    const gapPlannedDt = entryPlannedDt !== null && reportPlannedDt !== null ? entryPlannedDt - reportPlannedDt : null
+    const gapUnplannedDt =
+      entryUnplannedDt !== null && reportUnplannedDt !== null ? entryUnplannedDt - reportUnplannedDt : null
+    const gapStandardOutput =
+      entryStandardOutput !== null && reportStandardOutput !== null ? entryStandardOutput - reportStandardOutput : null
+    const gapGoodOutputKg =
+      entryGoodOutputKg !== null && reportGoodOutputKg !== null ? entryGoodOutputKg - reportGoodOutputKg : null
 
     const notes: string[] = []
-    if ((entryMetric?.rowCount ?? 0) > 1) {
-      notes.push(`Duplikat Entry (${entryMetric?.rowCount})`)
-    }
-    if ((reportMetric?.rowCount ?? 0) > 1) {
-      notes.push(`Duplikat Report (${reportMetric?.rowCount})`)
-    }
-    const reguMismatch =
-      entryRegu !== null && reportRegu !== null && entryRegu !== reportRegu
-    if (reguMismatch) {
-      notes.push(`Regu mismatch (${entryRegu} vs ${reportRegu})`)
+    if ((entryGroup?.rowCount ?? 0) > 1) notes.push(`Duplikat Entry (${entryGroup?.rowCount})`)
+    if ((reportGroup?.rowCount ?? 0) > 1) notes.push(`Duplikat Report (${reportGroup?.rowCount})`)
+    if (entryGroup && reportGroup && entryGroup.itemSet.size !== reportGroup.itemSet.size) {
+      notes.push(`Item split (${entryGroup.itemSet.size} vs ${reportGroup.itemSet.size})`)
     }
 
-    let status: OeeComparisonStatus
-    if (!entryMetric && reportMetric) {
+    let status: OeeComparisonStatus = "ok"
+    if (!entryGroup && reportGroup) {
       status = "missing-entry"
-    } else if (entryMetric && !reportMetric) {
+    } else if (entryGroup && !reportGroup) {
       status = "missing-report"
     } else {
-      const outputGap = gapActualOutput !== null ? Math.abs(gapActualOutput) > outputEpsilon : false
-      const oeeGap = gapOee !== null ? Math.abs(gapOee) > rateEpsilon : false
-      const utilizationGap = gapUtilization !== null ? Math.abs(gapUtilization) > rateEpsilon : false
-      const hasGap = outputGap || oeeGap || utilizationGap || reguMismatch
-      status = hasGap ? "gap" : "match"
+      const hasMismatch =
+        isMismatch(entryCalendarTime, reportCalendarTime, TIME_TOLERANCE) ||
+        isMismatch(entryScheduleLoss, reportScheduleLoss, TIME_TOLERANCE) ||
+        isMismatch(entryPlannedDt, reportPlannedDt, TIME_TOLERANCE) ||
+        isMismatch(entryUnplannedDt, reportUnplannedDt, TIME_TOLERANCE) ||
+        isMismatch(entryStandardOutput, reportStandardOutput, STDOUT_TOLERANCE) ||
+        isMismatch(entryGoodOutputKg, reportGoodOutputKg, GOODKG_TOLERANCE)
+      status = hasMismatch ? "mismatch" : "ok"
     }
 
     rows.push({
       key,
-      dateKey,
-      lineNumber,
-      lineLabel: `LINE${String(lineNumber).padStart(2, "0")}`,
-      shiftLabel: `Shift ${shiftNumber}`,
-      itemCode,
-      entryActualOutput,
-      reportTotalInput,
-      gapActualOutput,
-      entryOee,
-      reportOee,
-      gapOee,
-      entryUtilization,
-      reportUtilization,
-      gapUtilization,
-      entryRegu,
-      reportRegu,
+      dateKey: seed.dateKey,
+      lineNumber: seed.lineNumber,
+      lineLabel: `LINE${String(seed.lineNumber).padStart(2, "0")}`,
+      shiftNumber: seed.shiftNumber,
+      shiftLabel: `Shift ${seed.shiftNumber}`,
+      reguKey: seed.reguKey,
+      entryRowCount: entryGroup?.rowCount ?? 0,
+      reportRowCount: reportGroup?.rowCount ?? 0,
+      entryItemDistinctCount: entryGroup?.itemSet.size ?? 0,
+      reportItemDistinctCount: reportGroup?.itemSet.size ?? 0,
+      entryCalendarTime,
+      reportCalendarTime,
+      gapCalendarTime,
+      entryScheduleLoss,
+      reportScheduleLoss,
+      gapScheduleLoss,
+      entryPlannedDt,
+      reportPlannedDt,
+      gapPlannedDt,
+      entryUnplannedDt,
+      reportUnplannedDt,
+      gapUnplannedDt,
+      entryStandardOutput,
+      reportStandardOutput,
+      gapStandardOutput,
+      entryGoodOutputKg,
+      reportGoodOutputKg,
+      gapGoodOutputKg,
       status,
-      entryRowCount: entryMetric?.rowCount ?? 0,
-      reportRowCount: reportMetric?.rowCount ?? 0,
       notes,
     })
   })
@@ -694,19 +622,19 @@ export function buildOeeComparison({
   rows.sort((left, right) => {
     if (left.dateKey !== right.dateKey) return left.dateKey.localeCompare(right.dateKey)
     if (left.lineNumber !== right.lineNumber) return left.lineNumber - right.lineNumber
-    if (left.shiftLabel !== right.shiftLabel) return left.shiftLabel.localeCompare(right.shiftLabel)
-    return left.itemCode.localeCompare(right.itemCode)
+    if (left.shiftNumber !== right.shiftNumber) return left.shiftNumber - right.shiftNumber
+    return left.reguKey.localeCompare(right.reguKey)
   })
 
   const summary: OeeComparisonSummary = {
     overlapDateCount: overlapDates.length,
     rowCount: rows.length,
-    matchCount: rows.filter((row) => row.status === "match").length,
-    gapCount: rows.filter((row) => row.status === "gap").length,
+    okCount: rows.filter((row) => row.status === "ok").length,
+    mismatchCount: rows.filter((row) => row.status === "mismatch").length,
     missingEntryCount: rows.filter((row) => row.status === "missing-entry").length,
     missingReportCount: rows.filter((row) => row.status === "missing-report").length,
+    splitItemCount: rows.filter((row) => row.entryItemDistinctCount !== row.reportItemDistinctCount).length,
     duplicateCount: rows.filter((row) => row.entryRowCount > 1 || row.reportRowCount > 1).length,
-    reguMismatchCount: rows.filter((row) => row.notes.some((note) => note.startsWith("Regu mismatch"))).length,
     excludedInactiveLineCount: excludedInactiveLines.size,
     nonOverlappingEntryDateCount: Array.from(entry.dates).filter((dateKey) => !report.dates.has(dateKey)).length,
     nonOverlappingReportDateCount: Array.from(report.dates).filter((dateKey) => !entry.dates.has(dateKey)).length,
@@ -717,16 +645,22 @@ export function buildOeeComparison({
 
 export function filterOeeComparisonRows(rows: OeeComparisonRow[], options: FilterOeeComparisonOptions): OeeComparisonRow[] {
   return rows.filter((row) => {
-    if (options.hideMatched && row.status === "match") return false
+    if (options.hideMatched && row.status === "ok") return false
 
     if (options.hideZero) {
       if (
-        isNearZero(row.entryActualOutput) &&
-        isNearZero(row.reportTotalInput) &&
-        isNearZero(row.entryOee) &&
-        isNearZero(row.reportOee) &&
-        isNearZero(row.entryUtilization) &&
-        isNearZero(row.reportUtilization)
+        isNearZero(row.entryCalendarTime) &&
+        isNearZero(row.reportCalendarTime) &&
+        isNearZero(row.entryScheduleLoss) &&
+        isNearZero(row.reportScheduleLoss) &&
+        isNearZero(row.entryPlannedDt) &&
+        isNearZero(row.reportPlannedDt) &&
+        isNearZero(row.entryUnplannedDt) &&
+        isNearZero(row.reportUnplannedDt) &&
+        isNearZero(row.entryStandardOutput) &&
+        isNearZero(row.reportStandardOutput) &&
+        isNearZero(row.entryGoodOutputKg) &&
+        isNearZero(row.reportGoodOutputKg)
       ) {
         return false
       }
@@ -736,12 +670,18 @@ export function filterOeeComparisonRows(rows: OeeComparisonRow[], options: Filte
     if (options.status === "missing") {
       return row.status === "missing-entry" || row.status === "missing-report"
     }
+    if (options.status === "split-item") {
+      return row.entryItemDistinctCount !== row.reportItemDistinctCount
+    }
     if (options.status === "duplicate-note") {
       return row.entryRowCount > 1 || row.reportRowCount > 1
-    }
-    if (options.status === "regu-mismatch") {
-      return row.notes.some((note) => note.startsWith("Regu mismatch"))
     }
     return row.status === options.status
   })
 }
+
+export const OEE_COMPARISON_TOLERANCE = {
+  rate: RATE_TOLERANCE,
+  standardOutput: STDOUT_TOLERANCE,
+  goodOutputKg: GOODKG_TOLERANCE,
+} as const

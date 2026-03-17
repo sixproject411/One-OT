@@ -31,6 +31,7 @@ interface DowntimeFilterOptions {
   line: string
   startDate: string
   endDate: string
+  lineStop: "all" | "with-line-stop" | "without-line-stop"
 }
 
 function normalizeText(value: string | number | null | undefined): string {
@@ -118,7 +119,17 @@ export function filterDowntimeProcessingRows(
   options: DowntimeFilterOptions,
 ): DowntimeProcessingRow[] {
   return rows.filter((row) => {
+    const hasLineStop = row.lineStop.length > 0
+
     if (options.line !== "all" && String(row.line) !== options.line) {
+      return false
+    }
+
+    if (options.lineStop === "with-line-stop" && !hasLineStop) {
+      return false
+    }
+
+    if (options.lineStop === "without-line-stop" && hasLineStop) {
       return false
     }
 

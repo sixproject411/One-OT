@@ -133,6 +133,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const [documents, setDocuments] = useState<DowntimeSavedDocument[]>([])
   const [documentsSnapshotKey, setDocumentsSnapshotKey] = useState("")
   const [selectedLine, setSelectedLine] = useState("all")
+  const [lineStopFilter, setLineStopFilter] = useState<"all" | "with-line-stop" | "without-line-stop">("all")
   const [startDate, setStartDate] = useState("")
   const [endDate, setEndDate] = useState("")
   const [isStartDateOpen, setIsStartDateOpen] = useState(false)
@@ -193,8 +194,8 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   }, [lineOptions, selectedLine])
 
   const filteredRows = useMemo(
-    () => filterDowntimeProcessingRows(rows, { line: selectedLine, startDate, endDate }),
-    [endDate, rows, selectedLine, startDate],
+    () => filterDowntimeProcessingRows(rows, { line: selectedLine, lineStop: lineStopFilter, startDate, endDate }),
+    [endDate, lineStopFilter, rows, selectedLine, startDate],
   )
 
   const resultAoa = useMemo(() => buildDowntimeProcessingAoA(filteredRows), [filteredRows])
@@ -251,7 +252,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     setColumnWidths([])
     setJumpRowInput("1")
     setJumpColInput("1")
-  }, [reportMonthKey, selectedLine, startDate, endDate, visibleColumnKeys])
+  }, [reportMonthKey, selectedLine, lineStopFilter, startDate, endDate, visibleColumnKeys])
 
   useEffect(() => {
     if (!gridData.preview || !gridData.tableModel || columnWidths.length > 0) {
@@ -282,6 +283,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
 
   const handleResetFilters = useCallback(() => {
     setSelectedLine("all")
+    setLineStopFilter("all")
     setStartDate(filterRange.startDate)
     setEndDate(filterRange.endDate)
   }, [filterRange.endDate, filterRange.startDate])
@@ -358,6 +360,20 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     setVisibleColumnKeys(columnOptions.map((column) => column.key))
   }, [columnOptions])
 
+  const handleHideAllColumns = useCallback(() => {
+    if (columnOptions.length === 0) {
+      return
+    }
+
+    const firstColumnKey = columnOptions[0]?.key
+    if (!firstColumnKey) {
+      return
+    }
+
+    setVisibleColumnKeys([firstColumnKey])
+    toast.success(`Semua kolom disembunyikan kecuali ${columnOptions[0]?.label}`)
+  }, [columnOptions])
+
   const handleCopyRow = useCallback(async (rowIndex: number) => {
     if (rowIndex <= 0) {
       return
@@ -419,7 +435,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
             <div className="space-y-1">
               <Label className="text-xs">Line</Label>
               <Select value={selectedLine} onValueChange={setSelectedLine}>
@@ -433,6 +449,19 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                       LINE{line.padStart(2, "0")}
                     </SelectItem>
                   ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Line Stop</Label>
+              <Select value={lineStopFilter} onValueChange={(value) => setLineStopFilter(value as "all" | "with-line-stop" | "without-line-stop")}>
+                <SelectTrigger className="h-9 text-xs sm:text-sm">
+                  <SelectValue placeholder="Pilih filter line stop" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua</SelectItem>
+                  <SelectItem value="with-line-stop">Ada Line Stop</SelectItem>
+                  <SelectItem value="without-line-stop">Tidak Ada Line Stop</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -509,6 +538,8 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
               <p className="text-xs text-muted-foreground sm:text-sm">
                 Menampilkan data downtime bulan <span className="font-medium text-foreground">{reportMonthKey || "-"}</span>
                 {selectedLine !== "all" ? ` untuk LINE${selectedLine.padStart(2, "0")}` : " untuk semua line"}.
+                {lineStopFilter === "with-line-stop" ? " Hanya row dengan Line Stop." : ""}
+                {lineStopFilter === "without-line-stop" ? " Hanya row tanpa Line Stop." : ""}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -604,9 +635,14 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                             <p className="text-sm font-medium">Tampilkan Kolom</p>
                             <p className="text-xs text-muted-foreground">Pilih header yang ingin tampil di tabel downtime.</p>
                           </div>
-                          <Button type="button" variant="ghost" size="sm" onClick={handleShowAllColumns} className="h-8 px-2 text-xs">
-                            Pilih semua
-                          </Button>
+                          <div className="flex flex-wrap gap-1.5">
+                            <Button type="button" variant="ghost" size="sm" onClick={handleShowAllColumns} className="h-8 px-2 text-xs">
+                              Pilih semua
+                            </Button>
+                            <Button type="button" variant="ghost" size="sm" onClick={handleHideAllColumns} className="h-8 px-2 text-xs text-destructive hover:text-destructive">
+                              Hapus semua
+                            </Button>
+                          </div>
                         </div>
                         <div className="grid max-h-72 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
                           {columnOptions.map((column) => {

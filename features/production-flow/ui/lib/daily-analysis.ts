@@ -95,7 +95,7 @@ interface BpDetailRow {
   info: string
   item: string
   unit: string
-  qty: number
+  qty: CellValue
 }
 
 interface EepeDetailRow {
@@ -103,7 +103,7 @@ interface EepeDetailRow {
   rasa: string
   metric: string
   unit: string
-  qty: number
+  qty: CellValue
 }
 
 interface OeeDetailRow {
@@ -410,14 +410,20 @@ function buildBpSection(
       const lineNumber = normalizeLineNumber(row[0] ?? null)
       const info = normalizeText(row[2] ?? null)
       const item = normalizeText(row[3] ?? null)
-      if (lineNumber === null || info.toUpperCase() !== "TOTAL" || !item || item.includes("%")) continue
-      const qty = parseLocalizedNumber(row[targetCol] ?? null)
-      if (qty === null || Math.abs(qty) < 1e-9) continue
       const unit = normalizeText(row[1] ?? null)
-      detailRows.push({ lineNumber, info, item, unit, qty })
-      if (item.toUpperCase() === "TOTAL BS") {
-        totalBsRows.push({ lineNumber, lineLabel: formatLineLabel(lineNumber), qty })
+      const rawValue = row[targetCol] ?? null
+
+      if (lineNumber !== null && info.toUpperCase() === "TOTAL" && item && !item.includes("%")) {
+        const qty = parseLocalizedNumber(rawValue)
+        if (qty !== null && Math.abs(qty) >= 1e-9 && item.toUpperCase() === "TOTAL BS") {
+          totalBsRows.push({ lineNumber, lineLabel: formatLineLabel(lineNumber), qty })
+        }
       }
+
+      if (lineNumber === null || info.toUpperCase() !== "TOTAL" || unit !== "%" || !item) continue
+      const qty = typeof rawValue === "string" ? rawValue.trim() : rawValue
+      if (qty === null || qty === "") continue
+      detailRows.push({ lineNumber, info, item, unit, qty })
     }
   }
 
@@ -426,10 +432,10 @@ function buildBpSection(
     section: {
       key: "bp",
       label: "BP Rekap BS",
-      description: "Baris total utama BS Packing per line pada tanggal terpilih.",
+      description: "Baris persentase total BS Packing per line pada tanggal terpilih.",
       available: true,
       rowCount: detailRows.length,
-      columns: ["Line", "Info", "Item", "Satuan", "Qty"],
+      columns: ["Line", "Info", "Item", "Satuan", "Persentase"],
       rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.info, row.item, row.unit, row.qty]),
       stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
     },
@@ -464,15 +470,20 @@ function buildEepeSection(
       const row = data.aoa[rowIndex] ?? []
       const lineNumber = normalizeLineNumber(row[schema.lineCol] ?? null)
       const metric = normalizeText(row[schema.metricCol] ?? null)
-      if (lineNumber === null || !metric || metric.endsWith("(%)")) continue
-      const qty = parseLocalizedNumber(row[targetCol] ?? null)
-      if (qty === null || Math.abs(qty) < 1e-9) continue
       const rasa = schema.rasaCol === null ? "TOTAL" : normalizeText(row[schema.rasaCol] ?? null) || "TOTAL"
       const unit = schema.unitCol === null ? "" : normalizeText(row[schema.unitCol] ?? null)
-      detailRows.push({ lineNumber, rasa, metric, unit, qty })
-      if (rasa.toUpperCase() === "TOTAL" && metric.toUpperCase() === "TOTAL BS") {
-        totalBsRows.push({ lineNumber, lineLabel: formatLineLabel(lineNumber), qty })
+
+      if (lineNumber !== null && metric && !metric.endsWith("(%)")) {
+        const qty = parseLocalizedNumber(row[targetCol] ?? null)
+        if (qty !== null && Math.abs(qty) >= 1e-9 && rasa.toUpperCase() === "TOTAL" && metric.toUpperCase() === "TOTAL BS") {
+          totalBsRows.push({ lineNumber, lineLabel: formatLineLabel(lineNumber), qty })
+        }
       }
+
+      if (lineNumber === null || !metric || !metric.endsWith("(%)") || rasa.toUpperCase() !== "TOTAL") continue
+      const qty = typeof row[targetCol] === "string" ? String(row[targetCol]).trim() : row[targetCol]
+      if (qty === null || qty === "") continue
+      detailRows.push({ lineNumber, rasa, metric, unit, qty })
     }
   }
 
@@ -480,10 +491,10 @@ function buildEepeSection(
     section: {
       key: "eepe-manual",
       label: "EEPE Manual",
-      description: "Data BS manual EEPE per line/rasa/metric pada tanggal terpilih.",
+      description: "Data persentase BS manual EEPE TOTAL per line pada tanggal terpilih.",
       available: true,
       rowCount: detailRows.length,
-      columns: ["Line", "Rasa", "Metric", "Unit", "Qty"],
+      columns: ["Line", "Rasa", "Metric", "Unit", "Persentase"],
       rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.rasa, row.metric, row.unit, row.qty]),
       stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
     },

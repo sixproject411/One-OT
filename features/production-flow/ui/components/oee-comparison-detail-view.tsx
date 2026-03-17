@@ -24,7 +24,7 @@ function formatComparisonDate(dateKey: string): string {
 
 function formatNumber(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "-"
-  return new Intl.NumberFormat("id-ID", {
+  return new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 3,
   }).format(value)
@@ -101,7 +101,7 @@ function getMetricUnitLabel(metric: OeeComparisonMetricDetail): string {
 
 function formatRatePercent(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "-"
-  return `${new Intl.NumberFormat("id-ID", {
+  return `${new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value * 100)}%`

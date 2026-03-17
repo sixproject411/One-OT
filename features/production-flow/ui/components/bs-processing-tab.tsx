@@ -238,7 +238,7 @@ function normalizeHeaderCell(value: CellValue): string {
 
 function formatComparisonNumber(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "-"
-  return new Intl.NumberFormat("id-ID", {
+  return new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(value)

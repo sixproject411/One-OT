@@ -23,6 +23,7 @@ export interface DowntimeProcessingRow {
   repairTime: number | null
   sparePart: string
   lineStop: string
+  lineStopMinutes: number
   startAwal: string
   stopKarena: string
 }
@@ -52,6 +53,58 @@ function normalizeNumber(value: string | number | null | undefined): number | nu
   }
 
   return null
+}
+
+function normalizeLineStopText(value: string): string {
+  return value
+    .replace(/\b(pkl|pk|jam)\b/gi, "")
+    .replace(/[–—]/g, "-")
+    .replace(/\s*-\s*/g, "-")
+    .replace(/\s*,\s*/g, ",")
+    .replace(/\s*;\s*/g, ",")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+function parseClockToken(value: string): number | null {
+  const match = value.trim().match(/^(\d{1,2})[.:](\d{2})$/)
+  if (!match) return null
+
+  const hours = Number(match[1])
+  const minutes = Number(match[2])
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return null
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null
+
+  return hours * 60 + minutes
+}
+
+function parseLineStopSegmentMinutes(segment: string): number {
+  const normalizedSegment = normalizeLineStopText(segment)
+  if (!normalizedSegment) return 0
+
+  const rangeMatch = normalizedSegment.match(/(\d{1,2}[.:]\d{2})-(\d{1,2}[.:]\d{2})/)
+  if (!rangeMatch) {
+    return 0
+  }
+
+  const startMinutes = parseClockToken(rangeMatch[1])
+  const endMinutes = parseClockToken(rangeMatch[2])
+  if (startMinutes === null || endMinutes === null) {
+    return 0
+  }
+
+  const normalizedEndMinutes = endMinutes >= startMinutes ? endMinutes : endMinutes + 24 * 60
+  return Math.max(0, normalizedEndMinutes - startMinutes)
+}
+
+export function computeLineStopMinutes(lineStop: string): number {
+  const normalizedValue = normalizeLineStopText(lineStop)
+  if (!normalizedValue) return 0
+
+  return normalizedValue
+    .split(",")
+    .map((segment) => parseLineStopSegmentMinutes(segment))
+    .reduce((total, minutes) => total + minutes, 0)
 }
 
 function buildDateKey(monthKey: string | null, dayValue: string | number | null | undefined): string | null {
@@ -106,6 +159,7 @@ export function buildDowntimeProcessingRows(documents: DowntimeSavedDocument[]):
           repairTime: normalizeNumber(row[14]),
           sparePart: normalizeText(row[15]),
           lineStop: normalizeText(row[16]),
+          lineStopMinutes: computeLineStopMinutes(normalizeText(row[16])),
           startAwal: normalizeText(row[17]),
           stopKarena: normalizeText(row[18]),
         },
@@ -181,7 +235,13 @@ export function buildDowntimeFilterRange(monthKey: string): { startDate: string;
   }
 }
 
-export const DOWNTIME_PROCESSING_EXPORT_HEADERS = ["Tanggal", ...DOWNTIME_HEADERS.slice(1), "Sheet"] as const
+export const DOWNTIME_PROCESSING_EXPORT_HEADERS = [
+  "Tanggal",
+  ...DOWNTIME_HEADERS.slice(1, 17),
+  "Stop Line (menit)",
+  ...DOWNTIME_HEADERS.slice(17),
+  "Sheet",
+] as const
 
 export function buildDowntimeProcessingAoA(rows: DowntimeProcessingRow[]): (string | number | null)[][] {
   return [
@@ -204,6 +264,7 @@ export function buildDowntimeProcessingAoA(rows: DowntimeProcessingRow[]): (stri
       row.repairTime,
       row.sparePart,
       row.lineStop,
+      row.lineStopMinutes,
       row.startAwal,
       row.stopKarena,
       row.sheetName,

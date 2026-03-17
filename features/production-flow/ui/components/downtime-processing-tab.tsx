@@ -200,6 +200,18 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
 
   const resultAoa = useMemo(() => buildDowntimeProcessingAoA(filteredRows), [filteredRows])
   const totalSheets = useMemo(() => new Set(filteredRows.map((row) => row.sheetName)).size, [filteredRows])
+  const totalLineStopMinutes = useMemo(
+    () => filteredRows.reduce((total, row) => total + row.lineStopMinutes, 0),
+    [filteredRows],
+  )
+  const rowsWithLineStop = useMemo(
+    () => filteredRows.filter((row) => row.lineStop.trim().length > 0).length,
+    [filteredRows],
+  )
+  const averageLineStopMinutes = useMemo(
+    () => (rowsWithLineStop > 0 ? Math.round(totalLineStopMinutes / rowsWithLineStop) : 0),
+    [rowsWithLineStop, totalLineStopMinutes],
+  )
   const columnOptions = useMemo(
     () =>
       (resultAoa[0] ?? []).map((header, index) => ({
@@ -451,6 +463,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
               <Badge variant="secondary">{rows.length} data sumber</Badge>
               <Badge variant="outline">{filteredRows.length} hasil filter</Badge>
               <Badge variant="outline">{totalSheets} sheet</Badge>
+              <Badge variant="outline">{totalLineStopMinutes} menit stop</Badge>
               <Badge variant="outline">{visibleColumns.length} kolom tampil</Badge>
             </div>
           </div>
@@ -573,6 +586,27 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 Excel
               </Button>
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <Card className="border-dashed">
+              <CardContent className="p-3">
+                <p className="text-xs text-muted-foreground">Total Stop Line</p>
+                <p className="text-lg font-semibold sm:text-xl">{totalLineStopMinutes} menit</p>
+              </CardContent>
+            </Card>
+            <Card className="border-dashed">
+              <CardContent className="p-3">
+                <p className="text-xs text-muted-foreground">Row dengan Line Stop</p>
+                <p className="text-lg font-semibold sm:text-xl">{rowsWithLineStop}</p>
+              </CardContent>
+            </Card>
+            <Card className="border-dashed">
+              <CardContent className="p-3">
+                <p className="text-xs text-muted-foreground">Rata-rata per Row Stop</p>
+                <p className="text-lg font-semibold sm:text-xl">{averageLineStopMinutes} menit</p>
+              </CardContent>
+            </Card>
           </div>
         </CardContent>
       </Card>

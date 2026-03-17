@@ -99,6 +99,75 @@ function getMetricUnitLabel(metric: OeeComparisonMetricDetail): string {
   }
 }
 
+function formatRatePercent(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "-"
+  return `${new Intl.NumberFormat("id-ID", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value * 100)}%`
+}
+
+function getRateOutcomeLabel(
+  outcome:
+    | "match"
+    | "mismatch"
+    | "missing-entry"
+    | "missing-report"
+    | "ambiguous-entry"
+    | "ambiguous-report"
+    | "ambiguous-both"
+    | "no-item"
+): string {
+  switch (outcome) {
+    case "match":
+      return "Match"
+    case "mismatch":
+      return "Tidak Match"
+    case "missing-entry":
+      return "Missing Entry"
+    case "missing-report":
+      return "Missing Report"
+    case "ambiguous-entry":
+      return "Ambiguous Entry"
+    case "ambiguous-report":
+      return "Ambiguous Report"
+    case "ambiguous-both":
+      return "Ambiguous Both"
+    case "no-item":
+      return "No Item"
+    default:
+      return outcome
+  }
+}
+
+function getRateOutcomeVariant(
+  outcome:
+    | "match"
+    | "mismatch"
+    | "missing-entry"
+    | "missing-report"
+    | "ambiguous-entry"
+    | "ambiguous-report"
+    | "ambiguous-both"
+    | "no-item"
+): "outline" | "secondary" | "destructive" {
+  switch (outcome) {
+    case "match":
+      return "secondary"
+    case "no-item":
+      return "outline"
+    case "mismatch":
+    case "missing-entry":
+    case "missing-report":
+    case "ambiguous-entry":
+    case "ambiguous-report":
+    case "ambiguous-both":
+      return "destructive"
+    default:
+      return "outline"
+  }
+}
+
 function DetailBody({ row }: { row: OeeComparisonRow }) {
   return (
     <div className="space-y-4">
@@ -146,6 +215,21 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
         </div>
       </div>
 
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="rounded-md border p-2">
+          <p className="text-[11px] text-muted-foreground">Rate Item</p>
+          <p className="text-sm font-semibold">{row.rateItemCount}</p>
+        </div>
+        <div className="rounded-md border p-2">
+          <p className="text-[11px] text-muted-foreground">Rate Mismatch Item</p>
+          <p className="text-sm font-semibold text-destructive">{row.rateMismatchItemCount}</p>
+        </div>
+        <div className="rounded-md border p-2">
+          <p className="text-[11px] text-muted-foreground">Rate Ambiguous Item</p>
+          <p className="text-sm font-semibold text-destructive">{row.rateAmbiguousItemCount}</p>
+        </div>
+      </div>
+
       <div className="rounded-md border">
         <div className="overflow-x-auto">
           <Table>
@@ -182,6 +266,75 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
             </TableBody>
           </Table>
         </div>
+      </div>
+
+      <Separator />
+
+      <div className="space-y-2">
+        <p className="text-xs font-medium">Per Item AR/PR/QR/OEE</p>
+        {row.rateComparisons.length > 0 ? (
+          <div className="space-y-2">
+            {row.rateComparisons.map((itemComparison) => (
+              <div key={itemComparison.itemKey} className="rounded-md border p-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="text-[10px] sm:text-xs">
+                    {itemComparison.itemKey}
+                  </Badge>
+                  <span className="text-[11px] text-muted-foreground">
+                    Row E/R: {itemComparison.entryRowCount} / {itemComparison.reportRowCount}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    Match: {itemComparison.matchedMetricCount}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground">
+                    Mismatch: {itemComparison.mismatchedMetricCount}
+                  </span>
+                </div>
+
+                <div className="mt-2 overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="text-xs">Metric</TableHead>
+                        <TableHead className="text-xs text-right">Entry</TableHead>
+                        <TableHead className="text-xs text-right">Report</TableHead>
+                        <TableHead className="text-xs text-right">Selisih</TableHead>
+                        <TableHead className="text-xs text-right">Threshold Aktif</TableHead>
+                        <TableHead className="text-xs">Hasil</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {itemComparison.metrics.map((metric) => (
+                        <TableRow key={`${itemComparison.itemKey}-${metric.key}`}>
+                          <TableCell className="text-xs">{metric.label}</TableCell>
+                          <TableCell className="text-right text-xs">{formatRatePercent(metric.entryValue)}</TableCell>
+                          <TableCell className="text-right text-xs">{formatRatePercent(metric.reportValue)}</TableCell>
+                          <TableCell className="text-right text-xs">{formatRatePercent(metric.gapValue)}</TableCell>
+                          <TableCell className="text-right text-xs">{formatRatePercent(metric.tolerance)}</TableCell>
+                          <TableCell>
+                            <Badge variant={getRateOutcomeVariant(metric.outcome)} className="text-[10px] sm:text-xs">
+                              {getRateOutcomeLabel(metric.outcome)}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {itemComparison.notes.length > 0 ? (
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                    {itemComparison.notes.map((note) => (
+                      <li key={`${itemComparison.itemKey}-${note}`}>{note}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">Tidak ada item untuk dibandingkan.</p>
+        )}
       </div>
 
       <Separator />

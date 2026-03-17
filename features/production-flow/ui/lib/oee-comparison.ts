@@ -72,6 +72,18 @@ export type OeeComparisonMetricKey =
 
 export type OeeComparisonMetricOutcome = "match" | "mismatch" | "missing-entry" | "missing-report"
 
+export type OeeRateMetricKey = "availabilityRate" | "performanceRate" | "qualityRate" | "oeeRate"
+
+export type OeeRateMetricOutcome =
+  | "match"
+  | "mismatch"
+  | "missing-entry"
+  | "missing-report"
+  | "ambiguous-entry"
+  | "ambiguous-report"
+  | "ambiguous-both"
+  | "no-item"
+
 export interface OeeComparisonMetricDetail {
   key: OeeComparisonMetricKey
   label: string
@@ -82,6 +94,26 @@ export interface OeeComparisonMetricDetail {
   tolerance: number
   outcome: OeeComparisonMetricOutcome
   affectsStatus: boolean
+}
+
+export interface OeeRateMetricDetail {
+  key: OeeRateMetricKey
+  label: string
+  entryValue: number | null
+  reportValue: number | null
+  gapValue: number | null
+  tolerance: number
+  outcome: OeeRateMetricOutcome
+}
+
+export interface OeeRateItemComparison {
+  itemKey: string
+  entryRowCount: number
+  reportRowCount: number
+  metrics: OeeRateMetricDetail[]
+  matchedMetricCount: number
+  mismatchedMetricCount: number
+  notes: string[]
 }
 
 export interface OeeComparisonItemBreakdown {
@@ -139,6 +171,10 @@ export interface OeeComparisonRow {
   hasDuplicateEntry: boolean
   hasDuplicateReport: boolean
   hasSplitItem: boolean
+  rateItemCount: number
+  rateMismatchItemCount: number
+  rateAmbiguousItemCount: number
+  rateComparisons: OeeRateItemComparison[]
   itemBreakdown: OeeComparisonItemBreakdown
   status: OeeComparisonStatus
   notes: string[]
@@ -189,6 +225,10 @@ interface EntryColumns {
   breakTimeCol: number
   maintenanceCol: number
   trialCol: number
+  availabilityRateCol: number
+  performanceRateCol: number
+  qualityRateCol: number
+  oeeCol: number
   scheduleLossCol: number
   plannedDtCol: number
   unplannedDtCol: number
@@ -210,6 +250,10 @@ interface ReportColumns {
   breakTimeCol: number
   maintenanceCol: number
   trialCol: number
+  arCol: number
+  prCol: number
+  qrCol: number
+  oeeCol: number
   scheduleLossCol: number
   plannedDtCol: number
   unplannedDtCol: number
@@ -224,6 +268,7 @@ interface GroupAggregate {
   reguKey: string
   rowCount: number
   itemSet: Set<string>
+  rateItemMap: Map<string, RateItemAggregate>
   calendarTimeSum: number
   noOrderSum: number
   breakTimeSum: number
@@ -234,6 +279,14 @@ interface GroupAggregate {
   unplannedDtSum: number
   standardOutputSum: number
   goodOutputKgSum: number
+}
+
+interface RateItemAggregate {
+  rowCount: number
+  availabilityRateSet: Set<number>
+  performanceRateSet: Set<number>
+  qualityRateSet: Set<number>
+  oeeRateSet: Set<number>
 }
 
 function normalizeHeaderToken(value: CellValue): string {
@@ -267,6 +320,8 @@ function parseLocalizedNumber(value: CellValue): number | null {
   const parsed = Number(normalized)
   return Number.isFinite(parsed) ? parsed : null
 }
+
+const RATE_TOLERANCE = 0.001
 
 function resolveOeeComparisonThresholds(thresholds?: Partial<OeeComparisonThresholds>): OeeComparisonThresholds {
   const merged: OeeComparisonThresholds = { ...DEFAULT_OEE_COMPARISON_THRESHOLDS }
@@ -511,6 +566,10 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
     const breakTimeCol = selectHeaderColumn(row, ["BREAK TIME"])
     const maintenanceCol = selectHeaderColumn(row, ["MAINTENANCE OVERHAUL", "MAINTE NANCE OVERHAUL", "MAINTENANCE"])
     const trialCol = selectHeaderColumn(row, ["TRIAL"])
+    const availabilityRateCol = selectHeaderColumn(row, ["AVAILABILITY RATE"])
+    const performanceRateCol = selectHeaderColumn(row, ["PERFORMANCE RATE"])
+    const qualityRateCol = selectHeaderColumn(row, ["QUALITY RATE"])
+    const oeeCol = selectHeaderColumn(row, ["OEE"])
     const scheduleLossCol = selectHeaderColumn(row, ["SCHEDULE LOSS"])
     const plannedDtCol = selectHeaderColumn(row, ["PLANNED DOWNTIME"])
     const unplannedDtCol = selectHeaderColumn(row, ["UNPLANNED DOWNTIME"])
@@ -534,6 +593,10 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
       breakTimeCol >= 0 &&
       maintenanceCol >= 0 &&
       trialCol >= 0 &&
+      availabilityRateCol >= 0 &&
+      performanceRateCol >= 0 &&
+      qualityRateCol >= 0 &&
+      oeeCol >= 0 &&
       scheduleLossCol >= 0 &&
       plannedDtCol >= 0 &&
       unplannedDtCol >= 0 &&
@@ -552,6 +615,10 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
         breakTimeCol,
         maintenanceCol,
         trialCol,
+        availabilityRateCol,
+        performanceRateCol,
+        qualityRateCol,
+        oeeCol,
         scheduleLossCol,
         plannedDtCol,
         unplannedDtCol,
@@ -579,6 +646,10 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
     const breakTimeCol = selectHeaderColumn(row, ["ISTIRAHAT", "BREAK TIME"])
     const maintenanceCol = selectHeaderColumn(row, ["MAINTENANCE"])
     const trialCol = selectHeaderColumn(row, ["TRIAL"])
+    const arCol = selectHeaderColumn(row, ["AR"])
+    const prCol = selectHeaderColumn(row, ["PR"])
+    const qrCol = selectHeaderColumn(row, ["QR"])
+    const oeeCol = selectHeaderColumn(row, ["OEE"])
     const scheduleLossCol = selectHeaderColumn(row, ["TOTALSCHEDULELOSS"])
     const plannedDtCol = selectHeaderColumn(row, ["TOTALPLANNEDDT"])
     const unplannedDtCol = selectHeaderColumn(row, ["TOTALUNPLANNEDDT"])
@@ -596,6 +667,10 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
       breakTimeCol >= 0 &&
       maintenanceCol >= 0 &&
       trialCol >= 0 &&
+      arCol >= 0 &&
+      prCol >= 0 &&
+      qrCol >= 0 &&
+      oeeCol >= 0 &&
       scheduleLossCol >= 0 &&
       plannedDtCol >= 0 &&
       unplannedDtCol >= 0 &&
@@ -616,6 +691,10 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
         breakTimeCol,
         maintenanceCol,
         trialCol,
+        arCol,
+        prCol,
+        qrCol,
+        oeeCol,
         scheduleLossCol,
         plannedDtCol,
         unplannedDtCol,
@@ -634,6 +713,7 @@ function getOrCreateGroup(
     GroupAggregate,
     | "rowCount"
     | "itemSet"
+    | "rateItemMap"
     | "calendarTimeSum"
     | "noOrderSum"
     | "breakTimeSum"
@@ -652,6 +732,7 @@ function getOrCreateGroup(
     ...seed,
     rowCount: 0,
     itemSet: new Set<string>(),
+    rateItemMap: new Map<string, RateItemAggregate>(),
     calendarTimeSum: 0,
     noOrderSum: 0,
     breakTimeSum: 0,
@@ -665,6 +746,29 @@ function getOrCreateGroup(
   }
   map.set(key, created)
   return created
+}
+
+function getOrCreateRateItemAggregate(map: Map<string, RateItemAggregate>, itemKey: string): RateItemAggregate {
+  const existing = map.get(itemKey)
+  if (existing) return existing
+
+  const created: RateItemAggregate = {
+    rowCount: 0,
+    availabilityRateSet: new Set<number>(),
+    performanceRateSet: new Set<number>(),
+    qualityRateSet: new Set<number>(),
+    oeeRateSet: new Set<number>(),
+  }
+  map.set(itemKey, created)
+  return created
+}
+
+function addRateValue(targetSet: Set<number>, rawValue: CellValue, source: "entry" | "report"): void {
+  const parsed = parseLocalizedNumber(rawValue)
+  if (parsed === null) return
+  const normalized = source === "report" ? parsed / 100 : parsed
+  if (!Number.isFinite(normalized)) return
+  targetSet.add(normalized)
 }
 
 function collectEntryGroups(aoa: CellValue[][]): { map: Map<string, GroupAggregate>; dates: Set<string> } {
@@ -684,7 +788,16 @@ function collectEntryGroups(aoa: CellValue[][]): { map: Map<string, GroupAggrega
 
     const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey })
     group.rowCount += 1
-    group.itemSet.add(normalizeItemCode(row[columns.itemCol] ?? null))
+    const itemKey = normalizeItemCode(row[columns.itemCol] ?? null)
+    group.itemSet.add(itemKey)
+
+    const itemAggregate = getOrCreateRateItemAggregate(group.rateItemMap, itemKey)
+    itemAggregate.rowCount += 1
+    addRateValue(itemAggregate.availabilityRateSet, row[columns.availabilityRateCol] ?? null, "entry")
+    addRateValue(itemAggregate.performanceRateSet, row[columns.performanceRateCol] ?? null, "entry")
+    addRateValue(itemAggregate.qualityRateSet, row[columns.qualityRateCol] ?? null, "entry")
+    addRateValue(itemAggregate.oeeRateSet, row[columns.oeeCol] ?? null, "entry")
+
     group.calendarTimeSum += parseLocalizedNumber(row[columns.calendarTimeCol] ?? null) ?? 0
     group.noOrderSum += parseLocalizedNumber(row[columns.noOrderCol] ?? null) ?? 0
     group.breakTimeSum += parseLocalizedNumber(row[columns.breakTimeCol] ?? null) ?? 0
@@ -720,7 +833,16 @@ function collectReportGroups(aoa: CellValue[][]): { map: Map<string, GroupAggreg
 
     const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey })
     group.rowCount += 1
-    group.itemSet.add(normalizeItemCode(row[columns.itemCol] ?? null))
+    const itemKey = normalizeItemCode(row[columns.itemCol] ?? null)
+    group.itemSet.add(itemKey)
+
+    const itemAggregate = getOrCreateRateItemAggregate(group.rateItemMap, itemKey)
+    itemAggregate.rowCount += 1
+    addRateValue(itemAggregate.availabilityRateSet, row[columns.arCol] ?? null, "report")
+    addRateValue(itemAggregate.performanceRateSet, row[columns.prCol] ?? null, "report")
+    addRateValue(itemAggregate.qualityRateSet, row[columns.qrCol] ?? null, "report")
+    addRateValue(itemAggregate.oeeRateSet, row[columns.oeeCol] ?? null, "report")
+
     group.calendarTimeSum += parseLocalizedNumber(row[columns.calendarTimeCol] ?? null) ?? 0
     group.noOrderSum += parseLocalizedNumber(row[columns.noOrderCol] ?? null) ?? 0
     group.breakTimeSum += parseLocalizedNumber(row[columns.breakTimeCol] ?? null) ?? 0
@@ -802,6 +924,123 @@ function buildMetricDetail(params: {
     tolerance,
     outcome: Math.abs(gapValue) > tolerance ? "mismatch" : "match",
     affectsStatus,
+  }
+}
+
+function getSingleRateValue(rateSet: Set<number>): number | null {
+  if (rateSet.size !== 1) return null
+  const [single] = Array.from(rateSet)
+  return Number.isFinite(single) ? single : null
+}
+
+function buildRateMetricDetail(params: {
+  key: OeeRateMetricKey
+  label: string
+  itemKey: string
+  entrySet: Set<number> | null
+  reportSet: Set<number> | null
+}): OeeRateMetricDetail {
+  const { key, label, itemKey, entrySet, reportSet } = params
+
+  if (itemKey === "(NONE)") {
+    return {
+      key,
+      label,
+      entryValue: null,
+      reportValue: null,
+      gapValue: null,
+      tolerance: RATE_TOLERANCE,
+      outcome: "no-item",
+    }
+  }
+
+  const entryCount = entrySet?.size ?? 0
+  const reportCount = reportSet?.size ?? 0
+
+  if (entryCount > 1 && reportCount > 1) {
+    return {
+      key,
+      label,
+      entryValue: null,
+      reportValue: null,
+      gapValue: null,
+      tolerance: RATE_TOLERANCE,
+      outcome: "ambiguous-both",
+    }
+  }
+
+  if (entryCount > 1) {
+    return {
+      key,
+      label,
+      entryValue: null,
+      reportValue: getSingleRateValue(reportSet ?? new Set<number>()),
+      gapValue: null,
+      tolerance: RATE_TOLERANCE,
+      outcome: "ambiguous-entry",
+    }
+  }
+
+  if (reportCount > 1) {
+    return {
+      key,
+      label,
+      entryValue: getSingleRateValue(entrySet ?? new Set<number>()),
+      reportValue: null,
+      gapValue: null,
+      tolerance: RATE_TOLERANCE,
+      outcome: "ambiguous-report",
+    }
+  }
+
+  const entryValue = getSingleRateValue(entrySet ?? new Set<number>())
+  const reportValue = getSingleRateValue(reportSet ?? new Set<number>())
+
+  if (entryValue === null && reportValue === null) {
+    return {
+      key,
+      label,
+      entryValue,
+      reportValue,
+      gapValue: null,
+      tolerance: RATE_TOLERANCE,
+      outcome: "match",
+    }
+  }
+
+  if (entryValue === null) {
+    return {
+      key,
+      label,
+      entryValue,
+      reportValue,
+      gapValue: null,
+      tolerance: RATE_TOLERANCE,
+      outcome: "missing-entry",
+    }
+  }
+
+  if (reportValue === null) {
+    return {
+      key,
+      label,
+      entryValue,
+      reportValue,
+      gapValue: null,
+      tolerance: RATE_TOLERANCE,
+      outcome: "missing-report",
+    }
+  }
+
+  const gapValue = entryValue - reportValue
+  return {
+    key,
+    label,
+    entryValue,
+    reportValue,
+    gapValue,
+    tolerance: RATE_TOLERANCE,
+    outcome: Math.abs(gapValue) <= RATE_TOLERANCE ? "match" : "mismatch",
   }
 }
 
@@ -890,6 +1129,67 @@ export function buildOeeComparison({
     const entryItemSet = new Set(entryItems)
     const onlyInEntryItems = entryItems.filter((item) => !reportItemSet.has(item))
     const onlyInReportItems = reportItems.filter((item) => !entryItemSet.has(item))
+
+    const rateItemKeys = Array.from(new Set<string>([...entryItems, ...reportItems])).sort()
+    const rateComparisons: OeeRateItemComparison[] = rateItemKeys.map((itemKey) => {
+      const entryRateAggregate = entryGroup?.rateItemMap.get(itemKey) ?? null
+      const reportRateAggregate = reportGroup?.rateItemMap.get(itemKey) ?? null
+
+      const metrics: OeeRateMetricDetail[] = [
+        buildRateMetricDetail({
+          key: "availabilityRate",
+          label: "AR",
+          itemKey,
+          entrySet: entryRateAggregate?.availabilityRateSet ?? null,
+          reportSet: reportRateAggregate?.availabilityRateSet ?? null,
+        }),
+        buildRateMetricDetail({
+          key: "performanceRate",
+          label: "PR",
+          itemKey,
+          entrySet: entryRateAggregate?.performanceRateSet ?? null,
+          reportSet: reportRateAggregate?.performanceRateSet ?? null,
+        }),
+        buildRateMetricDetail({
+          key: "qualityRate",
+          label: "QR",
+          itemKey,
+          entrySet: entryRateAggregate?.qualityRateSet ?? null,
+          reportSet: reportRateAggregate?.qualityRateSet ?? null,
+        }),
+        buildRateMetricDetail({
+          key: "oeeRate",
+          label: "OEE",
+          itemKey,
+          entrySet: entryRateAggregate?.oeeRateSet ?? null,
+          reportSet: reportRateAggregate?.oeeRateSet ?? null,
+        }),
+      ]
+
+      const matchedMetricCount = metrics.filter((metric) => metric.outcome === "match").length
+      const mismatchedMetricCount = metrics.filter((metric) => metric.outcome === "mismatch").length
+
+      const notes: string[] = []
+      if ((entryRateAggregate?.rowCount ?? 0) > 1) notes.push(`Duplikat item Entry (${entryRateAggregate?.rowCount})`)
+      if ((reportRateAggregate?.rowCount ?? 0) > 1) notes.push(`Duplikat item Report (${reportRateAggregate?.rowCount})`)
+
+      return {
+        itemKey,
+        entryRowCount: entryRateAggregate?.rowCount ?? 0,
+        reportRowCount: reportRateAggregate?.rowCount ?? 0,
+        metrics,
+        matchedMetricCount,
+        mismatchedMetricCount,
+        notes,
+      }
+    })
+
+    const rateMismatchItemCount = rateComparisons.filter((item) => item.mismatchedMetricCount > 0).length
+    const rateAmbiguousItemCount = rateComparisons.filter((item) =>
+      item.metrics.some((metric) =>
+        metric.outcome === "ambiguous-entry" || metric.outcome === "ambiguous-report" || metric.outcome === "ambiguous-both"
+      )
+    ).length
 
     const metricDetails: OeeComparisonMetricDetail[] = [
       buildMetricDetail({
@@ -1056,6 +1356,10 @@ export function buildOeeComparison({
       hasDuplicateEntry,
       hasDuplicateReport,
       hasSplitItem,
+      rateItemCount: rateComparisons.length,
+      rateMismatchItemCount,
+      rateAmbiguousItemCount,
+      rateComparisons,
       itemBreakdown: {
         entryItems,
         reportItems,

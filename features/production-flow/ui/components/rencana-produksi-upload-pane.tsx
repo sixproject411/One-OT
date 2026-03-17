@@ -10,12 +10,9 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { TabsContent } from "@/components/ui/tabs"
+import { type GlobalWeekGroupingMode } from "@/features/production-flow/data/week-grouping-config-firestore"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, resolveUploadPolicy } from "@/features/production-flow/input/config"
-import { type BpWeekMode } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
-import { type EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
-import { type LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import { type MonthlyPlanPresetId, type MonthlyPlanPresetMode } from "@/features/production-flow/model/presets/preset-registry"
-import { type RpWaferWeekMode } from "@/features/production-flow/model/presets/rp-wafer-preset"
 import type { DowntimeSheetName } from "@/features/production-flow/model/presets/downtime-utils"
 import { type SanitizerOptions } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { getPresetLabel, toSafeNumber } from "@/features/production-flow/ui/lib/dashboard-utils"
@@ -44,10 +41,16 @@ interface RencanaProduksiUploadPaneProps {
   setLhpSelectedMonth: Dispatch<SetStateAction<string>>
   lhpMonthOptions: string[]
   isExtractingLhp: boolean
-  lhpWeekMode: LhpWeekMode
-  setLhpWeekMode: Dispatch<SetStateAction<LhpWeekMode>>
-  lhpCustomEndDaysInput: string
-  setLhpCustomEndDaysInput: Dispatch<SetStateAction<string>>
+  weekGroupingMode: GlobalWeekGroupingMode
+  setWeekGroupingMode: Dispatch<SetStateAction<GlobalWeekGroupingMode>>
+  weekGroupingCustomEndDaysInput: string
+  setWeekGroupingCustomEndDaysInput: Dispatch<SetStateAction<string>>
+  weekGroupingUpdatedAt: Date | null
+  weekGroupingUpdatedByName: string | null
+  isSavingWeekGroupingConfig: boolean
+  isWeekGroupingDirty: boolean
+  saveWeekGroupingConfig: () => void | Promise<void>
+  resetWeekGroupingConfig: () => void
   eepeFiles: File[]
   eepeFileSummaries: Array<{
     fileName: string
@@ -61,10 +64,6 @@ interface RencanaProduksiUploadPaneProps {
   eepeSelectedMonth: string
   setEepeSelectedMonth: Dispatch<SetStateAction<string>>
   eepeMonthOptions: string[]
-  eepeWeekMode: EepeWeekMode
-  setEepeWeekMode: Dispatch<SetStateAction<EepeWeekMode>>
-  eepeCustomEndDaysInput: string
-  setEepeCustomEndDaysInput: Dispatch<SetStateAction<string>>
   eepeManualFiles: File[]
   eepeManualFileSummaries: Array<{
     fileName: string
@@ -77,28 +76,16 @@ interface RencanaProduksiUploadPaneProps {
   eepeManualSelectedMonth: string
   setEepeManualSelectedMonth: Dispatch<SetStateAction<string>>
   eepeManualMonthOptions: string[]
-  eepeManualWeekMode: EepeWeekMode
-  setEepeManualWeekMode: Dispatch<SetStateAction<EepeWeekMode>>
-  eepeManualCustomEndDaysInput: string
-  setEepeManualCustomEndDaysInput: Dispatch<SetStateAction<string>>
   eepeManualDisplayMode: "detail" | "total"
   setEepeManualDisplayMode: Dispatch<SetStateAction<"detail" | "total">>
   bpSelectedMonth: string
   setBpSelectedMonth: Dispatch<SetStateAction<string>>
   bpMonthOptions: string[]
-  bpWeekMode: BpWeekMode
-  setBpWeekMode: Dispatch<SetStateAction<BpWeekMode>>
-  bpCustomEndDaysInput: string
-  setBpCustomEndDaysInput: Dispatch<SetStateAction<string>>
   rpSelectedMonth: string
   setRpSelectedMonth: Dispatch<SetStateAction<string>>
   rpMonthOptions: string[]
-  rpWeekMode: RpWaferWeekMode
-  setRpWeekMode: Dispatch<SetStateAction<RpWaferWeekMode>>
   rpPlanSource: RpPlanSource
   setRpPlanSource: Dispatch<SetStateAction<RpPlanSource>>
-  rpCustomEndDaysInput: string
-  setRpCustomEndDaysInput: Dispatch<SetStateAction<string>>
   options: SanitizerOptions
   setOptions: Dispatch<SetStateAction<SanitizerOptions>>
   resanitize: () => void
@@ -128,46 +115,36 @@ export function RencanaProduksiUploadPane({
   setLhpSelectedMonth,
   lhpMonthOptions,
   isExtractingLhp,
-  lhpWeekMode,
-  setLhpWeekMode,
-  lhpCustomEndDaysInput,
-  setLhpCustomEndDaysInput,
+  weekGroupingMode,
+  setWeekGroupingMode,
+  weekGroupingCustomEndDaysInput,
+  setWeekGroupingCustomEndDaysInput,
+  weekGroupingUpdatedAt,
+  weekGroupingUpdatedByName,
+  isSavingWeekGroupingConfig,
+  isWeekGroupingDirty,
+  saveWeekGroupingConfig,
+  resetWeekGroupingConfig,
   eepeFiles,
   eepeFileSummaries,
   eepeSelectedMonth,
   setEepeSelectedMonth,
   eepeMonthOptions,
-  eepeWeekMode,
-  setEepeWeekMode,
-  eepeCustomEndDaysInput,
-  setEepeCustomEndDaysInput,
   eepeManualFiles,
   eepeManualFileSummaries,
   eepeManualSelectedMonth,
   setEepeManualSelectedMonth,
   eepeManualMonthOptions,
-  eepeManualWeekMode,
-  setEepeManualWeekMode,
-  eepeManualCustomEndDaysInput,
-  setEepeManualCustomEndDaysInput,
   eepeManualDisplayMode,
   setEepeManualDisplayMode,
   bpSelectedMonth,
   setBpSelectedMonth,
   bpMonthOptions,
-  bpWeekMode,
-  setBpWeekMode,
-  bpCustomEndDaysInput,
-  setBpCustomEndDaysInput,
   rpSelectedMonth,
   setRpSelectedMonth,
   rpMonthOptions,
-  rpWeekMode,
-  setRpWeekMode,
   rpPlanSource,
   setRpPlanSource,
-  rpCustomEndDaysInput,
-  setRpCustomEndDaysInput,
   options,
   setOptions,
   resanitize,
@@ -181,6 +158,11 @@ export function RencanaProduksiUploadPane({
   const isAutoMode = presetMode === "auto"
   const uploadPolicy = resolveUploadPolicy(isAutoMode ? "auto" : activePreset)
   const isEepeLike = uploadPolicy.multiple
+  const supportsGlobalWeekGrouping = ["rp-wafer", "lhp-input-fg", "eepe", "eepe-manual", "bp-rekap-bs"].includes(activePreset)
+  const globalWeekGroupingPresetLabels = ["RP", "LHP", "EEPE", "EEPE Manual", "BP"]
+  const weekGroupingUpdatedText = weekGroupingUpdatedAt
+    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(weekGroupingUpdatedAt)
+    : "Belum pernah disimpan"
 
   return (
       <TabsContent value="upload" className="space-y-4">
@@ -247,6 +229,61 @@ export function RencanaProduksiUploadPane({
 
             {status === "error" && error ? (<Alert variant="destructive"><AlertCircle className="h-4 w-4" /><AlertTitle>Sanitizer Error</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>) : null}
 
+            {supportsGlobalWeekGrouping ? (
+              <Card className="border-dashed bg-muted/20">
+                <CardHeader className="pb-3">
+                  <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+                    <div className="space-y-1">
+                      <CardTitle className="text-sm sm:text-base">Konfigurasi Week Grouping Global</CardTitle>
+                      <CardDescription>
+                        Satu konfigurasi dipakai bersama untuk {globalWeekGroupingPresetLabels.join(", ")}.
+                      </CardDescription>
+                    </div>
+                    <div className="text-xs text-muted-foreground md:text-right">
+                      <p>Terakhir simpan: {weekGroupingUpdatedText}</p>
+                      <p>{weekGroupingUpdatedByName ? `Oleh ${weekGroupingUpdatedByName}` : "Belum ada penyimpan"}</p>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
+                    <div className="min-w-0 space-y-1">
+                      <Label>Week Grouping</Label>
+                      <Select value={weekGroupingMode} onValueChange={(value) => setWeekGroupingMode(value as GlobalWeekGroupingMode)}>
+                        <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
+                          <SelectItem value="custom">Custom (End Days)</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="min-w-0 space-y-1">
+                      <Label htmlFor="global-custom-end-days">Custom End Days</Label>
+                      <Input
+                        id="global-custom-end-days"
+                        value={weekGroupingCustomEndDaysInput}
+                        onChange={(event) => setWeekGroupingCustomEndDaysInput(event.target.value)}
+                        placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
+                        disabled={weekGroupingMode !== "custom"}
+                      />
+                      <p className="text-[11px] text-muted-foreground">{DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                    <Button type="button" onClick={() => void saveWeekGroupingConfig()} disabled={isSavingWeekGroupingConfig || !isWeekGroupingDirty} className="w-full sm:w-auto">
+                      {isSavingWeekGroupingConfig ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" />Menyimpan...</span> : "Simpan Config"}
+                    </Button>
+                    <Button type="button" variant="outline" onClick={resetWeekGroupingConfig} disabled={isSavingWeekGroupingConfig || !isWeekGroupingDirty} className="w-full sm:w-auto">
+                      Reset Draft
+                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      {isWeekGroupingDirty ? "Ada perubahan draft yang belum disimpan ke Firestore." : "Draft sinkron dengan konfigurasi Firestore."}
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : null}
+
             {activePreset === "lhp-input-fg" ? (
               <div className="space-y-3 rounded-lg border p-3">
                 <p className="text-sm font-medium">Input FG Extractor</p>
@@ -262,31 +299,11 @@ export function RencanaProduksiUploadPane({
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-1">
-                    <Label>LHP Week Grouping</Label>
-                    <Select value={lhpWeekMode} onValueChange={(value) => setLhpWeekMode(value as LhpWeekMode)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
-                        <SelectItem value="custom">Custom (End Days)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1 sm:col-span-2">
-                    <Label htmlFor="lhp-custom-end-days">Custom End Days</Label>
-                    <Input
-                      id="lhp-custom-end-days"
-                      value={lhpCustomEndDaysInput}
-                      onChange={(event) => setLhpCustomEndDaysInput(event.target.value)}
-                      placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
-                      disabled={lhpWeekMode !== "custom"}
-                    />
-                      <p className="text-[11px] text-muted-foreground">{DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}</p>
-                  </div>
                   <div className="space-y-1 text-xs text-muted-foreground">
                     <Label className="text-xs font-medium text-foreground">Active Line Filter</Label>
                     <p>{activeLineLabels.length > 0 ? activeLineLabels.join(", ") : "Belum ada LINE aktif"}</p>
                     <p>Actual Qty minus diperlakukan sebagai kosong.</p>
+                    <p>Week grouping mengikuti konfigurasi global.</p>
                   </div>
                 </div>
                 <Button onClick={resanitize} disabled={!hasWorkbook || status === "reading" || isExtractingLhp} className="w-full">
@@ -312,30 +329,6 @@ export function RencanaProduksiUploadPane({
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-1">
-                    <Label>{isEepeManual ? "EEPE Manual Week Grouping" : "EEPE Week Grouping"}</Label>
-                    <Select
-                      value={isEepeManual ? eepeManualWeekMode : eepeWeekMode}
-                      onValueChange={(value) => (isEepeManual ? setEepeManualWeekMode(value as EepeWeekMode) : setEepeWeekMode(value as EepeWeekMode))}
-                    >
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
-                        <SelectItem value="custom">Custom (End Days)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1 sm:col-span-2">
-                    <Label htmlFor={isEepeManual ? "eepe-manual-custom-end-days" : "eepe-custom-end-days"}>Custom End Days</Label>
-                    <Input
-                      id={isEepeManual ? "eepe-manual-custom-end-days" : "eepe-custom-end-days"}
-                      value={isEepeManual ? eepeManualCustomEndDaysInput : eepeCustomEndDaysInput}
-                      onChange={(event) => (isEepeManual ? setEepeManualCustomEndDaysInput(event.target.value) : setEepeCustomEndDaysInput(event.target.value))}
-                      placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
-                      disabled={(isEepeManual ? eepeManualWeekMode : eepeWeekMode) !== "custom"}
-                    />
-                    <p className="text-[11px] text-muted-foreground">{DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}</p>
-                  </div>
                   {isEepeManual ? (
                     <div className="space-y-1 sm:col-span-2 md:col-span-1">
                       <Label>Tampilan EEPE Manual</Label>
@@ -351,6 +344,7 @@ export function RencanaProduksiUploadPane({
                   <div className="space-y-1 text-xs text-muted-foreground sm:col-span-2">
                     <Label className="text-xs font-medium text-foreground">{isEepeManual ? "File EEPE Manual" : "File EEPE"}</Label>
                     <p>{(isEepeManual ? eepeManualFiles.length : eepeFiles.length) > 0 ? `${isEepeManual ? eepeManualFiles.length : eepeFiles.length} file dipilih` : "Belum ada file dipilih"}</p>
+                    <p>Week grouping mengikuti konfigurasi global.</p>
                     {(isEepeManual ? eepeManualFileSummaries.length : eepeFileSummaries.length) > 0 ? (
                       <div className="mt-2 max-h-40 space-y-2 overflow-auto rounded-md border bg-muted/30 p-2">
                         {(isEepeManual ? eepeManualFileSummaries : eepeFileSummaries).map((summary) => (
@@ -393,31 +387,11 @@ export function RencanaProduksiUploadPane({
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-1">
-                    <Label>BP Week Grouping</Label>
-                    <Select value={bpWeekMode} onValueChange={(value) => setBpWeekMode(value as BpWeekMode)}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
-                        <SelectItem value="custom">Custom (End Days)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-1 sm:col-span-2">
-                    <Label htmlFor="bp-custom-end-days">Custom End Days</Label>
-                    <Input
-                      id="bp-custom-end-days"
-                      value={bpCustomEndDaysInput}
-                      onChange={(event) => setBpCustomEndDaysInput(event.target.value)}
-                      placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
-                      disabled={bpWeekMode !== "custom"}
-                    />
-                    <p className="text-[11px] text-muted-foreground">{DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}</p>
-                  </div>
                   <div className="space-y-1 text-xs text-muted-foreground">
                     <Label className="text-xs font-medium text-foreground">Mode</Label>
                     <p>Auto detect month dari nama file, bisa override manual.</p>
                     <p>Output mengikuti format pivot RP/LHP (single table).</p>
+                    <p>Week grouping mengikuti konfigurasi global.</p>
                   </div>
                 </div>
                 <Button onClick={resanitize} disabled={!hasWorkbook || status === "reading"} className="w-full">
@@ -450,26 +424,9 @@ export function RencanaProduksiUploadPane({
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-1">
-                    <Label>RP Week Grouping</Label>
-                    <Select value={rpWeekMode} onValueChange={(value) => setRpWeekMode(value as RpWaferWeekMode)}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
-                          <SelectItem value="custom">Custom (End Days)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-1">
-                      <Label htmlFor="rp-custom-end-days">Custom End Days</Label>
-                      <Input
-                        id="rp-custom-end-days"
-                        value={rpCustomEndDaysInput}
-                        onChange={(event) => setRpCustomEndDaysInput(event.target.value)}
-                        placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
-                        disabled={rpWeekMode !== "custom"}
-                      />
-                      <p className="text-[11px] text-muted-foreground">{DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}</p>
+                    <div className="space-y-1 text-xs text-muted-foreground sm:col-span-2">
+                      <Label className="text-xs font-medium text-foreground">Week Grouping</Label>
+                      <p>RP menggunakan konfigurasi week grouping global.</p>
                     </div>
                   </div>
                 ) : activePreset === "downtime" ? (

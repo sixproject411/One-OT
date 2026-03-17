@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx-js-style"
+import { toast } from "sonner"
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -16,26 +17,20 @@ import {
 } from "@/features/production-flow/model/presets/eepe-manual-rekap-extractor"
 import {
   buildEepeMonthlyPivotPreview,
-  DEFAULT_EEPE_WEEKLY_OPTIONS,
-  type EepeWeekMode,
   type EepeWeeklyOptions,
 } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
 import { buildEepePreviewTableModel } from "@/features/production-flow/model/presets/eepe-preset"
 import {
   buildBpRekapBsPreviewTableModel,
   buildPivotPreviewFromBpRekapBs,
-  DEFAULT_BP_WEEKLY_OPTIONS,
-  type BpWeekMode,
   type BpWeeklyOptions,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import {
-  DEFAULT_LHP_WEEKLY_OPTIONS,
   buildPivotPreviewFromInputFgRows,
   extractInputFgRows,
   listMonthOptions,
   pickDominantMonth,
   type LhpInputFgRow,
-  type LhpWeekMode,
   type LhpWeeklyOptions,
 } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import {
@@ -45,9 +40,7 @@ import {
   type MonthlyPlanPresetMode,
 } from "@/features/production-flow/model/presets/preset-registry"
 import {
-  DEFAULT_RP_WAFER_WEEKLY_OPTIONS,
   getRpWaferMonthSelection,
-  type RpWaferWeekMode,
   type RpWaferWeeklyOptions,
 } from "@/features/production-flow/model/presets/rp-wafer-preset"
 import {
@@ -64,6 +57,13 @@ import {
 } from "@/features/production-flow/model/presets/downtime-utils"
 import { RencanaProduksiPreviewPane } from "@/features/production-flow/ui/components/rencana-produksi-preview-pane"
 import { RencanaProduksiUploadPane } from "@/features/production-flow/ui/components/rencana-produksi-upload-pane"
+import {
+  DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG,
+  saveProductionFlowWeekGroupingConfig,
+  subscribeProductionFlowWeekGroupingConfig,
+  type GlobalWeekGroupingMode,
+  type ProductionFlowWeekGroupingConfig,
+} from "@/features/production-flow/data/week-grouping-config-firestore"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
 import {
   buildExportBaseFilename,
@@ -147,32 +147,26 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [lhpRows, setLhpRows] = useState<LhpInputFgRow[]>([])
   const [lhpMonthOptions, setLhpMonthOptions] = useState<string[]>([])
   const [lhpSelectedMonth, setLhpSelectedMonth] = useState("")
-  const [lhpWeekMode, setLhpWeekMode] = useState<LhpWeekMode>(DEFAULT_LHP_WEEKLY_OPTIONS.mode)
-  const [lhpCustomEndDaysInput, setLhpCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
+  const [weekGroupingConfig, setWeekGroupingConfig] = useState<ProductionFlowWeekGroupingConfig>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG)
+  const [weekGroupingDraftMode, setWeekGroupingDraftMode] = useState<GlobalWeekGroupingMode>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG.mode)
+  const [weekGroupingDraftInput, setWeekGroupingDraftInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
+  const [isSavingWeekGroupingConfig, setIsSavingWeekGroupingConfig] = useState(false)
   const [eepeFiles, setEepeFiles] = useState<File[]>([])
   const [eepeFileSummaries, setEepeFileSummaries] = useState<EepeFileSummary[]>([])
   const [eepeRecords, setEepeRecords] = useState<EepeDayRecord[]>([])
   const [eepeMonthOptions, setEepeMonthOptions] = useState<string[]>([])
   const [eepeSelectedMonth, setEepeSelectedMonth] = useState("")
-  const [eepeWeekMode, setEepeWeekMode] = useState<EepeWeekMode>(DEFAULT_EEPE_WEEKLY_OPTIONS.mode)
-  const [eepeCustomEndDaysInput, setEepeCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [eepeManualFiles, setEepeManualFiles] = useState<File[]>([])
   const [eepeManualFileSummaries, setEepeManualFileSummaries] = useState<EepeManualFileSummary[]>([])
   const [eepeManualRecords, setEepeManualRecords] = useState<EepeDayRecord[]>([])
   const [eepeManualMonthOptions, setEepeManualMonthOptions] = useState<string[]>([])
   const [eepeManualSelectedMonth, setEepeManualSelectedMonth] = useState("")
-  const [eepeManualWeekMode, setEepeManualWeekMode] = useState<EepeWeekMode>(DEFAULT_EEPE_WEEKLY_OPTIONS.mode)
-  const [eepeManualCustomEndDaysInput, setEepeManualCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [eepeManualDisplayMode, setEepeManualDisplayMode] = useState<EepeManualDisplayMode>("detail")
   const [bpMonthOptions, setBpMonthOptions] = useState<string[]>([])
   const [bpSelectedMonth, setBpSelectedMonth] = useState("")
-  const [bpWeekMode, setBpWeekMode] = useState<BpWeekMode>(DEFAULT_BP_WEEKLY_OPTIONS.mode)
-  const [bpCustomEndDaysInput, setBpCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [rpMonthOptions, setRpMonthOptions] = useState<string[]>([])
   const [rpSelectedMonth, setRpSelectedMonth] = useState("")
-  const [rpWeekMode, setRpWeekMode] = useState<RpWaferWeekMode>(DEFAULT_RP_WAFER_WEEKLY_OPTIONS.mode)
   const [rpPlanSource, setRpPlanSource] = useState<RpPlanSource>("update")
-  const [rpCustomEndDaysInput, setRpCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [rpAppliedBuildSignature, setRpAppliedBuildSignature] = useState("")
 
   // Downtime state
@@ -186,6 +180,18 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
   const activePreset = presetMode === "auto" ? detectedPreset : presetMode
+  const normalizedWeekGroupingSignature = useMemo(() => {
+    const customEndDays = weekGroupingDraftMode === "custom" ? parseCustomEndDaysInput(weekGroupingDraftInput).join(",") : ""
+    return `${weekGroupingDraftMode}::${customEndDays}`
+  }, [weekGroupingDraftInput, weekGroupingDraftMode])
+  const savedWeekGroupingSignature = useMemo(() => {
+    const customEndDays = weekGroupingConfig.mode === "custom" ? weekGroupingConfig.customEndDays.join(",") : ""
+    return `${weekGroupingConfig.mode}::${customEndDays}`
+  }, [weekGroupingConfig.customEndDays, weekGroupingConfig.mode])
+  const isWeekGroupingDirty = normalizedWeekGroupingSignature !== savedWeekGroupingSignature
+  const globalCustomEndDays = useMemo(() => {
+    return weekGroupingDraftMode === "custom" ? parseCustomEndDaysInput(weekGroupingDraftInput) : []
+  }, [weekGroupingDraftInput, weekGroupingDraftMode])
   const resolveMonthSelection = useCallback((monthOptionsInput: string[], autoMonth: string, previousMonth: string) => {
     const monthOptions = monthOptionsInput.length > 0 ? monthOptionsInput : [autoMonth]
     const selectedMonth = monthOptions.includes(previousMonth)
@@ -200,19 +206,19 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
   }, [])
   const rpBuildSignature = useMemo(() => {
-    const customEndDays = rpWeekMode === "custom" ? parseCustomEndDaysInput(rpCustomEndDaysInput).join(",") : ""
-    return `${rpPlanSource}::${rpSelectedMonth}::${rpWeekMode}::${customEndDays}`
-  }, [rpCustomEndDaysInput, rpPlanSource, rpSelectedMonth, rpWeekMode])
+    const customEndDays = weekGroupingDraftMode === "custom" ? globalCustomEndDays.join(",") : ""
+    return `${rpPlanSource}::${rpSelectedMonth}::${weekGroupingDraftMode}::${customEndDays}`
+  }, [globalCustomEndDays, rpPlanSource, rpSelectedMonth, weekGroupingDraftMode])
   const rpNeedsResanitize = useMemo(() => {
     if (activePreset !== "rp-wafer") return false
     if (!workbook || status !== "ready") return false
     return rpBuildSignature !== rpAppliedBuildSignature
   }, [activePreset, rpAppliedBuildSignature, rpBuildSignature, status, workbook])
   const rpWaferWeeklyOptions = useMemo<RpWaferWeeklyOptions>(() => {
-    if (rpWeekMode === "custom") {
+    if (weekGroupingDraftMode === "custom") {
       return {
         mode: "custom",
-        customEndDays: parseCustomEndDaysInput(rpCustomEndDaysInput),
+        customEndDays: globalCustomEndDays,
         monthKey: rpSelectedMonth || undefined,
         allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
       }
@@ -224,12 +230,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       monthKey: rpSelectedMonth || undefined,
       allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
     }
-  }, [rpWeekMode, rpCustomEndDaysInput, rpSelectedMonth, activeLineNumbers])
+  }, [activeLineNumbers, globalCustomEndDays, rpSelectedMonth, weekGroupingDraftMode])
   const lhpWeeklyOptions = useMemo<LhpWeeklyOptions>(() => {
-    if (lhpWeekMode === "custom") {
+    if (weekGroupingDraftMode === "custom") {
       return {
         mode: "custom",
-        customEndDays: parseCustomEndDaysInput(lhpCustomEndDaysInput),
+        customEndDays: globalCustomEndDays,
       }
     }
 
@@ -237,12 +243,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       mode: "auto",
       customEndDays: [],
     }
-  }, [lhpWeekMode, lhpCustomEndDaysInput])
+  }, [globalCustomEndDays, weekGroupingDraftMode])
   const bpWeeklyOptions = useMemo<BpWeeklyOptions>(() => {
-    if (bpWeekMode === "custom") {
+    if (weekGroupingDraftMode === "custom") {
       return {
         mode: "custom",
-        customEndDays: parseCustomEndDaysInput(bpCustomEndDaysInput),
+        customEndDays: globalCustomEndDays,
       }
     }
 
@@ -250,12 +256,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       mode: "auto",
       customEndDays: [],
     }
-  }, [bpWeekMode, bpCustomEndDaysInput])
+  }, [globalCustomEndDays, weekGroupingDraftMode])
   const eepeWeeklyOptions = useMemo<EepeWeeklyOptions>(() => {
-    if (eepeWeekMode === "custom") {
+    if (weekGroupingDraftMode === "custom") {
       return {
         mode: "custom",
-        customEndDays: parseCustomEndDaysInput(eepeCustomEndDaysInput),
+        customEndDays: globalCustomEndDays,
       }
     }
 
@@ -263,12 +269,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       mode: "auto",
       customEndDays: [],
     }
-  }, [eepeWeekMode, eepeCustomEndDaysInput])
+  }, [globalCustomEndDays, weekGroupingDraftMode])
   const eepeManualWeeklyOptions = useMemo<EepeWeeklyOptions>(() => {
-    if (eepeManualWeekMode === "custom") {
+    if (weekGroupingDraftMode === "custom") {
       return {
         mode: "custom",
-        customEndDays: parseCustomEndDaysInput(eepeManualCustomEndDaysInput),
+        customEndDays: globalCustomEndDays,
       }
     }
 
@@ -276,7 +282,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       mode: "auto",
       customEndDays: [],
     }
-  }, [eepeManualWeekMode, eepeManualCustomEndDaysInput])
+  }, [globalCustomEndDays, weekGroupingDraftMode])
   const isEepeMonthlyPivot = activePreset === "eepe" && eepeRecords.length > 0
   const isEepeManualMonthlyPivot = activePreset === "eepe-manual" && eepeManualRecords.length > 0
   const tablePreviewModel = useMemo(() => {
@@ -824,8 +830,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       setStatus("ready")
       setTab("preview")
       if (postFiltered.detectedPreset === "rp-wafer") {
-        const appliedCustomEndDays = rpWeekMode === "custom" ? parseCustomEndDaysInput(rpCustomEndDaysInput).join(",") : ""
-        setRpAppliedBuildSignature(`${rpPlanSource}::${nextRpSelectedMonth}::${rpWeekMode}::${appliedCustomEndDays}`)
+        const appliedCustomEndDays = weekGroupingDraftMode === "custom" ? globalCustomEndDays.join(",") : ""
+        setRpAppliedBuildSignature(`${rpPlanSource}::${nextRpSelectedMonth}::${weekGroupingDraftMode}::${appliedCustomEndDays}`)
       } else {
         setRpAppliedBuildSignature("")
       }
@@ -857,14 +863,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setPendingFiles([])
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
     setLhpRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
-    setLhpWeekMode(DEFAULT_LHP_WEEKLY_OPTIONS.mode); setLhpCustomEndDaysInput(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
     setEepeFiles([]); setEepeFileSummaries([]); setEepeRecords([]); setEepeMonthOptions([]); setEepeSelectedMonth("")
-    setEepeWeekMode(DEFAULT_EEPE_WEEKLY_OPTIONS.mode); setEepeCustomEndDaysInput(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
     setEepeManualFiles([]); setEepeManualFileSummaries([]); setEepeManualRecords([]); setEepeManualMonthOptions([]); setEepeManualSelectedMonth("")
-    setEepeManualWeekMode(DEFAULT_EEPE_WEEKLY_OPTIONS.mode); setEepeManualCustomEndDaysInput(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
     setEepeManualDisplayMode("detail")
     setBpMonthOptions([]); setBpSelectedMonth("")
-    setBpWeekMode(DEFAULT_BP_WEEKLY_OPTIONS.mode); setBpCustomEndDaysInput(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
     setRpMonthOptions([]); setRpSelectedMonth("")
     setRpPlanSource("update")
     setRpAppliedBuildSignature("")
@@ -877,6 +879,56 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
+
+  useEffect(() => {
+    const unsubscribe = subscribeProductionFlowWeekGroupingConfig(
+      projectId,
+      (config) => {
+        setWeekGroupingConfig(config)
+        setWeekGroupingDraftMode(config.mode)
+        setWeekGroupingDraftInput(config.mode === "custom" ? config.customEndDays.join(",") : DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
+      },
+      () => {
+        toast.error("Gagal memuat konfigurasi week grouping")
+      }
+    )
+
+    return unsubscribe
+  }, [projectId])
+
+  const handleResetWeekGroupingDraft = useCallback(() => {
+    setWeekGroupingDraftMode(weekGroupingConfig.mode)
+    setWeekGroupingDraftInput(
+      weekGroupingConfig.mode === "custom"
+        ? weekGroupingConfig.customEndDays.join(",")
+        : DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault
+    )
+  }, [weekGroupingConfig.customEndDays, weekGroupingConfig.mode])
+
+  const handleSaveWeekGroupingConfig = useCallback(async () => {
+    if (!user) {
+      toast.error("Login diperlukan untuk menyimpan konfigurasi week grouping")
+      return
+    }
+
+    setIsSavingWeekGroupingConfig(true)
+    const result = await saveProductionFlowWeekGroupingConfig(projectId, {
+      mode: weekGroupingDraftMode,
+      customEndDays: globalCustomEndDays,
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? undefined,
+      },
+    })
+    setIsSavingWeekGroupingConfig(false)
+
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+
+    toast.success("Konfigurasi week grouping berhasil disimpan")
+  }, [globalCustomEndDays, projectId, user, userProfile?.fullName, weekGroupingDraftMode])
 
   useEffect(() => {
     if (activePreset !== "downtime" || !downtimeSelectedSheet) {
@@ -1033,46 +1085,36 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         setLhpSelectedMonth={setLhpSelectedMonth}
         lhpMonthOptions={lhpMonthOptions}
         isExtractingLhp={isExtractingLhp}
-          lhpWeekMode={lhpWeekMode}
-          setLhpWeekMode={setLhpWeekMode}
-          lhpCustomEndDaysInput={lhpCustomEndDaysInput}
-          setLhpCustomEndDaysInput={setLhpCustomEndDaysInput}
+        weekGroupingMode={weekGroupingDraftMode}
+        setWeekGroupingMode={setWeekGroupingDraftMode}
+        weekGroupingCustomEndDaysInput={weekGroupingDraftInput}
+        setWeekGroupingCustomEndDaysInput={setWeekGroupingDraftInput}
+        weekGroupingUpdatedAt={weekGroupingConfig.updatedAt}
+        weekGroupingUpdatedByName={weekGroupingConfig.updatedBy?.fullName ?? null}
+        isSavingWeekGroupingConfig={isSavingWeekGroupingConfig}
+        isWeekGroupingDirty={isWeekGroupingDirty}
+        saveWeekGroupingConfig={handleSaveWeekGroupingConfig}
+        resetWeekGroupingConfig={handleResetWeekGroupingDraft}
           eepeFiles={eepeFiles}
           eepeFileSummaries={eepeFileSummaries}
           eepeSelectedMonth={eepeSelectedMonth}
           setEepeSelectedMonth={setEepeSelectedMonth}
           eepeMonthOptions={eepeMonthOptions}
-          eepeWeekMode={eepeWeekMode}
-          setEepeWeekMode={setEepeWeekMode}
-          eepeCustomEndDaysInput={eepeCustomEndDaysInput}
-          setEepeCustomEndDaysInput={setEepeCustomEndDaysInput}
           eepeManualFiles={eepeManualFiles}
           eepeManualFileSummaries={eepeManualFileSummaries}
           eepeManualSelectedMonth={eepeManualSelectedMonth}
           setEepeManualSelectedMonth={setEepeManualSelectedMonth}
           eepeManualMonthOptions={eepeManualMonthOptions}
-          eepeManualWeekMode={eepeManualWeekMode}
-          setEepeManualWeekMode={setEepeManualWeekMode}
-          eepeManualCustomEndDaysInput={eepeManualCustomEndDaysInput}
-          setEepeManualCustomEndDaysInput={setEepeManualCustomEndDaysInput}
           eepeManualDisplayMode={eepeManualDisplayMode}
           setEepeManualDisplayMode={setEepeManualDisplayMode}
           bpSelectedMonth={bpSelectedMonth}
           setBpSelectedMonth={setBpSelectedMonth}
           bpMonthOptions={bpMonthOptions}
-        bpWeekMode={bpWeekMode}
-        setBpWeekMode={setBpWeekMode}
-        bpCustomEndDaysInput={bpCustomEndDaysInput}
-        setBpCustomEndDaysInput={setBpCustomEndDaysInput}
         rpSelectedMonth={rpSelectedMonth}
         setRpSelectedMonth={setRpSelectedMonth}
         rpMonthOptions={rpMonthOptions}
-        rpWeekMode={rpWeekMode}
-        setRpWeekMode={setRpWeekMode}
         rpPlanSource={rpPlanSource}
         setRpPlanSource={setRpPlanSource}
-        rpCustomEndDaysInput={rpCustomEndDaysInput}
-        setRpCustomEndDaysInput={setRpCustomEndDaysInput}
         options={options}
         setOptions={setOptions}
         resanitize={resanitize}
@@ -1108,44 +1150,30 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         setJumpRowInput={setJumpRowInput}
         jumpColInput={jumpColInput}
         setJumpColInput={setJumpColInput}
+        weekGroupingMode={weekGroupingDraftMode}
+        weekGroupingCustomEndDaysInput={weekGroupingDraftInput}
+        weekGroupingCustomEndDays={globalCustomEndDays}
+        weekGroupingUpdatedAt={weekGroupingConfig.updatedAt}
+        weekGroupingUpdatedByName={weekGroupingConfig.updatedBy?.fullName ?? null}
+        isWeekGroupingDirty={isWeekGroupingDirty}
         lhpSelectedMonth={lhpSelectedMonth}
         setLhpSelectedMonth={setLhpSelectedMonth}
         lhpMonthOptions={lhpMonthOptions}
-        lhpWeekMode={lhpWeekMode}
-        setLhpWeekMode={setLhpWeekMode}
-        lhpCustomEndDaysInput={lhpCustomEndDaysInput}
-        setLhpCustomEndDaysInput={setLhpCustomEndDaysInput}
         bpSelectedMonth={bpSelectedMonth}
         setBpSelectedMonth={setBpSelectedMonth}
         bpMonthOptions={bpMonthOptions}
-        bpWeekMode={bpWeekMode}
-        setBpWeekMode={setBpWeekMode}
-        bpCustomEndDaysInput={bpCustomEndDaysInput}
-        setBpCustomEndDaysInput={setBpCustomEndDaysInput}
         eepeSelectedMonth={eepeSelectedMonth}
         setEepeSelectedMonth={setEepeSelectedMonth}
         eepeMonthOptions={eepeMonthOptions}
-        eepeWeekMode={eepeWeekMode}
-        setEepeWeekMode={setEepeWeekMode}
-        eepeCustomEndDaysInput={eepeCustomEndDaysInput}
-        setEepeCustomEndDaysInput={setEepeCustomEndDaysInput}
         eepeManualSelectedMonth={eepeManualSelectedMonth}
         setEepeManualSelectedMonth={setEepeManualSelectedMonth}
         eepeManualMonthOptions={eepeManualMonthOptions}
-        eepeManualWeekMode={eepeManualWeekMode}
-        setEepeManualWeekMode={setEepeManualWeekMode}
-        eepeManualCustomEndDaysInput={eepeManualCustomEndDaysInput}
-        setEepeManualCustomEndDaysInput={setEepeManualCustomEndDaysInput}
         eepeManualDisplayMode={eepeManualDisplayMode}
         setEepeManualDisplayMode={setEepeManualDisplayMode}
         rpSelectedMonth={rpSelectedMonth}
         setRpSelectedMonth={setRpSelectedMonth}
         rpMonthOptions={rpMonthOptions}
-        rpWeekMode={rpWeekMode}
-        setRpWeekMode={setRpWeekMode}
         rpPlanSource={rpPlanSource}
-        rpCustomEndDaysInput={rpCustomEndDaysInput}
-        setRpCustomEndDaysInput={setRpCustomEndDaysInput}
         rpNeedsResanitize={rpNeedsResanitize}
         downtimeSheetsData={downtimeSheetsData}
         handleAutoFitColumns={handleAutoFitColumns}

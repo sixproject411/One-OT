@@ -6,6 +6,7 @@ import { AlertCircle, Database, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -13,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { TabsContent } from "@/components/ui/tabs"
+import { type GlobalWeekGroupingMode } from "@/features/production-flow/data/week-grouping-config-firestore"
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
@@ -30,11 +32,7 @@ import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-f
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
 import { parseMonthFromFilename } from "@/features/production-flow/model/presets/downtime-utils"
 import { buildDowntimeAoA, type DowntimeSheetData } from "@/features/production-flow/model/presets/downtime-utils"
-import type { BpWeekMode } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
-import type { EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
-import type { LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
-import type { RpWaferWeekMode } from "@/features/production-flow/model/presets/rp-wafer-preset"
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, hasMonthlyDataRows } from "@/features/production-flow/input/config"
@@ -43,7 +41,6 @@ import {
   buildExportBaseFilename,
   buildSanitizedCsv,
   downloadTextFile,
-  parseCustomEndDaysInput,
   deriveSingleMonthKeyFromOeeReportAoA,
   parseMonthKeyFromFilename,
   type CellValue,
@@ -81,44 +78,30 @@ interface RencanaProduksiPreviewPaneProps {
   setJumpRowInput: (value: string) => void
   jumpColInput: string
   setJumpColInput: (value: string) => void
+  weekGroupingMode: GlobalWeekGroupingMode
+  weekGroupingCustomEndDaysInput: string
+  weekGroupingCustomEndDays: number[]
+  weekGroupingUpdatedAt: Date | null
+  weekGroupingUpdatedByName: string | null
+  isWeekGroupingDirty: boolean
   lhpSelectedMonth: string
   setLhpSelectedMonth: (value: string) => void
   lhpMonthOptions: string[]
-  lhpWeekMode: LhpWeekMode
-  setLhpWeekMode: (value: LhpWeekMode) => void
-  lhpCustomEndDaysInput: string
-  setLhpCustomEndDaysInput: (value: string) => void
   bpSelectedMonth: string
   setBpSelectedMonth: (value: string) => void
   bpMonthOptions: string[]
-  bpWeekMode: BpWeekMode
-  setBpWeekMode: (value: BpWeekMode) => void
-  bpCustomEndDaysInput: string
-  setBpCustomEndDaysInput: (value: string) => void
   eepeSelectedMonth: string
   setEepeSelectedMonth: (value: string) => void
   eepeMonthOptions: string[]
-  eepeWeekMode: EepeWeekMode
-  setEepeWeekMode: (value: EepeWeekMode) => void
-  eepeCustomEndDaysInput: string
-  setEepeCustomEndDaysInput: (value: string) => void
   eepeManualSelectedMonth: string
   setEepeManualSelectedMonth: (value: string) => void
   eepeManualMonthOptions: string[]
-  eepeManualWeekMode: EepeWeekMode
-  setEepeManualWeekMode: (value: EepeWeekMode) => void
-  eepeManualCustomEndDaysInput: string
-  setEepeManualCustomEndDaysInput: (value: string) => void
   eepeManualDisplayMode: "detail" | "total"
   setEepeManualDisplayMode: (value: "detail" | "total") => void
   rpSelectedMonth: string
   setRpSelectedMonth: (value: string) => void
   rpMonthOptions: string[]
-  rpWeekMode: RpWaferWeekMode
-  setRpWeekMode: (value: RpWaferWeekMode) => void
   rpPlanSource: "update" | "awal"
-  rpCustomEndDaysInput: string
-  setRpCustomEndDaysInput: (value: string) => void
   rpNeedsResanitize: boolean
   downtimeSheetsData: DowntimeSheetData[]
   handleAutoFitColumns: () => void
@@ -159,44 +142,30 @@ export function RencanaProduksiPreviewPane({
   setJumpRowInput,
   jumpColInput,
   setJumpColInput,
+  weekGroupingMode,
+  weekGroupingCustomEndDaysInput,
+  weekGroupingCustomEndDays,
+  weekGroupingUpdatedAt,
+  weekGroupingUpdatedByName,
+  isWeekGroupingDirty,
   lhpSelectedMonth,
   setLhpSelectedMonth,
   lhpMonthOptions,
-  lhpWeekMode,
-  setLhpWeekMode,
-  lhpCustomEndDaysInput,
-  setLhpCustomEndDaysInput,
   bpSelectedMonth,
   setBpSelectedMonth,
   bpMonthOptions,
-  bpWeekMode,
-  setBpWeekMode,
-  bpCustomEndDaysInput,
-  setBpCustomEndDaysInput,
   eepeSelectedMonth,
   setEepeSelectedMonth,
   eepeMonthOptions,
-  eepeWeekMode,
-  setEepeWeekMode,
-  eepeCustomEndDaysInput,
-  setEepeCustomEndDaysInput,
   eepeManualSelectedMonth,
   setEepeManualSelectedMonth,
   eepeManualMonthOptions,
-  eepeManualWeekMode,
-  setEepeManualWeekMode,
-  eepeManualCustomEndDaysInput,
-  setEepeManualCustomEndDaysInput,
   eepeManualDisplayMode,
   setEepeManualDisplayMode,
   rpSelectedMonth,
   setRpSelectedMonth,
   rpMonthOptions,
-  rpWeekMode,
-  setRpWeekMode,
   rpPlanSource,
-  rpCustomEndDaysInput,
-  setRpCustomEndDaysInput,
   rpNeedsResanitize,
   downtimeSheetsData,
   handleAutoFitColumns,
@@ -215,6 +184,10 @@ export function RencanaProduksiPreviewPane({
   const aoa = tablePreviewModel?.aoa
   const hasColoring = activePreset !== "none" && !!aoa
   const hasDataRows = Boolean(tablePreviewModel && hasMonthlyDataRows(activePreset, tablePreviewModel.aoa))
+  const supportsGlobalWeekGrouping = ["rp-wafer", "lhp-input-fg", "eepe", "eepe-manual", "bp-rekap-bs"].includes(activePreset)
+  const weekGroupingUpdatedText = weekGroupingUpdatedAt
+    ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(weekGroupingUpdatedAt)
+    : "Belum pernah disimpan"
 
   // ---------------------------------------------------------------------------
   // Hide empty rows & display mode (BP Rekap BS only)
@@ -385,30 +358,8 @@ export function RencanaProduksiPreviewPane({
                 ) : (
                   <div className="space-y-1"><Label>Header Mode</Label><Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sequential">Sequential</SelectItem><SelectItem value="excel">Excel</SelectItem></SelectContent></Select></div>
                 )}
-                {activePreset === "rp-wafer" ? (
+                {activePreset === "eepe-manual" ? (
                   <>
-                    <div className="space-y-1"><Label>RP Week</Label><Select value={rpWeekMode} onValueChange={(value) => setRpWeekMode(value as RpWaferWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
-                    <div className="space-y-1"><Label htmlFor="rp-custom-end-days-preview">Custom End Days</Label><Input id="rp-custom-end-days-preview" value={rpCustomEndDaysInput} onChange={(event) => setRpCustomEndDaysInput(event.target.value)} placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder} disabled={rpWeekMode !== "custom"} /></div>
-                  </>
-                ) : activePreset === "lhp-input-fg" ? (
-                  <>
-                    <div className="space-y-1"><Label>LHP Week</Label><Select value={lhpWeekMode} onValueChange={(value) => setLhpWeekMode(value as LhpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
-                    <div className="space-y-1"><Label htmlFor="lhp-custom-end-days-preview">Custom End Days</Label><Input id="lhp-custom-end-days-preview" value={lhpCustomEndDaysInput} onChange={(event) => setLhpCustomEndDaysInput(event.target.value)} placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder} disabled={lhpWeekMode !== "custom"} /></div>
-                  </>
-                ) : activePreset === "bp-rekap-bs" ? (
-                  <>
-                    <div className="space-y-1"><Label>BP Week</Label><Select value={bpWeekMode} onValueChange={(value) => setBpWeekMode(value as BpWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
-                    <div className="space-y-1"><Label htmlFor="bp-custom-end-days-preview">Custom End Days</Label><Input id="bp-custom-end-days-preview" value={bpCustomEndDaysInput} onChange={(event) => setBpCustomEndDaysInput(event.target.value)} placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder} disabled={bpWeekMode !== "custom"} /></div>
-                  </>
-                ) : activePreset === "eepe" ? (
-                  <>
-                    <div className="space-y-1"><Label>EEPE Week</Label><Select value={eepeWeekMode} onValueChange={(value) => setEepeWeekMode(value as EepeWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
-                    <div className="space-y-1"><Label htmlFor="eepe-custom-end-days-preview">Custom End Days</Label><Input id="eepe-custom-end-days-preview" value={eepeCustomEndDaysInput} onChange={(event) => setEepeCustomEndDaysInput(event.target.value)} placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder} disabled={eepeWeekMode !== "custom"} /></div>
-                  </>
-                ) : activePreset === "eepe-manual" ? (
-                  <>
-                    <div className="space-y-1"><Label>EEPE Manual Week</Label><Select value={eepeManualWeekMode} onValueChange={(value) => setEepeManualWeekMode(value as EepeWeekMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="auto">Auto (Mon-Sun)</SelectItem><SelectItem value="custom">Custom (End Days)</SelectItem></SelectContent></Select></div>
-                    <div className="space-y-1"><Label htmlFor="eepe-manual-custom-end-days-preview">Custom End Days</Label><Input id="eepe-manual-custom-end-days-preview" value={eepeManualCustomEndDaysInput} onChange={(event) => setEepeManualCustomEndDaysInput(event.target.value)} placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder} disabled={eepeManualWeekMode !== "custom"} /></div>
                     <div className="space-y-1"><Label>Tampilan</Label><Select value={eepeManualDisplayMode} onValueChange={(value) => setEepeManualDisplayMode(value as "detail" | "total")}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="detail">Rasa + Total</SelectItem><SelectItem value="total">Total saja</SelectItem></SelectContent></Select></div>
                   </>
                 ) : null}
@@ -458,6 +409,37 @@ export function RencanaProduksiPreviewPane({
                   </>
                 ) : null}
               </div>
+
+              {supportsGlobalWeekGrouping ? (
+                <div className="rounded-lg border bg-muted/20 p-3 sm:p-4">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium">Week Grouping Global</p>
+                      <p className="text-xs text-muted-foreground">
+                        Preview ini memakai konfigurasi global yang sama untuk preset mingguan.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="secondary">{weekGroupingMode === "custom" ? "Custom" : "Auto"}</Badge>
+                      {isWeekGroupingDirty ? <Badge variant="outline">Draft belum disimpan</Badge> : null}
+                    </div>
+                  </div>
+                  <div className="mt-3 grid grid-cols-1 gap-3 text-xs text-muted-foreground sm:grid-cols-2 xl:grid-cols-3">
+                    <div className="space-y-1">
+                      <p className="font-medium text-foreground">Custom End Days</p>
+                      <p>{weekGroupingMode === "custom" ? weekGroupingCustomEndDaysInput || DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault : "Auto (Mon-Sun)"}</p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="font-medium text-foreground">Normalisasi Aktif</p>
+                      <p>{weekGroupingMode === "custom" ? (weekGroupingCustomEndDays.join(", ") || "Tidak ada") : "Tidak digunakan"}</p>
+                    </div>
+                    <div className="space-y-1">
+                      <p className="font-medium text-foreground">Tersimpan di Firestore</p>
+                      <p>{weekGroupingUpdatedText}{weekGroupingUpdatedByName ? ` • ${weekGroupingUpdatedByName}` : ""}</p>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
 
               <div className="flex flex-wrap gap-2">
                 <Button type="button" variant="outline" onClick={handleAutoFitColumns} disabled={isAutoFitting} className="w-full justify-center sm:w-auto">
@@ -603,8 +585,8 @@ export function RencanaProduksiPreviewPane({
                           fileName: fileName,
                           presetId: activePreset,
                           monthKey: rpSelectedMonth,
-                          weekMode: rpWeekMode,
-                          customEndDays: rpWeekMode === "custom" ? parseCustomEndDaysInput(rpCustomEndDaysInput) : [],
+                          weekMode: weekGroupingMode,
+                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: sheet,
                           rowCount: tablePreviewModel.aoa.length,
                           colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
@@ -670,8 +652,8 @@ export function RencanaProduksiPreviewPane({
                           fileName: fileName,
                           presetId: activePreset,
                           monthKey: lhpSelectedMonth,
-                          weekMode: lhpWeekMode,
-                          customEndDays: lhpWeekMode === "custom" ? parseCustomEndDaysInput(lhpCustomEndDaysInput) : [],
+                          weekMode: weekGroupingMode,
+                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: sheet,
                           rowCount: tablePreviewModel.aoa.length,
                           colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
@@ -732,8 +714,8 @@ export function RencanaProduksiPreviewPane({
                           fileName: fileName,
                           presetId: activePreset,
                           monthKey: eepeSelectedMonth,
-                          weekMode: eepeWeekMode,
-                          customEndDays: eepeWeekMode === "custom" ? parseCustomEndDaysInput(eepeCustomEndDaysInput) : [],
+                          weekMode: weekGroupingMode,
+                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: sheet,
                           rowCount: tablePreviewModel.aoa.length,
                           colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
@@ -787,8 +769,8 @@ export function RencanaProduksiPreviewPane({
                           fileName: fileName,
                           presetId: activePreset,
                           monthKey: eepeManualSelectedMonth,
-                          weekMode: eepeManualWeekMode,
-                          customEndDays: eepeManualWeekMode === "custom" ? parseCustomEndDaysInput(eepeManualCustomEndDaysInput) : [],
+                          weekMode: weekGroupingMode,
+                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: sheet,
                           rowCount: tablePreviewModel.aoa.length,
                           colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
@@ -842,8 +824,8 @@ export function RencanaProduksiPreviewPane({
                           fileName: fileName,
                           presetId: activePreset,
                           monthKey: bpSelectedMonth,
-                          weekMode: bpWeekMode,
-                          customEndDays: bpWeekMode === "custom" ? parseCustomEndDaysInput(bpCustomEndDaysInput) : [],
+                          weekMode: weekGroupingMode,
+                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: sheet,
                           rowCount: tablePreviewModel.aoa.length,
                           colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,

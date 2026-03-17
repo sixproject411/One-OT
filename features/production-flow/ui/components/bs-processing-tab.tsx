@@ -93,6 +93,7 @@ import {
   type EepeManualProcessingDisplayMode,
   type EepeManualRasaMode,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
+import { applyMonthlyCutoffToAoa } from "@/features/production-flow/ui/lib/monthly-cutoff"
 import {
   buildBsRejectComparison,
   filterBsRejectComparisonRows,
@@ -800,6 +801,7 @@ function BsProcessingPanel({
   const [comparisonStatusFilter, setComparisonStatusFilter] = useState<BsComparisonStatusFilter>("all")
   const [hideMatchedRows, setHideMatchedRows] = useState(false)
   const [hideZeroRows, setHideZeroRows] = useState(false)
+  const [cutoffDay, setCutoffDay] = useState<number | null>(null)
 
   const activeTableStyle = source === "bp" ? styleConfig.bp : styleConfig.eepeManual
   const defaultTableStyle = source === "bp" ? DEFAULT_BS_PROCESSING_STYLE_CONFIG.bp : DEFAULT_BS_PROCESSING_STYLE_CONFIG.eepeManual
@@ -980,6 +982,39 @@ function BsProcessingPanel({
     return data.aoa as CellValue[][]
   }, [data])
 
+  const preferredMonth = useMemo(() => {
+    const monthKey = data?.metadata.monthKey ?? ""
+    const match = monthKey.match(/^\d{4}-(\d{2})$/)
+    if (!match) return undefined
+    const parsed = Number(match[1])
+    return Number.isFinite(parsed) ? parsed : undefined
+  }, [data?.metadata.monthKey])
+
+  const cutoffSourceAoa = useMemo(() => {
+    if (sourceAoa.length === 0) return []
+
+    if (source === "bp") {
+      return applyMonthlyCutoffToAoa(sourceAoa, {
+        cutoffDay,
+        headerRowCount: 3,
+        dataStartCol: 4,
+        percentUnitCol: 1,
+        percentAggregateMode: "average",
+        preferredMonth,
+      })
+    }
+
+    const sourceSchema = resolveEepeManualSchema(sourceAoa)
+    return applyMonthlyCutoffToAoa(sourceAoa, {
+      cutoffDay,
+      headerRowCount: sourceSchema.headerRows,
+      dataStartCol: sourceSchema.dataStartCol,
+      percentUnitCol: sourceSchema.unitCol,
+      percentAggregateMode: "average",
+      preferredMonth,
+    })
+  }, [cutoffDay, preferredMonth, source, sourceAoa])
+
   const comparisonResult = useMemo(() => {
     if (source !== "eepe-manual") return null
     if (!data?.aoa || !oeeData?.aoa) return null
@@ -1061,8 +1096,8 @@ function BsProcessingPanel({
   }, [bpAlluInput, bpNonAlluInput, effectiveBpThresholds.allu, effectiveBpThresholds.nonAllu])
 
   const aoaWithEstimasi = useMemo(
-    () => (source === "bp" ? injectBpEstimasiColumn(sourceAoa, previewBpThresholds) : sourceAoa),
-    [previewBpThresholds, source, sourceAoa],
+    () => (source === "bp" ? injectBpEstimasiColumn(cutoffSourceAoa, previewBpThresholds) : cutoffSourceAoa),
+    [cutoffSourceAoa, previewBpThresholds, source],
   )
   const aoaWithAggregates = useMemo(
     () =>
@@ -1072,8 +1107,8 @@ function BsProcessingPanel({
     [aoaWithEstimasi, previewBpThresholds, source],
   )
   const aoaWithEepePercent = useMemo(
-    () => (source === "eepe-manual" ? injectEepeManualPercentRows(sourceAoa) : sourceAoa),
-    [source, sourceAoa],
+    () => (source === "eepe-manual" ? injectEepeManualPercentRows(cutoffSourceAoa) : cutoffSourceAoa),
+    [cutoffSourceAoa, source],
   )
   const aoaWithEepeTotalGroup = useMemo(
     () => (source === "eepe-manual" ? injectEepeManualAllLinesTotalRows(aoaWithEepePercent) : aoaWithEepePercent),
@@ -1171,6 +1206,20 @@ function BsProcessingPanel({
     (source === "bp" ? aoaWithAggregates.length : aoaWithEepeEstimasi.length) - filteredAoa.length,
   )
 
+  const visibleCutoffDayCount = useMemo(() => {
+    if (cutoffSourceAoa.length === 0) return 0
+    const dataStartCol = source === "bp" ? 4 : resolveEepeManualSchema(cutoffSourceAoa).dataStartCol
+    const headerRow = cutoffSourceAoa[0] ?? []
+    let count = 0
+    for (let colIndex = dataStartCol; colIndex < headerRow.length; colIndex += 1) {
+      const value = headerRow[colIndex]
+      if (value instanceof Date || /^\d{1,2}(?:[\/-]\d{1,2})?/.test(String(value ?? "").trim())) {
+        count += 1
+      }
+    }
+    return count
+  }, [cutoffSourceAoa, source])
+
   const defaultSheetName = source === "bp" ? "BP_BS" : "EEPE_MANUAL_MONTHLY"
 
   const preview = useMemo((): SanitizedSheetPreview | null => {
@@ -1224,6 +1273,12 @@ function BsProcessingPanel({
       cancelled = true
     }
   }, [dateDisplayMode, density, headerMode, preview, tableModel])
+
+  useEffect(() => {
+    setColumnWidths([])
+    setJumpRowInput("")
+    setJumpColInput("")
+  }, [cutoffDay, hideEmptyRows, source])
 
   const eepeSchema = useMemo(() => resolveEepeManualSchema(filteredAoa), [filteredAoa])
   const bpMetricHeaderRowIndex = useMemo(() => findBpMetricHeaderRowIndex(filteredAoa), [filteredAoa])
@@ -1804,7 +1859,7 @@ function BsProcessingPanel({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1 sm:gap-1.5">
+          <div className="flex flex-wrap gap-1 sm:gap-1.5">
           {data.metadata.monthKey ? (
             <Badge variant="secondary" className="text-[10px] sm:text-xs">
               {data.metadata.monthKey}
@@ -1826,6 +1881,11 @@ function BsProcessingPanel({
           <Badge variant="outline" className="text-[10px] sm:text-xs">
             {data.metadata.rowCount}&times;{data.metadata.colCount}
           </Badge>
+          {cutoffDay ? (
+            <Badge variant="outline" className="text-[10px] sm:text-xs">
+              Cutoff s/d {cutoffDay}
+            </Badge>
+          ) : null}
           {data.metadata.sheetName ? (
             <Badge variant="outline" className="max-w-[12rem] truncate text-[10px] sm:max-w-none sm:text-xs">
               {data.metadata.sheetName}
@@ -1854,7 +1914,7 @@ function BsProcessingPanel({
         ) : null}
 
         {(source === "bp" || eepeSubTab === "processing") ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
           <div className="space-y-1">
             <Label className="text-xs">Density</Label>
             <Select value={density} onValueChange={(value) => setDensity(value as Density)}>
@@ -1911,6 +1971,35 @@ function BsProcessingPanel({
               onChange={(event) => setJumpColInput(event.target.value)}
               placeholder="e.g. 5"
             />
+          </div>
+
+          <div className="space-y-1">
+            <Label htmlFor={`cutoff-day-bs-${source}`} className="text-xs">
+              Cut-Off s/d tgl
+            </Label>
+            <Input
+              id={`cutoff-day-bs-${source}`}
+              type="number"
+              min={1}
+              max={31}
+              placeholder="Semua"
+              value={cutoffDay ?? ""}
+              onChange={(event) => {
+                const value = event.target.value
+                if (value === "") {
+                  setCutoffDay(null)
+                  return
+                }
+                const parsed = Number.parseInt(value, 10)
+                if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 31) {
+                  setCutoffDay(parsed)
+                }
+              }}
+              className="h-8 min-w-0 text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            <p className="text-[10px] text-muted-foreground">
+              {cutoffDay ? `Menampilkan ${visibleCutoffDayCount} kolom harian hingga tanggal ${cutoffDay}.` : "Tampilkan seluruh hari pada bulan aktif."}
+            </p>
           </div>
 
           <div className="space-y-1">

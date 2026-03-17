@@ -59,6 +59,7 @@ import {
 import {
   extractAllDowntimeData,
   getAvailableDowntimeSheets,
+  type DowntimeSheetData,
   type DowntimeSheetName,
 } from "@/features/production-flow/model/presets/downtime-utils"
 import { RencanaProduksiPreviewPane } from "@/features/production-flow/ui/components/rencana-produksi-preview-pane"
@@ -180,6 +181,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [downtimeSheetOptions, setDowntimeSheetOptions] = useState<DowntimeSheetName[]>([])
   const [downtimeSelectedSheet, setDowntimeSelectedSheet] = useState<DowntimeSheetName | "">("")
   const [_downtimeFileName, setDowntimeFileName] = useState("")
+  const [downtimeSheetsData, setDowntimeSheetsData] = useState<DowntimeSheetData[]>([])
 
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
@@ -836,7 +838,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           setDowntimeSelectedMonth(monthOptions[0] ?? "")
           setDowntimeSelectedSheet(downtimeData[0].sheetName)
           setDowntimeSheetOptions(availableSheets)
+          setDowntimeSheetsData(downtimeData)
           setDowntimeFileName(fileName)
+        } else {
+          setDowntimeSheetsData([])
         }
       }
     }
@@ -868,6 +873,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setDowntimeSheetOptions([])
     setDowntimeSelectedSheet("")
     setDowntimeFileName("")
+    setDowntimeSheetsData([])
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
@@ -1141,6 +1147,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         rpCustomEndDaysInput={rpCustomEndDaysInput}
         setRpCustomEndDaysInput={setRpCustomEndDaysInput}
         rpNeedsResanitize={rpNeedsResanitize}
+        downtimeSheetsData={downtimeSheetsData}
         handleAutoFitColumns={handleAutoFitColumns}
         handleResetColumnWidths={handleResetColumnWidths}
         handleExportCsv={handleExportCsv}

@@ -41,10 +41,10 @@ export interface DowntimeRecord {
   tindakan: string
   teknisi: string
   operator: string
-  jamTerima: Date | null
-  jamMulai: Date | null
-  jamSelesai: Date | null
-  jamDiterima: Date | null
+  jamTerima: string
+  jamMulai: string
+  jamSelesai: string
+  jamDiterima: string
   responseTime: number
   repairTime: number
   sparePart: string
@@ -148,7 +148,12 @@ export function parseDowntimeSheet(
   const records: DowntimeRecord[] = []
   const headerRow = findHeaderRow(worksheet)
 
-  const aoa = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: "", range: headerRow })
+  const aoa = XLSX.utils.sheet_to_json(worksheet, {
+    header: 1,
+    defval: "",
+    raw: false,
+    range: Math.max(0, headerRow - 1),
+  })
 
   for (let i = 1; i < aoa.length; i++) {
     const row = aoa[i] as unknown[]
@@ -172,10 +177,10 @@ export function parseDowntimeSheet(
       tindakan: String(row[6] || "").trim(),
       teknisi: String(row[7] || "").trim(),
       operator: String(row[8] || "").trim(),
-      jamTerima: row[9] instanceof Date ? row[9] : null,
-      jamMulai: row[10] instanceof Date ? row[10] : null,
-      jamSelesai: row[11] instanceof Date ? row[11] : null,
-      jamDiterima: row[12] instanceof Date ? row[12] : null,
+      jamTerima: normalizeDowntimeTimeValue(row[9]),
+      jamMulai: normalizeDowntimeTimeValue(row[10]),
+      jamSelesai: normalizeDowntimeTimeValue(row[11]),
+      jamDiterima: normalizeDowntimeTimeValue(row[12]),
       responseTime: parseInt(String(row[13])) || 0,
       repairTime: parseInt(String(row[14])) || 0,
       sparePart: String(row[15] || "").trim(),
@@ -203,10 +208,10 @@ export function buildDowntimeAoA(records: DowntimeRecord[]): (string | number | 
       record.tindakan,
       record.teknisi,
       record.operator,
-      record.jamTerima ? record.jamTerima.toISOString() : null,
-      record.jamMulai ? record.jamMulai.toISOString() : null,
-      record.jamSelesai ? record.jamSelesai.toISOString() : null,
-      record.jamDiterima ? record.jamDiterima.toISOString() : null,
+      record.jamTerima,
+      record.jamMulai,
+      record.jamSelesai,
+      record.jamDiterima,
       record.responseTime,
       record.repairTime,
       record.sparePart,
@@ -218,6 +223,22 @@ export function buildDowntimeAoA(records: DowntimeRecord[]): (string | number | 
 
 export function getAvailableDowntimeSheets(workbook: XLSX.WorkBook): DowntimeSheetName[] {
   return DOWNTIME_TARGET_SHEETS.filter((sheetName) => hasDowntimeSheet(workbook, sheetName))
+}
+
+function normalizeDowntimeTimeValue(value: unknown): string {
+  if (value instanceof Date) {
+    return `${value.getHours()}:${String(value.getMinutes()).padStart(2, "0")}`
+  }
+
+  if (typeof value === "number") {
+    return XLSX.SSF.format("h:mm", value).trim()
+  }
+
+  if (typeof value === "string") {
+    return value.trim()
+  }
+
+  return ""
 }
 
 export function extractAllDowntimeData(

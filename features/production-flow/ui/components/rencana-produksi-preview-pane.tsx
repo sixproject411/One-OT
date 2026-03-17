@@ -28,6 +28,7 @@ import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime-fi
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
 import { parseMonthFromFilename } from "@/features/production-flow/model/presets/downtime-utils"
+import { buildDowntimeAoA, type DowntimeSheetData } from "@/features/production-flow/model/presets/downtime-utils"
 import type { BpWeekMode } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import type { EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
 import type { LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
@@ -114,6 +115,7 @@ interface RencanaProduksiPreviewPaneProps {
   rpCustomEndDaysInput: string
   setRpCustomEndDaysInput: (value: string) => void
   rpNeedsResanitize: boolean
+  downtimeSheetsData: DowntimeSheetData[]
   handleAutoFitColumns: () => void
   handleResetColumnWidths: () => void
   handleExportCsv: (aoaOverride?: CellValue[][]) => void
@@ -191,6 +193,7 @@ export function RencanaProduksiPreviewPane({
   rpCustomEndDaysInput,
   setRpCustomEndDaysInput,
   rpNeedsResanitize,
+  downtimeSheetsData,
   handleAutoFitColumns,
   handleResetColumnWidths,
   handleExportCsv,
@@ -891,41 +894,85 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                      if (!hasDataRows) {
-                        toast.error("Tidak ada data. Simpan diblokir.")
-                        setIsSavingToDb(false)
-                        return
-                      }
                       const monthKey = parseMonthFromFilename(fileName)
                       if (!monthKey) {
                         toast.error("Month downtime tidak ditemukan dari nama file")
                         setIsSavingToDb(false)
                         return
                       }
-                      const { error } = await saveDowntimeByMonth(projectId, monthKey, {
-                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
-                        metadata: {
-                          fileName: fileName,
-                          presetId: activePreset,
-                          monthKey: monthKey,
-                          weekMode: "auto",
-                          sheetName: sheet,
-                          rowCount: tablePreviewModel.aoa.length,
-                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
-                        },
-                        savedBy: {
-                          uid: user.uid,
-                          fullName: userProfile?.fullName ?? undefined,
-                        },
-                      })
+
+                      if (downtimeSheetsData.length === 0) {
+                        toast.error("Data downtime tidak ditemukan. Upload ulang file terlebih dahulu.")
+                        setIsSavingToDb(false)
+                        return
+                      }
+
+                      const sheetsWithData = downtimeSheetsData
+                        .map((downtimeSheet) => ({
+                          sheetName: downtimeSheet.sheetName,
+                          aoa: buildDowntimeAoA(downtimeSheet.records),
+                        }))
+                        .filter(({ aoa }) => hasMonthlyDataRows("downtime", aoa))
+
+                      if (sheetsWithData.length === 0) {
+                        toast.error("Semua sheet downtime kosong. Simpan diblokir.")
+                        setIsSavingToDb(false)
+                        return
+                      }
+
+                      const results = await Promise.all(
+                        sheetsWithData.map(async ({ sheetName: downtimeSheetName, aoa: downtimeAoa }) => {
+                          const { error } = await saveDowntimeByMonth(projectId, monthKey, {
+                            aoa: serializeAoa(downtimeAoa as unknown[][]),
+                            metadata: {
+                              fileName,
+                              presetId: activePreset,
+                              monthKey,
+                              weekMode: "auto",
+                              sheetName: downtimeSheetName,
+                              rowCount: downtimeAoa.length,
+                              colCount: downtimeAoa[0]?.length ?? 0,
+                            },
+                            savedBy: {
+                              uid: user.uid,
+                              fullName: userProfile?.fullName ?? undefined,
+                            },
+                          })
+
+                          return {
+                            sheetName: downtimeSheetName,
+                            error,
+                          }
+                        }),
+                      )
+
                       setIsSavingToDb(false)
-                      if (error) {
-                        toast.error("Gagal menyimpan ke database", { description: error })
-                      } else {
-                        toast.success("Data Downtime berhasil disimpan ke database")
+
+                      const failedSheets = results.filter((result) => result.error)
+                      const successCount = results.length - failedSheets.length
+                      const skippedCount = downtimeSheetsData.length - sheetsWithData.length
+
+                      if (successCount > 0) {
+                        const summary = [
+                          `${successCount} sheet berhasil disimpan`,
+                          skippedCount > 0 ? `${skippedCount} sheet kosong dilewati` : null,
+                          failedSheets.length > 0 ? `${failedSheets.length} sheet gagal` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(", ")
+
+                        toast.success("Data downtime berhasil diproses", {
+                          description: summary,
+                        })
+                      }
+
+                      if (failedSheets.length > 0) {
+                        toast.error("Sebagian sheet downtime gagal disimpan", {
+                          description: failedSheets.map((result) => `${result.sheetName}: ${result.error}`).join(" | "),
+                        })
                       }
                     }}
-                    disabled={isSavingToDb || !user || !hasDataRows}
+                    disabled={isSavingToDb || !user || downtimeSheetsData.length === 0}
                     className="w-full justify-center sm:w-auto"
                   >
                     {isSavingToDb ? (
@@ -934,7 +981,7 @@ export function RencanaProduksiPreviewPane({
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-2">
-                        <Database className="h-4 w-4" /> Simpan Downtime
+                        <Database className="h-4 w-4" /> Simpan Semua Downtime
                       </span>
                     )}
                   </Button>

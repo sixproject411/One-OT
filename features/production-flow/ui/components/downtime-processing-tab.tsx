@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import * as XLSX from "xlsx-js-style"
-import { ArrowLeftRight, Calendar as CalendarIcon, CalendarRange, Database, FileSpreadsheet, Loader2 } from "lucide-react"
+import { ArrowLeftRight, Calendar as CalendarIcon, CalendarRange, Columns3, Database, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -120,6 +121,13 @@ function buildPreviewFromAoa(aoa: (string | number | null)[][]): {
   }
 }
 
+function buildFilteredAoa(
+  aoa: (string | number | null)[][],
+  visibleColumnIndexes: number[],
+): (string | number | null)[][] {
+  return aoa.map((row) => visibleColumnIndexes.map((index) => row[index] ?? null))
+}
+
 export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNumbers }: DowntimeProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const [documents, setDocuments] = useState<DowntimeSavedDocument[]>([])
@@ -138,6 +146,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const [jumpColInput, setJumpColInput] = useState("1")
   const [columnWidths, setColumnWidths] = useState<number[]>([])
   const [isAutoFitting, setIsAutoFitting] = useState(false)
+  const [visibleColumnKeys, setVisibleColumnKeys] = useState<string[]>([])
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -190,13 +199,27 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
 
   const resultAoa = useMemo(() => buildDowntimeProcessingAoA(filteredRows), [filteredRows])
   const totalSheets = useMemo(() => new Set(filteredRows.map((row) => row.sheetName)).size, [filteredRows])
+  const columnOptions = useMemo(
+    () =>
+      (resultAoa[0] ?? []).map((header, index) => ({
+        key: `${index}:${String(header)}`,
+        label: String(header),
+        index,
+      })),
+    [resultAoa],
+  )
+  const visibleColumns = useMemo(() => {
+    const keySet = new Set(visibleColumnKeys)
+    return columnOptions.filter((column) => keySet.has(column.key))
+  }, [columnOptions, visibleColumnKeys])
+  const displayAoa = useMemo(() => buildFilteredAoa(resultAoa, visibleColumns.map((column) => column.index)), [resultAoa, visibleColumns])
   const gridData = useMemo(() => {
     if (filteredRows.length === 0) {
       return { preview: null, tableModel: null }
     }
 
-    return buildPreviewFromAoa(resultAoa)
-  }, [filteredRows.length, resultAoa])
+    return buildPreviewFromAoa(displayAoa)
+  }, [displayAoa, filteredRows.length])
   const filterRange = useMemo(() => buildDowntimeFilterRange(reportMonthKey), [reportMonthKey])
   const startDateValue = useMemo(() => parseDateInput(startDate), [startDate])
   const endDateValue = useMemo(() => parseDateInput(endDate), [endDate])
@@ -204,10 +227,31 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const maxFilterDate = useMemo(() => parseDateInput(filterRange.endDate), [filterRange.endDate])
 
   useEffect(() => {
+    if (columnOptions.length === 0) {
+      if (visibleColumnKeys.length > 0) {
+        setVisibleColumnKeys([])
+      }
+      return
+    }
+
+    const validKeys = new Set(columnOptions.map((column) => column.key))
+    const nextKeys = visibleColumnKeys.filter((key) => validKeys.has(key))
+
+    if (nextKeys.length === 0) {
+      setVisibleColumnKeys(columnOptions.map((column) => column.key))
+      return
+    }
+
+    if (nextKeys.length !== visibleColumnKeys.length) {
+      setVisibleColumnKeys(nextKeys)
+    }
+  }, [columnOptions, visibleColumnKeys])
+
+  useEffect(() => {
     setColumnWidths([])
     setJumpRowInput("1")
     setJumpColInput("1")
-  }, [reportMonthKey, selectedLine, startDate, endDate])
+  }, [reportMonthKey, selectedLine, startDate, endDate, visibleColumnKeys])
 
   useEffect(() => {
     if (!gridData.preview || !gridData.tableModel || columnWidths.length > 0) {
@@ -295,12 +339,31 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     }
   }, [filteredRows.length, isExportingExcel, reportMonthKey, resultAoa, selectedLine])
 
+  const handleVisibleColumnChange = useCallback((columnKey: string, checked: boolean) => {
+    setVisibleColumnKeys((current) => {
+      if (checked) {
+        return current.includes(columnKey) ? current : columnOptions.filter((column) => current.includes(column.key) || column.key === columnKey).map((column) => column.key)
+      }
+
+      if (current.length <= 1) {
+        toast.error("Minimal satu kolom harus tetap tampil")
+        return current
+      }
+
+      return current.filter((key) => key !== columnKey)
+    })
+  }, [columnOptions])
+
+  const handleShowAllColumns = useCallback(() => {
+    setVisibleColumnKeys(columnOptions.map((column) => column.key))
+  }, [columnOptions])
+
   const handleCopyRow = useCallback(async (rowIndex: number) => {
     if (rowIndex <= 0) {
       return
     }
 
-    const row = resultAoa[rowIndex]
+    const row = displayAoa[rowIndex]
     if (!row || row.length === 0) {
       return
     }
@@ -313,7 +376,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     } catch {
       toast.error("Gagal menyalin baris ke clipboard")
     }
-  }, [resultAoa])
+  }, [displayAoa])
 
   const getCopyableRowClassName = useCallback(
     (rowIndex: number) =>
@@ -351,6 +414,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
               <Badge variant="secondary">{rows.length} data sumber</Badge>
               <Badge variant="outline">{filteredRows.length} hasil filter</Badge>
               <Badge variant="outline">{totalSheets} sheet</Badge>
+              <Badge variant="outline">{visibleColumns.length} kolom tampil</Badge>
             </div>
           </div>
         </CardHeader>
@@ -509,9 +573,9 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Format Tanggal</Label>
-                  <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
+              <div className="space-y-1">
+                <Label className="text-xs">Format Tanggal</Label>
+                <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
                     <SelectTrigger className="h-9 text-xs sm:text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="full">Full</SelectItem>
@@ -519,6 +583,55 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                       <SelectItem value="datetime">Datetime</SelectItem>
                     </SelectContent>
                   </Select>
+                </div>
+                <div className="space-y-1 md:col-span-2 xl:col-span-2">
+                  <Label className="text-xs">Kolom Tampil</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" className="h-9 w-full justify-between gap-2 text-xs font-normal sm:text-sm">
+                        <span className="truncate text-left">
+                          {visibleColumns.length === columnOptions.length
+                            ? "Semua kolom"
+                            : `${visibleColumns.length} dari ${columnOptions.length} kolom`}
+                        </span>
+                        <Columns3 className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-[calc(100vw-2rem)] max-w-sm p-0 sm:max-w-md">
+                      <div className="space-y-3 p-4">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div>
+                            <p className="text-sm font-medium">Tampilkan Kolom</p>
+                            <p className="text-xs text-muted-foreground">Pilih header yang ingin tampil di tabel downtime.</p>
+                          </div>
+                          <Button type="button" variant="ghost" size="sm" onClick={handleShowAllColumns} className="h-8 px-2 text-xs">
+                            Pilih semua
+                          </Button>
+                        </div>
+                        <div className="grid max-h-72 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+                          {columnOptions.map((column) => {
+                            const isChecked = visibleColumnKeys.includes(column.key)
+                            const isOnlyVisibleColumn = isChecked && visibleColumnKeys.length === 1
+
+                            return (
+                              <label
+                                key={column.key}
+                                className="flex items-start gap-2 rounded-md border p-2 text-xs transition-colors hover:bg-muted/40 sm:text-sm"
+                              >
+                                <Checkbox
+                                  checked={isChecked}
+                                  disabled={isOnlyVisibleColumn}
+                                  onCheckedChange={(checked) => handleVisibleColumnChange(column.key, checked === true)}
+                                  className="mt-0.5"
+                                />
+                                <span className="min-w-0 leading-5">{column.label}</span>
+                              </label>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
                 </div>
                 <div className="space-y-1">
                   <Label className="text-xs">Jump Row</Label>
@@ -536,7 +649,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                   <Select value={jumpColInput} onValueChange={setJumpColInput}>
                     <SelectTrigger className="h-9 text-xs sm:text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {Array.from({ length: Math.min(resultAoa[0]?.length ?? 0, 30) }, (_, index) => String(index + 1)).map((value) => (
+                      {Array.from({ length: Math.min(displayAoa[0]?.length ?? 0, 30) }, (_, index) => String(index + 1)).map((value) => (
                         <SelectItem key={value} value={value}>{value}</SelectItem>
                       ))}
                     </SelectContent>

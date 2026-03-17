@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react"
 import * as XLSX from "xlsx-js-style"
 import { Database, FileSpreadsheet, Loader2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
@@ -120,6 +120,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   // Downtime subscription
   const [downtimeData, setDowntimeData] = useState<DowntimeSavedDocument[]>([])
   const [downtimeSnapshotKey, setDowntimeSnapshotKey] = useState("")
+  const [selectedDowntimeSheet, setSelectedDowntimeSheet] = useState("")
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
@@ -246,7 +247,14 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
   const scopedOeeData = oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null
   const scopedOeeReportData = oeeReportSnapshotKey === activeMonthSnapshotKey ? oeeReportData : null
-  const scopedDowntimeData = downtimeSnapshotKey === activeMonthSnapshotKey ? downtimeData : []
+  const scopedDowntimeData = useMemo(
+    () => (downtimeSnapshotKey === activeMonthSnapshotKey ? downtimeData : []),
+    [activeMonthSnapshotKey, downtimeData, downtimeSnapshotKey],
+  )
+  const selectedDowntimeDocument = useMemo(
+    () => scopedDowntimeData.find((document) => document.metadata.sheetName === selectedDowntimeSheet) ?? scopedDowntimeData[0] ?? null,
+    [scopedDowntimeData, selectedDowntimeSheet],
+  )
 
   const rpLoading = Boolean(activeMonthSnapshotKey) && rpSnapshotKey !== activeMonthSnapshotKey
   const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
@@ -364,15 +372,33 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           deleteTitle="Hapus Data OEE Report?"
         />
       ) : null}
-      {scopedDowntimeData.map((downtimeDocument) => (
+      {selectedDowntimeDocument ? (
         <DatabasePresetCard
-          key={`${downtimeDocument.metadata.monthKey}-${downtimeDocument.metadata.sheetName}`}
-          label={`Downtime - ${downtimeDocument.metadata.sheetName}`}
-          savedData={downtimeDocument}
-          onDelete={() => deleteDowntimeByMonth(projectId, reportMonthKey, downtimeDocument.metadata.sheetName)}
-          deleteTitle={`Hapus Data Downtime ${downtimeDocument.metadata.sheetName}?`}
+          label="Downtime"
+          savedData={selectedDowntimeDocument}
+          onDelete={() => deleteDowntimeByMonth(projectId, reportMonthKey, selectedDowntimeDocument.metadata.sheetName)}
+          deleteTitle={`Hapus Data Downtime ${selectedDowntimeDocument.metadata.sheetName}?`}
+          extraControls={
+            scopedDowntimeData.length > 1 ? (
+              <div className="space-y-1 sm:col-span-2 lg:col-span-1">
+                <Label className="text-xs">Sheet Downtime</Label>
+                <Select value={selectedDowntimeDocument.metadata.sheetName} onValueChange={setSelectedDowntimeSheet}>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue placeholder="Pilih sheet" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {scopedDowntimeData.map((document) => (
+                      <SelectItem key={document.metadata.sheetName} value={document.metadata.sheetName}>
+                        {document.metadata.sheetName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null
+          }
         />
-      ))}
+      ) : null}
     </div>
   )
 }
@@ -438,9 +464,10 @@ interface DatabasePresetCardProps {
   colorized?: boolean
   /** Show a toggle to hide rows where all data columns are empty (BP Rekap BS). */
   canHideEmptyRows?: boolean
+  extraControls?: ReactNode
 }
 
-function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized, canHideEmptyRows }: DatabasePresetCardProps) {
+function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized, canHideEmptyRows, extraControls }: DatabasePresetCardProps) {
   const [isDeleting, setIsDeleting] = useState(false)
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
@@ -768,6 +795,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
 
       <CardContent className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {extraControls}
           <div className="space-y-1">
             <Label className="text-xs">Density</Label>
             <Select value={density} onValueChange={(v) => setDensity(v as Density)}>

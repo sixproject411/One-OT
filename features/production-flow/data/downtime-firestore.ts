@@ -155,6 +155,14 @@ function extractMonthKeysFromSnapshot(snapshot: QuerySnapshot<DocumentData>): st
   return sortMonthKeysDesc(Array.from(months))
 }
 
+function getDowntimeDocumentsForMonth(snapshot: QuerySnapshot<DocumentData>, monthKey: string): DowntimeSavedDocumentList {
+  return snapshot.docs
+    .filter((docSnapshot) => docSnapshot.id !== LATEST_DOC_ID)
+    .map((docSnapshot) => parseDocument(docSnapshot.data()))
+    .filter((document) => sanitizeMonthKey(document.metadata.monthKey) === monthKey)
+    .sort((left, right) => left.metadata.sheetName.localeCompare(right.metadata.sheetName))
+}
+
 async function saveDowntimeLatest(
   projectId: string,
   payload: SaveDowntimePayload,
@@ -234,10 +242,7 @@ async function getDowntimeByMonth(projectId: string, monthKey: string): Promise<
   if (!normalizedMonthKey) return []
 
   const snapshot = await getDocs(downtimeCollectionRef(projectId))
-  return snapshot.docs
-    .map((docSnapshot) => parseDocument(docSnapshot.data()))
-    .filter((document) => sanitizeMonthKey(document.metadata.monthKey) === normalizedMonthKey)
-    .sort((left, right) => left.metadata.sheetName.localeCompare(right.metadata.sheetName))
+  return getDowntimeDocumentsForMonth(snapshot, normalizedMonthKey)
 }
 
 async function deleteDowntimeLatest(projectId: string): Promise<{ error: string | null }> {
@@ -259,14 +264,34 @@ async function deleteDowntimeByMonth(projectId: string, monthKey: string, sheetN
   try {
     if (sheetName) {
       await deleteDoc(downtimeSheetDocRef(projectId, normalizedMonthKey, sheetName))
+
+      const latestSnapshot = await getDoc(downtimeDocRef(projectId))
+      if (latestSnapshot.exists()) {
+        const latestMetadata = parseMetadata(latestSnapshot.data().metadata)
+        const latestMonthKey = sanitizeMonthKey(latestMetadata.monthKey)
+        if (latestMonthKey === normalizedMonthKey && latestMetadata.sheetName === sheetName) {
+          await deleteDoc(downtimeDocRef(projectId))
+        }
+      }
+
       return { error: null }
     }
 
     const snapshot = await getDocs(downtimeCollectionRef(projectId))
     const matchingDocs = snapshot.docs.filter(
-      (docSnapshot) => sanitizeMonthKey(docSnapshot.data().metadata?.monthKey) === normalizedMonthKey,
+      (docSnapshot) =>
+        docSnapshot.id !== LATEST_DOC_ID && sanitizeMonthKey(docSnapshot.data().metadata?.monthKey) === normalizedMonthKey,
     )
     await Promise.all(matchingDocs.map((docSnapshot) => deleteDoc(docSnapshot.ref)))
+
+    const latestSnapshot = await getDoc(downtimeDocRef(projectId))
+    if (latestSnapshot.exists()) {
+      const latestMonthKey = sanitizeMonthKey(latestSnapshot.data().metadata?.monthKey)
+      if (latestMonthKey === normalizedMonthKey) {
+        await deleteDoc(downtimeDocRef(projectId))
+      }
+    }
+
     return { error: null }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Gagal menghapus data"
@@ -317,11 +342,7 @@ function subscribeDowntimeByMonth(
   return onSnapshot(
     downtimeCollectionRef(projectId),
     (snapshot) => {
-      const documents = snapshot.docs
-        .map((docSnapshot) => parseDocument(docSnapshot.data()))
-        .filter((document) => sanitizeMonthKey(document.metadata.monthKey) === normalizedMonthKey)
-        .sort((left, right) => left.metadata.sheetName.localeCompare(right.metadata.sheetName))
-      onData(documents)
+      onData(getDowntimeDocumentsForMonth(snapshot, normalizedMonthKey))
     },
     (error) => {
       onError?.(error)

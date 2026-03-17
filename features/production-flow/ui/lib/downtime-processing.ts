@@ -1,0 +1,201 @@
+import { DOWNTIME_HEADERS } from "@/features/production-flow/model/presets/downtime-utils"
+
+import type { DowntimeSavedDocument } from "@/features/production-flow/data/downtime-firestore"
+
+export interface DowntimeProcessingRow {
+  id: string
+  sheetName: string
+  dateKey: string
+  tanggal: number
+  shift: number
+  line: number
+  kodeDowntime: string
+  noMesin: string
+  keterangan: string
+  tindakan: string
+  teknisi: string
+  operator: string
+  jamTerima: string
+  jamMulai: string
+  jamSelesai: string
+  jamDiterima: string
+  responseTime: number | null
+  repairTime: number | null
+  sparePart: string
+  lineStop: string
+  startAwal: string
+  stopKarena: string
+}
+
+interface DowntimeFilterOptions {
+  line: string
+  startDate: string
+  endDate: string
+}
+
+function normalizeText(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return ""
+  return String(value).trim()
+}
+
+function normalizeNumber(value: string | number | null | undefined): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null
+  }
+
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (!trimmed) return null
+    const parsed = Number(trimmed.replace(/,/g, "."))
+    return Number.isFinite(parsed) ? parsed : null
+  }
+
+  return null
+}
+
+function buildDateKey(monthKey: string | null, dayValue: string | number | null | undefined): string | null {
+  if (!monthKey) return null
+  const monthMatch = monthKey.match(/^(\d{4})-(\d{2})$/)
+  if (!monthMatch) return null
+
+  const day = normalizeNumber(dayValue)
+  if (!day || day < 1) return null
+
+  const year = Number(monthMatch[1])
+  const monthIndex = Number(monthMatch[2]) - 1
+  const candidate = new Date(year, monthIndex, day)
+  if (candidate.getFullYear() !== year || candidate.getMonth() !== monthIndex || candidate.getDate() !== day) {
+    return null
+  }
+
+  return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}
+
+export function buildDowntimeProcessingRows(documents: DowntimeSavedDocument[]): DowntimeProcessingRow[] {
+  return documents.flatMap((document) => {
+    const rows = document.aoa.slice(1)
+
+    return rows.flatMap((row, rowIndex) => {
+      const dateKey = buildDateKey(document.metadata.monthKey, row[0])
+      const line = normalizeNumber(row[2])
+      const shift = normalizeNumber(row[1])
+      if (!dateKey || !line || !shift) {
+        return []
+      }
+
+      return [
+        {
+          id: `${document.metadata.sheetName}-${dateKey}-${line}-${shift}-${rowIndex}`,
+          sheetName: document.metadata.sheetName,
+          dateKey,
+          tanggal: normalizeNumber(row[0]) ?? 0,
+          shift,
+          line,
+          kodeDowntime: normalizeText(row[3]),
+          noMesin: normalizeText(row[4]),
+          keterangan: normalizeText(row[5]),
+          tindakan: normalizeText(row[6]),
+          teknisi: normalizeText(row[7]),
+          operator: normalizeText(row[8]),
+          jamTerima: normalizeText(row[9]),
+          jamMulai: normalizeText(row[10]),
+          jamSelesai: normalizeText(row[11]),
+          jamDiterima: normalizeText(row[12]),
+          responseTime: normalizeNumber(row[13]),
+          repairTime: normalizeNumber(row[14]),
+          sparePart: normalizeText(row[15]),
+          lineStop: normalizeText(row[16]),
+          startAwal: normalizeText(row[17]),
+          stopKarena: normalizeText(row[18]),
+        },
+      ]
+    })
+  })
+}
+
+export function filterDowntimeProcessingRows(
+  rows: DowntimeProcessingRow[],
+  options: DowntimeFilterOptions,
+): DowntimeProcessingRow[] {
+  return rows.filter((row) => {
+    if (options.line !== "all" && String(row.line) !== options.line) {
+      return false
+    }
+
+    if (options.startDate && row.dateKey < options.startDate) {
+      return false
+    }
+
+    if (options.endDate && row.dateKey > options.endDate) {
+      return false
+    }
+
+    return true
+  })
+}
+
+export function getDowntimeLineOptions(rows: DowntimeProcessingRow[], activeLineNumbers: Set<number>): string[] {
+  const lines = new Set<number>()
+
+  for (const row of rows) {
+    if (activeLineNumbers.size === 0 || activeLineNumbers.has(row.line)) {
+      lines.add(row.line)
+    }
+  }
+
+  return Array.from(lines)
+    .sort((left, right) => left - right)
+    .map((line) => String(line))
+}
+
+export function formatDowntimeDate(dateKey: string): string {
+  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return dateKey
+  return `${match[3]}/${match[2]}/${match[1]}`
+}
+
+export function buildDowntimeFilterRange(monthKey: string): { startDate: string; endDate: string } {
+  const match = monthKey.match(/^(\d{4})-(\d{2})$/)
+  if (!match) {
+    return { startDate: "", endDate: "" }
+  }
+
+  const year = Number(match[1])
+  const monthIndex = Number(match[2]) - 1
+  const lastDate = new Date(year, monthIndex + 1, 0).getDate()
+
+  return {
+    startDate: `${year}-${String(monthIndex + 1).padStart(2, "0")}-01`,
+    endDate: `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(lastDate).padStart(2, "0")}`,
+  }
+}
+
+export const DOWNTIME_PROCESSING_EXPORT_HEADERS = ["Tanggal", ...DOWNTIME_HEADERS.slice(1), "Sheet"] as const
+
+export function buildDowntimeProcessingAoA(rows: DowntimeProcessingRow[]): (string | number | null)[][] {
+  return [
+    [...DOWNTIME_PROCESSING_EXPORT_HEADERS],
+    ...rows.map((row) => [
+      row.dateKey,
+      row.shift,
+      row.line,
+      row.kodeDowntime,
+      row.noMesin,
+      row.keterangan,
+      row.tindakan,
+      row.teknisi,
+      row.operator,
+      row.jamTerima,
+      row.jamMulai,
+      row.jamSelesai,
+      row.jamDiterima,
+      row.responseTime,
+      row.repairTime,
+      row.sparePart,
+      row.lineStop,
+      row.startAwal,
+      row.stopKarena,
+      row.sheetName,
+    ]),
+  ]
+}

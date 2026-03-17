@@ -19,6 +19,7 @@ import { subscribeOeeReportMonthKeys } from "@/features/production-flow/data/oee
 import { subscribeRpWaferAwalMonthKeys } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { subscribeRpWaferMonthKeys } from "@/features/production-flow/data/rp-wafer-firestore"
 import { subscribeDowntimeMonthKeys } from "@/features/production-flow/data/downtime-firestore"
+import { DowntimeProcessingTab } from "@/features/production-flow/ui/components/downtime-processing-tab"
 import { ItemDatabaseTab } from "@/features/production-flow/ui/components/item-database-tab"
 import { MasterItemTab } from "@/features/production-flow/ui/components/master-item-tab"
 import { MasterLineTab } from "@/features/production-flow/ui/components/master-line-tab"
@@ -48,7 +49,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const { hasLines, activeLineNumbers, activeLineLabels, loading: linesLoading } = useMasterLines(projectId)
   const [masterView, setMasterView] = useState<"line" | "item" | "mesin">("line")
   const [reportView, setReportView] = useState<"database" | "item-database" | "data-processing" | "sic" | "daily-report">("database")
-  const [processingView, setProcessingView] = useState<"plan-vs-actual" | "bs-processing" | "oee-processing">("plan-vs-actual")
+  const [processingView, setProcessingView] = useState<"plan-vs-actual" | "bs-processing" | "oee-processing" | "downtime-processing">("plan-vs-actual")
   const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
   const [reportMonthKey, setReportMonthKey] = useState<string>("")
   const [reportMonthsLoading, setReportMonthsLoading] = useState(true)
@@ -64,6 +65,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     "plan-vs-actual": true,
     "bs-processing": false,
     "oee-processing": false,
+    "downtime-processing": false,
   })
 
   const masterItems = useMemo(
@@ -91,6 +93,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       { value: "plan-vs-actual" as const, label: "PvA", fullLabel: "Plan vs Actual", icon: ArrowLeftRight },
       { value: "bs-processing" as const, label: "BS", fullLabel: "Pengolahan BS", icon: ClipboardList },
       { value: "oee-processing" as const, label: "OEE", fullLabel: "Pengolahan OEE", icon: Timer },
+      { value: "downtime-processing" as const, label: "Downtime", fullLabel: "Pengolahan Downtime", icon: Database },
     ],
     [],
   )
@@ -105,7 +108,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     setMountedReportViews((prev) => ({ ...prev, [value]: true }))
   }
 
-  const handleProcessingViewChange = (value: "plan-vs-actual" | "bs-processing" | "oee-processing") => {
+  const handleProcessingViewChange = (value: "plan-vs-actual" | "bs-processing" | "oee-processing" | "downtime-processing") => {
     setProcessingView(value)
     setMountedProcessingViews((prev) => ({ ...prev, [value]: true }))
   }
@@ -402,7 +405,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                       <div className="space-y-1">
                         <p className="text-sm font-medium">Pengolahan Data</p>
                         <p className="text-xs text-muted-foreground">
-                          Gabungkan analisis Plan vs Actual, pengolahan BS, dan pengolahan OEE dalam satu area yang lebih ringkas.
+                          Gabungkan analisis Plan vs Actual, pengolahan BS, pengolahan OEE, dan pengolahan downtime dalam satu area yang lebih ringkas.
                         </p>
                       </div>
                       <div className="sm:hidden">
@@ -451,6 +454,15 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                   {mountedProcessingViews["oee-processing"] ? (
                     <div className={cn(processingView === "oee-processing" ? "" : "hidden")} aria-hidden={processingView !== "oee-processing"}>
                       <OeeProcessingTab
+                        projectId={projectId}
+                        reportMonthKey={reportMonthKey}
+                        activeLineNumbers={activeLineNumbers}
+                      />
+                    </div>
+                  ) : null}
+                  {mountedProcessingViews["downtime-processing"] ? (
+                    <div className={cn(processingView === "downtime-processing" ? "" : "hidden")} aria-hidden={processingView !== "downtime-processing"}>
+                      <DowntimeProcessingTab
                         projectId={projectId}
                         reportMonthKey={reportMonthKey}
                         activeLineNumbers={activeLineNumbers}

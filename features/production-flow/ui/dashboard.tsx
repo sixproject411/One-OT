@@ -18,6 +18,7 @@ import { subscribeOeeEntryMonthKeys } from "@/features/production-flow/data/oee-
 import { subscribeOeeReportMonthKeys } from "@/features/production-flow/data/oee-report-firestore"
 import { subscribeRpWaferAwalMonthKeys } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { subscribeRpWaferMonthKeys } from "@/features/production-flow/data/rp-wafer-firestore"
+import { subscribeDowntimeMonthKeys } from "@/features/production-flow/data/downtime-firestore"
 import { ItemDatabaseTab } from "@/features/production-flow/ui/components/item-database-tab"
 import { MasterItemTab } from "@/features/production-flow/ui/components/master-item-tab"
 import { MasterLineTab } from "@/features/production-flow/ui/components/master-line-tab"
@@ -103,6 +104,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       bp: [] as string[],
       oee: [] as string[],
       oeeReport: [] as string[],
+      downtime: [] as string[],
     }
 
     const buildAndSet = () => {
@@ -116,6 +118,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
           ...sourceMonths.bp,
           ...sourceMonths.oee,
           ...sourceMonths.oeeReport,
+          ...sourceMonths.downtime,
         ]),
       ).sort((left, right) => right.localeCompare(left))
       setReportMonthOptions(merged)
@@ -158,6 +161,10 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       sourceMonths.oeeReport = months
       buildAndSet()
     })
+    const unsubDowntime = subscribeDowntimeMonthKeys(projectId, (months) => {
+      sourceMonths.downtime = months
+      buildAndSet()
+    })
 
     return () => {
       unsubRpUpdate()
@@ -168,6 +175,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       unsubBp()
       unsubOee()
       unsubOeeReport()
+      unsubDowntime()
     }
   }, [projectId])
 

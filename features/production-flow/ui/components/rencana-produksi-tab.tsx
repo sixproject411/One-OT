@@ -56,6 +56,11 @@ import {
   type SanitizedSheetPreview,
   type SanitizerOptions,
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import {
+  extractAllDowntimeData,
+  getAvailableDowntimeSheets,
+  type DowntimeSheetName,
+} from "@/features/production-flow/model/presets/downtime-utils"
 import { RencanaProduksiPreviewPane } from "@/features/production-flow/ui/components/rencana-produksi-preview-pane"
 import { RencanaProduksiUploadPane } from "@/features/production-flow/ui/components/rencana-produksi-upload-pane"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
@@ -168,6 +173,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [rpPlanSource, setRpPlanSource] = useState<RpPlanSource>("update")
   const [rpCustomEndDaysInput, setRpCustomEndDaysInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [rpAppliedBuildSignature, setRpAppliedBuildSignature] = useState("")
+
+  // Downtime state
+  const [_downtimeMonthOptions, setDowntimeMonthOptions] = useState<string[]>([])
+  const [_downtimeSelectedMonth, setDowntimeSelectedMonth] = useState("")
+  const [downtimeSheetOptions, setDowntimeSheetOptions] = useState<DowntimeSheetName[]>([])
+  const [downtimeSelectedSheet, setDowntimeSelectedSheet] = useState<DowntimeSheetName | "">("")
+  const [_downtimeFileName, setDowntimeFileName] = useState("")
 
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
@@ -813,6 +825,17 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       } else {
         setRpAppliedBuildSignature("")
       }
+      if (postFiltered.detectedPreset === "downtime" && workbookForRun) {
+        const availableSheets = getAvailableDowntimeSheets(workbookForRun)
+        const downtimeData = extractAllDowntimeData(workbookForRun, fileName)
+        if (downtimeData.length > 0) {
+          const monthOptions = [...new Set(downtimeData.map(d => d.monthKey))].sort()
+          setDowntimeMonthOptions(monthOptions)
+          setDowntimeSelectedSheet(downtimeData[0].sheetName)
+          setDowntimeSheetOptions(availableSheets)
+          setDowntimeFileName(fileName)
+        }
+      }
     }
 
     processWorkbook().catch((e) => {
@@ -837,6 +860,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setRpMonthOptions([]); setRpSelectedMonth("")
     setRpPlanSource("update")
     setRpAppliedBuildSignature("")
+    setDowntimeMonthOptions([])
+    setDowntimeSelectedMonth("")
+    setDowntimeSheetOptions([])
+    setDowntimeSelectedSheet("")
+    setDowntimeFileName("")
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
@@ -1031,6 +1059,9 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         resanitize={resanitize}
         hasWorkbook={Boolean(workbook)}
         activeLineLabels={activeLineLabels}
+        downtimeSelectedSheet={downtimeSelectedSheet}
+        setDowntimeSelectedSheet={setDowntimeSelectedSheet}
+        downtimeSheetOptions={downtimeSheetOptions}
       />
 
       <RencanaProduksiPreviewPane

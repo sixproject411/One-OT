@@ -5,6 +5,7 @@ import {
   applyBpRekapBsPreset,
   isBpRekapBsWorkbook,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
+import { isDowntimeWorkbook } from "@/features/production-flow/model/presets/downtime-preset"
 import { isEepeManualWorkbook } from "@/features/production-flow/model/presets/eepe-manual-rekap-extractor"
 import { isEepeWorkbook } from "@/features/production-flow/model/presets/eepe-preset"
 import { isLhpInputFgWorkbook } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
@@ -33,6 +34,7 @@ export type MonthlyPlanPresetMode =
   | "bp-rekap-bs"
   | "oee-entry"
   | "oee-report"
+  | "downtime"
 export type MonthlyPlanPresetId =
   | "none"
   | "rp-wafer"
@@ -42,6 +44,7 @@ export type MonthlyPlanPresetId =
   | "bp-rekap-bs"
   | "oee-entry"
   | "oee-report"
+  | "downtime"
 
 interface ApplyPresetParams {
   workbook: XLSX.WorkBook
@@ -115,6 +118,10 @@ export function applyPresetPostFilter({
 }
 
 export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
+  if (isDowntimeWorkbook(workbook)) {
+    return "downtime"
+  }
+
   if (isLhpInputFgWorkbook(workbook)) {
     return "lhp-input-fg"
   }

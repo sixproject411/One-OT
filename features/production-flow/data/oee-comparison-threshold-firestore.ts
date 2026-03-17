@@ -13,6 +13,7 @@ export type OeeComparisonThresholdKey =
   | "unplannedDt"
   | "standardOutput"
   | "goodOutputKg"
+  | "actualOutput"
 
 export interface OeeComparisonThresholds {
   noOrder: number
@@ -25,6 +26,7 @@ export interface OeeComparisonThresholds {
   unplannedDt: number
   standardOutput: number
   goodOutputKg: number
+  actualOutput: number
 }
 
 export interface OeeComparisonThresholdConfig {
@@ -46,6 +48,7 @@ export const DEFAULT_OEE_COMPARISON_THRESHOLDS: OeeComparisonThresholds = {
   unplannedDt: 0.001,
   standardOutput: 2,
   goodOutputKg: 0.5,
+  actualOutput: 2,
 }
 
 const THRESHOLD_KEYS: OeeComparisonThresholdKey[] = [
@@ -59,6 +62,7 @@ const THRESHOLD_KEYS: OeeComparisonThresholdKey[] = [
   "unplannedDt",
   "standardOutput",
   "goodOutputKg",
+  "actualOutput",
 ]
 
 function docRef(projectId: string) {
@@ -89,6 +93,7 @@ function parseThresholds(raw: unknown): OeeComparisonThresholds {
     unplannedDt: clampThreshold(source.unplannedDt, DEFAULT_OEE_COMPARISON_THRESHOLDS.unplannedDt),
     standardOutput: clampThreshold(source.standardOutput, DEFAULT_OEE_COMPARISON_THRESHOLDS.standardOutput),
     goodOutputKg: clampThreshold(source.goodOutputKg, DEFAULT_OEE_COMPARISON_THRESHOLDS.goodOutputKg),
+    actualOutput: clampThreshold(source.actualOutput, DEFAULT_OEE_COMPARISON_THRESHOLDS.actualOutput),
   }
 }
 

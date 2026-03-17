@@ -106,6 +106,7 @@ const THRESHOLD_FIELDS: Array<{ key: keyof OeeComparisonThresholds; label: strin
   { key: "unplannedDt", label: "Unplanned DT", unit: "menit" },
   { key: "standardOutput", label: "Standard Output", unit: "qty" },
   { key: "goodOutputKg", label: "Good Output Kg", unit: "kg" },
+  { key: "actualOutput", label: "Actual Output", unit: "qty" },
 ]
 
 function formatThresholdInput(value: number): string {
@@ -134,6 +135,7 @@ function thresholdsToInputs(thresholds: OeeComparisonThresholds): Record<keyof O
     unplannedDt: formatThresholdInput(thresholds.unplannedDt),
     standardOutput: formatThresholdInput(thresholds.standardOutput),
     goodOutputKg: formatThresholdInput(thresholds.goodOutputKg),
+    actualOutput: formatThresholdInput(thresholds.actualOutput),
   }
 }
 
@@ -322,6 +324,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       "Good Output Kg Entry",
       "Good Output Kg Report",
       "Selisih Good Output Kg",
+      "Actual Output Entry",
+      "Actual Output Report",
+      "Selisih Actual Output",
       "Item Distinct Entry",
       "Item Distinct Report",
       "Status",
@@ -369,6 +374,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       row.entryGoodOutputKg,
       row.reportGoodOutputKg,
       row.gapGoodOutputKg,
+      row.entryActualOutput,
+      row.reportActualOutput,
+      row.gapActualOutput,
       row.entryItemDistinctCount,
       row.reportItemDistinctCount,
       getStatusLabel(row.status),
@@ -668,6 +676,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                       <TableHead className="whitespace-nowrap text-xs text-right">Unplanned DT (E/R)</TableHead>
                       <TableHead className="whitespace-nowrap text-xs text-right">Std Output (E/R)</TableHead>
                       <TableHead className="whitespace-nowrap text-xs text-right">Good Kg (E/R)</TableHead>
+                      <TableHead className="whitespace-nowrap text-xs text-right">Actual (E/R)</TableHead>
                       <TableHead className="whitespace-nowrap text-xs text-right">Item Distinct (E/R)</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">Status</TableHead>
                       <TableHead className="whitespace-nowrap text-xs">Catatan</TableHead>
@@ -676,7 +685,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                   <TableBody>
                     {filteredComparisonRows.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={17} className="py-8 text-center text-xs text-muted-foreground">
+                        <TableCell colSpan={18} className="py-8 text-center text-xs text-muted-foreground">
                           Tidak ada data perbandingan untuk filter saat ini.
                         </TableCell>
                       </TableRow>
@@ -716,6 +725,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                           </TableCell>
                           <TableCell className="text-right text-xs">
                             {formatOutputNumber(row.entryGoodOutputKg)} / {formatOutputNumber(row.reportGoodOutputKg)}
+                          </TableCell>
+                          <TableCell className="text-right text-xs">
+                            {formatOutputNumber(row.entryActualOutput)} / {formatOutputNumber(row.reportActualOutput)}
                           </TableCell>
                           <TableCell className="text-right text-xs">
                             {row.entryItemDistinctCount} / {row.reportItemDistinctCount}

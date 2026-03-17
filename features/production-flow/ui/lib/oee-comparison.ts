@@ -13,6 +13,7 @@ export type OeeComparisonThresholdKey =
   | "unplannedDt"
   | "standardOutput"
   | "goodOutputKg"
+  | "actualOutput"
 
 export interface OeeComparisonThresholds {
   noOrder: number
@@ -25,6 +26,7 @@ export interface OeeComparisonThresholds {
   unplannedDt: number
   standardOutput: number
   goodOutputKg: number
+  actualOutput: number
 }
 
 export const DEFAULT_OEE_COMPARISON_THRESHOLDS: OeeComparisonThresholds = {
@@ -38,6 +40,7 @@ export const DEFAULT_OEE_COMPARISON_THRESHOLDS: OeeComparisonThresholds = {
   unplannedDt: 0.001,
   standardOutput: 2,
   goodOutputKg: 0.5,
+  actualOutput: 2,
 }
 
 const THRESHOLD_KEYS: OeeComparisonThresholdKey[] = [
@@ -51,6 +54,7 @@ const THRESHOLD_KEYS: OeeComparisonThresholdKey[] = [
   "unplannedDt",
   "standardOutput",
   "goodOutputKg",
+  "actualOutput",
 ]
 
 export type OeeComparisonStatus = "ok" | "mismatch" | "missing-entry" | "missing-report"
@@ -68,6 +72,7 @@ export type OeeComparisonMetricKey =
   | "unplannedDt"
   | "standardOutput"
   | "goodOutputKg"
+  | "actualOutput"
   | "itemDistinctCount"
 
 export type OeeComparisonMetricOutcome = "match" | "mismatch" | "missing-entry" | "missing-report"
@@ -165,6 +170,9 @@ export interface OeeComparisonRow {
   entryGoodOutputKg: number | null
   reportGoodOutputKg: number | null
   gapGoodOutputKg: number | null
+  entryActualOutput: number | null
+  reportActualOutput: number | null
+  gapActualOutput: number | null
   metricDetails: OeeComparisonMetricDetail[]
   matchedMetricCount: number
   mismatchedMetricCount: number
@@ -234,6 +242,7 @@ interface EntryColumns {
   unplannedDtCol: number
   standardOutputCol: number
   goodOutputKgCol: number
+  actualOutputCol: number
 }
 
 interface ReportColumns {
@@ -259,6 +268,7 @@ interface ReportColumns {
   unplannedDtCol: number
   standardOutputCol: number
   goodOutputKgCol: number
+  totalInputCol: number
 }
 
 interface GroupAggregate {
@@ -279,6 +289,7 @@ interface GroupAggregate {
   unplannedDtSum: number
   standardOutputSum: number
   goodOutputKgSum: number
+  actualOutputSum: number
 }
 
 interface RateItemAggregate {
@@ -581,6 +592,7 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
       ["KG"],
       3
     )
+    const actualOutputCol = selectHeaderColumn(row, ["ACTUAL OUTPUT"])
 
     if (
       tanggalCol >= 0 &&
@@ -601,7 +613,8 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
       plannedDtCol >= 0 &&
       unplannedDtCol >= 0 &&
       standardOutputCol >= 0 &&
-      goodOutputKgCol >= 0
+      goodOutputKgCol >= 0 &&
+      actualOutputCol >= 0
     ) {
       return {
         headerRowIndex: rowIndex,
@@ -624,6 +637,7 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
         unplannedDtCol,
         standardOutputCol,
         goodOutputKgCol,
+        actualOutputCol,
       }
     }
   }
@@ -655,6 +669,7 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
     const unplannedDtCol = selectHeaderColumn(row, ["TOTALUNPLANNEDDT"])
     const standardOutputCol = selectHeaderColumn(row, ["STANDARDOUTPUT"])
     const goodOutputKgCol = selectHeaderColumn(row, ["TOTALGOODQTY"])
+    const totalInputCol = selectHeaderColumn(row, ["TOTALINPUT"])
 
     if (
       trxTglCol >= 0 &&
@@ -675,7 +690,8 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
       plannedDtCol >= 0 &&
       unplannedDtCol >= 0 &&
       standardOutputCol >= 0 &&
-      goodOutputKgCol >= 0
+      goodOutputKgCol >= 0 &&
+      totalInputCol >= 0
     ) {
       return {
         headerRowIndex: rowIndex,
@@ -700,6 +716,7 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
         unplannedDtCol,
         standardOutputCol,
         goodOutputKgCol,
+        totalInputCol,
       }
     }
   }
@@ -724,6 +741,7 @@ function getOrCreateGroup(
     | "unplannedDtSum"
     | "standardOutputSum"
     | "goodOutputKgSum"
+    | "actualOutputSum"
   >
 ): GroupAggregate {
   const existing = map.get(key)
@@ -743,6 +761,7 @@ function getOrCreateGroup(
     unplannedDtSum: 0,
     standardOutputSum: 0,
     goodOutputKgSum: 0,
+    actualOutputSum: 0,
   }
   map.set(key, created)
   return created
@@ -808,6 +827,7 @@ function collectEntryGroups(aoa: CellValue[][]): { map: Map<string, GroupAggrega
     group.unplannedDtSum += parseLocalizedNumber(row[columns.unplannedDtCol] ?? null) ?? 0
     group.standardOutputSum += parseLocalizedNumber(row[columns.standardOutputCol] ?? null) ?? 0
     group.goodOutputKgSum += parseLocalizedNumber(row[columns.goodOutputKgCol] ?? null) ?? 0
+    group.actualOutputSum += parseLocalizedNumber(row[columns.actualOutputCol] ?? null) ?? 0
     dates.add(dateKey)
   }
 
@@ -853,6 +873,7 @@ function collectReportGroups(aoa: CellValue[][]): { map: Map<string, GroupAggreg
     group.unplannedDtSum += parseLocalizedNumber(row[columns.unplannedDtCol] ?? null) ?? 0
     group.standardOutputSum += parseLocalizedNumber(row[columns.standardOutputCol] ?? null) ?? 0
     group.goodOutputKgSum += parseLocalizedNumber(row[columns.goodOutputKgCol] ?? null) ?? 0
+    group.actualOutputSum += parseLocalizedNumber(row[columns.totalInputCol] ?? null) ?? 0
     dates.add(dateKey)
   }
 
@@ -1096,6 +1117,8 @@ export function buildOeeComparison({
     const reportStandardOutput = reportGroup ? reportGroup.standardOutputSum : null
     const entryGoodOutputKg = entryGroup ? entryGroup.goodOutputKgSum : null
     const reportGoodOutputKg = reportGroup ? reportGroup.goodOutputKgSum : null
+    const entryActualOutput = entryGroup ? entryGroup.actualOutputSum : null
+    const reportActualOutput = reportGroup ? reportGroup.actualOutputSum : null
 
     const gapCalendarTime = entryCalendarTime !== null && reportCalendarTime !== null ? entryCalendarTime - reportCalendarTime : null
     const gapNoOrder = entryNoOrder !== null && reportNoOrder !== null ? entryNoOrder - reportNoOrder : null
@@ -1111,6 +1134,8 @@ export function buildOeeComparison({
       entryStandardOutput !== null && reportStandardOutput !== null ? entryStandardOutput - reportStandardOutput : null
     const gapGoodOutputKg =
       entryGoodOutputKg !== null && reportGoodOutputKg !== null ? entryGoodOutputKg - reportGoodOutputKg : null
+    const gapActualOutput =
+      entryActualOutput !== null && reportActualOutput !== null ? entryActualOutput - reportActualOutput : null
 
     const notes: string[] = []
     const hasDuplicateEntry = (entryGroup?.rowCount ?? 0) > 1
@@ -1283,6 +1308,15 @@ export function buildOeeComparison({
         affectsStatus: true,
       }),
       buildMetricDetail({
+        key: "actualOutput",
+        label: "Actual Output",
+        unit: "count",
+        entryValue: entryActualOutput,
+        reportValue: reportActualOutput,
+        tolerance: resolvedThresholds.actualOutput,
+        affectsStatus: true,
+      }),
+      buildMetricDetail({
         key: "itemDistinctCount",
         label: "Item Distinct",
         unit: "count",
@@ -1350,6 +1384,9 @@ export function buildOeeComparison({
       entryGoodOutputKg,
       reportGoodOutputKg,
       gapGoodOutputKg,
+      entryActualOutput,
+      reportActualOutput,
+      gapActualOutput,
       metricDetails,
       matchedMetricCount,
       mismatchedMetricCount,

@@ -7,6 +7,7 @@ export type ProductionFlowPresetKey =
   | "bp-rekap-bs"
   | "oee-entry"
   | "oee-report"
+  | "downtime"
 
 export type ProductionFlowPresetModeKey = ProductionFlowPresetKey | "auto"
 
@@ -62,6 +63,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "bp-rekap-bs": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "oee-entry": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "oee-report": { accept: ".xls,.xlsx", multiple: false, browseLabel: "Browse .xls/.xlsx" },
+    "downtime": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
   },
   pivotSchemas: {
     none: { headerRowCount: 3, metaColCount: 3 },
@@ -72,6 +74,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "bp-rekap-bs": { headerRowCount: 3, metaColCount: 4 },
     "oee-entry": { headerRowCount: 1, metaColCount: 8 },
     "oee-report": { headerRowCount: 1, metaColCount: 10 },
+    "downtime": { headerRowCount: 1, metaColCount: 0 },
   },
 }
 

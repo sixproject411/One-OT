@@ -63,6 +63,11 @@ import {
   subscribeOeeReportByMonth,
   type OeeReportSavedDocument,
 } from "@/features/production-flow/data/oee-report-firestore"
+import {
+  deleteDowntimeByMonth,
+  subscribeDowntimeByMonth,
+  type DowntimeSavedDocument,
+} from "@/features/production-flow/data/downtime-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -111,6 +116,10 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   // OEE Report subscription
   const [oeeReportData, setOeeReportData] = useState<OeeReportSavedDocument | null>(null)
   const [oeeReportSnapshotKey, setOeeReportSnapshotKey] = useState("")
+
+  // Downtime subscription
+  const [downtimeData, setDowntimeData] = useState<DowntimeSavedDocument | null>(null)
+  const [downtimeSnapshotKey, setDowntimeSnapshotKey] = useState("")
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
@@ -216,6 +225,19 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     return unsub
   }, [projectId, reportMonthKey])
 
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeDowntimeByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setDowntimeData(data); setDowntimeSnapshotKey(snapshotKey) },
+      () => { setDowntimeData(null); setDowntimeSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
   const scopedRpData = rpSnapshotKey === activeMonthSnapshotKey ? rpData : null
   const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
   const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
@@ -224,6 +246,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
   const scopedOeeData = oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null
   const scopedOeeReportData = oeeReportSnapshotKey === activeMonthSnapshotKey ? oeeReportData : null
+  const scopedDowntimeData = downtimeSnapshotKey === activeMonthSnapshotKey ? downtimeData : null
 
   const rpLoading = Boolean(activeMonthSnapshotKey) && rpSnapshotKey !== activeMonthSnapshotKey
   const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
@@ -233,6 +256,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const bpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
   const oeeLoading = Boolean(activeMonthSnapshotKey) && oeeSnapshotKey !== activeMonthSnapshotKey
   const oeeReportLoading = Boolean(activeMonthSnapshotKey) && oeeReportSnapshotKey !== activeMonthSnapshotKey
+  const _downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
 
   const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || eepeManualLoading || bpLoading || oeeLoading || oeeReportLoading
 
@@ -249,7 +273,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     )
   }
 
-  if (!scopedRpData && !scopedRpAwalData && !scopedLhpData && !scopedEepeData && !scopedEepeManualData && !scopedBpData && !scopedOeeData && !scopedOeeReportData) {
+  if (!scopedRpData && !scopedRpAwalData && !scopedLhpData && !scopedEepeData && !scopedEepeManualData && !scopedBpData && !scopedOeeData && !scopedOeeReportData && !scopedDowntimeData) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
@@ -338,6 +362,14 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           savedData={scopedOeeReportData}
           onDelete={() => deleteOeeReportByMonth(projectId, reportMonthKey)}
           deleteTitle="Hapus Data OEE Report?"
+        />
+      ) : null}
+      {scopedDowntimeData ? (
+        <DatabasePresetCard
+          label="Downtime"
+          savedData={scopedDowntimeData}
+          onDelete={() => deleteDowntimeByMonth(projectId, reportMonthKey)}
+          deleteTitle="Hapus Data Downtime?"
         />
       ) : null}
     </div>

@@ -16,6 +16,7 @@ import { type EepeWeekMode } from "@/features/production-flow/model/presets/eepe
 import { type LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import { type MonthlyPlanPresetId, type MonthlyPlanPresetMode } from "@/features/production-flow/model/presets/preset-registry"
 import { type RpWaferWeekMode } from "@/features/production-flow/model/presets/rp-wafer-preset"
+import type { DowntimeSheetName } from "@/features/production-flow/model/presets/downtime-utils"
 import { type SanitizerOptions } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { getPresetLabel, toSafeNumber } from "@/features/production-flow/ui/lib/dashboard-utils"
 import { cn } from "@/lib/utils"
@@ -103,6 +104,9 @@ interface RencanaProduksiUploadPaneProps {
   resanitize: () => void
   hasWorkbook: boolean
   activeLineLabels: string[]
+  downtimeSelectedSheet: DowntimeSheetName | ""
+  setDowntimeSelectedSheet: Dispatch<SetStateAction<DowntimeSheetName | "">>
+  downtimeSheetOptions: DowntimeSheetName[]
 }
 
 export function RencanaProduksiUploadPane({
@@ -169,6 +173,9 @@ export function RencanaProduksiUploadPane({
   resanitize,
   hasWorkbook,
   activeLineLabels,
+  downtimeSelectedSheet,
+  setDowntimeSelectedSheet,
+  downtimeSheetOptions,
 }: RencanaProduksiUploadPaneProps) {
   const isEepeManual = activePreset === "eepe-manual"
   const isAutoMode = presetMode === "auto"
@@ -223,6 +230,7 @@ export function RencanaProduksiUploadPane({
                     <SelectItem value="bp-rekap-bs">BP Packing - REKAP_BS</SelectItem>
                     <SelectItem value="oee-entry">OEE Entry</SelectItem>
                     <SelectItem value="oee-report">OEE Report</SelectItem>
+                    <SelectItem value="downtime">Downtime</SelectItem>
                     <SelectItem value="none">None (Raw Sanitized)</SelectItem>
                   </SelectContent>
                 </Select>
@@ -463,6 +471,22 @@ export function RencanaProduksiUploadPane({
                       />
                       <p className="text-[11px] text-muted-foreground">{DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}</p>
                     </div>
+                  </div>
+                ) : activePreset === "downtime" ? (
+                  <div className="space-y-3 rounded-lg border p-3">
+                    <p className="text-sm font-medium">Downtime</p>
+                    <div className="space-y-1">
+                      <Label>Sheet</Label>
+                      <Select value={downtimeSelectedSheet || undefined} onValueChange={(value) => setDowntimeSelectedSheet(value as DowntimeSheetName)} disabled={downtimeSheetOptions.length === 0}>
+                        <SelectTrigger><SelectValue placeholder="Select sheet" /></SelectTrigger>
+                        <SelectContent>
+                          {downtimeSheetOptions.map((sheet) => (
+                            <SelectItem key={sheet} value={sheet}>{sheet}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <p className="text-xs text-muted-foreground">Pilih sheet yang ingin ditampilkan. Available: {downtimeSheetOptions.join(", ") || "None"}</p>
                   </div>
                 ) : null}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

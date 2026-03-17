@@ -173,7 +173,7 @@ export function filterDowntimeProcessingRows(
   options: DowntimeFilterOptions,
 ): DowntimeProcessingRow[] {
   return rows.filter((row) => {
-    const hasLineStop = row.lineStop.length > 0
+    const hasLineStop = row.lineStopMinutes > 0
 
     if (options.line !== "all" && String(row.line) !== options.line) {
       return false

@@ -492,13 +492,13 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 <SelectTrigger className="h-9 text-xs sm:text-sm">
                   <SelectValue placeholder="Pilih filter line stop" />
                 </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua</SelectItem>
-                  <SelectItem value="with-line-stop">Ada Line Stop</SelectItem>
-                  <SelectItem value="without-line-stop">Tidak Ada Line Stop</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+                  <SelectContent>
+                    <SelectItem value="all">Semua</SelectItem>
+                  <SelectItem value="with-line-stop">Stop Line &gt; 0 Menit</SelectItem>
+                  <SelectItem value="without-line-stop">Stop Line = 0 Menit</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             <div className="space-y-1">
               <Label className="text-xs">Tanggal Mulai</Label>
               <Popover open={isStartDateOpen} onOpenChange={setIsStartDateOpen}>
@@ -572,8 +572,8 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
               <p className="text-xs text-muted-foreground sm:text-sm">
                 Menampilkan data downtime bulan <span className="font-medium text-foreground">{reportMonthKey || "-"}</span>
                 {selectedLine !== "all" ? ` untuk LINE${selectedLine.padStart(2, "0")}` : " untuk semua line"}.
-                {lineStopFilter === "with-line-stop" ? " Hanya row dengan Line Stop." : ""}
-                {lineStopFilter === "without-line-stop" ? " Hanya row tanpa Line Stop." : ""}
+                {lineStopFilter === "with-line-stop" ? " Hanya row dengan Stop Line lebih dari 0 menit." : ""}
+                {lineStopFilter === "without-line-stop" ? " Hanya row dengan Stop Line 0 menit." : ""}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

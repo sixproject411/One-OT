@@ -48,6 +48,69 @@ function formatPercentValue(value: number): string {
   return `${normalized}%`
 }
 
+function isValidDay(day: number): boolean {
+  return Number.isFinite(day) && day >= 1 && day <= 31
+}
+
+function isValidMonth(month: number): boolean {
+  return Number.isFinite(month) && month >= 1 && month <= 12
+}
+
+function resolveMonthDayPair(
+  first: number,
+  second: number,
+  preferredMonth?: number,
+): { month: number; day: number } | null {
+  if (!isValidDay(first) || !isValidDay(second)) return null
+
+  if (preferredMonth) {
+    if (second === preferredMonth) {
+      return { month: second, day: first }
+    }
+
+    if (first === preferredMonth) {
+      return { month: first, day: second }
+    }
+  }
+
+  if (isValidMonth(second) && !isValidMonth(first)) {
+    return { month: second, day: first }
+  }
+
+  if (isValidMonth(first) && !isValidMonth(second)) {
+    return { month: first, day: second }
+  }
+
+  if (isValidMonth(second)) {
+    return { month: second, day: first }
+  }
+
+  if (isValidMonth(first)) {
+    return { month: first, day: second }
+  }
+
+  return null
+}
+
+function parseDatePartsFromText(text: string, preferredMonth?: number): { month: number; day: number } | null {
+  const isoMatch = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  if (isoMatch) {
+    const month = Number(isoMatch[2])
+    const day = Number(isoMatch[3])
+    if (!isValidMonth(month) || !isValidDay(day)) return null
+    return preferredMonth && month !== preferredMonth ? null : { month, day }
+  }
+
+  const slashMatch = text.match(/^(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?$/)
+  if (!slashMatch) return null
+
+  const first = Number(slashMatch[1])
+  const second = Number(slashMatch[2])
+  const resolved = resolveMonthDayPair(first, second, preferredMonth)
+  if (!resolved) return null
+  return preferredMonth && resolved.month !== preferredMonth ? null : resolved
+}
+
 function parseDayFromHeaderCell(value: CellValue, preferredMonth?: number): number | null {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     if (preferredMonth && value.getMonth() + 1 !== preferredMonth) return null
@@ -66,27 +129,15 @@ function parseDayFromHeaderCell(value: CellValue, preferredMonth?: number): numb
   const text = String(value ?? "").trim()
   if (!text) return null
 
-  const dateMatch = text.match(/(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?/) ?? text.match(/(\d{4})-(\d{2})-(\d{2})/)
-  if (dateMatch) {
-    if (dateMatch[0].includes("-") && dateMatch[1]?.length === 4) {
-      const month = Number(dateMatch[2])
-      const day = Number(dateMatch[3])
-      if (!Number.isFinite(day) || day < 1 || day > 31) return null
-      if (preferredMonth && month !== preferredMonth) return null
-      return day
-    }
-
-    const day = Number(dateMatch[1])
-    const month = Number(dateMatch[2])
-    if (!Number.isFinite(day) || day < 1 || day > 31) return null
-    if (preferredMonth && Number.isFinite(month) && month !== preferredMonth) return null
-    return day
+  const parts = parseDatePartsFromText(text, preferredMonth)
+  if (parts) {
+    return parts.day
   }
 
   const dayOnly = text.match(/^\d{1,2}$/)
   if (!dayOnly) return null
   const day = Number(dayOnly[0])
-  return Number.isFinite(day) && day >= 1 && day <= 31 ? day : null
+  return isValidDay(day) ? day : null
 }
 
 function buildMonthlyCutoffDescriptors(

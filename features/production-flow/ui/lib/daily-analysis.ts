@@ -1,0 +1,737 @@
+import type { BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import type { DowntimeSavedDocument } from "@/features/production-flow/data/downtime-firestore"
+import type { EepeManualSavedDocument } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import type { LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import type { OeeEntrySavedDocument } from "@/features/production-flow/data/oee-entry-firestore"
+import type { RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import type { RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
+import { buildDowntimeProcessingRows } from "@/features/production-flow/ui/lib/downtime-processing"
+import { resolveEepeManualSchema } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
+import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
+
+export type DailyAnalysisSourceKey =
+  | "rp-awal"
+  | "rp-update"
+  | "lhp"
+  | "bp"
+  | "eepe-manual"
+  | "oee-entry"
+  | "downtime"
+
+export interface DailyAnalysisMetricCard {
+  key: string
+  label: string
+  value: number | null
+  unit: string
+}
+
+export interface DailyAnalysisLineSummary {
+  lineNumber: number
+  lineLabel: string
+  rpAwalPlan: number | null
+  rpUpdatePlan: number | null
+  lhpActual: number | null
+  bpTotalBs: number | null
+  eepeTotalBs: number | null
+  oeeRejects: number | null
+  downtimeMinutes: number | null
+}
+
+export interface DailyAnalysisSectionStat {
+  label: string
+  value: string
+}
+
+export interface DailyAnalysisSection {
+  key: DailyAnalysisSourceKey
+  label: string
+  description: string
+  available: boolean
+  rowCount: number
+  columns: string[]
+  rows: CellValue[][]
+  stats: DailyAnalysisSectionStat[]
+}
+
+export interface DailyAnalysisSnapshot {
+  dateKey: string
+  monthKey: string
+  availableDates: string[]
+  availableSourceCount: number
+  availability: Record<DailyAnalysisSourceKey, boolean>
+  summaryCards: DailyAnalysisMetricCard[]
+  lines: DailyAnalysisLineSummary[]
+  sections: DailyAnalysisSection[]
+}
+
+interface BuildDailyAnalysisSnapshotParams {
+  monthKey: string
+  dateKey: string
+  activeLineNumbers: Set<number>
+  rpAwalData: RpWaferAwalSavedDocument | null
+  rpUpdateData: RpWaferSavedDocument | null
+  lhpData: LhpInputFgSavedDocument | null
+  bpData: BpRekapBsSavedDocument | null
+  eepeManualData: EepeManualSavedDocument | null
+  oeeEntryData: OeeEntrySavedDocument | null
+  downtimeDocuments: DowntimeSavedDocument[]
+}
+
+interface LineQtyRow {
+  lineNumber: number
+  lineLabel: string
+  qty: number
+}
+
+interface PivotItemRow {
+  lineNumber: number
+  itemNo: string
+  itemName: string
+  qty: number
+}
+
+interface BpDetailRow {
+  lineNumber: number
+  info: string
+  item: string
+  unit: string
+  qty: number
+}
+
+interface EepeDetailRow {
+  lineNumber: number
+  rasa: string
+  metric: string
+  unit: string
+  qty: number
+}
+
+interface OeeDetailRow {
+  lineNumber: number
+  shift: number
+  regu: string
+  item: string
+  rejects: number
+  actualOutput: number
+  oee: number | null
+}
+
+function formatLineLabel(lineNumber: number): string {
+  return `Line ${String(lineNumber).padStart(2, "0")}`
+}
+
+function normalizeText(value: CellValue): string {
+  return String(value ?? "").trim()
+}
+
+function normalizeHeaderToken(value: CellValue): string {
+  return normalizeText(value)
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, " ")
+    .replace(/\s+/g, " ")
+}
+
+function parseLocalizedNumber(value: CellValue): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null
+  }
+  if (typeof value !== "string") return null
+  const compact = value.trim().replace(/\s+/g, "")
+  if (!compact) return null
+
+  const hasDot = compact.includes(".")
+  const hasComma = compact.includes(",")
+  let normalized = compact
+  if (hasDot && hasComma) {
+    normalized = compact.replace(/\./g, "").replace(/,/g, ".")
+  } else if (hasComma) {
+    normalized = compact.replace(/,/g, ".")
+  } else {
+    normalized = compact.replace(/,/g, "")
+  }
+
+  const parsed = Number(normalized)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function toFourDigitYear(raw: number): number {
+  if (raw >= 1000) return raw
+  if (raw >= 70) return 1900 + raw
+  return 2000 + raw
+}
+
+function toIsoDate(year: number, month: number, day: number): string | null {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null
+  const date = new Date(year, month - 1, day)
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null
+  }
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}
+
+function parseMonthFromMonthKey(monthKey: string): number | undefined {
+  const match = monthKey.match(/^\d{4}-(\d{2})$/)
+  if (!match) return undefined
+  const month = Number(match[1])
+  return month >= 1 && month <= 12 ? month : undefined
+}
+
+function excelSerialToDateKey(value: number): string | null {
+  if (!Number.isFinite(value) || value <= 0) return null
+  const ms = (value - 25569) * 86400 * 1000
+  const date = new Date(ms)
+  if (Number.isNaN(date.getTime())) return null
+  return toIsoDate(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate())
+}
+
+function parseDateKey(value: CellValue, preferredMonth?: number): string | null {
+  if (value instanceof Date) {
+    return toIsoDate(value.getFullYear(), value.getMonth() + 1, value.getDate())
+  }
+  if (typeof value === "number") {
+    return excelSerialToDateKey(value)
+  }
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  if (!trimmed) return null
+
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/)
+  if (isoMatch) {
+    return toIsoDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3]))
+  }
+
+  const slashMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/)
+  if (slashMatch) {
+    const left = Number(slashMatch[1])
+    const right = Number(slashMatch[2])
+    const year = toFourDigitYear(Number(slashMatch[3]))
+    const asDmy = toIsoDate(year, right, left)
+    const asMdy = toIsoDate(year, left, right)
+    if (!asDmy) return asMdy
+    if (!asMdy) return asDmy
+    if (preferredMonth) {
+      const dmyMonth = Number(asDmy.slice(5, 7))
+      const mdyMonth = Number(asMdy.slice(5, 7))
+      if (dmyMonth === preferredMonth && mdyMonth !== preferredMonth) return asDmy
+      if (mdyMonth === preferredMonth && dmyMonth !== preferredMonth) return asMdy
+    }
+    return asDmy
+  }
+
+  const monthTextMatch = trimmed.match(/^(\d{1,2})[-\s]([A-Za-z\.]+)[-\s](\d{2,4})$/)
+  if (monthTextMatch) {
+    const monthText = monthTextMatch[2].trim().toUpperCase().replace(/\./g, "")
+    const monthMap: Record<string, number> = {
+      JAN: 1,
+      JANUARI: 1,
+      FEB: 2,
+      FEBRUARI: 2,
+      MAR: 3,
+      MARET: 3,
+      APR: 4,
+      APRIL: 4,
+      MEI: 5,
+      JUN: 6,
+      JUNI: 6,
+      JUL: 7,
+      JULI: 7,
+      AGU: 8,
+      AGUSTUS: 8,
+      AUG: 8,
+      SEP: 9,
+      SEPT: 9,
+      SEPTEMBER: 9,
+      OKT: 10,
+      OKTOBER: 10,
+      OCT: 10,
+      NOV: 11,
+      NOVEMBER: 11,
+      DES: 12,
+      DESEMBER: 12,
+      DEC: 12,
+      DECEMBER: 12,
+    }
+    const month = monthMap[monthText]
+    if (!month) return null
+    return toIsoDate(toFourDigitYear(Number(monthTextMatch[3])), month, Number(monthTextMatch[1]))
+  }
+
+  return null
+}
+
+function normalizeLineNumber(value: CellValue): number | null {
+  if (typeof value === "number") {
+    const rounded = Math.round(value)
+    return Number.isFinite(rounded) && rounded > 0 ? rounded : null
+  }
+  const raw = normalizeText(value).toUpperCase()
+  if (!raw) return null
+  const match = raw.match(/(\d{1,2})$/)
+  if (!match) return null
+  const parsed = Number(match[1])
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+}
+
+function sumByLine(rows: LineQtyRow[]): Map<number, number> {
+  const map = new Map<number, number>()
+  for (const row of rows) {
+    map.set(row.lineNumber, (map.get(row.lineNumber) ?? 0) + row.qty)
+  }
+  return map
+}
+
+function indexPivotDateColumns(headerRow: CellValue[], dataStartCol: number, preferredMonth?: number): Map<string, number> {
+  const map = new Map<string, number>()
+  for (let colIndex = dataStartCol; colIndex < headerRow.length; colIndex += 1) {
+    const dateKey = parseDateKey(headerRow[colIndex] ?? null, preferredMonth)
+    if (dateKey && !map.has(dateKey)) {
+      map.set(dateKey, colIndex)
+    }
+  }
+  return map
+}
+
+export function getMonthDateKeys(monthKey: string): string[] {
+  const match = monthKey.match(/^(\d{4})-(\d{2})$/)
+  if (!match) return []
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const lastDay = new Date(year, month, 0).getDate()
+  return Array.from({ length: lastDay }, (_, index) =>
+    `${year}-${String(month).padStart(2, "0")}-${String(index + 1).padStart(2, "0")}`
+  )
+}
+
+function sortByLineNumber<T extends { lineNumber: number }>(rows: T[]): T[] {
+  return [...rows].sort((left, right) => left.lineNumber - right.lineNumber)
+}
+
+function buildPlanSection(
+  label: string,
+  description: string,
+  aoa: CellValue[][] | null,
+  dateKey: string,
+  preferredMonth?: number,
+): { section: DailyAnalysisSection; lineTotals: Map<number, number>; dates: Set<string> } {
+  const dates = new Set<string>()
+  if (!aoa || aoa.length < 4) {
+    return {
+      section: { key: label === "RP Awal" ? "rp-awal" : label === "RP Update" ? "rp-update" : "lhp", label, description, available: false, rowCount: 0, columns: ["Line", "Item No", "Item", "Qty"], rows: [], stats: [] },
+      lineTotals: new Map(),
+      dates,
+    }
+  }
+
+  const dateIndex = indexPivotDateColumns(aoa[0] ?? [], 3, preferredMonth)
+  for (const value of dateIndex.keys()) dates.add(value)
+  const targetCol = dateIndex.get(dateKey)
+  const detailRows: PivotItemRow[] = []
+  if (targetCol !== undefined) {
+    for (let rowIndex = 3; rowIndex < aoa.length; rowIndex += 1) {
+      const row = aoa[rowIndex] ?? []
+      const lineNumber = normalizeLineNumber(row[0] ?? null)
+      const qty = parseLocalizedNumber(row[targetCol] ?? null)
+      if (lineNumber === null || qty === null || Math.abs(qty) < 1e-9) continue
+      detailRows.push({
+        lineNumber,
+        itemNo: normalizeText(row[1] ?? null),
+        itemName: normalizeText(row[2] ?? null),
+        qty,
+      })
+    }
+  }
+
+  const lineTotals = sumByLine(detailRows.map((row) => ({ lineNumber: row.lineNumber, lineLabel: formatLineLabel(row.lineNumber), qty: row.qty })))
+  const totalQty = detailRows.reduce((sum, row) => sum + row.qty, 0)
+
+  return {
+    section: {
+      key: label === "RP Awal" ? "rp-awal" : label === "RP Update" ? "rp-update" : "lhp",
+      label,
+      description,
+      available: true,
+      rowCount: detailRows.length,
+      columns: ["Line", "Item No", "Item", "Qty"],
+      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.itemNo, row.itemName, row.qty]),
+      stats: [
+        { label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey },
+        { label: "Total Qty", value: Number.isFinite(totalQty) ? String(totalQty) : "-" },
+      ],
+    },
+    lineTotals,
+    dates,
+  }
+}
+
+function resolveBpSchema(aoa: CellValue[][]): { headerRows: number; dataStartCol: number } | null {
+  const headerRowIndex = aoa.findIndex((row) => {
+    return ["LINE", "SAT", "INFO", "ITEM"].every((token, index) => normalizeText(row[index] ?? null).toUpperCase() === token)
+  })
+  if (headerRowIndex < 0) return null
+  const estimasiLabel = normalizeText(aoa[headerRowIndex]?.[4] ?? null).toUpperCase()
+  return {
+    headerRows: headerRowIndex + 1,
+    dataStartCol: estimasiLabel === "ESTIMASI" ? 5 : 4,
+  }
+}
+
+function buildBpSection(
+  data: BpRekapBsSavedDocument | null,
+  dateKey: string,
+  preferredMonth?: number,
+): { section: DailyAnalysisSection; lineTotals: Map<number, number>; dates: Set<string> } {
+  const dates = new Set<string>()
+  if (!data || data.aoa.length < 4) {
+    return {
+      section: { key: "bp", label: "BP Rekap BS", description: "Ringkasan BS Packing per line untuk tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Info", "Item", "Satuan", "Qty"], rows: [], stats: [] },
+      lineTotals: new Map(),
+      dates,
+    }
+  }
+
+  const schema = resolveBpSchema(data.aoa)
+  if (!schema) {
+    return {
+      section: { key: "bp", label: "BP Rekap BS", description: "Ringkasan BS Packing per line untuk tanggal terpilih.", available: true, rowCount: 0, columns: ["Line", "Info", "Item", "Satuan", "Qty"], rows: [], stats: [{ label: "Status", value: "Struktur tidak dikenali" }] },
+      lineTotals: new Map(),
+      dates,
+    }
+  }
+
+  const dateIndex = indexPivotDateColumns(data.aoa[0] ?? [], schema.dataStartCol, preferredMonth)
+  for (const value of dateIndex.keys()) dates.add(value)
+  const targetCol = dateIndex.get(dateKey)
+  const detailRows: BpDetailRow[] = []
+  const totalBsRows: LineQtyRow[] = []
+
+  if (targetCol !== undefined) {
+    for (let rowIndex = schema.headerRows; rowIndex < data.aoa.length; rowIndex += 1) {
+      const row = data.aoa[rowIndex] ?? []
+      const lineNumber = normalizeLineNumber(row[0] ?? null)
+      const info = normalizeText(row[2] ?? null)
+      const item = normalizeText(row[3] ?? null)
+      if (lineNumber === null || info.toUpperCase() !== "TOTAL" || !item || item.includes("%")) continue
+      const qty = parseLocalizedNumber(row[targetCol] ?? null)
+      if (qty === null || Math.abs(qty) < 1e-9) continue
+      const unit = normalizeText(row[1] ?? null)
+      detailRows.push({ lineNumber, info, item, unit, qty })
+      if (item.toUpperCase() === "TOTAL BS") {
+        totalBsRows.push({ lineNumber, lineLabel: formatLineLabel(lineNumber), qty })
+      }
+    }
+  }
+
+  const lineTotals = sumByLine(totalBsRows)
+  return {
+    section: {
+      key: "bp",
+      label: "BP Rekap BS",
+      description: "Baris total utama BS Packing per line pada tanggal terpilih.",
+      available: true,
+      rowCount: detailRows.length,
+      columns: ["Line", "Info", "Item", "Satuan", "Qty"],
+      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.info, row.item, row.unit, row.qty]),
+      stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
+    },
+    lineTotals,
+    dates,
+  }
+}
+
+function buildEepeSection(
+  data: EepeManualSavedDocument | null,
+  dateKey: string,
+  preferredMonth?: number,
+): { section: DailyAnalysisSection; lineTotals: Map<number, number>; dates: Set<string> } {
+  const dates = new Set<string>()
+  if (!data || data.aoa.length < 4) {
+    return {
+      section: { key: "eepe-manual", label: "EEPE Manual", description: "Data BS manual EEPE per line/rasa/metric pada tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Rasa", "Metric", "Unit", "Qty"], rows: [], stats: [] },
+      lineTotals: new Map(),
+      dates,
+    }
+  }
+
+  const schema = resolveEepeManualSchema(data.aoa)
+  const dateIndex = indexPivotDateColumns(data.aoa[0] ?? [], schema.dataStartCol, preferredMonth)
+  for (const value of dateIndex.keys()) dates.add(value)
+  const targetCol = dateIndex.get(dateKey)
+  const detailRows: EepeDetailRow[] = []
+  const totalBsRows: LineQtyRow[] = []
+
+  if (targetCol !== undefined) {
+    for (let rowIndex = schema.headerRows; rowIndex < data.aoa.length; rowIndex += 1) {
+      const row = data.aoa[rowIndex] ?? []
+      const lineNumber = normalizeLineNumber(row[schema.lineCol] ?? null)
+      const metric = normalizeText(row[schema.metricCol] ?? null)
+      if (lineNumber === null || !metric || metric.endsWith("(%)")) continue
+      const qty = parseLocalizedNumber(row[targetCol] ?? null)
+      if (qty === null || Math.abs(qty) < 1e-9) continue
+      const rasa = schema.rasaCol === null ? "TOTAL" : normalizeText(row[schema.rasaCol] ?? null) || "TOTAL"
+      const unit = schema.unitCol === null ? "" : normalizeText(row[schema.unitCol] ?? null)
+      detailRows.push({ lineNumber, rasa, metric, unit, qty })
+      if (rasa.toUpperCase() === "TOTAL" && metric.toUpperCase() === "TOTAL BS") {
+        totalBsRows.push({ lineNumber, lineLabel: formatLineLabel(lineNumber), qty })
+      }
+    }
+  }
+
+  return {
+    section: {
+      key: "eepe-manual",
+      label: "EEPE Manual",
+      description: "Data BS manual EEPE per line/rasa/metric pada tanggal terpilih.",
+      available: true,
+      rowCount: detailRows.length,
+      columns: ["Line", "Rasa", "Metric", "Unit", "Qty"],
+      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.rasa, row.metric, row.unit, row.qty]),
+      stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
+    },
+    lineTotals: sumByLine(totalBsRows),
+    dates,
+  }
+}
+
+function findOeeEntryColumns(aoa: CellValue[][]): {
+  headerRowIndex: number
+  tanggalCol: number
+  lineCol: number
+  shiftCol: number
+  reguCol: number
+  itemCol: number
+  rejectsCol: number
+  actualOutputCol: number
+  oeeCol: number
+} | null {
+  const maxRows = Math.min(aoa.length, 60)
+  for (let rowIndex = 0; rowIndex < maxRows; rowIndex += 1) {
+    const row = aoa[rowIndex] ?? []
+    const tokens = row.map((cell) => normalizeHeaderToken(cell))
+    const tanggalCol = tokens.findIndex((token) => token === "TANGGAL")
+    const lineCol = tokens.findIndex((token) => token === "LINE")
+    const shiftCol = tokens.findIndex((token) => token === "SHIFT")
+    const reguCol = tokens.findIndex((token) => token === "REGU")
+    const itemCol = tokens.findIndex((token) => token === "ITEM NO" || token === "ITEM")
+    const rejectsCol = tokens.findIndex((token) => token === "REJECTS")
+    const actualOutputCol = tokens.findIndex((token) => token === "ACTUAL OUTPUT")
+    const oeeCol = tokens.findIndex((token) => token === "OEE")
+    if (tanggalCol >= 0 && lineCol >= 0 && shiftCol >= 0 && reguCol >= 0 && itemCol >= 0 && rejectsCol >= 0 && actualOutputCol >= 0 && oeeCol >= 0) {
+      return { headerRowIndex: rowIndex, tanggalCol, lineCol, shiftCol, reguCol, itemCol, rejectsCol, actualOutputCol, oeeCol }
+    }
+  }
+  return null
+}
+
+function normalizeShiftNumber(value: CellValue): number | null {
+  if (typeof value === "number") {
+    const rounded = Math.round(value)
+    return Number.isFinite(rounded) && rounded > 0 ? rounded : null
+  }
+  const match = normalizeText(value).match(/(\d{1,2})/)
+  if (!match) return null
+  const parsed = Number(match[1])
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+}
+
+function buildOeeSection(
+  data: OeeEntrySavedDocument | null,
+  dateKey: string,
+  preferredMonth?: number,
+): { section: DailyAnalysisSection; lineRejectTotals: Map<number, number>; dates: Set<string> } {
+  const dates = new Set<string>()
+  if (!data || data.aoa.length < 2) {
+    return {
+      section: { key: "oee-entry", label: "OEE Entry", description: "Data OEE Entry per line/shift/regu pada tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Shift", "Regu", "Item", "Rejects", "Actual Output", "OEE"], rows: [], stats: [] },
+      lineRejectTotals: new Map(),
+      dates,
+    }
+  }
+
+  const columns = findOeeEntryColumns(data.aoa)
+  if (!columns) {
+    return {
+      section: { key: "oee-entry", label: "OEE Entry", description: "Data OEE Entry per line/shift/regu pada tanggal terpilih.", available: true, rowCount: 0, columns: ["Line", "Shift", "Regu", "Item", "Rejects", "Actual Output", "OEE"], rows: [], stats: [{ label: "Status", value: "Struktur tidak dikenali" }] },
+      lineRejectTotals: new Map(),
+      dates,
+    }
+  }
+
+  const preferred = preferredMonth
+  const detailRows: OeeDetailRow[] = []
+  for (let rowIndex = columns.headerRowIndex + 1; rowIndex < data.aoa.length; rowIndex += 1) {
+    const row = data.aoa[rowIndex] ?? []
+    const parsedDateKey = parseDateKey(row[columns.tanggalCol] ?? null, preferred)
+    if (!parsedDateKey) continue
+    dates.add(parsedDateKey)
+    if (parsedDateKey !== dateKey) continue
+    const lineNumber = normalizeLineNumber(row[columns.lineCol] ?? null)
+    const shift = normalizeShiftNumber(row[columns.shiftCol] ?? null)
+    if (lineNumber === null || shift === null) continue
+    const rejects = parseLocalizedNumber(row[columns.rejectsCol] ?? null) ?? 0
+    const actualOutput = parseLocalizedNumber(row[columns.actualOutputCol] ?? null) ?? 0
+    const oee = parseLocalizedNumber(row[columns.oeeCol] ?? null)
+    detailRows.push({
+      lineNumber,
+      shift,
+      regu: normalizeText(row[columns.reguCol] ?? null),
+      item: normalizeText(row[columns.itemCol] ?? null),
+      rejects,
+      actualOutput,
+      oee,
+    })
+  }
+
+  const lineRejectTotals = new Map<number, number>()
+  for (const row of detailRows) {
+    lineRejectTotals.set(row.lineNumber, (lineRejectTotals.get(row.lineNumber) ?? 0) + row.rejects)
+  }
+
+  return {
+    section: {
+      key: "oee-entry",
+      label: "OEE Entry",
+      description: "Data OEE Entry per line/shift/regu pada tanggal terpilih.",
+      available: true,
+      rowCount: detailRows.length,
+      columns: ["Line", "Shift", "Regu", "Item", "Rejects", "Actual Output", "OEE"],
+      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.shift, row.regu, row.item, row.rejects, row.actualOutput, row.oee]),
+      stats: [{ label: "Tanggal", value: detailRows.length > 0 ? dateKey : dates.has(dateKey) ? dateKey : "Tidak tersedia" }],
+    },
+    lineRejectTotals,
+    dates,
+  }
+}
+
+function buildDowntimeSection(
+  documents: DowntimeSavedDocument[],
+  dateKey: string,
+): { section: DailyAnalysisSection; lineTotals: Map<number, number>; dates: Set<string> } {
+  const allRows = buildDowntimeProcessingRows(documents)
+  const dates = new Set(allRows.map((row) => row.dateKey))
+  const rows = allRows.filter((row) => row.dateKey === dateKey)
+  const lineTotals = new Map<number, number>()
+  for (const row of rows) {
+    lineTotals.set(row.line, (lineTotals.get(row.line) ?? 0) + row.lineStopMinutes)
+  }
+
+  return {
+    section: {
+      key: "downtime",
+      label: "Downtime",
+      description: "Event downtime dan stop line pada tanggal terpilih.",
+      available: documents.length > 0,
+      rowCount: rows.length,
+      columns: ["Sheet", "Line", "Shift", "Kode", "Mesin", "Stop Line", "Keterangan"],
+      rows: sortByLineNumber(rows.map((row) => ({ ...row, lineNumber: row.line }))).map((row) => [row.sheetName, formatLineLabel(row.line), row.shift, row.kodeDowntime, row.noMesin, row.lineStopMinutes, row.keterangan]),
+      stats: [
+        { label: "Tanggal", value: rows.length > 0 ? dateKey : dates.has(dateKey) ? dateKey : "Tidak tersedia" },
+        { label: "Total Stop", value: String(rows.reduce((sum, row) => sum + row.lineStopMinutes, 0)) },
+      ],
+    },
+    lineTotals,
+    dates,
+  }
+}
+
+function getNumberOrNull(map: Map<number, number>, lineNumber: number): number | null {
+  const value = map.get(lineNumber)
+  return value === undefined ? null : value
+}
+
+function unionLineNumbers(maps: Map<number, number>[], activeLineNumbers: Set<number>): number[] {
+  const values = new Set<number>()
+  for (const line of activeLineNumbers) values.add(line)
+  for (const map of maps) {
+    for (const line of map.keys()) values.add(line)
+  }
+  return Array.from(values).sort((left, right) => left - right)
+}
+
+function buildSummaryCards(lines: DailyAnalysisLineSummary[], availability: Record<DailyAnalysisSourceKey, boolean>): DailyAnalysisMetricCard[] {
+  const sumField = (selector: (line: DailyAnalysisLineSummary) => number | null): number | null => {
+    let found = false
+    let total = 0
+    for (const line of lines) {
+      const value = selector(line)
+      if (value === null) continue
+      found = true
+      total += value
+    }
+    return found ? total : null
+  }
+
+  return [
+    { key: "sources", label: "Sumber Tersedia", value: Object.values(availability).filter(Boolean).length, unit: "/ 7" },
+    { key: "rp-awal", label: "Total RP Awal", value: sumField((line) => line.rpAwalPlan), unit: "qty" },
+    { key: "rp-update", label: "Total RP Update", value: sumField((line) => line.rpUpdatePlan), unit: "qty" },
+    { key: "lhp", label: "Total LHP", value: sumField((line) => line.lhpActual), unit: "qty" },
+    { key: "bp", label: "Total BS BP", value: sumField((line) => line.bpTotalBs), unit: "qty" },
+    { key: "eepe", label: "Total BS EEPE", value: sumField((line) => line.eepeTotalBs), unit: "qty" },
+    { key: "oee", label: "Total Reject OEE", value: sumField((line) => line.oeeRejects), unit: "qty" },
+    { key: "downtime", label: "Total Downtime", value: sumField((line) => line.downtimeMinutes), unit: "menit" },
+  ]
+}
+
+export function buildDailyAnalysisSnapshot({
+  monthKey,
+  dateKey,
+  activeLineNumbers,
+  rpAwalData,
+  rpUpdateData,
+  lhpData,
+  bpData,
+  eepeManualData,
+  oeeEntryData,
+  downtimeDocuments,
+}: BuildDailyAnalysisSnapshotParams): DailyAnalysisSnapshot {
+  const preferredMonth = parseMonthFromMonthKey(monthKey)
+  const rpAwal = buildPlanSection("RP Awal", "Plan dari file RP awal untuk tanggal terpilih.", rpAwalData?.aoa ?? null, dateKey, preferredMonth)
+  const rpUpdate = buildPlanSection("RP Update", "Plan update untuk tanggal terpilih.", rpUpdateData?.aoa ?? null, dateKey, preferredMonth)
+  const lhp = buildPlanSection("LHP", "Actual produksi dari LHP untuk tanggal terpilih.", lhpData?.aoa ?? null, dateKey, preferredMonth)
+  const bp = buildBpSection(bpData, dateKey, preferredMonth)
+  const eepe = buildEepeSection(eepeManualData, dateKey, preferredMonth)
+  const oee = buildOeeSection(oeeEntryData, dateKey, preferredMonth)
+  const downtime = buildDowntimeSection(downtimeDocuments, dateKey)
+
+  const availability: Record<DailyAnalysisSourceKey, boolean> = {
+    "rp-awal": Boolean(rpAwalData),
+    "rp-update": Boolean(rpUpdateData),
+    lhp: Boolean(lhpData),
+    bp: Boolean(bpData),
+    "eepe-manual": Boolean(eepeManualData),
+    "oee-entry": Boolean(oeeEntryData),
+    downtime: downtimeDocuments.length > 0,
+  }
+
+  const availableDates = Array.from(
+    new Set([...rpAwal.dates, ...rpUpdate.dates, ...lhp.dates, ...bp.dates, ...eepe.dates, ...oee.dates, ...downtime.dates])
+  ).sort((left, right) => left.localeCompare(right))
+
+  const lineNumbers = unionLineNumbers(
+    [rpAwal.lineTotals, rpUpdate.lineTotals, lhp.lineTotals, bp.lineTotals, eepe.lineTotals, oee.lineRejectTotals, downtime.lineTotals],
+    activeLineNumbers,
+  )
+
+  const lines = lineNumbers.map((lineNumber) => ({
+    lineNumber,
+    lineLabel: formatLineLabel(lineNumber),
+    rpAwalPlan: getNumberOrNull(rpAwal.lineTotals, lineNumber),
+    rpUpdatePlan: getNumberOrNull(rpUpdate.lineTotals, lineNumber),
+    lhpActual: getNumberOrNull(lhp.lineTotals, lineNumber),
+    bpTotalBs: getNumberOrNull(bp.lineTotals, lineNumber),
+    eepeTotalBs: getNumberOrNull(eepe.lineTotals, lineNumber),
+    oeeRejects: getNumberOrNull(oee.lineRejectTotals, lineNumber),
+    downtimeMinutes: getNumberOrNull(downtime.lineTotals, lineNumber),
+  }))
+
+  return {
+    dateKey,
+    monthKey,
+    availableDates,
+    availableSourceCount: Object.values(availability).filter(Boolean).length,
+    availability,
+    summaryCards: buildSummaryCards(lines, availability),
+    lines,
+    sections: [rpAwal.section, rpUpdate.section, lhp.section, bp.section, eepe.section, oee.section, downtime.section],
+  }
+}

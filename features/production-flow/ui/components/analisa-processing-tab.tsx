@@ -65,7 +65,16 @@ function formatDateLabel(dateKey: string): string {
 
 function formatMetricValue(value: number | null, unit: string): string {
   if (value === null || !Number.isFinite(value)) return "-"
-  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value)} ${unit}`
+  const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value)
+  return unit === "%" ? `${formatted}%` : `${formatted} ${unit}`
+}
+
+function formatPercentNumber(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return "-"
+  return `${new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value)}%`
 }
 
 function formatCellValue(value: CellValue): string {
@@ -128,6 +137,18 @@ function buildSummaryCardsFromLines(lines: DailyAnalysisLineSummary[], sourceCou
     return found ? total : null
   }
 
+  const averageField = (selector: (line: DailyAnalysisLineSummary) => number | null): number | null => {
+    let total = 0
+    let count = 0
+    for (const line of lines) {
+      const value = selector(line)
+      if (value === null) continue
+      total += value
+      count += 1
+    }
+    return count > 0 ? total / count : null
+  }
+
   return [
     { key: "sources", label: "Sumber Tersedia", value: sourceCount, unit: "/ 7" },
     { key: "rp-awal", label: "Total RP Awal", value: sumField((line) => line.rpAwalPlan), unit: "qty" },
@@ -136,6 +157,8 @@ function buildSummaryCardsFromLines(lines: DailyAnalysisLineSummary[], sourceCou
     { key: "bp", label: "Total BS BP", value: sumField((line) => line.bpTotalBs), unit: "qty" },
     { key: "eepe", label: "Total BS EEPE", value: sumField((line) => line.eepeTotalBs), unit: "qty" },
     { key: "oee", label: "Total Reject OEE", value: sumField((line) => line.oeeRejects), unit: "qty" },
+    { key: "oee-output", label: "Actual Output OEE", value: sumField((line) => line.oeeActualOutput), unit: "qty" },
+    { key: "oee-avg", label: "Rata-rata OEE", value: averageField((line) => line.oeeAverage), unit: "%" },
     { key: "downtime", label: "Total Downtime", value: sumField((line) => line.downtimeMinutes), unit: "menit" },
   ]
 }
@@ -467,7 +490,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
       {!loading && analysis ? (
         <>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-8">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-10">
             {filteredSummaryCards.map((card) => (
               <Card key={card.key}>
                 <CardContent className="space-y-1 p-4">
@@ -495,6 +518,8 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
                       <TableHead className="min-w-[120px]">BP BS</TableHead>
                       <TableHead className="min-w-[120px]">EEPE BS</TableHead>
                       <TableHead className="min-w-[120px]">OEE Reject</TableHead>
+                      <TableHead className="min-w-[140px]">OEE Output</TableHead>
+                      <TableHead className="min-w-[120px]">Avg OEE</TableHead>
                       <TableHead className="min-w-[120px]">Downtime</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -513,12 +538,14 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
                           <TableCell>{formatCellValue(line.bpTotalBs)}</TableCell>
                           <TableCell>{formatCellValue(line.eepeTotalBs)}</TableCell>
                           <TableCell>{formatCellValue(line.oeeRejects)}</TableCell>
+                          <TableCell>{formatCellValue(line.oeeActualOutput)}</TableCell>
+                          <TableCell>{formatPercentNumber(line.oeeAverage)}</TableCell>
                           <TableCell>{formatCellValue(line.downtimeMinutes)}</TableCell>
                         </TableRow>
                       ))
                     ) : (
                       <TableRow>
-                        <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                        <TableCell colSpan={10} className="h-24 text-center text-muted-foreground">
                           Tidak ada data line untuk filter ini.
                         </TableCell>
                       </TableRow>
@@ -620,12 +647,18 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
                 ["BP BS", selectedLineDetail.bpTotalBs],
                 ["EEPE BS", selectedLineDetail.eepeTotalBs],
                 ["OEE Reject", selectedLineDetail.oeeRejects],
+                ["OEE Actual Output", selectedLineDetail.oeeActualOutput],
+                ["OEE Rata-rata", selectedLineDetail.oeeAverage],
                 ["Downtime", selectedLineDetail.downtimeMinutes],
               ].map(([label, value]) => (
                 <Card key={String(label)}>
                   <CardContent className="space-y-1 p-4">
                     <p className="text-xs text-muted-foreground">{label}</p>
-                    <p className="text-sm font-semibold">{formatCellValue(value as number | null)}</p>
+                    <p className="text-sm font-semibold">
+                      {label === "OEE Rata-rata"
+                        ? formatPercentNumber(value as number | null)
+                        : formatCellValue(value as number | null)}
+                    </p>
                   </CardContent>
                 </Card>
               ))}

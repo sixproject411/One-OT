@@ -96,6 +96,28 @@ function hasMonthlyDataRows(preset: ProductionFlowPresetKey, aoa: Array<Array<un
   const schema = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.pivotSchemas[preset]
   if (!schema || aoa.length <= schema.headerRowCount) return false
 
+   if (preset === "downtime") {
+    for (let rowIndex = schema.headerRowCount; rowIndex < aoa.length; rowIndex += 1) {
+      const row = aoa[rowIndex]
+      if (!row) continue
+
+      const tanggal = row[0]
+      const shift = row[1]
+      const line = row[2]
+      const mesin = row[4]
+
+      const hasIdentity = [tanggal, shift, line, mesin].some(
+        (value) => value !== null && value !== undefined && String(value).trim() !== "",
+      )
+
+      if (hasIdentity) {
+        return true
+      }
+    }
+
+    return false
+  }
+
   for (let rowIndex = schema.headerRowCount; rowIndex < aoa.length; rowIndex += 1) {
     const row = aoa[rowIndex]
     if (!row) continue

@@ -27,6 +27,7 @@ import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-b
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
+import { parseMonthFromFilename } from "@/features/production-flow/model/presets/downtime-utils"
 import type { BpWeekMode } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import type { EepeWeekMode } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
 import type { LhpWeekMode } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
@@ -895,7 +896,12 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
-                      const monthKey = tablePreviewModel.aoa[1]?.[0] ? `${new Date().getFullYear()}-03` : "2026-03"
+                      const monthKey = parseMonthFromFilename(fileName)
+                      if (!monthKey) {
+                        toast.error("Month downtime tidak ditemukan dari nama file")
+                        setIsSavingToDb(false)
+                        return
+                      }
                       const { error } = await saveDowntimeByMonth(projectId, monthKey, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {

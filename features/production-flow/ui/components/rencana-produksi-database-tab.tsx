@@ -118,7 +118,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const [oeeReportSnapshotKey, setOeeReportSnapshotKey] = useState("")
 
   // Downtime subscription
-  const [downtimeData, setDowntimeData] = useState<DowntimeSavedDocument | null>(null)
+  const [downtimeData, setDowntimeData] = useState<DowntimeSavedDocument[]>([])
   const [downtimeSnapshotKey, setDowntimeSnapshotKey] = useState("")
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
@@ -233,7 +233,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
       projectId,
       reportMonthKey,
       (data) => { setDowntimeData(data); setDowntimeSnapshotKey(snapshotKey) },
-      () => { setDowntimeData(null); setDowntimeSnapshotKey(snapshotKey) },
+      () => { setDowntimeData([]); setDowntimeSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -246,7 +246,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
   const scopedOeeData = oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null
   const scopedOeeReportData = oeeReportSnapshotKey === activeMonthSnapshotKey ? oeeReportData : null
-  const scopedDowntimeData = downtimeSnapshotKey === activeMonthSnapshotKey ? downtimeData : null
+  const scopedDowntimeData = downtimeSnapshotKey === activeMonthSnapshotKey ? downtimeData : []
 
   const rpLoading = Boolean(activeMonthSnapshotKey) && rpSnapshotKey !== activeMonthSnapshotKey
   const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
@@ -256,9 +256,9 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const bpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
   const oeeLoading = Boolean(activeMonthSnapshotKey) && oeeSnapshotKey !== activeMonthSnapshotKey
   const oeeReportLoading = Boolean(activeMonthSnapshotKey) && oeeReportSnapshotKey !== activeMonthSnapshotKey
-  const _downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
+  const downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || eepeManualLoading || bpLoading || oeeLoading || oeeReportLoading
+  const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || eepeManualLoading || bpLoading || oeeLoading || oeeReportLoading || downtimeLoading
 
   if (isLoading) {
     return (
@@ -273,7 +273,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     )
   }
 
-  if (!scopedRpData && !scopedRpAwalData && !scopedLhpData && !scopedEepeData && !scopedEepeManualData && !scopedBpData && !scopedOeeData && !scopedOeeReportData && !scopedDowntimeData) {
+  if (!scopedRpData && !scopedRpAwalData && !scopedLhpData && !scopedEepeData && !scopedEepeManualData && !scopedBpData && !scopedOeeData && !scopedOeeReportData && scopedDowntimeData.length === 0) {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-16 sm:py-20">
@@ -364,14 +364,15 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           deleteTitle="Hapus Data OEE Report?"
         />
       ) : null}
-      {scopedDowntimeData ? (
+      {scopedDowntimeData.map((downtimeDocument) => (
         <DatabasePresetCard
-          label="Downtime"
-          savedData={scopedDowntimeData}
-          onDelete={() => deleteDowntimeByMonth(projectId, reportMonthKey)}
-          deleteTitle="Hapus Data Downtime?"
+          key={`${downtimeDocument.metadata.monthKey}-${downtimeDocument.metadata.sheetName}`}
+          label={`Downtime - ${downtimeDocument.metadata.sheetName}`}
+          savedData={downtimeDocument}
+          onDelete={() => deleteDowntimeByMonth(projectId, reportMonthKey, downtimeDocument.metadata.sheetName)}
+          deleteTitle={`Hapus Data Downtime ${downtimeDocument.metadata.sheetName}?`}
         />
-      ) : null}
+      ))}
     </div>
   )
 }

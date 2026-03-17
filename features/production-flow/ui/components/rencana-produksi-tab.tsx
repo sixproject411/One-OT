@@ -810,7 +810,9 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         },
       })
       setWorkbook(workbookForRun)
-      setOrder(workbookForRun.SheetNames.filter((name) => Boolean(postFiltered.previewsBySheet[name])))
+      setOrder(Object.keys(postFiltered.previewsBySheet).sort((left, right) => {
+        return workbookForRun.SheetNames.indexOf(left) - workbookForRun.SheetNames.indexOf(right)
+      }))
       setPreviews(postFiltered.previewsBySheet)
       setSheet((prev) => (prev && postFiltered.previewsBySheet[prev] ? prev : postFiltered.defaultSheetName || workbookForRun.SheetNames[0] || ""))
       setDetectedPreset(postFiltered.detectedPreset)
@@ -831,6 +833,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         if (downtimeData.length > 0) {
           const monthOptions = [...new Set(downtimeData.map(d => d.monthKey))].sort()
           setDowntimeMonthOptions(monthOptions)
+          setDowntimeSelectedMonth(monthOptions[0] ?? "")
           setDowntimeSelectedSheet(downtimeData[0].sheetName)
           setDowntimeSheetOptions(availableSheets)
           setDowntimeFileName(fileName)
@@ -868,6 +871,16 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
+
+  useEffect(() => {
+    if (activePreset !== "downtime" || !downtimeSelectedSheet) {
+      return
+    }
+
+    setSheet(downtimeSelectedSheet)
+    setJumpRowInput("1")
+    setJumpColInput("1")
+  }, [activePreset, downtimeSelectedSheet, setSheet])
 
   useEffect(() => {
     if (activePreset !== "lhp-input-fg" || lhpRows.length === 0) {

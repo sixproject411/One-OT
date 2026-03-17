@@ -49,12 +49,19 @@ interface SaveDowntimePayload {
   savedBy: DowntimeSavedBy
 }
 
+type DowntimeSavedDocumentList = DowntimeSavedDocument[]
+
 function downtimeDocRef(projectId: string) {
   return doc(db, "projects", projectId, COLLECTION_NAME, LATEST_DOC_ID)
 }
 
-function downtimeMonthlyDocRef(projectId: string, monthKey: string) {
-  return doc(db, "projects", projectId, COLLECTION_NAME, monthKey)
+function buildDowntimeDocId(monthKey: string, sheetName: string) {
+  const normalizedSheet = sheetName.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+  return `${monthKey}__${normalizedSheet || "sheet"}`
+}
+
+function downtimeSheetDocRef(projectId: string, monthKey: string, sheetName: string) {
+  return doc(db, "projects", projectId, COLLECTION_NAME, buildDowntimeDocId(monthKey, sheetName))
 }
 
 function downtimeCollectionRef(projectId: string) {
@@ -170,7 +177,7 @@ async function saveDowntimeByMonth(
   }
 
   try {
-    const ref = downtimeMonthlyDocRef(projectId, normalizedMonthKey)
+    const ref = downtimeSheetDocRef(projectId, normalizedMonthKey, payload.metadata.sheetName)
     const latestRef = downtimeDocRef(projectId)
     const serializedAoa = serializeAoa(payload.aoa)
     const metadata = {
@@ -222,13 +229,15 @@ async function getDowntimeLatest(projectId: string): Promise<DowntimeSavedDocume
   return parseDocument(snapshot.data())
 }
 
-async function getDowntimeByMonth(projectId: string, monthKey: string): Promise<DowntimeSavedDocument | null> {
+async function getDowntimeByMonth(projectId: string, monthKey: string): Promise<DowntimeSavedDocumentList> {
   const normalizedMonthKey = sanitizeMonthKey(monthKey)
-  if (!normalizedMonthKey) return null
+  if (!normalizedMonthKey) return []
 
-  const snapshot = await getDoc(downtimeMonthlyDocRef(projectId, normalizedMonthKey))
-  if (!snapshot.exists()) return null
-  return parseDocument(snapshot.data())
+  const snapshot = await getDocs(downtimeCollectionRef(projectId))
+  return snapshot.docs
+    .map((docSnapshot) => parseDocument(docSnapshot.data()))
+    .filter((document) => sanitizeMonthKey(document.metadata.monthKey) === normalizedMonthKey)
+    .sort((left, right) => left.metadata.sheetName.localeCompare(right.metadata.sheetName))
 }
 
 async function deleteDowntimeLatest(projectId: string): Promise<{ error: string | null }> {
@@ -241,14 +250,23 @@ async function deleteDowntimeLatest(projectId: string): Promise<{ error: string 
   }
 }
 
-async function deleteDowntimeByMonth(projectId: string, monthKey: string): Promise<{ error: string | null }> {
+async function deleteDowntimeByMonth(projectId: string, monthKey: string, sheetName?: string): Promise<{ error: string | null }> {
   const normalizedMonthKey = sanitizeMonthKey(monthKey)
   if (!normalizedMonthKey) {
     return { error: "Month tidak valid." }
   }
 
   try {
-    await deleteDoc(downtimeMonthlyDocRef(projectId, normalizedMonthKey))
+    if (sheetName) {
+      await deleteDoc(downtimeSheetDocRef(projectId, normalizedMonthKey, sheetName))
+      return { error: null }
+    }
+
+    const snapshot = await getDocs(downtimeCollectionRef(projectId))
+    const matchingDocs = snapshot.docs.filter(
+      (docSnapshot) => sanitizeMonthKey(docSnapshot.data().metadata?.monthKey) === normalizedMonthKey,
+    )
+    await Promise.all(matchingDocs.map((docSnapshot) => deleteDoc(docSnapshot.ref)))
     return { error: null }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Gagal menghapus data"
@@ -287,27 +305,27 @@ function subscribeDowntimeLatest(
 function subscribeDowntimeByMonth(
   projectId: string,
   monthKey: string,
-  onData: (data: DowntimeSavedDocument | null) => void,
+  onData: (data: DowntimeSavedDocumentList) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
   const normalizedMonthKey = sanitizeMonthKey(monthKey)
   if (!normalizedMonthKey) {
-    onData(null)
+    onData([])
     return () => {}
   }
 
   return onSnapshot(
-    downtimeMonthlyDocRef(projectId, normalizedMonthKey),
+    downtimeCollectionRef(projectId),
     (snapshot) => {
-      if (!snapshot.exists()) {
-        onData(null)
-        return
-      }
-      onData(parseDocument(snapshot.data()))
+      const documents = snapshot.docs
+        .map((docSnapshot) => parseDocument(docSnapshot.data()))
+        .filter((document) => sanitizeMonthKey(document.metadata.monthKey) === normalizedMonthKey)
+        .sort((left, right) => left.metadata.sheetName.localeCompare(right.metadata.sheetName))
+      onData(documents)
     },
     (error) => {
       onError?.(error)
-      onData(null)
+      onData([])
     },
   )
 }

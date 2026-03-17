@@ -44,18 +44,25 @@ export function applyDowntimePreset(
   }
 
   const targetSheet = options.selectedSheet ?? availableSheets[0]
-  const targetPreview = previewsBySheet[targetSheet]
+  const filteredPreviewsBySheet = availableSheets.reduce<Record<string, SanitizedSheetPreview>>((acc, sheetName) => {
+    const preview = previewsBySheet[sheetName]
+    if (preview) {
+      acc[sheetName] = preview
+    }
+    return acc
+  }, {})
+  const targetPreview = filteredPreviewsBySheet[targetSheet]
 
   if (!targetPreview) {
     return {
-      previewsBySheet,
+      previewsBySheet: filteredPreviewsBySheet,
       defaultSheetName: availableSheets[0],
       detectedPreset: "downtime",
     }
   }
 
   return {
-    previewsBySheet,
+    previewsBySheet: filteredPreviewsBySheet,
     defaultSheetName: targetSheet,
     detectedPreset: "downtime",
   }

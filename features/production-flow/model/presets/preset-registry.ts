@@ -5,7 +5,10 @@ import {
   applyBpRekapBsPreset,
   isBpRekapBsWorkbook,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
-import { isDowntimeWorkbook } from "@/features/production-flow/model/presets/downtime-preset"
+import {
+  applyDowntimePreset,
+  isDowntimeWorkbook,
+} from "@/features/production-flow/model/presets/downtime-preset"
 import { isEepeManualWorkbook } from "@/features/production-flow/model/presets/eepe-manual-rekap-extractor"
 import { isEepeWorkbook } from "@/features/production-flow/model/presets/eepe-preset"
 import { isLhpInputFgWorkbook } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
@@ -106,6 +109,15 @@ export function applyPresetPostFilter({
     return {
       previewsBySheet: oeeReportResult.previewsBySheet,
       defaultSheetName: oeeReportResult.defaultSheetName,
+      detectedPreset,
+    }
+  }
+
+  if (detectedPreset === "downtime") {
+    const downtimeResult = applyDowntimePreset(workbook, previewsBySheet, defaultSheetName)
+    return {
+      previewsBySheet: downtimeResult.previewsBySheet,
+      defaultSheetName: downtimeResult.defaultSheetName,
       detectedPreset,
     }
   }

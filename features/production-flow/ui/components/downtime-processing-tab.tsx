@@ -492,11 +492,11 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
-            <div className="space-y-1">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6">
+            <div className="min-w-0 space-y-1">
               <Label className="text-xs">Line</Label>
               <Select value={selectedLine} onValueChange={setSelectedLine}>
-                <SelectTrigger className="h-9 text-xs sm:text-sm">
+                <SelectTrigger className="h-9 min-w-0 w-full text-xs sm:text-sm">
                   <SelectValue placeholder="Pilih line" />
                 </SelectTrigger>
                 <SelectContent>
@@ -509,10 +509,10 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label className="text-xs">Line Stop</Label>
               <Select value={lineStopFilter} onValueChange={(value) => setLineStopFilter(value as "all" | "with-line-stop" | "without-line-stop")}>
-                <SelectTrigger className="h-9 text-xs sm:text-sm">
+                <SelectTrigger className="h-9 min-w-0 w-full text-xs sm:text-sm">
                   <SelectValue placeholder="Pilih filter line stop" />
                 </SelectTrigger>
                   <SelectContent>
@@ -522,10 +522,10 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                   </SelectContent>
                 </Select>
               </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label className="text-xs">Urutan Tanggal</Label>
               <Select value={dateSortOrder} onValueChange={(value) => setDateSortOrder(value as "asc" | "desc")}>
-                <SelectTrigger className="h-9 text-xs sm:text-sm">
+                <SelectTrigger className="h-9 min-w-0 w-full text-xs sm:text-sm">
                   <SelectValue placeholder="Pilih urutan tanggal" />
                 </SelectTrigger>
                 <SelectContent>
@@ -534,11 +534,11 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label className="text-xs">Tanggal Mulai</Label>
               <Popover open={isStartDateOpen} onOpenChange={setIsStartDateOpen}>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="h-9 w-full justify-start text-left text-xs font-normal sm:text-sm">
+                  <Button variant="outline" className="h-9 min-w-0 w-full justify-start text-left text-xs font-normal sm:text-sm">
                     <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
                     <span className="truncate">{formatDateButtonLabel(startDate)}</span>
                   </Button>
@@ -564,11 +564,11 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 </PopoverContent>
               </Popover>
             </div>
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <Label className="text-xs">Tanggal Akhir</Label>
               <Popover open={isEndDateOpen} onOpenChange={setIsEndDateOpen}>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" className="h-9 w-full justify-start text-left text-xs font-normal sm:text-sm">
+                  <Button variant="outline" className="h-9 min-w-0 w-full justify-start text-left text-xs font-normal sm:text-sm">
                     <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
                     <span className="truncate">{formatDateButtonLabel(endDate)}</span>
                   </Button>
@@ -594,8 +594,8 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 </PopoverContent>
               </Popover>
             </div>
-            <div className="flex items-end gap-2">
-              <Button type="button" variant="outline" onClick={handleResetFilters} className="h-9 flex-1 text-xs sm:text-sm">
+            <div className="flex min-w-0 items-end gap-2 md:col-span-2 xl:col-span-3 2xl:col-span-1">
+              <Button type="button" variant="outline" onClick={handleResetFilters} className="h-9 w-full text-xs sm:text-sm">
                 Reset Filter
               </Button>
             </div>

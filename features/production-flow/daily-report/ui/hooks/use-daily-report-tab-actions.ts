@@ -132,10 +132,6 @@ export function useDailyReportTabActions({
           : eepeAoa
 
       let hasChange = false
-      let bbResolvedCount = 0
-      let alluResolvedCount = 0
-      let kartonResolvedCount = 0
-      const bbMissingLines: number[] = []
 
       const nextLines = values.lines.map((line) => {
         const current = line.badstock
@@ -146,15 +142,14 @@ export function useDailyReportTabActions({
         if (transformedEepeAoa.length > 0) {
           const bb = getEepeManualDailyTotalPercent(transformedEepeAoa, dateKey, line.lineNumber)
           if (bb !== null) {
-            bbResolvedCount += 1
             if (Math.abs(bb - current.bb) > AUTO_OFF_EPSILON) {
               nextBb = bb
             }
           } else {
-            bbMissingLines.push(line.lineNumber)
+            nextBb = 0
           }
         } else {
-          bbMissingLines.push(line.lineNumber)
+          nextBb = 0
         }
 
         if (bpAoa.length > 0) {
@@ -163,10 +158,11 @@ export function useDailyReportTabActions({
           const alluDenom = (pakaiAllu ?? 0) + (bsAllu ?? 0)
           const allu = computeRatioPercent(bsAllu, alluDenom)
           if (allu !== null) {
-            alluResolvedCount += 1
             if (Math.abs(allu - current.allu) > AUTO_OFF_EPSILON) {
               nextAllu = allu
             }
+          } else {
+            nextAllu = 0
           }
 
           const pakaiKarton = getBpDailyValue(bpAoa, dateKey, line.lineNumber, "Total", "Pakai karton")
@@ -174,11 +170,15 @@ export function useDailyReportTabActions({
           const kartonDenom = (pakaiKarton ?? 0) + (bsKarton ?? 0)
           const karton = computeRatioPercent(bsKarton, kartonDenom)
           if (karton !== null) {
-            kartonResolvedCount += 1
             if (Math.abs(karton - current.karton) > AUTO_OFF_EPSILON) {
               nextKarton = karton
             }
+          } else {
+            nextKarton = 0
           }
+        } else {
+          nextAllu = 0
+          nextKarton = 0
         }
 
         const nextBadstock = {
@@ -187,10 +187,14 @@ export function useDailyReportTabActions({
           karton: nextKarton,
         }
 
-        if (nextBb !== current.bb || nextAllu !== current.allu || nextKarton !== current.karton) {
+        const allBsZero = nextBb === 0 && nextAllu === 0 && nextKarton === 0
+        const nextIsOff = allBsZero
+
+        if (nextIsOff !== line.isOff || nextBb !== current.bb || nextAllu !== current.allu || nextKarton !== current.karton) {
           hasChange = true
           return {
             ...line,
+            isOff: nextIsOff,
             badstock: nextBadstock,
           }
         }
@@ -203,21 +207,7 @@ export function useDailyReportTabActions({
       }
 
       const dateLabel = toDateLabel(values.meta.date)
-      const bpLoaded = alluResolvedCount > 0 || kartonResolvedCount > 0
-      if (bbResolvedCount === 0) {
-        if (bpLoaded) {
-          toast.warning(`BS Allu/Karton dimuat, tapi BS BB dari EEPE Manual tidak ditemukan untuk ${dateLabel}.`)
-        } else {
-          toast.error(`BS BB dari EEPE Manual tidak ditemukan untuk ${dateLabel}.`)
-        }
-      } else if (bbMissingLines.length > 0) {
-        const uniqueLines = Array.from(new Set(bbMissingLines)).sort((a, b) => a - b)
-        const lineText = uniqueLines.slice(0, 6).map((lineNumber) => `Line ${lineNumber}`).join(", ")
-        const suffix = uniqueLines.length > 6 ? ", ..." : ""
-        toast.warning(`Sebagian BS BB tidak ditemukan dari EEPE Manual (${lineText}${suffix}).`)
-      } else {
-        toast.success(`BS dimuat untuk ${dateLabel}.`)
-      }
+      toast.success(`BS dimuat untuk ${dateLabel}. Data BS yang tidak ditemukan diisi 0 untuk line aktif.`)
     } catch (_error) {
       toast.error("Gagal memuat BS.")
     } finally {

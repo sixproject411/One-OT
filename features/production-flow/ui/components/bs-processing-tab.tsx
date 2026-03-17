@@ -109,7 +109,7 @@ interface BsProcessingTabProps {
 type BsDataSource = "bp" | "eepe-manual"
 
 type BsRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
-type BsCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
+type BsCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-equal" | "pct-good"
 type BsEepeSubTab = "processing" | "reject-comparison"
 type BsComparisonStatusFilter = "all" | "gap" | "missing" | "duplicate-note" | "match"
 
@@ -133,10 +133,12 @@ const CELL_STYLE_ITEMS: BsStyleItem<BsCellStyleKey>[] = [
   { key: "ytd", label: "YTD" },
   { key: "grand", label: "GRAND" },
   { key: "pctGood", label: "% < Estimasi" },
-  { key: "pctBad", label: "% >= Estimasi" },
+  { key: "pctEqual", label: "% == Estimasi" },
+  { key: "pctBad", label: "% > Estimasi" },
 ]
 
 const HEX6_REGEX = /^#[0-9a-fA-F]{6}$/
+const ESTIMASI_COMPARISON_EPSILON = 1e-9
 
 function isPeriodLabel(label: string): boolean {
   return /^P\d+$/i.test(label.trim())
@@ -200,6 +202,7 @@ function cloneTableStyle(config: BsProcessingTableStyleConfig): BsProcessingTabl
       ytd: { ...config.cell.ytd },
       grand: { ...config.cell.grand },
       pctGood: { ...config.cell.pctGood },
+      pctEqual: { ...config.cell.pctEqual },
       pctBad: { ...config.cell.pctBad },
     },
   }
@@ -244,6 +247,15 @@ function formatComparisonDate(dateKey: string): string {
   const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
   if (!match) return dateKey
   return `${match[3]}/${match[2]}/${match[1]}`
+}
+
+function getEstimasiComparisonTint(actual: number | null, estimasi: number | null): BsCellTint {
+  if (actual === null || estimasi === null) return "none"
+
+  const delta = actual - estimasi
+  if (delta < -ESTIMASI_COMPARISON_EPSILON) return "pct-good"
+  if (Math.abs(delta) <= ESTIMASI_COMPARISON_EPSILON) return "pct-equal"
+  return "pct-bad"
 }
 
 function getComparisonStatusLabel(status: BsRejectComparisonStatus): string {
@@ -319,10 +331,8 @@ function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: n
   if (String(row[1] ?? "").trim() !== "%") return "none"
 
   const estimasiValue = parsePercentValue(row[4] ?? null)
-  if (estimasiValue === null) return "none"
   const actualPercent = parsePercentValue(row[colIndex] ?? null)
-  if (actualPercent === null) return "none"
-  return actualPercent >= estimasiValue ? "pct-bad" : "pct-good"
+  return getEstimasiComparisonTint(actualPercent, estimasiValue)
 }
 
 function getBpCellTint(
@@ -374,6 +384,8 @@ function getBsCellTintClass(tint: BsCellTint): string {
       return "[background-color:var(--bs-cell-grand-bg)] [color:var(--bs-cell-grand-text)]"
     case "pct-bad":
       return "[background-color:var(--bs-cell-pct-bad-bg)] [color:var(--bs-cell-pct-bad-text)]"
+    case "pct-equal":
+      return "[background-color:var(--bs-cell-pct-equal-bg)] [color:var(--bs-cell-pct-equal-text)]"
     case "pct-good":
       return "[background-color:var(--bs-cell-pct-good-bg)] [color:var(--bs-cell-pct-good-text)]"
     default:
@@ -835,6 +847,8 @@ function BsProcessingPanel({
         "--bs-cell-grand-text": activeTableStyle.cell.grand.text,
         "--bs-cell-pct-good-bg": hexToRgba(activeTableStyle.cell.pctGood.bg, 0.7),
         "--bs-cell-pct-good-text": activeTableStyle.cell.pctGood.text,
+        "--bs-cell-pct-equal-bg": hexToRgba(activeTableStyle.cell.pctEqual.bg, 0.7),
+        "--bs-cell-pct-equal-text": activeTableStyle.cell.pctEqual.text,
         "--bs-cell-pct-bad-bg": hexToRgba(activeTableStyle.cell.pctBad.bg, 0.7),
         "--bs-cell-pct-bad-text": activeTableStyle.cell.pctBad.text,
       }) as CSSProperties,
@@ -1333,15 +1347,16 @@ function BsProcessingPanel({
       const row = filteredAoa[rowIndex] ?? []
       if (eepeSchema.rasaCol !== null && eepeSchema.estimasiCol !== null) {
         const rasa = String(row[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
-        const unit = eepeSchema.unitCol !== null ? String(row[eepeSchema.unitCol] ?? "").trim().toUpperCase() : ""
-        if (rasa === "TOTAL" && unit === "%") {
-          const estimasi = parsePercentValue(row[eepeSchema.estimasiCol] ?? null)
-          const actual = parsePercentValue(row[colIndex] ?? null)
-          if (estimasi !== null && actual !== null) {
-            return getBsCellTintClass(actual >= estimasi ? "pct-bad" : "pct-good")
+          const unit = eepeSchema.unitCol !== null ? String(row[eepeSchema.unitCol] ?? "").trim().toUpperCase() : ""
+          if (rasa === "TOTAL" && unit === "%") {
+            const estimasi = parsePercentValue(row[eepeSchema.estimasiCol] ?? null)
+            const actual = parsePercentValue(row[colIndex] ?? null)
+            const tint = getEstimasiComparisonTint(actual, estimasi)
+            if (tint !== "none") {
+              return getBsCellTintClass(tint)
+            }
           }
         }
-      }
 
       return ""
     },
@@ -1618,6 +1633,7 @@ function BsProcessingPanel({
     const ytdTextRgb = hexToExcelRgb(activeTableStyle.cell.ytd.text)
     const grandTextRgb = hexToExcelRgb(activeTableStyle.cell.grand.text)
     const pctGoodTextRgb = hexToExcelRgb(activeTableStyle.cell.pctGood.text)
+    const pctEqualTextRgb = hexToExcelRgb(activeTableStyle.cell.pctEqual.text)
     const pctBadTextRgb = hexToExcelRgb(activeTableStyle.cell.pctBad.text)
 
     const headerFont = { bold: true, sz: 10 }
@@ -1630,6 +1646,7 @@ function BsProcessingPanel({
     const fillYtd = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.ytd.bg) } }
     const fillGrand = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.grand.bg) } }
     const fillPctBad = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctBad.bg) } }
+    const fillPctEqual = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctEqual.bg) } }
     const fillPctGood = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctGood.bg) } }
 
     for (let r = 0; r < rows; r++) {
@@ -1702,8 +1719,7 @@ function BsProcessingPanel({
 
                     const estimasi = parsePercentValue(filteredAoa[r]?.[eepeSchema.estimasiCol] ?? null)
                     const actual = parsePercentValue(filteredAoa[r]?.[c] ?? null)
-                    if (estimasi === null || actual === null) return "none" as const
-                    return actual >= estimasi ? ("pct-bad" as const) : ("pct-good" as const)
+                    return getEstimasiComparisonTint(actual, estimasi)
                   })()
 
         if (cellTint !== "none") {
@@ -1713,6 +1729,9 @@ function BsProcessingPanel({
           else if (cellTint === "pct-bad") {
             s.fill = fillPctBad
             s.font = { ...(s.font ?? {}), color: { rgb: pctBadTextRgb } }
+          } else if (cellTint === "pct-equal") {
+            s.fill = fillPctEqual
+            s.font = { ...(s.font ?? {}), color: { rgb: pctEqualTextRgb } }
           } else if (cellTint === "pct-good") {
             s.fill = fillPctGood
             s.font = { ...(s.font ?? {}), color: { rgb: pctGoodTextRgb } }

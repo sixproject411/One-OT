@@ -22,6 +22,7 @@ export interface BsProcessingTableCellStyleConfig {
   ytd: BsColorStyle
   grand: BsColorStyle
   pctGood: BsColorStyle
+  pctEqual: BsColorStyle
   pctBad: BsColorStyle
 }
 
@@ -50,6 +51,7 @@ const DEFAULT_TABLE_STYLE: BsProcessingTableStyleConfig = {
     ytd: { bg: "#F0FDF4", text: "#0F172A" },
     grand: { bg: "#FFFBEB", text: "#0F172A" },
     pctGood: { bg: "#DCFCE7", text: "#15803D" },
+    pctEqual: { bg: "#FEF3C7", text: "#B45309" },
     pctBad: { bg: "#FEE2E2", text: "#B91C1C" },
   },
 }
@@ -62,14 +64,15 @@ export const DEFAULT_BS_PROCESSING_STYLE_CONFIG: BsProcessingStyleConfig = {
       subtotal: { ...DEFAULT_TABLE_STYLE.row.subtotal },
       total: { ...DEFAULT_TABLE_STYLE.row.total },
     },
-    cell: {
-      period: { ...DEFAULT_TABLE_STYLE.cell.period },
-      ytd: { ...DEFAULT_TABLE_STYLE.cell.ytd },
-      grand: { ...DEFAULT_TABLE_STYLE.cell.grand },
-      pctGood: { ...DEFAULT_TABLE_STYLE.cell.pctGood },
-      pctBad: { ...DEFAULT_TABLE_STYLE.cell.pctBad },
+      cell: {
+        period: { ...DEFAULT_TABLE_STYLE.cell.period },
+        ytd: { ...DEFAULT_TABLE_STYLE.cell.ytd },
+        grand: { ...DEFAULT_TABLE_STYLE.cell.grand },
+        pctGood: { ...DEFAULT_TABLE_STYLE.cell.pctGood },
+        pctEqual: { ...DEFAULT_TABLE_STYLE.cell.pctEqual },
+        pctBad: { ...DEFAULT_TABLE_STYLE.cell.pctBad },
+      },
     },
-  },
   eepeManual: {
     row: {
       headerLight: { ...DEFAULT_TABLE_STYLE.row.headerLight },
@@ -77,14 +80,15 @@ export const DEFAULT_BS_PROCESSING_STYLE_CONFIG: BsProcessingStyleConfig = {
       subtotal: { ...DEFAULT_TABLE_STYLE.row.subtotal },
       total: { ...DEFAULT_TABLE_STYLE.row.total },
     },
-    cell: {
-      period: { ...DEFAULT_TABLE_STYLE.cell.period },
-      ytd: { ...DEFAULT_TABLE_STYLE.cell.ytd },
-      grand: { ...DEFAULT_TABLE_STYLE.cell.grand },
-      pctGood: { ...DEFAULT_TABLE_STYLE.cell.pctGood },
-      pctBad: { ...DEFAULT_TABLE_STYLE.cell.pctBad },
+      cell: {
+        period: { ...DEFAULT_TABLE_STYLE.cell.period },
+        ytd: { ...DEFAULT_TABLE_STYLE.cell.ytd },
+        grand: { ...DEFAULT_TABLE_STYLE.cell.grand },
+        pctGood: { ...DEFAULT_TABLE_STYLE.cell.pctGood },
+        pctEqual: { ...DEFAULT_TABLE_STYLE.cell.pctEqual },
+        pctBad: { ...DEFAULT_TABLE_STYLE.cell.pctBad },
+      },
     },
-  },
   eepeManualTotalPlacement: "bottom",
 }
 
@@ -122,6 +126,7 @@ function parseTableStyle(raw: unknown, fallback: BsProcessingTableStyleConfig): 
       ytd: parseColorStyle(cell.ytd, fallback.cell.ytd),
       grand: parseColorStyle(cell.grand, fallback.cell.grand),
       pctGood: parseColorStyle(cell.pctGood, fallback.cell.pctGood),
+      pctEqual: parseColorStyle(cell.pctEqual, fallback.cell.pctEqual),
       pctBad: parseColorStyle(cell.pctBad, fallback.cell.pctBad),
     },
   }

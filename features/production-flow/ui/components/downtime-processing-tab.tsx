@@ -374,6 +374,27 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     toast.success(`Semua kolom disembunyikan kecuali ${columnOptions[0]?.label}`)
   }, [columnOptions])
 
+  const handleCopyCell = useCallback(async (rowIndex: number, colIndex: number) => {
+    if (rowIndex <= 0) {
+      return
+    }
+
+    const cell = displayAoa[rowIndex]?.[colIndex]
+    if (cell === undefined) {
+      return
+    }
+
+    const headerLabel = String(displayAoa[0]?.[colIndex] ?? `Kolom ${colIndex + 1}`)
+    const clipboardText = cell === null ? "" : String(cell)
+
+    try {
+      await navigator.clipboard.writeText(clipboardText)
+      toast.success(`Isi cell ${headerLabel} berhasil disalin`)
+    } catch {
+      toast.error("Gagal menyalin isi cell")
+    }
+  }, [displayAoa])
+
   const handleCopyRow = useCallback(async (rowIndex: number) => {
     if (rowIndex <= 0) {
       return
@@ -561,7 +582,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
           <CardTitle className="text-sm sm:text-base">Hasil Filter Downtime</CardTitle>
           <CardDescription>
             Data mentah yang sesuai dengan line dan rentang tanggal terpilih.
-            Klik salah satu baris untuk menyalin isi baris ke clipboard.
+            Klik cell atau nomor baris untuk memilih aksi copy isi cell atau seluruh row.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -713,7 +734,8 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 columnWidths={columnWidths}
                 tableModel={gridData.tableModel}
                 getRowClassName={getCopyableRowClassName}
-                onRowClick={handleCopyRow}
+                onCopyCell={handleCopyCell}
+                onCopyRow={handleCopyRow}
               />
             </>
           )}

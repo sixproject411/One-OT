@@ -47,7 +47,8 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const iconElement = createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) })
   const { hasLines, activeLineNumbers, activeLineLabels, loading: linesLoading } = useMasterLines(projectId)
   const [masterView, setMasterView] = useState<"line" | "item" | "mesin">("line")
-  const [reportView, setReportView] = useState<"database" | "item-database" | "plan-vs-actual" | "bs-processing" | "oee-processing" | "sic" | "daily-report">("database")
+  const [reportView, setReportView] = useState<"database" | "item-database" | "data-processing" | "sic" | "daily-report">("database")
+  const [processingView, setProcessingView] = useState<"plan-vs-actual" | "bs-processing" | "oee-processing">("plan-vs-actual")
   const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
   const [reportMonthKey, setReportMonthKey] = useState<string>("")
   const [reportMonthsLoading, setReportMonthsLoading] = useState(true)
@@ -55,11 +56,14 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const [mountedReportViews, setMountedReportViews] = useState({
     database: true,
     "item-database": false,
-    "plan-vs-actual": false,
-    "bs-processing": false,
-    "oee-processing": false,
+    "data-processing": false,
     sic: false,
     "daily-report": false,
+  })
+  const [mountedProcessingViews, setMountedProcessingViews] = useState({
+    "plan-vs-actual": true,
+    "bs-processing": false,
+    "oee-processing": false,
   })
 
   const masterItems = useMemo(
@@ -74,12 +78,19 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const reportItems = useMemo(
     () => [
       { value: "database" as const, label: "Rekap Data", icon: Database },
+      { value: "data-processing" as const, label: "Pengolahan Data", icon: ClipboardList },
       { value: "item-database" as const, label: "Item", icon: Package },
-      { value: "plan-vs-actual" as const, label: "Plan vs Actual", icon: ArrowLeftRight },
-      { value: "bs-processing" as const, label: "Pengolahan BS", icon: ClipboardList },
-      { value: "oee-processing" as const, label: "Pengolahan OEE", icon: Timer },
       { value: "sic" as const, label: "SIC", icon: Timer },
       { value: "daily-report" as const, label: "Daily Report", icon: ClipboardList },
+    ],
+    [],
+  )
+
+  const processingItems = useMemo(
+    () => [
+      { value: "plan-vs-actual" as const, label: "PvA", fullLabel: "Plan vs Actual", icon: ArrowLeftRight },
+      { value: "bs-processing" as const, label: "BS", fullLabel: "Pengolahan BS", icon: ClipboardList },
+      { value: "oee-processing" as const, label: "OEE", fullLabel: "Pengolahan OEE", icon: Timer },
     ],
     [],
   )
@@ -89,9 +100,14 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     setMountedMasterViews((prev) => ({ ...prev, [value]: true }))
   }
 
-  const handleReportViewChange = (value: "database" | "item-database" | "plan-vs-actual" | "bs-processing" | "oee-processing" | "sic" | "daily-report") => {
+  const handleReportViewChange = (value: "database" | "item-database" | "data-processing" | "sic" | "daily-report") => {
     setReportView(value)
     setMountedReportViews((prev) => ({ ...prev, [value]: true }))
+  }
+
+  const handleProcessingViewChange = (value: "plan-vs-actual" | "bs-processing" | "oee-processing") => {
+    setProcessingView(value)
+    setMountedProcessingViews((prev) => ({ ...prev, [value]: true }))
   }
 
   useEffect(() => {
@@ -378,23 +394,70 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                 <ItemDatabaseTab projectId={projectId} reportMonthKey={reportMonthKey} />
               </div>
             ) : null}
-            {mountedReportViews["plan-vs-actual"] ? (
-              <div className={cn(reportView === "plan-vs-actual" ? "" : "hidden")} aria-hidden={reportView !== "plan-vs-actual"}>
-                <PlanVsActualTab projectId={projectId} reportMonthKey={reportMonthKey} />
-              </div>
-            ) : null}
-            {mountedReportViews["bs-processing"] ? (
-              <div className={cn(reportView === "bs-processing" ? "" : "hidden")} aria-hidden={reportView !== "bs-processing"}>
-                <BsProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
-              </div>
-            ) : null}
-            {mountedReportViews["oee-processing"] ? (
-              <div className={cn(reportView === "oee-processing" ? "" : "hidden")} aria-hidden={reportView !== "oee-processing"}>
-                <OeeProcessingTab
-                  projectId={projectId}
-                  reportMonthKey={reportMonthKey}
-                  activeLineNumbers={activeLineNumbers}
-                />
+            {mountedReportViews["data-processing"] ? (
+              <div className={cn(reportView === "data-processing" ? "" : "hidden")} aria-hidden={reportView !== "data-processing"}>
+                <div className="space-y-4">
+                  <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:p-4">
+                    <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="space-y-1">
+                        <p className="text-sm font-medium">Pengolahan Data</p>
+                        <p className="text-xs text-muted-foreground">
+                          Gabungkan analisis Plan vs Actual, pengolahan BS, dan pengolahan OEE dalam satu area yang lebih ringkas.
+                        </p>
+                      </div>
+                      <div className="sm:hidden">
+                        <Select value={processingView} onValueChange={(value) => handleProcessingViewChange(value as typeof processingView)}>
+                          <SelectTrigger className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {processingItems.map((item) => (
+                              <SelectItem key={item.value} value={item.value}>
+                                {item.fullLabel}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    <div className="hidden sm:block">
+                      <Tabs value={processingView} onValueChange={(value) => handleProcessingViewChange(value as typeof processingView)} className="w-full">
+                        <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
+                          {processingItems.map((item) => {
+                            const Icon = item.icon
+                            return (
+                              <TabsTrigger key={item.value} value={item.value} className="h-9 whitespace-nowrap rounded-md px-3 text-xs md:text-sm">
+                                <Icon className="mr-1.5 h-3.5 w-3.5" />
+                                {item.fullLabel}
+                              </TabsTrigger>
+                            )
+                          })}
+                        </TabsList>
+                      </Tabs>
+                    </div>
+                  </div>
+
+                  {mountedProcessingViews["plan-vs-actual"] ? (
+                    <div className={cn(processingView === "plan-vs-actual" ? "" : "hidden")} aria-hidden={processingView !== "plan-vs-actual"}>
+                      <PlanVsActualTab projectId={projectId} reportMonthKey={reportMonthKey} />
+                    </div>
+                  ) : null}
+                  {mountedProcessingViews["bs-processing"] ? (
+                    <div className={cn(processingView === "bs-processing" ? "" : "hidden")} aria-hidden={processingView !== "bs-processing"}>
+                      <BsProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
+                    </div>
+                  ) : null}
+                  {mountedProcessingViews["oee-processing"] ? (
+                    <div className={cn(processingView === "oee-processing" ? "" : "hidden")} aria-hidden={processingView !== "oee-processing"}>
+                      <OeeProcessingTab
+                        projectId={projectId}
+                        reportMonthKey={reportMonthKey}
+                        activeLineNumbers={activeLineNumbers}
+                      />
+                    </div>
+                  ) : null}
+                </div>
               </div>
             ) : null}
             {mountedReportViews.sic ? (

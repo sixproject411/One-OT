@@ -1,5 +1,6 @@
 "use client"
 
+import * as XLSX from "xlsx-js-style"
 import { useCallback, useMemo, useState } from "react"
 import { AlertCircle, Database, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
@@ -38,6 +39,10 @@ import type { SanitizedSheetPreview } from "@/features/production-flow/model/xls
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, hasMonthlyDataRows } from "@/features/production-flow/input/config"
 import {
+  buildDateFormattedAoA,
+  buildExportBaseFilename,
+  buildSanitizedCsv,
+  downloadTextFile,
   parseCustomEndDaysInput,
   deriveSingleMonthKeyFromOeeReportAoA,
   parseMonthKeyFromFilename,
@@ -218,6 +223,18 @@ export function RencanaProduksiPreviewPane({
   const [displayMode, setDisplayMode] = useState<"all" | "values" | "percent">("all")
   const [sectionModeLine, setSectionModeLine] = useState<"all" | "total" | "gramasi">("all")
   const [sectionModeTotal, setSectionModeTotal] = useState<"all" | "total" | "gramasi">("all")
+  const [isExportingAllCsv, setIsExportingAllCsv] = useState(false)
+  const [isExportingAllExcel, setIsExportingAllExcel] = useState(false)
+  const downtimeSheetsWithData = useMemo(
+    () =>
+      downtimeSheetsData
+        .map((downtimeSheet) => ({
+          sheetName: downtimeSheet.sheetName,
+          aoa: buildDowntimeAoA(downtimeSheet.records),
+        }))
+        .filter(({ aoa }) => hasMonthlyDataRows("downtime", aoa)),
+    [downtimeSheetsData],
+  )
 
   const { filteredPreview, hiddenRowCount } = useMemo(() => {
     const isBp = activePreset === "bp-rekap-bs"
@@ -473,6 +490,90 @@ export function RencanaProduksiPreviewPane({
                     "Export Excel"
                   )}
                 </Button>
+                {activePreset === "downtime" && downtimeSheetsData.length > 0 ? (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={async () => {
+                        if (isExportingAllCsv) return
+                        if (downtimeSheetsWithData.length === 0) {
+                          toast.error("Tidak ada sheet downtime berisi data untuk diexport")
+                          return
+                        }
+
+                        setIsExportingAllCsv(true)
+                        try {
+                          for (const downtimeSheet of downtimeSheetsWithData) {
+                            const csv = buildSanitizedCsv(downtimeSheet.aoa, dateDisplayMode)
+                            const filename = buildExportBaseFilename(fileName, downtimeSheet.sheetName)
+                            downloadTextFile(`${filename}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
+                            await new Promise<void>((resolve) => {
+                              window.setTimeout(resolve, 150)
+                            })
+                          }
+
+                          toast.success("Semua file CSV downtime berhasil diexport", {
+                            description: `${downtimeSheetsWithData.length} file diproses satu per satu`,
+                          })
+                        } finally {
+                          setIsExportingAllCsv(false)
+                        }
+                      }}
+                      disabled={isExportingAllCsv || isAutoFitting || downtimeSheetsWithData.length === 0}
+                      className="w-full justify-center sm:w-auto"
+                    >
+                      {isExportingAllCsv ? (
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" /> Exporting All CSV...
+                        </span>
+                      ) : (
+                        "Export All CSV"
+                      )}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={async () => {
+                        if (isExportingAllExcel) return
+                        if (downtimeSheetsWithData.length === 0) {
+                          toast.error("Tidak ada sheet downtime berisi data untuk diexport")
+                          return
+                        }
+
+                        setIsExportingAllExcel(true)
+                        try {
+                          for (const downtimeSheet of downtimeSheetsWithData) {
+                            const worksheet = XLSX.utils.aoa_to_sheet(buildDateFormattedAoA(downtimeSheet.aoa, dateDisplayMode))
+                            const workbook = XLSX.utils.book_new()
+                            XLSX.utils.book_append_sheet(workbook, worksheet, downtimeSheet.sheetName)
+                            const filename = buildExportBaseFilename(fileName, downtimeSheet.sheetName)
+                            XLSX.writeFile(workbook, `${filename}.xlsx`)
+                            await new Promise<void>((resolve) => {
+                              window.setTimeout(resolve, 150)
+                            })
+                          }
+
+                          toast.success("Semua file Excel downtime berhasil diexport", {
+                            description: `${downtimeSheetsWithData.length} file diproses satu per satu`,
+                          })
+                        } finally {
+                          setIsExportingAllExcel(false)
+                        }
+                      }}
+                      disabled={isExportingAllExcel || isAutoFitting || downtimeSheetsWithData.length === 0}
+                      className="w-full justify-center sm:w-auto"
+                    >
+                      {isExportingAllExcel ? (
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" /> Exporting All Excel...
+                        </span>
+                      ) : (
+                        "Export All Excel"
+                      )}
+                    </Button>
+                  </>
+                ) : null}
                 {activePreset === "rp-wafer" && tablePreviewModel ? (
                   <Button
                     type="button"
@@ -907,21 +1008,14 @@ export function RencanaProduksiPreviewPane({
                         return
                       }
 
-                      const sheetsWithData = downtimeSheetsData
-                        .map((downtimeSheet) => ({
-                          sheetName: downtimeSheet.sheetName,
-                          aoa: buildDowntimeAoA(downtimeSheet.records),
-                        }))
-                        .filter(({ aoa }) => hasMonthlyDataRows("downtime", aoa))
-
-                      if (sheetsWithData.length === 0) {
+                      if (downtimeSheetsWithData.length === 0) {
                         toast.error("Semua sheet downtime kosong. Simpan diblokir.")
                         setIsSavingToDb(false)
                         return
                       }
 
                       const results = await Promise.all(
-                        sheetsWithData.map(async ({ sheetName: downtimeSheetName, aoa: downtimeAoa }) => {
+                        downtimeSheetsWithData.map(async ({ sheetName: downtimeSheetName, aoa: downtimeAoa }) => {
                           const { error } = await saveDowntimeByMonth(projectId, monthKey, {
                             aoa: serializeAoa(downtimeAoa as unknown[][]),
                             metadata: {
@@ -950,7 +1044,7 @@ export function RencanaProduksiPreviewPane({
 
                       const failedSheets = results.filter((result) => result.error)
                       const successCount = results.length - failedSheets.length
-                      const skippedCount = downtimeSheetsData.length - sheetsWithData.length
+                      const skippedCount = downtimeSheetsData.length - downtimeSheetsWithData.length
 
                       if (successCount > 0) {
                         const summary = [

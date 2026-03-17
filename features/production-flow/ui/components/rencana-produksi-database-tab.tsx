@@ -255,6 +255,60 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     () => scopedDowntimeData.find((document) => document.metadata.sheetName === selectedDowntimeSheet) ?? scopedDowntimeData[0] ?? null,
     [scopedDowntimeData, selectedDowntimeSheet],
   )
+  const [isExportingAllDowntimeCsv, setIsExportingAllDowntimeCsv] = useState(false)
+  const [isExportingAllDowntimeExcel, setIsExportingAllDowntimeExcel] = useState(false)
+
+  const handleExportAllDowntimeCsv = useCallback(async () => {
+    if (scopedDowntimeData.length === 0 || isExportingAllDowntimeCsv) {
+      return
+    }
+
+    setIsExportingAllDowntimeCsv(true)
+    try {
+      for (const document of scopedDowntimeData) {
+        const csv = buildSanitizedCsv(document.aoa, "full")
+        downloadTextFile(
+          `${buildExportBaseFilename(document.metadata.fileName, document.metadata.sheetName)}.csv`,
+          `\uFEFF${csv}`,
+          "text/csv;charset=utf-8",
+        )
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 150)
+        })
+      }
+
+      toast.success("Semua CSV downtime berhasil diexport", {
+        description: `${scopedDowntimeData.length} file diproses satu per satu`,
+      })
+    } finally {
+      setIsExportingAllDowntimeCsv(false)
+    }
+  }, [isExportingAllDowntimeCsv, scopedDowntimeData])
+
+  const handleExportAllDowntimeExcel = useCallback(async () => {
+    if (scopedDowntimeData.length === 0 || isExportingAllDowntimeExcel) {
+      return
+    }
+
+    setIsExportingAllDowntimeExcel(true)
+    try {
+      for (const document of scopedDowntimeData) {
+        const workbook = XLSX.utils.book_new()
+        const worksheet = XLSX.utils.aoa_to_sheet(buildDateFormattedAoA(document.aoa, "full"))
+        XLSX.utils.book_append_sheet(workbook, worksheet, sanitizeSheetNameForExcel(document.metadata.sheetName))
+        XLSX.writeFile(workbook, `${buildExportBaseFilename(document.metadata.fileName, document.metadata.sheetName)}.xlsx`)
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 150)
+        })
+      }
+
+      toast.success("Semua Excel downtime berhasil diexport", {
+        description: `${scopedDowntimeData.length} file diproses satu per satu`,
+      })
+    } finally {
+      setIsExportingAllDowntimeExcel(false)
+    }
+  }, [isExportingAllDowntimeExcel, scopedDowntimeData])
 
   const rpLoading = Boolean(activeMonthSnapshotKey) && rpSnapshotKey !== activeMonthSnapshotKey
   const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
@@ -397,6 +451,32 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
               </div>
             ) : null
           }
+          extraActionButtons={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleExportAllDowntimeCsv}
+                disabled={isExportingAllDowntimeCsv || scopedDowntimeData.length === 0}
+                className="h-8 gap-1.5 px-2 sm:px-3"
+              >
+                {isExportingAllDowntimeCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                <span className="text-xs">All CSV</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleExportAllDowntimeExcel}
+                disabled={isExportingAllDowntimeExcel || scopedDowntimeData.length === 0}
+                className="h-8 gap-1.5 px-2 sm:px-3"
+              >
+                {isExportingAllDowntimeExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                <span className="text-xs">All Excel</span>
+              </Button>
+            </>
+          }
         />
       ) : null}
     </div>
@@ -465,9 +545,10 @@ interface DatabasePresetCardProps {
   /** Show a toggle to hide rows where all data columns are empty (BP Rekap BS). */
   canHideEmptyRows?: boolean
   extraControls?: ReactNode
+  extraActionButtons?: ReactNode
 }
 
-function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized, canHideEmptyRows, extraControls }: DatabasePresetCardProps) {
+function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized, canHideEmptyRows, extraControls, extraActionButtons }: DatabasePresetCardProps) {
   const [isDeleting, setIsDeleting] = useState(false)
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
@@ -883,6 +964,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
         </div>
 
         <div className="flex flex-wrap gap-1.5 sm:gap-2">
+          {extraActionButtons}
           <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-8 gap-1.5 px-2 sm:px-3">
             {isAutoFitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
             <span className="text-xs">Auto-fit</span>

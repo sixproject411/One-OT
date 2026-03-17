@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import * as XLSX from "xlsx-js-style"
-import { Calendar as CalendarIcon, CalendarRange, Database, FileSpreadsheet, Loader2 } from "lucide-react"
+import { ArrowLeftRight, Calendar as CalendarIcon, CalendarRange, Database, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -12,21 +12,26 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { subscribeDowntimeByMonth, type DowntimeSavedDocument } from "@/features/production-flow/data/downtime-firestore"
+import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
   buildDateFormattedAoA,
   buildExportBaseFilename,
   buildSanitizedCsv,
+  computeAutoFitColumnWidths,
   downloadTextFile,
   sanitizeSheetNameForExcel,
+  type Density,
+  type HeaderMode,
+  type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { type DateDisplayMode } from "@/features/production-flow/ui/lib/date-display"
 import {
   buildDowntimeFilterRange,
   buildDowntimeProcessingAoA,
   buildDowntimeProcessingRows,
   filterDowntimeProcessingRows,
-  formatDowntimeDate,
   getDowntimeLineOptions,
 } from "@/features/production-flow/ui/lib/downtime-processing"
 
@@ -68,6 +73,53 @@ function formatDateButtonLabel(value: string): string {
   }).format(date)
 }
 
+function buildPreviewFromAoa(aoa: (string | number | null)[][]): {
+  preview: SanitizedSheetPreview
+  tableModel: PreviewTableModel
+} {
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa)
+  const rowCount = aoa.length
+  const colCount = aoa.reduce((max, row) => Math.max(max, row.length), 0)
+  const visibleRows = Array.from({ length: rowCount }, (_, index) => index)
+  const visibleCols = Array.from({ length: colCount }, (_, index) => index)
+  const rowPosByActual = new Map<number, number>()
+  const colPosByActual = new Map<number, number>()
+
+  visibleRows.forEach((actual, pos) => rowPosByActual.set(actual, pos))
+  visibleCols.forEach((actual, pos) => colPosByActual.set(actual, pos))
+
+  return {
+    preview: {
+      sheetName: "Downtime Processing",
+      worksheet,
+      visibleRows,
+      visibleCols,
+      report: {
+        sheetName: "Downtime Processing",
+        sourceMaxRow: rowCount,
+        sourceMaxCol: colCount,
+        effectiveMaxRow: rowCount,
+        hiddenRowsSkipped: 0,
+        hiddenColsSkipped: 0,
+        rowsWritten: rowCount,
+        colsWritten: colCount,
+        emptyRowsDropped: 0,
+        errorCellsBlanked: 0,
+        cellsWrittenNonEmpty: aoa.reduce(
+          (total, row) => total + row.filter((cell) => cell !== null && cell !== "").length,
+          0,
+        ),
+        formulaCellsWithoutCachedValue: 0,
+      },
+    },
+    tableModel: {
+      aoa,
+      rowPosByActual,
+      colPosByActual,
+    },
+  }
+}
+
 export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNumbers }: DowntimeProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const [documents, setDocuments] = useState<DowntimeSavedDocument[]>([])
@@ -79,6 +131,13 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const [isEndDateOpen, setIsEndDateOpen] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [density, setDensity] = useState<Density>("compact")
+  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
+  const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("full")
+  const [jumpRowInput, setJumpRowInput] = useState("1")
+  const [jumpColInput, setJumpColInput] = useState("1")
+  const [columnWidths, setColumnWidths] = useState<number[]>([])
+  const [isAutoFitting, setIsAutoFitting] = useState(false)
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -131,17 +190,75 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
 
   const resultAoa = useMemo(() => buildDowntimeProcessingAoA(filteredRows), [filteredRows])
   const totalSheets = useMemo(() => new Set(filteredRows.map((row) => row.sheetName)).size, [filteredRows])
+  const gridData = useMemo(() => {
+    if (filteredRows.length === 0) {
+      return { preview: null, tableModel: null }
+    }
+
+    return buildPreviewFromAoa(resultAoa)
+  }, [filteredRows.length, resultAoa])
   const filterRange = useMemo(() => buildDowntimeFilterRange(reportMonthKey), [reportMonthKey])
   const startDateValue = useMemo(() => parseDateInput(startDate), [startDate])
   const endDateValue = useMemo(() => parseDateInput(endDate), [endDate])
   const minFilterDate = useMemo(() => parseDateInput(filterRange.startDate), [filterRange.startDate])
   const maxFilterDate = useMemo(() => parseDateInput(filterRange.endDate), [filterRange.endDate])
 
+  useEffect(() => {
+    setColumnWidths([])
+    setJumpRowInput("1")
+    setJumpColInput("1")
+  }, [reportMonthKey, selectedLine, startDate, endDate])
+
+  useEffect(() => {
+    if (!gridData.preview || !gridData.tableModel || columnWidths.length > 0) {
+      return
+    }
+
+    let cancelled = false
+    setIsAutoFitting(true)
+
+    computeAutoFitColumnWidths(
+      gridData.preview,
+      gridData.tableModel,
+      density,
+      () => {},
+      headerMode,
+      dateDisplayMode,
+    ).then((widths) => {
+      if (!cancelled) {
+        setColumnWidths(widths)
+        setIsAutoFitting(false)
+      }
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [columnWidths.length, dateDisplayMode, density, gridData, headerMode])
+
   const handleResetFilters = useCallback(() => {
     setSelectedLine("all")
     setStartDate(filterRange.startDate)
     setEndDate(filterRange.endDate)
   }, [filterRange.endDate, filterRange.startDate])
+
+  const handleAutoFit = useCallback(async () => {
+    if (!gridData.preview || !gridData.tableModel) {
+      return
+    }
+
+    setIsAutoFitting(true)
+    const widths = await computeAutoFitColumnWidths(
+      gridData.preview,
+      gridData.tableModel,
+      density,
+      () => {},
+      headerMode,
+      dateDisplayMode,
+    )
+    setColumnWidths(widths)
+    setIsAutoFitting(false)
+  }, [dateDisplayMode, density, gridData, headerMode])
 
   const handleExportCsv = useCallback(async () => {
     if (filteredRows.length === 0 || isExportingCsv) {
@@ -177,6 +294,34 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
       setIsExportingExcel(false)
     }
   }, [filteredRows.length, isExportingExcel, reportMonthKey, resultAoa, selectedLine])
+
+  const handleCopyRow = useCallback(async (rowIndex: number) => {
+    if (rowIndex <= 0) {
+      return
+    }
+
+    const row = resultAoa[rowIndex]
+    if (!row || row.length === 0) {
+      return
+    }
+
+    const clipboardText = row.map((cell) => (cell === null || cell === undefined ? "" : String(cell))).join("\t")
+
+    try {
+      await navigator.clipboard.writeText(clipboardText)
+      toast.success(`Baris ${rowIndex} berhasil disalin ke clipboard`)
+    } catch {
+      toast.error("Gagal menyalin baris ke clipboard")
+    }
+  }, [resultAoa])
+
+  const getCopyableRowClassName = useCallback(
+    (rowIndex: number) =>
+      rowIndex > 0
+        ? "cursor-copy transition-colors hover:bg-emerald-50 active:bg-emerald-100"
+        : "",
+    [],
+  )
 
   if (loading) {
     return (
@@ -321,9 +466,10 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
           <CardTitle className="text-sm sm:text-base">Hasil Filter Downtime</CardTitle>
           <CardDescription>
             Data mentah yang sesuai dengan line dan rentang tanggal terpilih.
+            Klik salah satu baris untuk menyalin isi baris ke clipboard.
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           {scopedDocuments.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-12 text-center">
               <Database className="h-10 w-10 text-muted-foreground/50" />
@@ -341,62 +487,86 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Tanggal</TableHead>
-                    <TableHead>Shift</TableHead>
-                    <TableHead>Line</TableHead>
-                    <TableHead>Sheet</TableHead>
-                    <TableHead>Kode DT</TableHead>
-                    <TableHead>No Mesin</TableHead>
-                    <TableHead>Keterangan</TableHead>
-                    <TableHead>Tindakan</TableHead>
-                    <TableHead>Teknisi</TableHead>
-                    <TableHead>Operator</TableHead>
-                    <TableHead>Jam A</TableHead>
-                    <TableHead>Jam B</TableHead>
-                    <TableHead>Jam C</TableHead>
-                    <TableHead>Jam D</TableHead>
-                    <TableHead>Resp.</TableHead>
-                    <TableHead>Repair</TableHead>
-                    <TableHead>Spare Part</TableHead>
-                    <TableHead>Line Stop</TableHead>
-                    <TableHead>Start Awal</TableHead>
-                    <TableHead>Stop Karena</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredRows.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="font-medium">{formatDowntimeDate(row.dateKey)}</TableCell>
-                      <TableCell>{row.shift}</TableCell>
-                      <TableCell>LINE{String(row.line).padStart(2, "0")}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="max-w-[9rem] truncate">{row.sheetName}</Badge>
-                      </TableCell>
-                      <TableCell>{row.kodeDowntime || "-"}</TableCell>
-                      <TableCell>{row.noMesin || "-"}</TableCell>
-                      <TableCell className="max-w-[14rem] whitespace-normal">{row.keterangan || "-"}</TableCell>
-                      <TableCell className="max-w-[14rem] whitespace-normal">{row.tindakan || "-"}</TableCell>
-                      <TableCell>{row.teknisi || "-"}</TableCell>
-                      <TableCell>{row.operator || "-"}</TableCell>
-                      <TableCell>{row.jamTerima || "-"}</TableCell>
-                      <TableCell>{row.jamMulai || "-"}</TableCell>
-                      <TableCell>{row.jamSelesai || "-"}</TableCell>
-                      <TableCell>{row.jamDiterima || "-"}</TableCell>
-                      <TableCell>{row.responseTime ?? "-"}</TableCell>
-                      <TableCell>{row.repairTime ?? "-"}</TableCell>
-                      <TableCell className="max-w-[10rem] whitespace-normal">{row.sparePart || "-"}</TableCell>
-                      <TableCell>{row.lineStop || "-"}</TableCell>
-                      <TableCell>{row.startAwal || "-"}</TableCell>
-                      <TableCell className="max-w-[12rem] whitespace-normal">{row.stopKarena || "-"}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+                <div className="space-y-1">
+                  <Label className="text-xs">Density</Label>
+                  <Select value={density} onValueChange={(value) => setDensity(value as Density)}>
+                    <SelectTrigger className="h-9 text-xs sm:text-sm"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="compact">Compact</SelectItem>
+                      <SelectItem value="comfortable">Comfortable</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Header</Label>
+                  <Select value={headerMode} onValueChange={(value) => setHeaderMode(value as HeaderMode)}>
+                    <SelectTrigger className="h-9 text-xs sm:text-sm"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="excel">Excel</SelectItem>
+                      <SelectItem value="sequential">Sequential</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Format Tanggal</Label>
+                  <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
+                    <SelectTrigger className="h-9 text-xs sm:text-sm"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="full">Full</SelectItem>
+                      <SelectItem value="date-only">Date only</SelectItem>
+                      <SelectItem value="datetime">Datetime</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Jump Row</Label>
+                  <Select value={jumpRowInput} onValueChange={setJumpRowInput}>
+                    <SelectTrigger className="h-9 text-xs sm:text-sm"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: Math.min(resultAoa.length, 50) }, (_, index) => String(index + 1)).map((value) => (
+                        <SelectItem key={value} value={value}>{value}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Jump Col</Label>
+                  <Select value={jumpColInput} onValueChange={setJumpColInput}>
+                    <SelectTrigger className="h-9 text-xs sm:text-sm"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {Array.from({ length: Math.min(resultAoa[0]?.length ?? 0, 30) }, (_, index) => String(index + 1)).map((value) => (
+                        <SelectItem key={value} value={value}>{value}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-8 gap-1.5 px-3 text-xs">
+                  {isAutoFitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ArrowLeftRight className="h-3.5 w-3.5" />}
+                  Auto-fit
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setColumnWidths([])} className="h-8 gap-1.5 px-3 text-xs">
+                  Reset Width
+                </Button>
+              </div>
+
+              <VirtualizedGrid
+                preview={gridData.preview!}
+                density={density}
+                jumpRowInput={jumpRowInput}
+                jumpColInput={jumpColInput}
+                headerMode={headerMode}
+                dateDisplayMode={dateDisplayMode}
+                columnWidths={columnWidths}
+                tableModel={gridData.tableModel}
+                getRowClassName={getCopyableRowClassName}
+                onRowClick={handleCopyRow}
+              />
+            </>
           )}
         </CardContent>
       </Card>

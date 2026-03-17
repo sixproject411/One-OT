@@ -134,6 +134,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const [documentsSnapshotKey, setDocumentsSnapshotKey] = useState("")
   const [selectedLine, setSelectedLine] = useState("all")
   const [lineStopFilter, setLineStopFilter] = useState<"all" | "with-line-stop" | "without-line-stop">("all")
+  const [dateSortOrder, setDateSortOrder] = useState<"asc" | "desc">("asc")
   const [startDate, setStartDate] = useState("")
   const [endDate, setEndDate] = useState("")
   const [isStartDateOpen, setIsStartDateOpen] = useState(false)
@@ -198,15 +199,36 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     [endDate, lineStopFilter, rows, selectedLine, startDate],
   )
 
-  const resultAoa = useMemo(() => buildDowntimeProcessingAoA(filteredRows), [filteredRows])
-  const totalSheets = useMemo(() => new Set(filteredRows.map((row) => row.sheetName)).size, [filteredRows])
+  const sortedRows = useMemo(
+    () =>
+      [...filteredRows].sort((left, right) => {
+        const dateCompare = left.dateKey.localeCompare(right.dateKey)
+        if (dateCompare !== 0) {
+          return dateSortOrder === "asc" ? dateCompare : -dateCompare
+        }
+
+        if (left.line !== right.line) {
+          return left.line - right.line
+        }
+
+        if (left.shift !== right.shift) {
+          return left.shift - right.shift
+        }
+
+        return left.id.localeCompare(right.id)
+      }),
+    [dateSortOrder, filteredRows],
+  )
+
+  const resultAoa = useMemo(() => buildDowntimeProcessingAoA(sortedRows), [sortedRows])
+  const totalSheets = useMemo(() => new Set(sortedRows.map((row) => row.sheetName)).size, [sortedRows])
   const totalLineStopMinutes = useMemo(
-    () => filteredRows.reduce((total, row) => total + row.lineStopMinutes, 0),
-    [filteredRows],
+    () => sortedRows.reduce((total, row) => total + row.lineStopMinutes, 0),
+    [sortedRows],
   )
   const rowsWithLineStop = useMemo(
-    () => filteredRows.filter((row) => row.lineStop.trim().length > 0).length,
-    [filteredRows],
+    () => sortedRows.filter((row) => row.lineStop.trim().length > 0).length,
+    [sortedRows],
   )
   const averageLineStopMinutes = useMemo(
     () => (rowsWithLineStop > 0 ? Math.round(totalLineStopMinutes / rowsWithLineStop) : 0),
@@ -296,6 +318,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const handleResetFilters = useCallback(() => {
     setSelectedLine("all")
     setLineStopFilter("all")
+    setDateSortOrder("asc")
     setStartDate(filterRange.startDate)
     setEndDate(filterRange.endDate)
   }, [filterRange.endDate, filterRange.startDate])
@@ -469,7 +492,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
             <div className="space-y-1">
               <Label className="text-xs">Line</Label>
               <Select value={selectedLine} onValueChange={setSelectedLine}>
@@ -499,6 +522,18 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                   </SelectContent>
                 </Select>
               </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Urutan Tanggal</Label>
+              <Select value={dateSortOrder} onValueChange={(value) => setDateSortOrder(value as "asc" | "desc")}>
+                <SelectTrigger className="h-9 text-xs sm:text-sm">
+                  <SelectValue placeholder="Pilih urutan tanggal" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="asc">Terkecil ke Besar</SelectItem>
+                  <SelectItem value="desc">Terbesar ke Kecil</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div className="space-y-1">
               <Label className="text-xs">Tanggal Mulai</Label>
               <Popover open={isStartDateOpen} onOpenChange={setIsStartDateOpen}>
@@ -574,6 +609,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 {selectedLine !== "all" ? ` untuk LINE${selectedLine.padStart(2, "0")}` : " untuk semua line"}.
                 {lineStopFilter === "with-line-stop" ? " Hanya row dengan Stop Line lebih dari 0 menit." : ""}
                 {lineStopFilter === "without-line-stop" ? " Hanya row dengan Stop Line 0 menit." : ""}
+                {dateSortOrder === "asc" ? " Urutan tanggal dari kecil ke besar." : " Urutan tanggal dari besar ke kecil."}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">

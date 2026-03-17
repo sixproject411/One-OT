@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   deleteLhpInputFgByMonth,
   subscribeLhpInputFgByMonth,
@@ -257,6 +258,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   )
   const [isExportingAllDowntimeCsv, setIsExportingAllDowntimeCsv] = useState(false)
   const [isExportingAllDowntimeExcel, setIsExportingAllDowntimeExcel] = useState(false)
+  const [selectedSectionKey, setSelectedSectionKey] = useState("")
 
   const handleExportAllDowntimeCsv = useCallback(async () => {
     if (scopedDowntimeData.length === 0 || isExportingAllDowntimeCsv) {
@@ -322,117 +324,94 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
 
   const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || eepeManualLoading || bpLoading || oeeLoading || oeeReportLoading || downtimeLoading
 
-  if (isLoading) {
-    return (
-      <Card>
-        <CardContent className="flex items-center justify-center py-16 sm:py-20">
-          <div className="flex flex-col items-center gap-3">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">Memuat data dari database...</p>
-          </div>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  if (!scopedRpData && !scopedRpAwalData && !scopedLhpData && !scopedEepeData && !scopedEepeManualData && !scopedBpData && !scopedOeeData && !scopedOeeReportData && scopedDowntimeData.length === 0) {
-    return (
-      <Card>
-        <CardContent className="flex items-center justify-center py-16 sm:py-20">
-          <div className="flex flex-col items-center gap-4 text-center">
-            <Database className="h-12 w-12 text-muted-foreground/50" />
-            <div className="space-y-1.5">
-              <p className="text-base font-medium text-muted-foreground">Belum ada data tersimpan</p>
-              <p className="max-w-xs text-sm text-muted-foreground/70">
-                Upload file di tab &ldquo;Input&rdquo;, lalu simpan ke database dari preview.
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    )
-  }
-
-  return (
-    <div className="space-y-6">
-      {scopedRpAwalData ? (
-        <DatabasePresetCard
-          label="Rencana Produksi (RP Awal)"
-          savedData={scopedRpAwalData}
-          onDelete={() => deleteRpWaferAwalByMonth(projectId, reportMonthKey)}
-          deleteTitle="Hapus Data Rencana Produksi RP Awal?"
-          colorized
-        />
-      ) : null}
-      {scopedRpData ? (
-        <DatabasePresetCard
-          label="Rencana Produksi (RP Update)"
-          savedData={scopedRpData}
-          onDelete={() => deleteRpWaferByMonth(projectId, reportMonthKey)}
-          deleteTitle="Hapus Data Rencana Produksi RP Update?"
-          colorized
-        />
-      ) : null}
-      {scopedLhpData ? (
-        <DatabasePresetCard
-          label="LHP Input FG"
-          savedData={scopedLhpData}
-          onDelete={() => deleteLhpInputFgByMonth(projectId, reportMonthKey)}
-          deleteTitle="Hapus Data LHP Input FG?"
-          colorized
-        />
-      ) : null}
-      {scopedEepeData ? (
-        <DatabasePresetCard
-          label="EEPE"
-          savedData={scopedEepeData}
-          onDelete={() => deleteEepePershiftMonthlyByMonth(projectId, reportMonthKey)}
-          deleteTitle="Hapus Data EEPE?"
-          colorized
-        />
-      ) : null}
-      {scopedEepeManualData ? (
-        <DatabasePresetCard
-          label="EEPE Manual"
-          savedData={scopedEepeManualData}
-          onDelete={() => deleteEepeManualMonthlyByMonth(projectId, reportMonthKey)}
-          deleteTitle="Hapus Data EEPE Manual?"
-          colorized
-        />
-      ) : null}
-      {scopedBpData ? (
-        <DatabasePresetCard
-          label="BP Rekap BS"
-          savedData={scopedBpData}
-          onDelete={() => deleteBpRekapBsByMonth(projectId, reportMonthKey)}
-          deleteTitle="Hapus Data BP Rekap BS?"
-          colorized
-          canHideEmptyRows
-        />
-      ) : null}
-      {scopedOeeData ? (
-        <DatabasePresetCard
-          label="OEE Entry"
-          savedData={scopedOeeData}
-          onDelete={() => deleteOeeEntryByMonth(projectId, reportMonthKey)}
-          deleteTitle="Hapus Data OEE Entry?"
-        />
-      ) : null}
-      {scopedOeeReportData ? (
-        <DatabasePresetCard
-          label="OEE Report"
-          savedData={scopedOeeReportData}
-          onDelete={() => deleteOeeReportByMonth(projectId, reportMonthKey)}
-          deleteTitle="Hapus Data OEE Report?"
-        />
-      ) : null}
-      {selectedDowntimeDocument ? (
-        <DatabasePresetCard
-          label="Downtime"
-          savedData={selectedDowntimeDocument}
-          onDelete={() => deleteDowntimeByMonth(projectId, reportMonthKey, selectedDowntimeDocument.metadata.sheetName)}
-          deleteTitle={`Hapus Data Downtime ${selectedDowntimeDocument.metadata.sheetName}?`}
-          extraControls={
+  const visibleSections = [
+    scopedRpAwalData
+      ? {
+          key: "rp-awal",
+          label: "Rencana Produksi (RP Awal)",
+          savedData: scopedRpAwalData,
+          onDelete: () => deleteRpWaferAwalByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data Rencana Produksi RP Awal?",
+          colorized: true,
+        }
+      : null,
+    scopedRpData
+      ? {
+          key: "rp-update",
+          label: "Rencana Produksi (RP Update)",
+          savedData: scopedRpData,
+          onDelete: () => deleteRpWaferByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data Rencana Produksi RP Update?",
+          colorized: true,
+        }
+      : null,
+    scopedLhpData
+      ? {
+          key: "lhp-input-fg",
+          label: "LHP Input FG",
+          savedData: scopedLhpData,
+          onDelete: () => deleteLhpInputFgByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data LHP Input FG?",
+          colorized: true,
+        }
+      : null,
+    scopedEepeData
+      ? {
+          key: "eepe",
+          label: "EEPE",
+          savedData: scopedEepeData,
+          onDelete: () => deleteEepePershiftMonthlyByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data EEPE?",
+          colorized: true,
+        }
+      : null,
+    scopedEepeManualData
+      ? {
+          key: "eepe-manual",
+          label: "EEPE Manual",
+          savedData: scopedEepeManualData,
+          onDelete: () => deleteEepeManualMonthlyByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data EEPE Manual?",
+          colorized: true,
+        }
+      : null,
+    scopedBpData
+      ? {
+          key: "bp-rekap-bs",
+          label: "BP Rekap BS",
+          savedData: scopedBpData,
+          onDelete: () => deleteBpRekapBsByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data BP Rekap BS?",
+          colorized: true,
+          canHideEmptyRows: true,
+        }
+      : null,
+    scopedOeeData
+      ? {
+          key: "oee-entry",
+          label: "OEE Entry",
+          savedData: scopedOeeData,
+          onDelete: () => deleteOeeEntryByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data OEE Entry?",
+        }
+      : null,
+    scopedOeeReportData
+      ? {
+          key: "oee-report",
+          label: "OEE Report",
+          savedData: scopedOeeReportData,
+          onDelete: () => deleteOeeReportByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data OEE Report?",
+        }
+      : null,
+    selectedDowntimeDocument
+      ? {
+          key: "downtime",
+          label: "Downtime",
+          savedData: selectedDowntimeDocument,
+          onDelete: () => deleteDowntimeByMonth(projectId, reportMonthKey, selectedDowntimeDocument.metadata.sheetName),
+          deleteTitle: `Hapus Data Downtime ${selectedDowntimeDocument.metadata.sheetName}?`,
+          extraControls:
             scopedDowntimeData.length > 1 ? (
               <div className="space-y-1 sm:col-span-2 lg:col-span-1">
                 <Label className="text-xs">Sheet Downtime</Label>
@@ -449,9 +428,8 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
                   </SelectContent>
                 </Select>
               </div>
-            ) : null
-          }
-          extraActionButtons={
+            ) : null,
+          extraActionButtons: (
             <>
               <Button
                 type="button"
@@ -476,11 +454,171 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
                 <span className="text-xs">All Excel</span>
               </Button>
             </>
-          }
-        />
-      ) : null}
-    </div>
+          ),
+        }
+      : null,
+  ] as Array<DatabaseSectionConfig | null>
+
+  const availableSections = visibleSections.filter((section): section is DatabaseSectionConfig => section !== null)
+
+  const activeSectionIndex = availableSections.findIndex((section) => section.key === selectedSectionKey)
+  const activeSection = activeSectionIndex >= 0 ? availableSections[activeSectionIndex] : availableSections[0] ?? null
+
+  useEffect(() => {
+    if (availableSections.length === 0) {
+      if (selectedSectionKey) {
+        setSelectedSectionKey("")
+      }
+      return
+    }
+
+    if (!availableSections.some((section) => section.key === selectedSectionKey)) {
+      setSelectedSectionKey(availableSections[0]?.key ?? "")
+    }
+  }, [availableSections, selectedSectionKey])
+
+  function handleSelectPreviousSection() {
+    if (availableSections.length <= 1 || activeSectionIndex <= 0) {
+      return
+    }
+
+    setSelectedSectionKey(availableSections[activeSectionIndex - 1]?.key ?? availableSections[0]?.key ?? "")
+  }
+
+  function handleSelectNextSection() {
+    if (availableSections.length <= 1 || activeSectionIndex < 0 || activeSectionIndex >= availableSections.length - 1) {
+      return
+    }
+
+    setSelectedSectionKey(availableSections[activeSectionIndex + 1]?.key ?? availableSections[availableSections.length - 1]?.key ?? "")
+  }
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Memuat data dari database...</p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (availableSections.length === 0) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <Database className="h-12 w-12 text-muted-foreground/50" />
+            <div className="space-y-1.5">
+              <p className="text-base font-medium text-muted-foreground">Belum ada data tersimpan</p>
+              <p className="max-w-xs text-sm text-muted-foreground/70">
+                Upload file di tab &ldquo;Input&rdquo;, lalu simpan ke database dari preview.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <Tabs value={activeSection?.key ?? ""} onValueChange={setSelectedSectionKey} className="space-y-4 sm:space-y-5">
+      <Card>
+        <CardContent className="space-y-3 p-3 sm:p-4">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Section Rekap Data</p>
+              <p className="text-xs text-muted-foreground">Tampilkan satu dataset per section agar halaman lebih ringkas di mobile, tablet, dan laptop.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="secondary" className="text-[10px] sm:text-xs">
+                {availableSections.length} section
+              </Badge>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSelectPreviousSection}
+                disabled={activeSectionIndex <= 0}
+                className="h-8 px-3 text-xs"
+              >
+                Prev
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleSelectNextSection}
+                disabled={activeSectionIndex < 0 || activeSectionIndex >= availableSections.length - 1}
+                className="h-8 px-3 text-xs"
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+
+          <div className="sm:hidden">
+            <Select value={activeSection?.key ?? ""} onValueChange={setSelectedSectionKey}>
+              <SelectTrigger className="w-full text-xs">
+                <SelectValue placeholder="Pilih section rekap" />
+              </SelectTrigger>
+              <SelectContent>
+                {availableSections.map((section) => (
+                  <SelectItem key={section.key} value={section.key}>
+                    {section.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="hidden sm:block">
+            <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
+              {availableSections.map((section) => (
+                <TabsTrigger
+                  key={section.key}
+                  value={section.key}
+                  className="h-9 whitespace-nowrap rounded-md px-3 text-xs md:text-sm"
+                >
+                  {section.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+        </CardContent>
+      </Card>
+
+      {availableSections.map((section) => (
+        <TabsContent key={section.key} value={section.key} className="mt-0 focus-visible:outline-none">
+          <DatabasePresetCard
+            label={section.label}
+            savedData={section.savedData}
+            onDelete={section.onDelete}
+            deleteTitle={section.deleteTitle}
+            colorized={section.colorized}
+            canHideEmptyRows={section.canHideEmptyRows}
+            extraControls={section.extraControls}
+            extraActionButtons={section.extraActionButtons}
+          />
+        </TabsContent>
+      ))}
+    </Tabs>
   )
+}
+
+interface DatabaseSectionConfig {
+  key: string
+  label: string
+  savedData: DatabasePresetCardData
+  onDelete: () => Promise<{ error: string | null }>
+  deleteTitle: string
+  colorized?: boolean
+  canHideEmptyRows?: boolean
+  extraControls?: ReactNode
+  extraActionButtons?: ReactNode
 }
 
 // ---------------------------------------------------------------------------

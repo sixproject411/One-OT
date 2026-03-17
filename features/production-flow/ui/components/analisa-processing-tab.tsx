@@ -73,6 +73,19 @@ function formatCellValue(value: CellValue): string {
   if (typeof value === "number") {
     return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value)
   }
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (trimmed.endsWith("%")) {
+      const numericPart = trimmed.slice(0, -1).trim()
+      const parsed = Number(numericPart)
+      if (Number.isFinite(parsed)) {
+        return `${new Intl.NumberFormat("en-US", {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }).format(parsed)}%`
+      }
+    }
+  }
   return String(value)
 }
 
@@ -592,14 +605,14 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       ) : null}
 
       <Sheet open={selectedLineDetail !== null} onOpenChange={(open) => !open && setSelectedLineDetail(null)}>
-        <SheetContent side="right" className="w-full sm:max-w-md">
-          <SheetHeader>
+        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
+          <SheetHeader className="px-6 pt-6 sm:px-7">
             <SheetTitle>{selectedLineDetail?.lineLabel ?? "Detail Line"}</SheetTitle>
             <SheetDescription>{selectedDateKey ? formatDateLabel(selectedDateKey) : "Tanggal belum dipilih"}</SheetDescription>
           </SheetHeader>
 
           {selectedLineDetail ? (
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+            <div className="mt-6 grid gap-3 px-6 pb-6 sm:grid-cols-2 sm:px-7">
               {[
                 ["RP Awal", selectedLineDetail.rpAwalPlan],
                 ["RP Update", selectedLineDetail.rpUpdatePlan],

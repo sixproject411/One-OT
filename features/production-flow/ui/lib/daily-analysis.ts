@@ -6,7 +6,7 @@ import type { OeeEntrySavedDocument } from "@/features/production-flow/data/oee-
 import type { RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import type { RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import { buildDowntimeProcessingRows } from "@/features/production-flow/ui/lib/downtime-processing"
-import { resolveEepeManualSchema } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
+import { injectEepeManualPercentRows, resolveEepeManualSchema } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 
 export type DailyAnalysisSourceKey =
@@ -383,7 +383,7 @@ function buildBpSection(
   const dates = new Set<string>()
   if (!data || data.aoa.length < 4) {
     return {
-      section: { key: "bp", label: "BP Rekap BS", description: "Ringkasan BS Packing per line untuk tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Info", "Item", "Satuan", "Qty"], rows: [], stats: [] },
+      section: { key: "bp", label: "BP Rekap BS", description: "Ringkasan BS Packing per line untuk tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Info", "Item", "Persentase"], rows: [], stats: [] },
       lineTotals: new Map(),
       dates,
     }
@@ -392,7 +392,7 @@ function buildBpSection(
   const schema = resolveBpSchema(data.aoa)
   if (!schema) {
     return {
-      section: { key: "bp", label: "BP Rekap BS", description: "Ringkasan BS Packing per line untuk tanggal terpilih.", available: true, rowCount: 0, columns: ["Line", "Info", "Item", "Satuan", "Qty"], rows: [], stats: [{ label: "Status", value: "Struktur tidak dikenali" }] },
+        section: { key: "bp", label: "BP Rekap BS", description: "Ringkasan BS Packing per line untuk tanggal terpilih.", available: true, rowCount: 0, columns: ["Line", "Info", "Item", "Persentase"], rows: [], stats: [{ label: "Status", value: "Struktur tidak dikenali" }] },
       lineTotals: new Map(),
       dates,
     }
@@ -435,8 +435,8 @@ function buildBpSection(
       description: "Baris persentase total BS Packing per line pada tanggal terpilih.",
       available: true,
       rowCount: detailRows.length,
-      columns: ["Line", "Info", "Item", "Satuan", "Persentase"],
-      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.info, row.item, row.unit, row.qty]),
+      columns: ["Line", "Info", "Item", "Persentase"],
+      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.info, row.item, row.qty]),
       stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
     },
     lineTotals,
@@ -452,34 +452,41 @@ function buildEepeSection(
   const dates = new Set<string>()
   if (!data || data.aoa.length < 4) {
     return {
-      section: { key: "eepe-manual", label: "EEPE Manual", description: "Data BS manual EEPE per line/rasa/metric pada tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Rasa", "Metric", "Unit", "Qty"], rows: [], stats: [] },
+        section: { key: "eepe-manual", label: "EEPE Manual", description: "Data BS manual EEPE per line/rasa/metric pada tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Rasa", "Metric", "Persentase"], rows: [], stats: [] },
       lineTotals: new Map(),
       dates,
     }
   }
 
-  const schema = resolveEepeManualSchema(data.aoa)
-  const dateIndex = indexPivotDateColumns(data.aoa[0] ?? [], schema.dataStartCol, preferredMonth)
+  const rawAoa = data.aoa
+  const percentAoa = injectEepeManualPercentRows(rawAoa)
+  const rawSchema = resolveEepeManualSchema(rawAoa)
+  const percentSchema = resolveEepeManualSchema(percentAoa)
+  const dateIndex = indexPivotDateColumns(percentAoa[0] ?? [], percentSchema.dataStartCol, preferredMonth)
   for (const value of dateIndex.keys()) dates.add(value)
   const targetCol = dateIndex.get(dateKey)
   const detailRows: EepeDetailRow[] = []
   const totalBsRows: LineQtyRow[] = []
 
+  for (let rowIndex = rawSchema.headerRows; rowIndex < rawAoa.length; rowIndex += 1) {
+    const row = rawAoa[rowIndex] ?? []
+    const lineNumber = normalizeLineNumber(row[rawSchema.lineCol] ?? null)
+    const metric = normalizeText(row[rawSchema.metricCol] ?? null)
+    const rasa = rawSchema.rasaCol === null ? "TOTAL" : normalizeText(row[rawSchema.rasaCol] ?? null) || "TOTAL"
+    if (lineNumber === null || !metric || metric.endsWith("(%)") || rasa.toUpperCase() !== "TOTAL" || targetCol === undefined) continue
+    const qty = parseLocalizedNumber(row[targetCol] ?? null)
+    if (qty !== null && Math.abs(qty) >= 1e-9 && metric.toUpperCase() === "TOTAL BS") {
+      totalBsRows.push({ lineNumber, lineLabel: formatLineLabel(lineNumber), qty })
+    }
+  }
+
   if (targetCol !== undefined) {
-    for (let rowIndex = schema.headerRows; rowIndex < data.aoa.length; rowIndex += 1) {
-      const row = data.aoa[rowIndex] ?? []
-      const lineNumber = normalizeLineNumber(row[schema.lineCol] ?? null)
-      const metric = normalizeText(row[schema.metricCol] ?? null)
-      const rasa = schema.rasaCol === null ? "TOTAL" : normalizeText(row[schema.rasaCol] ?? null) || "TOTAL"
-      const unit = schema.unitCol === null ? "" : normalizeText(row[schema.unitCol] ?? null)
-
-      if (lineNumber !== null && metric && !metric.endsWith("(%)")) {
-        const qty = parseLocalizedNumber(row[targetCol] ?? null)
-        if (qty !== null && Math.abs(qty) >= 1e-9 && rasa.toUpperCase() === "TOTAL" && metric.toUpperCase() === "TOTAL BS") {
-          totalBsRows.push({ lineNumber, lineLabel: formatLineLabel(lineNumber), qty })
-        }
-      }
-
+    for (let rowIndex = percentSchema.headerRows; rowIndex < percentAoa.length; rowIndex += 1) {
+      const row = percentAoa[rowIndex] ?? []
+      const lineNumber = normalizeLineNumber(row[percentSchema.lineCol] ?? null)
+      const metric = normalizeText(row[percentSchema.metricCol] ?? null)
+      const rasa = percentSchema.rasaCol === null ? "TOTAL" : normalizeText(row[percentSchema.rasaCol] ?? null) || "TOTAL"
+      const unit = percentSchema.unitCol === null ? "" : normalizeText(row[percentSchema.unitCol] ?? null)
       if (lineNumber === null || !metric || !metric.endsWith("(%)") || rasa.toUpperCase() !== "TOTAL") continue
       const qty = typeof row[targetCol] === "string" ? String(row[targetCol]).trim() : row[targetCol]
       if (qty === null || qty === "") continue
@@ -494,8 +501,8 @@ function buildEepeSection(
       description: "Data persentase BS manual EEPE TOTAL per line pada tanggal terpilih.",
       available: true,
       rowCount: detailRows.length,
-      columns: ["Line", "Rasa", "Metric", "Unit", "Persentase"],
-      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.rasa, row.metric, row.unit, row.qty]),
+      columns: ["Line", "Rasa", "Metric", "Persentase"],
+      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.rasa, row.metric, row.qty]),
       stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
     },
     lineTotals: sumByLine(totalBsRows),

@@ -28,6 +28,8 @@ import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/fe
 import { subscribeRpWaferByMonth, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import {
   buildDailyAnalysisSnapshot,
+  type DailyAnalysisMetricCard,
+  type DailyAnalysisSection,
   getMonthDateKeys,
   type DailyAnalysisLineSummary,
 } from "@/features/production-flow/ui/lib/daily-analysis"
@@ -98,6 +100,71 @@ function buildLineOptions(lines: DailyAnalysisLineSummary[], activeLineNumbers: 
   }
 
   return options
+}
+
+function buildSummaryCardsFromLines(lines: DailyAnalysisLineSummary[], sourceCount: number): DailyAnalysisMetricCard[] {
+  const sumField = (selector: (line: DailyAnalysisLineSummary) => number | null): number | null => {
+    let found = false
+    let total = 0
+    for (const line of lines) {
+      const value = selector(line)
+      if (value === null) continue
+      found = true
+      total += value
+    }
+    return found ? total : null
+  }
+
+  return [
+    { key: "sources", label: "Sumber Tersedia", value: sourceCount, unit: "/ 7" },
+    { key: "rp-awal", label: "Total RP Awal", value: sumField((line) => line.rpAwalPlan), unit: "qty" },
+    { key: "rp-update", label: "Total RP Update", value: sumField((line) => line.rpUpdatePlan), unit: "qty" },
+    { key: "lhp", label: "Total LHP", value: sumField((line) => line.lhpActual), unit: "qty" },
+    { key: "bp", label: "Total BS BP", value: sumField((line) => line.bpTotalBs), unit: "qty" },
+    { key: "eepe", label: "Total BS EEPE", value: sumField((line) => line.eepeTotalBs), unit: "qty" },
+    { key: "oee", label: "Total Reject OEE", value: sumField((line) => line.oeeRejects), unit: "qty" },
+    { key: "downtime", label: "Total Downtime", value: sumField((line) => line.downtimeMinutes), unit: "menit" },
+  ]
+}
+
+function getSectionLineColumnIndex(sectionKey: DailyAnalysisSection["key"]): number | null {
+  switch (sectionKey) {
+    case "downtime":
+      return 1
+    case "rp-awal":
+    case "rp-update":
+    case "lhp":
+    case "bp":
+    case "eepe-manual":
+    case "oee-entry":
+      return 0
+    default:
+      return null
+  }
+}
+
+function filterSectionRowsByLine(section: DailyAnalysisSection, selectedLineLabel: string | null): DailyAnalysisSection {
+  if (!selectedLineLabel) {
+    return section
+  }
+
+  const lineColumnIndex = getSectionLineColumnIndex(section.key)
+  if (lineColumnIndex === null) {
+    return section
+  }
+
+  const rows = section.rows.filter((row) => String(row[lineColumnIndex] ?? "").trim() === selectedLineLabel)
+  const stats = [
+    ...section.stats.filter((stat) => stat.label !== "Filter Line"),
+    { label: "Filter Line", value: selectedLineLabel },
+  ]
+
+  return {
+    ...section,
+    rowCount: rows.length,
+    rows,
+    stats,
+  }
 }
 
 export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumbers }: AnalisaProcessingTabProps) {
@@ -275,6 +342,15 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
     if (selectedLine === "all") return analysis.lines
     return analysis.lines.filter((line) => String(line.lineNumber) === selectedLine)
   }, [analysis, selectedLine])
+  const filteredSections = useMemo(() => {
+    if (!analysis) return []
+    const selectedLineLabel = selectedLine === "all" ? null : `Line ${selectedLine.padStart(2, "0")}`
+    return analysis.sections.map((section) => filterSectionRowsByLine(section, selectedLineLabel))
+  }, [analysis, selectedLine])
+  const filteredSummaryCards = useMemo(() => {
+    if (!analysis) return []
+    return buildSummaryCardsFromLines(filteredLines, analysis.availableSourceCount)
+  }, [analysis, filteredLines])
 
   const selectedDate = useMemo(() => parseDateKey(selectedDateKey), [selectedDateKey])
   const availableDateSet = useMemo(() => new Set(analysis?.availableDates ?? []), [analysis?.availableDates])
@@ -379,7 +455,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       {!loading && analysis ? (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-8">
-            {analysis.summaryCards.map((card) => (
+            {filteredSummaryCards.map((card) => (
               <Card key={card.key}>
                 <CardContent className="space-y-1 p-4">
                   <p className="text-xs text-muted-foreground">{card.label}</p>
@@ -451,7 +527,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
             </CardHeader>
             <CardContent>
               <Accordion type="multiple" className="w-full space-y-3">
-                {analysis.sections.map((section) => (
+                {filteredSections.map((section) => (
                   <AccordionItem key={section.key} value={section.key} className="rounded-lg border px-4">
                     <AccordionTrigger className="gap-4 py-4 text-left hover:no-underline">
                       <div className="min-w-0 space-y-1">

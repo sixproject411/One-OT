@@ -27,6 +27,9 @@ export const DOWNTIME_HEADERS = [
   "Response Time (B-A)",
   "Repair Time (D-B)",
   "Spare Part Terpakai",
+  "Line Stop",
+  "Start Awal",
+  "Stop karena",
 ] as const
 
 export type DowntimeHeader = (typeof DOWNTIME_HEADERS)[number]
@@ -48,6 +51,9 @@ export interface DowntimeRecord {
   responseTime: number
   repairTime: number
   sparePart: string
+  lineStop: string
+  startAwal: string
+  stopKarena: string
 }
 
 export interface DowntimeSheetData {
@@ -184,6 +190,9 @@ export function parseDowntimeSheet(
       responseTime: parseInt(String(row[13])) || 0,
       repairTime: parseInt(String(row[14])) || 0,
       sparePart: String(row[15] || "").trim(),
+      lineStop: String(row[16] || "").trim(),
+      startAwal: String(row[17] || "").trim(),
+      stopKarena: String(row[18] || "").trim(),
     }
 
     records.push(record)
@@ -215,6 +224,9 @@ export function buildDowntimeAoA(records: DowntimeRecord[]): (string | number | 
       record.responseTime,
       record.repairTime,
       record.sparePart,
+      record.lineStop,
+      record.startAwal,
+      record.stopKarena,
     ])
   }
 

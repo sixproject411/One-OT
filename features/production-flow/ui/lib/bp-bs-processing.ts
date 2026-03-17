@@ -8,6 +8,21 @@ export interface BpBsThresholds {
   nonAllu: number
 }
 
+interface BpTableSchema {
+  headerRowCount: number
+  lineCol: number
+  satCol: number
+  infoCol: number
+  itemCol: number
+  dataStartCol: number
+}
+
+interface BpAggregateColumnPlan {
+  sourceColIndex: number
+  type: "daily" | "period" | "ytd" | "grand"
+  dailyColIndexes: number[]
+}
+
 const DEFAULT_BP_BS_THRESHOLDS: BpBsThresholds = {
   allu: 3,
   nonAllu: 0.5,
@@ -87,6 +102,169 @@ export function parsePercentValue(raw: CellValue): number | null {
 
 function normalizeItemLabel(raw: string): string {
   return raw.trim().replace(/\s+/g, " ").toLowerCase()
+}
+
+function resolveBpTableSchema(aoa: CellValue[][]): BpTableSchema | null {
+  const headerRowIndex = aoa.findIndex((row) => {
+    const line = String(row?.[0] ?? "").trim().toUpperCase()
+    const sat = String(row?.[1] ?? "").trim().toUpperCase()
+    const info = String(row?.[2] ?? "").trim().toUpperCase()
+    const item = String(row?.[3] ?? "").trim().toUpperCase()
+    return line === "LINE" && sat === "SAT" && info === "INFO" && item === "ITEM"
+  })
+
+  if (headerRowIndex < 0) return null
+
+  const headerRow = aoa[headerRowIndex] ?? []
+  const estimasiLabel = String(headerRow[4] ?? "").trim().toUpperCase()
+
+  return {
+    headerRowCount: headerRowIndex + 1,
+    lineCol: 0,
+    satCol: 1,
+    infoCol: 2,
+    itemCol: 3,
+    dataStartCol: estimasiLabel === "ESTIMASI" ? 5 : 4,
+  }
+}
+
+function isPeriodLabel(label: string): boolean {
+  return /^P\d+$/i.test(label)
+}
+
+function buildBpAggregateColumnPlans(headerRow: CellValue[], dataStartCol: number): BpAggregateColumnPlan[] {
+  const plans: BpAggregateColumnPlan[] = []
+  const currentPeriodDailyCols: number[] = []
+  const allDailyCols: number[] = []
+
+  for (let colIndex = dataStartCol; colIndex < headerRow.length; colIndex += 1) {
+    const label = String(headerRow[colIndex] ?? "").trim().toUpperCase()
+
+    if (label === "GRAND") {
+      plans.push({ sourceColIndex: colIndex, type: "grand", dailyColIndexes: [...allDailyCols] })
+      continue
+    }
+
+    if (label.startsWith("YTD")) {
+      plans.push({ sourceColIndex: colIndex, type: "ytd", dailyColIndexes: [...allDailyCols] })
+      currentPeriodDailyCols.length = 0
+      continue
+    }
+
+    if (isPeriodLabel(label)) {
+      plans.push({ sourceColIndex: colIndex, type: "period", dailyColIndexes: [...currentPeriodDailyCols] })
+      continue
+    }
+
+    currentPeriodDailyCols.push(colIndex)
+    allDailyCols.push(colIndex)
+    plans.push({ sourceColIndex: colIndex, type: "daily", dailyColIndexes: [colIndex] })
+  }
+
+  return plans
+}
+
+function getMetricKey(itemLabel: string, prefix: "pakai" | "bs" | "persentase"): string | null {
+  const normalized = normalizeItemLabel(itemLabel)
+  const match = normalized.match(new RegExp(`^${prefix}\\s+(.+)$`, "i"))
+  return match ? match[1]?.trim() ?? null : null
+}
+
+function formatBpRatioValue(pakai: number | null, bs: number | null): CellValue {
+  if (pakai === null && bs === null) return ""
+
+  const safePakai = pakai ?? 0
+  const safeBs = bs ?? 0
+  const percent = calculatePercent(safeBs, safePakai + safeBs)
+  return percent === null ? "" : `${percent}%`
+}
+
+export function normalizeBpPercentRows(aoa: CellValue[][]): CellValue[][] {
+  if (aoa.length === 0) return []
+
+  const schema = resolveBpTableSchema(aoa)
+  if (!schema) return aoa.map((row) => row.slice())
+
+  const nextAoa = aoa.map((row) => row.slice())
+  const headerRow = nextAoa[schema.headerRowCount - 1] ?? []
+  const plans = buildBpAggregateColumnPlans(headerRow, schema.dataStartCol)
+
+  let rowIndex = schema.headerRowCount
+  while (rowIndex < nextAoa.length) {
+    const row = nextAoa[rowIndex] ?? []
+    const lineLabel = String(row[schema.lineCol] ?? "").trim()
+    const infoLabel = String(row[schema.infoCol] ?? "").trim()
+
+    if (!lineLabel || !infoLabel) {
+      rowIndex += 1
+      continue
+    }
+
+    let groupEnd = rowIndex
+    while (groupEnd + 1 < nextAoa.length) {
+      const nextRow = nextAoa[groupEnd + 1] ?? []
+      if (String(nextRow[schema.lineCol] ?? "").trim() !== lineLabel) break
+      if (String(nextRow[schema.infoCol] ?? "").trim() !== infoLabel) break
+      groupEnd += 1
+    }
+
+    const pakaiRows = new Map<string, CellValue[]>()
+    const bsRows = new Map<string, CellValue[]>()
+
+    for (let groupRowIndex = rowIndex; groupRowIndex <= groupEnd; groupRowIndex += 1) {
+      const groupRow = nextAoa[groupRowIndex] ?? []
+      const item = String(groupRow[schema.itemCol] ?? "")
+      const pakaiKey = getMetricKey(item, "pakai")
+      if (pakaiKey && !pakaiRows.has(pakaiKey)) pakaiRows.set(pakaiKey, groupRow)
+
+      const bsKey = getMetricKey(item, "bs")
+      if (bsKey && !bsRows.has(bsKey)) bsRows.set(bsKey, groupRow)
+    }
+
+    for (let groupRowIndex = rowIndex; groupRowIndex <= groupEnd; groupRowIndex += 1) {
+      const groupRow = nextAoa[groupRowIndex] ?? []
+      if (String(groupRow[schema.satCol] ?? "").trim() !== "%") continue
+
+      const percentKey = getMetricKey(String(groupRow[schema.itemCol] ?? ""), "persentase")
+      if (!percentKey) continue
+
+      const pakaiRow = pakaiRows.get(percentKey)
+      const bsRow = bsRows.get(percentKey)
+      if (!pakaiRow || !bsRow) continue
+
+      plans.forEach((plan) => {
+        if (plan.type === "daily") {
+          const pakai = parseNumericValue(pakaiRow[plan.sourceColIndex] ?? null)
+          const bs = parseNumericValue(bsRow[plan.sourceColIndex] ?? null)
+          groupRow[plan.sourceColIndex] = formatBpRatioValue(pakai, bs)
+          return
+        }
+
+        let pakaiTotal = 0
+        let bsTotal = 0
+        let hasValue = false
+
+        plan.dailyColIndexes.forEach((dailyColIndex) => {
+          const pakai = parseNumericValue(pakaiRow[dailyColIndex] ?? null)
+          const bs = parseNumericValue(bsRow[dailyColIndex] ?? null)
+          if (pakai !== null) {
+            pakaiTotal += pakai
+            hasValue = true
+          }
+          if (bs !== null) {
+            bsTotal += bs
+            hasValue = true
+          }
+        })
+
+        groupRow[plan.sourceColIndex] = hasValue ? formatBpRatioValue(pakaiTotal, bsTotal) : ""
+      })
+    }
+
+    rowIndex = groupEnd + 1
+  }
+
+  return nextAoa
 }
 
 export function getBpEstimasiPercent(

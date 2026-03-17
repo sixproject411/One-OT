@@ -72,6 +72,7 @@ import {
   filterBpRows,
   injectBpAggregateRows,
   injectBpEstimasiColumn,
+  normalizeBpPercentRows,
   parsePercentValue,
   type BpBsThresholds,
   type BpDisplayMode,
@@ -1008,14 +1009,16 @@ function BsProcessingPanel({
     if (sourceAoa.length === 0) return []
 
     if (source === "bp") {
-      return applyMonthlyCutoffToAoa(sourceAoa, {
-        cutoffDay,
-        headerRowCount: 3,
-        dataStartCol: 4,
-        percentUnitCol: 1,
-        percentAggregateMode: "average",
-        preferredMonth,
-      })
+      return normalizeBpPercentRows(
+        applyMonthlyCutoffToAoa(sourceAoa, {
+          cutoffDay,
+          headerRowCount: 3,
+          dataStartCol: 4,
+          percentUnitCol: 1,
+          percentAggregateMode: "average",
+          preferredMonth,
+        }),
+      )
     }
 
     const sourceSchema = resolveEepeManualSchema(sourceAoa)

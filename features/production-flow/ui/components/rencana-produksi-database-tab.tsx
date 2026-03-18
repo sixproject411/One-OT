@@ -355,6 +355,25 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           colorized: true,
         }
       : null,
+    scopedLhpData?.inputFgValuesAoa && scopedLhpData.inputFgValuesMeta
+      ? {
+          key: "lhp-input-fg-raw",
+          label: "LHP Input FG Raw",
+          savedData: {
+            aoa: scopedLhpData.inputFgValuesAoa,
+            metadata: {
+              ...scopedLhpData.metadata,
+              sheetName: scopedLhpData.inputFgValuesMeta.sheetName,
+              rowCount: scopedLhpData.inputFgValuesMeta.rowCount,
+              colCount: scopedLhpData.inputFgValuesMeta.colCount,
+            },
+            savedAt: scopedLhpData.savedAt,
+            savedBy: scopedLhpData.savedBy,
+          },
+          onDelete: () => deleteLhpInputFgByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data LHP Input FG Raw?",
+        }
+      : null,
     scopedEepeData
       ? {
           key: "eepe",

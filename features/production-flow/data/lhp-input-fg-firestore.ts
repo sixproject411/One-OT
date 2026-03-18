@@ -42,6 +42,12 @@ interface LhpInputFgSavedMetadata {
   colCount: number
 }
 
+interface LhpInputFgRawValuesMetadata {
+  sheetName: string
+  rowCount: number
+  colCount: number
+}
+
 interface LhpInputFgSavedBy {
   uid: string
   fullName?: string
@@ -49,6 +55,8 @@ interface LhpInputFgSavedBy {
 
 interface LhpInputFgSavedDocument {
   aoa: (string | number | null)[][]
+  inputFgValuesAoa: (string | number | null)[][] | null
+  inputFgValuesMeta: LhpInputFgRawValuesMetadata | null
   metadata: LhpInputFgSavedMetadata
   savedAt: Date | null
   savedBy: LhpInputFgSavedBy | null
@@ -56,6 +64,8 @@ interface LhpInputFgSavedDocument {
 
 interface SaveLhpInputFgPayload {
   aoa: (string | number | null)[][]
+  inputFgValuesAoa?: (string | number | null)[][]
+  inputFgValuesMeta?: LhpInputFgRawValuesMetadata
   metadata: LhpInputFgSavedMetadata
   savedBy: LhpInputFgSavedBy
 }
@@ -113,13 +123,25 @@ function parseMetadata(raw: unknown): LhpInputFgSavedMetadata {
   }
 }
 
-function parseDocument(data: DocumentData): LhpInputFgSavedDocument {
-  // Firestore does not support nested arrays — AoA is stored as a JSON string.
-  const rawField = data.aoa
+function parseRawValuesMetadata(raw: unknown): LhpInputFgRawValuesMetadata | null {
+  if (!isRecord(raw)) return null
+
+  const sheetName = typeof raw.sheetName === "string" ? raw.sheetName : ""
+  const rowCount = typeof raw.rowCount === "number" ? raw.rowCount : 0
+  const colCount = typeof raw.colCount === "number" ? raw.colCount : 0
+
+  if (!sheetName && rowCount === 0 && colCount === 0) {
+    return null
+  }
+
+  return { sheetName, rowCount, colCount }
+}
+
+function parseSerializedAoa(rawField: unknown): (string | number | null)[][] {
   const parsed: unknown = typeof rawField === "string" ? JSON.parse(rawField) : rawField
   const rawAoa = Array.isArray(parsed) ? parsed : []
 
-  const aoa: (string | number | null)[][] = rawAoa.map((row: unknown) =>
+  return rawAoa.map((row: unknown) =>
     Array.isArray(row)
       ? row.map((cell: unknown) => {
           if (cell === null || cell === undefined) return null
@@ -129,12 +151,20 @@ function parseDocument(data: DocumentData): LhpInputFgSavedDocument {
         })
       : [],
   )
+}
+
+function parseDocument(data: DocumentData): LhpInputFgSavedDocument {
+  // Firestore does not support nested arrays — AoA is stored as a JSON string.
+  const aoa = parseSerializedAoa(data.aoa)
+  const inputFgValuesAoa = data.inputFgValuesAoa === undefined ? null : parseSerializedAoa(data.inputFgValuesAoa)
 
   const rawSavedAt = data.savedAt
   const savedAt = rawSavedAt instanceof Timestamp ? rawSavedAt.toDate() : null
 
   return {
     aoa,
+    inputFgValuesAoa,
+    inputFgValuesMeta: parseRawValuesMetadata(data.inputFgValuesMeta),
     metadata: parseMetadata(data.metadata),
     savedAt,
     savedBy: parseSavedBy(data.savedBy),
@@ -184,6 +214,7 @@ async function saveLhpInputFgByMonth(
     const ref = lhpMonthlyDocRef(projectId, normalizedMonthKey)
     const latestRef = lhpDocRef(projectId)
     const serializedAoa = serializeAoa(payload.aoa as unknown[][])
+    const serializedInputFgValuesAoa = payload.inputFgValuesAoa ? serializeAoa(payload.inputFgValuesAoa as unknown[][]) : null
     const metadata = {
       fileName: payload.metadata.fileName,
       presetId: payload.metadata.presetId,
@@ -198,11 +229,22 @@ async function saveLhpInputFgByMonth(
       uid: payload.savedBy.uid,
       ...(payload.savedBy.fullName ? { fullName: payload.savedBy.fullName } : {}),
     }
+    const rawValuesPayload = serializedInputFgValuesAoa
+      ? {
+          inputFgValuesAoa: JSON.stringify(serializedInputFgValuesAoa),
+          inputFgValuesMeta: {
+            sheetName: payload.inputFgValuesMeta?.sheetName ?? payload.metadata.sheetName,
+            rowCount: serializedInputFgValuesAoa.length,
+            colCount: serializedInputFgValuesAoa[0]?.length ?? 0,
+          },
+        }
+      : {}
 
     await setDoc(
       ref,
       {
         aoa: JSON.stringify(serializedAoa),
+        ...rawValuesPayload,
         metadata,
         savedAt: serverTimestamp(),
         savedBy,
@@ -214,6 +256,7 @@ async function saveLhpInputFgByMonth(
       latestRef,
       {
         aoa: JSON.stringify(serializedAoa),
+        ...rawValuesPayload,
         metadata,
         savedAt: serverTimestamp(),
         savedBy,
@@ -370,4 +413,10 @@ export {
   subscribeLhpInputFgMonthKeys,
   listLhpInputFgMonthKeys,
 }
-export type { LhpInputFgSavedDocument, LhpInputFgSavedMetadata, LhpInputFgSavedBy, SaveLhpInputFgPayload }
+export type {
+  LhpInputFgSavedDocument,
+  LhpInputFgSavedMetadata,
+  LhpInputFgRawValuesMetadata,
+  LhpInputFgSavedBy,
+  SaveLhpInputFgPayload,
+}

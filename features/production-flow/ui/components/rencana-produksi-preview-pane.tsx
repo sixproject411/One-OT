@@ -32,6 +32,7 @@ import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-f
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
 import { parseMonthFromFilename } from "@/features/production-flow/model/presets/downtime-utils"
 import { buildDowntimeAoA, type DowntimeSheetData } from "@/features/production-flow/model/presets/downtime-utils"
+import type { LhpInputFgValuesSnapshot } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
@@ -87,6 +88,7 @@ interface RencanaProduksiPreviewPaneProps {
   lhpSelectedMonth: string
   setLhpSelectedMonth: (value: string) => void
   lhpMonthOptions: string[]
+  lhpInputFgValuesSnapshot: LhpInputFgValuesSnapshot | null
   bpSelectedMonth: string
   setBpSelectedMonth: (value: string) => void
   bpMonthOptions: string[]
@@ -151,6 +153,7 @@ export function RencanaProduksiPreviewPane({
   lhpSelectedMonth,
   setLhpSelectedMonth,
   lhpMonthOptions,
+  lhpInputFgValuesSnapshot,
   bpSelectedMonth,
   setBpSelectedMonth,
   bpMonthOptions,
@@ -648,6 +651,16 @@ export function RencanaProduksiPreviewPane({
                       }
                       const { error } = await saveLhpInputFgByMonth(projectId, lhpSelectedMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        inputFgValuesAoa: lhpInputFgValuesSnapshot?.aoa
+                          ? serializeAoa(lhpInputFgValuesSnapshot.aoa as unknown[][])
+                          : undefined,
+                        inputFgValuesMeta: lhpInputFgValuesSnapshot
+                          ? {
+                              sheetName: lhpInputFgValuesSnapshot.sheetName,
+                              rowCount: lhpInputFgValuesSnapshot.rowCount,
+                              colCount: lhpInputFgValuesSnapshot.colCount,
+                            }
+                          : undefined,
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,

@@ -13,6 +13,13 @@ export interface LhpInputFgRow {
   actualQty: number | null
 }
 
+export interface LhpInputFgValuesSnapshot {
+  aoa: Array<Array<string | number | boolean | Date | null>>
+  sheetName: string
+  rowCount: number
+  colCount: number
+}
+
 export interface ExtractRowsOptions {
   /** Active line numbers to keep. `undefined` = skip LINE filtering (keep all rows). */
   allowedLines?: Set<number>
@@ -74,6 +81,39 @@ export async function extractInputFgRows(
   }
 
   return result
+}
+
+export async function extractInputFgValuesSnapshot(
+  workbook: XLSX.WorkBook,
+): Promise<LhpInputFgValuesSnapshot | null> {
+  const worksheet = workbook.Sheets[INPUT_FG_SHEET_NAME]
+  if (!worksheet) {
+    return null
+  }
+
+  const range = XLSX.utils.decode_range(worksheet["!ref"] ?? "A1:A1")
+  const lastActiveRow = await findLastMeaningfulInputFgRow(worksheet, range.e.r)
+  const lastActiveCol = Math.max(0, range.e.c)
+  const aoa: Array<Array<string | number | boolean | Date | null>> = []
+
+  for (let rowIndex = 0; rowIndex <= lastActiveRow; rowIndex += 1) {
+    const row: Array<string | number | boolean | Date | null> = []
+    for (let colIndex = 0; colIndex <= lastActiveCol; colIndex += 1) {
+      row.push(readFinalCellValue(getCell(worksheet, rowIndex, colIndex)))
+    }
+    aoa.push(row)
+
+    if ((rowIndex + 1) % 5000 === 0) {
+      await waitForYield()
+    }
+  }
+
+  return {
+    aoa,
+    sheetName: INPUT_FG_SHEET_NAME,
+    rowCount: aoa.length,
+    colCount: aoa[0]?.length ?? 0,
+  }
 }
 
 export function pickDominantMonth(rows: LhpInputFgRow[]) {
@@ -575,6 +615,75 @@ function parseActualQty(cell: XLSX.CellObject | undefined) {
   }
 
   return numeric
+}
+
+async function findLastMeaningfulInputFgRow(worksheet: XLSX.WorkSheet, maxRow: number) {
+  const identityColumns = [0, 1, 2, 3, 4, 6]
+  let lastMeaningfulRow = 2
+
+  for (let rowIndex = 3; rowIndex <= maxRow; rowIndex += 1) {
+    const hasMeaningfulValue = identityColumns.some((colIndex) => {
+      const cell = getCell(worksheet, rowIndex, colIndex)
+      const value = readFinalCellValue(cell)
+
+      if (value === null || value === undefined) {
+        return false
+      }
+
+      if (value instanceof Date) {
+        return true
+      }
+
+      if (typeof value === "number") {
+        return Number.isFinite(value)
+      }
+
+      if (typeof value === "boolean") {
+        return true
+      }
+
+      return String(value).trim().length > 0
+    })
+
+    if (hasMeaningfulValue) {
+      lastMeaningfulRow = rowIndex
+    }
+
+    if ((rowIndex + 1) % 5000 === 0) {
+      await waitForYield()
+    }
+  }
+
+  return lastMeaningfulRow
+}
+
+function readFinalCellValue(cell: XLSX.CellObject | undefined) {
+  if (!cell) {
+    return null
+  }
+
+  const raw = cell.v
+  if (raw === null || raw === undefined) {
+    return null
+  }
+
+  if (raw instanceof Date) {
+    return raw
+  }
+
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) ? raw : null
+  }
+
+  if (typeof raw === "string") {
+    return raw
+  }
+
+  if (typeof raw === "boolean") {
+    return raw
+  }
+
+  return String(raw)
 }
 
 function normalizeText(cell: XLSX.CellObject | undefined) {

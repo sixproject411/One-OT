@@ -26,11 +26,13 @@ import {
   type BpWeeklyOptions,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import {
+  extractInputFgValuesSnapshot,
   buildPivotPreviewFromInputFgRows,
   extractInputFgRows,
   listMonthOptions,
   pickDominantMonth,
   type LhpInputFgRow,
+  type LhpInputFgValuesSnapshot,
   type LhpWeeklyOptions,
 } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import {
@@ -145,6 +147,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [isSavingToDb, setIsSavingToDb] = useState(false)
   const [isExtractingLhp, setIsExtractingLhp] = useState(false)
   const [lhpRows, setLhpRows] = useState<LhpInputFgRow[]>([])
+  const [lhpInputFgValuesSnapshot, setLhpInputFgValuesSnapshot] = useState<LhpInputFgValuesSnapshot | null>(null)
   const [lhpMonthOptions, setLhpMonthOptions] = useState<string[]>([])
   const [lhpSelectedMonth, setLhpSelectedMonth] = useState("")
   const [weekGroupingConfig, setWeekGroupingConfig] = useState<ProductionFlowWeekGroupingConfig>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG)
@@ -328,15 +331,19 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setError(null)
 
     try {
-      const rows = await extractInputFgRows(wb, {
-        allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
-      })
+      const [rows, inputFgValuesSnapshot] = await Promise.all([
+        extractInputFgRows(wb, {
+          allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
+        }),
+        extractInputFgValuesSnapshot(wb),
+      ])
       const detectedMonthOptions = listMonthOptions(rows)
       const dominantMonth = pickDominantMonth(rows)
       const autoMonth = dominantMonth || detectedMonthOptions[0] || toMonthKey(new Date())
       const { monthOptions, selectedMonth } = resolveMonthSelection(detectedMonthOptions, autoMonth, lhpSelectedMonth)
 
       setLhpRows(rows)
+      setLhpInputFgValuesSnapshot(inputFgValuesSnapshot)
       setLhpMonthOptions(monthOptions)
       setLhpSelectedMonth(selectedMonth)
       setBpMonthOptions([])
@@ -420,6 +427,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeManualFiles([])
     setWorkbook(null)
     setLhpRows([])
+    setLhpInputFgValuesSnapshot(null)
     setLhpMonthOptions([])
     setLhpSelectedMonth("")
     setBpMonthOptions([])
@@ -507,6 +515,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeFiles([])
     setWorkbook(null)
     setLhpRows([])
+    setLhpInputFgValuesSnapshot(null)
     setLhpMonthOptions([])
     setLhpSelectedMonth("")
     setBpMonthOptions([])
@@ -671,6 +680,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setJumpRowInput("1")
     setJumpColInput("1")
     setLhpRows([])
+    setLhpInputFgValuesSnapshot(null)
     setLhpMonthOptions([])
     setLhpSelectedMonth("")
     setBpMonthOptions([])
@@ -862,7 +872,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setWorkbook(null); setOrder([]); setPreviews({}); setSheet(""); setStatus("idle"); setError(null); setFileName(""); setTab("upload")
     setPendingFiles([])
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
-    setLhpRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
+    setLhpRows([]); setLhpInputFgValuesSnapshot(null); setLhpMonthOptions([]); setLhpSelectedMonth("")
     setEepeFiles([]); setEepeFileSummaries([]); setEepeRecords([]); setEepeMonthOptions([]); setEepeSelectedMonth("")
     setEepeManualFiles([]); setEepeManualFileSummaries([]); setEepeManualRecords([]); setEepeManualMonthOptions([]); setEepeManualSelectedMonth("")
     setEepeManualDisplayMode("detail")
@@ -1159,6 +1169,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         lhpSelectedMonth={lhpSelectedMonth}
         setLhpSelectedMonth={setLhpSelectedMonth}
         lhpMonthOptions={lhpMonthOptions}
+        lhpInputFgValuesSnapshot={lhpInputFgValuesSnapshot}
         bpSelectedMonth={bpSelectedMonth}
         setBpSelectedMonth={setBpSelectedMonth}
         bpMonthOptions={bpMonthOptions}

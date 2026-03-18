@@ -4,6 +4,18 @@ export type EepeManualProcessingDisplayMode = "all" | "values" | "percent";
 export type EepeManualRasaMode = "detail" | "total";
 export type EepeManualEstimationMode = "total" | "per-metric";
 export type EepeManualModeByLine = Record<string, EepeManualEstimationMode>;
+export type EepeManualAutoAdjustSourceMode = "off" | "period" | "ytd" | "grand";
+
+export interface EepeManualAutoAdjustConfig {
+  mode: EepeManualAutoAdjustSourceMode;
+  periodKey?: string;
+  ytdKey?: string;
+}
+
+export interface EepeManualReferenceHeaderOptions {
+  periodKeys: string[];
+  ytdKeys: string[];
+}
 
 interface EepeManualSchema {
   lineCol: number;
@@ -26,7 +38,7 @@ export type EepeManualMetricsByLine = Record<
   Partial<Record<string, number>>
 >;
 export interface EepeManualTotalModeLineConfig {
-  autoAdjustFromGrand?: boolean;
+  autoAdjust?: EepeManualAutoAdjustConfig;
   maxByMetric?: Partial<Record<string, number>>;
 }
 
@@ -772,18 +784,80 @@ function getMetricPriorityOrder(metrics: string[]) {
   ];
 }
 
-function buildGrandMetricsByLine(
+function isPeriodLabel(label: string): boolean {
+  return /^P\d+$/i.test(label.trim());
+}
+
+function resolveAutoAdjustSourceLabel(
+  autoAdjust: EepeManualAutoAdjustConfig | undefined,
+): string | null {
+  if (!autoAdjust || autoAdjust.mode === "off") {
+    return null;
+  }
+
+  if (autoAdjust.mode === "period") {
+    return autoAdjust.periodKey?.trim() || null;
+  }
+
+  if (autoAdjust.mode === "ytd") {
+    return autoAdjust.ytdKey?.trim() || null;
+  }
+
+  return "GRAND";
+}
+
+function getEepeManualAggregateHeaderRow(
   aoa: CellValue[][],
+  schema: EepeManualSchema,
+): CellValue[] {
+  let bestRow: CellValue[] = aoa[0] ?? [];
+  let bestScore = -1;
+
+  for (let rowIndex = 0; rowIndex < schema.headerRows; rowIndex += 1) {
+    const row = aoa[rowIndex] ?? [];
+    let score = 0;
+
+    for (
+      let colIndex = schema.dataStartCol;
+      colIndex < row.length;
+      colIndex += 1
+    ) {
+      const label = String(row[colIndex] ?? "").trim();
+      if (!label) continue;
+      if (
+        label === "GRAND" ||
+        label.toUpperCase().startsWith("YTD") ||
+        isPeriodLabel(label)
+      ) {
+        score += 1;
+      }
+    }
+
+    if (score > bestScore) {
+      bestRow = row;
+      bestScore = score;
+    }
+  }
+
+  return bestRow;
+}
+
+function buildMetricsByLineForHeader(
+  aoa: CellValue[][],
+  headerLabel: string,
 ): Record<string, Partial<Record<string, number>>> {
   if (aoa.length === 0) return {};
 
   const schema = resolveEepeManualSchema(aoa);
-  const grandColIndex = (aoa[0] ?? []).findIndex(
-    (value) => String(value ?? "").trim() === "GRAND",
+  const headerRow = getEepeManualAggregateHeaderRow(aoa, schema);
+  const targetColIndex = headerRow.findIndex(
+    (value, index) =>
+      index >= schema.dataStartCol &&
+      String(value ?? "").trim() === headerLabel.trim(),
   );
-  if (grandColIndex < 0) return {};
+  if (targetColIndex < 0) return {};
 
-  const grandByLine: Record<string, Partial<Record<string, number>>> = {};
+  const metricsByLine: Record<string, Partial<Record<string, number>>> = {};
 
   for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
     const row = aoa[rowIndex] ?? [];
@@ -806,24 +880,72 @@ function buildGrandMetricsByLine(
       continue;
     }
 
-    const parsed = parseNumericValue(row[grandColIndex]);
+    const parsed = parseNumericValue(row[targetColIndex]);
     if (parsed === null || !Number.isFinite(parsed) || parsed < 0) {
       continue;
     }
 
-    if (!grandByLine[lineLabel]) {
-      grandByLine[lineLabel] = {};
+    if (!metricsByLine[lineLabel]) {
+      metricsByLine[lineLabel] = {};
     }
-    grandByLine[lineLabel][baseMetric] = parsed;
+    metricsByLine[lineLabel][baseMetric] = parsed;
   }
 
-  return grandByLine;
+  return metricsByLine;
+}
+
+function buildGrandMetricsByLine(
+  aoa: CellValue[][],
+): Record<string, Partial<Record<string, number>>> {
+  return buildMetricsByLineForHeader(aoa, "GRAND");
 }
 
 export function getEepeManualGrandMetricsByLine(
   aoa: CellValue[][],
 ): Record<string, Partial<Record<string, number>>> {
   return buildGrandMetricsByLine(aoa);
+}
+
+export function getEepeManualReferenceHeaderOptions(
+  aoa: CellValue[][],
+): EepeManualReferenceHeaderOptions {
+  if (aoa.length === 0) {
+    return { periodKeys: [], ytdKeys: [] };
+  }
+
+  const schema = resolveEepeManualSchema(aoa);
+  const headerRow = getEepeManualAggregateHeaderRow(aoa, schema);
+  const periodKeys: string[] = [];
+  const ytdKeys: string[] = [];
+
+  headerRow.forEach((value, index) => {
+    if (index < schema.dataStartCol) return;
+    const label = String(value ?? "").trim();
+    if (!label) return;
+
+    if (isPeriodLabel(label)) {
+      periodKeys.push(label);
+      return;
+    }
+
+    if (label.toUpperCase().startsWith("YTD")) {
+      ytdKeys.push(label);
+    }
+  });
+
+  return { periodKeys, ytdKeys };
+}
+
+export function getEepeManualReferenceMetricsByLine(
+  aoa: CellValue[][],
+  autoAdjust: EepeManualAutoAdjustConfig | undefined,
+): Record<string, Partial<Record<string, number>>> {
+  const sourceLabel = resolveAutoAdjustSourceLabel(autoAdjust);
+  if (!sourceLabel) {
+    return {};
+  }
+
+  return buildMetricsByLineForHeader(aoa, sourceLabel);
 }
 
 export function extractEepeManualEstimationsFromTable(
@@ -997,7 +1119,8 @@ function transferBudgetToMetric(
 function buildTotalModeLineEstimates(
   lineLabel: string,
   targetTotal: number,
-  grandMetrics: Partial<Record<string, number>>,
+  referenceMetrics: Partial<Record<string, number>>,
+  referenceSourceLabel: string | null,
   totalModeConfig: EepeManualTotalModeLineConfig,
 ) {
   const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel];
@@ -1056,36 +1179,37 @@ function buildTotalModeLineEstimates(
     }
   }
 
-  if (totalModeConfig.autoAdjustFromGrand) {
+  if (referenceSourceLabel) {
     const shortages = metrics
       .map((metric) => {
-        const grand = grandMetrics[metric];
+        const referenceValue = referenceMetrics[metric];
         const current = allocations[metric] ?? 0;
         return {
           metric,
-          grand,
+          referenceValue,
           shortage:
-            typeof grand === "number" && Number.isFinite(grand)
-              ? Math.max(0, grand - current)
+            typeof referenceValue === "number" &&
+            Number.isFinite(referenceValue)
+              ? Math.max(0, referenceValue - current)
               : 0,
         };
       })
       .filter((item) => item.shortage > 1e-9)
       .sort((a, b) => b.shortage - a.shortage);
 
-    shortages.forEach(({ metric, grand, shortage }) => {
+    shortages.forEach(({ metric, referenceValue, shortage }) => {
       const cap = capsByMetric[metric] ?? Number.POSITIVE_INFINITY;
       const current = allocations[metric] ?? 0;
       const capRoom = Math.max(0, cap - current);
       const desiredIncrease = Math.min(shortage, capRoom);
       if (desiredIncrease <= 1e-9) {
         if (
-          typeof grand === "number" &&
-          Number.isFinite(grand) &&
-          grand > cap + 1e-9
+          typeof referenceValue === "number" &&
+          Number.isFinite(referenceValue) &&
+          referenceValue > cap + 1e-9
         ) {
           warnings.push(
-            `${metric} GRAND ${grand.toFixed(2)}% melebihi max ${cap.toFixed(2)}%.`,
+            `${metric} ${referenceSourceLabel} ${referenceValue.toFixed(2)}% melebihi max ${cap.toFixed(2)}%.`,
           );
         }
         return;
@@ -1094,10 +1218,10 @@ function buildTotalModeLineEstimates(
       const primaryDonorFloor: Partial<Record<string, number>> = {};
       metrics.forEach((donorMetric) => {
         const baselineValue = baselineFloorByMetric[donorMetric] ?? 0;
-        const donorGrand = grandMetrics[donorMetric];
+        const donorReference = referenceMetrics[donorMetric];
         primaryDonorFloor[donorMetric] =
-          typeof donorGrand === "number" && Number.isFinite(donorGrand)
-            ? Math.min(baselineValue, donorGrand)
+          typeof donorReference === "number" && Number.isFinite(donorReference)
+            ? Math.min(baselineValue, donorReference)
             : baselineValue;
       });
 
@@ -1128,11 +1252,11 @@ function buildTotalModeLineEstimates(
 
       if (
         remaining > 1e-9 &&
-        typeof grand === "number" &&
-        Number.isFinite(grand)
+        typeof referenceValue === "number" &&
+        Number.isFinite(referenceValue)
       ) {
         warnings.push(
-          `${metric} masih ${remaining.toFixed(2)}% di bawah GRAND ${grand.toFixed(2)}%; distribusi mengikuti data historis.`,
+          `${metric} masih ${remaining.toFixed(2)}% di bawah ${referenceSourceLabel} ${referenceValue.toFixed(2)}%; distribusi mengikuti data historis.`,
         );
       }
     });
@@ -1191,7 +1315,10 @@ export function injectEepeManualEstimasiColumn(
   const sourceDataStart = schema.dataStartCol;
   const missingBaseline = new Set<string>();
   const warningsByLine: Record<string, string[]> = {};
-  const grandMetricsByLine = buildGrandMetricsByLine(aoa);
+  const referenceMetricsCache = new Map<
+    string,
+    Record<string, Partial<Record<string, number>>>
+  >();
 
   const grandColIndex = (aoa[0] ?? []).findIndex(
     (value) => String(value ?? "").trim() === "GRAND",
@@ -1291,12 +1418,33 @@ export function injectEepeManualEstimasiColumn(
     }
 
     const totalModeConfig = totalModeConfigByLine[lineLabel] ?? {};
+    const autoAdjust = totalModeConfig.autoAdjust;
+    const referenceSourceLabel = resolveAutoAdjustSourceLabel(autoAdjust);
+    const cacheKey = `${autoAdjust?.mode ?? "off"}|${autoAdjust?.periodKey ?? ""}|${autoAdjust?.ytdKey ?? ""}`;
+    if (!referenceMetricsCache.has(cacheKey)) {
+      referenceMetricsCache.set(
+        cacheKey,
+        getEepeManualReferenceMetricsByLine(aoa, autoAdjust),
+      );
+    }
+    const referenceMetricsByLine = referenceMetricsCache.get(cacheKey) ?? {};
+    const lineReferenceMetrics = referenceMetricsByLine[lineLabel] ?? {};
     const { estimates, warnings } = buildTotalModeLineEstimates(
       lineLabel,
       targetTotal,
-      grandMetricsByLine[lineLabel] ?? {},
+      lineReferenceMetrics,
+      referenceSourceLabel,
       totalModeConfig,
     );
+
+    if (
+      referenceSourceLabel &&
+      Object.keys(lineReferenceMetrics).length === 0
+    ) {
+      warnings.push(
+        `Acuan ${referenceSourceLabel} tidak ditemukan untuk line ini; distribusi memakai baseline historis.`,
+      );
+    }
 
     if (warnings.length > 0) {
       warningsByLine[lineLabel] = warnings;

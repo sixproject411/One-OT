@@ -112,18 +112,22 @@ import {
   filterEepeManualRows,
   getDefaultEepeManualLineTotals,
   getDefaultEepeManualMetricsByLine,
+  getEepeManualReferenceHeaderOptions,
+  getEepeManualReferenceMetricsByLine,
   getEepeManualEstimationMetricOrder,
-  getEepeManualGrandMetricsByLine,
   getEepeManualLineOrder,
   injectEepeManualAllLinesTotalRows,
   injectEepeManualEstimasiColumn,
   injectEepeManualPercentRows,
   resolveEepeManualSchema,
+  type EepeManualAutoAdjustConfig,
+  type EepeManualAutoAdjustSourceMode,
   type EepeManualLineTotals,
   type EepeManualModeByLine,
   type EepeManualMetricsByLine,
   type EepeManualEstimationMode,
   type EepeManualProcessingDisplayMode,
+  type EepeManualReferenceHeaderOptions,
   type EepeManualRasaMode,
   type EepeManualTotalModeConfigByLine,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing";
@@ -193,6 +197,24 @@ const ESTIMASI_COMPARISON_EPSILON = 1e-9;
 
 function isPeriodLabel(label: string): boolean {
   return /^P\d+$/i.test(label.trim());
+}
+
+function formatEepeAutoAdjustSourceLabel(
+  autoAdjust: EepeManualAutoAdjustConfig | undefined,
+): string {
+  if (!autoAdjust || autoAdjust.mode === "off") {
+    return "Off";
+  }
+
+  if (autoAdjust.mode === "period") {
+    return autoAdjust.periodKey?.trim() || "P";
+  }
+
+  if (autoAdjust.mode === "ytd") {
+    return autoAdjust.ytdKey?.trim() || "YTD";
+  }
+
+  return "GRAND";
 }
 
 function normalizeColorInputToHex(input: string): string | null {
@@ -967,8 +989,12 @@ function BsProcessingPanel({
   const [lineMetricEstimationInputs, setLineMetricEstimationInputs] = useState<
     Record<string, Record<string, string>>
   >({});
-  const [lineGrandAutoAdjustInputs, setLineGrandAutoAdjustInputs] = useState<
-    Record<string, boolean>
+  const [lineAutoAdjustSourceModeInputs, setLineAutoAdjustSourceModeInputs] =
+    useState<Record<string, EepeManualAutoAdjustSourceMode>>({});
+  const [lineAutoAdjustPeriodKeyInputs, setLineAutoAdjustPeriodKeyInputs] =
+    useState<Record<string, string>>({});
+  const [lineAutoAdjustYtdKeyInputs, setLineAutoAdjustYtdKeyInputs] = useState<
+    Record<string, string>
   >({});
   const [lineMaxThresholdInputs, setLineMaxThresholdInputs] = useState<
     Record<string, Record<string, string>>
@@ -1118,7 +1144,11 @@ function BsProcessingPanel({
         const savedConfig =
           eepeEstimationsDoc?.totalModeConfigByLine?.[lineLabel];
         merged[lineLabel] = {
-          autoAdjustFromGrand: savedConfig?.autoAdjustFromGrand === true,
+          autoAdjust: {
+            mode: savedConfig?.autoAdjust?.mode ?? "off",
+            periodKey: savedConfig?.autoAdjust?.periodKey,
+            ytdKey: savedConfig?.autoAdjust?.ytdKey,
+          },
           maxByMetric: { ...(savedConfig?.maxByMetric ?? {}) },
         };
       });
@@ -1191,12 +1221,17 @@ function BsProcessingPanel({
       return;
     }
 
-    const nextAutoAdjustInputs: Record<string, boolean> = {};
+    const nextAutoAdjustModes: Record<string, EepeManualAutoAdjustSourceMode> =
+      {};
+    const nextAutoAdjustPeriodKeys: Record<string, string> = {};
+    const nextAutoAdjustYtdKeys: Record<string, string> = {};
     const nextMaxThresholdInputs: Record<string, Record<string, string>> = {};
 
     manualLineOrder.forEach((lineLabel) => {
       const config = effectiveTotalModeConfigByLine[lineLabel];
-      nextAutoAdjustInputs[lineLabel] = config?.autoAdjustFromGrand === true;
+      nextAutoAdjustModes[lineLabel] = config?.autoAdjust?.mode ?? "off";
+      nextAutoAdjustPeriodKeys[lineLabel] = config?.autoAdjust?.periodKey ?? "";
+      nextAutoAdjustYtdKeys[lineLabel] = config?.autoAdjust?.ytdKey ?? "";
 
       const maxRow: Record<string, string> = {};
       manualMetricOrder.forEach((metric) => {
@@ -1209,7 +1244,9 @@ function BsProcessingPanel({
       nextMaxThresholdInputs[lineLabel] = maxRow;
     });
 
-    setLineGrandAutoAdjustInputs(nextAutoAdjustInputs);
+    setLineAutoAdjustSourceModeInputs(nextAutoAdjustModes);
+    setLineAutoAdjustPeriodKeyInputs(nextAutoAdjustPeriodKeys);
+    setLineAutoAdjustYtdKeyInputs(nextAutoAdjustYtdKeys);
     setLineMaxThresholdInputs(nextMaxThresholdInputs);
   }, [
     effectiveTotalModeConfigByLine,
@@ -1488,27 +1525,70 @@ function BsProcessingPanel({
         });
 
         next[lineLabel] = {
-          autoAdjustFromGrand: lineGrandAutoAdjustInputs[lineLabel] === true,
+          autoAdjust: {
+            mode: lineAutoAdjustSourceModeInputs[lineLabel] ?? "off",
+            periodKey:
+              (lineAutoAdjustPeriodKeyInputs[lineLabel] ?? "").trim() ||
+              undefined,
+            ytdKey:
+              (lineAutoAdjustYtdKeyInputs[lineLabel] ?? "").trim() || undefined,
+          },
           maxByMetric,
         };
       });
 
       return next;
     }, [
-      lineGrandAutoAdjustInputs,
+      lineAutoAdjustPeriodKeyInputs,
+      lineAutoAdjustSourceModeInputs,
+      lineAutoAdjustYtdKeyInputs,
       lineMaxThresholdInputs,
       manualLineOrder,
       manualMetricOrder,
       source,
     ]);
 
-  const grandMetricsByLine = useMemo(
+  const referenceHeaderOptions = useMemo<EepeManualReferenceHeaderOptions>(
     () =>
       source === "eepe-manual"
-        ? getEepeManualGrandMetricsByLine(aoaWithEepeTotalGroup)
-        : {},
+        ? getEepeManualReferenceHeaderOptions(aoaWithEepeTotalGroup)
+        : { periodKeys: [], ytdKeys: [] },
     [aoaWithEepeTotalGroup, source],
   );
+
+  const selectedReferenceMetricsByLine = useMemo(() => {
+    if (source !== "eepe-manual") return {};
+
+    const cache = new Map<
+      string,
+      Record<string, Partial<Record<string, number>>>
+    >();
+    const byLine: Record<string, Partial<Record<string, number>>> = {};
+
+    manualLineOrder.forEach((lineLabel) => {
+      const autoAdjust = previewTotalModeConfigByLine[lineLabel]?.autoAdjust;
+      const cacheKey = `${autoAdjust?.mode ?? "off"}|${autoAdjust?.periodKey ?? ""}|${autoAdjust?.ytdKey ?? ""}`;
+
+      if (!cache.has(cacheKey)) {
+        cache.set(
+          cacheKey,
+          getEepeManualReferenceMetricsByLine(
+            aoaWithEepeTotalGroup,
+            autoAdjust,
+          ),
+        );
+      }
+
+      byLine[lineLabel] = cache.get(cacheKey)?.[lineLabel] ?? {};
+    });
+
+    return byLine;
+  }, [
+    aoaWithEepeTotalGroup,
+    manualLineOrder,
+    previewTotalModeConfigByLine,
+    source,
+  ]);
 
   const eepeEstimasiResult = useMemo(
     () =>
@@ -1907,8 +1987,13 @@ function BsProcessingPanel({
 
     manualLineOrder.forEach((lineLabel) => {
       nextTotalModeConfigByLine[lineLabel] = {
-        autoAdjustFromGrand:
-          previewTotalModeConfigByLine[lineLabel]?.autoAdjustFromGrand === true,
+        autoAdjust: {
+          mode:
+            previewTotalModeConfigByLine[lineLabel]?.autoAdjust?.mode ?? "off",
+          periodKey:
+            previewTotalModeConfigByLine[lineLabel]?.autoAdjust?.periodKey,
+          ytdKey: previewTotalModeConfigByLine[lineLabel]?.autoAdjust?.ytdKey,
+        },
         maxByMetric: {
           ...(previewTotalModeConfigByLine[lineLabel]?.maxByMetric ?? {}),
         },
@@ -1970,10 +2055,15 @@ function BsProcessingPanel({
   function handleResetEstimationsToDefault() {
     const nextInputs: Record<string, string> = {};
     const nextMetricInputs: Record<string, Record<string, string>> = {};
-    const nextAutoAdjustInputs: Record<string, boolean> = {};
+    const nextAutoAdjustModes: Record<string, EepeManualAutoAdjustSourceMode> =
+      {};
+    const nextAutoAdjustPeriodKeys: Record<string, string> = {};
+    const nextAutoAdjustYtdKeys: Record<string, string> = {};
     const nextMaxThresholdInputs: Record<string, Record<string, string>> = {};
     manualLineOrder.forEach((lineLabel) => {
-      nextAutoAdjustInputs[lineLabel] = false;
+      nextAutoAdjustModes[lineLabel] = "off";
+      nextAutoAdjustPeriodKeys[lineLabel] = "";
+      nextAutoAdjustYtdKeys[lineLabel] = "";
       const maxRow: Record<string, string> = {};
       manualMetricOrder.forEach((metric) => {
         maxRow[metric] = "";
@@ -2002,7 +2092,9 @@ function BsProcessingPanel({
     nextInputs.TOTAL = "";
     setLineEstimationInputs(nextInputs);
     setLineMetricEstimationInputs((prev) => ({ ...prev, ...nextMetricInputs }));
-    setLineGrandAutoAdjustInputs(nextAutoAdjustInputs);
+    setLineAutoAdjustSourceModeInputs(nextAutoAdjustModes);
+    setLineAutoAdjustPeriodKeyInputs(nextAutoAdjustPeriodKeys);
+    setLineAutoAdjustYtdKeyInputs(nextAutoAdjustYtdKeys);
     setLineMaxThresholdInputs(nextMaxThresholdInputs);
   }
 
@@ -2014,7 +2106,12 @@ function BsProcessingPanel({
 
     const extracted =
       extractEepeManualEstimationsFromTable(aoaWithEepeEstimasi);
-    const loadedLineCount = Object.keys(extracted.modeByLine).length;
+    const loadedLineCount = new Set([
+      ...Object.keys(extracted.metricsByLine),
+      ...Object.keys(extracted.totalsByLine).filter(
+        (lineLabel) => lineLabel !== "TOTAL",
+      ),
+    ]).size;
 
     if (loadedLineCount === 0) {
       setIsLoadingEstimationsFromTable(false);
@@ -3063,10 +3160,18 @@ function BsProcessingPanel({
                 const lineMode = lineEstimationModes[lineLabel] ?? "total";
                 const metricRow = lineMetricEstimationInputs[lineLabel] ?? {};
                 const maxThresholdRow = lineMaxThresholdInputs[lineLabel] ?? {};
-                const autoAdjustFromGrand =
-                  lineGrandAutoAdjustInputs[lineLabel] === true;
-                const grandMetricRow = grandMetricsByLine[lineLabel] ?? {};
+                const autoAdjustMode =
+                  lineAutoAdjustSourceModeInputs[lineLabel] ?? "off";
+                const selectedPeriodKey =
+                  lineAutoAdjustPeriodKeyInputs[lineLabel] ?? "";
+                const selectedYtdKey =
+                  lineAutoAdjustYtdKeyInputs[lineLabel] ?? "";
+                const referenceMetricRow =
+                  selectedReferenceMetricsByLine[lineLabel] ?? {};
                 const lineWarnings = estimationWarningsByLine[lineLabel] ?? [];
+                const referenceLabel = formatEepeAutoAdjustSourceLabel(
+                  previewTotalModeConfigByLine[lineLabel]?.autoAdjust,
+                );
                 const autoTotal = manualMetricOrder.reduce((sum, metric) => {
                   const parsed = parseMetricInput(metricRow[metric] ?? "");
                   return parsed === null ? sum : sum + parsed;
@@ -3082,7 +3187,7 @@ function BsProcessingPanel({
                         <p className="text-sm font-medium">Line {lineLabel}</p>
                         <p className="text-[11px] text-muted-foreground">
                           {lineMode === "total"
-                            ? "1 input total, dibagi otomatis dari baseline dan bisa diarahkan GRAND/threshold."
+                            ? "1 input total, dibagi otomatis dari baseline dan bisa diarahkan P/YTD/GRAND + threshold."
                             : "Input metric manual per line."}
                         </p>
                       </div>
@@ -3134,25 +3239,152 @@ function BsProcessingPanel({
                           />
                         </div>
 
-                        <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 px-3 py-2">
+                        <div className="space-y-2 rounded-md border bg-muted/30 p-3">
                           <div className="space-y-0.5">
-                            <Label className="text-xs">
-                              Auto sesuaikan dari GRAND
-                            </Label>
+                            <Label className="text-xs">Acuan auto-adjust</Label>
                             <p className="text-[11px] text-muted-foreground">
-                              Best effort agar GRAND metric tidak jauh di atas
-                              estimasi.
+                              Pilih satu acuan: Off, P tertentu, YTD tertentu,
+                              atau GRAND.
                             </p>
                           </div>
-                          <Switch
-                            checked={autoAdjustFromGrand}
-                            onCheckedChange={(checked) =>
-                              setLineGrandAutoAdjustInputs((prev) => ({
-                                ...prev,
-                                [lineLabel]: checked,
-                              }))
-                            }
-                          />
+
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <div className="space-y-1">
+                              <Label className="text-[11px]">
+                                Sumber acuan
+                              </Label>
+                              <Select
+                                value={autoAdjustMode}
+                                onValueChange={(value) => {
+                                  const nextMode =
+                                    value as EepeManualAutoAdjustSourceMode;
+                                  setLineAutoAdjustSourceModeInputs((prev) => ({
+                                    ...prev,
+                                    [lineLabel]: nextMode,
+                                  }));
+
+                                  if (nextMode === "period") {
+                                    setLineAutoAdjustPeriodKeyInputs(
+                                      (prev) => ({
+                                        ...prev,
+                                        [lineLabel]:
+                                          selectedPeriodKey ||
+                                          referenceHeaderOptions
+                                            .periodKeys[0] ||
+                                          "",
+                                      }),
+                                    );
+                                  }
+
+                                  if (nextMode === "ytd") {
+                                    setLineAutoAdjustYtdKeyInputs((prev) => ({
+                                      ...prev,
+                                      [lineLabel]:
+                                        selectedYtdKey ||
+                                        referenceHeaderOptions.ytdKeys[0] ||
+                                        "",
+                                    }));
+                                  }
+                                }}
+                              >
+                                <SelectTrigger className="h-9 text-xs">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="off">Off</SelectItem>
+                                  <SelectItem value="period">P</SelectItem>
+                                  <SelectItem value="ytd">YTD</SelectItem>
+                                  <SelectItem value="grand">GRAND</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+
+                            {autoAdjustMode === "period" ? (
+                              <div className="space-y-1">
+                                <Label className="text-[11px]">P acuan</Label>
+                                <Select
+                                  value={selectedPeriodKey || undefined}
+                                  onValueChange={(value) =>
+                                    setLineAutoAdjustPeriodKeyInputs(
+                                      (prev) => ({
+                                        ...prev,
+                                        [lineLabel]: value,
+                                      }),
+                                    )
+                                  }
+                                >
+                                  <SelectTrigger className="h-9 text-xs">
+                                    <SelectValue placeholder="Pilih P" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {referenceHeaderOptions.periodKeys.length >
+                                    0 ? (
+                                      referenceHeaderOptions.periodKeys.map(
+                                        (periodKey) => (
+                                          <SelectItem
+                                            key={`${lineLabel}-${periodKey}`}
+                                            value={periodKey}
+                                          >
+                                            {periodKey}
+                                          </SelectItem>
+                                        ),
+                                      )
+                                    ) : (
+                                      <SelectItem value="__no-period" disabled>
+                                        Tidak ada P
+                                      </SelectItem>
+                                    )}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            ) : null}
+
+                            {autoAdjustMode === "ytd" ? (
+                              <div className="space-y-1">
+                                <Label className="text-[11px]">YTD acuan</Label>
+                                <Select
+                                  value={selectedYtdKey || undefined}
+                                  onValueChange={(value) =>
+                                    setLineAutoAdjustYtdKeyInputs((prev) => ({
+                                      ...prev,
+                                      [lineLabel]: value,
+                                    }))
+                                  }
+                                >
+                                  <SelectTrigger className="h-9 text-xs">
+                                    <SelectValue placeholder="Pilih YTD" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {referenceHeaderOptions.ytdKeys.length >
+                                    0 ? (
+                                      referenceHeaderOptions.ytdKeys.map(
+                                        (ytdKey) => (
+                                          <SelectItem
+                                            key={`${lineLabel}-${ytdKey}`}
+                                            value={ytdKey}
+                                          >
+                                            {ytdKey}
+                                          </SelectItem>
+                                        ),
+                                      )
+                                    ) : (
+                                      <SelectItem value="__no-ytd" disabled>
+                                        Tidak ada YTD
+                                      </SelectItem>
+                                    )}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            ) : null}
+                          </div>
+
+                          <div className="rounded-md border border-dashed bg-background/70 px-3 py-2">
+                            <p className="text-[11px] text-muted-foreground">
+                              {autoAdjustMode === "off"
+                                ? "Off = distribusi baseline historis + threshold max saja."
+                                : `Best effort agar nilai ${referenceLabel} per metric tidak jauh di atas estimasi.`}
+                            </p>
+                          </div>
                         </div>
 
                         <div className="space-y-2 rounded-md border border-dashed p-3">
@@ -3176,12 +3408,14 @@ function BsProcessingPanel({
                                     {metric}
                                   </Label>
                                   <span className="text-[10px] text-muted-foreground">
-                                    GRAND{" "}
+                                    {referenceLabel}{" "}
                                     {(() => {
-                                      const grandValue = grandMetricRow[metric];
-                                      return typeof grandValue === "number" &&
-                                        Number.isFinite(grandValue)
-                                        ? `${grandValue.toFixed(2)}%`
+                                      const referenceValue =
+                                        referenceMetricRow[metric];
+                                      return typeof referenceValue ===
+                                        "number" &&
+                                        Number.isFinite(referenceValue)
+                                        ? `${referenceValue.toFixed(2)}%`
                                         : "-";
                                     })()}
                                   </span>

@@ -28,6 +28,11 @@ interface EepeManualEstimationDocument {
   totalModeConfigByLine: Record<
     string,
     {
+      autoAdjust?: {
+        mode: "off" | "period" | "ytd" | "grand";
+        periodKey?: string;
+        ytdKey?: string;
+      };
       autoAdjustFromGrand?: boolean;
       maxByMetric?: Partial<Record<string, number>>;
     }
@@ -45,6 +50,11 @@ interface SaveEepeManualEstimationPayload {
   totalModeConfigByLine?: Record<
     string,
     {
+      autoAdjust?: {
+        mode: "off" | "period" | "ytd" | "grand";
+        periodKey?: string;
+        ytdKey?: string;
+      };
       autoAdjustFromGrand?: boolean;
       maxByMetric?: Partial<Record<string, number>>;
     }
@@ -99,6 +109,16 @@ function parseTotalModeConfigByLine(
   Object.entries(raw).forEach(([line, value]) => {
     if (!isRecord(value)) return;
 
+    const rawAutoAdjust = isRecord(value.autoAdjust) ? value.autoAdjust : null;
+    const autoAdjustMode =
+      rawAutoAdjust?.mode === "period" ||
+      rawAutoAdjust?.mode === "ytd" ||
+      rawAutoAdjust?.mode === "grand"
+        ? rawAutoAdjust.mode
+        : value.autoAdjustFromGrand === true
+          ? "grand"
+          : "off";
+
     const maxByMetric: Record<string, number> = {};
     if (isRecord(value.maxByMetric)) {
       Object.entries(value.maxByMetric).forEach(([metric, rawMetricValue]) => {
@@ -113,7 +133,19 @@ function parseTotalModeConfigByLine(
     }
 
     configByLine[line] = {
-      autoAdjustFromGrand: value.autoAdjustFromGrand === true,
+      autoAdjust: {
+        mode: autoAdjustMode,
+        periodKey:
+          autoAdjustMode === "period" &&
+          typeof rawAutoAdjust?.periodKey === "string"
+            ? rawAutoAdjust.periodKey
+            : undefined,
+        ytdKey:
+          autoAdjustMode === "ytd" && typeof rawAutoAdjust?.ytdKey === "string"
+            ? rawAutoAdjust.ytdKey
+            : undefined,
+      },
+      autoAdjustFromGrand: autoAdjustMode === "grand",
       maxByMetric,
     };
   });
@@ -180,7 +212,18 @@ async function saveEepeManualEstimations(
         modeByLine: payload.modeByLine,
         totalsByLine: payload.totalsByLine,
         metricsByLine: payload.metricsByLine ?? {},
-        totalModeConfigByLine: payload.totalModeConfigByLine ?? {},
+        totalModeConfigByLine: Object.fromEntries(
+          Object.entries(payload.totalModeConfigByLine ?? {}).map(
+            ([line, config]) => [
+              line,
+              {
+                autoAdjust: config.autoAdjust ?? { mode: "off" },
+                autoAdjustFromGrand: config.autoAdjust?.mode === "grand",
+                maxByMetric: config.maxByMetric ?? {},
+              },
+            ],
+          ),
+        ),
         updatedAt: serverTimestamp(),
         updatedBy: payload.updatedBy,
       },

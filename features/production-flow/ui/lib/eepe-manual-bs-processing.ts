@@ -25,6 +25,15 @@ export type EepeManualMetricsByLine = Record<
   string,
   Partial<Record<string, number>>
 >;
+export interface EepeManualTotalModeLineConfig {
+  autoAdjustFromGrand?: boolean;
+  maxByMetric?: Partial<Record<string, number>>;
+}
+
+export type EepeManualTotalModeConfigByLine = Record<
+  string,
+  EepeManualTotalModeLineConfig
+>;
 
 const HEADER_ROWS = 3;
 const PERCENT_METRIC_ORDER = [
@@ -731,20 +740,369 @@ export function getDefaultEepeManualMetricsByLine(): EepeManualMetricsByLine {
   return metricsByLine;
 }
 
+function getMetricPriorityOrder(metrics: string[]) {
+  return [
+    ...ESTIMASI_BALANCING_ORDER.filter((metric) => metrics.includes(metric)),
+    ...metrics.filter(
+      (metric) =>
+        !ESTIMASI_BALANCING_ORDER.includes(
+          metric as (typeof ESTIMASI_BALANCING_ORDER)[number],
+        ),
+    ),
+  ];
+}
+
+function buildGrandMetricsByLine(
+  aoa: CellValue[][],
+): Record<string, Partial<Record<string, number>>> {
+  if (aoa.length === 0) return {};
+
+  const schema = resolveEepeManualSchema(aoa);
+  const grandColIndex = (aoa[0] ?? []).findIndex(
+    (value) => String(value ?? "").trim() === "GRAND",
+  );
+  if (grandColIndex < 0) return {};
+
+  const grandByLine: Record<string, Partial<Record<string, number>>> = {};
+
+  for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
+    const row = aoa[rowIndex] ?? [];
+    const lineLabel = String(row[schema.lineCol] ?? "")
+      .trim()
+      .padStart(2, "0");
+    const metric = String(row[schema.metricCol] ?? "").trim();
+    const baseMetric = metric.endsWith(" (%)")
+      ? metric.slice(0, -4).trim()
+      : metric;
+    const isPercentRow = metric.endsWith(" (%)");
+    const rasa =
+      schema.rasaCol === null
+        ? "TOTAL"
+        : String(row[schema.rasaCol] ?? "")
+            .trim()
+            .toUpperCase() || "TOTAL";
+
+    if (!isPercentRow || rasa !== "TOTAL" || !BS_METRICS.has(baseMetric)) {
+      continue;
+    }
+
+    const parsed = parseNumericValue(row[grandColIndex]);
+    if (parsed === null || !Number.isFinite(parsed) || parsed < 0) {
+      continue;
+    }
+
+    if (!grandByLine[lineLabel]) {
+      grandByLine[lineLabel] = {};
+    }
+    grandByLine[lineLabel][baseMetric] = parsed;
+  }
+
+  return grandByLine;
+}
+
+export function getEepeManualGrandMetricsByLine(
+  aoa: CellValue[][],
+): Record<string, Partial<Record<string, number>>> {
+  return buildGrandMetricsByLine(aoa);
+}
+
+function redistributeToAvailableCapacity(
+  allocations: Partial<Record<string, number>>,
+  amount: number,
+  metrics: string[],
+  caps: Partial<Record<string, number>>,
+  weights: Partial<Record<string, number>>,
+): number {
+  let remaining = amount;
+  if (remaining <= 0) return 0;
+
+  for (
+    let guard = 0;
+    guard < metrics.length * 4 && remaining > 1e-9;
+    guard += 1
+  ) {
+    const eligible = metrics.filter((metric) => {
+      const cap = caps[metric] ?? Number.POSITIVE_INFINITY;
+      const current = allocations[metric] ?? 0;
+      return current + 1e-9 < cap;
+    });
+
+    if (eligible.length === 0) {
+      break;
+    }
+
+    const totalWeight = eligible.reduce(
+      (sum, metric) => sum + Math.max(weights[metric] ?? 0, 0),
+      0,
+    );
+
+    let distributedThisPass = 0;
+    eligible.forEach((metric, index) => {
+      const cap = caps[metric] ?? Number.POSITIVE_INFINITY;
+      const current = allocations[metric] ?? 0;
+      const room = Math.max(0, cap - current);
+      if (room <= 0) return;
+
+      const ratio =
+        totalWeight > 0
+          ? Math.max(weights[metric] ?? 0, 0) / totalWeight
+          : 1 / eligible.length;
+      const desired =
+        index === eligible.length - 1 ? remaining : remaining * ratio;
+      const applied = Math.min(room, desired);
+      if (applied <= 0) return;
+
+      allocations[metric] = current + applied;
+      distributedThisPass += applied;
+    });
+
+    if (distributedThisPass <= 1e-9) {
+      break;
+    }
+
+    remaining -= distributedThisPass;
+  }
+
+  return Math.max(0, remaining);
+}
+
+function applySoftOverflow(
+  allocations: Partial<Record<string, number>>,
+  amount: number,
+  priorityOrder: string[],
+) {
+  if (amount <= 0) return;
+
+  const targetMetric = priorityOrder[0];
+  if (!targetMetric) return;
+  allocations[targetMetric] = (allocations[targetMetric] ?? 0) + amount;
+}
+
+function transferBudgetToMetric(
+  allocations: Partial<Record<string, number>>,
+  receiver: string,
+  amount: number,
+  donors: string[],
+  donorFloorByMetric: Partial<Record<string, number>>,
+) {
+  let remaining = amount;
+  if (remaining <= 0) return 0;
+
+  donors.forEach((metric) => {
+    if (metric === receiver || remaining <= 1e-9) return;
+
+    const current = allocations[metric] ?? 0;
+    const donorFloor = Math.max(0, donorFloorByMetric[metric] ?? 0);
+    const available = Math.max(0, current - donorFloor);
+    if (available <= 0) return;
+
+    const applied = Math.min(available, remaining);
+    allocations[metric] = current - applied;
+    allocations[receiver] = (allocations[receiver] ?? 0) + applied;
+    remaining -= applied;
+  });
+
+  return Math.max(0, remaining);
+}
+
+function buildTotalModeLineEstimates(
+  lineLabel: string,
+  targetTotal: number,
+  grandMetrics: Partial<Record<string, number>>,
+  totalModeConfig: EepeManualTotalModeLineConfig,
+) {
+  const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel];
+  if (!baseline) {
+    return {
+      estimates: {} as Partial<Record<string, number>>,
+      warnings: [] as string[],
+    };
+  }
+
+  const baselineRawByMetric: Partial<Record<string, number>> = {};
+  const baselineFloorByMetric: Partial<Record<string, number>> = {};
+  const capsByMetric: Partial<Record<string, number>> = {};
+  const metrics = [...PERCENT_COMPONENT_METRICS];
+  const priorityOrder = getMetricPriorityOrder(metrics);
+  const warnings: string[] = [];
+
+  metrics.forEach((metric) => {
+    const metricShare = getMetricShare(lineLabel, metric) ?? 0;
+    baselineRawByMetric[metric] = targetTotal * metricShare;
+    baselineFloorByMetric[metric] = targetTotal * metricShare;
+
+    const rawCap = totalModeConfig.maxByMetric?.[metric];
+    if (typeof rawCap === "number" && Number.isFinite(rawCap) && rawCap >= 0) {
+      capsByMetric[metric] = rawCap;
+    }
+  });
+
+  const allocations: Partial<Record<string, number>> = {
+    ...baselineRawByMetric,
+  };
+
+  let cappedExcess = 0;
+  metrics.forEach((metric) => {
+    const cap = capsByMetric[metric] ?? Number.POSITIVE_INFINITY;
+    const current = allocations[metric] ?? 0;
+    if (current <= cap) return;
+    cappedExcess += current - cap;
+    allocations[metric] = cap;
+  });
+
+  if (cappedExcess > 1e-9) {
+    const remaining = redistributeToAvailableCapacity(
+      allocations,
+      cappedExcess,
+      metrics,
+      capsByMetric,
+      baselineRawByMetric,
+    );
+
+    if (remaining > 1e-9) {
+      applySoftOverflow(allocations, remaining, priorityOrder);
+      warnings.push(
+        "Target total melebihi kapasitas threshold; sebagian estimasi melewati max metric.",
+      );
+    }
+  }
+
+  if (totalModeConfig.autoAdjustFromGrand) {
+    const shortages = metrics
+      .map((metric) => {
+        const grand = grandMetrics[metric];
+        const current = allocations[metric] ?? 0;
+        return {
+          metric,
+          grand,
+          shortage:
+            typeof grand === "number" && Number.isFinite(grand)
+              ? Math.max(0, grand - current)
+              : 0,
+        };
+      })
+      .filter((item) => item.shortage > 1e-9)
+      .sort((a, b) => b.shortage - a.shortage);
+
+    shortages.forEach(({ metric, grand, shortage }) => {
+      const cap = capsByMetric[metric] ?? Number.POSITIVE_INFINITY;
+      const current = allocations[metric] ?? 0;
+      const capRoom = Math.max(0, cap - current);
+      const desiredIncrease = Math.min(shortage, capRoom);
+      if (desiredIncrease <= 1e-9) {
+        if (
+          typeof grand === "number" &&
+          Number.isFinite(grand) &&
+          grand > cap + 1e-9
+        ) {
+          warnings.push(
+            `${metric} GRAND ${grand.toFixed(2)}% melebihi max ${cap.toFixed(2)}%.`,
+          );
+        }
+        return;
+      }
+
+      const primaryDonorFloor: Partial<Record<string, number>> = {};
+      metrics.forEach((donorMetric) => {
+        const baselineValue = baselineFloorByMetric[donorMetric] ?? 0;
+        const donorGrand = grandMetrics[donorMetric];
+        primaryDonorFloor[donorMetric] =
+          typeof donorGrand === "number" && Number.isFinite(donorGrand)
+            ? Math.min(baselineValue, donorGrand)
+            : baselineValue;
+      });
+
+      const donorOrder = priorityOrder.filter(
+        (candidate) => candidate !== metric,
+      );
+      let remaining = transferBudgetToMetric(
+        allocations,
+        metric,
+        desiredIncrease,
+        donorOrder,
+        primaryDonorFloor,
+      );
+
+      if (remaining > 1e-9) {
+        const softFloor: Partial<Record<string, number>> = {};
+        metrics.forEach((donorMetric) => {
+          softFloor[donorMetric] = 0;
+        });
+        remaining = transferBudgetToMetric(
+          allocations,
+          metric,
+          remaining,
+          donorOrder,
+          softFloor,
+        );
+      }
+
+      if (
+        remaining > 1e-9 &&
+        typeof grand === "number" &&
+        Number.isFinite(grand)
+      ) {
+        warnings.push(
+          `${metric} masih ${remaining.toFixed(2)}% di bawah GRAND ${grand.toFixed(2)}%; distribusi mengikuti data historis.`,
+        );
+      }
+    });
+  }
+
+  const snapped = buildSnappedBalancedComponentEstimates(
+    targetTotal,
+    allocations,
+  );
+
+  metrics.forEach((metric) => {
+    const cap = capsByMetric[metric];
+    const value = snapped[metric];
+    if (
+      typeof cap === "number" &&
+      Number.isFinite(cap) &&
+      typeof value === "number" &&
+      Number.isFinite(value) &&
+      value > cap + 0.051
+    ) {
+      warnings.push(
+        `${metric} estimasi ${value.toFixed(2)}% melewati max ${cap.toFixed(2)}%.`,
+      );
+    }
+  });
+
+  return {
+    estimates:
+      Object.keys(snapped).length > 0
+        ? {
+            ...snapped,
+            "TOTAL BS": roundTo2(targetTotal),
+          }
+        : ({} as Partial<Record<string, number>>),
+    warnings,
+  };
+}
+
 export function injectEepeManualEstimasiColumn(
   aoa: CellValue[][],
   totalsByLine: EepeManualLineTotals,
   modeByLine: EepeManualModeByLine,
   metricsByLine: EepeManualMetricsByLine,
-): { aoa: CellValue[][]; missingBaselineLines: string[] } {
+  totalModeConfigByLine: EepeManualTotalModeConfigByLine = {},
+): {
+  aoa: CellValue[][];
+  missingBaselineLines: string[];
+  warningsByLine: Record<string, string[]>;
+} {
   if (aoa.length === 0) {
-    return { aoa: [], missingBaselineLines: [] };
+    return { aoa: [], missingBaselineLines: [], warningsByLine: {} };
   }
 
   const schema = resolveEepeManualSchema(aoa);
   const insertCol = schema.metricCol + 1;
   const sourceDataStart = schema.dataStartCol;
   const missingBaseline = new Set<string>();
+  const warningsByLine: Record<string, string[]> = {};
+  const grandMetricsByLine = buildGrandMetricsByLine(aoa);
 
   const grandColIndex = (aoa[0] ?? []).findIndex(
     (value) => String(value ?? "").trim() === "GRAND",
@@ -843,29 +1201,20 @@ export function injectEepeManualEstimasiColumn(
       return {};
     }
 
-    const rawByMetric: Partial<Record<string, number>> = {};
-    PERCENT_COMPONENT_METRICS.forEach((metric) => {
-      const metricShare = getMetricShare(lineLabel, metric);
-      if (metricShare === null) {
-        return;
-      }
-      rawByMetric[metric] = targetTotal * metricShare;
-    });
-
-    const snapped = buildSnappedBalancedComponentEstimates(
+    const totalModeConfig = totalModeConfigByLine[lineLabel] ?? {};
+    const { estimates, warnings } = buildTotalModeLineEstimates(
+      lineLabel,
       targetTotal,
-      rawByMetric,
+      grandMetricsByLine[lineLabel] ?? {},
+      totalModeConfig,
     );
-    const hasAnyComponent = Object.keys(snapped).length > 0;
-    const result: Partial<Record<string, number>> = hasAnyComponent
-      ? {
-          ...snapped,
-          "TOTAL BS": roundTo2(targetTotal),
-        }
-      : {};
 
-    lineEstimatesByMetric.set(lineLabel, result);
-    return result;
+    if (warnings.length > 0) {
+      warningsByLine[lineLabel] = warnings;
+    }
+
+    lineEstimatesByMetric.set(lineLabel, estimates);
+    return estimates;
   };
 
   const getLineMetricEstimate = (
@@ -1023,6 +1372,7 @@ export function injectEepeManualEstimasiColumn(
     missingBaselineLines: Array.from(missingBaseline).sort((a, b) =>
       a.localeCompare(b, undefined, { numeric: true }),
     ),
+    warningsByLine,
   };
 }
 

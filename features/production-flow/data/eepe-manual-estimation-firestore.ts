@@ -25,6 +25,13 @@ interface EepeManualEstimationDocument {
   modeByLine: Record<string, "total" | "per-metric">;
   totalsByLine: Record<string, number>;
   metricsByLine: Record<string, Record<string, number>>;
+  totalModeConfigByLine: Record<
+    string,
+    {
+      autoAdjustFromGrand?: boolean;
+      maxByMetric?: Partial<Record<string, number>>;
+    }
+  >;
   updatedAt: Date | null;
   updatedBy: EepeManualEstimationSavedBy | null;
 }
@@ -35,6 +42,13 @@ interface SaveEepeManualEstimationPayload {
   modeByLine: Record<string, "total" | "per-metric">;
   totalsByLine: Record<string, number>;
   metricsByLine?: Record<string, Record<string, number>>;
+  totalModeConfigByLine?: Record<
+    string,
+    {
+      autoAdjustFromGrand?: boolean;
+      maxByMetric?: Partial<Record<string, number>>;
+    }
+  >;
   updatedBy: EepeManualEstimationSavedBy;
 }
 
@@ -74,6 +88,39 @@ function parseModeByLine(
   return modeByLine;
 }
 
+function parseTotalModeConfigByLine(
+  raw: unknown,
+): EepeManualEstimationDocument["totalModeConfigByLine"] {
+  if (!isRecord(raw)) return {};
+
+  const configByLine: EepeManualEstimationDocument["totalModeConfigByLine"] =
+    {};
+
+  Object.entries(raw).forEach(([line, value]) => {
+    if (!isRecord(value)) return;
+
+    const maxByMetric: Record<string, number> = {};
+    if (isRecord(value.maxByMetric)) {
+      Object.entries(value.maxByMetric).forEach(([metric, rawMetricValue]) => {
+        if (
+          typeof rawMetricValue === "number" &&
+          Number.isFinite(rawMetricValue) &&
+          rawMetricValue >= 0
+        ) {
+          maxByMetric[metric] = rawMetricValue;
+        }
+      });
+    }
+
+    configByLine[line] = {
+      autoAdjustFromGrand: value.autoAdjustFromGrand === true,
+      maxByMetric,
+    };
+  });
+
+  return configByLine;
+}
+
 function parseDocument(data: DocumentData): EepeManualEstimationDocument {
   const monthKey = typeof data.monthKey === "string" ? data.monthKey : "";
   const mode = parseMode(data.mode);
@@ -84,6 +131,9 @@ function parseDocument(data: DocumentData): EepeManualEstimationDocument {
     ? data.metricsByLine
     : {};
   const metricsByLine: Record<string, Record<string, number>> = {};
+  const totalModeConfigByLine = parseTotalModeConfigByLine(
+    data.totalModeConfigByLine,
+  );
 
   Object.entries(rawTotals).forEach(([line, value]) => {
     if (typeof value === "number" && Number.isFinite(value)) {
@@ -111,6 +161,7 @@ function parseDocument(data: DocumentData): EepeManualEstimationDocument {
     modeByLine,
     totalsByLine,
     metricsByLine,
+    totalModeConfigByLine,
     updatedAt,
     updatedBy: parseSavedBy(data.updatedBy),
   };
@@ -129,6 +180,7 @@ async function saveEepeManualEstimations(
         modeByLine: payload.modeByLine,
         totalsByLine: payload.totalsByLine,
         metricsByLine: payload.metricsByLine ?? {},
+        totalModeConfigByLine: payload.totalModeConfigByLine ?? {},
         updatedAt: serverTimestamp(),
         updatedBy: payload.updatedBy,
       },

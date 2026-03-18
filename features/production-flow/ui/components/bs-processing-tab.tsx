@@ -112,6 +112,7 @@ import {
   getDefaultEepeManualLineTotals,
   getDefaultEepeManualMetricsByLine,
   getEepeManualEstimationMetricOrder,
+  getEepeManualGrandMetricsByLine,
   getEepeManualLineOrder,
   injectEepeManualAllLinesTotalRows,
   injectEepeManualEstimasiColumn,
@@ -123,6 +124,7 @@ import {
   type EepeManualEstimationMode,
   type EepeManualProcessingDisplayMode,
   type EepeManualRasaMode,
+  type EepeManualTotalModeConfigByLine,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing";
 import { applyMonthlyCutoffToAoa } from "@/features/production-flow/ui/lib/monthly-cutoff";
 import {
@@ -153,7 +155,7 @@ type BsCellTint =
   | "pct-bad"
   | "pct-equal"
   | "pct-good";
-type BsEepeSubTab = "processing" | "reject-comparison";
+type BsEepeSubTab = "processing" | "estimation" | "reject-comparison";
 type BsComparisonStatusFilter =
   | "all"
   | "gap"
@@ -964,6 +966,12 @@ function BsProcessingPanel({
   const [lineMetricEstimationInputs, setLineMetricEstimationInputs] = useState<
     Record<string, Record<string, string>>
   >({});
+  const [lineGrandAutoAdjustInputs, setLineGrandAutoAdjustInputs] = useState<
+    Record<string, boolean>
+  >({});
+  const [lineMaxThresholdInputs, setLineMaxThresholdInputs] = useState<
+    Record<string, Record<string, string>>
+  >({});
   const [isSavingEstimations, setIsSavingEstimations] = useState(false);
   const [eepeSubTab, setEepeSubTab] = useState<BsEepeSubTab>("processing");
   const [comparisonStatusFilter, setComparisonStatusFilter] =
@@ -1100,6 +1108,20 @@ function BsProcessingPanel({
     return merged;
   }, [eepeEstimationsDoc]);
 
+  const effectiveTotalModeConfigByLine =
+    useMemo<EepeManualTotalModeConfigByLine>(() => {
+      const merged: EepeManualTotalModeConfigByLine = {};
+      manualLineOrder.forEach((lineLabel) => {
+        const savedConfig =
+          eepeEstimationsDoc?.totalModeConfigByLine?.[lineLabel];
+        merged[lineLabel] = {
+          autoAdjustFromGrand: savedConfig?.autoAdjustFromGrand === true,
+          maxByMetric: { ...(savedConfig?.maxByMetric ?? {}) },
+        };
+      });
+      return merged;
+    }, [eepeEstimationsDoc?.totalModeConfigByLine, manualLineOrder]);
+
   useEffect(() => {
     if (source !== "eepe-manual") return;
 
@@ -1160,6 +1182,38 @@ function BsProcessingPanel({
     });
     setLineMetricEstimationInputs(nextMetricInputs);
   }, [effectiveMetricsByLine, manualLineOrder, manualMetricOrder, source]);
+
+  useEffect(() => {
+    if (source !== "eepe-manual") {
+      return;
+    }
+
+    const nextAutoAdjustInputs: Record<string, boolean> = {};
+    const nextMaxThresholdInputs: Record<string, Record<string, string>> = {};
+
+    manualLineOrder.forEach((lineLabel) => {
+      const config = effectiveTotalModeConfigByLine[lineLabel];
+      nextAutoAdjustInputs[lineLabel] = config?.autoAdjustFromGrand === true;
+
+      const maxRow: Record<string, string> = {};
+      manualMetricOrder.forEach((metric) => {
+        const value = config?.maxByMetric?.[metric];
+        maxRow[metric] =
+          typeof value === "number" && Number.isFinite(value)
+            ? value.toFixed(2)
+            : "";
+      });
+      nextMaxThresholdInputs[lineLabel] = maxRow;
+    });
+
+    setLineGrandAutoAdjustInputs(nextAutoAdjustInputs);
+    setLineMaxThresholdInputs(nextMaxThresholdInputs);
+  }, [
+    effectiveTotalModeConfigByLine,
+    manualLineOrder,
+    manualMetricOrder,
+    source,
+  ]);
 
   const bpMonthKey = source === "bp" ? (data?.metadata.monthKey ?? null) : null;
 
@@ -1414,6 +1468,45 @@ function BsProcessingPanel({
     return next;
   }, [lineMetricEstimationInputs, manualLineOrder, manualMetricOrder, source]);
 
+  const previewTotalModeConfigByLine =
+    useMemo<EepeManualTotalModeConfigByLine>(() => {
+      if (source !== "eepe-manual") return {};
+
+      const next: EepeManualTotalModeConfigByLine = {};
+      manualLineOrder.forEach((lineLabel) => {
+        const maxByMetric: Record<string, number> = {};
+        const maxRow = lineMaxThresholdInputs[lineLabel] ?? {};
+
+        manualMetricOrder.forEach((metric) => {
+          const parsedValue = parseMetricInput(maxRow[metric] ?? "");
+          if (parsedValue !== null && parsedValue >= 0) {
+            maxByMetric[metric] = parsedValue;
+          }
+        });
+
+        next[lineLabel] = {
+          autoAdjustFromGrand: lineGrandAutoAdjustInputs[lineLabel] === true,
+          maxByMetric,
+        };
+      });
+
+      return next;
+    }, [
+      lineGrandAutoAdjustInputs,
+      lineMaxThresholdInputs,
+      manualLineOrder,
+      manualMetricOrder,
+      source,
+    ]);
+
+  const grandMetricsByLine = useMemo(
+    () =>
+      source === "eepe-manual"
+        ? getEepeManualGrandMetricsByLine(aoaWithEepeTotalGroup)
+        : {},
+    [aoaWithEepeTotalGroup, source],
+  );
+
   const eepeEstimasiResult = useMemo(
     () =>
       source === "eepe-manual"
@@ -1422,18 +1515,25 @@ function BsProcessingPanel({
             previewLineTotals,
             lineEstimationModes,
             previewMetricsByLine,
+            previewTotalModeConfigByLine,
           )
-        : { aoa: aoaWithEepeTotalGroup, missingBaselineLines: [] },
+        : {
+            aoa: aoaWithEepeTotalGroup,
+            missingBaselineLines: [],
+            warningsByLine: {},
+          },
     [
       aoaWithEepeTotalGroup,
       lineEstimationModes,
       previewLineTotals,
       previewMetricsByLine,
+      previewTotalModeConfigByLine,
       source,
     ],
   );
   const aoaWithEepeEstimasi = eepeEstimasiResult.aoa;
   const missingBaselineLines = eepeEstimasiResult.missingBaselineLines;
+  const estimationWarningsByLine = eepeEstimasiResult.warningsByLine;
   const lineModeSummary = useMemo(() => {
     const totalCount = manualLineOrder.filter(
       (lineLabel) => (lineEstimationModes[lineLabel] ?? "total") === "total",
@@ -1800,8 +1900,17 @@ function BsProcessingPanel({
 
     const nextTotals: EepeManualLineTotals = { ...previewLineTotals };
     const nextMetrics: Record<string, Record<string, number>> = {};
+    const nextTotalModeConfigByLine: EepeManualTotalModeConfigByLine = {};
 
     manualLineOrder.forEach((lineLabel) => {
+      nextTotalModeConfigByLine[lineLabel] = {
+        autoAdjustFromGrand:
+          previewTotalModeConfigByLine[lineLabel]?.autoAdjustFromGrand === true,
+        maxByMetric: {
+          ...(previewTotalModeConfigByLine[lineLabel]?.maxByMetric ?? {}),
+        },
+      };
+
       if ((lineEstimationModes[lineLabel] ?? "total") !== "per-metric") {
         return;
       }
@@ -1837,6 +1946,7 @@ function BsProcessingPanel({
       modeByLine,
       totalsByLine: nextTotals,
       metricsByLine: nextMetrics,
+      totalModeConfigByLine: nextTotalModeConfigByLine,
       updatedBy: {
         uid: user.uid,
         fullName: userProfile?.fullName ?? undefined,
@@ -1857,7 +1967,16 @@ function BsProcessingPanel({
   function handleResetEstimationsToDefault() {
     const nextInputs: Record<string, string> = {};
     const nextMetricInputs: Record<string, Record<string, string>> = {};
+    const nextAutoAdjustInputs: Record<string, boolean> = {};
+    const nextMaxThresholdInputs: Record<string, Record<string, string>> = {};
     manualLineOrder.forEach((lineLabel) => {
+      nextAutoAdjustInputs[lineLabel] = false;
+      const maxRow: Record<string, string> = {};
+      manualMetricOrder.forEach((metric) => {
+        maxRow[metric] = "";
+      });
+      nextMaxThresholdInputs[lineLabel] = maxRow;
+
       if ((lineEstimationModes[lineLabel] ?? "total") === "per-metric") {
         const row: Record<string, string> = {};
         manualMetricOrder.forEach((metric) => {
@@ -1880,6 +1999,8 @@ function BsProcessingPanel({
     nextInputs.TOTAL = "";
     setLineEstimationInputs(nextInputs);
     setLineMetricEstimationInputs((prev) => ({ ...prev, ...nextMetricInputs }));
+    setLineGrandAutoAdjustInputs(nextAutoAdjustInputs);
+    setLineMaxThresholdInputs(nextMaxThresholdInputs);
   }
 
   async function handleAutoFit() {
@@ -2439,9 +2560,13 @@ function BsProcessingPanel({
             value={eepeSubTab}
             onValueChange={(value) => setEepeSubTab(value as BsEepeSubTab)}
           >
-            <TabsList className="grid h-auto w-full grid-cols-2 gap-1 bg-muted/50 p-1">
+            <TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-muted/50 p-1">
               <TabsTrigger value="processing" className="text-xs">
-                Pengolahan BS
+                <span className="sm:hidden">Pengolahan</span>
+                <span className="hidden sm:inline">Pengolahan BS</span>
+              </TabsTrigger>
+              <TabsTrigger value="estimation" className="text-xs">
+                Estimasi
               </TabsTrigger>
               <TabsTrigger value="reject-comparison" className="text-xs">
                 Banding Reject
@@ -2839,7 +2964,7 @@ function BsProcessingPanel({
           </div>
         ) : null}
 
-        {source === "eepe-manual" && eepeSubTab === "processing" ? (
+        {source === "eepe-manual" && eepeSubTab === "estimation" ? (
           <div className="space-y-3 rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -2858,6 +2983,11 @@ function BsProcessingPanel({
               {manualLineOrder.map((lineLabel) => {
                 const lineMode = lineEstimationModes[lineLabel] ?? "total";
                 const metricRow = lineMetricEstimationInputs[lineLabel] ?? {};
+                const maxThresholdRow = lineMaxThresholdInputs[lineLabel] ?? {};
+                const autoAdjustFromGrand =
+                  lineGrandAutoAdjustInputs[lineLabel] === true;
+                const grandMetricRow = grandMetricsByLine[lineLabel] ?? {};
+                const lineWarnings = estimationWarningsByLine[lineLabel] ?? [];
                 const autoTotal = manualMetricOrder.reduce((sum, metric) => {
                   const parsed = parseMetricInput(metricRow[metric] ?? "");
                   return parsed === null ? sum : sum + parsed;
@@ -2873,7 +3003,7 @@ function BsProcessingPanel({
                         <p className="text-sm font-medium">Line {lineLabel}</p>
                         <p className="text-[11px] text-muted-foreground">
                           {lineMode === "total"
-                            ? "1 input total, dibagi otomatis dari baseline."
+                            ? "1 input total, dibagi otomatis dari baseline dan bisa diarahkan GRAND/threshold."
                             : "Input metric manual per line."}
                         </p>
                       </div>
@@ -2902,26 +3032,111 @@ function BsProcessingPanel({
                     </div>
 
                     {lineMode === "total" ? (
-                      <div className="space-y-1">
-                        <Label
-                          htmlFor={`estimasi-line-${source}-${lineLabel}`}
-                          className="text-xs"
-                        >
-                          Target Total BS Line {lineLabel}
-                        </Label>
-                        <Input
-                          id={`estimasi-line-${source}-${lineLabel}`}
-                          inputMode="decimal"
-                          className="h-9 text-xs"
-                          value={lineEstimationInputs[lineLabel] ?? ""}
-                          onChange={(event) =>
-                            setLineEstimationInputs((prev) => ({
-                              ...prev,
-                              [lineLabel]: event.target.value,
-                            }))
-                          }
-                          placeholder="0.00"
-                        />
+                      <div className="space-y-3">
+                        <div className="space-y-1">
+                          <Label
+                            htmlFor={`estimasi-line-${source}-${lineLabel}`}
+                            className="text-xs"
+                          >
+                            Target Total BS Line {lineLabel}
+                          </Label>
+                          <Input
+                            id={`estimasi-line-${source}-${lineLabel}`}
+                            inputMode="decimal"
+                            className="h-9 text-xs"
+                            value={lineEstimationInputs[lineLabel] ?? ""}
+                            onChange={(event) =>
+                              setLineEstimationInputs((prev) => ({
+                                ...prev,
+                                [lineLabel]: event.target.value,
+                              }))
+                            }
+                            placeholder="0.00"
+                          />
+                        </div>
+
+                        <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/30 px-3 py-2">
+                          <div className="space-y-0.5">
+                            <Label className="text-xs">
+                              Auto sesuaikan dari GRAND
+                            </Label>
+                            <p className="text-[11px] text-muted-foreground">
+                              Best effort agar GRAND metric tidak jauh di atas
+                              estimasi.
+                            </p>
+                          </div>
+                          <Switch
+                            checked={autoAdjustFromGrand}
+                            onCheckedChange={(checked) =>
+                              setLineGrandAutoAdjustInputs((prev) => ({
+                                ...prev,
+                                [lineLabel]: checked,
+                              }))
+                            }
+                          />
+                        </div>
+
+                        <div className="space-y-2 rounded-md border border-dashed p-3">
+                          <div>
+                            <p className="text-xs font-medium">
+                              Threshold Max per Metric
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              Kosong = tanpa batas. Saat satu metric mentok,
+                              sisa dialihkan ke metric lain.
+                            </p>
+                          </div>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {manualMetricOrder.map((metric) => (
+                              <div
+                                key={`metric-threshold-${lineLabel}-${metric}`}
+                                className="space-y-1"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <Label className="text-[11px] leading-tight">
+                                    {metric}
+                                  </Label>
+                                  <span className="text-[10px] text-muted-foreground">
+                                    GRAND{" "}
+                                    {(() => {
+                                      const grandValue = grandMetricRow[metric];
+                                      return typeof grandValue === "number" &&
+                                        Number.isFinite(grandValue)
+                                        ? `${grandValue.toFixed(2)}%`
+                                        : "-";
+                                    })()}
+                                  </span>
+                                </div>
+                                <Input
+                                  inputMode="decimal"
+                                  className="h-9 text-xs"
+                                  value={maxThresholdRow[metric] ?? ""}
+                                  onChange={(event) =>
+                                    setLineMaxThresholdInputs((prev) => ({
+                                      ...prev,
+                                      [lineLabel]: {
+                                        ...(prev[lineLabel] ?? {}),
+                                        [metric]: event.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder="Max %"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {lineWarnings.length > 0 ? (
+                          <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50/80 p-3 text-[11px] text-amber-900">
+                            <p className="font-medium">Catatan auto-adjust</p>
+                            {lineWarnings.map((warning, warningIndex) => (
+                              <p key={`warning-${lineLabel}-${warningIndex}`}>
+                                {warning}
+                              </p>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
                     ) : (
                       <div className="space-y-2">

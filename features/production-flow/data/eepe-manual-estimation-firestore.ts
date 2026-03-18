@@ -8,86 +8,112 @@ import {
   onSnapshot,
   serverTimestamp,
   setDoc,
-} from "firebase/firestore"
+} from "firebase/firestore";
 
-import { db } from "@/lib/firebase/config"
+import { db } from "@/lib/firebase/config";
 
-const COLLECTION_NAME = "productionFlowEepeManualEstimations"
+const COLLECTION_NAME = "productionFlowEepeManualEstimations";
 
 interface EepeManualEstimationSavedBy {
-  uid: string
-  fullName?: string
+  uid: string;
+  fullName?: string;
 }
 
 interface EepeManualEstimationDocument {
-  monthKey: string
-  mode: "total" | "per-metric"
-  totalsByLine: Record<string, number>
-  metricsByLine: Record<string, Record<string, number>>
-  updatedAt: Date | null
-  updatedBy: EepeManualEstimationSavedBy | null
+  monthKey: string;
+  mode: "total" | "per-metric";
+  modeByLine: Record<string, "total" | "per-metric">;
+  totalsByLine: Record<string, number>;
+  metricsByLine: Record<string, Record<string, number>>;
+  updatedAt: Date | null;
+  updatedBy: EepeManualEstimationSavedBy | null;
 }
 
 interface SaveEepeManualEstimationPayload {
-  monthKey: string
-  mode: "total" | "per-metric"
-  totalsByLine: Record<string, number>
-  metricsByLine?: Record<string, Record<string, number>>
-  updatedBy: EepeManualEstimationSavedBy
+  monthKey: string;
+  mode: "total" | "per-metric";
+  modeByLine: Record<string, "total" | "per-metric">;
+  totalsByLine: Record<string, number>;
+  metricsByLine?: Record<string, Record<string, number>>;
+  updatedBy: EepeManualEstimationSavedBy;
 }
 
 function estimationDocRef(projectId: string, monthKey: string) {
-  return doc(db, "projects", projectId, COLLECTION_NAME, monthKey)
+  return doc(db, "projects", projectId, COLLECTION_NAME, monthKey);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function parseSavedBy(raw: unknown): EepeManualEstimationSavedBy | null {
-  if (!isRecord(raw)) return null
-  if (typeof raw.uid !== "string" || raw.uid.length === 0) return null
+  if (!isRecord(raw)) return null;
+  if (typeof raw.uid !== "string" || raw.uid.length === 0) return null;
   return {
     uid: raw.uid,
     fullName: typeof raw.fullName === "string" ? raw.fullName : undefined,
-  }
+  };
+}
+
+function parseMode(raw: unknown): "total" | "per-metric" {
+  return raw === "per-metric" ? "per-metric" : "total";
+}
+
+function parseModeByLine(
+  raw: unknown,
+  fallbackMode: "total" | "per-metric",
+): Record<string, "total" | "per-metric"> {
+  if (!isRecord(raw)) return {};
+
+  const modeByLine: Record<string, "total" | "per-metric"> = {};
+  Object.entries(raw).forEach(([line, value]) => {
+    if (typeof line !== "string" || line.length === 0) return;
+    modeByLine[line] = parseMode(value ?? fallbackMode);
+  });
+
+  return modeByLine;
 }
 
 function parseDocument(data: DocumentData): EepeManualEstimationDocument {
-  const monthKey = typeof data.monthKey === "string" ? data.monthKey : ""
-  const mode = data.mode === "per-metric" ? "per-metric" : "total"
-  const rawTotals = isRecord(data.totalsByLine) ? data.totalsByLine : {}
-  const totalsByLine: Record<string, number> = {}
-  const rawMetricsByLine = isRecord(data.metricsByLine) ? data.metricsByLine : {}
-  const metricsByLine: Record<string, Record<string, number>> = {}
+  const monthKey = typeof data.monthKey === "string" ? data.monthKey : "";
+  const mode = parseMode(data.mode);
+  const modeByLine = parseModeByLine(data.modeByLine, mode);
+  const rawTotals = isRecord(data.totalsByLine) ? data.totalsByLine : {};
+  const totalsByLine: Record<string, number> = {};
+  const rawMetricsByLine = isRecord(data.metricsByLine)
+    ? data.metricsByLine
+    : {};
+  const metricsByLine: Record<string, Record<string, number>> = {};
 
   Object.entries(rawTotals).forEach(([line, value]) => {
     if (typeof value === "number" && Number.isFinite(value)) {
-      totalsByLine[line] = value
+      totalsByLine[line] = value;
     }
-  })
+  });
 
   Object.entries(rawMetricsByLine).forEach(([line, rawMetrics]) => {
-    if (!isRecord(rawMetrics)) return
-    const parsedMetrics: Record<string, number> = {}
+    if (!isRecord(rawMetrics)) return;
+    const parsedMetrics: Record<string, number> = {};
     Object.entries(rawMetrics).forEach(([metric, value]) => {
       if (typeof value === "number" && Number.isFinite(value)) {
-        parsedMetrics[metric] = value
+        parsedMetrics[metric] = value;
       }
-    })
-    metricsByLine[line] = parsedMetrics
-  })
+    });
+    metricsByLine[line] = parsedMetrics;
+  });
 
-  const updatedAt = data.updatedAt instanceof Timestamp ? data.updatedAt.toDate() : null
+  const updatedAt =
+    data.updatedAt instanceof Timestamp ? data.updatedAt.toDate() : null;
 
   return {
     monthKey,
     mode,
+    modeByLine,
     totalsByLine,
     metricsByLine,
     updatedAt,
     updatedBy: parseSavedBy(data.updatedBy),
-  }
+  };
 }
 
 async function saveEepeManualEstimations(
@@ -100,17 +126,18 @@ async function saveEepeManualEstimations(
       {
         monthKey: payload.monthKey,
         mode: payload.mode,
+        modeByLine: payload.modeByLine,
         totalsByLine: payload.totalsByLine,
         metricsByLine: payload.metricsByLine ?? {},
         updatedAt: serverTimestamp(),
         updatedBy: payload.updatedBy,
       },
       { merge: true },
-    )
+    );
 
-    return { error: null }
+    return { error: null };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Unknown error" }
+    return { error: error instanceof Error ? error.message : "Unknown error" };
   }
 }
 
@@ -124,31 +151,34 @@ function subscribeEepeManualEstimations(
     estimationDocRef(projectId, monthKey),
     (snap) => {
       if (!snap.exists()) {
-        onData(null)
-        return
+        onData(null);
+        return;
       }
 
-      onData(parseDocument(snap.data()))
+      onData(parseDocument(snap.data()));
     },
     (error) => {
-      onData(null)
-      onError?.(error)
+      onData(null);
+      onError?.(error);
     },
-  )
+  );
 }
 
 async function getEepeManualEstimations(projectId: string, monthKey: string) {
-  const snap = await getDoc(estimationDocRef(projectId, monthKey))
-  if (!snap.exists()) return null
-  return parseDocument(snap.data())
+  const snap = await getDoc(estimationDocRef(projectId, monthKey));
+  if (!snap.exists()) return null;
+  return parseDocument(snap.data());
 }
 
-async function deleteEepeManualEstimations(projectId: string, monthKey: string): Promise<{ error: string | null }> {
+async function deleteEepeManualEstimations(
+  projectId: string,
+  monthKey: string,
+): Promise<{ error: string | null }> {
   try {
-    await deleteDoc(estimationDocRef(projectId, monthKey))
-    return { error: null }
+    await deleteDoc(estimationDocRef(projectId, monthKey));
+    return { error: null };
   } catch (error) {
-    return { error: error instanceof Error ? error.message : "Unknown error" }
+    return { error: error instanceof Error ? error.message : "Unknown error" };
   }
 }
 
@@ -157,9 +187,9 @@ export {
   subscribeEepeManualEstimations,
   getEepeManualEstimations,
   deleteEepeManualEstimations,
-}
+};
 export type {
   EepeManualEstimationDocument,
   EepeManualEstimationSavedBy,
   SaveEepeManualEstimationPayload,
-}
+};

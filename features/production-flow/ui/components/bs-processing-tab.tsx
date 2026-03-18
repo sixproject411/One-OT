@@ -1,21 +1,50 @@
-"use client"
+"use client";
 
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react"
-import * as XLSX from "xlsx-js-style"
-import { Database, FileSpreadsheet, Loader2, Palette } from "lucide-react"
-import { toast } from "sonner"
-import { useAuth } from "@/lib/firebase/auth-context"
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import * as XLSX from "xlsx-js-style";
+import { Database, FileSpreadsheet, Loader2, Palette } from "lucide-react";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/firebase/auth-context";
 
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   DEFAULT_BS_PROCESSING_STYLE_CONFIG,
   saveBsProcessingStyleConfig,
@@ -25,32 +54,32 @@ import {
   type BsProcessingTableRowStyleConfig,
   type BsProcessingTableStyleConfig,
   type EepeManualTotalPlacement,
-} from "@/features/production-flow/data/bs-processing-style-firestore"
+} from "@/features/production-flow/data/bs-processing-style-firestore";
 import {
   saveBpBsEstimations,
   subscribeBpBsEstimations,
   type BpBsEstimationDocument,
-} from "@/features/production-flow/data/bp-bs-estimation-firestore"
+} from "@/features/production-flow/data/bp-bs-estimation-firestore";
 import {
   subscribeBpRekapBsByMonth,
   type BpRekapBsSavedDocument,
-} from "@/features/production-flow/data/bp-rekap-bs-firestore"
+} from "@/features/production-flow/data/bp-rekap-bs-firestore";
 import {
   subscribeEepeManualMonthlyByMonth,
   type EepeManualSavedDocument,
-} from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+} from "@/features/production-flow/data/eepe-manual-monthly-firestore";
 import {
   subscribeOeeEntryByMonth,
   type OeeEntrySavedDocument,
-} from "@/features/production-flow/data/oee-entry-firestore"
+} from "@/features/production-flow/data/oee-entry-firestore";
 import {
   saveEepeManualEstimations,
   subscribeEepeManualEstimations,
   type EepeManualEstimationDocument,
-} from "@/features/production-flow/data/eepe-manual-estimation-firestore"
-import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
-import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
-import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
+} from "@/features/production-flow/data/eepe-manual-estimation-firestore";
+import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines";
+import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer";
+import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid";
 import {
   buildDateFormattedAoA,
   buildExportBaseFilename,
@@ -62,12 +91,12 @@ import {
   type Density,
   type HeaderMode,
   type PreviewTableModel,
-} from "@/features/production-flow/ui/lib/dashboard-utils"
+} from "@/features/production-flow/ui/lib/dashboard-utils";
 import {
   DATE_DISPLAY_MODE_OPTIONS,
   formatDateTimeIndonesia,
   type DateDisplayMode,
-} from "@/features/production-flow/ui/lib/date-display"
+} from "@/features/production-flow/ui/lib/date-display";
 import {
   filterBpRows,
   injectBpAggregateRows,
@@ -77,7 +106,7 @@ import {
   type BpBsThresholds,
   type BpDisplayMode,
   type BpSectionMode,
-} from "@/features/production-flow/ui/lib/bp-bs-processing"
+} from "@/features/production-flow/ui/lib/bp-bs-processing";
 import {
   filterEepeManualRows,
   getDefaultEepeManualLineTotals,
@@ -89,37 +118,55 @@ import {
   injectEepeManualPercentRows,
   resolveEepeManualSchema,
   type EepeManualLineTotals,
+  type EepeManualModeByLine,
   type EepeManualMetricsByLine,
   type EepeManualEstimationMode,
   type EepeManualProcessingDisplayMode,
   type EepeManualRasaMode,
-} from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
-import { applyMonthlyCutoffToAoa } from "@/features/production-flow/ui/lib/monthly-cutoff"
+} from "@/features/production-flow/ui/lib/eepe-manual-bs-processing";
+import { applyMonthlyCutoffToAoa } from "@/features/production-flow/ui/lib/monthly-cutoff";
 import {
   buildBsRejectComparison,
   filterBsRejectComparisonRows,
   type BsRejectComparisonRow,
   type BsRejectComparisonStatus,
-} from "@/features/production-flow/ui/lib/bs-reject-comparison"
+} from "@/features/production-flow/ui/lib/bs-reject-comparison";
 
 interface BsProcessingTabProps {
-  projectId: string
-  reportMonthKey: string
+  projectId: string;
+  reportMonthKey: string;
 }
 
-type BsDataSource = "bp" | "eepe-manual"
+type BsDataSource = "bp" | "eepe-manual";
 
-type BsRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
-type BsCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-equal" | "pct-good"
-type BsEepeSubTab = "processing" | "reject-comparison"
-type BsComparisonStatusFilter = "all" | "gap" | "missing" | "duplicate-note" | "match"
+type BsRowTint =
+  | "none"
+  | "header-light"
+  | "header-medium"
+  | "total"
+  | "subtotal";
+type BsCellTint =
+  | "none"
+  | "period"
+  | "ytd"
+  | "grand"
+  | "pct-bad"
+  | "pct-equal"
+  | "pct-good";
+type BsEepeSubTab = "processing" | "reject-comparison";
+type BsComparisonStatusFilter =
+  | "all"
+  | "gap"
+  | "missing"
+  | "duplicate-note"
+  | "match";
 
-type BsRowStyleKey = keyof BsProcessingTableRowStyleConfig
-type BsCellStyleKey = keyof BsProcessingTableCellStyleConfig
+type BsRowStyleKey = keyof BsProcessingTableRowStyleConfig;
+type BsCellStyleKey = keyof BsProcessingTableCellStyleConfig;
 
 interface BsStyleItem<T extends string> {
-  key: T
-  label: string
+  key: T;
+  label: string;
 }
 
 const ROW_STYLE_ITEMS: BsStyleItem<BsRowStyleKey>[] = [
@@ -127,7 +174,7 @@ const ROW_STYLE_ITEMS: BsStyleItem<BsRowStyleKey>[] = [
   { key: "headerMedium", label: "Header Row 3" },
   { key: "subtotal", label: "Subtotal" },
   { key: "total", label: "Grand Total" },
-]
+];
 
 const CELL_STYLE_ITEMS: BsStyleItem<BsCellStyleKey>[] = [
   { key: "period", label: "Period (P1/P2/...)" },
@@ -136,61 +183,70 @@ const CELL_STYLE_ITEMS: BsStyleItem<BsCellStyleKey>[] = [
   { key: "pctGood", label: "% < Estimasi" },
   { key: "pctEqual", label: "% == Estimasi" },
   { key: "pctBad", label: "% > Estimasi" },
-]
+];
 
-const HEX6_REGEX = /^#[0-9a-fA-F]{6}$/
-const ESTIMASI_COMPARISON_EPSILON = 1e-9
+const HEX6_REGEX = /^#[0-9a-fA-F]{6}$/;
+const ESTIMASI_COMPARISON_EPSILON = 1e-9;
 
 function isPeriodLabel(label: string): boolean {
-  return /^P\d+$/i.test(label.trim())
+  return /^P\d+$/i.test(label.trim());
 }
 
 function normalizeColorInputToHex(input: string): string | null {
-  const value = input.trim()
-  if (!value) return null
+  const value = input.trim();
+  if (!value) return null;
 
   if (/^#[0-9a-fA-F]{3}$/.test(value)) {
-    const short = value.slice(1)
-    return `#${short[0]}${short[0]}${short[1]}${short[1]}${short[2]}${short[2]}`.toUpperCase()
+    const short = value.slice(1);
+    return `#${short[0]}${short[0]}${short[1]}${short[1]}${short[2]}${short[2]}`.toUpperCase();
   }
 
   if (HEX6_REGEX.test(value)) {
-    return value.toUpperCase()
+    return value.toUpperCase();
   }
 
-  const rgbMatch = value.match(/^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i)
-  const commaMatch = value.match(/^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})$/)
-  const channels = rgbMatch ?? commaMatch
-  if (!channels) return null
+  const rgbMatch = value.match(
+    /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i,
+  );
+  const commaMatch = value.match(/^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})$/);
+  const channels = rgbMatch ?? commaMatch;
+  if (!channels) return null;
 
-  const r = Number(channels[1])
-  const g = Number(channels[2])
-  const b = Number(channels[3])
-  if (![r, g, b].every((channel) => Number.isFinite(channel) && channel >= 0 && channel <= 255)) return null
+  const r = Number(channels[1]);
+  const g = Number(channels[2]);
+  const b = Number(channels[3]);
+  if (
+    ![r, g, b].every(
+      (channel) => Number.isFinite(channel) && channel >= 0 && channel <= 255,
+    )
+  )
+    return null;
 
-  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`.toUpperCase()
+  return `#${r.toString(16).padStart(2, "0")}${g.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}`.toUpperCase();
 }
 
 function hexToExcelRgb(hex: string): string {
-  return hex.replace("#", "").toUpperCase()
+  return hex.replace("#", "").toUpperCase();
 }
 
 function hexToRgba(hex: string, alpha: number): string {
-  const normalized = normalizeColorInputToHex(hex)
-  if (!normalized) return `rgba(239, 246, 255, ${alpha})`
-  const r = Number.parseInt(normalized.slice(1, 3), 16)
-  const g = Number.parseInt(normalized.slice(3, 5), 16)
-  const b = Number.parseInt(normalized.slice(5, 7), 16)
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+  const normalized = normalizeColorInputToHex(hex);
+  if (!normalized) return `rgba(239, 246, 255, ${alpha})`;
+  const r = Number.parseInt(normalized.slice(1, 3), 16);
+  const g = Number.parseInt(normalized.slice(3, 5), 16);
+  const b = Number.parseInt(normalized.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 function toColorInputHex(value: string, fallback: string): string {
-  const normalized = normalizeColorInputToHex(value)
-  if (normalized) return normalized
-  return normalizeColorInputToHex(fallback) ?? "#000000"
+  const normalized = normalizeColorInputToHex(value);
+  if (normalized) return normalized;
+  return normalizeColorInputToHex(fallback) ?? "#000000";
 }
 
-function cloneTableStyle(config: BsProcessingTableStyleConfig): BsProcessingTableStyleConfig {
+function cloneTableStyle(
+  config: BsProcessingTableStyleConfig,
+): BsProcessingTableStyleConfig {
   return {
     row: {
       headerLight: { ...config.row.headerLight },
@@ -206,134 +262,150 @@ function cloneTableStyle(config: BsProcessingTableStyleConfig): BsProcessingTabl
       pctEqual: { ...config.cell.pctEqual },
       pctBad: { ...config.cell.pctBad },
     },
-  }
+  };
 }
 
-function normalizeTableStyleDraft(draft: BsProcessingTableStyleConfig): BsProcessingTableStyleConfig | null {
-  const next = cloneTableStyle(draft)
+function normalizeTableStyleDraft(
+  draft: BsProcessingTableStyleConfig,
+): BsProcessingTableStyleConfig | null {
+  const next = cloneTableStyle(draft);
 
   for (const item of ROW_STYLE_ITEMS) {
-    const bg = normalizeColorInputToHex(next.row[item.key].bg)
-    const text = normalizeColorInputToHex(next.row[item.key].text)
-    if (!bg || !text) return null
-    next.row[item.key] = { bg, text }
+    const bg = normalizeColorInputToHex(next.row[item.key].bg);
+    const text = normalizeColorInputToHex(next.row[item.key].text);
+    if (!bg || !text) return null;
+    next.row[item.key] = { bg, text };
   }
 
   for (const item of CELL_STYLE_ITEMS) {
-    const bg = normalizeColorInputToHex(next.cell[item.key].bg)
-    const text = normalizeColorInputToHex(next.cell[item.key].text)
-    if (!bg || !text) return null
-    next.cell[item.key] = { bg, text }
+    const bg = normalizeColorInputToHex(next.cell[item.key].bg);
+    const text = normalizeColorInputToHex(next.cell[item.key].text);
+    if (!bg || !text) return null;
+    next.cell[item.key] = { bg, text };
   }
 
-  return next
+  return next;
 }
 
 function normalizeHeaderCell(value: CellValue): string {
   return String(value ?? "")
     .trim()
     .replace(/\s+/g, " ")
-    .toUpperCase()
+    .toUpperCase();
 }
 
 function formatComparisonNumber(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "-"
+  if (value === null || !Number.isFinite(value)) return "-";
   return new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
-  }).format(value)
+  }).format(value);
 }
 
 function formatComparisonDate(dateKey: string): string {
-  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
-  if (!match) return dateKey
-  return `${match[3]}/${match[2]}/${match[1]}`
+  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return dateKey;
+  return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
-function getEstimasiComparisonTint(actual: number | null, estimasi: number | null): BsCellTint {
-  if (actual === null || estimasi === null) return "none"
+function getEstimasiComparisonTint(
+  actual: number | null,
+  estimasi: number | null,
+): BsCellTint {
+  if (actual === null || estimasi === null) return "none";
 
-  const delta = actual - estimasi
-  if (delta < -ESTIMASI_COMPARISON_EPSILON) return "pct-good"
-  if (Math.abs(delta) <= ESTIMASI_COMPARISON_EPSILON) return "pct-equal"
-  return "pct-bad"
+  const delta = actual - estimasi;
+  if (delta < -ESTIMASI_COMPARISON_EPSILON) return "pct-good";
+  if (Math.abs(delta) <= ESTIMASI_COMPARISON_EPSILON) return "pct-equal";
+  return "pct-bad";
 }
 
 function getComparisonStatusLabel(status: BsRejectComparisonStatus): string {
   switch (status) {
     case "match":
-      return "Match"
+      return "Match";
     case "gap":
-      return "Selisih"
+      return "Selisih";
     case "missing-oee":
-      return "Missing OEE"
+      return "Missing OEE";
     case "missing-eepe":
-      return "Missing EEPE"
+      return "Missing EEPE";
     default:
-      return status
+      return status;
   }
 }
 
-function getComparisonStatusBadgeVariant(status: BsRejectComparisonStatus): "outline" | "secondary" | "destructive" {
+function getComparisonStatusBadgeVariant(
+  status: BsRejectComparisonStatus,
+): "outline" | "secondary" | "destructive" {
   switch (status) {
     case "match":
-      return "secondary"
+      return "secondary";
     case "gap":
     case "missing-oee":
     case "missing-eepe":
-      return "destructive"
+      return "destructive";
     default:
-      return "outline"
+      return "outline";
   }
 }
 
 function findBpMetricHeaderRowIndex(aoa: CellValue[][]): number {
-  const searchLimit = Math.min(aoa.length, 20)
+  const searchLimit = Math.min(aoa.length, 20);
   for (let i = 0; i < searchLimit; i += 1) {
-    const row = aoa[i] ?? []
-    if (normalizeHeaderCell(row[0]) !== "LINE") continue
-    const itemHeader = normalizeHeaderCell(row[3])
-    if (itemHeader === "ITEM" || itemHeader === "ITEM NO" || itemHeader === "ITEM NAME") {
-      return i
+    const row = aoa[i] ?? [];
+    if (normalizeHeaderCell(row[0]) !== "LINE") continue;
+    const itemHeader = normalizeHeaderCell(row[3]);
+    if (
+      itemHeader === "ITEM" ||
+      itemHeader === "ITEM NO" ||
+      itemHeader === "ITEM NAME"
+    ) {
+      return i;
     }
   }
 
-  return 2
+  return 2;
 }
 
 function getBsDataRowTint(row: CellValue[]): BsRowTint {
-  const lineLabel = String(row[0] ?? "").trim()
-  const itemLabel = String(row[3] ?? "").trim()
+  const lineLabel = String(row[0] ?? "").trim();
+  const itemLabel = String(row[3] ?? "").trim();
   const isBlueTotalItem =
     itemLabel === "Total Pakai" ||
     itemLabel === "Total BS" ||
     itemLabel === "Total % BS (Overall)" ||
     itemLabel === "Persentase BS Total Allu" ||
-    itemLabel === "Persentase BS Total Non-Allu"
+    itemLabel === "Persentase BS Total Non-Allu";
 
-  if (lineLabel === "TOTAL") return "total"
-  if (isBlueTotalItem) return "subtotal"
-  return "none"
+  if (lineLabel === "TOTAL") return "total";
+  if (isBlueTotalItem) return "subtotal";
+  return "none";
 }
 
-function getBsCellTint(filteredAoa: CellValue[][], rowIndex: number, colIndex: number, _grandColIndex: number): BsCellTint {
-  const row = filteredAoa[rowIndex]
-  if (!row) return "none"
-  if (colIndex < 5) return "none"
+function getBsCellTint(
+  filteredAoa: CellValue[][],
+  rowIndex: number,
+  colIndex: number,
+  _grandColIndex: number,
+): BsCellTint {
+  const row = filteredAoa[rowIndex];
+  if (!row) return "none";
+  if (colIndex < 5) return "none";
 
   if (rowIndex <= 2) {
-    const headerVal = String(filteredAoa[0]?.[colIndex] ?? "").trim()
-    if (isPeriodLabel(headerVal)) return "period"
-    if (headerVal.startsWith("YTD")) return "ytd"
-    if (headerVal === "GRAND") return "grand"
-    return "none"
+    const headerVal = String(filteredAoa[0]?.[colIndex] ?? "").trim();
+    if (isPeriodLabel(headerVal)) return "period";
+    if (headerVal.startsWith("YTD")) return "ytd";
+    if (headerVal === "GRAND") return "grand";
+    return "none";
   }
 
-  if (String(row[1] ?? "").trim() !== "%") return "none"
+  if (String(row[1] ?? "").trim() !== "%") return "none";
 
-  const estimasiValue = parsePercentValue(row[4] ?? null)
-  const actualPercent = parsePercentValue(row[colIndex] ?? null)
-  return getEstimasiComparisonTint(actualPercent, estimasiValue)
+  const estimasiValue = parsePercentValue(row[4] ?? null);
+  const actualPercent = parsePercentValue(row[colIndex] ?? null);
+  return getEstimasiComparisonTint(actualPercent, estimasiValue);
 }
 
 function getBpCellTint(
@@ -343,386 +415,459 @@ function getBpCellTint(
   grandColIndex: number,
   metricHeaderRowIndex: number,
 ): BsCellTint {
-  const titleStartRowIndex = Math.max(2, metricHeaderRowIndex - 2)
+  const titleStartRowIndex = Math.max(2, metricHeaderRowIndex - 2);
 
   if (rowIndex <= metricHeaderRowIndex) {
     if (rowIndex >= titleStartRowIndex && rowIndex < metricHeaderRowIndex) {
-      return "none"
+      return "none";
     }
 
-    const headerVal = String(filteredAoa[0]?.[colIndex] ?? "").trim()
-    if (isPeriodLabel(headerVal)) return "period"
-    if (headerVal.startsWith("YTD")) return "ytd"
-    if (headerVal === "GRAND") return "grand"
-    return "none"
+    const headerVal = String(filteredAoa[0]?.[colIndex] ?? "").trim();
+    if (isPeriodLabel(headerVal)) return "period";
+    if (headerVal.startsWith("YTD")) return "ytd";
+    if (headerVal === "GRAND") return "grand";
+    return "none";
   }
 
-  return getBsCellTint(filteredAoa, rowIndex, colIndex, grandColIndex)
+  return getBsCellTint(filteredAoa, rowIndex, colIndex, grandColIndex);
 }
 
 function getBsRowTintClass(tint: BsRowTint): string {
   switch (tint) {
     case "header-light":
-      return "[background-color:var(--bs-row-header-light-bg)] [color:var(--bs-row-header-light-text)]"
+      return "[background-color:var(--bs-row-header-light-bg)] [color:var(--bs-row-header-light-text)]";
     case "header-medium":
-      return "[background-color:var(--bs-row-header-medium-bg)] [color:var(--bs-row-header-medium-text)] font-medium"
+      return "[background-color:var(--bs-row-header-medium-bg)] [color:var(--bs-row-header-medium-text)] font-medium";
     case "total":
-      return "[background-color:var(--bs-row-total-bg)] [color:var(--bs-row-total-text)] font-semibold"
+      return "[background-color:var(--bs-row-total-bg)] [color:var(--bs-row-total-text)] font-semibold";
     case "subtotal":
-      return "[background-color:var(--bs-row-subtotal-bg)] [color:var(--bs-row-subtotal-text)] font-medium"
+      return "[background-color:var(--bs-row-subtotal-bg)] [color:var(--bs-row-subtotal-text)] font-medium";
     default:
-      return ""
+      return "";
   }
 }
 
 function getBsCellTintClass(tint: BsCellTint): string {
   switch (tint) {
     case "period":
-      return "[background-color:var(--bs-cell-period-bg)] [color:var(--bs-cell-period-text)]"
+      return "[background-color:var(--bs-cell-period-bg)] [color:var(--bs-cell-period-text)]";
     case "ytd":
-      return "[background-color:var(--bs-cell-ytd-bg)] [color:var(--bs-cell-ytd-text)]"
+      return "[background-color:var(--bs-cell-ytd-bg)] [color:var(--bs-cell-ytd-text)]";
     case "grand":
-      return "[background-color:var(--bs-cell-grand-bg)] [color:var(--bs-cell-grand-text)]"
+      return "[background-color:var(--bs-cell-grand-bg)] [color:var(--bs-cell-grand-text)]";
     case "pct-bad":
-      return "[background-color:var(--bs-cell-pct-bad-bg)] [color:var(--bs-cell-pct-bad-text)]"
+      return "[background-color:var(--bs-cell-pct-bad-bg)] [color:var(--bs-cell-pct-bad-text)]";
     case "pct-equal":
-      return "[background-color:var(--bs-cell-pct-equal-bg)] [color:var(--bs-cell-pct-equal-text)]"
+      return "[background-color:var(--bs-cell-pct-equal-bg)] [color:var(--bs-cell-pct-equal-text)]";
     case "pct-good":
-      return "[background-color:var(--bs-cell-pct-good-bg)] [color:var(--bs-cell-pct-good-text)]"
+      return "[background-color:var(--bs-cell-pct-good-bg)] [color:var(--bs-cell-pct-good-text)]";
     default:
-      return ""
+      return "";
   }
 }
 
 function isEepePercentMetricLabel(metric: string): boolean {
-  return metric.trim().endsWith("(%)")
+  return metric.trim().endsWith("(%)");
 }
 
 function formatEepeLineTotalMetric(lineLabel: string): string {
-  const normalized = lineLabel.trim().toUpperCase()
+  const normalized = lineLabel.trim().toUpperCase();
   if (normalized === "TOTAL") {
-    return "BS ALL LINE (TOTAL)"
+    return "BS ALL LINE (TOTAL)";
   }
   if (/^\d+$/.test(normalized)) {
-    return `BS LINE ${normalized.padStart(2, "0")} (TOTAL)`
+    return `BS LINE ${normalized.padStart(2, "0")} (TOTAL)`;
   }
-  return `BS LINE ${normalized} (TOTAL)`
+  return `BS LINE ${normalized} (TOTAL)`;
 }
 
 function isEepeTotalMetricLabel(metric: string): boolean {
-  const normalized = metric.trim().toUpperCase()
-  return normalized === "BS ALL LINE (TOTAL)" || /^BS LINE .+ \(TOTAL\)$/.test(normalized)
+  const normalized = metric.trim().toUpperCase();
+  return (
+    normalized === "BS ALL LINE (TOTAL)" ||
+    /^BS LINE .+ \(TOTAL\)$/.test(normalized)
+  );
 }
 
 function transformEepeAoaForDisplay(aoa: CellValue[][]): CellValue[][] {
-  if (aoa.length === 0) return []
-  const schema = resolveEepeManualSchema(aoa)
-  const hasUnitCol = schema.unitCol !== null
+  if (aoa.length === 0) return [];
+  const schema = resolveEepeManualSchema(aoa);
+  const hasUnitCol = schema.unitCol !== null;
 
   return aoa.map((row, rowIndex) => {
-    const sourceRow = row.slice()
-    const metricRaw = String(sourceRow[schema.metricCol] ?? "").trim()
+    const sourceRow = row.slice();
+    const metricRaw = String(sourceRow[schema.metricCol] ?? "").trim();
     const existingUnit =
-      schema.unitCol !== null ? String(sourceRow[schema.unitCol] ?? "").trim().toUpperCase() : ""
-    const hasPercentSuffix = isEepePercentMetricLabel(metricRaw)
-    const isPercent = hasPercentSuffix || existingUnit === "%"
-    const metricBase = (hasPercentSuffix ? metricRaw.slice(0, -4) : metricRaw).trim()
+      schema.unitCol !== null
+        ? String(sourceRow[schema.unitCol] ?? "")
+            .trim()
+            .toUpperCase()
+        : "";
+    const hasPercentSuffix = isEepePercentMetricLabel(metricRaw);
+    const isPercent = hasPercentSuffix || existingUnit === "%";
+    const metricBase = (
+      hasPercentSuffix ? metricRaw.slice(0, -4) : metricRaw
+    ).trim();
 
     const withUnit = hasUnitCol
       ? sourceRow.slice()
       : (() => {
-          const next = sourceRow.slice()
-          next.splice(schema.metricCol + 1, 0, "")
-          return next
-        })()
+          const next = sourceRow.slice();
+          next.splice(schema.metricCol + 1, 0, "");
+          return next;
+        })();
 
-    const unitCol = hasUnitCol ? (schema.unitCol as number) : schema.metricCol + 1
-    const metricCol = schema.metricCol
-    const lineLabel = String(withUnit[schema.lineCol] ?? "").trim()
+    const unitCol = hasUnitCol
+      ? (schema.unitCol as number)
+      : schema.metricCol + 1;
+    const metricCol = schema.metricCol;
+    const lineLabel = String(withUnit[schema.lineCol] ?? "").trim();
     const rasaLabel =
-      schema.rasaCol !== null ? String(withUnit[schema.rasaCol] ?? "").trim().toUpperCase() : "TOTAL"
+      schema.rasaCol !== null
+        ? String(withUnit[schema.rasaCol] ?? "")
+            .trim()
+            .toUpperCase()
+        : "TOTAL";
 
     if (rowIndex < schema.headerRows) {
       if (rowIndex === 2) {
-        withUnit[metricCol] = String(withUnit[metricCol] ?? "METRIC").trim().toUpperCase() || "METRIC"
-        withUnit[unitCol] = "SATUAN"
+        withUnit[metricCol] =
+          String(withUnit[metricCol] ?? "METRIC")
+            .trim()
+            .toUpperCase() || "METRIC";
+        withUnit[unitCol] = "SATUAN";
       } else {
-        withUnit[unitCol] = ""
+        withUnit[unitCol] = "";
       }
-      return withUnit
+      return withUnit;
     }
 
-    let metricLabel = metricBase.toUpperCase()
+    let metricLabel = metricBase.toUpperCase();
     if (rasaLabel === "TOTAL" && metricLabel === "TOTAL BS") {
-      metricLabel = formatEepeLineTotalMetric(lineLabel)
+      metricLabel = formatEepeLineTotalMetric(lineLabel);
     }
 
-    withUnit[metricCol] = metricLabel
-    withUnit[unitCol] = isPercent ? "%" : "KG"
+    withUnit[metricCol] = metricLabel;
+    withUnit[unitCol] = isPercent ? "%" : "KG";
 
-    return withUnit
-  })
+    return withUnit;
+  });
 }
 
-function reorderEepeTotalRows(aoa: CellValue[][], placement: EepeManualTotalPlacement): CellValue[][] {
+function reorderEepeTotalRows(
+  aoa: CellValue[][],
+  placement: EepeManualTotalPlacement,
+): CellValue[][] {
   if (aoa.length === 0 || placement === "bottom") {
-    return aoa.map((row) => row.slice())
+    return aoa.map((row) => row.slice());
   }
 
-  const schema = resolveEepeManualSchema(aoa)
-  const headerRows = aoa.slice(0, schema.headerRows).map((row) => row.slice())
+  const schema = resolveEepeManualSchema(aoa);
+  const headerRows = aoa.slice(0, schema.headerRows).map((row) => row.slice());
 
-  const lineOrder: string[] = []
-  const groupMap = new Map<string, CellValue[][]>()
+  const lineOrder: string[] = [];
+  const groupMap = new Map<string, CellValue[][]>();
 
   for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
-    const row = (aoa[rowIndex] ?? []).slice()
-    const lineLabel = String(row[schema.lineCol] ?? "").trim().toUpperCase()
+    const row = (aoa[rowIndex] ?? []).slice();
+    const lineLabel = String(row[schema.lineCol] ?? "")
+      .trim()
+      .toUpperCase();
 
     if (!groupMap.has(lineLabel)) {
-      lineOrder.push(lineLabel)
-      groupMap.set(lineLabel, [])
+      lineOrder.push(lineLabel);
+      groupMap.set(lineLabel, []);
     }
 
-    const group = groupMap.get(lineLabel)
-    if (!group) continue
-    group.push(row)
+    const group = groupMap.get(lineLabel);
+    if (!group) continue;
+    group.push(row);
   }
 
-  const reordered: CellValue[][] = [...headerRows]
+  const reordered: CellValue[][] = [...headerRows];
   lineOrder.forEach((lineLabel) => {
-    const group = groupMap.get(lineLabel)
-    if (!group) return
+    const group = groupMap.get(lineLabel);
+    if (!group) return;
 
-    const unitOrder: string[] = []
-    const unitBuckets = new Map<string, { totals: CellValue[][]; regular: CellValue[][] }>()
+    const unitOrder: string[] = [];
+    const unitBuckets = new Map<
+      string,
+      { totals: CellValue[][]; regular: CellValue[][] }
+    >();
 
     group.forEach((row) => {
-      const metricLabel = String(row[schema.metricCol] ?? "").trim().toUpperCase()
-      const rasaLabel = schema.rasaCol !== null ? String(row[schema.rasaCol] ?? "").trim().toUpperCase() : "TOTAL"
+      const metricLabel = String(row[schema.metricCol] ?? "")
+        .trim()
+        .toUpperCase();
+      const rasaLabel =
+        schema.rasaCol !== null
+          ? String(row[schema.rasaCol] ?? "")
+              .trim()
+              .toUpperCase()
+          : "TOTAL";
       const unitLabel =
-        schema.unitCol !== null ? String(row[schema.unitCol] ?? "").trim().toUpperCase() || "(EMPTY)" : "(EMPTY)"
+        schema.unitCol !== null
+          ? String(row[schema.unitCol] ?? "")
+              .trim()
+              .toUpperCase() || "(EMPTY)"
+          : "(EMPTY)";
 
       if (!unitBuckets.has(unitLabel)) {
-        unitOrder.push(unitLabel)
-        unitBuckets.set(unitLabel, { totals: [], regular: [] })
+        unitOrder.push(unitLabel);
+        unitBuckets.set(unitLabel, { totals: [], regular: [] });
       }
 
-      const bucket = unitBuckets.get(unitLabel)
-      if (!bucket) return
+      const bucket = unitBuckets.get(unitLabel);
+      if (!bucket) return;
 
-      const isTotalRow = rasaLabel === "TOTAL" && isEepeTotalMetricLabel(metricLabel)
+      const isTotalRow =
+        rasaLabel === "TOTAL" && isEepeTotalMetricLabel(metricLabel);
       if (isTotalRow) {
-        bucket.totals.push(row)
+        bucket.totals.push(row);
       } else {
-        bucket.regular.push(row)
+        bucket.regular.push(row);
       }
-    })
+    });
 
     unitOrder.forEach((unitLabel) => {
-      const bucket = unitBuckets.get(unitLabel)
-      if (!bucket) return
+      const bucket = unitBuckets.get(unitLabel);
+      if (!bucket) return;
 
       const insertAt = bucket.regular.findIndex((row) => {
         const rasaLabel =
-          schema.rasaCol !== null ? String(row[schema.rasaCol] ?? "").trim().toUpperCase() : "TOTAL"
-        return rasaLabel === "TOTAL"
-      })
+          schema.rasaCol !== null
+            ? String(row[schema.rasaCol] ?? "")
+                .trim()
+                .toUpperCase()
+            : "TOTAL";
+        return rasaLabel === "TOTAL";
+      });
 
       if (insertAt >= 0) {
         reordered.push(
           ...bucket.regular.slice(0, insertAt),
           ...bucket.totals,
           ...bucket.regular.slice(insertAt),
-        )
+        );
       } else {
-        reordered.push(...bucket.totals, ...bucket.regular)
+        reordered.push(...bucket.totals, ...bucket.regular);
       }
-    })
-  })
+    });
+  });
 
-  return reordered
+  return reordered;
 }
 
 function insertBlankRowBetweenEepeLines(aoa: CellValue[][]): CellValue[][] {
-  if (aoa.length === 0) return []
+  if (aoa.length === 0) return [];
 
-  const schema = resolveEepeManualSchema(aoa)
-  const headerRows = aoa.slice(0, schema.headerRows).map((row) => row.slice())
-  const dataRows = aoa.slice(schema.headerRows)
-  if (dataRows.length === 0) return headerRows
+  const schema = resolveEepeManualSchema(aoa);
+  const headerRows = aoa.slice(0, schema.headerRows).map((row) => row.slice());
+  const dataRows = aoa.slice(schema.headerRows);
+  if (dataRows.length === 0) return headerRows;
 
-  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0)
-  const blankRow: CellValue[] = Array.from({ length: columnCount }, () => "")
-  const output: CellValue[][] = [...headerRows]
+  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0);
+  const blankRow: CellValue[] = Array.from({ length: columnCount }, () => "");
+  const output: CellValue[][] = [...headerRows];
 
-  let previousLine: string | null = null
+  let previousLine: string | null = null;
   dataRows.forEach((row, rowIndex) => {
-    const currentLine = String(row[schema.lineCol] ?? "").trim().toUpperCase()
+    const currentLine = String(row[schema.lineCol] ?? "")
+      .trim()
+      .toUpperCase();
     if (rowIndex > 0 && previousLine !== null && currentLine !== previousLine) {
-      output.push(blankRow.slice())
+      output.push(blankRow.slice());
     }
-    output.push(row.slice())
-    previousLine = currentLine
-  })
+    output.push(row.slice());
+    previousLine = currentLine;
+  });
 
-  return output
+  return output;
 }
 
 function insertEepeTitleRows(aoa: CellValue[][]): CellValue[][] {
-  if (aoa.length === 0) return []
+  if (aoa.length === 0) return [];
 
-  const schema = resolveEepeManualSchema(aoa)
-  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0)
-  const metricHeaderRowIndex = Math.max(0, schema.headerRows - 1)
-  const title1: CellValue[] = Array.from({ length: columnCount }, () => "")
-  const title2: CellValue[] = Array.from({ length: columnCount }, () => "")
+  const schema = resolveEepeManualSchema(aoa);
+  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0);
+  const metricHeaderRowIndex = Math.max(0, schema.headerRows - 1);
+  const title1: CellValue[] = Array.from({ length: columnCount }, () => "");
+  const title2: CellValue[] = Array.from({ length: columnCount }, () => "");
 
-  title1[schema.metricCol] = "UPA WAFER"
-  title2[schema.metricCol] = "SITE: PANDAAN"
+  title1[schema.metricCol] = "UPA WAFER";
+  title2[schema.metricCol] = "SITE: PANDAAN";
 
-  const rows = aoa.map((row) => row.slice())
+  const rows = aoa.map((row) => row.slice());
   return [
     ...rows.slice(0, metricHeaderRowIndex),
     title1,
     title2,
     ...rows.slice(metricHeaderRowIndex),
-  ]
+  ];
 }
 
 function insertBpTitleRows(aoa: CellValue[][]): CellValue[][] {
-  if (aoa.length === 0) return []
+  if (aoa.length === 0) return [];
 
-  const metricHeaderRowIndex = Math.max(0, findBpMetricHeaderRowIndex(aoa))
-  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0)
-  const title1: CellValue[] = Array.from({ length: columnCount }, () => "")
-  const title2: CellValue[] = Array.from({ length: columnCount }, () => "")
+  const metricHeaderRowIndex = Math.max(0, findBpMetricHeaderRowIndex(aoa));
+  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0);
+  const title1: CellValue[] = Array.from({ length: columnCount }, () => "");
+  const title2: CellValue[] = Array.from({ length: columnCount }, () => "");
 
-  title1[3] = "UPA WAFER"
-  title2[3] = "SITE: PANDAAN"
+  title1[3] = "UPA WAFER";
+  title2[3] = "SITE: PANDAAN";
 
-  const rows = aoa.map((row) => row.slice())
+  const rows = aoa.map((row) => row.slice());
   return [
     ...rows.slice(0, metricHeaderRowIndex),
     title1,
     title2,
     ...rows.slice(metricHeaderRowIndex),
-  ]
+  ];
 }
 
 function insertBlankRowBetweenBpLines(aoa: CellValue[][]): CellValue[][] {
-  if (aoa.length === 0) return []
+  if (aoa.length === 0) return [];
 
-  const metricHeaderRowIndex = Math.max(0, findBpMetricHeaderRowIndex(aoa))
-  const headerRows = metricHeaderRowIndex + 1
-  const header = aoa.slice(0, headerRows).map((row) => row.slice())
-  const dataRows = aoa.slice(headerRows)
-  if (dataRows.length === 0) return header
+  const metricHeaderRowIndex = Math.max(0, findBpMetricHeaderRowIndex(aoa));
+  const headerRows = metricHeaderRowIndex + 1;
+  const header = aoa.slice(0, headerRows).map((row) => row.slice());
+  const dataRows = aoa.slice(headerRows);
+  if (dataRows.length === 0) return header;
 
-  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0)
-  const blankRow: CellValue[] = Array.from({ length: columnCount }, () => "")
-  const output: CellValue[][] = [...header]
+  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0);
+  const blankRow: CellValue[] = Array.from({ length: columnCount }, () => "");
+  const output: CellValue[][] = [...header];
 
-  let previousLine: string | null = null
+  let previousLine: string | null = null;
   dataRows.forEach((row, index) => {
-    const currentRaw = String(row[0] ?? "").trim().toUpperCase()
-    const currentLine = currentRaw || previousLine
+    const currentRaw = String(row[0] ?? "")
+      .trim()
+      .toUpperCase();
+    const currentLine = currentRaw || previousLine;
 
-    if (index > 0 && previousLine && currentLine && currentLine !== previousLine) {
-      output.push(blankRow.slice())
+    if (
+      index > 0 &&
+      previousLine &&
+      currentLine &&
+      currentLine !== previousLine
+    ) {
+      output.push(blankRow.slice());
     }
 
-    output.push(row.slice())
+    output.push(row.slice());
     if (currentRaw) {
-      previousLine = currentRaw
+      previousLine = currentRaw;
     }
-  })
+  });
 
-  return output
+  return output;
 }
 
-export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabProps) {
-  const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
-  const [bpSnapshotKey, setBpSnapshotKey] = useState("")
-  const [eepeManualData, setEepeManualData] = useState<EepeManualSavedDocument | null>(null)
-  const [eepeManualSnapshotKey, setEepeManualSnapshotKey] = useState("")
-  const [oeeData, setOeeData] = useState<OeeEntrySavedDocument | null>(null)
-  const [oeeSnapshotKey, setOeeSnapshotKey] = useState("")
-  const [styleConfig, setStyleConfig] = useState<BsProcessingStyleConfig>(DEFAULT_BS_PROCESSING_STYLE_CONFIG)
-  const [styleSnapshotKey, setStyleSnapshotKey] = useState("")
-  const { activeLineNumbers } = useMasterLines(projectId)
+export function BsProcessingTab({
+  projectId,
+  reportMonthKey,
+}: BsProcessingTabProps) {
+  const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null);
+  const [bpSnapshotKey, setBpSnapshotKey] = useState("");
+  const [eepeManualData, setEepeManualData] =
+    useState<EepeManualSavedDocument | null>(null);
+  const [eepeManualSnapshotKey, setEepeManualSnapshotKey] = useState("");
+  const [oeeData, setOeeData] = useState<OeeEntrySavedDocument | null>(null);
+  const [oeeSnapshotKey, setOeeSnapshotKey] = useState("");
+  const [styleConfig, setStyleConfig] = useState<BsProcessingStyleConfig>(
+    DEFAULT_BS_PROCESSING_STYLE_CONFIG,
+  );
+  const [styleSnapshotKey, setStyleSnapshotKey] = useState("");
+  const { activeLineNumbers } = useMasterLines(projectId);
 
-  const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
-  const activeStyleSnapshotKey = projectId
+  const activeMonthSnapshotKey = reportMonthKey
+    ? `${projectId}:${reportMonthKey}`
+    : "";
+  const activeStyleSnapshotKey = projectId;
 
   useEffect(() => {
-    if (!reportMonthKey) return () => {}
-    const snapshotKey = `${projectId}:${reportMonthKey}`
+    if (!reportMonthKey) return () => {};
+    const snapshotKey = `${projectId}:${reportMonthKey}`;
 
     const unsub = subscribeBpRekapBsByMonth(
       projectId,
       reportMonthKey,
       (data) => {
-        setBpData(data)
-        setBpSnapshotKey(snapshotKey)
+        setBpData(data);
+        setBpSnapshotKey(snapshotKey);
       },
       () => {
-        setBpData(null)
-        setBpSnapshotKey(snapshotKey)
+        setBpData(null);
+        setBpSnapshotKey(snapshotKey);
       },
-    )
+    );
 
-    return unsub
-  }, [projectId, reportMonthKey])
+    return unsub;
+  }, [projectId, reportMonthKey]);
 
   useEffect(() => {
     const unsub = subscribeBsProcessingStyleConfig(projectId, (config) => {
-      setStyleConfig(config)
-      setStyleSnapshotKey(projectId)
-    })
-    return unsub
-  }, [projectId])
+      setStyleConfig(config);
+      setStyleSnapshotKey(projectId);
+    });
+    return unsub;
+  }, [projectId]);
 
   useEffect(() => {
-    if (!reportMonthKey) return () => {}
-    const snapshotKey = `${projectId}:${reportMonthKey}`
+    if (!reportMonthKey) return () => {};
+    const snapshotKey = `${projectId}:${reportMonthKey}`;
 
     const unsub = subscribeEepeManualMonthlyByMonth(
       projectId,
       reportMonthKey,
       (data) => {
-        setEepeManualData(data)
-        setEepeManualSnapshotKey(snapshotKey)
+        setEepeManualData(data);
+        setEepeManualSnapshotKey(snapshotKey);
       },
       () => {
-        setEepeManualData(null)
-        setEepeManualSnapshotKey(snapshotKey)
+        setEepeManualData(null);
+        setEepeManualSnapshotKey(snapshotKey);
       },
-    )
+    );
 
-    return unsub
-  }, [projectId, reportMonthKey])
+    return unsub;
+  }, [projectId, reportMonthKey]);
 
   useEffect(() => {
-    if (!reportMonthKey) return () => {}
-    const snapshotKey = `${projectId}:${reportMonthKey}`
+    if (!reportMonthKey) return () => {};
+    const snapshotKey = `${projectId}:${reportMonthKey}`;
 
-    const unsub = subscribeOeeEntryByMonth(projectId, reportMonthKey, (monthlyData) => {
-      setOeeData(monthlyData)
-      setOeeSnapshotKey(snapshotKey)
-    })
+    const unsub = subscribeOeeEntryByMonth(
+      projectId,
+      reportMonthKey,
+      (monthlyData) => {
+        setOeeData(monthlyData);
+        setOeeSnapshotKey(snapshotKey);
+      },
+    );
 
-    return unsub
-  }, [projectId, reportMonthKey])
+    return unsub;
+  }, [projectId, reportMonthKey]);
 
-  const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
-  const scopedEepeManualData = eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null
-  const scopedOeeData = oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null
-  const scopedStyleConfig = styleSnapshotKey === activeStyleSnapshotKey ? styleConfig : DEFAULT_BS_PROCESSING_STYLE_CONFIG
+  const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null;
+  const scopedEepeManualData =
+    eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null;
+  const scopedOeeData =
+    oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null;
+  const scopedStyleConfig =
+    styleSnapshotKey === activeStyleSnapshotKey
+      ? styleConfig
+      : DEFAULT_BS_PROCESSING_STYLE_CONFIG;
 
-  const bpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
-  const eepeManualLoading = Boolean(activeMonthSnapshotKey) && eepeManualSnapshotKey !== activeMonthSnapshotKey
-  const oeeLoading = Boolean(activeMonthSnapshotKey) && oeeSnapshotKey !== activeMonthSnapshotKey
+  const bpLoading =
+    Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey;
+  const eepeManualLoading =
+    Boolean(activeMonthSnapshotKey) &&
+    eepeManualSnapshotKey !== activeMonthSnapshotKey;
+  const oeeLoading =
+    Boolean(activeMonthSnapshotKey) &&
+    oeeSnapshotKey !== activeMonthSnapshotKey;
 
   return (
     <div className="space-y-6">
@@ -744,18 +889,18 @@ export function BsProcessingTab({ projectId, reportMonthKey }: BsProcessingTabPr
         activeLineNumbers={activeLineNumbers}
       />
     </div>
-  )
+  );
 }
 
 interface BsProcessingPanelProps {
-  source: BsDataSource
-  data: BpRekapBsSavedDocument | EepeManualSavedDocument | null
-  loading: boolean
-  projectId: string
-  styleConfig: BsProcessingStyleConfig
-  oeeData?: OeeEntrySavedDocument | null
-  oeeLoading?: boolean
-  activeLineNumbers?: Set<number>
+  source: BsDataSource;
+  data: BpRekapBsSavedDocument | EepeManualSavedDocument | null;
+  loading: boolean;
+  projectId: string;
+  styleConfig: BsProcessingStyleConfig;
+  oeeData?: OeeEntrySavedDocument | null;
+  oeeLoading?: boolean;
+  activeLineNumbers?: Set<number>;
 }
 
 function BsProcessingPanel({
@@ -768,73 +913,96 @@ function BsProcessingPanel({
   oeeLoading = false,
   activeLineNumbers,
 }: BsProcessingPanelProps) {
-  const { user, userProfile } = useAuth()
-  const [density, setDensity] = useState<Density>("compact")
-  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
-  const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("full")
-  const [jumpRowInput, setJumpRowInput] = useState("")
-  const [jumpColInput, setJumpColInput] = useState("")
-  const [columnWidths, setColumnWidths] = useState<number[]>([])
-  const [isAutoFitting, setIsAutoFitting] = useState(false)
-  const [isExportingCsv, setIsExportingCsv] = useState(false)
-  const [isExportingExcel, setIsExportingExcel] = useState(false)
-  const [isExportingComparisonCsv, setIsExportingComparisonCsv] = useState(false)
-  const [isExportingComparisonExcel, setIsExportingComparisonExcel] = useState(false)
-  const [isStyleOpen, setIsStyleOpen] = useState(false)
-  const [isSavingStyle, setIsSavingStyle] = useState(false)
-  const [isSavingTotalPlacement, setIsSavingTotalPlacement] = useState(false)
+  const { user, userProfile } = useAuth();
+  const [density, setDensity] = useState<Density>("compact");
+  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel");
+  const [dateDisplayMode, setDateDisplayMode] =
+    useState<DateDisplayMode>("full");
+  const [jumpRowInput, setJumpRowInput] = useState("");
+  const [jumpColInput, setJumpColInput] = useState("");
+  const [columnWidths, setColumnWidths] = useState<number[]>([]);
+  const [isAutoFitting, setIsAutoFitting] = useState(false);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [isExportingComparisonCsv, setIsExportingComparisonCsv] =
+    useState(false);
+  const [isExportingComparisonExcel, setIsExportingComparisonExcel] =
+    useState(false);
+  const [isStyleOpen, setIsStyleOpen] = useState(false);
+  const [isSavingStyle, setIsSavingStyle] = useState(false);
+  const [isSavingTotalPlacement, setIsSavingTotalPlacement] = useState(false);
 
-  const [hideEmptyRows, setHideEmptyRows] = useState(false)
-  const [showBpLineSeparator, setShowBpLineSeparator] = useState(true)
-  const [showBpSummaryMetrics, setShowBpSummaryMetrics] = useState(true)
-  const [bpDisplayMode, setBpDisplayMode] = useState<BpDisplayMode>("all")
-  const [sectionModeLine, setSectionModeLine] = useState<BpSectionMode>("all")
-  const [sectionModeTotal, setSectionModeTotal] = useState<BpSectionMode>("all")
-  const [bpEstimationDoc, setBpEstimationDoc] = useState<BpBsEstimationDocument | null>(null)
-  const [bpEstimationLoading, setBpEstimationLoading] = useState(false)
-  const [bpAlluInput, setBpAlluInput] = useState("3.00")
-  const [bpNonAlluInput, setBpNonAlluInput] = useState("0.50")
-  const [isSavingBpEstimation, setIsSavingBpEstimation] = useState(false)
-  const [eepeDisplayMode, setEepeDisplayMode] = useState<EepeManualProcessingDisplayMode>("all")
-  const [eepeRasaMode, setEepeRasaMode] = useState<EepeManualRasaMode>("detail")
-  const [showEepeInputOutput, setShowEepeInputOutput] = useState(true)
-  const [showEepeLineSeparator, setShowEepeLineSeparator] = useState(true)
-  const [eepeTotalPlacement, setEepeTotalPlacement] = useState<EepeManualTotalPlacement>(
-    styleConfig.eepeManualTotalPlacement,
-  )
-  const [eepeEstimationMode, setEepeEstimationMode] = useState<EepeManualEstimationMode>("total")
-  const [eepeEstimationsDoc, setEepeEstimationsDoc] = useState<EepeManualEstimationDocument | null>(null)
-  const [eepeEstimationsLoading, setEepeEstimationsLoading] = useState(false)
-  const [lineEstimationInputs, setLineEstimationInputs] = useState<Record<string, string>>({})
+  const [hideEmptyRows, setHideEmptyRows] = useState(false);
+  const [showBpLineSeparator, setShowBpLineSeparator] = useState(true);
+  const [showBpSummaryMetrics, setShowBpSummaryMetrics] = useState(true);
+  const [bpDisplayMode, setBpDisplayMode] = useState<BpDisplayMode>("all");
+  const [sectionModeLine, setSectionModeLine] = useState<BpSectionMode>("all");
+  const [sectionModeTotal, setSectionModeTotal] =
+    useState<BpSectionMode>("all");
+  const [bpEstimationDoc, setBpEstimationDoc] =
+    useState<BpBsEstimationDocument | null>(null);
+  const [bpEstimationLoading, setBpEstimationLoading] = useState(false);
+  const [bpAlluInput, setBpAlluInput] = useState("3.00");
+  const [bpNonAlluInput, setBpNonAlluInput] = useState("0.50");
+  const [isSavingBpEstimation, setIsSavingBpEstimation] = useState(false);
+  const [eepeDisplayMode, setEepeDisplayMode] =
+    useState<EepeManualProcessingDisplayMode>("all");
+  const [eepeRasaMode, setEepeRasaMode] =
+    useState<EepeManualRasaMode>("detail");
+  const [showEepeInputOutput, setShowEepeInputOutput] = useState(true);
+  const [showEepeLineSeparator, setShowEepeLineSeparator] = useState(true);
+  const [eepeTotalPlacement, setEepeTotalPlacement] =
+    useState<EepeManualTotalPlacement>(styleConfig.eepeManualTotalPlacement);
+  const [lineEstimationModes, setLineEstimationModes] =
+    useState<EepeManualModeByLine>({});
+  const [eepeEstimationsDoc, setEepeEstimationsDoc] =
+    useState<EepeManualEstimationDocument | null>(null);
+  const [eepeEstimationsLoading, setEepeEstimationsLoading] = useState(false);
+  const [lineEstimationInputs, setLineEstimationInputs] = useState<
+    Record<string, string>
+  >({});
   const [lineMetricEstimationInputs, setLineMetricEstimationInputs] = useState<
     Record<string, Record<string, string>>
-  >({})
-  const [isSavingEstimations, setIsSavingEstimations] = useState(false)
-  const [eepeSubTab, setEepeSubTab] = useState<BsEepeSubTab>("processing")
-  const [comparisonStatusFilter, setComparisonStatusFilter] = useState<BsComparisonStatusFilter>("all")
-  const [hideMatchedRows, setHideMatchedRows] = useState(false)
-  const [hideZeroRows, setHideZeroRows] = useState(false)
-  const [cutoffDay, setCutoffDay] = useState<number | null>(null)
+  >({});
+  const [isSavingEstimations, setIsSavingEstimations] = useState(false);
+  const [eepeSubTab, setEepeSubTab] = useState<BsEepeSubTab>("processing");
+  const [comparisonStatusFilter, setComparisonStatusFilter] =
+    useState<BsComparisonStatusFilter>("all");
+  const [hideMatchedRows, setHideMatchedRows] = useState(false);
+  const [hideZeroRows, setHideZeroRows] = useState(false);
+  const [cutoffDay, setCutoffDay] = useState<number | null>(null);
 
-  const activeTableStyle = source === "bp" ? styleConfig.bp : styleConfig.eepeManual
-  const defaultTableStyle = source === "bp" ? DEFAULT_BS_PROCESSING_STYLE_CONFIG.bp : DEFAULT_BS_PROCESSING_STYLE_CONFIG.eepeManual
-  const [styleDraft, setStyleDraft] = useState<BsProcessingTableStyleConfig>(cloneTableStyle(activeTableStyle))
+  const activeTableStyle =
+    source === "bp" ? styleConfig.bp : styleConfig.eepeManual;
+  const defaultTableStyle =
+    source === "bp"
+      ? DEFAULT_BS_PROCESSING_STYLE_CONFIG.bp
+      : DEFAULT_BS_PROCESSING_STYLE_CONFIG.eepeManual;
+  const [styleDraft, setStyleDraft] = useState<BsProcessingTableStyleConfig>(
+    cloneTableStyle(activeTableStyle),
+  );
 
   useEffect(() => {
-    setStyleDraft(cloneTableStyle(activeTableStyle))
-  }, [activeTableStyle])
+    setStyleDraft(cloneTableStyle(activeTableStyle));
+  }, [activeTableStyle]);
 
   useEffect(() => {
-    if (source !== "eepe-manual") return
-    setEepeTotalPlacement(styleConfig.eepeManualTotalPlacement)
-  }, [source, styleConfig.eepeManualTotalPlacement])
+    if (source !== "eepe-manual") return;
+    setEepeTotalPlacement(styleConfig.eepeManualTotalPlacement);
+  }, [source, styleConfig.eepeManualTotalPlacement]);
 
   const bsStyleCssVars = useMemo<CSSProperties>(
     () =>
       ({
-        "--bs-row-header-light-bg": hexToRgba(activeTableStyle.row.headerLight.bg, 1),
+        "--bs-row-header-light-bg": hexToRgba(
+          activeTableStyle.row.headerLight.bg,
+          1,
+        ),
         "--bs-row-header-light-text": activeTableStyle.row.headerLight.text,
-        "--bs-row-header-medium-bg": hexToRgba(activeTableStyle.row.headerMedium.bg, 1),
+        "--bs-row-header-medium-bg": hexToRgba(
+          activeTableStyle.row.headerMedium.bg,
+          1,
+        ),
         "--bs-row-header-medium-text": activeTableStyle.row.headerMedium.text,
         "--bs-row-subtotal-bg": hexToRgba(activeTableStyle.row.subtotal.bg, 1),
         "--bs-row-subtotal-text": activeTableStyle.row.subtotal.text,
@@ -846,135 +1014,184 @@ function BsProcessingPanel({
         "--bs-cell-ytd-text": activeTableStyle.cell.ytd.text,
         "--bs-cell-grand-bg": hexToRgba(activeTableStyle.cell.grand.bg, 0.7),
         "--bs-cell-grand-text": activeTableStyle.cell.grand.text,
-        "--bs-cell-pct-good-bg": hexToRgba(activeTableStyle.cell.pctGood.bg, 0.7),
+        "--bs-cell-pct-good-bg": hexToRgba(
+          activeTableStyle.cell.pctGood.bg,
+          0.7,
+        ),
         "--bs-cell-pct-good-text": activeTableStyle.cell.pctGood.text,
-        "--bs-cell-pct-equal-bg": hexToRgba(activeTableStyle.cell.pctEqual.bg, 0.7),
+        "--bs-cell-pct-equal-bg": hexToRgba(
+          activeTableStyle.cell.pctEqual.bg,
+          0.7,
+        ),
         "--bs-cell-pct-equal-text": activeTableStyle.cell.pctEqual.text,
         "--bs-cell-pct-bad-bg": hexToRgba(activeTableStyle.cell.pctBad.bg, 0.7),
         "--bs-cell-pct-bad-text": activeTableStyle.cell.pctBad.text,
       }) as CSSProperties,
     [activeTableStyle],
-  )
+  );
 
-  const manualLineOrder = useMemo(() => getEepeManualLineOrder(), [])
-  const manualMetricOrder = useMemo(() => getEepeManualEstimationMetricOrder(), [])
-  const defaultLineTotals = useMemo(() => getDefaultEepeManualLineTotals(), [])
-  const defaultMetricsByLine = useMemo(() => getDefaultEepeManualMetricsByLine(), [])
-  const manualMonthKey = source === "eepe-manual" ? data?.metadata.monthKey ?? null : null
+  const manualLineOrder = useMemo(() => getEepeManualLineOrder(), []);
+  const manualMetricOrder = useMemo(
+    () => getEepeManualEstimationMetricOrder(),
+    [],
+  );
+  const defaultLineTotals = useMemo(() => getDefaultEepeManualLineTotals(), []);
+  const defaultMetricsByLine = useMemo(
+    () => getDefaultEepeManualMetricsByLine(),
+    [],
+  );
+  const defaultModeByLine = useMemo<EepeManualModeByLine>(
+    () =>
+      Object.fromEntries(
+        manualLineOrder.map((lineLabel) => [lineLabel, "total"]),
+      ),
+    [manualLineOrder],
+  );
+  const manualMonthKey =
+    source === "eepe-manual" ? (data?.metadata.monthKey ?? null) : null;
 
   useEffect(() => {
     if (source !== "eepe-manual" || !manualMonthKey) {
-      setEepeEstimationsDoc(null)
-      setEepeEstimationsLoading(false)
-      return
+      setEepeEstimationsDoc(null);
+      setEepeEstimationsLoading(false);
+      return;
     }
 
-    setEepeEstimationsLoading(true)
+    setEepeEstimationsLoading(true);
     const unsub = subscribeEepeManualEstimations(
       projectId,
       manualMonthKey,
       (doc) => {
-        setEepeEstimationsDoc(doc)
-        setEepeEstimationsLoading(false)
+        setEepeEstimationsDoc(doc);
+        setEepeEstimationsLoading(false);
       },
       () => {
-        setEepeEstimationsDoc(null)
-        setEepeEstimationsLoading(false)
+        setEepeEstimationsDoc(null);
+        setEepeEstimationsLoading(false);
       },
-    )
+    );
 
-    return unsub
-  }, [manualMonthKey, projectId, source])
+    return unsub;
+  }, [manualMonthKey, projectId, source]);
 
   const effectiveLineTotals = useMemo<EepeManualLineTotals>(() => {
-    const merged: EepeManualLineTotals = { ...defaultLineTotals }
+    const merged: EepeManualLineTotals = { ...defaultLineTotals };
     if (eepeEstimationsDoc?.totalsByLine) {
-      Object.entries(eepeEstimationsDoc.totalsByLine).forEach(([line, value]) => {
-        if (typeof value === "number" && Number.isFinite(value)) {
-          merged[line] = value
-        }
-      })
+      Object.entries(eepeEstimationsDoc.totalsByLine).forEach(
+        ([line, value]) => {
+          if (typeof value === "number" && Number.isFinite(value)) {
+            merged[line] = value;
+          }
+        },
+      );
     }
-    return merged
-  }, [defaultLineTotals, eepeEstimationsDoc])
+    return merged;
+  }, [defaultLineTotals, eepeEstimationsDoc]);
 
   const effectiveMetricsByLine = useMemo<EepeManualMetricsByLine>(() => {
-    const merged: EepeManualMetricsByLine = {}
+    const merged: EepeManualMetricsByLine = {};
     if (eepeEstimationsDoc?.metricsByLine) {
-      Object.entries(eepeEstimationsDoc.metricsByLine).forEach(([line, metrics]) => {
-        merged[line] = { ...(metrics ?? {}) }
-      })
+      Object.entries(eepeEstimationsDoc.metricsByLine).forEach(
+        ([line, metrics]) => {
+          merged[line] = { ...(metrics ?? {}) };
+        },
+      );
     }
-    return merged
-  }, [eepeEstimationsDoc])
+    return merged;
+  }, [eepeEstimationsDoc]);
 
   useEffect(() => {
-    if (source !== "eepe-manual") return
-    setEepeEstimationMode(eepeEstimationsDoc?.mode ?? "total")
-  }, [eepeEstimationsDoc?.mode, source])
+    if (source !== "eepe-manual") return;
+
+    const fallbackMode = eepeEstimationsDoc?.mode ?? "total";
+    const nextModes: EepeManualModeByLine = { ...defaultModeByLine };
+
+    manualLineOrder.forEach((lineLabel) => {
+      nextModes[lineLabel] =
+        eepeEstimationsDoc?.modeByLine?.[lineLabel] ?? fallbackMode;
+    });
+
+    setLineEstimationModes(nextModes);
+  }, [
+    defaultModeByLine,
+    eepeEstimationsDoc?.mode,
+    eepeEstimationsDoc?.modeByLine,
+    manualLineOrder,
+    source,
+  ]);
 
   useEffect(() => {
     if (source !== "eepe-manual") {
-      return
+      return;
     }
 
-    const nextInputs: Record<string, string> = {}
+    const nextInputs: Record<string, string> = {};
     manualLineOrder.forEach((lineLabel) => {
-      const value = effectiveLineTotals[lineLabel]
-      nextInputs[lineLabel] = typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : ""
-    })
-    const totalValue = effectiveLineTotals.TOTAL
-    nextInputs.TOTAL = typeof totalValue === "number" && Number.isFinite(totalValue) ? totalValue.toFixed(2) : ""
-    setLineEstimationInputs(nextInputs)
-  }, [effectiveLineTotals, manualLineOrder, source])
+      const value = effectiveLineTotals[lineLabel];
+      nextInputs[lineLabel] =
+        typeof value === "number" && Number.isFinite(value)
+          ? value.toFixed(2)
+          : "";
+    });
+    const totalValue = effectiveLineTotals.TOTAL;
+    nextInputs.TOTAL =
+      typeof totalValue === "number" && Number.isFinite(totalValue)
+        ? totalValue.toFixed(2)
+        : "";
+    setLineEstimationInputs(nextInputs);
+  }, [effectiveLineTotals, manualLineOrder, source]);
 
   useEffect(() => {
     if (source !== "eepe-manual") {
-      return
+      return;
     }
 
-    const nextMetricInputs: Record<string, Record<string, string>> = {}
+    const nextMetricInputs: Record<string, Record<string, string>> = {};
     manualLineOrder.forEach((lineLabel) => {
-      const row: Record<string, string> = {}
+      const row: Record<string, string> = {};
       manualMetricOrder.forEach((metric) => {
-        const value = effectiveMetricsByLine[lineLabel]?.[metric]
-        row[metric] = typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : ""
-      })
-      nextMetricInputs[lineLabel] = row
-    })
-    setLineMetricEstimationInputs(nextMetricInputs)
-  }, [effectiveMetricsByLine, manualLineOrder, manualMetricOrder, source])
+        const value = effectiveMetricsByLine[lineLabel]?.[metric];
+        row[metric] =
+          typeof value === "number" && Number.isFinite(value)
+            ? value.toFixed(2)
+            : "";
+      });
+      nextMetricInputs[lineLabel] = row;
+    });
+    setLineMetricEstimationInputs(nextMetricInputs);
+  }, [effectiveMetricsByLine, manualLineOrder, manualMetricOrder, source]);
 
-  const bpMonthKey = source === "bp" ? data?.metadata.monthKey ?? null : null
+  const bpMonthKey = source === "bp" ? (data?.metadata.monthKey ?? null) : null;
 
   useEffect(() => {
     if (source !== "bp" || !bpMonthKey) {
-      setBpEstimationDoc(null)
-      setBpEstimationLoading(false)
-      return
+      setBpEstimationDoc(null);
+      setBpEstimationLoading(false);
+      return;
     }
 
-    setBpEstimationLoading(true)
+    setBpEstimationLoading(true);
     const unsub = subscribeBpBsEstimations(
       projectId,
       bpMonthKey,
       (doc) => {
-        setBpEstimationDoc(doc)
-        setBpEstimationLoading(false)
+        setBpEstimationDoc(doc);
+        setBpEstimationLoading(false);
       },
       () => {
-        setBpEstimationDoc(null)
-        setBpEstimationLoading(false)
+        setBpEstimationDoc(null);
+        setBpEstimationLoading(false);
       },
-    )
+    );
 
-    return unsub
-  }, [bpMonthKey, projectId, source])
+    return unsub;
+  }, [bpMonthKey, projectId, source]);
 
   const effectiveBpThresholds = useMemo<BpBsThresholds>(
     () => ({
       allu:
-        typeof bpEstimationDoc?.alluThresholdPct === "number" && Number.isFinite(bpEstimationDoc.alluThresholdPct)
+        typeof bpEstimationDoc?.alluThresholdPct === "number" &&
+        Number.isFinite(bpEstimationDoc.alluThresholdPct)
           ? bpEstimationDoc.alluThresholdPct
           : 3,
       nonAllu:
@@ -984,29 +1201,29 @@ function BsProcessingPanel({
           : 0.5,
     }),
     [bpEstimationDoc?.alluThresholdPct, bpEstimationDoc?.nonAlluThresholdPct],
-  )
+  );
 
   useEffect(() => {
-    if (source !== "bp") return
-    setBpAlluInput(effectiveBpThresholds.allu.toFixed(2))
-    setBpNonAlluInput(effectiveBpThresholds.nonAllu.toFixed(2))
-  }, [effectiveBpThresholds.allu, effectiveBpThresholds.nonAllu, source])
+    if (source !== "bp") return;
+    setBpAlluInput(effectiveBpThresholds.allu.toFixed(2));
+    setBpNonAlluInput(effectiveBpThresholds.nonAllu.toFixed(2));
+  }, [effectiveBpThresholds.allu, effectiveBpThresholds.nonAllu, source]);
 
   const sourceAoa = useMemo<CellValue[][]>(() => {
-    if (!data?.aoa) return []
-    return data.aoa as CellValue[][]
-  }, [data])
+    if (!data?.aoa) return [];
+    return data.aoa as CellValue[][];
+  }, [data]);
 
   const preferredMonth = useMemo(() => {
-    const monthKey = data?.metadata.monthKey ?? ""
-    const match = monthKey.match(/^\d{4}-(\d{2})$/)
-    if (!match) return undefined
-    const parsed = Number(match[1])
-    return Number.isFinite(parsed) ? parsed : undefined
-  }, [data?.metadata.monthKey])
+    const monthKey = data?.metadata.monthKey ?? "";
+    const match = monthKey.match(/^\d{4}-(\d{2})$/);
+    if (!match) return undefined;
+    const parsed = Number(match[1]);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }, [data?.metadata.monthKey]);
 
   const cutoffSourceAoa = useMemo(() => {
-    if (sourceAoa.length === 0) return []
+    if (sourceAoa.length === 0) return [];
 
     if (source === "bp") {
       return normalizeBpPercentRows(
@@ -1018,10 +1235,10 @@ function BsProcessingPanel({
           percentAggregateMode: "average",
           preferredMonth,
         }),
-      )
+      );
     }
 
-    const sourceSchema = resolveEepeManualSchema(sourceAoa)
+    const sourceSchema = resolveEepeManualSchema(sourceAoa);
     return applyMonthlyCutoffToAoa(sourceAoa, {
       cutoffDay,
       headerRowCount: sourceSchema.headerRows,
@@ -1029,23 +1246,23 @@ function BsProcessingPanel({
       percentUnitCol: sourceSchema.unitCol,
       percentAggregateMode: "average",
       preferredMonth,
-    })
-  }, [cutoffDay, preferredMonth, source, sourceAoa])
+    });
+  }, [cutoffDay, preferredMonth, source, sourceAoa]);
 
   const comparisonResult = useMemo(() => {
-    if (source !== "eepe-manual") return null
-    if (!data?.aoa || !oeeData?.aoa) return null
+    if (source !== "eepe-manual") return null;
+    if (!data?.aoa || !oeeData?.aoa) return null;
     return buildBsRejectComparison({
       oeeAoa: oeeData.aoa as CellValue[][],
       eepeAoa: data.aoa as CellValue[][],
       activeLineNumbers,
-    })
-  }, [activeLineNumbers, data?.aoa, oeeData?.aoa, source])
+    });
+  }, [activeLineNumbers, data?.aoa, oeeData?.aoa, source]);
 
   const comparisonRows = useMemo<BsRejectComparisonRow[]>(
     () => comparisonResult?.rows ?? [],
     [comparisonResult?.rows],
-  )
+  );
 
   const filteredComparisonRows = useMemo(
     () =>
@@ -1055,9 +1272,10 @@ function BsProcessingPanel({
         hideZero: hideZeroRows,
       }),
     [comparisonRows, comparisonStatusFilter, hideMatchedRows, hideZeroRows],
-  )
+  );
 
-  const isComparisonLoading = source === "eepe-manual" ? loading || oeeLoading : false
+  const isComparisonLoading =
+    source === "eepe-manual" ? loading || oeeLoading : false;
 
   const comparisonExportAoa = useMemo<CellValue[][]>(() => {
     const header: CellValue[] = [
@@ -1070,10 +1288,10 @@ function BsProcessingPanel({
       "Catatan",
       "Jumlah Row OEE",
       "Jumlah Row EEPE",
-    ]
+    ];
 
     if (filteredComparisonRows.length === 0) {
-      return [header]
+      return [header];
     }
 
     const rows = filteredComparisonRows.map<CellValue[]>((row) => [
@@ -1086,100 +1304,147 @@ function BsProcessingPanel({
       row.notes.length > 0 ? row.notes.join("; ") : "",
       row.oeeRowCount,
       row.eepeRowCount,
-    ])
+    ]);
 
-    return [header, ...rows]
-  }, [filteredComparisonRows])
+    return [header, ...rows];
+  }, [filteredComparisonRows]);
 
   useEffect(() => {
     if (source !== "eepe-manual") {
-      setEepeSubTab("processing")
+      setEepeSubTab("processing");
     }
-  }, [source])
+  }, [source]);
 
   const previewBpThresholds = useMemo<BpBsThresholds>(() => {
     const parseWithFallback = (raw: string, fallback: number) => {
-      const normalized = raw.trim()
-      if (!normalized) return fallback
-      const parsed = Number.parseFloat(normalized.replace(/,/g, "."))
-      if (!Number.isFinite(parsed) || parsed < 0) return fallback
-      return parsed
-    }
+      const normalized = raw.trim();
+      if (!normalized) return fallback;
+      const parsed = Number.parseFloat(normalized.replace(/,/g, "."));
+      if (!Number.isFinite(parsed) || parsed < 0) return fallback;
+      return parsed;
+    };
 
     return {
       allu: parseWithFallback(bpAlluInput, effectiveBpThresholds.allu),
       nonAllu: parseWithFallback(bpNonAlluInput, effectiveBpThresholds.nonAllu),
-    }
-  }, [bpAlluInput, bpNonAlluInput, effectiveBpThresholds.allu, effectiveBpThresholds.nonAllu])
+    };
+  }, [
+    bpAlluInput,
+    bpNonAlluInput,
+    effectiveBpThresholds.allu,
+    effectiveBpThresholds.nonAllu,
+  ]);
 
   const aoaWithEstimasi = useMemo(
-    () => (source === "bp" ? injectBpEstimasiColumn(cutoffSourceAoa, previewBpThresholds) : cutoffSourceAoa),
+    () =>
+      source === "bp"
+        ? injectBpEstimasiColumn(cutoffSourceAoa, previewBpThresholds)
+        : cutoffSourceAoa,
     [cutoffSourceAoa, previewBpThresholds, source],
-  )
+  );
   const aoaWithAggregates = useMemo(
     () =>
       source === "bp"
         ? injectBpAggregateRows(aoaWithEstimasi, previewBpThresholds)
         : aoaWithEstimasi,
     [aoaWithEstimasi, previewBpThresholds, source],
-  )
+  );
   const aoaWithEepePercent = useMemo(
-    () => (source === "eepe-manual" ? injectEepeManualPercentRows(cutoffSourceAoa) : cutoffSourceAoa),
+    () =>
+      source === "eepe-manual"
+        ? injectEepeManualPercentRows(cutoffSourceAoa)
+        : cutoffSourceAoa,
     [cutoffSourceAoa, source],
-  )
+  );
   const aoaWithEepeTotalGroup = useMemo(
-    () => (source === "eepe-manual" ? injectEepeManualAllLinesTotalRows(aoaWithEepePercent) : aoaWithEepePercent),
+    () =>
+      source === "eepe-manual"
+        ? injectEepeManualAllLinesTotalRows(aoaWithEepePercent)
+        : aoaWithEepePercent,
     [aoaWithEepePercent, source],
-  )
+  );
 
   const previewLineTotals = useMemo<EepeManualLineTotals>(() => {
-    const nextTotals: EepeManualLineTotals = { ...effectiveLineTotals }
-    if (source !== "eepe-manual") return nextTotals
+    const nextTotals: EepeManualLineTotals = { ...effectiveLineTotals };
+    if (source !== "eepe-manual") return nextTotals;
 
     manualLineOrder.forEach((lineLabel) => {
-      const fallback = nextTotals[lineLabel] ?? defaultLineTotals[lineLabel] ?? 0
-      nextTotals[lineLabel] = parseLineTotalInput(lineEstimationInputs[lineLabel] ?? "", fallback)
-    })
+      const fallback =
+        nextTotals[lineLabel] ?? defaultLineTotals[lineLabel] ?? 0;
+      nextTotals[lineLabel] = parseLineTotalInput(
+        lineEstimationInputs[lineLabel] ?? "",
+        fallback,
+      );
+    });
 
     const totalFallback =
-      typeof nextTotals.TOTAL === "number" && Number.isFinite(nextTotals.TOTAL) ? nextTotals.TOTAL : 0
-    nextTotals.TOTAL = parseLineTotalInput(lineEstimationInputs.TOTAL ?? "", totalFallback)
+      typeof nextTotals.TOTAL === "number" && Number.isFinite(nextTotals.TOTAL)
+        ? nextTotals.TOTAL
+        : 0;
+    nextTotals.TOTAL = parseLineTotalInput(
+      lineEstimationInputs.TOTAL ?? "",
+      totalFallback,
+    );
 
-    return nextTotals
-  }, [defaultLineTotals, effectiveLineTotals, lineEstimationInputs, manualLineOrder, source])
+    return nextTotals;
+  }, [
+    defaultLineTotals,
+    effectiveLineTotals,
+    lineEstimationInputs,
+    manualLineOrder,
+    source,
+  ]);
 
   const previewMetricsByLine = useMemo<EepeManualMetricsByLine>(() => {
-    if (source !== "eepe-manual") return {}
+    if (source !== "eepe-manual") return {};
 
-    const next: EepeManualMetricsByLine = {}
+    const next: EepeManualMetricsByLine = {};
     manualLineOrder.forEach((lineLabel) => {
-      const row = lineMetricEstimationInputs[lineLabel] ?? {}
-      const parsed: Record<string, number> = {}
+      const row = lineMetricEstimationInputs[lineLabel] ?? {};
+      const parsed: Record<string, number> = {};
       manualMetricOrder.forEach((metric) => {
-        const parsedValue = parseMetricInput(row[metric] ?? "")
+        const parsedValue = parseMetricInput(row[metric] ?? "");
         if (parsedValue !== null) {
-          parsed[metric] = parsedValue
+          parsed[metric] = parsedValue;
         }
-      })
-      next[lineLabel] = parsed
-    })
+      });
+      next[lineLabel] = parsed;
+    });
 
-    return next
-  }, [lineMetricEstimationInputs, manualLineOrder, manualMetricOrder, source])
+    return next;
+  }, [lineMetricEstimationInputs, manualLineOrder, manualMetricOrder, source]);
 
   const eepeEstimasiResult = useMemo(
     () =>
       source === "eepe-manual"
-        ? injectEepeManualEstimasiColumn(aoaWithEepeTotalGroup, previewLineTotals, eepeEstimationMode, previewMetricsByLine)
+        ? injectEepeManualEstimasiColumn(
+            aoaWithEepeTotalGroup,
+            previewLineTotals,
+            lineEstimationModes,
+            previewMetricsByLine,
+          )
         : { aoa: aoaWithEepeTotalGroup, missingBaselineLines: [] },
-    [aoaWithEepeTotalGroup, eepeEstimationMode, previewLineTotals, previewMetricsByLine, source],
-  )
-  const aoaWithEepeEstimasi = eepeEstimasiResult.aoa
-  const missingBaselineLines = eepeEstimasiResult.missingBaselineLines
+    [
+      aoaWithEepeTotalGroup,
+      lineEstimationModes,
+      previewLineTotals,
+      previewMetricsByLine,
+      source,
+    ],
+  );
+  const aoaWithEepeEstimasi = eepeEstimasiResult.aoa;
+  const missingBaselineLines = eepeEstimasiResult.missingBaselineLines;
+  const lineModeSummary = useMemo(() => {
+    const totalCount = manualLineOrder.filter(
+      (lineLabel) => (lineEstimationModes[lineLabel] ?? "total") === "total",
+    ).length;
+    const perMetricCount = manualLineOrder.length - totalCount;
+    return { totalCount, perMetricCount };
+  }, [lineEstimationModes, manualLineOrder]);
 
   const filteredAoa = useMemo(() => {
     if (source === "bp") {
-      if (aoaWithAggregates.length === 0) return []
+      if (aoaWithAggregates.length === 0) return [];
       const filtered = filterBpRows(
         aoaWithAggregates,
         3,
@@ -1189,18 +1454,28 @@ function BsProcessingPanel({
         sectionModeLine,
         sectionModeTotal,
         showBpSummaryMetrics,
-      )
-      const withTitles = insertBpTitleRows(filtered)
-      return showBpLineSeparator ? insertBlankRowBetweenBpLines(withTitles) : withTitles
+      );
+      const withTitles = insertBpTitleRows(filtered);
+      return showBpLineSeparator
+        ? insertBlankRowBetweenBpLines(withTitles)
+        : withTitles;
     }
 
-    if (aoaWithEepeEstimasi.length === 0) return []
+    if (aoaWithEepeEstimasi.length === 0) return [];
     const displayed = transformEepeAoaForDisplay(
-      filterEepeManualRows(aoaWithEepeEstimasi, hideEmptyRows, eepeDisplayMode, eepeRasaMode, showEepeInputOutput),
-    )
-    const reordered = reorderEepeTotalRows(displayed, eepeTotalPlacement)
-    const separated = showEepeLineSeparator ? insertBlankRowBetweenEepeLines(reordered) : reordered
-    return insertEepeTitleRows(separated)
+      filterEepeManualRows(
+        aoaWithEepeEstimasi,
+        hideEmptyRows,
+        eepeDisplayMode,
+        eepeRasaMode,
+        showEepeInputOutput,
+      ),
+    );
+    const reordered = reorderEepeTotalRows(displayed, eepeTotalPlacement);
+    const separated = showEepeLineSeparator
+      ? insertBlankRowBetweenEepeLines(reordered)
+      : reordered;
+    return insertEepeTitleRows(separated);
   }, [
     aoaWithAggregates,
     aoaWithEepeEstimasi,
@@ -1216,34 +1491,45 @@ function BsProcessingPanel({
     sectionModeLine,
     sectionModeTotal,
     source,
-  ])
+  ]);
 
   const hiddenRowCount = Math.max(
     0,
-    (source === "bp" ? aoaWithAggregates.length : aoaWithEepeEstimasi.length) - filteredAoa.length,
-  )
+    (source === "bp" ? aoaWithAggregates.length : aoaWithEepeEstimasi.length) -
+      filteredAoa.length,
+  );
 
   const visibleCutoffDayCount = useMemo(() => {
-    if (cutoffSourceAoa.length === 0) return 0
-    const dataStartCol = source === "bp" ? 4 : resolveEepeManualSchema(cutoffSourceAoa).dataStartCol
-    const headerRow = cutoffSourceAoa[0] ?? []
-    let count = 0
-    for (let colIndex = dataStartCol; colIndex < headerRow.length; colIndex += 1) {
-      const value = headerRow[colIndex]
-      if (value instanceof Date || /^\d{1,2}(?:[\/-]\d{1,2})?/.test(String(value ?? "").trim())) {
-        count += 1
+    if (cutoffSourceAoa.length === 0) return 0;
+    const dataStartCol =
+      source === "bp"
+        ? 4
+        : resolveEepeManualSchema(cutoffSourceAoa).dataStartCol;
+    const headerRow = cutoffSourceAoa[0] ?? [];
+    let count = 0;
+    for (
+      let colIndex = dataStartCol;
+      colIndex < headerRow.length;
+      colIndex += 1
+    ) {
+      const value = headerRow[colIndex];
+      if (
+        value instanceof Date ||
+        /^\d{1,2}(?:[\/-]\d{1,2})?/.test(String(value ?? "").trim())
+      ) {
+        count += 1;
       }
     }
-    return count
-  }, [cutoffSourceAoa, source])
+    return count;
+  }, [cutoffSourceAoa, source]);
 
-  const defaultSheetName = source === "bp" ? "BP_BS" : "EEPE_MANUAL_MONTHLY"
+  const defaultSheetName = source === "bp" ? "BP_BS" : "EEPE_MANUAL_MONTHLY";
 
   const preview = useMemo((): SanitizedSheetPreview | null => {
-    if (filteredAoa.length === 0) return null
-    const maxRow = filteredAoa.length
-    const maxCol = filteredAoa[0]?.length ?? 0
-    const worksheet = XLSX.utils.aoa_to_sheet(filteredAoa)
+    if (filteredAoa.length === 0) return null;
+    const maxRow = filteredAoa.length;
+    const maxCol = filteredAoa[0]?.length ?? 0;
+    const worksheet = XLSX.utils.aoa_to_sheet(filteredAoa);
     return {
       sheetName: data?.metadata.sheetName || defaultSheetName,
       worksheet,
@@ -1261,164 +1547,228 @@ function BsProcessingPanel({
         emptyRowsDropped: 0,
         errorCellsBlanked: 0,
         cellsWrittenNonEmpty: filteredAoa.reduce(
-          (sum, row) => sum + row.filter((cell) => cell !== null && cell !== "").length,
+          (sum, row) =>
+            sum + row.filter((cell) => cell !== null && cell !== "").length,
           0,
         ),
         formulaCellsWithoutCachedValue: 0,
       },
-    }
-  }, [data?.metadata.sheetName, defaultSheetName, filteredAoa])
+    };
+  }, [data?.metadata.sheetName, defaultSheetName, filteredAoa]);
 
   const tableModel = useMemo((): PreviewTableModel | null => {
-    if (filteredAoa.length === 0) return null
+    if (filteredAoa.length === 0) return null;
     return {
       aoa: filteredAoa,
       rowPosByActual: new Map(filteredAoa.map((_, i) => [i, i])),
       colPosByActual: new Map((filteredAoa[0] ?? []).map((_, i) => [i, i])),
-    }
-  }, [filteredAoa])
+    };
+  }, [filteredAoa]);
 
   useEffect(() => {
-    if (!preview || !tableModel) return
-    let cancelled = false
+    if (!preview || !tableModel) return;
+    let cancelled = false;
 
-    computeAutoFitColumnWidths(preview, tableModel, density, () => {}, headerMode, dateDisplayMode).then((widths) => {
-      if (!cancelled) setColumnWidths(widths)
-    })
+    computeAutoFitColumnWidths(
+      preview,
+      tableModel,
+      density,
+      () => {},
+      headerMode,
+      dateDisplayMode,
+    ).then((widths) => {
+      if (!cancelled) setColumnWidths(widths);
+    });
 
     return () => {
-      cancelled = true
-    }
-  }, [dateDisplayMode, density, headerMode, preview, tableModel])
+      cancelled = true;
+    };
+  }, [dateDisplayMode, density, headerMode, preview, tableModel]);
 
   useEffect(() => {
-    setColumnWidths([])
-    setJumpRowInput("")
-    setJumpColInput("")
-  }, [cutoffDay, hideEmptyRows, source])
+    setColumnWidths([]);
+    setJumpRowInput("");
+    setJumpColInput("");
+  }, [cutoffDay, hideEmptyRows, source]);
 
-  const eepeSchema = useMemo(() => resolveEepeManualSchema(filteredAoa), [filteredAoa])
-  const bpMetricHeaderRowIndex = useMemo(() => findBpMetricHeaderRowIndex(filteredAoa), [filteredAoa])
-  const bpHeaderRows = Math.max(3, bpMetricHeaderRowIndex + 1)
+  const eepeSchema = useMemo(
+    () => resolveEepeManualSchema(filteredAoa),
+    [filteredAoa],
+  );
+  const bpMetricHeaderRowIndex = useMemo(
+    () => findBpMetricHeaderRowIndex(filteredAoa),
+    [filteredAoa],
+  );
+  const bpHeaderRows = Math.max(3, bpMetricHeaderRowIndex + 1);
 
   const getRowClassName = useCallback(
     (rowIndex: number) => {
-      const row = filteredAoa[rowIndex] ?? []
+      const row = filteredAoa[rowIndex] ?? [];
       if (source === "bp") {
-        if (rowIndex < bpMetricHeaderRowIndex) return getBsRowTintClass("header-light")
-        if (rowIndex === bpMetricHeaderRowIndex) return getBsRowTintClass("header-medium")
-        return getBsRowTintClass(getBsDataRowTint(row))
+        if (rowIndex < bpMetricHeaderRowIndex)
+          return getBsRowTintClass("header-light");
+        if (rowIndex === bpMetricHeaderRowIndex)
+          return getBsRowTintClass("header-medium");
+        return getBsRowTintClass(getBsDataRowTint(row));
       }
 
-      const headerLastRowIndex = eepeSchema.headerRows - 1
-      if (rowIndex < headerLastRowIndex) return getBsRowTintClass("header-light")
-      if (rowIndex === headerLastRowIndex) return getBsRowTintClass("header-medium")
+      const headerLastRowIndex = eepeSchema.headerRows - 1;
+      if (rowIndex < headerLastRowIndex)
+        return getBsRowTintClass("header-light");
+      if (rowIndex === headerLastRowIndex)
+        return getBsRowTintClass("header-medium");
 
       if (eepeSchema.rasaCol !== null) {
-        const lineLabel = String(row[eepeSchema.lineCol] ?? "").trim().toUpperCase()
-        if (lineLabel === "TOTAL") return getBsRowTintClass("total")
-        const rasa = String(row[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
-        if (rasa === "TOTAL") return getBsRowTintClass("subtotal")
+        const lineLabel = String(row[eepeSchema.lineCol] ?? "")
+          .trim()
+          .toUpperCase();
+        if (lineLabel === "TOTAL") return getBsRowTintClass("total");
+        const rasa = String(row[eepeSchema.rasaCol] ?? "")
+          .trim()
+          .toUpperCase();
+        if (rasa === "TOTAL") return getBsRowTintClass("subtotal");
       }
 
-      return ""
+      return "";
     },
-    [bpMetricHeaderRowIndex, eepeSchema.headerRows, eepeSchema.lineCol, eepeSchema.rasaCol, filteredAoa, source],
-  )
+    [
+      bpMetricHeaderRowIndex,
+      eepeSchema.headerRows,
+      eepeSchema.lineCol,
+      eepeSchema.rasaCol,
+      filteredAoa,
+      source,
+    ],
+  );
 
   const grandColIndex = useMemo(
-    () => (filteredAoa[0] ?? []).findIndex((value) => String(value ?? "").trim() === "GRAND"),
+    () =>
+      (filteredAoa[0] ?? []).findIndex(
+        (value) => String(value ?? "").trim() === "GRAND",
+      ),
     [filteredAoa],
-  )
+  );
 
   const getCellClassName = useCallback(
     (rowIndex: number, colIndex: number) => {
       if (source === "bp") {
-        return getBsCellTintClass(getBpCellTint(filteredAoa, rowIndex, colIndex, grandColIndex, bpMetricHeaderRowIndex))
+        return getBsCellTintClass(
+          getBpCellTint(
+            filteredAoa,
+            rowIndex,
+            colIndex,
+            grandColIndex,
+            bpMetricHeaderRowIndex,
+          ),
+        );
       }
 
-      if (colIndex < eepeSchema.dataStartCol) return ""
+      if (colIndex < eepeSchema.dataStartCol) return "";
       if (rowIndex < eepeSchema.headerRows) {
-        const metricHeaderRowIndex = Math.max(0, eepeSchema.headerRows - 1)
-        if (rowIndex < metricHeaderRowIndex) return ""
-        const headerVal = String(filteredAoa[metricHeaderRowIndex]?.[colIndex] ?? "").trim()
-        if (isPeriodLabel(headerVal)) return getBsCellTintClass("period")
-        if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd")
-        if (headerVal === "GRAND") return getBsCellTintClass("grand")
+        const metricHeaderRowIndex = Math.max(0, eepeSchema.headerRows - 1);
+        if (rowIndex < metricHeaderRowIndex) return "";
+        const headerVal = String(
+          filteredAoa[metricHeaderRowIndex]?.[colIndex] ?? "",
+        ).trim();
+        if (isPeriodLabel(headerVal)) return getBsCellTintClass("period");
+        if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd");
+        if (headerVal === "GRAND") return getBsCellTintClass("grand");
       }
 
-      const row = filteredAoa[rowIndex] ?? []
+      const row = filteredAoa[rowIndex] ?? [];
       if (eepeSchema.rasaCol !== null && eepeSchema.estimasiCol !== null) {
-        const rasa = String(row[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
-          const unit = eepeSchema.unitCol !== null ? String(row[eepeSchema.unitCol] ?? "").trim().toUpperCase() : ""
-          if (rasa === "TOTAL" && unit === "%") {
-            const estimasi = parsePercentValue(row[eepeSchema.estimasiCol] ?? null)
-            const actual = parsePercentValue(row[colIndex] ?? null)
-            const tint = getEstimasiComparisonTint(actual, estimasi)
-            if (tint !== "none") {
-              return getBsCellTintClass(tint)
-            }
+        const rasa = String(row[eepeSchema.rasaCol] ?? "")
+          .trim()
+          .toUpperCase();
+        const unit =
+          eepeSchema.unitCol !== null
+            ? String(row[eepeSchema.unitCol] ?? "")
+                .trim()
+                .toUpperCase()
+            : "";
+        if (rasa === "TOTAL" && unit === "%") {
+          const estimasi = parsePercentValue(
+            row[eepeSchema.estimasiCol] ?? null,
+          );
+          const actual = parsePercentValue(row[colIndex] ?? null);
+          const tint = getEstimasiComparisonTint(actual, estimasi);
+          if (tint !== "none") {
+            return getBsCellTintClass(tint);
           }
         }
+      }
 
-      return ""
+      return "";
     },
-    [bpMetricHeaderRowIndex, eepeSchema.dataStartCol, eepeSchema.estimasiCol, eepeSchema.headerRows, eepeSchema.rasaCol, eepeSchema.unitCol, filteredAoa, grandColIndex, source],
-  )
+    [
+      bpMetricHeaderRowIndex,
+      eepeSchema.dataStartCol,
+      eepeSchema.estimasiCol,
+      eepeSchema.headerRows,
+      eepeSchema.rasaCol,
+      eepeSchema.unitCol,
+      filteredAoa,
+      grandColIndex,
+      source,
+    ],
+  );
 
   function parseLineTotalInput(raw: string, fallback: number) {
-    const normalized = raw.trim()
+    const normalized = raw.trim();
     if (!normalized) {
-      return fallback
+      return fallback;
     }
 
-    const parsed = Number.parseFloat(normalized.replace(/,/g, "."))
+    const parsed = Number.parseFloat(normalized.replace(/,/g, "."));
     if (!Number.isFinite(parsed) || parsed < 0) {
-      return fallback
+      return fallback;
     }
 
-    return parsed
+    return parsed;
   }
 
   function parseMetricInput(raw: string) {
-    const normalized = raw.trim()
+    const normalized = raw.trim();
     if (!normalized) {
-      return null
+      return null;
     }
 
-    const parsed = Number.parseFloat(normalized.replace(/,/g, "."))
+    const parsed = Number.parseFloat(normalized.replace(/,/g, "."));
     if (!Number.isFinite(parsed) || parsed < 0) {
-      return null
+      return null;
     }
 
-    return parsed
+    return parsed;
   }
 
   function parseBpThresholdInput(raw: string, fallback: number) {
-    const normalized = raw.trim()
+    const normalized = raw.trim();
     if (!normalized) {
-      return fallback
+      return fallback;
     }
 
-    const parsed = Number.parseFloat(normalized.replace(/,/g, "."))
+    const parsed = Number.parseFloat(normalized.replace(/,/g, "."));
     if (!Number.isFinite(parsed) || parsed < 0) {
-      return fallback
+      return fallback;
     }
 
-    return parsed
+    return parsed;
   }
 
   async function handleSaveBpEstimations() {
     if (source !== "bp" || !bpMonthKey || !user) {
-      return
+      return;
     }
 
     const payload: BpBsThresholds = {
       allu: parseBpThresholdInput(bpAlluInput, effectiveBpThresholds.allu),
-      nonAllu: parseBpThresholdInput(bpNonAlluInput, effectiveBpThresholds.nonAllu),
-    }
+      nonAllu: parseBpThresholdInput(
+        bpNonAlluInput,
+        effectiveBpThresholds.nonAllu,
+      ),
+    };
 
-    setIsSavingBpEstimation(true)
+    setIsSavingBpEstimation(true);
     const { error } = await saveBpBsEstimations(projectId, {
       monthKey: bpMonthKey,
       alluThresholdPct: payload.allu,
@@ -1427,98 +1777,132 @@ function BsProcessingPanel({
         uid: user.uid,
         fullName: userProfile?.fullName ?? undefined,
       },
-    })
-    setIsSavingBpEstimation(false)
+    });
+    setIsSavingBpEstimation(false);
 
     if (error) {
-      toast.error("Gagal menyimpan estimasi BP", { description: error })
-      return
+      toast.error("Gagal menyimpan estimasi BP", { description: error });
+      return;
     }
 
-    toast.success("Estimasi BP berhasil disimpan")
+    toast.success("Estimasi BP berhasil disimpan");
   }
 
   function handleResetBpEstimations() {
-    setBpAlluInput("3.00")
-    setBpNonAlluInput("0.50")
+    setBpAlluInput("3.00");
+    setBpNonAlluInput("0.50");
   }
 
   async function handleSaveEstimations() {
     if (source !== "eepe-manual" || !manualMonthKey || !user) {
-      return
+      return;
     }
 
-    const nextTotals: EepeManualLineTotals = { ...previewLineTotals }
-    const nextMetrics: Record<string, Record<string, number>> = {}
+    const nextTotals: EepeManualLineTotals = { ...previewLineTotals };
+    const nextMetrics: Record<string, Record<string, number>> = {};
 
-    if (eepeEstimationMode === "per-metric") {
-      manualLineOrder.forEach((lineLabel) => {
-        const row = previewMetricsByLine[lineLabel] ?? {}
-        const cleanRow: Record<string, number> = {}
-        Object.entries(row).forEach(([metric, value]) => {
-          if (typeof value === "number" && Number.isFinite(value)) {
-            cleanRow[metric] = value
-          }
-        })
-        nextMetrics[lineLabel] = cleanRow
-      })
-    }
+    manualLineOrder.forEach((lineLabel) => {
+      if ((lineEstimationModes[lineLabel] ?? "total") !== "per-metric") {
+        return;
+      }
 
-    setIsSavingEstimations(true)
+      const row = previewMetricsByLine[lineLabel] ?? {};
+      const cleanRow: Record<string, number> = {};
+      Object.entries(row).forEach(([metric, value]) => {
+        if (typeof value === "number" && Number.isFinite(value)) {
+          cleanRow[metric] = value;
+        }
+      });
+      nextMetrics[lineLabel] = cleanRow;
+    });
+
+    const allModes = manualLineOrder.map(
+      (lineLabel) => lineEstimationModes[lineLabel] ?? "total",
+    );
+    const legacyMode: EepeManualEstimationMode = allModes.every(
+      (mode) => mode === "per-metric",
+    )
+      ? "per-metric"
+      : "total";
+
+    const modeByLine: EepeManualModeByLine = { ...defaultModeByLine };
+    manualLineOrder.forEach((lineLabel) => {
+      modeByLine[lineLabel] = lineEstimationModes[lineLabel] ?? "total";
+    });
+
+    setIsSavingEstimations(true);
     const { error } = await saveEepeManualEstimations(projectId, {
       monthKey: manualMonthKey,
-      mode: eepeEstimationMode,
+      mode: legacyMode,
+      modeByLine,
       totalsByLine: nextTotals,
       metricsByLine: nextMetrics,
       updatedBy: {
         uid: user.uid,
         fullName: userProfile?.fullName ?? undefined,
       },
-    })
-    setIsSavingEstimations(false)
+    });
+    setIsSavingEstimations(false);
 
     if (error) {
-      toast.error("Gagal menyimpan estimasi EEPE Manual", { description: error })
-      return
+      toast.error("Gagal menyimpan estimasi EEPE Manual", {
+        description: error,
+      });
+      return;
     }
 
-    toast.success("Estimasi EEPE Manual berhasil disimpan")
+    toast.success("Estimasi EEPE Manual berhasil disimpan");
   }
 
   function handleResetEstimationsToDefault() {
-    if (eepeEstimationMode === "per-metric") {
-      const nextMetricInputs: Record<string, Record<string, string>> = {}
-      manualLineOrder.forEach((lineLabel) => {
-        const row: Record<string, string> = {}
-        manualMetricOrder.forEach((metric) => {
-          const value = defaultMetricsByLine[lineLabel]?.[metric]
-          row[metric] = typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : ""
-        })
-        nextMetricInputs[lineLabel] = row
-      })
-      setLineMetricEstimationInputs(nextMetricInputs)
-      return
-    }
-
-    const nextInputs: Record<string, string> = {}
+    const nextInputs: Record<string, string> = {};
+    const nextMetricInputs: Record<string, Record<string, string>> = {};
     manualLineOrder.forEach((lineLabel) => {
-      const value = defaultLineTotals[lineLabel]
-      nextInputs[lineLabel] = typeof value === "number" && Number.isFinite(value) ? value.toFixed(2) : ""
-    })
-    nextInputs.TOTAL = ""
-    setLineEstimationInputs(nextInputs)
+      if ((lineEstimationModes[lineLabel] ?? "total") === "per-metric") {
+        const row: Record<string, string> = {};
+        manualMetricOrder.forEach((metric) => {
+          const value = defaultMetricsByLine[lineLabel]?.[metric];
+          row[metric] =
+            typeof value === "number" && Number.isFinite(value)
+              ? value.toFixed(2)
+              : "";
+        });
+        nextMetricInputs[lineLabel] = row;
+        return;
+      }
+
+      const value = defaultLineTotals[lineLabel];
+      nextInputs[lineLabel] =
+        typeof value === "number" && Number.isFinite(value)
+          ? value.toFixed(2)
+          : "";
+    });
+    nextInputs.TOTAL = "";
+    setLineEstimationInputs(nextInputs);
+    setLineMetricEstimationInputs((prev) => ({ ...prev, ...nextMetricInputs }));
   }
 
   async function handleAutoFit() {
-    if (!preview || !tableModel) return
-    setIsAutoFitting(true)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    const widths = await computeAutoFitColumnWidths(preview, tableModel, density, () => {}, headerMode, dateDisplayMode)
-    setColumnWidths(widths)
-    setIsAutoFitting(false)
+    if (!preview || !tableModel) return;
+    setIsAutoFitting(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const widths = await computeAutoFitColumnWidths(
+      preview,
+      tableModel,
+      density,
+      () => {},
+      headerMode,
+      dateDisplayMode,
+    );
+    setColumnWidths(widths);
+    setIsAutoFitting(false);
   }
 
-  function updateRowStyleDraft(key: BsRowStyleKey, field: "bg" | "text", value: string) {
+  function updateRowStyleDraft(
+    key: BsRowStyleKey,
+    field: "bg" | "text",
+    value: string,
+  ) {
     setStyleDraft((prev) => ({
       ...prev,
       row: {
@@ -1528,10 +1912,14 @@ function BsProcessingPanel({
           [field]: value,
         },
       },
-    }))
+    }));
   }
 
-  function updateCellStyleDraft(key: BsCellStyleKey, field: "bg" | "text", value: string) {
+  function updateCellStyleDraft(
+    key: BsCellStyleKey,
+    field: "bg" | "text",
+    value: string,
+  ) {
     setStyleDraft((prev) => ({
       ...prev,
       cell: {
@@ -1541,40 +1929,44 @@ function BsProcessingPanel({
           [field]: value,
         },
       },
-    }))
+    }));
   }
 
   function handleResetStyleDraft() {
-    setStyleDraft(cloneTableStyle(defaultTableStyle))
+    setStyleDraft(cloneTableStyle(defaultTableStyle));
   }
 
-  async function handleEepeTotalPlacementChange(value: EepeManualTotalPlacement) {
-    setEepeTotalPlacement(value)
+  async function handleEepeTotalPlacementChange(
+    value: EepeManualTotalPlacement,
+  ) {
+    setEepeTotalPlacement(value);
 
-    if (source !== "eepe-manual") return
+    if (source !== "eepe-manual") return;
 
-    setIsSavingTotalPlacement(true)
+    setIsSavingTotalPlacement(true);
     const nextConfig: BsProcessingStyleConfig = {
       ...styleConfig,
       eepeManualTotalPlacement: value,
-    }
+    };
 
-    const { error } = await saveBsProcessingStyleConfig(projectId, nextConfig)
-    setIsSavingTotalPlacement(false)
+    const { error } = await saveBsProcessingStyleConfig(projectId, nextConfig);
+    setIsSavingTotalPlacement(false);
 
     if (error) {
-      toast.error(error)
-      return
+      toast.error(error);
+      return;
     }
 
-    toast.success("Posisi total EEPE berhasil disimpan.")
+    toast.success("Posisi total EEPE berhasil disimpan.");
   }
 
   async function handleSaveStyle() {
-    const normalized = normalizeTableStyleDraft(styleDraft)
+    const normalized = normalizeTableStyleDraft(styleDraft);
     if (!normalized) {
-      toast.error("Format warna tidak valid. Gunakan HEX (#RRGGBB) atau RGB (rgb(r,g,b)).")
-      return
+      toast.error(
+        "Format warna tidak valid. Gunakan HEX (#RRGGBB) atau RGB (rgb(r,g,b)).",
+      );
+      return;
     }
 
     const nextConfig: BsProcessingStyleConfig =
@@ -1586,71 +1978,108 @@ function BsProcessingPanel({
         : {
             ...styleConfig,
             eepeManual: normalized,
-          }
+          };
 
-    setIsSavingStyle(true)
-    const { error } = await saveBsProcessingStyleConfig(projectId, nextConfig)
-    setIsSavingStyle(false)
+    setIsSavingStyle(true);
+    const { error } = await saveBsProcessingStyleConfig(projectId, nextConfig);
+    setIsSavingStyle(false);
     if (error) {
-      toast.error(error)
-      return
+      toast.error(error);
+      return;
     }
 
-    toast.success(`Style ${source === "bp" ? "BP Rekap BS" : "EEPE Manual"} berhasil disimpan.`)
-    setIsStyleOpen(false)
+    toast.success(
+      `Style ${source === "bp" ? "BP Rekap BS" : "EEPE Manual"} berhasil disimpan.`,
+    );
+    setIsStyleOpen(false);
   }
 
   async function handleExportCsv() {
-    if (!data || filteredAoa.length === 0) return
-    setIsExportingCsv(true)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    const csv = buildSanitizedCsv(filteredAoa, dateDisplayMode)
-    const sheetLabel = data.metadata.sheetName || defaultSheetName
-    const baseFileName = buildExportBaseFilename(data.metadata.fileName, `${sheetLabel} - Pengolahan BS`)
-    downloadTextFile(`${baseFileName}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
-    setIsExportingCsv(false)
-    toast.success("CSV berhasil di-export")
+    if (!data || filteredAoa.length === 0) return;
+    setIsExportingCsv(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const csv = buildSanitizedCsv(filteredAoa, dateDisplayMode);
+    const sheetLabel = data.metadata.sheetName || defaultSheetName;
+    const baseFileName = buildExportBaseFilename(
+      data.metadata.fileName,
+      `${sheetLabel} - Pengolahan BS`,
+    );
+    downloadTextFile(
+      `${baseFileName}.csv`,
+      `\uFEFF${csv}`,
+      "text/csv;charset=utf-8",
+    );
+    setIsExportingCsv(false);
+    toast.success("CSV berhasil di-export");
   }
 
   async function handleExportExcel() {
-    if (!data || filteredAoa.length === 0) return
-    setIsExportingExcel(true)
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    const wb = XLSX.utils.book_new()
-    const exportAoa = buildDateFormattedAoA(filteredAoa, dateDisplayMode)
-    const ws = XLSX.utils.aoa_to_sheet(exportAoa)
-    const rows = exportAoa.length
-    const cols = exportAoa[0]?.length ?? 0
+    if (!data || filteredAoa.length === 0) return;
+    setIsExportingExcel(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const wb = XLSX.utils.book_new();
+    const exportAoa = buildDateFormattedAoA(filteredAoa, dateDisplayMode);
+    const ws = XLSX.utils.aoa_to_sheet(exportAoa);
+    const rows = exportAoa.length;
+    const cols = exportAoa[0]?.length ?? 0;
 
     const border = {
       top: { style: "thin" as const, color: { rgb: "B0B0B0" } },
       bottom: { style: "thin" as const, color: { rgb: "B0B0B0" } },
       left: { style: "thin" as const, color: { rgb: "B0B0B0" } },
       right: { style: "thin" as const, color: { rgb: "B0B0B0" } },
-    }
-    const headerLightTextRgb = hexToExcelRgb(activeTableStyle.row.headerLight.text)
-    const headerMediumTextRgb = hexToExcelRgb(activeTableStyle.row.headerMedium.text)
-    const subtotalTextRgb = hexToExcelRgb(activeTableStyle.row.subtotal.text)
-    const totalTextRgb = hexToExcelRgb(activeTableStyle.row.total.text)
-    const periodTextRgb = hexToExcelRgb(activeTableStyle.cell.period.text)
-    const ytdTextRgb = hexToExcelRgb(activeTableStyle.cell.ytd.text)
-    const grandTextRgb = hexToExcelRgb(activeTableStyle.cell.grand.text)
-    const pctGoodTextRgb = hexToExcelRgb(activeTableStyle.cell.pctGood.text)
-    const pctEqualTextRgb = hexToExcelRgb(activeTableStyle.cell.pctEqual.text)
-    const pctBadTextRgb = hexToExcelRgb(activeTableStyle.cell.pctBad.text)
+    };
+    const headerLightTextRgb = hexToExcelRgb(
+      activeTableStyle.row.headerLight.text,
+    );
+    const headerMediumTextRgb = hexToExcelRgb(
+      activeTableStyle.row.headerMedium.text,
+    );
+    const subtotalTextRgb = hexToExcelRgb(activeTableStyle.row.subtotal.text);
+    const totalTextRgb = hexToExcelRgb(activeTableStyle.row.total.text);
+    const periodTextRgb = hexToExcelRgb(activeTableStyle.cell.period.text);
+    const ytdTextRgb = hexToExcelRgb(activeTableStyle.cell.ytd.text);
+    const grandTextRgb = hexToExcelRgb(activeTableStyle.cell.grand.text);
+    const pctGoodTextRgb = hexToExcelRgb(activeTableStyle.cell.pctGood.text);
+    const pctEqualTextRgb = hexToExcelRgb(activeTableStyle.cell.pctEqual.text);
+    const pctBadTextRgb = hexToExcelRgb(activeTableStyle.cell.pctBad.text);
 
-    const headerFont = { bold: true, sz: 10 }
-    const centerAlign = { horizontal: "center" as const, vertical: "center" as const, wrapText: true }
-    const fillHeaderL = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.headerLight.bg) } }
-    const fillHeaderM = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.headerMedium.bg) } }
-    const fillSubtotal = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.subtotal.bg) } }
-    const fillTotal = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.total.bg) } }
-    const fillPeriod = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.period.bg) } }
-    const fillYtd = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.ytd.bg) } }
-    const fillGrand = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.grand.bg) } }
-    const fillPctBad = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctBad.bg) } }
-    const fillPctEqual = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctEqual.bg) } }
-    const fillPctGood = { fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctGood.bg) } }
+    const headerFont = { bold: true, sz: 10 };
+    const centerAlign = {
+      horizontal: "center" as const,
+      vertical: "center" as const,
+      wrapText: true,
+    };
+    const fillHeaderL = {
+      fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.headerLight.bg) },
+    };
+    const fillHeaderM = {
+      fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.headerMedium.bg) },
+    };
+    const fillSubtotal = {
+      fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.subtotal.bg) },
+    };
+    const fillTotal = {
+      fgColor: { rgb: hexToExcelRgb(activeTableStyle.row.total.bg) },
+    };
+    const fillPeriod = {
+      fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.period.bg) },
+    };
+    const fillYtd = {
+      fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.ytd.bg) },
+    };
+    const fillGrand = {
+      fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.grand.bg) },
+    };
+    const fillPctBad = {
+      fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctBad.bg) },
+    };
+    const fillPctEqual = {
+      fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctEqual.bg) },
+    };
+    const fillPctGood = {
+      fgColor: { rgb: hexToExcelRgb(activeTableStyle.cell.pctGood.bg) },
+    };
 
     for (let r = 0; r < rows; r++) {
       const rowTint =
@@ -1666,164 +2095,234 @@ function BsProcessingPanel({
               ? "header-medium"
               : eepeSchema.rasaCol !== null
                 ? (() => {
-                    const lineLabel = String(filteredAoa[r]?.[eepeSchema.lineCol] ?? "").trim().toUpperCase()
-                    if (lineLabel === "TOTAL") return "total" as const
-                    const rasaLabel = String(filteredAoa[r]?.[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
-                    if (rasaLabel === "TOTAL") return "subtotal" as const
-                    return "none" as const
+                    const lineLabel = String(
+                      filteredAoa[r]?.[eepeSchema.lineCol] ?? "",
+                    )
+                      .trim()
+                      .toUpperCase();
+                    if (lineLabel === "TOTAL") return "total" as const;
+                    const rasaLabel = String(
+                      filteredAoa[r]?.[eepeSchema.rasaCol] ?? "",
+                    )
+                      .trim()
+                      .toUpperCase();
+                    if (rasaLabel === "TOTAL") return "subtotal" as const;
+                    return "none" as const;
                   })()
-                : "none"
+                : "none";
 
       for (let c = 0; c < cols; c++) {
-        const ref = XLSX.utils.encode_cell({ r, c })
-        if (!ws[ref]) ws[ref] = { t: "s", v: "" }
+        const ref = XLSX.utils.encode_cell({ r, c });
+        if (!ws[ref]) ws[ref] = { t: "s", v: "" };
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const s: Record<string, any> = { border }
+        const s: Record<string, any> = { border };
 
         if (rowTint === "header-light") {
-          s.fill = fillHeaderL
-          s.font = { ...headerFont, color: { rgb: headerLightTextRgb } }
-          s.alignment = centerAlign
+          s.fill = fillHeaderL;
+          s.font = { ...headerFont, color: { rgb: headerLightTextRgb } };
+          s.alignment = centerAlign;
         } else if (rowTint === "header-medium") {
-          s.fill = fillHeaderM
-          s.font = { ...headerFont, color: { rgb: headerMediumTextRgb } }
-          s.alignment = centerAlign
+          s.fill = fillHeaderM;
+          s.font = { ...headerFont, color: { rgb: headerMediumTextRgb } };
+          s.alignment = centerAlign;
         } else if (rowTint === "total") {
-          s.fill = fillTotal
-          s.font = { bold: true, sz: 10, color: { rgb: totalTextRgb } }
+          s.fill = fillTotal;
+          s.font = { bold: true, sz: 10, color: { rgb: totalTextRgb } };
         } else if (rowTint === "subtotal") {
-          s.fill = fillSubtotal
-          s.font = { bold: true, sz: 10, color: { rgb: subtotalTextRgb } }
+          s.fill = fillSubtotal;
+          s.font = { bold: true, sz: 10, color: { rgb: subtotalTextRgb } };
         }
 
         const cellTint =
           source === "bp"
-            ? getBpCellTint(filteredAoa, r, c, grandColIndex, bpMetricHeaderRowIndex)
-              : c < eepeSchema.dataStartCol
-                ? "none"
-                : r < eepeSchema.headerRows
-                  ? (() => {
-                      const metricHeaderRowIndex = Math.max(0, eepeSchema.headerRows - 1)
-                      if (r < metricHeaderRowIndex) return "none" as const
-                      const headerVal = String(filteredAoa[metricHeaderRowIndex]?.[c] ?? "").trim()
-                    if (isPeriodLabel(headerVal)) return "period" as const
-                    if (headerVal.startsWith("YTD")) return "ytd" as const
-                    if (headerVal === "GRAND") return "grand" as const
-                    return "none" as const
+            ? getBpCellTint(
+                filteredAoa,
+                r,
+                c,
+                grandColIndex,
+                bpMetricHeaderRowIndex,
+              )
+            : c < eepeSchema.dataStartCol
+              ? "none"
+              : r < eepeSchema.headerRows
+                ? (() => {
+                    const metricHeaderRowIndex = Math.max(
+                      0,
+                      eepeSchema.headerRows - 1,
+                    );
+                    if (r < metricHeaderRowIndex) return "none" as const;
+                    const headerVal = String(
+                      filteredAoa[metricHeaderRowIndex]?.[c] ?? "",
+                    ).trim();
+                    if (isPeriodLabel(headerVal)) return "period" as const;
+                    if (headerVal.startsWith("YTD")) return "ytd" as const;
+                    if (headerVal === "GRAND") return "grand" as const;
+                    return "none" as const;
                   })()
                 : (() => {
-                    if (eepeSchema.rasaCol === null || eepeSchema.estimasiCol === null) return "none" as const
-                    const rasa = String(filteredAoa[r]?.[eepeSchema.rasaCol] ?? "").trim().toUpperCase()
-                    const unit = eepeSchema.unitCol !== null
-                      ? String(filteredAoa[r]?.[eepeSchema.unitCol] ?? "").trim().toUpperCase()
-                      : ""
-                    if (rasa !== "TOTAL" || unit !== "%") return "none" as const
+                    if (
+                      eepeSchema.rasaCol === null ||
+                      eepeSchema.estimasiCol === null
+                    )
+                      return "none" as const;
+                    const rasa = String(
+                      filteredAoa[r]?.[eepeSchema.rasaCol] ?? "",
+                    )
+                      .trim()
+                      .toUpperCase();
+                    const unit =
+                      eepeSchema.unitCol !== null
+                        ? String(filteredAoa[r]?.[eepeSchema.unitCol] ?? "")
+                            .trim()
+                            .toUpperCase()
+                        : "";
+                    if (rasa !== "TOTAL" || unit !== "%")
+                      return "none" as const;
 
-                    const estimasi = parsePercentValue(filteredAoa[r]?.[eepeSchema.estimasiCol] ?? null)
-                    const actual = parsePercentValue(filteredAoa[r]?.[c] ?? null)
-                    return getEstimasiComparisonTint(actual, estimasi)
-                  })()
+                    const estimasi = parsePercentValue(
+                      filteredAoa[r]?.[eepeSchema.estimasiCol] ?? null,
+                    );
+                    const actual = parsePercentValue(
+                      filteredAoa[r]?.[c] ?? null,
+                    );
+                    return getEstimasiComparisonTint(actual, estimasi);
+                  })();
 
         if (cellTint !== "none") {
-          if (cellTint === "period") s.fill = fillPeriod
-          else if (cellTint === "ytd") s.fill = fillYtd
-          else if (cellTint === "grand") s.fill = fillGrand
+          if (cellTint === "period") s.fill = fillPeriod;
+          else if (cellTint === "ytd") s.fill = fillYtd;
+          else if (cellTint === "grand") s.fill = fillGrand;
           else if (cellTint === "pct-bad") {
-            s.fill = fillPctBad
-            s.font = { ...(s.font ?? {}), color: { rgb: pctBadTextRgb } }
+            s.fill = fillPctBad;
+            s.font = { ...(s.font ?? {}), color: { rgb: pctBadTextRgb } };
           } else if (cellTint === "pct-equal") {
-            s.fill = fillPctEqual
-            s.font = { ...(s.font ?? {}), color: { rgb: pctEqualTextRgb } }
+            s.fill = fillPctEqual;
+            s.font = { ...(s.font ?? {}), color: { rgb: pctEqualTextRgb } };
           } else if (cellTint === "pct-good") {
-            s.fill = fillPctGood
-            s.font = { ...(s.font ?? {}), color: { rgb: pctGoodTextRgb } }
+            s.fill = fillPctGood;
+            s.font = { ...(s.font ?? {}), color: { rgb: pctGoodTextRgb } };
           }
 
           if (cellTint === "period") {
-            s.font = { ...(s.font ?? {}), color: { rgb: periodTextRgb } }
+            s.font = { ...(s.font ?? {}), color: { rgb: periodTextRgb } };
           } else if (cellTint === "ytd") {
-            s.font = { ...(s.font ?? {}), color: { rgb: ytdTextRgb } }
+            s.font = { ...(s.font ?? {}), color: { rgb: ytdTextRgb } };
           } else if (cellTint === "grand") {
-            s.font = { ...(s.font ?? {}), color: { rgb: grandTextRgb } }
+            s.font = { ...(s.font ?? {}), color: { rgb: grandTextRgb } };
           }
 
-          const currentHeaderRows = source === "bp" ? bpHeaderRows : eepeSchema.headerRows
+          const currentHeaderRows =
+            source === "bp" ? bpHeaderRows : eepeSchema.headerRows;
           if (r < currentHeaderRows) {
-            s.font = rowTint === "header-medium"
-              ? { ...headerFont, color: { rgb: headerMediumTextRgb } }
-              : { ...headerFont, color: { rgb: headerLightTextRgb } }
-            s.alignment = centerAlign
+            s.font =
+              rowTint === "header-medium"
+                ? { ...headerFont, color: { rgb: headerMediumTextRgb } }
+                : { ...headerFont, color: { rgb: headerLightTextRgb } };
+            s.alignment = centerAlign;
           }
         }
 
-        ws[ref].s = s
+        ws[ref].s = s;
       }
     }
 
-    const colInfos: XLSX.ColInfo[] = []
+    const colInfos: XLSX.ColInfo[] = [];
     for (let c = 0; c < cols; c++) {
-      let max = 8
+      let max = 8;
       for (let r = 0; r < rows; r++) {
-          const len = String(exportAoa[r]?.[c] ?? "").length
-          if (len + 2 > max) max = len + 2
-        }
-      colInfos.push({ wch: Math.min(max, 40) })
+        const len = String(exportAoa[r]?.[c] ?? "").length;
+        if (len + 2 > max) max = len + 2;
+      }
+      colInfos.push({ wch: Math.min(max, 40) });
     }
-    ws["!cols"] = colInfos
-    ws["!freeze"] = { xSplit: 0, ySplit: source === "eepe-manual" ? eepeSchema.headerRows : bpHeaderRows }
+    ws["!cols"] = colInfos;
+    ws["!freeze"] = {
+      xSplit: 0,
+      ySplit: source === "eepe-manual" ? eepeSchema.headerRows : bpHeaderRows,
+    };
 
-    const sheetLabel = data.metadata.sheetName || defaultSheetName
-    const sheetName = sanitizeSheetNameForExcel(`${sheetLabel}_Olah`)
-    XLSX.utils.book_append_sheet(wb, ws, sheetName)
-    const baseFileName = buildExportBaseFilename(data.metadata.fileName, `${sheetLabel} - Pengolahan BS`)
-    XLSX.writeFile(wb, `${baseFileName}.xlsx`)
-    setIsExportingExcel(false)
-    toast.success("Excel berhasil di-export")
+    const sheetLabel = data.metadata.sheetName || defaultSheetName;
+    const sheetName = sanitizeSheetNameForExcel(`${sheetLabel}_Olah`);
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    const baseFileName = buildExportBaseFilename(
+      data.metadata.fileName,
+      `${sheetLabel} - Pengolahan BS`,
+    );
+    XLSX.writeFile(wb, `${baseFileName}.xlsx`);
+    setIsExportingExcel(false);
+    toast.success("Excel berhasil di-export");
   }
 
   async function handleExportComparisonCsv() {
-    if (source !== "eepe-manual" || !data || filteredComparisonRows.length === 0) return
-    setIsExportingComparisonCsv(true)
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    if (
+      source !== "eepe-manual" ||
+      !data ||
+      filteredComparisonRows.length === 0
+    )
+      return;
+    setIsExportingComparisonCsv(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
-    const csv = buildSanitizedCsv(comparisonExportAoa, dateDisplayMode)
-    const baseFileName = buildExportBaseFilename(data.metadata.fileName, "Banding Reject OEE vs EEPE")
-    downloadTextFile(`${baseFileName}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
+    const csv = buildSanitizedCsv(comparisonExportAoa, dateDisplayMode);
+    const baseFileName = buildExportBaseFilename(
+      data.metadata.fileName,
+      "Banding Reject OEE vs EEPE",
+    );
+    downloadTextFile(
+      `${baseFileName}.csv`,
+      `\uFEFF${csv}`,
+      "text/csv;charset=utf-8",
+    );
 
-    setIsExportingComparisonCsv(false)
-    toast.success("CSV Banding Reject berhasil di-export")
+    setIsExportingComparisonCsv(false);
+    toast.success("CSV Banding Reject berhasil di-export");
   }
 
   async function handleExportComparisonExcel() {
-    if (source !== "eepe-manual" || !data || filteredComparisonRows.length === 0) return
-    setIsExportingComparisonExcel(true)
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    if (
+      source !== "eepe-manual" ||
+      !data ||
+      filteredComparisonRows.length === 0
+    )
+      return;
+    setIsExportingComparisonExcel(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
 
-    const wb = XLSX.utils.book_new()
-    const exportAoa = buildDateFormattedAoA(comparisonExportAoa, dateDisplayMode)
-    const ws = XLSX.utils.aoa_to_sheet(exportAoa)
-    ws["!freeze"] = { xSplit: 0, ySplit: 1 }
+    const wb = XLSX.utils.book_new();
+    const exportAoa = buildDateFormattedAoA(
+      comparisonExportAoa,
+      dateDisplayMode,
+    );
+    const ws = XLSX.utils.aoa_to_sheet(exportAoa);
+    ws["!freeze"] = { xSplit: 0, ySplit: 1 };
 
-    const rows = exportAoa.length
-    const cols = exportAoa[0]?.length ?? 0
-    const colInfos: XLSX.ColInfo[] = []
+    const rows = exportAoa.length;
+    const cols = exportAoa[0]?.length ?? 0;
+    const colInfos: XLSX.ColInfo[] = [];
     for (let c = 0; c < cols; c += 1) {
-      let max = 10
+      let max = 10;
       for (let r = 0; r < rows; r += 1) {
-        const len = String(exportAoa[r]?.[c] ?? "").length
-        if (len + 2 > max) max = len + 2
+        const len = String(exportAoa[r]?.[c] ?? "").length;
+        if (len + 2 > max) max = len + 2;
       }
-      colInfos.push({ wch: Math.min(max, 44) })
+      colInfos.push({ wch: Math.min(max, 44) });
     }
-    ws["!cols"] = colInfos
+    ws["!cols"] = colInfos;
 
-    XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel("Banding Reject"))
-    const baseFileName = buildExportBaseFilename(data.metadata.fileName, "Banding Reject OEE vs EEPE")
-    XLSX.writeFile(wb, `${baseFileName}.xlsx`)
+    XLSX.utils.book_append_sheet(
+      wb,
+      ws,
+      sanitizeSheetNameForExcel("Banding Reject"),
+    );
+    const baseFileName = buildExportBaseFilename(
+      data.metadata.fileName,
+      "Banding Reject OEE vs EEPE",
+    );
+    XLSX.writeFile(wb, `${baseFileName}.xlsx`);
 
-    setIsExportingComparisonExcel(false)
-    toast.success("Excel Banding Reject berhasil di-export")
+    setIsExportingComparisonExcel(false);
+    toast.success("Excel Banding Reject berhasil di-export");
   }
 
   if (loading) {
@@ -1838,7 +2337,7 @@ function BsProcessingPanel({
           </div>
         </CardContent>
       </Card>
-    )
+    );
   }
 
   if (!data) {
@@ -1849,7 +2348,9 @@ function BsProcessingPanel({
             <Database className="h-12 w-12 text-muted-foreground/50" />
             <div className="space-y-1.5">
               <p className="text-base font-medium text-muted-foreground">
-                {source === "bp" ? "Data BP Rekap BS belum tersedia" : "Data EEPE Manual belum tersedia"}
+                {source === "bp"
+                  ? "Data BP Rekap BS belum tersedia"
+                  : "Data EEPE Manual belum tersedia"}
               </p>
               <p className="max-w-sm text-sm text-muted-foreground/70">
                 {source === "bp"
@@ -1860,11 +2361,13 @@ function BsProcessingPanel({
           </div>
         </CardContent>
       </Card>
-    )
+    );
   }
 
-  const savedAtLabel = data.savedAt ? formatDateTimeIndonesia(data.savedAt) : "-"
-  const savedByLabel = data.savedBy?.fullName ?? data.savedBy?.uid ?? "-"
+  const savedAtLabel = data.savedAt
+    ? formatDateTimeIndonesia(data.savedAt)
+    : "-";
+  const savedByLabel = data.savedBy?.fullName ?? data.savedBy?.uid ?? "-";
 
   return (
     <Card>
@@ -1872,16 +2375,20 @@ function BsProcessingPanel({
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">
-              {source === "bp" ? "Pengolahan BS - BP Rekap BS" : "Pengolahan BS - EEPE Manual"}
+              {source === "bp"
+                ? "Pengolahan BS - BP Rekap BS"
+                : "Pengolahan BS - EEPE Manual"}
             </CardTitle>
             <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
-              {data.metadata.fileName ? <>{data.metadata.fileName} &mdash; </> : null}
+              {data.metadata.fileName ? (
+                <>{data.metadata.fileName} &mdash; </>
+              ) : null}
               Disimpan {savedAtLabel} oleh {savedByLabel}
             </CardDescription>
           </div>
         </div>
 
-          <div className="flex flex-wrap gap-1 sm:gap-1.5">
+        <div className="flex flex-wrap gap-1 sm:gap-1.5">
           {data.metadata.monthKey ? (
             <Badge variant="secondary" className="text-[10px] sm:text-xs">
               {data.metadata.monthKey}
@@ -1889,12 +2396,14 @@ function BsProcessingPanel({
           ) : null}
           {source === "eepe-manual" ? (
             <Badge variant="secondary" className="text-[10px] sm:text-xs">
-              Mode: {eepeEstimationMode === "total" ? "Total saja" : "Per-metric"}
+              Mode Line: {lineModeSummary.totalCount} total ·{" "}
+              {lineModeSummary.perMetricCount} per-metric
             </Badge>
           ) : null}
           {source === "bp" ? (
             <Badge variant="secondary" className="text-[10px] sm:text-xs">
-              Estimasi Allu {previewBpThresholds.allu.toFixed(2)}% · Non-Allu {previewBpThresholds.nonAllu.toFixed(2)}%
+              Estimasi Allu {previewBpThresholds.allu.toFixed(2)}% · Non-Allu{" "}
+              {previewBpThresholds.nonAllu.toFixed(2)}%
             </Badge>
           ) : null}
           <Badge variant="secondary" className="text-[10px] sm:text-xs">
@@ -1909,7 +2418,10 @@ function BsProcessingPanel({
             </Badge>
           ) : null}
           {data.metadata.sheetName ? (
-            <Badge variant="outline" className="max-w-[12rem] truncate text-[10px] sm:max-w-none sm:text-xs">
+            <Badge
+              variant="outline"
+              className="max-w-[12rem] truncate text-[10px] sm:max-w-none sm:text-xs"
+            >
               {data.metadata.sheetName}
             </Badge>
           ) : null}
@@ -1923,7 +2435,10 @@ function BsProcessingPanel({
 
       <CardContent className="space-y-4">
         {source === "eepe-manual" ? (
-          <Tabs value={eepeSubTab} onValueChange={(value) => setEepeSubTab(value as BsEepeSubTab)}>
+          <Tabs
+            value={eepeSubTab}
+            onValueChange={(value) => setEepeSubTab(value as BsEepeSubTab)}
+          >
             <TabsList className="grid h-auto w-full grid-cols-2 gap-1 bg-muted/50 p-1">
               <TabsTrigger value="processing" className="text-xs">
                 Pengolahan BS
@@ -1935,244 +2450,317 @@ function BsProcessingPanel({
           </Tabs>
         ) : null}
 
-        {(source === "bp" || eepeSubTab === "processing") ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-          <div className="space-y-1">
-            <Label className="text-xs">Density</Label>
-            <Select value={density} onValueChange={(value) => setDensity(value as Density)}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="compact">Compact</SelectItem>
-                <SelectItem value="comfortable">Comfortable</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-xs">Header</Label>
-            <Select value={headerMode} onValueChange={(value) => setHeaderMode(value as HeaderMode)}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="excel">Excel</SelectItem>
-                <SelectItem value="sequential">Sequential</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-xs">Format Tanggal</Label>
-            <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-xs">Jump Row</Label>
-            <Input
-              className="h-8 min-w-0 text-xs"
-              type="text"
-              value={jumpRowInput}
-              onChange={(event) => setJumpRowInput(event.target.value)}
-              placeholder="e.g. 10"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-xs">Jump Col</Label>
-            <Input
-              className="h-8 min-w-0 text-xs"
-              type="text"
-              value={jumpColInput}
-              onChange={(event) => setJumpColInput(event.target.value)}
-              placeholder="e.g. 5"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor={`cutoff-day-bs-${source}`} className="text-xs">
-              Cut-Off s/d tgl
-            </Label>
-            <Input
-              id={`cutoff-day-bs-${source}`}
-              type="number"
-              min={1}
-              max={31}
-              placeholder="Semua"
-              value={cutoffDay ?? ""}
-              onChange={(event) => {
-                const value = event.target.value
-                if (value === "") {
-                  setCutoffDay(null)
-                  return
-                }
-                const parsed = Number.parseInt(value, 10)
-                if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 31) {
-                  setCutoffDay(parsed)
-                }
-              }}
-              className="h-8 min-w-0 text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-            />
-            <p className="text-[10px] text-muted-foreground">
-              {cutoffDay ? `Menampilkan ${visibleCutoffDayCount} kolom harian hingga tanggal ${cutoffDay}.` : "Tampilkan seluruh hari pada bulan aktif."}
-            </p>
-          </div>
-
-          <div className="space-y-1">
-            <Label className="text-xs">Tampilan</Label>
-            {source === "bp" ? (
-              <Select value={bpDisplayMode} onValueChange={(value) => setBpDisplayMode(value as BpDisplayMode)}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Nilai + Persentase</SelectItem>
-                  <SelectItem value="values">Nilai saja</SelectItem>
-                  <SelectItem value="percent">Persentase saja</SelectItem>
-                </SelectContent>
-              </Select>
-            ) : (
+        {source === "bp" || eepeSubTab === "processing" ? (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+            <div className="space-y-1">
+              <Label className="text-xs">Density</Label>
               <Select
-                value={eepeDisplayMode}
-                onValueChange={(value) => setEepeDisplayMode(value as EepeManualProcessingDisplayMode)}
+                value={density}
+                onValueChange={(value) => setDensity(value as Density)}
               >
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">Nilai + Persentase</SelectItem>
-                  <SelectItem value="values">Nilai saja</SelectItem>
-                  <SelectItem value="percent">Persentase saja</SelectItem>
+                  <SelectItem value="compact">Compact</SelectItem>
+                  <SelectItem value="comfortable">Comfortable</SelectItem>
                 </SelectContent>
               </Select>
-            )}
-          </div>
+            </div>
 
-          {source === "bp" ? (
-            <>
-              <div className="space-y-1">
-                <Label className="text-xs">Section Line</Label>
-                <Select value={sectionModeLine} onValueChange={(value) => setSectionModeLine(value as BpSectionMode)}>
-                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua</SelectItem>
-                    <SelectItem value="total">Total saja</SelectItem>
-                    <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Header</Label>
+              <Select
+                value={headerMode}
+                onValueChange={(value) => setHeaderMode(value as HeaderMode)}
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="excel">Excel</SelectItem>
+                  <SelectItem value="sequential">Sequential</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-              <div className="space-y-1">
-                <Label className="text-xs">Section Total</Label>
-                <Select value={sectionModeTotal} onValueChange={(value) => setSectionModeTotal(value as BpSectionMode)}>
-                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua</SelectItem>
-                    <SelectItem value="total">Total saja</SelectItem>
-                    <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Format Tanggal</Label>
+              <Select
+                value={dateDisplayMode}
+                onValueChange={(value) =>
+                  setDateDisplayMode(value as DateDisplayMode)
+                }
+              >
+                <SelectTrigger className="h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-              <div className="flex items-center gap-2 self-end pb-1">
-                <Switch
-                  id={`show-bp-line-separator-${source}`}
-                  checked={showBpLineSeparator}
-                  onCheckedChange={setShowBpLineSeparator}
-                />
-                <Label htmlFor={`show-bp-line-separator-${source}`} className="cursor-pointer text-xs leading-tight">
-                  Pisah antar line (1 baris kosong)
-                </Label>
-              </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Jump Row</Label>
+              <Input
+                className="h-8 min-w-0 text-xs"
+                type="text"
+                value={jumpRowInput}
+                onChange={(event) => setJumpRowInput(event.target.value)}
+                placeholder="e.g. 10"
+              />
+            </div>
 
-              <div className="flex items-center gap-2 self-end pb-1">
-                <Switch
-                  id={`show-bp-summary-metrics-${source}`}
-                  checked={showBpSummaryMetrics}
-                  onCheckedChange={setShowBpSummaryMetrics}
-                />
-                <Label htmlFor={`show-bp-summary-metrics-${source}`} className="cursor-pointer text-xs leading-tight">
-                  Tampilkan metric ringkasan TOTAL
-                </Label>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="space-y-1">
-                <Label className="text-xs">Mode Rasa</Label>
-                <Select value={eepeRasaMode} onValueChange={(value) => setEepeRasaMode(value as EepeManualRasaMode)}>
-                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="detail">Rasa + Total</SelectItem>
-                    <SelectItem value="total">Total saja</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Jump Col</Label>
+              <Input
+                className="h-8 min-w-0 text-xs"
+                type="text"
+                value={jumpColInput}
+                onChange={(event) => setJumpColInput(event.target.value)}
+                placeholder="e.g. 5"
+              />
+            </div>
 
-              <div className="space-y-1">
-                <Label className="text-xs">Posisi Total BS</Label>
+            <div className="space-y-1">
+              <Label htmlFor={`cutoff-day-bs-${source}`} className="text-xs">
+                Cut-Off s/d tgl
+              </Label>
+              <Input
+                id={`cutoff-day-bs-${source}`}
+                type="number"
+                min={1}
+                max={31}
+                placeholder="Semua"
+                value={cutoffDay ?? ""}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === "") {
+                    setCutoffDay(null);
+                    return;
+                  }
+                  const parsed = Number.parseInt(value, 10);
+                  if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 31) {
+                    setCutoffDay(parsed);
+                  }
+                }}
+                className="h-8 min-w-0 text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+              <p className="text-[10px] text-muted-foreground">
+                {cutoffDay
+                  ? `Menampilkan ${visibleCutoffDayCount} kolom harian hingga tanggal ${cutoffDay}.`
+                  : "Tampilkan seluruh hari pada bulan aktif."}
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <Label className="text-xs">Tampilan</Label>
+              {source === "bp" ? (
                 <Select
-                  value={eepeTotalPlacement}
-                  onValueChange={(value) => void handleEepeTotalPlacementChange(value as EepeManualTotalPlacement)}
-                  disabled={isSavingTotalPlacement}
+                  value={bpDisplayMode}
+                  onValueChange={(value) =>
+                    setBpDisplayMode(value as BpDisplayMode)
+                  }
                 >
-                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="bottom">Bawah per satuan</SelectItem>
-                    <SelectItem value="top">Atas per satuan</SelectItem>
+                    <SelectItem value="all">Nilai + Persentase</SelectItem>
+                    <SelectItem value="values">Nilai saja</SelectItem>
+                    <SelectItem value="percent">Persentase saja</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
+              ) : (
+                <Select
+                  value={eepeDisplayMode}
+                  onValueChange={(value) =>
+                    setEepeDisplayMode(value as EepeManualProcessingDisplayMode)
+                  }
+                >
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Nilai + Persentase</SelectItem>
+                    <SelectItem value="values">Nilai saja</SelectItem>
+                    <SelectItem value="percent">Persentase saja</SelectItem>
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
 
-              <div className="flex items-center gap-2 self-end pb-1">
-                <Switch
-                  id={`show-eepe-input-output-${source}`}
-                  checked={showEepeInputOutput}
-                  onCheckedChange={setShowEepeInputOutput}
-                />
-                <Label htmlFor={`show-eepe-input-output-${source}`} className="cursor-pointer text-xs leading-tight">
-                  Tampilkan INPUT/OUTPUT
-                </Label>
-              </div>
+            {source === "bp" ? (
+              <>
+                <div className="space-y-1">
+                  <Label className="text-xs">Section Line</Label>
+                  <Select
+                    value={sectionModeLine}
+                    onValueChange={(value) =>
+                      setSectionModeLine(value as BpSectionMode)
+                    }
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      <SelectItem value="total">Total saja</SelectItem>
+                      <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-              <div className="flex items-center gap-2 self-end pb-1">
-                <Switch
-                  id={`show-eepe-line-separator-${source}`}
-                  checked={showEepeLineSeparator}
-                  onCheckedChange={setShowEepeLineSeparator}
-                />
-                <Label htmlFor={`show-eepe-line-separator-${source}`} className="cursor-pointer text-xs leading-tight">
-                  Pisah antar line (1 baris kosong)
-                </Label>
-              </div>
-            </>
-          )}
+                <div className="space-y-1">
+                  <Label className="text-xs">Section Total</Label>
+                  <Select
+                    value={sectionModeTotal}
+                    onValueChange={(value) =>
+                      setSectionModeTotal(value as BpSectionMode)
+                    }
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      <SelectItem value="total">Total saja</SelectItem>
+                      <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
 
-          <div className="flex items-center gap-2 self-end pb-1">
-            <Switch
-              id={`hide-empty-rows-bs-processing-${source}`}
-              checked={hideEmptyRows}
-              onCheckedChange={setHideEmptyRows}
-            />
-            <Label
-              htmlFor={`hide-empty-rows-bs-processing-${source}`}
-              className="cursor-pointer text-xs leading-tight"
-            >
-              Sembunyikan baris kosong{hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
-            </Label>
+                <div className="flex items-center gap-2 self-end pb-1">
+                  <Switch
+                    id={`show-bp-line-separator-${source}`}
+                    checked={showBpLineSeparator}
+                    onCheckedChange={setShowBpLineSeparator}
+                  />
+                  <Label
+                    htmlFor={`show-bp-line-separator-${source}`}
+                    className="cursor-pointer text-xs leading-tight"
+                  >
+                    Pisah antar line (1 baris kosong)
+                  </Label>
+                </div>
+
+                <div className="flex items-center gap-2 self-end pb-1">
+                  <Switch
+                    id={`show-bp-summary-metrics-${source}`}
+                    checked={showBpSummaryMetrics}
+                    onCheckedChange={setShowBpSummaryMetrics}
+                  />
+                  <Label
+                    htmlFor={`show-bp-summary-metrics-${source}`}
+                    className="cursor-pointer text-xs leading-tight"
+                  >
+                    Tampilkan metric ringkasan TOTAL
+                  </Label>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="space-y-1">
+                  <Label className="text-xs">Mode Rasa</Label>
+                  <Select
+                    value={eepeRasaMode}
+                    onValueChange={(value) =>
+                      setEepeRasaMode(value as EepeManualRasaMode)
+                    }
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="detail">Rasa + Total</SelectItem>
+                      <SelectItem value="total">Total saja</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Posisi Total BS</Label>
+                  <Select
+                    value={eepeTotalPlacement}
+                    onValueChange={(value) =>
+                      void handleEepeTotalPlacementChange(
+                        value as EepeManualTotalPlacement,
+                      )
+                    }
+                    disabled={isSavingTotalPlacement}
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="bottom">Bawah per satuan</SelectItem>
+                      <SelectItem value="top">Atas per satuan</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex items-center gap-2 self-end pb-1">
+                  <Switch
+                    id={`show-eepe-input-output-${source}`}
+                    checked={showEepeInputOutput}
+                    onCheckedChange={setShowEepeInputOutput}
+                  />
+                  <Label
+                    htmlFor={`show-eepe-input-output-${source}`}
+                    className="cursor-pointer text-xs leading-tight"
+                  >
+                    Tampilkan INPUT/OUTPUT
+                  </Label>
+                </div>
+
+                <div className="flex items-center gap-2 self-end pb-1">
+                  <Switch
+                    id={`show-eepe-line-separator-${source}`}
+                    checked={showEepeLineSeparator}
+                    onCheckedChange={setShowEepeLineSeparator}
+                  />
+                  <Label
+                    htmlFor={`show-eepe-line-separator-${source}`}
+                    className="cursor-pointer text-xs leading-tight"
+                  >
+                    Pisah antar line (1 baris kosong)
+                  </Label>
+                </div>
+              </>
+            )}
+
+            <div className="flex items-center gap-2 self-end pb-1">
+              <Switch
+                id={`hide-empty-rows-bs-processing-${source}`}
+                checked={hideEmptyRows}
+                onCheckedChange={setHideEmptyRows}
+              />
+              <Label
+                htmlFor={`hide-empty-rows-bs-processing-${source}`}
+                className="cursor-pointer text-xs leading-tight"
+              >
+                Sembunyikan baris kosong
+                {hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
+              </Label>
+            </div>
           </div>
-        </div>
         ) : null}
 
         {source === "bp" ? (
           <div className="space-y-3 rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <p className="text-sm font-medium">Estimasi BP (Allu / Non-Allu)</p>
+                <p className="text-sm font-medium">
+                  Estimasi BP (Allu / Non-Allu)
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  Digunakan untuk kolom Estimasi dan pewarnaan persentase pada Pengolahan BS BP.
+                  Digunakan untuk kolom Estimasi dan pewarnaan persentase pada
+                  Pengolahan BS BP.
                 </p>
               </div>
               <Badge variant="outline" className="text-[10px] sm:text-xs">
@@ -2182,7 +2770,10 @@ function BsProcessingPanel({
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <div className="space-y-1">
-                <Label htmlFor={`bp-allu-estimasi-${source}`} className="text-xs">
+                <Label
+                  htmlFor={`bp-allu-estimasi-${source}`}
+                  className="text-xs"
+                >
                   Allu (%)
                 </Label>
                 <Input
@@ -2196,7 +2787,10 @@ function BsProcessingPanel({
               </div>
 
               <div className="space-y-1">
-                <Label htmlFor={`bp-nonallu-estimasi-${source}`} className="text-xs">
+                <Label
+                  htmlFor={`bp-nonallu-estimasi-${source}`}
+                  className="text-xs"
+                >
                   Non-Allu (%)
                 </Label>
                 <Input
@@ -2215,7 +2809,12 @@ function BsProcessingPanel({
                 type="button"
                 size="sm"
                 onClick={handleSaveBpEstimations}
-                disabled={!bpMonthKey || !user || isSavingBpEstimation || bpEstimationLoading}
+                disabled={
+                  !bpMonthKey ||
+                  !user ||
+                  isSavingBpEstimation ||
+                  bpEstimationLoading
+                }
                 className="h-8"
               >
                 {isSavingBpEstimation ? (
@@ -2227,7 +2826,13 @@ function BsProcessingPanel({
                   <span className="text-xs">Simpan Estimasi</span>
                 )}
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleResetBpEstimations} className="h-8">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleResetBpEstimations}
+                className="h-8"
+              >
                 <span className="text-xs">Reset Default</span>
               </Button>
             </div>
@@ -2240,7 +2845,8 @@ function BsProcessingPanel({
               <div>
                 <p className="text-sm font-medium">Estimasi EEPE Manual</p>
                 <p className="text-xs text-muted-foreground">
-                  Estimasi hanya berlaku untuk RASA TOTAL dan dipakai untuk warna persentase.
+                  Estimasi hanya berlaku untuk RASA TOTAL dan dipakai untuk
+                  warna persentase.
                 </p>
               </div>
               <Badge variant="outline" className="text-[10px] sm:text-xs">
@@ -2248,112 +2854,164 @@ function BsProcessingPanel({
               </Badge>
             </div>
 
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              <div className="space-y-1">
-                <Label className="text-xs">Mode Estimasi</Label>
-                <Select
-                  value={eepeEstimationMode}
-                  onValueChange={(value) => setEepeEstimationMode(value as EepeManualEstimationMode)}
-                >
-                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="total">Total saja</SelectItem>
-                    <SelectItem value="per-metric">Isi per-metric</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {manualLineOrder.map((lineLabel) => {
+                const lineMode = lineEstimationModes[lineLabel] ?? "total";
+                const metricRow = lineMetricEstimationInputs[lineLabel] ?? {};
+                const autoTotal = manualMetricOrder.reduce((sum, metric) => {
+                  const parsed = parseMetricInput(metricRow[metric] ?? "");
+                  return parsed === null ? sum : sum + parsed;
+                }, 0);
+
+                return (
+                  <div
+                    key={`line-estimation-${lineLabel}`}
+                    className="space-y-3 rounded-lg border bg-background p-3"
+                  >
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                      <div>
+                        <p className="text-sm font-medium">Line {lineLabel}</p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {lineMode === "total"
+                            ? "1 input total, dibagi otomatis dari baseline."
+                            : "Input metric manual per line."}
+                        </p>
+                      </div>
+                      <div className="w-full sm:w-[170px]">
+                        <Label className="text-[11px]">Mode Line</Label>
+                        <Select
+                          value={lineMode}
+                          onValueChange={(value) =>
+                            setLineEstimationModes((prev) => ({
+                              ...prev,
+                              [lineLabel]: value as EepeManualEstimationMode,
+                            }))
+                          }
+                        >
+                          <SelectTrigger className="mt-1 h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="total">Total saja</SelectItem>
+                            <SelectItem value="per-metric">
+                              Isi per-metric
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+
+                    {lineMode === "total" ? (
+                      <div className="space-y-1">
+                        <Label
+                          htmlFor={`estimasi-line-${source}-${lineLabel}`}
+                          className="text-xs"
+                        >
+                          Target Total BS Line {lineLabel}
+                        </Label>
+                        <Input
+                          id={`estimasi-line-${source}-${lineLabel}`}
+                          inputMode="decimal"
+                          className="h-9 text-xs"
+                          value={lineEstimationInputs[lineLabel] ?? ""}
+                          onChange={(event) =>
+                            setLineEstimationInputs((prev) => ({
+                              ...prev,
+                              [lineLabel]: event.target.value,
+                            }))
+                          }
+                          placeholder="0.00"
+                        />
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {manualMetricOrder.map((metric) => (
+                            <div
+                              key={`metric-input-${lineLabel}-${metric}`}
+                              className="space-y-1"
+                            >
+                              <Label className="text-[11px] leading-tight">
+                                {metric}
+                              </Label>
+                              <Input
+                                inputMode="decimal"
+                                className="h-9 text-xs"
+                                value={metricRow[metric] ?? ""}
+                                onChange={(event) =>
+                                  setLineMetricEstimationInputs((prev) => ({
+                                    ...prev,
+                                    [lineLabel]: {
+                                      ...(prev[lineLabel] ?? {}),
+                                      [metric]: event.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder="0.00"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          TOTAL BS (auto):{" "}
+                          {autoTotal > 0 ? `${autoTotal.toFixed(2)}%` : "-"}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            {eepeEstimationMode === "total" ? (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {manualLineOrder.map((lineLabel) => (
-                  <div key={lineLabel} className="space-y-1">
-                    <Label htmlFor={`estimasi-line-${source}-${lineLabel}`} className="text-xs">
-                      Line {lineLabel}
-                    </Label>
-                    <Input
-                      id={`estimasi-line-${source}-${lineLabel}`}
-                      inputMode="decimal"
-                      className="h-8 text-xs"
-                      value={lineEstimationInputs[lineLabel] ?? ""}
-                      onChange={(event) =>
-                        setLineEstimationInputs((prev) => ({
-                          ...prev,
-                          [lineLabel]: event.target.value,
-                        }))
-                      }
-                      placeholder="0.00"
-                    />
-                  </div>
-                ))}
-                <div className="space-y-1">
-                  <Label htmlFor={`estimasi-line-${source}-TOTAL`} className="text-xs">
-                    TOTAL Semua Line
-                  </Label>
-                  <Input
-                    id={`estimasi-line-${source}-TOTAL`}
-                    inputMode="decimal"
-                    className="h-8 text-xs"
-                    value={lineEstimationInputs.TOTAL ?? ""}
-                    onChange={(event) =>
-                      setLineEstimationInputs((prev) => ({
-                        ...prev,
-                        TOTAL: event.target.value,
-                      }))
-                    }
-                    placeholder="0.00"
-                  />
+            <div className="rounded-lg border border-dashed p-3 sm:p-4">
+              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium">TOTAL Semua Line</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Target global terpisah untuk row TOTAL.
+                  </p>
                 </div>
+                <Badge
+                  variant="secondary"
+                  className="w-fit text-[10px] sm:text-xs"
+                >
+                  Global Target
+                </Badge>
               </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {manualLineOrder.map((lineLabel) => {
-                  const metricRow = lineMetricEstimationInputs[lineLabel] ?? {}
-                  const autoTotal = manualMetricOrder.reduce((sum, metric) => {
-                    const parsed = parseMetricInput(metricRow[metric] ?? "")
-                    return parsed === null ? sum : sum + parsed
-                  }, 0)
-
-                  return (
-                    <div key={`line-metric-${lineLabel}`} className="space-y-2 rounded-md border p-2">
-                      <p className="text-xs font-medium">Line {lineLabel}</p>
-                      <div className="grid grid-cols-1 gap-2">
-                        {manualMetricOrder.map((metric) => (
-                          <div key={`metric-input-${lineLabel}-${metric}`} className="space-y-1">
-                            <Label className="text-[11px] leading-tight">{metric}</Label>
-                            <Input
-                              inputMode="decimal"
-                              className="h-8 text-xs"
-                              value={metricRow[metric] ?? ""}
-                              onChange={(event) =>
-                                setLineMetricEstimationInputs((prev) => ({
-                                  ...prev,
-                                  [lineLabel]: {
-                                    ...(prev[lineLabel] ?? {}),
-                                    [metric]: event.target.value,
-                                  },
-                                }))
-                              }
-                              placeholder="0.00"
-                            />
-                          </div>
-                        ))}
-                      </div>
-                      <p className="text-[11px] text-muted-foreground">
-                        TOTAL BS (auto): {autoTotal > 0 ? `${autoTotal.toFixed(2)}%` : "-"}
-                      </p>
-                    </div>
-                  )
-                })}
+              <div className="mt-3 max-w-sm space-y-1">
+                <Label
+                  htmlFor={`estimasi-line-${source}-TOTAL`}
+                  className="text-xs"
+                >
+                  Total BS Semua Line
+                </Label>
+                <Input
+                  id={`estimasi-line-${source}-TOTAL`}
+                  inputMode="decimal"
+                  className="h-9 text-xs"
+                  value={lineEstimationInputs.TOTAL ?? ""}
+                  onChange={(event) =>
+                    setLineEstimationInputs((prev) => ({
+                      ...prev,
+                      TOTAL: event.target.value,
+                    }))
+                  }
+                  placeholder="0.00"
+                />
               </div>
-            )}
+            </div>
 
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 size="sm"
                 onClick={handleSaveEstimations}
-                disabled={!manualMonthKey || !user || isSavingEstimations || eepeEstimationsLoading}
+                disabled={
+                  !manualMonthKey ||
+                  !user ||
+                  isSavingEstimations ||
+                  eepeEstimationsLoading
+                }
                 className="h-8"
               >
                 {isSavingEstimations ? (
@@ -2365,7 +3023,13 @@ function BsProcessingPanel({
                   <span className="text-xs">Simpan Estimasi</span>
                 )}
               </Button>
-              <Button type="button" size="sm" variant="outline" onClick={handleResetEstimationsToDefault} className="h-8">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={handleResetEstimationsToDefault}
+                className="h-8"
+              >
                 <span className="text-xs">Reset ke Baseline</span>
               </Button>
             </div>
@@ -2375,9 +3039,12 @@ function BsProcessingPanel({
         {source === "eepe-manual" && eepeSubTab === "reject-comparison" ? (
           <div className="space-y-4 rounded-lg border p-3">
             <div className="space-y-1">
-              <p className="text-sm font-medium">Banding Reject OEE vs TOTAL BS EEPE</p>
+              <p className="text-sm font-medium">
+                Banding Reject OEE vs TOTAL BS EEPE
+              </p>
               <p className="text-xs text-muted-foreground">
-                Perbandingan dilakukan per hari dan per line. OEE Reject diakumulasi dari level shift.
+                Perbandingan dilakukan per hari dan per line. OEE Reject
+                diakumulasi dari level shift.
               </p>
             </div>
 
@@ -2392,28 +3059,48 @@ function BsProcessingPanel({
               <>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                   <div className="rounded-md border p-2">
-                    <p className="text-[11px] text-muted-foreground">Overlap Hari</p>
-                    <p className="text-sm font-semibold">{comparisonResult.summary.overlapDateCount}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Overlap Hari
+                    </p>
+                    <p className="text-sm font-semibold">
+                      {comparisonResult.summary.overlapDateCount}
+                    </p>
                   </div>
                   <div className="rounded-md border p-2">
                     <p className="text-[11px] text-muted-foreground">Match</p>
-                    <p className="text-sm font-semibold">{comparisonResult.summary.matchCount}</p>
+                    <p className="text-sm font-semibold">
+                      {comparisonResult.summary.matchCount}
+                    </p>
                   </div>
                   <div className="rounded-md border p-2">
                     <p className="text-[11px] text-muted-foreground">Selisih</p>
-                    <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.gapCount}</p>
+                    <p className="text-sm font-semibold text-destructive">
+                      {comparisonResult.summary.gapCount}
+                    </p>
                   </div>
                   <div className="rounded-md border p-2">
-                    <p className="text-[11px] text-muted-foreground">Missing OEE</p>
-                    <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.missingOeeCount}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Missing OEE
+                    </p>
+                    <p className="text-sm font-semibold text-destructive">
+                      {comparisonResult.summary.missingOeeCount}
+                    </p>
                   </div>
                   <div className="rounded-md border p-2">
-                    <p className="text-[11px] text-muted-foreground">Missing EEPE</p>
-                    <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.missingEepeCount}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Missing EEPE
+                    </p>
+                    <p className="text-sm font-semibold text-destructive">
+                      {comparisonResult.summary.missingEepeCount}
+                    </p>
                   </div>
                   <div className="rounded-md border p-2">
-                    <p className="text-[11px] text-muted-foreground">Duplikat</p>
-                    <p className="text-sm font-semibold">{comparisonResult.summary.duplicateCount}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Duplikat
+                    </p>
+                    <p className="text-sm font-semibold">
+                      {comparisonResult.summary.duplicateCount}
+                    </p>
                   </div>
                 </div>
 
@@ -2422,7 +3109,11 @@ function BsProcessingPanel({
                     <Label className="text-xs">Status</Label>
                     <Select
                       value={comparisonStatusFilter}
-                      onValueChange={(value) => setComparisonStatusFilter(value as BsComparisonStatusFilter)}
+                      onValueChange={(value) =>
+                        setComparisonStatusFilter(
+                          value as BsComparisonStatusFilter,
+                        )
+                      }
                     >
                       <SelectTrigger className="h-8 text-xs">
                         <SelectValue />
@@ -2431,7 +3122,9 @@ function BsProcessingPanel({
                         <SelectItem value="all">Semua</SelectItem>
                         <SelectItem value="gap">Selisih saja</SelectItem>
                         <SelectItem value="missing">Missing saja</SelectItem>
-                        <SelectItem value="duplicate-note">Ada catatan duplikat</SelectItem>
+                        <SelectItem value="duplicate-note">
+                          Ada catatan duplikat
+                        </SelectItem>
                         <SelectItem value="match">Match saja</SelectItem>
                       </SelectContent>
                     </Select>
@@ -2443,7 +3136,10 @@ function BsProcessingPanel({
                       checked={hideMatchedRows}
                       onCheckedChange={setHideMatchedRows}
                     />
-                    <Label htmlFor={`hide-matched-comparison-${source}`} className="cursor-pointer text-xs leading-tight">
+                    <Label
+                      htmlFor={`hide-matched-comparison-${source}`}
+                      className="cursor-pointer text-xs leading-tight"
+                    >
                       Sembunyikan match
                     </Label>
                   </div>
@@ -2454,14 +3150,18 @@ function BsProcessingPanel({
                       checked={hideZeroRows}
                       onCheckedChange={setHideZeroRows}
                     />
-                    <Label htmlFor={`hide-zero-comparison-${source}`} className="cursor-pointer text-xs leading-tight">
+                    <Label
+                      htmlFor={`hide-zero-comparison-${source}`}
+                      className="cursor-pointer text-xs leading-tight"
+                    >
                       Sembunyikan nol-nol
                     </Label>
                   </div>
 
                   <div className="flex items-end">
                     <Badge variant="outline" className="text-[10px] sm:text-xs">
-                      Ditampilkan: {filteredComparisonRows.length} / {comparisonRows.length}
+                      Ditampilkan: {filteredComparisonRows.length} /{" "}
+                      {comparisonRows.length}
                     </Badge>
                   </div>
                 </div>
@@ -2472,7 +3172,11 @@ function BsProcessingPanel({
                     variant="outline"
                     size="sm"
                     onClick={handleExportComparisonCsv}
-                    disabled={isComparisonLoading || filteredComparisonRows.length === 0 || isExportingComparisonCsv}
+                    disabled={
+                      isComparisonLoading ||
+                      filteredComparisonRows.length === 0 ||
+                      isExportingComparisonCsv
+                    }
                     className="h-8 w-full justify-center gap-1.5 sm:w-auto"
                   >
                     {isExportingComparisonCsv ? (
@@ -2488,7 +3192,11 @@ function BsProcessingPanel({
                     variant="outline"
                     size="sm"
                     onClick={handleExportComparisonExcel}
-                    disabled={isComparisonLoading || filteredComparisonRows.length === 0 || isExportingComparisonExcel}
+                    disabled={
+                      isComparisonLoading ||
+                      filteredComparisonRows.length === 0 ||
+                      isExportingComparisonExcel
+                    }
                     className="h-8 w-full justify-center gap-1.5 sm:w-auto"
                   >
                     {isExportingComparisonExcel ? (
@@ -2504,39 +3212,73 @@ function BsProcessingPanel({
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="whitespace-nowrap text-xs">Tanggal</TableHead>
-                        <TableHead className="whitespace-nowrap text-xs">Line</TableHead>
-                        <TableHead className="whitespace-nowrap text-xs text-right">Reject OEE</TableHead>
-                        <TableHead className="whitespace-nowrap text-xs text-right">TOTAL BS EEPE</TableHead>
-                        <TableHead className="whitespace-nowrap text-xs text-right">Selisih</TableHead>
-                        <TableHead className="whitespace-nowrap text-xs">Status</TableHead>
-                        <TableHead className="whitespace-nowrap text-xs">Catatan</TableHead>
+                        <TableHead className="whitespace-nowrap text-xs">
+                          Tanggal
+                        </TableHead>
+                        <TableHead className="whitespace-nowrap text-xs">
+                          Line
+                        </TableHead>
+                        <TableHead className="whitespace-nowrap text-xs text-right">
+                          Reject OEE
+                        </TableHead>
+                        <TableHead className="whitespace-nowrap text-xs text-right">
+                          TOTAL BS EEPE
+                        </TableHead>
+                        <TableHead className="whitespace-nowrap text-xs text-right">
+                          Selisih
+                        </TableHead>
+                        <TableHead className="whitespace-nowrap text-xs">
+                          Status
+                        </TableHead>
+                        <TableHead className="whitespace-nowrap text-xs">
+                          Catatan
+                        </TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {filteredComparisonRows.length === 0 ? (
                         <TableRow>
-                          <TableCell colSpan={7} className="py-8 text-center text-xs text-muted-foreground">
+                          <TableCell
+                            colSpan={7}
+                            className="py-8 text-center text-xs text-muted-foreground"
+                          >
                             Tidak ada data perbandingan untuk filter saat ini.
                           </TableCell>
                         </TableRow>
                       ) : (
                         filteredComparisonRows.map((row) => (
                           <TableRow key={`${row.dateKey}-${row.lineNumber}`}>
-                            <TableCell className="text-xs">{formatComparisonDate(row.dateKey)}</TableCell>
-                            <TableCell className="text-xs">{row.lineLabel}</TableCell>
-                            <TableCell className="text-right text-xs">{formatComparisonNumber(row.oeeRejects)}</TableCell>
-                            <TableCell className="text-right text-xs">{formatComparisonNumber(row.eepeTotalBs)}</TableCell>
+                            <TableCell className="text-xs">
+                              {formatComparisonDate(row.dateKey)}
+                            </TableCell>
+                            <TableCell className="text-xs">
+                              {row.lineLabel}
+                            </TableCell>
                             <TableCell className="text-right text-xs">
-                              {row.gap === null ? "-" : formatComparisonNumber(row.gap)}
+                              {formatComparisonNumber(row.oeeRejects)}
+                            </TableCell>
+                            <TableCell className="text-right text-xs">
+                              {formatComparisonNumber(row.eepeTotalBs)}
+                            </TableCell>
+                            <TableCell className="text-right text-xs">
+                              {row.gap === null
+                                ? "-"
+                                : formatComparisonNumber(row.gap)}
                             </TableCell>
                             <TableCell>
-                              <Badge variant={getComparisonStatusBadgeVariant(row.status)} className="text-[10px] sm:text-xs">
+                              <Badge
+                                variant={getComparisonStatusBadgeVariant(
+                                  row.status,
+                                )}
+                                className="text-[10px] sm:text-xs"
+                              >
                                 {getComparisonStatusLabel(row.status)}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-xs text-muted-foreground">
-                              {row.notes.length > 0 ? row.notes.join(", ") : "-"}
+                              {row.notes.length > 0
+                                ? row.notes.join(", ")
+                                : "-"}
                             </TableCell>
                           </TableRow>
                         ))
@@ -2547,206 +3289,317 @@ function BsProcessingPanel({
               </>
             ) : (
               <div className="rounded-md border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">
-                Data OEE Entry atau EEPE Manual belum lengkap untuk dibandingkan.
+                Data OEE Entry atau EEPE Manual belum lengkap untuk
+                dibandingkan.
               </div>
             )}
           </div>
         ) : null}
 
-        {(source === "bp" || eepeSubTab === "processing") ? (
-        <div className="flex flex-wrap gap-1.5 sm:gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleAutoFit}
-            disabled={isAutoFitting}
-            className="h-8 gap-1.5 px-2 sm:px-3"
-          >
-            {isAutoFitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-            <span className="text-xs">Auto-fit</span>
-          </Button>
+        {source === "bp" || eepeSubTab === "processing" ? (
+          <div className="flex flex-wrap gap-1.5 sm:gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleAutoFit}
+              disabled={isAutoFitting}
+              className="h-8 gap-1.5 px-2 sm:px-3"
+            >
+              {isAutoFitting ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : null}
+              <span className="text-xs">Auto-fit</span>
+            </Button>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => setColumnWidths([])}
-            className="h-8 gap-1.5 px-2 sm:px-3"
-          >
-            <span className="text-xs">Reset</span>
-          </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setColumnWidths([])}
+              className="h-8 gap-1.5 px-2 sm:px-3"
+            >
+              <span className="text-xs">Reset</span>
+            </Button>
 
-          <Popover open={isStyleOpen} onOpenChange={setIsStyleOpen}>
-            <PopoverTrigger asChild>
-              <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 px-2 sm:px-3">
-                <Palette className="h-3.5 w-3.5" />
-                <span className="hidden text-xs sm:inline">Style</span>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
-              <div className="space-y-1">
-                <p className="text-sm font-semibold">Style {source === "bp" ? "BP Rekap BS" : "EEPE Manual"}</p>
-                <p className="text-xs text-muted-foreground">Gunakan HEX (#RRGGBB) atau RGB (rgb(r,g,b)).</p>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-semibold tracking-wide text-muted-foreground">Header & Total</p>
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {ROW_STYLE_ITEMS.map((item) => (
-                    <div key={`row-style-${item.key}`} className="space-y-2 rounded-md border p-2.5">
-                      <p className="text-xs font-medium">{item.label}</p>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Background</Label>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="color"
-                            value={toColorInputHex(styleDraft.row[item.key].bg, activeTableStyle.row[item.key].bg)}
-                            onChange={(event) => updateRowStyleDraft(item.key, "bg", event.target.value)}
-                            className="h-8 w-10 shrink-0 p-1"
-                          />
-                          <Input
-                            value={styleDraft.row[item.key].bg}
-                            onChange={(event) => updateRowStyleDraft(item.key, "bg", event.target.value)}
-                            placeholder={defaultTableStyle.row[item.key].bg}
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Font</Label>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="color"
-                            value={toColorInputHex(styleDraft.row[item.key].text, activeTableStyle.row[item.key].text)}
-                            onChange={(event) => updateRowStyleDraft(item.key, "text", event.target.value)}
-                            className="h-8 w-10 shrink-0 p-1"
-                          />
-                          <Input
-                            value={styleDraft.row[item.key].text}
-                            onChange={(event) => updateRowStyleDraft(item.key, "text", event.target.value)}
-                            placeholder={defaultTableStyle.row[item.key].text}
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-semibold tracking-wide text-muted-foreground">Period, YTD, GRAND, Persentase</p>
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {CELL_STYLE_ITEMS.map((item) => (
-                    <div key={`cell-style-${item.key}`} className="space-y-2 rounded-md border p-2.5">
-                      <p className="text-xs font-medium">{item.label}</p>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Background</Label>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="color"
-                            value={toColorInputHex(styleDraft.cell[item.key].bg, activeTableStyle.cell[item.key].bg)}
-                            onChange={(event) => updateCellStyleDraft(item.key, "bg", event.target.value)}
-                            className="h-8 w-10 shrink-0 p-1"
-                          />
-                          <Input
-                            value={styleDraft.cell[item.key].bg}
-                            onChange={(event) => updateCellStyleDraft(item.key, "bg", event.target.value)}
-                            placeholder={defaultTableStyle.cell[item.key].bg}
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Font</Label>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="color"
-                            value={toColorInputHex(styleDraft.cell[item.key].text, activeTableStyle.cell[item.key].text)}
-                            onChange={(event) => updateCellStyleDraft(item.key, "text", event.target.value)}
-                            className="h-8 w-10 shrink-0 p-1"
-                          />
-                          <Input
-                            value={styleDraft.cell[item.key].text}
-                            onChange={(event) => updateCellStyleDraft(item.key, "text", event.target.value)}
-                            placeholder={defaultTableStyle.cell[item.key].text}
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={handleResetStyleDraft} className="h-8 text-xs">
-                  Default
+            <Popover open={isStyleOpen} onOpenChange={setIsStyleOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 px-2 sm:px-3"
+                >
+                  <Palette className="h-3.5 w-3.5" />
+                  <span className="hidden text-xs sm:inline">Style</span>
                 </Button>
-                <Button size="sm" onClick={handleSaveStyle} disabled={isSavingStyle} className="h-8 text-xs">
-                  {isSavingStyle ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
-                  Simpan
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3"
+              >
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">
+                    Style {source === "bp" ? "BP Rekap BS" : "EEPE Manual"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Gunakan HEX (#RRGGBB) atau RGB (rgb(r,g,b)).
+                  </p>
+                </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleExportCsv}
-            disabled={isExportingCsv}
-            className="h-8 gap-1.5 px-2 sm:px-3"
-          >
-            {isExportingCsv ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-            )}
-            <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
-          </Button>
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold tracking-wide text-muted-foreground">
+                    Header & Total
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {ROW_STYLE_ITEMS.map((item) => (
+                      <div
+                        key={`row-style-${item.key}`}
+                        className="space-y-2 rounded-md border p-2.5"
+                      >
+                        <p className="text-xs font-medium">{item.label}</p>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-muted-foreground">
+                            Background
+                          </Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="color"
+                              value={toColorInputHex(
+                                styleDraft.row[item.key].bg,
+                                activeTableStyle.row[item.key].bg,
+                              )}
+                              onChange={(event) =>
+                                updateRowStyleDraft(
+                                  item.key,
+                                  "bg",
+                                  event.target.value,
+                                )
+                              }
+                              className="h-8 w-10 shrink-0 p-1"
+                            />
+                            <Input
+                              value={styleDraft.row[item.key].bg}
+                              onChange={(event) =>
+                                updateRowStyleDraft(
+                                  item.key,
+                                  "bg",
+                                  event.target.value,
+                                )
+                              }
+                              placeholder={defaultTableStyle.row[item.key].bg}
+                              className="h-8 text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-muted-foreground">
+                            Font
+                          </Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="color"
+                              value={toColorInputHex(
+                                styleDraft.row[item.key].text,
+                                activeTableStyle.row[item.key].text,
+                              )}
+                              onChange={(event) =>
+                                updateRowStyleDraft(
+                                  item.key,
+                                  "text",
+                                  event.target.value,
+                                )
+                              }
+                              className="h-8 w-10 shrink-0 p-1"
+                            />
+                            <Input
+                              value={styleDraft.row[item.key].text}
+                              onChange={(event) =>
+                                updateRowStyleDraft(
+                                  item.key,
+                                  "text",
+                                  event.target.value,
+                                )
+                              }
+                              placeholder={defaultTableStyle.row[item.key].text}
+                              className="h-8 text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={handleExportExcel}
-            disabled={isExportingExcel}
-            className="h-8 gap-1.5 px-2 sm:px-3"
-          >
-            {isExportingExcel ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-            )}
-            <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
-          </Button>
-        </div>
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold tracking-wide text-muted-foreground">
+                    Period, YTD, GRAND, Persentase
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {CELL_STYLE_ITEMS.map((item) => (
+                      <div
+                        key={`cell-style-${item.key}`}
+                        className="space-y-2 rounded-md border p-2.5"
+                      >
+                        <p className="text-xs font-medium">{item.label}</p>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-muted-foreground">
+                            Background
+                          </Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="color"
+                              value={toColorInputHex(
+                                styleDraft.cell[item.key].bg,
+                                activeTableStyle.cell[item.key].bg,
+                              )}
+                              onChange={(event) =>
+                                updateCellStyleDraft(
+                                  item.key,
+                                  "bg",
+                                  event.target.value,
+                                )
+                              }
+                              className="h-8 w-10 shrink-0 p-1"
+                            />
+                            <Input
+                              value={styleDraft.cell[item.key].bg}
+                              onChange={(event) =>
+                                updateCellStyleDraft(
+                                  item.key,
+                                  "bg",
+                                  event.target.value,
+                                )
+                              }
+                              placeholder={defaultTableStyle.cell[item.key].bg}
+                              className="h-8 text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-muted-foreground">
+                            Font
+                          </Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="color"
+                              value={toColorInputHex(
+                                styleDraft.cell[item.key].text,
+                                activeTableStyle.cell[item.key].text,
+                              )}
+                              onChange={(event) =>
+                                updateCellStyleDraft(
+                                  item.key,
+                                  "text",
+                                  event.target.value,
+                                )
+                              }
+                              className="h-8 w-10 shrink-0 p-1"
+                            />
+                            <Input
+                              value={styleDraft.cell[item.key].text}
+                              onChange={(event) =>
+                                updateCellStyleDraft(
+                                  item.key,
+                                  "text",
+                                  event.target.value,
+                                )
+                              }
+                              placeholder={
+                                defaultTableStyle.cell[item.key].text
+                              }
+                              className="h-8 text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleResetStyleDraft}
+                    className="h-8 text-xs"
+                  >
+                    Default
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={handleSaveStyle}
+                    disabled={isSavingStyle}
+                    className="h-8 text-xs"
+                  >
+                    {isSavingStyle ? (
+                      <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                    ) : null}
+                    Simpan
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportCsv}
+              disabled={isExportingCsv}
+              className="h-8 gap-1.5 px-2 sm:px-3"
+            >
+              {isExportingCsv ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden text-xs sm:inline">Export</span>{" "}
+              <span className="text-xs">CSV</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportExcel}
+              disabled={isExportingExcel}
+              className="h-8 gap-1.5 px-2 sm:px-3"
+            >
+              {isExportingExcel ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden text-xs sm:inline">Export</span>{" "}
+              <span className="text-xs">Excel</span>
+            </Button>
+          </div>
         ) : null}
 
-        {(source === "bp" || eepeSubTab === "processing") ? (preview && tableModel ? (
-          <div style={bsStyleCssVars}>
-            <VirtualizedGrid
-              preview={preview}
-              density={density}
-              jumpRowInput={jumpRowInput}
-              jumpColInput={jumpColInput}
-              headerMode={headerMode}
-              dateDisplayMode={dateDisplayMode}
-              columnWidths={columnWidths}
-              tableModel={tableModel}
-              getRowClassName={getRowClassName}
-              getCellClassName={getCellClassName}
-            />
-          </div>
-        ) : (
-          <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
-            Tidak ada data yang bisa ditampilkan untuk filter saat ini.
-          </div>
-        )) : null}
+        {source === "bp" || eepeSubTab === "processing" ? (
+          preview && tableModel ? (
+            <div style={bsStyleCssVars}>
+              <VirtualizedGrid
+                preview={preview}
+                density={density}
+                jumpRowInput={jumpRowInput}
+                jumpColInput={jumpColInput}
+                headerMode={headerMode}
+                dateDisplayMode={dateDisplayMode}
+                columnWidths={columnWidths}
+                tableModel={tableModel}
+                getRowClassName={getRowClassName}
+                getCellClassName={getCellClassName}
+              />
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
+              Tidak ada data yang bisa ditampilkan untuk filter saat ini.
+            </div>
+          )
+        ) : null}
       </CardContent>
     </Card>
-  )
+  );
 }

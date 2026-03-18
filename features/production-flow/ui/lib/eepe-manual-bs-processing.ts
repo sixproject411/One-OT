@@ -1,28 +1,32 @@
-import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
+import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils";
 
-export type EepeManualProcessingDisplayMode = "all" | "values" | "percent"
-export type EepeManualRasaMode = "detail" | "total"
-export type EepeManualEstimationMode = "total" | "per-metric"
+export type EepeManualProcessingDisplayMode = "all" | "values" | "percent";
+export type EepeManualRasaMode = "detail" | "total";
+export type EepeManualEstimationMode = "total" | "per-metric";
+export type EepeManualModeByLine = Record<string, EepeManualEstimationMode>;
 
 interface EepeManualSchema {
-  lineCol: number
-  rasaCol: number | null
-  metricCol: number
-  unitCol: number | null
-  estimasiCol: number | null
-  dataStartCol: number
-  headerRows: number
+  lineCol: number;
+  rasaCol: number | null;
+  metricCol: number;
+  unitCol: number | null;
+  estimasiCol: number | null;
+  dataStartCol: number;
+  headerRows: number;
 }
 
 interface EepeManualBaselineLine {
-  total: number
-  metricProfile: Record<string, number>
+  total: number;
+  metricProfile: Record<string, number>;
 }
 
-export type EepeManualLineTotals = Record<string, number>
-export type EepeManualMetricsByLine = Record<string, Partial<Record<string, number>>>
+export type EepeManualLineTotals = Record<string, number>;
+export type EepeManualMetricsByLine = Record<
+  string,
+  Partial<Record<string, number>>
+>;
 
-const HEADER_ROWS = 3
+const HEADER_ROWS = 3;
 const PERCENT_METRIC_ORDER = [
   "BS Adonan",
   "BS Cream",
@@ -38,13 +42,15 @@ const PERCENT_METRIC_ORDER = [
   "BS Overweight",
   "BS Proses",
   "TOTAL BS",
-]
+];
 
-const VALUE_METRIC_ORDER = [...PERCENT_METRIC_ORDER, "INPUT", "OUTPUT"]
-const BS_METRICS = new Set(PERCENT_METRIC_ORDER)
-const VALUE_METRIC_SET = new Set(VALUE_METRIC_ORDER)
-const PERCENT_COMPONENT_METRICS = PERCENT_METRIC_ORDER.filter((metric) => metric !== "TOTAL BS")
-const ESTIMASI_SNAP_STEP_INT = 5
+const VALUE_METRIC_ORDER = [...PERCENT_METRIC_ORDER, "INPUT", "OUTPUT"];
+const BS_METRICS = new Set(PERCENT_METRIC_ORDER);
+const VALUE_METRIC_SET = new Set(VALUE_METRIC_ORDER);
+const PERCENT_COMPONENT_METRICS = PERCENT_METRIC_ORDER.filter(
+  (metric) => metric !== "TOTAL BS",
+);
+const ESTIMASI_SNAP_STEP_INT = 5;
 const ESTIMASI_BALANCING_ORDER = [
   "BS Proses",
   "BS Overweight",
@@ -59,7 +65,7 @@ const ESTIMASI_BALANCING_ORDER = [
   "BS Cream",
   "BS Adonan",
   "BS Uji Bocor",
-] as const
+] as const;
 
 const EEPE_MANUAL_BASELINE_BY_LINE: Record<string, EepeManualBaselineLine> = {
   "09": {
@@ -214,87 +220,96 @@ const EEPE_MANUAL_BASELINE_BY_LINE: Record<string, EepeManualBaselineLine> = {
       "TOTAL BS": 11.2,
     },
   },
-}
+};
 
-const EEPE_MANUAL_LINE_ORDER = Object.keys(EEPE_MANUAL_BASELINE_BY_LINE)
+const EEPE_MANUAL_LINE_ORDER = Object.keys(EEPE_MANUAL_BASELINE_BY_LINE);
 
 function parseNumericValue(raw: CellValue): number | null {
   if (typeof raw === "number") {
-    return Number.isFinite(raw) ? raw : null
+    return Number.isFinite(raw) ? raw : null;
   }
 
   if (typeof raw !== "string") {
-    return null
+    return null;
   }
 
-  const compact = raw.trim().replace(/\s+/g, "")
-  if (!compact) return null
+  const compact = raw.trim().replace(/\s+/g, "");
+  if (!compact) return null;
 
-  const hasDot = compact.includes(".")
-  const hasComma = compact.includes(",")
+  const hasDot = compact.includes(".");
+  const hasComma = compact.includes(",");
 
-  let normalized = compact
+  let normalized = compact;
   if (hasDot && hasComma) {
-    normalized = compact.replace(/\./g, "").replace(/,/g, ".")
+    normalized = compact.replace(/\./g, "").replace(/,/g, ".");
   } else if (hasComma && !hasDot) {
-    normalized = compact.replace(/,/g, ".")
+    normalized = compact.replace(/,/g, ".");
   } else {
-    normalized = compact.replace(/,/g, "")
+    normalized = compact.replace(/,/g, "");
   }
 
-  const parsed = Number(normalized)
-  return Number.isFinite(parsed) ? parsed : null
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 function formatCalculatedPercent(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return ""
-  return `${value}%`
+  if (value === null || !Number.isFinite(value)) return "";
+  return `${value}%`;
 }
 
-function calculatePercent(numerator: number | null, denominator: number | null): number | null {
-  if (numerator === null || denominator === null) return null
-  if (!Number.isFinite(numerator) || !Number.isFinite(denominator)) return null
-  if (Math.abs(denominator) < 1e-9) return null
-  return (numerator / denominator) * 100
+function calculatePercent(
+  numerator: number | null,
+  denominator: number | null,
+): number | null {
+  if (numerator === null || denominator === null) return null;
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator)) return null;
+  if (Math.abs(denominator) < 1e-9) return null;
+  return (numerator / denominator) * 100;
 }
 
 function normalizeText(value: CellValue): string {
-  return String(value ?? "").trim().toUpperCase().replace(/\s+/g, " ")
+  return String(value ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, " ");
 }
 
 function isPercentMetric(metricLabel: string) {
-  return metricLabel.trim().endsWith("(%)")
+  return metricLabel.trim().endsWith("(%)");
 }
 
 function findEepeHeaderRowIndex(aoa: CellValue[][]): number {
-  const searchLimit = Math.min(aoa.length, 24)
+  const searchLimit = Math.min(aoa.length, 24);
   for (let i = 0; i < searchLimit; i += 1) {
-    const row = aoa[i] ?? []
-    if (normalizeText(row[0]) !== "LINE") continue
-    const hasRasa = normalizeText(row[1]) === "RASA"
-    const metricCol = hasRasa ? 2 : 1
+    const row = aoa[i] ?? [];
+    if (normalizeText(row[0]) !== "LINE") continue;
+    const hasRasa = normalizeText(row[1]) === "RASA";
+    const metricCol = hasRasa ? 2 : 1;
     if (normalizeText(row[metricCol]) === "METRIC") {
-      return i
+      return i;
     }
   }
 
-  return 2
+  return 2;
 }
 
 export function resolveEepeManualSchema(aoa: CellValue[][]): EepeManualSchema {
-  const headerRowIndex = findEepeHeaderRowIndex(aoa)
-  const header = aoa[headerRowIndex] ?? []
-  const lineCol = 0
-  const hasRasa = normalizeText(header[1]) === "RASA"
-  const rasaCol = hasRasa ? 1 : null
-  const metricCol = hasRasa ? 2 : 1
-  const unitColCandidate = metricCol + 1
-  const hasUnit = normalizeText(header[unitColCandidate]) === "SATUAN" || normalizeText(header[unitColCandidate]) === "UNIT"
-  const unitCol = hasUnit ? unitColCandidate : null
-  const estimasiColCandidate = metricCol + (hasUnit ? 2 : 1)
-  const hasEstimasi = normalizeText(header[estimasiColCandidate]) === "ESTIMASI"
-  const estimasiCol = hasEstimasi ? estimasiColCandidate : null
-  const dataStartCol = (estimasiCol ?? unitCol ?? metricCol) + 1
+  const headerRowIndex = findEepeHeaderRowIndex(aoa);
+  const header = aoa[headerRowIndex] ?? [];
+  const lineCol = 0;
+  const hasRasa = normalizeText(header[1]) === "RASA";
+  const rasaCol = hasRasa ? 1 : null;
+  const metricCol = hasRasa ? 2 : 1;
+  const unitColCandidate = metricCol + 1;
+  const hasUnit =
+    normalizeText(header[unitColCandidate]) === "SATUAN" ||
+    normalizeText(header[unitColCandidate]) === "UNIT";
+  const unitCol = hasUnit ? unitColCandidate : null;
+  const estimasiColCandidate = metricCol + (hasUnit ? 2 : 1);
+  const hasEstimasi =
+    normalizeText(header[estimasiColCandidate]) === "ESTIMASI";
+  const estimasiCol = hasEstimasi ? estimasiColCandidate : null;
+  const dataStartCol = (estimasiCol ?? unitCol ?? metricCol) + 1;
 
   return {
     lineCol,
@@ -304,219 +319,262 @@ export function resolveEepeManualSchema(aoa: CellValue[][]): EepeManualSchema {
     estimasiCol,
     dataStartCol,
     headerRows: headerRowIndex + 1,
-  }
+  };
 }
 
 function buildLineRasaKey(row: CellValue[], schema: EepeManualSchema) {
-  const line = String(row[schema.lineCol] ?? "").trim()
-  const rasa = schema.rasaCol === null ? "TOTAL" : String(row[schema.rasaCol] ?? "").trim() || "TOTAL"
-  return `${line}|${rasa.toUpperCase()}`
+  const line = String(row[schema.lineCol] ?? "").trim();
+  const rasa =
+    schema.rasaCol === null
+      ? "TOTAL"
+      : String(row[schema.rasaCol] ?? "").trim() || "TOTAL";
+  return `${line}|${rasa.toUpperCase()}`;
 }
 
 function isNumericLine(lineLabel: string) {
-  return /^\d+$/.test(lineLabel)
+  return /^\d+$/.test(lineLabel);
 }
 
 export function injectEepeManualPercentRows(aoa: CellValue[][]): CellValue[][] {
   if (aoa.length <= HEADER_ROWS) {
-    return aoa.map((row) => row.slice())
+    return aoa.map((row) => row.slice());
   }
 
-  const schema = resolveEepeManualSchema(aoa)
-  const nextAoa: CellValue[][] = aoa.slice(0, schema.headerRows).map((row) => row.slice())
-  const inputRowByLineRasa = new Map<string, CellValue[]>()
+  const schema = resolveEepeManualSchema(aoa);
+  const nextAoa: CellValue[][] = aoa
+    .slice(0, schema.headerRows)
+    .map((row) => row.slice());
+  const inputRowByLineRasa = new Map<string, CellValue[]>();
 
   for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
-    const row = aoa[rowIndex] ?? []
-    const metric = String(row[schema.metricCol] ?? "").trim()
+    const row = aoa[rowIndex] ?? [];
+    const metric = String(row[schema.metricCol] ?? "").trim();
     if (metric === "INPUT") {
-      inputRowByLineRasa.set(buildLineRasaKey(row, schema), row)
+      inputRowByLineRasa.set(buildLineRasaKey(row, schema), row);
     }
   }
 
   const flushGroup = (groupRows: CellValue[][]) => {
     if (groupRows.length === 0) {
-      return
+      return;
     }
 
-    const metricRowMap = new Map<string, CellValue[]>()
-    const fallbackRows: CellValue[][] = []
+    const metricRowMap = new Map<string, CellValue[]>();
+    const fallbackRows: CellValue[][] = [];
 
     groupRows.forEach((groupRow) => {
-      const metric = String(groupRow[schema.metricCol] ?? "").trim()
+      const metric = String(groupRow[schema.metricCol] ?? "").trim();
       if (!metric || isPercentMetric(metric)) {
-        return
+        return;
       }
 
       if (VALUE_METRIC_SET.has(metric) && !metricRowMap.has(metric)) {
-        metricRowMap.set(metric, groupRow)
+        metricRowMap.set(metric, groupRow);
       } else {
-        fallbackRows.push(groupRow)
+        fallbackRows.push(groupRow);
       }
-    })
+    });
 
     VALUE_METRIC_ORDER.forEach((metric) => {
-      const row = metricRowMap.get(metric)
+      const row = metricRowMap.get(metric);
       if (row) {
-        nextAoa.push(row.slice())
+        nextAoa.push(row.slice());
       }
-    })
+    });
 
     fallbackRows.forEach((row) => {
-      nextAoa.push(row.slice())
-    })
+      nextAoa.push(row.slice());
+    });
 
-    const firstRow = groupRows[0]
-    const inputRow = inputRowByLineRasa.get(buildLineRasaKey(firstRow, schema))
+    const firstRow = groupRows[0];
+    const inputRow = inputRowByLineRasa.get(buildLineRasaKey(firstRow, schema));
 
     PERCENT_METRIC_ORDER.forEach((metric) => {
-      const sourceRow = metricRowMap.get(metric)
+      const sourceRow = metricRowMap.get(metric);
       if (!sourceRow || !BS_METRICS.has(metric)) {
-        return
+        return;
       }
 
-      const rowLength = Math.max(sourceRow.length, inputRow?.length ?? 0)
-      const percentRow = Array.from<CellValue>({ length: rowLength }).fill("")
-      percentRow[schema.lineCol] = sourceRow[schema.lineCol] ?? ""
+      const rowLength = Math.max(sourceRow.length, inputRow?.length ?? 0);
+      const percentRow = Array.from<CellValue>({ length: rowLength }).fill("");
+      percentRow[schema.lineCol] = sourceRow[schema.lineCol] ?? "";
       if (schema.rasaCol !== null) {
-        percentRow[schema.rasaCol] = sourceRow[schema.rasaCol] ?? ""
+        percentRow[schema.rasaCol] = sourceRow[schema.rasaCol] ?? "";
       }
-      percentRow[schema.metricCol] = `${metric} (%)`
+      percentRow[schema.metricCol] = `${metric} (%)`;
 
-      for (let colIndex = schema.dataStartCol; colIndex < rowLength; colIndex += 1) {
-        const numerator = parseNumericValue(sourceRow[colIndex] ?? null)
-        const denominator = parseNumericValue(inputRow?.[colIndex] ?? null)
-        percentRow[colIndex] = formatCalculatedPercent(calculatePercent(numerator, denominator))
+      for (
+        let colIndex = schema.dataStartCol;
+        colIndex < rowLength;
+        colIndex += 1
+      ) {
+        const numerator = parseNumericValue(sourceRow[colIndex] ?? null);
+        const denominator = parseNumericValue(inputRow?.[colIndex] ?? null);
+        percentRow[colIndex] = formatCalculatedPercent(
+          calculatePercent(numerator, denominator),
+        );
       }
 
-      nextAoa.push(percentRow)
-    })
-  }
+      nextAoa.push(percentRow);
+    });
+  };
 
-  let currentGroupKey: string | null = null
-  let currentGroupRows: CellValue[][] = []
+  let currentGroupKey: string | null = null;
+  let currentGroupRows: CellValue[][] = [];
 
   for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
-    const row = aoa[rowIndex] ?? []
-    const groupKey = buildLineRasaKey(row, schema)
+    const row = aoa[rowIndex] ?? [];
+    const groupKey = buildLineRasaKey(row, schema);
 
     if (currentGroupKey === null) {
-      currentGroupKey = groupKey
+      currentGroupKey = groupKey;
     }
 
     if (groupKey !== currentGroupKey) {
-      flushGroup(currentGroupRows)
-      currentGroupRows = []
-      currentGroupKey = groupKey
+      flushGroup(currentGroupRows);
+      currentGroupRows = [];
+      currentGroupKey = groupKey;
     }
 
-    currentGroupRows.push(row)
+    currentGroupRows.push(row);
   }
 
-  flushGroup(currentGroupRows)
+  flushGroup(currentGroupRows);
 
-  return nextAoa
+  return nextAoa;
 }
 
-export function injectEepeManualAllLinesTotalRows(aoa: CellValue[][]): CellValue[][] {
+export function injectEepeManualAllLinesTotalRows(
+  aoa: CellValue[][],
+): CellValue[][] {
   if (aoa.length <= HEADER_ROWS) {
-    return aoa.map((row) => row.slice())
+    return aoa.map((row) => row.slice());
   }
 
-  const schema = resolveEepeManualSchema(aoa)
+  const schema = resolveEepeManualSchema(aoa);
   if (schema.rasaCol === null) {
-    return aoa.map((row) => row.slice())
+    return aoa.map((row) => row.slice());
   }
 
-  const out = aoa.map((row) => row.slice())
-  const metricTotals = new Map<string, number[]>()
-  let maxCols = 0
+  const out = aoa.map((row) => row.slice());
+  const metricTotals = new Map<string, number[]>();
+  let maxCols = 0;
 
   for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
-    const row = aoa[rowIndex] ?? []
-    const lineLabel = String(row[schema.lineCol] ?? "").trim().toUpperCase()
-    const rasa = String(row[schema.rasaCol] ?? "").trim().toUpperCase()
-    const metric = String(row[schema.metricCol] ?? "").trim()
+    const row = aoa[rowIndex] ?? [];
+    const lineLabel = String(row[schema.lineCol] ?? "")
+      .trim()
+      .toUpperCase();
+    const rasa = String(row[schema.rasaCol] ?? "")
+      .trim()
+      .toUpperCase();
+    const metric = String(row[schema.metricCol] ?? "").trim();
 
-    if (!isNumericLine(lineLabel) || rasa !== "TOTAL" || !metric || isPercentMetric(metric)) {
-      continue
+    if (
+      !isNumericLine(lineLabel) ||
+      rasa !== "TOTAL" ||
+      !metric ||
+      isPercentMetric(metric)
+    ) {
+      continue;
     }
 
     if (!metricTotals.has(metric)) {
-      metricTotals.set(metric, [])
+      metricTotals.set(metric, []);
     }
 
-    const totals = metricTotals.get(metric)
-    if (!totals) continue
+    const totals = metricTotals.get(metric);
+    if (!totals) continue;
 
-    maxCols = Math.max(maxCols, row.length)
-    for (let colIndex = schema.dataStartCol; colIndex < row.length; colIndex += 1) {
-      const parsed = parseNumericValue(row[colIndex])
-      if (parsed === null) continue
-      totals[colIndex] = (totals[colIndex] ?? 0) + parsed
+    maxCols = Math.max(maxCols, row.length);
+    for (
+      let colIndex = schema.dataStartCol;
+      colIndex < row.length;
+      colIndex += 1
+    ) {
+      const parsed = parseNumericValue(row[colIndex]);
+      if (parsed === null) continue;
+      totals[colIndex] = (totals[colIndex] ?? 0) + parsed;
     }
   }
 
   if (metricTotals.size === 0) {
-    return out
+    return out;
   }
 
-  const inputTotals = metricTotals.get("INPUT") ?? []
+  const inputTotals = metricTotals.get("INPUT") ?? [];
 
   VALUE_METRIC_ORDER.forEach((metric) => {
-    const totals = metricTotals.get(metric)
-    if (!totals) return
+    const totals = metricTotals.get(metric);
+    if (!totals) return;
 
-    const rowLength = Math.max(maxCols, schema.dataStartCol + 1)
-    const row = Array.from<CellValue>({ length: rowLength }).fill("")
-    row[schema.lineCol] = "TOTAL"
-    row[schema.rasaCol!] = "TOTAL"
-    row[schema.metricCol] = metric
+    const rowLength = Math.max(maxCols, schema.dataStartCol + 1);
+    const row = Array.from<CellValue>({ length: rowLength }).fill("");
+    row[schema.lineCol] = "TOTAL";
+    row[schema.rasaCol!] = "TOTAL";
+    row[schema.metricCol] = metric;
 
-    for (let colIndex = schema.dataStartCol; colIndex < rowLength; colIndex += 1) {
-      const value = totals[colIndex]
-      row[colIndex] = typeof value === "number" && Number.isFinite(value) ? value : ""
+    for (
+      let colIndex = schema.dataStartCol;
+      colIndex < rowLength;
+      colIndex += 1
+    ) {
+      const value = totals[colIndex];
+      row[colIndex] =
+        typeof value === "number" && Number.isFinite(value) ? value : "";
     }
 
-    out.push(row)
-  })
+    out.push(row);
+  });
 
   PERCENT_METRIC_ORDER.forEach((metric) => {
-    const numeratorTotals = metricTotals.get(metric)
-    if (!numeratorTotals) return
+    const numeratorTotals = metricTotals.get(metric);
+    if (!numeratorTotals) return;
 
-    const rowLength = Math.max(maxCols, schema.dataStartCol + 1)
-    const row = Array.from<CellValue>({ length: rowLength }).fill("")
-    row[schema.lineCol] = "TOTAL"
-    row[schema.rasaCol!] = "TOTAL"
-    row[schema.metricCol] = `${metric} (%)`
+    const rowLength = Math.max(maxCols, schema.dataStartCol + 1);
+    const row = Array.from<CellValue>({ length: rowLength }).fill("");
+    row[schema.lineCol] = "TOTAL";
+    row[schema.rasaCol!] = "TOTAL";
+    row[schema.metricCol] = `${metric} (%)`;
 
-    for (let colIndex = schema.dataStartCol; colIndex < rowLength; colIndex += 1) {
-      const numerator = typeof numeratorTotals[colIndex] === "number" ? numeratorTotals[colIndex] : null
-      const denominator = typeof inputTotals[colIndex] === "number" ? inputTotals[colIndex] : null
-      row[colIndex] = formatCalculatedPercent(calculatePercent(numerator, denominator))
+    for (
+      let colIndex = schema.dataStartCol;
+      colIndex < rowLength;
+      colIndex += 1
+    ) {
+      const numerator =
+        typeof numeratorTotals[colIndex] === "number"
+          ? numeratorTotals[colIndex]
+          : null;
+      const denominator =
+        typeof inputTotals[colIndex] === "number"
+          ? inputTotals[colIndex]
+          : null;
+      row[colIndex] = formatCalculatedPercent(
+        calculatePercent(numerator, denominator),
+      );
     }
 
-    out.push(row)
-  })
+    out.push(row);
+  });
 
-  return out
+  return out;
 }
 
 function roundTo2(value: number) {
-  return Math.round(value * 100) / 100
+  return Math.round(value * 100) / 100;
 }
 
 function toPercentInt(value: number) {
-  return Math.round(value * 100)
+  return Math.round(value * 100);
 }
 
 function fromPercentInt(value: number) {
-  return value / 100
+  return value / 100;
 }
 
 function snapToStepInt(value: number, step: number) {
-  return Math.round(value / step) * step
+  return Math.round(value / step) * step;
 }
 
 function buildSnappedBalancedComponentEstimates(
@@ -524,379 +582,448 @@ function buildSnappedBalancedComponentEstimates(
   rawByMetric: Partial<Record<string, number>>,
 ): Partial<Record<string, number>> {
   if (!Number.isFinite(targetTotal) || targetTotal < 0) {
-    return {}
+    return {};
   }
 
-  const targetInt = toPercentInt(targetTotal)
-  const snappedByMetric = new Map<string, number>()
+  const targetInt = toPercentInt(targetTotal);
+  const snappedByMetric = new Map<string, number>();
 
   PERCENT_COMPONENT_METRICS.forEach((metric) => {
-    const raw = rawByMetric[metric]
+    const raw = rawByMetric[metric];
     if (typeof raw !== "number" || !Number.isFinite(raw) || raw < 0) {
-      return
+      return;
     }
 
-    const rawInt = toPercentInt(raw)
-    const snappedInt = snapToStepInt(rawInt, ESTIMASI_SNAP_STEP_INT)
-    snappedByMetric.set(metric, Math.max(0, snappedInt))
-  })
+    const rawInt = toPercentInt(raw);
+    const snappedInt = snapToStepInt(rawInt, ESTIMASI_SNAP_STEP_INT);
+    snappedByMetric.set(metric, Math.max(0, snappedInt));
+  });
 
   if (snappedByMetric.size === 0) {
-    return {}
+    return {};
   }
 
   const orderedBalancingMetrics = [
     ...ESTIMASI_BALANCING_ORDER.filter((metric) => snappedByMetric.has(metric)),
-    ...Array.from(snappedByMetric.keys()).filter((metric) => !ESTIMASI_BALANCING_ORDER.includes(metric as (typeof ESTIMASI_BALANCING_ORDER)[number])),
-  ]
+    ...Array.from(snappedByMetric.keys()).filter(
+      (metric) =>
+        !ESTIMASI_BALANCING_ORDER.includes(
+          metric as (typeof ESTIMASI_BALANCING_ORDER)[number],
+        ),
+    ),
+  ];
 
-  let sumInt = Array.from(snappedByMetric.values()).reduce((sum, value) => sum + value, 0)
-  let deltaInt = targetInt - sumInt
+  let sumInt = Array.from(snappedByMetric.values()).reduce(
+    (sum, value) => sum + value,
+    0,
+  );
+  let deltaInt = targetInt - sumInt;
 
   if (deltaInt !== 0) {
     for (const metric of orderedBalancingMetrics) {
-      const current = snappedByMetric.get(metric)
-      if (current === undefined) continue
+      const current = snappedByMetric.get(metric);
+      if (current === undefined) continue;
 
-      const next = current + deltaInt
+      const next = current + deltaInt;
       if (next >= 0) {
-        snappedByMetric.set(metric, next)
-        deltaInt = 0
-        break
+        snappedByMetric.set(metric, next);
+        deltaInt = 0;
+        break;
       }
 
-      snappedByMetric.set(metric, 0)
-      deltaInt = next
+      snappedByMetric.set(metric, 0);
+      deltaInt = next;
     }
   }
 
-  sumInt = Array.from(snappedByMetric.values()).reduce((sum, value) => sum + value, 0)
+  sumInt = Array.from(snappedByMetric.values()).reduce(
+    (sum, value) => sum + value,
+    0,
+  );
   if (sumInt !== targetInt) {
-    const fallbackMetric = orderedBalancingMetrics[0]
+    const fallbackMetric = orderedBalancingMetrics[0];
     if (fallbackMetric) {
-      const current = snappedByMetric.get(fallbackMetric) ?? 0
-      const adjusted = Math.max(0, current + (targetInt - sumInt))
-      snappedByMetric.set(fallbackMetric, adjusted)
+      const current = snappedByMetric.get(fallbackMetric) ?? 0;
+      const adjusted = Math.max(0, current + (targetInt - sumInt));
+      snappedByMetric.set(fallbackMetric, adjusted);
     }
   }
 
-  const out: Partial<Record<string, number>> = {}
+  const out: Partial<Record<string, number>> = {};
   snappedByMetric.forEach((valueInt, metric) => {
-    out[metric] = roundTo2(fromPercentInt(valueInt))
-  })
+    out[metric] = roundTo2(fromPercentInt(valueInt));
+  });
 
-  return out
+  return out;
 }
 
 function formatEstimation(value: number | null): string {
   if (value === null || !Number.isFinite(value)) {
-    return ""
+    return "";
   }
-  return `${value}%`
+  return `${value}%`;
 }
 
 function getMetricShare(lineLabel: string, metric: string): number | null {
-  const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]
-  if (!baseline) return null
-  if (metric === "TOTAL BS") return 1
+  const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel];
+  if (!baseline) return null;
+  if (metric === "TOTAL BS") return 1;
 
-  const numerator = baseline.metricProfile[metric]
-  if (typeof numerator !== "number" || !Number.isFinite(numerator) || numerator <= 0) {
-    return null
+  const numerator = baseline.metricProfile[metric];
+  if (
+    typeof numerator !== "number" ||
+    !Number.isFinite(numerator) ||
+    numerator <= 0
+  ) {
+    return null;
   }
 
   const denominator = PERCENT_COMPONENT_METRICS.reduce((sum, name) => {
-    const value = baseline.metricProfile[name]
-    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return sum
-    return sum + value
-  }, 0)
+    const value = baseline.metricProfile[name];
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0)
+      return sum;
+    return sum + value;
+  }, 0);
 
-  if (denominator <= 0) return null
-  return numerator / denominator
+  if (denominator <= 0) return null;
+  return numerator / denominator;
 }
 
 export function getDefaultEepeManualLineTotals(): EepeManualLineTotals {
-  const totals: EepeManualLineTotals = {}
+  const totals: EepeManualLineTotals = {};
   EEPE_MANUAL_LINE_ORDER.forEach((lineLabel) => {
-    const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]
+    const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel];
     if (baseline) {
-      totals[lineLabel] = baseline.total
+      totals[lineLabel] = baseline.total;
     }
-  })
-  return totals
+  });
+  return totals;
 }
 
 export function getEepeManualLineOrder() {
   return [...EEPE_MANUAL_LINE_ORDER].sort((a, b) => {
-    const na = Number(a)
-    const nb = Number(b)
+    const na = Number(a);
+    const nb = Number(b);
     if (Number.isFinite(na) && Number.isFinite(nb)) {
-      return na - nb
+      return na - nb;
     }
-    return a.localeCompare(b, undefined, { numeric: true })
-  })
+    return a.localeCompare(b, undefined, { numeric: true });
+  });
 }
 
 export function getEepeManualEstimationMetricOrder() {
-  return [...PERCENT_COMPONENT_METRICS]
+  return [...PERCENT_COMPONENT_METRICS];
 }
 
 export function getDefaultEepeManualMetricsByLine(): EepeManualMetricsByLine {
-  const metricsByLine: EepeManualMetricsByLine = {}
+  const metricsByLine: EepeManualMetricsByLine = {};
   EEPE_MANUAL_LINE_ORDER.forEach((lineLabel) => {
-    const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]
-    if (!baseline) return
-    metricsByLine[lineLabel] = {}
+    const baseline = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel];
+    if (!baseline) return;
+    metricsByLine[lineLabel] = {};
     PERCENT_COMPONENT_METRICS.forEach((metric) => {
-      const value = baseline.metricProfile[metric]
+      const value = baseline.metricProfile[metric];
       if (typeof value === "number" && Number.isFinite(value)) {
-        metricsByLine[lineLabel][metric] = value
+        metricsByLine[lineLabel][metric] = value;
       }
-    })
-  })
-  return metricsByLine
+    });
+  });
+  return metricsByLine;
 }
 
 export function injectEepeManualEstimasiColumn(
   aoa: CellValue[][],
   totalsByLine: EepeManualLineTotals,
-  mode: EepeManualEstimationMode,
+  modeByLine: EepeManualModeByLine,
   metricsByLine: EepeManualMetricsByLine,
 ): { aoa: CellValue[][]; missingBaselineLines: string[] } {
   if (aoa.length === 0) {
-    return { aoa: [], missingBaselineLines: [] }
+    return { aoa: [], missingBaselineLines: [] };
   }
 
-  const schema = resolveEepeManualSchema(aoa)
-  const insertCol = schema.metricCol + 1
-  const sourceDataStart = schema.dataStartCol
-  const missingBaseline = new Set<string>()
+  const schema = resolveEepeManualSchema(aoa);
+  const insertCol = schema.metricCol + 1;
+  const sourceDataStart = schema.dataStartCol;
+  const missingBaseline = new Set<string>();
 
-  const grandColIndex = (aoa[0] ?? []).findIndex((value) => String(value ?? "").trim() === "GRAND")
-  const inputGrandByLine = new Map<string, number>()
+  const grandColIndex = (aoa[0] ?? []).findIndex(
+    (value) => String(value ?? "").trim() === "GRAND",
+  );
+  const inputGrandByLine = new Map<string, number>();
 
   for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
-    const row = aoa[rowIndex] ?? []
-    const lineLabel = String(row[schema.lineCol] ?? "").trim()
+    const row = aoa[rowIndex] ?? [];
+    const lineLabel = String(row[schema.lineCol] ?? "").trim();
     const rasa =
       schema.rasaCol === null
         ? "TOTAL"
-        : String(row[schema.rasaCol] ?? "").trim().toUpperCase() || "TOTAL"
-    const metric = String(row[schema.metricCol] ?? "").trim()
-    if (!isNumericLine(lineLabel) || rasa !== "TOTAL" || metric !== "INPUT" || grandColIndex < 0) {
-      continue
+        : String(row[schema.rasaCol] ?? "")
+            .trim()
+            .toUpperCase() || "TOTAL";
+    const metric = String(row[schema.metricCol] ?? "").trim();
+    if (
+      !isNumericLine(lineLabel) ||
+      rasa !== "TOTAL" ||
+      metric !== "INPUT" ||
+      grandColIndex < 0
+    ) {
+      continue;
     }
 
-    const inputGrand = parseNumericValue(row[grandColIndex])
+    const inputGrand = parseNumericValue(row[grandColIndex]);
     if (inputGrand !== null && Number.isFinite(inputGrand) && inputGrand > 0) {
-      inputGrandByLine.set(lineLabel, inputGrand)
+      inputGrandByLine.set(lineLabel, inputGrand);
     }
   }
 
   const getLineTotalTarget = (lineLabel: string) => {
-    const fallbackTotal = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]?.total
-    return totalsByLine[lineLabel] ?? fallbackTotal ?? null
-  }
+    const fallbackTotal = EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]?.total;
+    return totalsByLine[lineLabel] ?? fallbackTotal ?? null;
+  };
 
-  const lineEstimatesByMetric = new Map<string, Partial<Record<string, number>>>()
+  const lineEstimatesByMetric = new Map<
+    string,
+    Partial<Record<string, number>>
+  >();
 
-  const getLineEstimates = (lineLabel: string): Partial<Record<string, number>> => {
-    const cached = lineEstimatesByMetric.get(lineLabel)
+  const getLineEstimates = (
+    lineLabel: string,
+  ): Partial<Record<string, number>> => {
+    const cached = lineEstimatesByMetric.get(lineLabel);
     if (cached) {
-      return cached
+      return cached;
     }
 
-    if (mode === "per-metric") {
-      const lineMetrics = metricsByLine[lineLabel] ?? {}
-      const rawByMetric: Partial<Record<string, number>> = {}
+    const lineMode = modeByLine[lineLabel] ?? "total";
 
-      let totalFromMetrics = 0
+    if (lineMode === "per-metric") {
+      const lineMetrics = metricsByLine[lineLabel] ?? {};
+      const rawByMetric: Partial<Record<string, number>> = {};
+
+      let totalFromMetrics = 0;
       PERCENT_COMPONENT_METRICS.forEach((metric) => {
-        const value = lineMetrics[metric]
+        const value = lineMetrics[metric];
         if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-          return
+          return;
         }
 
-        rawByMetric[metric] = value
-        totalFromMetrics += value
-      })
+        rawByMetric[metric] = value;
+        totalFromMetrics += value;
+      });
 
       if (totalFromMetrics <= 0) {
-        lineEstimatesByMetric.set(lineLabel, {})
-        return {}
+        lineEstimatesByMetric.set(lineLabel, {});
+        return {};
       }
 
-      const snapped = buildSnappedBalancedComponentEstimates(totalFromMetrics, rawByMetric)
+      const snapped = buildSnappedBalancedComponentEstimates(
+        totalFromMetrics,
+        rawByMetric,
+      );
       const result: Partial<Record<string, number>> = {
         ...snapped,
         "TOTAL BS": roundTo2(totalFromMetrics),
-      }
-      lineEstimatesByMetric.set(lineLabel, result)
-      return result
+      };
+      lineEstimatesByMetric.set(lineLabel, result);
+      return result;
     }
 
     if (!EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]) {
-      lineEstimatesByMetric.set(lineLabel, {})
-      return {}
+      lineEstimatesByMetric.set(lineLabel, {});
+      return {};
     }
 
-    const targetTotal = getLineTotalTarget(lineLabel)
-    if (targetTotal === null || !Number.isFinite(targetTotal) || targetTotal < 0) {
-      lineEstimatesByMetric.set(lineLabel, {})
-      return {}
+    const targetTotal = getLineTotalTarget(lineLabel);
+    if (
+      targetTotal === null ||
+      !Number.isFinite(targetTotal) ||
+      targetTotal < 0
+    ) {
+      lineEstimatesByMetric.set(lineLabel, {});
+      return {};
     }
 
-    const rawByMetric: Partial<Record<string, number>> = {}
+    const rawByMetric: Partial<Record<string, number>> = {};
     PERCENT_COMPONENT_METRICS.forEach((metric) => {
-      const metricShare = getMetricShare(lineLabel, metric)
+      const metricShare = getMetricShare(lineLabel, metric);
       if (metricShare === null) {
-        return
+        return;
       }
-      rawByMetric[metric] = targetTotal * metricShare
-    })
+      rawByMetric[metric] = targetTotal * metricShare;
+    });
 
-    const snapped = buildSnappedBalancedComponentEstimates(targetTotal, rawByMetric)
-    const hasAnyComponent = Object.keys(snapped).length > 0
+    const snapped = buildSnappedBalancedComponentEstimates(
+      targetTotal,
+      rawByMetric,
+    );
+    const hasAnyComponent = Object.keys(snapped).length > 0;
     const result: Partial<Record<string, number>> = hasAnyComponent
       ? {
           ...snapped,
           "TOTAL BS": roundTo2(targetTotal),
         }
-      : {}
+      : {};
 
-    lineEstimatesByMetric.set(lineLabel, result)
-    return result
-  }
+    lineEstimatesByMetric.set(lineLabel, result);
+    return result;
+  };
 
-  const getLineMetricEstimate = (lineLabel: string, metricName: string): number | null => {
-    const lineEstimates = getLineEstimates(lineLabel)
-    const value = lineEstimates[metricName]
+  const getLineMetricEstimate = (
+    lineLabel: string,
+    metricName: string,
+  ): number | null => {
+    const lineEstimates = getLineEstimates(lineLabel);
+    const value = lineEstimates[metricName];
     if (typeof value !== "number" || !Number.isFinite(value)) {
-      return null
+      return null;
     }
-    return roundTo2(value)
-  }
+    return roundTo2(value);
+  };
 
   const totalLineTarget =
-    typeof totalsByLine.TOTAL === "number" && Number.isFinite(totalsByLine.TOTAL)
+    typeof totalsByLine.TOTAL === "number" &&
+    Number.isFinite(totalsByLine.TOTAL)
       ? totalsByLine.TOTAL
-      : null
+      : null;
 
-  const totalRawByMetric = new Map<string, number>()
-  let totalWeight = 0
+  const totalRawByMetric = new Map<string, number>();
+  let totalWeight = 0;
 
   if (totalLineTarget !== null) {
     PERCENT_METRIC_ORDER.forEach((metricName) => {
-      let weighted = 0
-      let weight = 0
+      let weighted = 0;
+      let weight = 0;
 
       inputGrandByLine.forEach((inputGrand, lineLabel) => {
-        const lineEstimate = getLineMetricEstimate(lineLabel, metricName)
+        const lineEstimate = getLineMetricEstimate(lineLabel, metricName);
         if (lineEstimate === null) {
-          return
+          return;
         }
 
-        weighted += lineEstimate * inputGrand
-        weight += inputGrand
-      })
+        weighted += lineEstimate * inputGrand;
+        weight += inputGrand;
+      });
 
       if (weight > 0) {
-        totalRawByMetric.set(metricName, weighted / weight)
+        totalRawByMetric.set(metricName, weighted / weight);
       }
 
-      totalWeight = weight
-    })
+      totalWeight = weight;
+    });
   }
 
-  const totalLineEstimatesByMetric: Partial<Record<string, number>> = {}
+  const totalLineEstimatesByMetric: Partial<Record<string, number>> = {};
 
   if (totalLineTarget !== null && totalWeight > 0) {
-    const rawByMetric: Partial<Record<string, number>> = {}
+    const rawByMetric: Partial<Record<string, number>> = {};
     PERCENT_COMPONENT_METRICS.forEach((metricName) => {
-      const raw = totalRawByMetric.get(metricName)
+      const raw = totalRawByMetric.get(metricName);
       if (raw === undefined || !Number.isFinite(raw) || raw < 0) {
-        return
+        return;
       }
-      rawByMetric[metricName] = raw
-    })
+      rawByMetric[metricName] = raw;
+    });
 
-    const snapped = buildSnappedBalancedComponentEstimates(totalLineTarget, rawByMetric)
-    const hasAnyComponent = Object.keys(snapped).length > 0
+    const snapped = buildSnappedBalancedComponentEstimates(
+      totalLineTarget,
+      rawByMetric,
+    );
+    const hasAnyComponent = Object.keys(snapped).length > 0;
     if (hasAnyComponent) {
-      Object.assign(totalLineEstimatesByMetric, snapped)
-      totalLineEstimatesByMetric["TOTAL BS"] = roundTo2(totalLineTarget)
+      Object.assign(totalLineEstimatesByMetric, snapped);
+      totalLineEstimatesByMetric["TOTAL BS"] = roundTo2(totalLineTarget);
     }
   }
 
   const totalLineMetricEstimate = (metricName: string): number | null => {
-    const value = totalLineEstimatesByMetric[metricName]
+    const value = totalLineEstimatesByMetric[metricName];
     if (typeof value !== "number" || !Number.isFinite(value)) {
-      return null
+      return null;
     }
-    return roundTo2(value)
-  }
+    return roundTo2(value);
+  };
 
   const out = aoa.map((sourceRow, rowIndex) => {
-    const row = sourceRow.slice()
-    row.splice(insertCol, 0, "")
+    const row = sourceRow.slice();
+    row.splice(insertCol, 0, "");
 
     if (rowIndex === 2) {
-      row[insertCol] = "Estimasi"
-      return row
+      row[insertCol] = "Estimasi";
+      return row;
     }
 
     if (rowIndex < schema.headerRows) {
-      return row
+      return row;
     }
 
-    const lineLabel = String(sourceRow[schema.lineCol] ?? "").trim().padStart(2, "0")
+    const lineLabel = String(sourceRow[schema.lineCol] ?? "")
+      .trim()
+      .padStart(2, "0");
     const rasa =
       schema.rasaCol === null
         ? "TOTAL"
-        : String(sourceRow[schema.rasaCol] ?? "").trim().toUpperCase() || "TOTAL"
-    const metric = String(sourceRow[schema.metricCol] ?? "").trim()
-    const baseMetric = metric.endsWith(" (%)") ? metric.slice(0, -4).trim() : metric
-    const isPercentRow = metric.endsWith(" (%)")
+        : String(sourceRow[schema.rasaCol] ?? "")
+            .trim()
+            .toUpperCase() || "TOTAL";
+    const metric = String(sourceRow[schema.metricCol] ?? "").trim();
+    const baseMetric = metric.endsWith(" (%)")
+      ? metric.slice(0, -4).trim()
+      : metric;
+    const isPercentRow = metric.endsWith(" (%)");
 
     if (!isPercentRow || rasa !== "TOTAL" || !BS_METRICS.has(baseMetric)) {
-      return row
+      return row;
     }
 
     if (lineLabel.toUpperCase() === "TOTAL") {
-      row[insertCol] = formatEstimation(totalLineMetricEstimate(baseMetric))
-      return row
+      row[insertCol] = formatEstimation(totalLineMetricEstimate(baseMetric));
+      return row;
     }
 
-    if (mode === "per-metric") {
-      row[insertCol] = formatEstimation(getLineMetricEstimate(lineLabel, baseMetric))
-      return row
+    const lineMode = modeByLine[lineLabel] ?? "total";
+
+    if (lineMode === "per-metric") {
+      row[insertCol] = formatEstimation(
+        getLineMetricEstimate(lineLabel, baseMetric),
+      );
+      return row;
     }
 
-    const estimated = getLineMetricEstimate(lineLabel, baseMetric)
+    const estimated = getLineMetricEstimate(lineLabel, baseMetric);
     if (estimated === null) {
       if (!EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]) {
-        missingBaseline.add(lineLabel)
+        missingBaseline.add(lineLabel);
       }
-      row[insertCol] = ""
-      return row
+      row[insertCol] = "";
+      return row;
     }
 
-    row[insertCol] = formatEstimation(estimated)
+    row[insertCol] = formatEstimation(estimated);
 
-    for (let colIndex = sourceDataStart; colIndex < sourceRow.length; colIndex += 1) {
-      const sourceValue = sourceRow[colIndex]
-      if (sourceValue === null || sourceValue === undefined || sourceValue === "") {
-        row[colIndex + 1] = ""
+    for (
+      let colIndex = sourceDataStart;
+      colIndex < sourceRow.length;
+      colIndex += 1
+    ) {
+      const sourceValue = sourceRow[colIndex];
+      if (
+        sourceValue === null ||
+        sourceValue === undefined ||
+        sourceValue === ""
+      ) {
+        row[colIndex + 1] = "";
       }
     }
 
-    return row
-  })
+    return row;
+  });
 
   return {
     aoa: out,
-    missingBaselineLines: Array.from(missingBaseline).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
-  }
+    missingBaselineLines: Array.from(missingBaseline).sort((a, b) =>
+      a.localeCompare(b, undefined, { numeric: true }),
+    ),
+  };
 }
 
 export function filterEepeManualRows(
@@ -906,34 +1033,45 @@ export function filterEepeManualRows(
   rasaMode: EepeManualRasaMode,
   showInputOutput = true,
 ): CellValue[][] {
-  const schema = resolveEepeManualSchema(aoa)
+  const schema = resolveEepeManualSchema(aoa);
 
   return aoa.filter((row, rowIndex) => {
-    if (rowIndex < schema.headerRows) return true
-    if (!row) return false
+    if (rowIndex < schema.headerRows) return true;
+    if (!row) return false;
 
-    const metric = String(row[schema.metricCol] ?? "").trim()
-    const isPercentRow = isPercentMetric(metric)
-    const metricBase = metric.endsWith(" (%)") ? metric.slice(0, -4).trim().toUpperCase() : metric.toUpperCase()
+    const metric = String(row[schema.metricCol] ?? "").trim();
+    const isPercentRow = isPercentMetric(metric);
+    const metricBase = metric.endsWith(" (%)")
+      ? metric.slice(0, -4).trim().toUpperCase()
+      : metric.toUpperCase();
 
-    if (!showInputOutput && (metricBase === "INPUT" || metricBase === "OUTPUT")) return false
+    if (!showInputOutput && (metricBase === "INPUT" || metricBase === "OUTPUT"))
+      return false;
 
-    if (displayMode === "values" && isPercentRow) return false
-    if (displayMode === "percent" && !isPercentRow) return false
+    if (displayMode === "values" && isPercentRow) return false;
+    if (displayMode === "percent" && !isPercentRow) return false;
 
     if (rasaMode === "total" && schema.rasaCol !== null) {
-      const rasa = String(row[schema.rasaCol] ?? "").trim().toUpperCase()
-      if (rasa !== "TOTAL") return false
+      const rasa = String(row[schema.rasaCol] ?? "")
+        .trim()
+        .toUpperCase();
+      if (rasa !== "TOTAL") return false;
     }
 
     if (hideEmpty) {
       for (let col = schema.dataStartCol; col < row.length; col += 1) {
-        const value = row[col]
-        if (value !== null && value !== undefined && value !== "" && value !== 0) return true
+        const value = row[col];
+        if (
+          value !== null &&
+          value !== undefined &&
+          value !== "" &&
+          value !== 0
+        )
+          return true;
       }
-      return false
+      return false;
     }
 
-    return true
-  })
+    return true;
+  });
 }

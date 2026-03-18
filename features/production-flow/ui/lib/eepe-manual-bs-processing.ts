@@ -17,6 +17,13 @@ export interface EepeManualReferenceHeaderOptions {
   ytdKeys: string[];
 }
 
+export type EepeManualEstimationNoticeLevel = "info" | "warning" | "critical";
+
+export interface EepeManualEstimationNotice {
+  level: EepeManualEstimationNoticeLevel;
+  message: string;
+}
+
 interface EepeManualSchema {
   lineCol: number;
   rasaCol: number | null;
@@ -40,6 +47,7 @@ export type EepeManualMetricsByLine = Record<
 export interface EepeManualTotalModeLineConfig {
   autoAdjust?: EepeManualAutoAdjustConfig;
   maxByMetric?: Partial<Record<string, number>>;
+  fixedByMetric?: Partial<Record<string, number>>;
 }
 
 export type EepeManualTotalModeConfigByLine = Record<
@@ -1127,21 +1135,34 @@ function buildTotalModeLineEstimates(
   if (!baseline) {
     return {
       estimates: {} as Partial<Record<string, number>>,
-      warnings: [] as string[],
+      warnings: [] as EepeManualEstimationNotice[],
     };
   }
 
   const baselineRawByMetric: Partial<Record<string, number>> = {};
-  const baselineFloorByMetric: Partial<Record<string, number>> = {};
   const capsByMetric: Partial<Record<string, number>> = {};
   const metrics = [...PERCENT_COMPONENT_METRICS];
   const priorityOrder = getMetricPriorityOrder(metrics);
-  const warnings: string[] = [];
+  const warnings: EepeManualEstimationNotice[] = [];
+  const fixedByMetric: Partial<Record<string, number>> = {};
+  const unlockedMetrics: string[] = [];
+  let fixedTotal = 0;
 
   metrics.forEach((metric) => {
+    const rawFixed = totalModeConfig.fixedByMetric?.[metric];
+    if (
+      typeof rawFixed === "number" &&
+      Number.isFinite(rawFixed) &&
+      rawFixed >= 0
+    ) {
+      fixedByMetric[metric] = rawFixed;
+      fixedTotal += rawFixed;
+    } else {
+      unlockedMetrics.push(metric);
+    }
+
     const metricShare = getMetricShare(lineLabel, metric) ?? 0;
     baselineRawByMetric[metric] = targetTotal * metricShare;
-    baselineFloorByMetric[metric] = targetTotal * metricShare;
 
     const rawCap = totalModeConfig.maxByMetric?.[metric];
     if (typeof rawCap === "number" && Number.isFinite(rawCap) && rawCap >= 0) {
@@ -1149,12 +1170,70 @@ function buildTotalModeLineEstimates(
     }
   });
 
-  const allocations: Partial<Record<string, number>> = {
-    ...baselineRawByMetric,
-  };
+  const unlockedPriorityOrder = priorityOrder.filter((metric) =>
+    unlockedMetrics.includes(metric),
+  );
+
+  if (fixedTotal > targetTotal + 1e-9) {
+    warnings.push({
+      level: "critical",
+      message: `Total override ${fixedTotal.toFixed(2)}% melebihi target total ${targetTotal.toFixed(2)}%; override diprioritaskan.`,
+    });
+  } else if (fixedTotal > 0) {
+    warnings.push({
+      level: "info",
+      message: `Override aktif ${fixedTotal.toFixed(2)}%; sisa budget untuk metric lain ${Math.max(0, targetTotal - fixedTotal).toFixed(2)}%.`,
+    });
+  }
+
+  metrics.forEach((metric) => {
+    const fixedValue = fixedByMetric[metric];
+    const cap = capsByMetric[metric];
+    const referenceValue = referenceMetrics[metric];
+
+    if (
+      typeof fixedValue === "number" &&
+      typeof cap === "number" &&
+      Number.isFinite(cap) &&
+      fixedValue > cap + 1e-9
+    ) {
+      warnings.push({
+        level: "critical",
+        message: `${metric} override ${fixedValue.toFixed(2)}% melebihi max ${cap.toFixed(2)}%; override diprioritaskan.`,
+      });
+    }
+
+    if (
+      typeof fixedValue === "number" &&
+      referenceSourceLabel &&
+      typeof referenceValue === "number" &&
+      Number.isFinite(referenceValue) &&
+      fixedValue + 1e-9 < referenceValue
+    ) {
+      warnings.push({
+        level: "warning",
+        message: `${metric} override ${fixedValue.toFixed(2)}% berada di bawah ${referenceSourceLabel} ${referenceValue.toFixed(2)}%; override diprioritaskan.`,
+      });
+    }
+  });
+
+  const remainingTarget = Math.max(0, targetTotal - fixedTotal);
+  const unlockedBaselineTotal = unlockedMetrics.reduce(
+    (sum, metric) => sum + (baselineRawByMetric[metric] ?? 0),
+    0,
+  );
+
+  const allocations: Partial<Record<string, number>> = {};
+  unlockedMetrics.forEach((metric) => {
+    const baselineValue = baselineRawByMetric[metric] ?? 0;
+    allocations[metric] =
+      unlockedBaselineTotal > 0
+        ? (baselineValue / unlockedBaselineTotal) * remainingTarget
+        : 0;
+  });
 
   let cappedExcess = 0;
-  metrics.forEach((metric) => {
+  unlockedMetrics.forEach((metric) => {
     const cap = capsByMetric[metric] ?? Number.POSITIVE_INFINITY;
     const current = allocations[metric] ?? 0;
     if (current <= cap) return;
@@ -1166,21 +1245,25 @@ function buildTotalModeLineEstimates(
     const remaining = redistributeToAvailableCapacity(
       allocations,
       cappedExcess,
-      metrics,
+      unlockedMetrics,
       capsByMetric,
-      baselineRawByMetric,
+      Object.fromEntries(
+        unlockedMetrics.map((metric) => [metric, allocations[metric] ?? 0]),
+      ),
     );
 
     if (remaining > 1e-9) {
-      applySoftOverflow(allocations, remaining, priorityOrder);
-      warnings.push(
-        "Target total melebihi kapasitas threshold; sebagian estimasi melewati max metric.",
-      );
+      applySoftOverflow(allocations, remaining, unlockedPriorityOrder);
+      warnings.push({
+        level: "critical",
+        message:
+          "Target total melebihi kapasitas threshold; sebagian estimasi melewati max metric.",
+      });
     }
   }
 
   if (referenceSourceLabel) {
-    const shortages = metrics
+    const shortages = unlockedMetrics
       .map((metric) => {
         const referenceValue = referenceMetrics[metric];
         const current = allocations[metric] ?? 0;
@@ -1208,16 +1291,22 @@ function buildTotalModeLineEstimates(
           Number.isFinite(referenceValue) &&
           referenceValue > cap + 1e-9
         ) {
-          warnings.push(
-            `${metric} ${referenceSourceLabel} ${referenceValue.toFixed(2)}% melebihi max ${cap.toFixed(2)}%.`,
-          );
+          warnings.push({
+            level: "warning",
+            message: `${metric} ${referenceSourceLabel} ${referenceValue.toFixed(2)}% melebihi max ${cap.toFixed(2)}%.`,
+          });
         }
         return;
       }
 
       const primaryDonorFloor: Partial<Record<string, number>> = {};
-      metrics.forEach((donorMetric) => {
-        const baselineValue = baselineFloorByMetric[donorMetric] ?? 0;
+      unlockedMetrics.forEach((donorMetric) => {
+        const baselineValue =
+          unlockedBaselineTotal > 0
+            ? ((baselineRawByMetric[donorMetric] ?? 0) /
+                unlockedBaselineTotal) *
+              remainingTarget
+            : 0;
         const donorReference = referenceMetrics[donorMetric];
         primaryDonorFloor[donorMetric] =
           typeof donorReference === "number" && Number.isFinite(donorReference)
@@ -1225,7 +1314,7 @@ function buildTotalModeLineEstimates(
             : baselineValue;
       });
 
-      const donorOrder = priorityOrder.filter(
+      const donorOrder = unlockedPriorityOrder.filter(
         (candidate) => candidate !== metric,
       );
       let remaining = transferBudgetToMetric(
@@ -1238,7 +1327,7 @@ function buildTotalModeLineEstimates(
 
       if (remaining > 1e-9) {
         const softFloor: Partial<Record<string, number>> = {};
-        metrics.forEach((donorMetric) => {
+        unlockedMetrics.forEach((donorMetric) => {
           softFloor[donorMetric] = 0;
         });
         remaining = transferBudgetToMetric(
@@ -1255,17 +1344,36 @@ function buildTotalModeLineEstimates(
         typeof referenceValue === "number" &&
         Number.isFinite(referenceValue)
       ) {
-        warnings.push(
-          `${metric} masih ${remaining.toFixed(2)}% di bawah ${referenceSourceLabel} ${referenceValue.toFixed(2)}%; distribusi mengikuti data historis.`,
-        );
+        warnings.push({
+          level: "warning",
+          message: `${metric} masih ${remaining.toFixed(2)}% di bawah ${referenceSourceLabel} ${referenceValue.toFixed(2)}%; distribusi mengikuti data historis.`,
+        });
       }
     });
   }
 
-  const snapped = buildSnappedBalancedComponentEstimates(
-    targetTotal,
-    allocations,
+  const snappedUnlocked =
+    unlockedMetrics.length > 0
+      ? buildSnappedBalancedComponentEstimates(remainingTarget, allocations)
+      : {};
+  const snapped: Partial<Record<string, number>> = { ...snappedUnlocked };
+  Object.entries(fixedByMetric).forEach(([metric, value]) => {
+    if (typeof value === "number" && Number.isFinite(value)) {
+      snapped[metric] = roundTo2(value);
+    }
+  });
+
+  const finalTotal = metrics.reduce(
+    (sum, metric) => sum + (snapped[metric] ?? 0),
+    0,
   );
+
+  if (remainingTarget > 1e-9 && unlockedMetrics.length === 0) {
+    warnings.push({
+      level: "critical",
+      message: `Semua metric di-override; sisa target ${remainingTarget.toFixed(2)}% tidak bisa didistribusikan.`,
+    });
+  }
 
   metrics.forEach((metric) => {
     const cap = capsByMetric[metric];
@@ -1277,9 +1385,10 @@ function buildTotalModeLineEstimates(
       Number.isFinite(value) &&
       value > cap + 0.051
     ) {
-      warnings.push(
-        `${metric} estimasi ${value.toFixed(2)}% melewati max ${cap.toFixed(2)}%.`,
-      );
+      warnings.push({
+        level: "critical",
+        message: `${metric} estimasi ${value.toFixed(2)}% melewati max ${cap.toFixed(2)}%.`,
+      });
     }
   });
 
@@ -1288,7 +1397,7 @@ function buildTotalModeLineEstimates(
       Object.keys(snapped).length > 0
         ? {
             ...snapped,
-            "TOTAL BS": roundTo2(targetTotal),
+            "TOTAL BS": roundTo2(finalTotal),
           }
         : ({} as Partial<Record<string, number>>),
     warnings,
@@ -1304,7 +1413,7 @@ export function injectEepeManualEstimasiColumn(
 ): {
   aoa: CellValue[][];
   missingBaselineLines: string[];
-  warningsByLine: Record<string, string[]>;
+  warningsByLine: Record<string, EepeManualEstimationNotice[]>;
 } {
   if (aoa.length === 0) {
     return { aoa: [], missingBaselineLines: [], warningsByLine: {} };
@@ -1314,7 +1423,7 @@ export function injectEepeManualEstimasiColumn(
   const insertCol = schema.metricCol + 1;
   const sourceDataStart = schema.dataStartCol;
   const missingBaseline = new Set<string>();
-  const warningsByLine: Record<string, string[]> = {};
+  const warningsByLine: Record<string, EepeManualEstimationNotice[]> = {};
   const referenceMetricsCache = new Map<
     string,
     Record<string, Partial<Record<string, number>>>
@@ -1441,9 +1550,10 @@ export function injectEepeManualEstimasiColumn(
       referenceSourceLabel &&
       Object.keys(lineReferenceMetrics).length === 0
     ) {
-      warnings.push(
-        `Acuan ${referenceSourceLabel} tidak ditemukan untuk line ini; distribusi memakai baseline historis.`,
-      );
+      warnings.push({
+        level: "info",
+        message: `Acuan ${referenceSourceLabel} tidak ditemukan untuk line ini; distribusi memakai baseline historis.`,
+      });
     }
 
     if (warnings.length > 0) {

@@ -35,6 +35,7 @@ interface EepeManualEstimationDocument {
       };
       autoAdjustFromGrand?: boolean;
       maxByMetric?: Partial<Record<string, number>>;
+      fixedByMetric?: Partial<Record<string, number>>;
     }
   >;
   updatedAt: Date | null;
@@ -57,6 +58,7 @@ interface SaveEepeManualEstimationPayload {
       };
       autoAdjustFromGrand?: boolean;
       maxByMetric?: Partial<Record<string, number>>;
+      fixedByMetric?: Partial<Record<string, number>>;
     }
   >;
   updatedBy: EepeManualEstimationSavedBy;
@@ -157,6 +159,7 @@ function parseTotalModeConfigByLine(
           : "off";
 
     const maxByMetric: Record<string, number> = {};
+    const fixedByMetric: Record<string, number> = {};
     if (isRecord(value.maxByMetric)) {
       Object.entries(value.maxByMetric).forEach(([metric, rawMetricValue]) => {
         if (
@@ -168,6 +171,19 @@ function parseTotalModeConfigByLine(
         }
       });
     }
+    if (isRecord(value.fixedByMetric)) {
+      Object.entries(value.fixedByMetric).forEach(
+        ([metric, rawMetricValue]) => {
+          if (
+            typeof rawMetricValue === "number" &&
+            Number.isFinite(rawMetricValue) &&
+            rawMetricValue >= 0
+          ) {
+            fixedByMetric[metric] = rawMetricValue;
+          }
+        },
+      );
+    }
 
     configByLine[line] = {
       autoAdjust: sanitizeAutoAdjustConfig({
@@ -177,6 +193,7 @@ function parseTotalModeConfigByLine(
       }),
       autoAdjustFromGrand: autoAdjustMode === "grand",
       maxByMetric,
+      fixedByMetric,
     };
   });
 
@@ -255,6 +272,7 @@ async function saveEepeManualEstimations(
                   autoAdjust: sanitizedAutoAdjust,
                   autoAdjustFromGrand: sanitizedAutoAdjust.mode === "grand",
                   maxByMetric: config.maxByMetric ?? {},
+                  fixedByMetric: config.fixedByMetric ?? {},
                 },
               ];
             },

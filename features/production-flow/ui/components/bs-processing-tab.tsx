@@ -122,6 +122,7 @@ import {
   injectEepeManualPercentRows,
   resolveEepeManualSchema,
   type EepeManualAutoAdjustConfig,
+  type EepeManualEstimationNotice,
   type EepeManualAutoAdjustSourceMode,
   type EepeManualLineTotals,
   type EepeManualModeByLine,
@@ -226,6 +227,30 @@ function formatEepeAutoAdjustSourceLabel(
   }
 
   return "GRAND";
+}
+
+function getEepeNoticeTone(level: EepeManualEstimationNotice["level"]): string {
+  switch (level) {
+    case "critical":
+      return "border-red-300 bg-red-50/80 text-red-900";
+    case "warning":
+      return "border-amber-300 bg-amber-50/80 text-amber-900";
+    default:
+      return "border-sky-300 bg-sky-50/80 text-sky-900";
+  }
+}
+
+function getEepeNoticeLabel(
+  level: EepeManualEstimationNotice["level"],
+): string {
+  switch (level) {
+    case "critical":
+      return "Critical";
+    case "warning":
+      return "Warning";
+    default:
+      return "Info";
+  }
 }
 
 function sanitizeEepeAutoAdjustConfig(
@@ -1034,6 +1059,9 @@ function BsProcessingPanel({
   const [lineMaxThresholdInputs, setLineMaxThresholdInputs] = useState<
     Record<string, Record<string, string>>
   >({});
+  const [lineFixedOverrideInputs, setLineFixedOverrideInputs] = useState<
+    Record<string, Record<string, string>>
+  >({});
   const [isSavingEstimations, setIsSavingEstimations] = useState(false);
   const [isLoadingEstimationsFromTable, setIsLoadingEstimationsFromTable] =
     useState(false);
@@ -1184,6 +1212,7 @@ function BsProcessingPanel({
         merged[lineLabel] = {
           autoAdjust: sanitizeEepeAutoAdjustConfig(savedConfig?.autoAdjust),
           maxByMetric: { ...(savedConfig?.maxByMetric ?? {}) },
+          fixedByMetric: { ...(savedConfig?.fixedByMetric ?? {}) },
         };
       });
       return merged;
@@ -1260,6 +1289,7 @@ function BsProcessingPanel({
     const nextAutoAdjustPeriodKeys: Record<string, string> = {};
     const nextAutoAdjustYtdKeys: Record<string, string> = {};
     const nextMaxThresholdInputs: Record<string, Record<string, string>> = {};
+    const nextFixedOverrideInputs: Record<string, Record<string, string>> = {};
 
     manualLineOrder.forEach((lineLabel) => {
       const config = effectiveTotalModeConfigByLine[lineLabel];
@@ -1268,20 +1298,29 @@ function BsProcessingPanel({
       nextAutoAdjustYtdKeys[lineLabel] = config?.autoAdjust?.ytdKey ?? "";
 
       const maxRow: Record<string, string> = {};
+      const fixedRow: Record<string, string> = {};
       manualMetricOrder.forEach((metric) => {
         const value = config?.maxByMetric?.[metric];
         maxRow[metric] =
           typeof value === "number" && Number.isFinite(value)
             ? value.toFixed(2)
             : "";
+
+        const fixedValue = config?.fixedByMetric?.[metric];
+        fixedRow[metric] =
+          typeof fixedValue === "number" && Number.isFinite(fixedValue)
+            ? fixedValue.toFixed(2)
+            : "";
       });
       nextMaxThresholdInputs[lineLabel] = maxRow;
+      nextFixedOverrideInputs[lineLabel] = fixedRow;
     });
 
     setLineAutoAdjustSourceModeInputs(nextAutoAdjustModes);
     setLineAutoAdjustPeriodKeyInputs(nextAutoAdjustPeriodKeys);
     setLineAutoAdjustYtdKeyInputs(nextAutoAdjustYtdKeys);
     setLineMaxThresholdInputs(nextMaxThresholdInputs);
+    setLineFixedOverrideInputs(nextFixedOverrideInputs);
   }, [
     effectiveTotalModeConfigByLine,
     manualLineOrder,
@@ -1549,12 +1588,19 @@ function BsProcessingPanel({
       const next: EepeManualTotalModeConfigByLine = {};
       manualLineOrder.forEach((lineLabel) => {
         const maxByMetric: Record<string, number> = {};
+        const fixedByMetric: Record<string, number> = {};
         const maxRow = lineMaxThresholdInputs[lineLabel] ?? {};
+        const fixedRow = lineFixedOverrideInputs[lineLabel] ?? {};
 
         manualMetricOrder.forEach((metric) => {
           const parsedValue = parseMetricInput(maxRow[metric] ?? "");
           if (parsedValue !== null && parsedValue >= 0) {
             maxByMetric[metric] = parsedValue;
+          }
+
+          const fixedValue = parseMetricInput(fixedRow[metric] ?? "");
+          if (fixedValue !== null && fixedValue >= 0) {
+            fixedByMetric[metric] = fixedValue;
           }
         });
 
@@ -1565,6 +1611,7 @@ function BsProcessingPanel({
             ytdKey: lineAutoAdjustYtdKeyInputs[lineLabel],
           }),
           maxByMetric,
+          fixedByMetric,
         };
       });
 
@@ -1573,6 +1620,7 @@ function BsProcessingPanel({
       lineAutoAdjustPeriodKeyInputs,
       lineAutoAdjustSourceModeInputs,
       lineAutoAdjustYtdKeyInputs,
+      lineFixedOverrideInputs,
       lineMaxThresholdInputs,
       manualLineOrder,
       manualMetricOrder,
@@ -2007,6 +2055,58 @@ function BsProcessingPanel({
     return parsed;
   }
 
+  function handleLineEstimationModeChange(
+    lineLabel: string,
+    nextMode: EepeManualEstimationMode,
+  ) {
+    const currentMode = lineEstimationModes[lineLabel] ?? "total";
+    if (currentMode === nextMode) {
+      return;
+    }
+
+    if (
+      source === "eepe-manual" &&
+      currentMode === "total" &&
+      nextMode === "per-metric"
+    ) {
+      const extracted =
+        extractEepeManualEstimationsFromTable(aoaWithEepeEstimasi);
+      const extractedMetrics = extracted.metricsByLine[lineLabel] ?? {};
+      const extractedTotal = extracted.totalsByLine[lineLabel];
+
+      if (
+        typeof extractedTotal === "number" &&
+        Number.isFinite(extractedTotal)
+      ) {
+        setLineEstimationInputs((prev) => ({
+          ...prev,
+          [lineLabel]: extractedTotal.toFixed(2),
+        }));
+      }
+
+      if (Object.keys(extractedMetrics).length > 0) {
+        setLineMetricEstimationInputs((prev) => {
+          const nextRow = { ...(prev[lineLabel] ?? {}) };
+          Object.entries(extractedMetrics).forEach(([metric, value]) => {
+            if (typeof value === "number" && Number.isFinite(value)) {
+              nextRow[metric] = value.toFixed(2);
+            }
+          });
+
+          return {
+            ...prev,
+            [lineLabel]: nextRow,
+          };
+        });
+      }
+    }
+
+    setLineEstimationModes((prev) => ({
+      ...prev,
+      [lineLabel]: nextMode,
+    }));
+  }
+
   async function handleSaveBpEstimations() {
     if (source !== "bp" || !bpMonthKey || !user) {
       return;
@@ -2063,6 +2163,9 @@ function BsProcessingPanel({
         autoAdjust: sanitizedAutoAdjust,
         maxByMetric: {
           ...(previewTotalModeConfigByLine[lineLabel]?.maxByMetric ?? {}),
+        },
+        fixedByMetric: {
+          ...(previewTotalModeConfigByLine[lineLabel]?.fixedByMetric ?? {}),
         },
       };
 
@@ -2127,15 +2230,19 @@ function BsProcessingPanel({
     const nextAutoAdjustPeriodKeys: Record<string, string> = {};
     const nextAutoAdjustYtdKeys: Record<string, string> = {};
     const nextMaxThresholdInputs: Record<string, Record<string, string>> = {};
+    const nextFixedOverrideInputs: Record<string, Record<string, string>> = {};
     manualLineOrder.forEach((lineLabel) => {
       nextAutoAdjustModes[lineLabel] = "off";
       nextAutoAdjustPeriodKeys[lineLabel] = "";
       nextAutoAdjustYtdKeys[lineLabel] = "";
       const maxRow: Record<string, string> = {};
+      const fixedRow: Record<string, string> = {};
       manualMetricOrder.forEach((metric) => {
         maxRow[metric] = "";
+        fixedRow[metric] = "";
       });
       nextMaxThresholdInputs[lineLabel] = maxRow;
+      nextFixedOverrideInputs[lineLabel] = fixedRow;
 
       if ((lineEstimationModes[lineLabel] ?? "total") === "per-metric") {
         const row: Record<string, string> = {};
@@ -2163,6 +2270,7 @@ function BsProcessingPanel({
     setLineAutoAdjustPeriodKeyInputs(nextAutoAdjustPeriodKeys);
     setLineAutoAdjustYtdKeyInputs(nextAutoAdjustYtdKeys);
     setLineMaxThresholdInputs(nextMaxThresholdInputs);
+    setLineFixedOverrideInputs(nextFixedOverrideInputs);
   }
 
   async function handleLoadEstimationsFromTable() {
@@ -3272,6 +3380,8 @@ function BsProcessingPanel({
                 const lineMode = lineEstimationModes[lineLabel] ?? "total";
                 const metricRow = lineMetricEstimationInputs[lineLabel] ?? {};
                 const maxThresholdRow = lineMaxThresholdInputs[lineLabel] ?? {};
+                const fixedOverrideRow =
+                  lineFixedOverrideInputs[lineLabel] ?? {};
                 const autoAdjustMode =
                   lineAutoAdjustSourceModeInputs[lineLabel] ?? "off";
                 const selectedPeriodKey =
@@ -3281,6 +3391,13 @@ function BsProcessingPanel({
                 const referenceMetricRow =
                   selectedReferenceMetricsByLine[lineLabel] ?? {};
                 const lineWarnings = estimationWarningsByLine[lineLabel] ?? [];
+                const lineWarningSummary = lineWarnings.reduce(
+                  (acc, notice) => {
+                    acc[notice.level] += 1;
+                    return acc;
+                  },
+                  { info: 0, warning: 0, critical: 0 },
+                );
                 const referenceLabel = formatEepeAutoAdjustSourceLabel(
                   previewTotalModeConfigByLine[lineLabel]?.autoAdjust,
                 );
@@ -3288,6 +3405,20 @@ function BsProcessingPanel({
                   const parsed = parseMetricInput(metricRow[metric] ?? "");
                   return parsed === null ? sum : sum + parsed;
                 }, 0);
+                const overrideTotal = manualMetricOrder.reduce(
+                  (sum, metric) => {
+                    const parsed = parseMetricInput(
+                      fixedOverrideRow[metric] ?? "",
+                    );
+                    return parsed === null ? sum : sum + parsed;
+                  },
+                  0,
+                );
+                const totalTarget = parseMetricInput(
+                  lineEstimationInputs[lineLabel] ?? "",
+                );
+                const remainingOverrideBudget =
+                  totalTarget === null ? null : totalTarget - overrideTotal;
 
                 return (
                   <div
@@ -3308,10 +3439,10 @@ function BsProcessingPanel({
                         <Select
                           value={lineMode}
                           onValueChange={(value) =>
-                            setLineEstimationModes((prev) => ({
-                              ...prev,
-                              [lineLabel]: value as EepeManualEstimationMode,
-                            }))
+                            handleLineEstimationModeChange(
+                              lineLabel,
+                              value as EepeManualEstimationMode,
+                            )
                           }
                         >
                           <SelectTrigger className="mt-1 h-8 text-xs">
@@ -3502,6 +3633,54 @@ function BsProcessingPanel({
                         <div className="space-y-2 rounded-md border border-dashed p-3">
                           <div>
                             <p className="text-xs font-medium">
+                              Target/Override per Metric
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              Kosong = tidak dikunci. Jika diisi, metric dipaksa
+                              mengikuti nilai ini dan override jadi prioritas
+                              tertinggi.
+                            </p>
+                          </div>
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                            {manualMetricOrder.map((metric) => (
+                              <div
+                                key={`metric-override-${lineLabel}-${metric}`}
+                                className="space-y-1"
+                              >
+                                <Label className="text-[11px] leading-tight">
+                                  {metric}
+                                </Label>
+                                <Input
+                                  inputMode="decimal"
+                                  className="h-9 text-xs"
+                                  value={fixedOverrideRow[metric] ?? ""}
+                                  onChange={(event) =>
+                                    setLineFixedOverrideInputs((prev) => ({
+                                      ...prev,
+                                      [lineLabel]: {
+                                        ...(prev[lineLabel] ?? {}),
+                                        [metric]: event.target.value,
+                                      },
+                                    }))
+                                  }
+                                  placeholder="Override %"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                          <div className="rounded-md border border-dashed bg-background/70 px-3 py-2">
+                            <p className="text-[11px] text-muted-foreground">
+                              Total override: {overrideTotal.toFixed(2)}%
+                              {remainingOverrideBudget !== null
+                                ? ` · Sisa untuk metric lain: ${remainingOverrideBudget.toFixed(2)}%`
+                                : " · Isi target total untuk lihat sisa budget."}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="space-y-2 rounded-md border border-dashed p-3">
+                          <div>
+                            <p className="text-xs font-medium">
                               Threshold Max per Metric
                             </p>
                             <p className="text-[11px] text-muted-foreground">
@@ -3553,13 +3732,32 @@ function BsProcessingPanel({
                         </div>
 
                         {lineWarnings.length > 0 ? (
-                          <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50/80 p-3 text-[11px] text-amber-900">
-                            <p className="font-medium">Catatan auto-adjust</p>
-                            {lineWarnings.map((warning, warningIndex) => (
-                              <p key={`warning-${lineLabel}-${warningIndex}`}>
-                                {warning}
-                              </p>
-                            ))}
+                          <div className="space-y-2 rounded-md border p-3 text-[11px]">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-medium">Status estimasi</p>
+                              <Badge variant="outline" className="text-[10px]">
+                                {lineWarningSummary.critical} critical
+                              </Badge>
+                              <Badge variant="outline" className="text-[10px]">
+                                {lineWarningSummary.warning} warning
+                              </Badge>
+                              <Badge variant="outline" className="text-[10px]">
+                                {lineWarningSummary.info} info
+                              </Badge>
+                            </div>
+                            <div className="space-y-2">
+                              {lineWarnings.map((warning, warningIndex) => (
+                                <div
+                                  key={`warning-${lineLabel}-${warningIndex}`}
+                                  className={`rounded-md border px-3 py-2 ${getEepeNoticeTone(warning.level)}`}
+                                >
+                                  <p className="font-medium">
+                                    {getEepeNoticeLabel(warning.level)}
+                                  </p>
+                                  <p>{warning.message}</p>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         ) : null}
                       </div>

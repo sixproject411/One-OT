@@ -3161,7 +3161,7 @@ function BsProcessingPanel({
                               Threshold Max per Metric
                             </p>
                             <p className="text-[11px] text-muted-foreground">
-                              Kosong = tanpa batas. Saat satu metric mentok,
+                              Kosong = tanpa limit max. Saat satu metric mentok,
                               sisa dialihkan ke metric lain.
                             </p>
                           </div>
@@ -3299,8 +3299,9 @@ function BsProcessingPanel({
               <p className="text-[11px] text-muted-foreground">
                 Load dari tabel mengambil nilai dari kolom{" "}
                 <span className="font-medium">Estimasi</span>
-                yang sedang tampil. Toggle GRAND dan threshold max tetap memakai
-                input saat ini.
+                yang sedang tampil. Mode total akan mengisi threshold max, mode
+                per-metric akan mengisi input metric. Nilai kosong dilewati dan
+                tidak menimpa input saat ini.
               </p>
 
               <div className="flex flex-wrap gap-2">

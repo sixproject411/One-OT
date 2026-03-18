@@ -108,6 +108,7 @@ import {
   type BpSectionMode,
 } from "@/features/production-flow/ui/lib/bp-bs-processing";
 import {
+  extractEepeManualEstimationsFromTable,
   filterEepeManualRows,
   getDefaultEepeManualLineTotals,
   getDefaultEepeManualMetricsByLine,
@@ -973,6 +974,8 @@ function BsProcessingPanel({
     Record<string, Record<string, string>>
   >({});
   const [isSavingEstimations, setIsSavingEstimations] = useState(false);
+  const [isLoadingEstimationsFromTable, setIsLoadingEstimationsFromTable] =
+    useState(false);
   const [eepeSubTab, setEepeSubTab] = useState<BsEepeSubTab>("processing");
   const [comparisonStatusFilter, setComparisonStatusFilter] =
     useState<BsComparisonStatusFilter>("all");
@@ -2001,6 +2004,63 @@ function BsProcessingPanel({
     setLineMetricEstimationInputs((prev) => ({ ...prev, ...nextMetricInputs }));
     setLineGrandAutoAdjustInputs(nextAutoAdjustInputs);
     setLineMaxThresholdInputs(nextMaxThresholdInputs);
+  }
+
+  async function handleLoadEstimationsFromTable() {
+    if (source !== "eepe-manual") return;
+
+    setIsLoadingEstimationsFromTable(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const extracted =
+      extractEepeManualEstimationsFromTable(aoaWithEepeEstimasi);
+    const loadedLineCount = Object.keys(extracted.modeByLine).length;
+
+    if (loadedLineCount === 0) {
+      setIsLoadingEstimationsFromTable(false);
+      toast.error("Tidak ada estimasi yang bisa di-load dari tabel", {
+        description:
+          "Pastikan kolom Estimasi sudah terisi pada tabel Pengolahan BS.",
+      });
+      return;
+    }
+
+    setLineEstimationModes((prev) => ({
+      ...prev,
+      ...extracted.modeByLine,
+    }));
+
+    setLineEstimationInputs((prev) => {
+      const next = { ...prev };
+      Object.entries(extracted.totalsByLine).forEach(([lineLabel, value]) => {
+        if (typeof value === "number" && Number.isFinite(value)) {
+          next[lineLabel] = value.toFixed(2);
+        }
+      });
+      return next;
+    });
+
+    setLineMetricEstimationInputs((prev) => {
+      const next = { ...prev };
+      Object.entries(extracted.metricsByLine).forEach(
+        ([lineLabel, metrics]) => {
+          const currentRow = { ...(next[lineLabel] ?? {}) };
+          Object.entries(metrics).forEach(([metric, value]) => {
+            if (typeof value === "number" && Number.isFinite(value)) {
+              currentRow[metric] = value.toFixed(2);
+            }
+          });
+          next[lineLabel] = currentRow;
+        },
+      );
+      return next;
+    });
+
+    setIsLoadingEstimationsFromTable(false);
+    toast.success("Estimasi dari tabel berhasil di-load", {
+      description:
+        "Nilai diambil dari kolom Estimasi yang sedang tampil dan line terkait diubah ke mode per-metric.",
+    });
   }
 
   async function handleAutoFit() {
@@ -3216,37 +3276,64 @@ function BsProcessingPanel({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleSaveEstimations}
-                disabled={
-                  !manualMonthKey ||
-                  !user ||
-                  isSavingEstimations ||
-                  eepeEstimationsLoading
-                }
-                className="h-8"
-              >
-                {isSavingEstimations ? (
-                  <span className="inline-flex items-center gap-1.5 text-xs">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Menyimpan...
-                  </span>
-                ) : (
-                  <span className="text-xs">Simpan Estimasi</span>
-                )}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleResetEstimationsToDefault}
-                className="h-8"
-              >
-                <span className="text-xs">Reset ke Baseline</span>
-              </Button>
+            <div className="space-y-2">
+              <p className="text-[11px] text-muted-foreground">
+                Load dari tabel mengambil nilai dari kolom{" "}
+                <span className="font-medium">Estimasi</span>
+                yang sedang tampil. Toggle GRAND dan threshold max tetap memakai
+                input saat ini.
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleLoadEstimationsFromTable}
+                  disabled={isLoadingEstimationsFromTable}
+                  className="h-8"
+                >
+                  {isLoadingEstimationsFromTable ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Memuat...
+                    </span>
+                  ) : (
+                    <span className="text-xs">Load Estimasi dari Tabel</span>
+                  )}
+                </Button>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleSaveEstimations}
+                  disabled={
+                    !manualMonthKey ||
+                    !user ||
+                    isSavingEstimations ||
+                    eepeEstimationsLoading
+                  }
+                  className="h-8"
+                >
+                  {isSavingEstimations ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Menyimpan...
+                    </span>
+                  ) : (
+                    <span className="text-xs">Simpan Estimasi</span>
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleResetEstimationsToDefault}
+                  className="h-8"
+                >
+                  <span className="text-xs">Reset ke Baseline</span>
+                </Button>
+              </div>
             </div>
           </div>
         ) : null}

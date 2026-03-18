@@ -35,6 +35,12 @@ export type EepeManualTotalModeConfigByLine = Record<
   EepeManualTotalModeLineConfig
 >;
 
+export interface EepeManualEstimationsFromTable {
+  modeByLine: EepeManualModeByLine;
+  totalsByLine: EepeManualLineTotals;
+  metricsByLine: EepeManualMetricsByLine;
+}
+
 const HEADER_ROWS = 3;
 const PERCENT_METRIC_ORDER = [
   "BS Adonan",
@@ -259,6 +265,20 @@ function parseNumericValue(raw: CellValue): number | null {
 
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function parseEstimasiPercentValue(raw: CellValue): number | null {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw) ? raw : null;
+  }
+
+  if (typeof raw !== "string") {
+    return null;
+  }
+
+  const normalized = raw.replace(/%/g, "").trim();
+  if (!normalized) return null;
+  return parseNumericValue(normalized);
 }
 
 function formatCalculatedPercent(value: number | null): string {
@@ -804,6 +824,75 @@ export function getEepeManualGrandMetricsByLine(
   aoa: CellValue[][],
 ): Record<string, Partial<Record<string, number>>> {
   return buildGrandMetricsByLine(aoa);
+}
+
+export function extractEepeManualEstimationsFromTable(
+  aoa: CellValue[][],
+): EepeManualEstimationsFromTable {
+  if (aoa.length === 0) {
+    return { modeByLine: {}, totalsByLine: {}, metricsByLine: {} };
+  }
+
+  const schema = resolveEepeManualSchema(aoa);
+  if (schema.estimasiCol === null) {
+    return { modeByLine: {}, totalsByLine: {}, metricsByLine: {} };
+  }
+
+  const modeByLine: EepeManualModeByLine = {};
+  const totalsByLine: EepeManualLineTotals = {};
+  const metricsByLine: EepeManualMetricsByLine = {};
+
+  for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
+    const row = aoa[rowIndex] ?? [];
+    const lineLabel = String(row[schema.lineCol] ?? "")
+      .trim()
+      .padStart(2, "0");
+    const metric = String(row[schema.metricCol] ?? "").trim();
+    const baseMetric = metric.endsWith(" (%)")
+      ? metric.slice(0, -4).trim()
+      : metric;
+    const isPercentRow = metric.endsWith(" (%)");
+    const rasa =
+      schema.rasaCol === null
+        ? "TOTAL"
+        : String(row[schema.rasaCol] ?? "")
+            .trim()
+            .toUpperCase() || "TOTAL";
+
+    if (!isPercentRow || rasa !== "TOTAL" || !BS_METRICS.has(baseMetric)) {
+      continue;
+    }
+
+    const parsedEstimasi = parseEstimasiPercentValue(row[schema.estimasiCol]);
+    if (parsedEstimasi === null || !Number.isFinite(parsedEstimasi)) {
+      continue;
+    }
+
+    if (lineLabel.toUpperCase() === "TOTAL") {
+      if (baseMetric === "TOTAL BS") {
+        totalsByLine.TOTAL = roundTo2(parsedEstimasi);
+      }
+      continue;
+    }
+
+    modeByLine[lineLabel] = "per-metric";
+    if (!metricsByLine[lineLabel]) {
+      metricsByLine[lineLabel] = {};
+    }
+
+    if (baseMetric === "TOTAL BS") {
+      totalsByLine[lineLabel] = roundTo2(parsedEstimasi);
+      continue;
+    }
+
+    metricsByLine[lineLabel][baseMetric] = roundTo2(parsedEstimasi);
+  }
+
+  return {
+    modeByLine,
+    totalsByLine,
+    metricsByLine,
+  };
 }
 
 function redistributeToAvailableCapacity(

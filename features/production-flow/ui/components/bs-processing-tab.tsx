@@ -2025,11 +2025,6 @@ function BsProcessingPanel({
       return;
     }
 
-    setLineEstimationModes((prev) => ({
-      ...prev,
-      ...extracted.modeByLine,
-    }));
-
     setLineEstimationInputs((prev) => {
       const next = { ...prev };
       Object.entries(extracted.totalsByLine).forEach(([lineLabel, value]) => {
@@ -2044,6 +2039,30 @@ function BsProcessingPanel({
       const next = { ...prev };
       Object.entries(extracted.metricsByLine).forEach(
         ([lineLabel, metrics]) => {
+          if ((lineEstimationModes[lineLabel] ?? "total") !== "per-metric") {
+            return;
+          }
+
+          const currentRow = { ...(next[lineLabel] ?? {}) };
+          Object.entries(metrics).forEach(([metric, value]) => {
+            if (typeof value === "number" && Number.isFinite(value)) {
+              currentRow[metric] = value.toFixed(2);
+            }
+          });
+          next[lineLabel] = currentRow;
+        },
+      );
+      return next;
+    });
+
+    setLineMaxThresholdInputs((prev) => {
+      const next = { ...prev };
+      Object.entries(extracted.metricsByLine).forEach(
+        ([lineLabel, metrics]) => {
+          if ((lineEstimationModes[lineLabel] ?? "total") !== "total") {
+            return;
+          }
+
           const currentRow = { ...(next[lineLabel] ?? {}) };
           Object.entries(metrics).forEach(([metric, value]) => {
             if (typeof value === "number" && Number.isFinite(value)) {
@@ -2059,7 +2078,7 @@ function BsProcessingPanel({
     setIsLoadingEstimationsFromTable(false);
     toast.success("Estimasi dari tabel berhasil di-load", {
       description:
-        "Nilai diambil dari kolom Estimasi yang sedang tampil dan line terkait diubah ke mode per-metric.",
+        "Nilai diambil dari kolom Estimasi yang sedang tampil dan diterapkan sesuai mode tiap line.",
     });
   }
 

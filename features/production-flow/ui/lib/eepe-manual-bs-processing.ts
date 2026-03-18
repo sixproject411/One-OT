@@ -880,7 +880,7 @@ function buildMetricsByLineForHeader(
       continue;
     }
 
-    const parsed = parseNumericValue(row[targetColIndex]);
+    const parsed = parseEstimasiPercentValue(row[targetColIndex]);
     if (parsed === null || !Number.isFinite(parsed) || parsed < 0) {
       continue;
     }

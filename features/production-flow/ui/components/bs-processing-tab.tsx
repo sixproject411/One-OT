@@ -21,6 +21,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -131,7 +132,11 @@ import {
   type EepeManualRasaMode,
   type EepeManualTotalModeConfigByLine,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing";
-import { applyMonthlyCutoffToAoa } from "@/features/production-flow/ui/lib/monthly-cutoff";
+import {
+  applyBsColumnVisibility,
+  applyMonthlyCutoffToAoa,
+  type BsColumnVisibility,
+} from "@/features/production-flow/ui/lib/monthly-cutoff";
 import {
   buildBsRejectComparison,
   filterBsRejectComparisonRows,
@@ -194,6 +199,12 @@ const CELL_STYLE_ITEMS: BsStyleItem<BsCellStyleKey>[] = [
 
 const HEX6_REGEX = /^#[0-9a-fA-F]{6}$/;
 const ESTIMASI_COMPARISON_EPSILON = 1e-9;
+const DEFAULT_BS_COLUMN_VISIBILITY: BsColumnVisibility = {
+  daily: true,
+  period: true,
+  ytd: true,
+  grand: true,
+};
 
 function isPeriodLabel(label: string): boolean {
   return /^P\d+$/i.test(label.trim());
@@ -215,6 +226,30 @@ function formatEepeAutoAdjustSourceLabel(
   }
 
   return "GRAND";
+}
+
+function sanitizeEepeAutoAdjustConfig(
+  autoAdjust: EepeManualAutoAdjustConfig | undefined,
+): EepeManualAutoAdjustConfig {
+  if (!autoAdjust) {
+    return { mode: "off" };
+  }
+
+  if (autoAdjust.mode === "period") {
+    const periodKey = autoAdjust.periodKey?.trim();
+    return periodKey ? { mode: "period", periodKey } : { mode: "off" };
+  }
+
+  if (autoAdjust.mode === "ytd") {
+    const ytdKey = autoAdjust.ytdKey?.trim();
+    return ytdKey ? { mode: "ytd", ytdKey } : { mode: "off" };
+  }
+
+  if (autoAdjust.mode === "grand") {
+    return { mode: "grand" };
+  }
+
+  return { mode: "off" };
 }
 
 function normalizeColorInputToHex(input: string): string | null {
@@ -1008,6 +1043,9 @@ function BsProcessingPanel({
   const [hideMatchedRows, setHideMatchedRows] = useState(false);
   const [hideZeroRows, setHideZeroRows] = useState(false);
   const [cutoffDay, setCutoffDay] = useState<number | null>(null);
+  const [columnVisibility, setColumnVisibility] = useState<BsColumnVisibility>(
+    DEFAULT_BS_COLUMN_VISIBILITY,
+  );
 
   const activeTableStyle =
     source === "bp" ? styleConfig.bp : styleConfig.eepeManual;
@@ -1144,11 +1182,7 @@ function BsProcessingPanel({
         const savedConfig =
           eepeEstimationsDoc?.totalModeConfigByLine?.[lineLabel];
         merged[lineLabel] = {
-          autoAdjust: {
-            mode: savedConfig?.autoAdjust?.mode ?? "off",
-            periodKey: savedConfig?.autoAdjust?.periodKey,
-            ytdKey: savedConfig?.autoAdjust?.ytdKey,
-          },
+          autoAdjust: sanitizeEepeAutoAdjustConfig(savedConfig?.autoAdjust),
           maxByMetric: { ...(savedConfig?.maxByMetric ?? {}) },
         };
       });
@@ -1525,14 +1559,11 @@ function BsProcessingPanel({
         });
 
         next[lineLabel] = {
-          autoAdjust: {
+          autoAdjust: sanitizeEepeAutoAdjustConfig({
             mode: lineAutoAdjustSourceModeInputs[lineLabel] ?? "off",
-            periodKey:
-              (lineAutoAdjustPeriodKeyInputs[lineLabel] ?? "").trim() ||
-              undefined,
-            ytdKey:
-              (lineAutoAdjustYtdKeyInputs[lineLabel] ?? "").trim() || undefined,
-          },
+            periodKey: lineAutoAdjustPeriodKeyInputs[lineLabel],
+            ytdKey: lineAutoAdjustYtdKeyInputs[lineLabel],
+          }),
           maxByMetric,
         };
       });
@@ -1617,6 +1648,21 @@ function BsProcessingPanel({
   const aoaWithEepeEstimasi = eepeEstimasiResult.aoa;
   const missingBaselineLines = eepeEstimasiResult.missingBaselineLines;
   const estimationWarningsByLine = eepeEstimasiResult.warningsByLine;
+  const activeColumnVisibilityCount = useMemo(
+    () => Object.values(columnVisibility).filter(Boolean).length,
+    [columnVisibility],
+  );
+  const handleColumnVisibilityChange = useCallback(
+    (key: keyof BsColumnVisibility, checked: boolean) => {
+      setColumnVisibility((prev) => {
+        if (!checked && prev[key] && activeColumnVisibilityCount <= 1) {
+          return prev;
+        }
+        return { ...prev, [key]: checked };
+      });
+    },
+    [activeColumnVisibilityCount],
+  );
   const lineModeSummary = useMemo(() => {
     const totalCount = manualLineOrder.filter(
       (lineLabel) => (lineEstimationModes[lineLabel] ?? "total") === "total",
@@ -1625,11 +1671,34 @@ function BsProcessingPanel({
     return { totalCount, perMetricCount };
   }, [lineEstimationModes, manualLineOrder]);
 
+  const bpVisibleAoa = useMemo(() => {
+    if (source !== "bp" || aoaWithAggregates.length === 0) return [];
+
+    return applyBsColumnVisibility(aoaWithAggregates, {
+      headerRowCount: 3,
+      dataStartCol: 5,
+      visibility: columnVisibility,
+      preferredMonth,
+    });
+  }, [aoaWithAggregates, columnVisibility, preferredMonth, source]);
+
+  const eepeVisibleAoa = useMemo(() => {
+    if (source !== "eepe-manual" || aoaWithEepeEstimasi.length === 0) return [];
+
+    const schema = resolveEepeManualSchema(aoaWithEepeEstimasi);
+    return applyBsColumnVisibility(aoaWithEepeEstimasi, {
+      headerRowCount: schema.headerRows,
+      dataStartCol: schema.dataStartCol,
+      visibility: columnVisibility,
+      preferredMonth,
+    });
+  }, [aoaWithEepeEstimasi, columnVisibility, preferredMonth, source]);
+
   const filteredAoa = useMemo(() => {
     if (source === "bp") {
-      if (aoaWithAggregates.length === 0) return [];
+      if (bpVisibleAoa.length === 0) return [];
       const filtered = filterBpRows(
-        aoaWithAggregates,
+        bpVisibleAoa,
         3,
         5,
         hideEmptyRows,
@@ -1644,10 +1713,10 @@ function BsProcessingPanel({
         : withTitles;
     }
 
-    if (aoaWithEepeEstimasi.length === 0) return [];
+    if (eepeVisibleAoa.length === 0) return [];
     const displayed = transformEepeAoaForDisplay(
       filterEepeManualRows(
-        aoaWithEepeEstimasi,
+        eepeVisibleAoa,
         hideEmptyRows,
         eepeDisplayMode,
         eepeRasaMode,
@@ -1660,8 +1729,8 @@ function BsProcessingPanel({
       : reordered;
     return insertEepeTitleRows(separated);
   }, [
-    aoaWithAggregates,
-    aoaWithEepeEstimasi,
+    bpVisibleAoa,
+    eepeVisibleAoa,
     bpDisplayMode,
     showBpLineSeparator,
     showBpSummaryMetrics,
@@ -1772,7 +1841,7 @@ function BsProcessingPanel({
     setColumnWidths([]);
     setJumpRowInput("");
     setJumpColInput("");
-  }, [cutoffDay, hideEmptyRows, source]);
+  }, [columnVisibility, cutoffDay, hideEmptyRows, source]);
 
   const eepeSchema = useMemo(
     () => resolveEepeManualSchema(filteredAoa),
@@ -1986,14 +2055,12 @@ function BsProcessingPanel({
     const nextTotalModeConfigByLine: EepeManualTotalModeConfigByLine = {};
 
     manualLineOrder.forEach((lineLabel) => {
+      const sanitizedAutoAdjust = sanitizeEepeAutoAdjustConfig(
+        previewTotalModeConfigByLine[lineLabel]?.autoAdjust,
+      );
+
       nextTotalModeConfigByLine[lineLabel] = {
-        autoAdjust: {
-          mode:
-            previewTotalModeConfigByLine[lineLabel]?.autoAdjust?.mode ?? "off",
-          periodKey:
-            previewTotalModeConfigByLine[lineLabel]?.autoAdjust?.periodKey,
-          ytdKey: previewTotalModeConfigByLine[lineLabel]?.autoAdjust?.ytdKey,
-        },
+        autoAdjust: sanitizedAutoAdjust,
         maxByMetric: {
           ...(previewTotalModeConfigByLine[lineLabel]?.maxByMetric ?? {}),
         },
@@ -2856,6 +2923,51 @@ function BsProcessingPanel({
                 {cutoffDay
                   ? `Menampilkan ${visibleCutoffDayCount} kolom harian hingga tanggal ${cutoffDay}.`
                   : "Tampilkan seluruh hari pada bulan aktif."}
+              </p>
+            </div>
+
+            <div className="space-y-2 sm:col-span-2 lg:col-span-4 xl:col-span-2">
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs">Kolom Data</Label>
+                <Badge variant="outline" className="text-[10px] sm:text-xs">
+                  {activeColumnVisibilityCount}/4 aktif
+                </Badge>
+              </div>
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-2">
+                {[
+                  { key: "daily", label: "Tanggal" },
+                  { key: "period", label: "P" },
+                  { key: "ytd", label: "YTD" },
+                  { key: "grand", label: "GRAND" },
+                ].map((item) => {
+                  const checked =
+                    columnVisibility[item.key as keyof BsColumnVisibility];
+                  const disableToggle =
+                    checked && activeColumnVisibilityCount <= 1;
+
+                  return (
+                    <label
+                      key={`column-visibility-${item.key}`}
+                      className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs"
+                    >
+                      <Checkbox
+                        checked={checked}
+                        disabled={disableToggle}
+                        onCheckedChange={(value) =>
+                          handleColumnVisibilityChange(
+                            item.key as keyof BsColumnVisibility,
+                            value === true,
+                          )
+                        }
+                      />
+                      <span className="font-medium">{item.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-muted-foreground sm:text-[11px]">
+                Minimal 1 grup kolom tetap aktif. Cut-Off memengaruhi hari aktif
+                dan agregat P/YTD/GRAND yang dihitung dari hari tersebut.
               </p>
             </div>
 

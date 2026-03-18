@@ -62,6 +62,10 @@ interface SaveEepeManualEstimationPayload {
   updatedBy: EepeManualEstimationSavedBy;
 }
 
+type EepeManualAutoAdjustConfig = NonNullable<
+  EepeManualEstimationDocument["totalModeConfigByLine"][string]["autoAdjust"]
+>;
+
 function estimationDocRef(projectId: string, monthKey: string) {
   return doc(db, "projects", projectId, COLLECTION_NAME, monthKey);
 }
@@ -81,6 +85,39 @@ function parseSavedBy(raw: unknown): EepeManualEstimationSavedBy | null {
 
 function parseMode(raw: unknown): "total" | "per-metric" {
   return raw === "per-metric" ? "per-metric" : "total";
+}
+
+function sanitizeAutoAdjustConfig(
+  autoAdjust:
+    | {
+        mode?: unknown;
+        periodKey?: unknown;
+        ytdKey?: unknown;
+      }
+    | null
+    | undefined,
+): EepeManualAutoAdjustConfig {
+  const mode = autoAdjust?.mode;
+
+  if (mode === "period") {
+    const periodKey =
+      typeof autoAdjust?.periodKey === "string"
+        ? autoAdjust.periodKey.trim()
+        : "";
+    return periodKey ? { mode: "period", periodKey } : { mode: "off" };
+  }
+
+  if (mode === "ytd") {
+    const ytdKey =
+      typeof autoAdjust?.ytdKey === "string" ? autoAdjust.ytdKey.trim() : "";
+    return ytdKey ? { mode: "ytd", ytdKey } : { mode: "off" };
+  }
+
+  if (mode === "grand") {
+    return { mode: "grand" };
+  }
+
+  return { mode: "off" };
 }
 
 function parseModeByLine(
@@ -133,18 +170,11 @@ function parseTotalModeConfigByLine(
     }
 
     configByLine[line] = {
-      autoAdjust: {
+      autoAdjust: sanitizeAutoAdjustConfig({
         mode: autoAdjustMode,
-        periodKey:
-          autoAdjustMode === "period" &&
-          typeof rawAutoAdjust?.periodKey === "string"
-            ? rawAutoAdjust.periodKey
-            : undefined,
-        ytdKey:
-          autoAdjustMode === "ytd" && typeof rawAutoAdjust?.ytdKey === "string"
-            ? rawAutoAdjust.ytdKey
-            : undefined,
-      },
+        periodKey: rawAutoAdjust?.periodKey,
+        ytdKey: rawAutoAdjust?.ytdKey,
+      }),
       autoAdjustFromGrand: autoAdjustMode === "grand",
       maxByMetric,
     };
@@ -214,14 +244,20 @@ async function saveEepeManualEstimations(
         metricsByLine: payload.metricsByLine ?? {},
         totalModeConfigByLine: Object.fromEntries(
           Object.entries(payload.totalModeConfigByLine ?? {}).map(
-            ([line, config]) => [
-              line,
-              {
-                autoAdjust: config.autoAdjust ?? { mode: "off" },
-                autoAdjustFromGrand: config.autoAdjust?.mode === "grand",
-                maxByMetric: config.maxByMetric ?? {},
-              },
-            ],
+            ([line, config]) => {
+              const sanitizedAutoAdjust = sanitizeAutoAdjustConfig(
+                config.autoAdjust,
+              );
+
+              return [
+                line,
+                {
+                  autoAdjust: sanitizedAutoAdjust,
+                  autoAdjustFromGrand: sanitizedAutoAdjust.mode === "grand",
+                  maxByMetric: config.maxByMetric ?? {},
+                },
+              ];
+            },
           ),
         ),
         updatedAt: serverTimestamp(),

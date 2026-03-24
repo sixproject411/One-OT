@@ -54,7 +54,11 @@ export function VirtualizedGrid({
   onCopyRow?: (rowIndex: number) => void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
+  const jumpRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const jumpColTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dims = DIM[density]
+  const hasRowActions = Boolean(onCopyRow)
+  const hasCellActions = Boolean(onCopyCell || onCopyRow)
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const rowVirtualizer = useVirtualizer({
@@ -83,13 +87,39 @@ export function VirtualizedGrid({
   }, [density, rowVirtualizer, colVirtualizer, columnWidths])
 
   useEffect(() => {
-    const target = Math.max(0, toSafeNumber(jumpRowInput, 1) - 1)
-    rowVirtualizer.scrollToIndex(Math.min(target, Math.max(0, preview.visibleRows.length - 1)), { align: "start" })
+    if (!jumpRowInput.trim()) return
+    if (jumpRowTimerRef.current) {
+      clearTimeout(jumpRowTimerRef.current)
+    }
+    jumpRowTimerRef.current = setTimeout(() => {
+      const target = Math.max(0, toSafeNumber(jumpRowInput, 1) - 1)
+      rowVirtualizer.scrollToIndex(Math.min(target, Math.max(0, preview.visibleRows.length - 1)), { align: "start" })
+    }, 180)
+
+    return () => {
+      if (jumpRowTimerRef.current) {
+        clearTimeout(jumpRowTimerRef.current)
+        jumpRowTimerRef.current = null
+      }
+    }
   }, [jumpRowInput, preview.visibleRows.length, rowVirtualizer])
 
   useEffect(() => {
-    const target = Math.max(0, toSafeNumber(jumpColInput, 1) - 1)
-    colVirtualizer.scrollToIndex(Math.min(target, Math.max(0, preview.visibleCols.length - 1)), { align: "start" })
+    if (!jumpColInput.trim()) return
+    if (jumpColTimerRef.current) {
+      clearTimeout(jumpColTimerRef.current)
+    }
+    jumpColTimerRef.current = setTimeout(() => {
+      const target = Math.max(0, toSafeNumber(jumpColInput, 1) - 1)
+      colVirtualizer.scrollToIndex(Math.min(target, Math.max(0, preview.visibleCols.length - 1)), { align: "start" })
+    }, 180)
+
+    return () => {
+      if (jumpColTimerRef.current) {
+        clearTimeout(jumpColTimerRef.current)
+        jumpColTimerRef.current = null
+      }
+    }
   }, [jumpColInput, preview.visibleCols.length, colVirtualizer])
 
   return (
@@ -111,32 +141,41 @@ export function VirtualizedGrid({
           <div className="sticky left-0 z-20" style={{ width: dims.rowHeader }}>
             {virtualRows.map((row) => {
               const actualRow = preview.visibleRows[row.index]
+              const rowClassName = cn(
+                "absolute left-0 border-b border-r bg-muted/50 px-2 text-left text-xs font-medium text-muted-foreground",
+                hasRowActions ? "cursor-pointer transition-colors hover:bg-accent/60 active:bg-accent" : "",
+                getRowClassName?.(actualRow),
+              )
+              const rowStyle = {
+                top: row.start,
+                width: dims.rowHeader,
+                height: row.size,
+                lineHeight: `${row.size}px`,
+              }
+
+              if (!hasRowActions) {
+                return (
+                  <div key={`r-${row.key}`} className={rowClassName} style={rowStyle}>
+                    {formatRowHeader(row.index, actualRow, headerMode)}
+                  </div>
+                )
+              }
+
               return (
                 <DropdownMenu key={`r-${row.key}`}>
                   <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      className={cn(
-                        "absolute left-0 border-b border-r bg-muted/50 px-2 text-left text-xs font-medium text-muted-foreground",
-                        onCopyRow ? "cursor-pointer transition-colors hover:bg-accent/60 active:bg-accent" : "",
-                        getRowClassName?.(actualRow),
-                      )}
-                      style={{ top: row.start, width: dims.rowHeader, height: row.size, lineHeight: `${row.size}px` }}
-                      disabled={!onCopyRow}
-                    >
+                    <button type="button" className={rowClassName} style={rowStyle}>
                       {formatRowHeader(row.index, actualRow, headerMode)}
                     </button>
                   </DropdownMenuTrigger>
-                  {onCopyRow ? (
-                    <DropdownMenuContent align="start" className="w-48">
-                      <DropdownMenuLabel className="text-xs">Aksi Baris</DropdownMenuLabel>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={() => onCopyRow(actualRow)}>
-                        <Rows3 className="h-4 w-4" />
-                        Copy seluruh row
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  ) : null}
+                  <DropdownMenuContent align="start" className="w-48">
+                    <DropdownMenuLabel className="text-xs">Aksi Baris</DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => onCopyRow?.(actualRow)}>
+                      <Rows3 className="h-4 w-4" />
+                      Copy seluruh row
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
                 </DropdownMenu>
               )
             })}
@@ -148,24 +187,34 @@ export function VirtualizedGrid({
                 return virtualCols.map((col) => {
                   const actualCol = preview.visibleCols[col.index]
                   const value = getDisplayValue(preview, tableModel, actualRow, actualCol, dateDisplayMode)
-                  return (
-                  <DropdownMenu key={`c-${row.key}-${col.key}`}>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        className={cn(
-                          "absolute border-b border-r px-2 text-left text-xs sm:text-sm",
-                          onCopyCell || onCopyRow ? "cursor-pointer transition-colors hover:bg-accent/50 active:bg-accent" : "",
-                          getRowClassName?.(actualRow),
-                          getCellClassName?.(actualRow, actualCol),
-                        )}
-                        style={{ transform: `translate(${col.start}px, ${row.start}px)`, width: col.size, height: row.size, lineHeight: `${row.size}px` }}
-                        disabled={!onCopyCell && !onCopyRow}
-                      >
+                  const cellClassName = cn(
+                    "absolute border-b border-r px-2 text-left text-xs sm:text-sm",
+                    hasCellActions ? "cursor-pointer transition-colors hover:bg-accent/50 active:bg-accent" : "",
+                    getRowClassName?.(actualRow),
+                    getCellClassName?.(actualRow, actualCol),
+                  )
+                  const cellStyle = {
+                    transform: `translate(${col.start}px, ${row.start}px)`,
+                    width: col.size,
+                    height: row.size,
+                    lineHeight: `${row.size}px`,
+                  }
+
+                  if (!hasCellActions) {
+                    return (
+                      <div key={`c-${row.key}-${col.key}`} className={cellClassName} style={cellStyle}>
                         <span className="block truncate">{value}</span>
-                      </button>
-                    </DropdownMenuTrigger>
-                    {onCopyCell || onCopyRow ? (
+                      </div>
+                    )
+                  }
+
+                  return (
+                    <DropdownMenu key={`c-${row.key}-${col.key}`}>
+                      <DropdownMenuTrigger asChild>
+                        <button type="button" className={cellClassName} style={cellStyle}>
+                          <span className="block truncate">{value}</span>
+                        </button>
+                      </DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="w-52 max-w-[calc(100vw-2rem)]">
                         <DropdownMenuLabel className="text-xs">Aksi Copy</DropdownMenuLabel>
                         <DropdownMenuSeparator />
@@ -182,9 +231,8 @@ export function VirtualizedGrid({
                           </DropdownMenuItem>
                         ) : null}
                       </DropdownMenuContent>
-                    ) : null}
-                  </DropdownMenu>
-                )
+                    </DropdownMenu>
+                  )
               })
             })}
           </div>

@@ -1,6 +1,6 @@
 "use client"
 
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx-js-style"
 import { AlertCircle, ArrowLeftRight, Check, FileSpreadsheet, Link2, Loader2, Palette } from "lucide-react"
 import { toast } from "sonner"
@@ -719,20 +719,21 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     }
   }, [availableChartLines, selectedChartLine])
 
-  // Auto-fit on mount
-  useEffect(() => {
-    if (!pvaTableModel || !pvaPreview || columnWidths.length > 0) return
-    let cancelled = false
-    setIsAutoFitting(true)
-    computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode, dateDisplayMode).then((widths) => {
-      if (!cancelled) {
-        setColumnWidths(widths)
-        setIsAutoFitting(false)
-      }
-    })
-    return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dateDisplayMode, pvaTableModel, pvaPreview])
+  const metaCount = useMemo(
+    () => getPvaMetaCount(hideAwalMeta, hideUpdateMeta, hideLhpMeta),
+    [hideAwalMeta, hideLhpMeta, hideUpdateMeta],
+  )
+
+  const pvaRowClassName = useCallback(
+    (rowIndex: number) => getPvaRowTintClass(getPvaRowTint(displayAoa, rowIndex)),
+    [displayAoa],
+  )
+
+  const pvaCellClassName = useCallback(
+    (rowIndex: number, colIndex: number) =>
+      getPvaCellTintClass(getPvaCellTint(displayAoa, rowIndex, colIndex, metaCount)),
+    [displayAoa, metaCount],
+  )
 
   // Stats
   const rpAwalItemCount = rpAwalData ? rpAwalData.aoa.length - 3 : 0
@@ -840,8 +841,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
 
       const rows = exportAoa.length
       const cols = exportAoa[0]?.length ?? 0
-      const metaCount = getPvaMetaCount(hideAwalMeta, hideUpdateMeta, hideLhpMeta)
-
       // ── Style constants ──
       const border = {
         top:    { style: "thin" as const, color: { rgb: "B0B0B0" } },
@@ -1301,11 +1300,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             dateDisplayMode={dateDisplayMode}
             columnWidths={columnWidths}
             tableModel={pvaTableModel}
-            getRowClassName={(rowIndex) => getPvaRowTintClass(getPvaRowTint(displayAoa, rowIndex))}
-            getCellClassName={(rowIndex, colIndex) => {
-              const metaCount = getPvaMetaCount(hideAwalMeta, hideUpdateMeta, hideLhpMeta)
-              return getPvaCellTintClass(getPvaCellTint(displayAoa, rowIndex, colIndex, metaCount))
-            }}
+            getRowClassName={pvaRowClassName}
+            getCellClassName={pvaCellClassName}
           />
         </div>
 

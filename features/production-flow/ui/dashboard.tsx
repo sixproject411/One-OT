@@ -62,13 +62,6 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     sic: false,
     "daily-report": false,
   })
-  const [mountedProcessingViews, setMountedProcessingViews] = useState({
-    "plan-vs-actual": true,
-    "bs-processing": false,
-    "oee-processing": false,
-    "downtime-processing": false,
-    analysis: false,
-  })
 
   const masterItems = useMemo(
     () => [
@@ -113,7 +106,6 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
 
   const handleProcessingViewChange = (value: "plan-vs-actual" | "bs-processing" | "oee-processing" | "downtime-processing" | "analysis") => {
     setProcessingView(value)
-    setMountedProcessingViews((prev) => ({ ...prev, [value]: true }))
   }
 
   useEffect(() => {
@@ -444,18 +436,18 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                     </div>
                   </div>
 
-                  {mountedProcessingViews["plan-vs-actual"] ? (
-                    <div className={cn(processingView === "plan-vs-actual" ? "" : "hidden")} aria-hidden={processingView !== "plan-vs-actual"}>
+                  {processingView === "plan-vs-actual" ? (
+                    <div>
                       <PlanVsActualTab projectId={projectId} reportMonthKey={reportMonthKey} />
                     </div>
                   ) : null}
-                  {mountedProcessingViews["bs-processing"] ? (
-                    <div className={cn(processingView === "bs-processing" ? "" : "hidden")} aria-hidden={processingView !== "bs-processing"}>
+                  {processingView === "bs-processing" ? (
+                    <div>
                       <BsProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
                     </div>
                   ) : null}
-                  {mountedProcessingViews["oee-processing"] ? (
-                    <div className={cn(processingView === "oee-processing" ? "" : "hidden")} aria-hidden={processingView !== "oee-processing"}>
+                  {processingView === "oee-processing" ? (
+                    <div>
                       <OeeProcessingTab
                         projectId={projectId}
                         reportMonthKey={reportMonthKey}
@@ -463,8 +455,8 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                       />
                     </div>
                   ) : null}
-                  {mountedProcessingViews["downtime-processing"] ? (
-                    <div className={cn(processingView === "downtime-processing" ? "" : "hidden")} aria-hidden={processingView !== "downtime-processing"}>
+                  {processingView === "downtime-processing" ? (
+                    <div>
                       <DowntimeProcessingTab
                         projectId={projectId}
                         reportMonthKey={reportMonthKey}
@@ -472,8 +464,8 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                       />
                     </div>
                   ) : null}
-                  {mountedProcessingViews.analysis ? (
-                    <div className={cn(processingView === "analysis" ? "" : "hidden")} aria-hidden={processingView !== "analysis"}>
+                  {processingView === "analysis" ? (
+                    <div>
                       <AnalisaProcessingTab
                         projectId={projectId}
                         reportMonthKey={reportMonthKey}

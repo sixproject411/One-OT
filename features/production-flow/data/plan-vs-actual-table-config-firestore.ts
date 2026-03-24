@@ -1,0 +1,217 @@
+import {
+  type DocumentData,
+  type Unsubscribe,
+  Timestamp,
+  doc,
+  onSnapshot,
+  serverTimestamp,
+  setDoc,
+} from "firebase/firestore"
+
+import { db } from "@/lib/firebase/config"
+import { sanitizeMonthKey } from "@/features/production-flow/data/month-key-utils"
+import type { Density, HeaderMode } from "@/features/production-flow/ui/lib/dashboard-utils"
+import type { DateDisplayMode } from "@/features/production-flow/ui/lib/date-display"
+
+const COLLECTION_NAME = "productionFlowPlanVsActualTableConfig"
+
+interface PlanVsActualTableConfigUpdatedBy {
+  uid: string
+  fullName?: string
+}
+
+interface PlanVsActualTableConfig {
+  density: Density
+  headerMode: HeaderMode
+  dateDisplayMode: DateDisplayMode
+  hideAwalMeta: boolean
+  hideUpdateMeta: boolean
+  hideLhpMeta: boolean
+  cutoffDay: number | null
+}
+
+interface PlanVsActualTableConfigDocument {
+  monthKey: string
+  config: PlanVsActualTableConfig
+  updatedAt: Date | null
+  updatedBy: PlanVsActualTableConfigUpdatedBy | null
+  metadata: {
+    hasPendingWrites: boolean
+    fromCache: boolean
+  }
+}
+
+interface SavePlanVsActualTableConfigPayload {
+  monthKey: string
+  config: PlanVsActualTableConfig
+  updatedBy: PlanVsActualTableConfigUpdatedBy
+}
+
+const DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG: PlanVsActualTableConfig = {
+  density: "compact",
+  headerMode: "excel",
+  dateDisplayMode: "full",
+  hideAwalMeta: false,
+  hideUpdateMeta: false,
+  hideLhpMeta: false,
+  cutoffDay: null,
+}
+
+function docRef(projectId: string, monthKey: string) {
+  return doc(db, "projects", projectId, COLLECTION_NAME, monthKey)
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function parseUpdatedBy(raw: unknown): PlanVsActualTableConfigUpdatedBy | null {
+  if (!isRecord(raw)) return null
+  if (typeof raw.uid !== "string" || raw.uid.trim().length === 0) return null
+
+  return {
+    uid: raw.uid,
+    fullName: typeof raw.fullName === "string" ? raw.fullName : undefined,
+  }
+}
+
+function parseDensity(raw: unknown): Density {
+  return raw === "comfortable" ? "comfortable" : "compact"
+}
+
+function parseHeaderMode(raw: unknown): HeaderMode {
+  return raw === "sequential" ? "sequential" : "excel"
+}
+
+function parseDateDisplayMode(raw: unknown): DateDisplayMode {
+  if (raw === "day" || raw === "month") return raw
+  return "full"
+}
+
+function parseBoolean(raw: unknown, fallback: boolean): boolean {
+  return typeof raw === "boolean" ? raw : fallback
+}
+
+function parseCutoffDay(raw: unknown): number | null {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return null
+  const normalized = Math.trunc(raw)
+  return normalized >= 1 && normalized <= 31 ? normalized : null
+}
+
+function parseConfig(raw: unknown): PlanVsActualTableConfig {
+  if (!isRecord(raw)) return DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG
+
+  return {
+    density: parseDensity(raw.density),
+    headerMode: parseHeaderMode(raw.headerMode),
+    dateDisplayMode: parseDateDisplayMode(raw.dateDisplayMode),
+    hideAwalMeta: parseBoolean(
+      raw.hideAwalMeta,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideAwalMeta,
+    ),
+    hideUpdateMeta: parseBoolean(
+      raw.hideUpdateMeta,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideUpdateMeta,
+    ),
+    hideLhpMeta: parseBoolean(
+      raw.hideLhpMeta,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideLhpMeta,
+    ),
+    cutoffDay: parseCutoffDay(raw.cutoffDay),
+  }
+}
+
+function parseDocument(
+  snapshot: DocumentData,
+  monthKey: string,
+  hasPendingWrites: boolean,
+  fromCache: boolean,
+): PlanVsActualTableConfigDocument {
+  return {
+    monthKey,
+    config: parseConfig(snapshot.config),
+    updatedAt: snapshot.updatedAt instanceof Timestamp ? snapshot.updatedAt.toDate() : null,
+    updatedBy: parseUpdatedBy(snapshot.updatedBy),
+    metadata: {
+      hasPendingWrites,
+      fromCache,
+    },
+  }
+}
+
+async function savePlanVsActualTableConfig(
+  projectId: string,
+  payload: SavePlanVsActualTableConfigPayload,
+): Promise<{ error: string | null }> {
+  const monthKey = sanitizeMonthKey(payload.monthKey)
+  if (!monthKey) {
+    return { error: "Month key tidak valid." }
+  }
+
+  try {
+    await setDoc(
+      docRef(projectId, monthKey),
+      {
+        monthKey,
+        config: payload.config,
+        updatedAt: serverTimestamp(),
+        updatedBy: {
+          uid: payload.updatedBy.uid,
+          ...(payload.updatedBy.fullName ? { fullName: payload.updatedBy.fullName } : {}),
+        },
+      },
+      { merge: true },
+    )
+
+    return { error: null }
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : "Unknown error" }
+  }
+}
+
+function subscribePlanVsActualTableConfig(
+  projectId: string,
+  monthKey: string,
+  onData: (doc: PlanVsActualTableConfigDocument | null) => void,
+  onError?: (error: Error) => void,
+): Unsubscribe {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    onData(null)
+    return () => {}
+  }
+
+  return onSnapshot(
+    docRef(projectId, normalizedMonthKey),
+    (snapshot) => {
+      if (!snapshot.exists()) {
+        onData(null)
+        return
+      }
+
+      onData(
+        parseDocument(
+          snapshot.data(),
+          normalizedMonthKey,
+          snapshot.metadata.hasPendingWrites,
+          snapshot.metadata.fromCache,
+        ),
+      )
+    },
+    (error) => {
+      onData(null)
+      onError?.(error)
+    },
+  )
+}
+
+export {
+  DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG,
+  savePlanVsActualTableConfig,
+  subscribePlanVsActualTableConfig,
+}
+export type {
+  PlanVsActualTableConfig,
+  PlanVsActualTableConfigDocument,
+  PlanVsActualTableConfigUpdatedBy,
+}

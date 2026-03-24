@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import * as XLSX from "xlsx-js-style";
@@ -56,6 +57,18 @@ import {
   type BsProcessingTableStyleConfig,
   type EepeManualTotalPlacement,
 } from "@/features/production-flow/data/bs-processing-style-firestore";
+import {
+  DEFAULT_BS_BP_TABLE_CONFIG,
+  saveBsBpTableConfig,
+  subscribeBsBpTableConfig,
+  type BsBpTableConfig,
+} from "@/features/production-flow/data/bs-bp-table-config-firestore";
+import {
+  DEFAULT_BS_EEPE_TABLE_CONFIG,
+  saveBsEepeTableConfig,
+  subscribeBsEepeTableConfig,
+  type BsEepeTableConfig,
+} from "@/features/production-flow/data/bs-eepe-table-config-firestore";
 import {
   saveBpBsEstimations,
   subscribeBpBsEstimations,
@@ -251,6 +264,10 @@ function getEepeNoticeLabel(
     default:
       return "Info";
   }
+}
+
+function buildBsTableConfigSignature(config: BsBpTableConfig | BsEepeTableConfig): string {
+  return JSON.stringify(config);
 }
 
 function sanitizeEepeAutoAdjustConfig(
@@ -961,6 +978,7 @@ export function BsProcessingTab({
         data={scopedBpData}
         loading={bpLoading}
         projectId={projectId}
+        reportMonthKey={reportMonthKey}
         styleConfig={scopedStyleConfig}
       />
       <BsProcessingPanel
@@ -968,6 +986,7 @@ export function BsProcessingTab({
         data={scopedEepeManualData}
         loading={eepeManualLoading}
         projectId={projectId}
+        reportMonthKey={reportMonthKey}
         styleConfig={scopedStyleConfig}
         oeeData={scopedOeeData}
         oeeLoading={oeeLoading}
@@ -982,6 +1001,7 @@ interface BsProcessingPanelProps {
   data: BpRekapBsSavedDocument | EepeManualSavedDocument | null;
   loading: boolean;
   projectId: string;
+  reportMonthKey: string;
   styleConfig: BsProcessingStyleConfig;
   oeeData?: OeeEntrySavedDocument | null;
   oeeLoading?: boolean;
@@ -993,6 +1013,7 @@ function BsProcessingPanel({
   data,
   loading,
   projectId,
+  reportMonthKey,
   styleConfig,
   oeeData = null,
   oeeLoading = false,
@@ -1074,6 +1095,76 @@ function BsProcessingPanel({
   const [columnVisibility, setColumnVisibility] = useState<BsColumnVisibility>(
     DEFAULT_BS_COLUMN_VISIBILITY,
   );
+  const tableConfigSkipSaveRef = useRef(false);
+  const tableConfigLastAppliedSignatureRef = useRef<string | null>(null);
+  const tableConfigLastSavedSignatureRef = useRef<string | null>(null);
+  const tableConfigSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const [tableConfigSnapshotKey, setTableConfigSnapshotKey] = useState("");
+
+  const persistedBpTableConfig = useMemo<BsBpTableConfig>(
+    () => ({
+      density,
+      headerMode,
+      dateDisplayMode,
+      hideEmptyRows,
+      showBpLineSeparator,
+      showBpSummaryMetrics,
+      bpDisplayMode,
+      sectionModeLine,
+      sectionModeTotal,
+      cutoffDay,
+      columnVisibility,
+    }),
+    [
+      bpDisplayMode,
+      columnVisibility,
+      cutoffDay,
+      dateDisplayMode,
+      density,
+      headerMode,
+      hideEmptyRows,
+      sectionModeLine,
+      sectionModeTotal,
+      showBpLineSeparator,
+      showBpSummaryMetrics,
+    ],
+  );
+  const persistedEepeTableConfig = useMemo<BsEepeTableConfig>(
+    () => ({
+      density,
+      headerMode,
+      dateDisplayMode,
+      hideEmptyRows,
+      eepeDisplayMode,
+      eepeRasaMode,
+      showEepeInputOutput,
+      showEepeLineSeparator,
+      cutoffDay,
+      columnVisibility,
+      rejectComparison: {
+        comparisonStatusFilter,
+        hideMatchedRows,
+        hideZeroRows,
+      },
+    }),
+    [
+      columnVisibility,
+      comparisonStatusFilter,
+      cutoffDay,
+      dateDisplayMode,
+      density,
+      eepeDisplayMode,
+      eepeRasaMode,
+      headerMode,
+      hideEmptyRows,
+      hideMatchedRows,
+      hideZeroRows,
+      showEepeInputOutput,
+      showEepeLineSeparator,
+    ],
+  );
 
   const activeTableStyle =
     source === "bp" ? styleConfig.bp : styleConfig.eepeManual;
@@ -1093,6 +1184,102 @@ function BsProcessingPanel({
     if (source !== "eepe-manual") return;
     setEepeTotalPlacement(styleConfig.eepeManualTotalPlacement);
   }, [source, styleConfig.eepeManualTotalPlacement]);
+
+  useEffect(() => {
+    if (!reportMonthKey) {
+      setTableConfigSnapshotKey("");
+      tableConfigLastAppliedSignatureRef.current = buildBsTableConfigSignature(
+        source === "bp"
+          ? DEFAULT_BS_BP_TABLE_CONFIG
+          : DEFAULT_BS_EEPE_TABLE_CONFIG,
+      );
+      tableConfigLastSavedSignatureRef.current = null;
+      return () => {};
+    }
+
+    const snapshotKey = `${projectId}:${source}:${reportMonthKey}`;
+    const handleConfigDoc = (
+      config: BsBpTableConfig | BsEepeTableConfig,
+      hasPendingWrites: boolean,
+    ) => {
+      const nextSignature = buildBsTableConfigSignature(config);
+      if (tableConfigLastAppliedSignatureRef.current === nextSignature) {
+        setTableConfigSnapshotKey(snapshotKey);
+        if (!hasPendingWrites) {
+          tableConfigLastSavedSignatureRef.current = nextSignature;
+        }
+        return;
+      }
+
+      tableConfigSkipSaveRef.current = true;
+      tableConfigLastAppliedSignatureRef.current = nextSignature;
+      if (!hasPendingWrites) {
+        tableConfigLastSavedSignatureRef.current = nextSignature;
+      }
+
+      setDensity(config.density);
+      setHeaderMode(config.headerMode);
+      setDateDisplayMode(config.dateDisplayMode);
+      setHideEmptyRows(config.hideEmptyRows);
+      setCutoffDay(config.cutoffDay);
+      setColumnVisibility(config.columnVisibility);
+
+      if (source === "bp") {
+        const bpConfig = config as BsBpTableConfig;
+        setShowBpLineSeparator(bpConfig.showBpLineSeparator);
+        setShowBpSummaryMetrics(bpConfig.showBpSummaryMetrics);
+        setBpDisplayMode(bpConfig.bpDisplayMode);
+        setSectionModeLine(bpConfig.sectionModeLine);
+        setSectionModeTotal(bpConfig.sectionModeTotal);
+      } else {
+        const eepeConfig = config as BsEepeTableConfig;
+        setEepeDisplayMode(eepeConfig.eepeDisplayMode);
+        setEepeRasaMode(eepeConfig.eepeRasaMode);
+        setShowEepeInputOutput(eepeConfig.showEepeInputOutput);
+        setShowEepeLineSeparator(eepeConfig.showEepeLineSeparator);
+        setComparisonStatusFilter(
+          eepeConfig.rejectComparison.comparisonStatusFilter,
+        );
+        setHideMatchedRows(eepeConfig.rejectComparison.hideMatchedRows);
+        setHideZeroRows(eepeConfig.rejectComparison.hideZeroRows);
+      }
+
+      setTableConfigSnapshotKey(snapshotKey);
+    };
+
+    const unsub =
+      source === "bp"
+        ? subscribeBsBpTableConfig(
+            projectId,
+            reportMonthKey,
+            (doc) => {
+              handleConfigDoc(
+                doc?.config ?? DEFAULT_BS_BP_TABLE_CONFIG,
+                doc?.metadata.hasPendingWrites ?? false,
+              );
+            },
+            () => {
+              handleConfigDoc(DEFAULT_BS_BP_TABLE_CONFIG, false);
+            },
+          )
+        : subscribeBsEepeTableConfig(
+            projectId,
+            reportMonthKey,
+            (doc) => {
+              handleConfigDoc(
+                doc?.config ?? DEFAULT_BS_EEPE_TABLE_CONFIG,
+                doc?.metadata.hasPendingWrites ?? false,
+              );
+            },
+            () => {
+              handleConfigDoc(DEFAULT_BS_EEPE_TABLE_CONFIG, false);
+            },
+          );
+
+    return () => {
+      unsub();
+    };
+  }, [projectId, reportMonthKey, source]);
 
   const bsStyleCssVars = useMemo<CSSProperties>(
     () =>
@@ -1132,6 +1319,89 @@ function BsProcessingPanel({
       }) as CSSProperties,
     [activeTableStyle],
   );
+
+  useEffect(() => {
+    const activeSnapshotKey = reportMonthKey
+      ? `${projectId}:${source}:${reportMonthKey}`
+      : "";
+    if (tableConfigSnapshotKey !== activeSnapshotKey) return;
+
+    const nextConfig =
+      source === "bp" ? persistedBpTableConfig : persistedEepeTableConfig;
+    const nextSignature = buildBsTableConfigSignature(nextConfig);
+
+    if (tableConfigSkipSaveRef.current) {
+      tableConfigSkipSaveRef.current = false;
+      tableConfigLastAppliedSignatureRef.current = nextSignature;
+      return;
+    }
+
+    if (!user || !reportMonthKey) {
+      tableConfigLastAppliedSignatureRef.current = nextSignature;
+      return;
+    }
+
+    if (tableConfigLastSavedSignatureRef.current === nextSignature) {
+      tableConfigLastAppliedSignatureRef.current = nextSignature;
+      return;
+    }
+
+    if (tableConfigSaveTimerRef.current) {
+      clearTimeout(tableConfigSaveTimerRef.current);
+    }
+
+    tableConfigSaveTimerRef.current = setTimeout(() => {
+      const updatedBy = {
+        uid: user.uid,
+        fullName:
+          userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
+      };
+      const request =
+        source === "bp"
+          ? saveBsBpTableConfig(projectId, {
+              monthKey: reportMonthKey,
+              config: persistedBpTableConfig,
+              updatedBy,
+            })
+          : saveBsEepeTableConfig(projectId, {
+              monthKey: reportMonthKey,
+              config: persistedEepeTableConfig,
+              updatedBy,
+            });
+
+      void request.then((result) => {
+        if (result.error) {
+          toast.error(
+            source === "bp"
+              ? "Gagal menyimpan config table BP Rekap BS"
+              : "Gagal menyimpan config table EEPE Manual",
+            { description: result.error },
+          );
+          return;
+        }
+
+        tableConfigLastSavedSignatureRef.current = nextSignature;
+      });
+    }, 600);
+
+    tableConfigLastAppliedSignatureRef.current = nextSignature;
+
+    return () => {
+      if (tableConfigSaveTimerRef.current) {
+        clearTimeout(tableConfigSaveTimerRef.current);
+        tableConfigSaveTimerRef.current = null;
+      }
+    };
+  }, [
+    persistedBpTableConfig,
+    persistedEepeTableConfig,
+    projectId,
+    reportMonthKey,
+    source,
+    tableConfigSnapshotKey,
+    user,
+    userProfile?.fullName,
+  ]);
 
   const manualLineOrder = useMemo(() => getEepeManualLineOrder(), []);
   const manualMetricOrder = useMemo(

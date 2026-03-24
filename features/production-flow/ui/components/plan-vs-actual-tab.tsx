@@ -1,6 +1,6 @@
 "use client"
 
-import { type CSSProperties, useEffect, useMemo, useState } from "react"
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx-js-style"
 import { AlertCircle, ArrowLeftRight, Check, FileSpreadsheet, Link2, Loader2, Palette } from "lucide-react"
 import { toast } from "sonner"
@@ -13,6 +13,12 @@ import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import {
+  DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG,
+  savePlanVsActualTableConfig,
+  subscribePlanVsActualTableConfig,
+  type PlanVsActualTableConfig,
+} from "@/features/production-flow/data/plan-vs-actual-table-config-firestore"
 import {
   subscribeLhpInputFgByMonth,
   type LhpInputFgSavedDocument,
@@ -50,6 +56,7 @@ import {
   DATE_DISPLAY_MODE_OPTIONS,
   type DateDisplayMode,
 } from "@/features/production-flow/ui/lib/date-display"
+import { useAuth } from "@/lib/firebase/auth-context"
 
 function parsePercentValue(raw: CellValue): number | null {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw
@@ -168,6 +175,10 @@ function getPvaMetaCount(hideAwalMeta: boolean, hideUpdateMeta: boolean, hideLhp
   return 1 + (hideAwalMeta ? 0 : 2) + (hideUpdateMeta ? 0 : 2) + (hideLhpMeta ? 0 : 2)
 }
 
+function buildPlanVsActualTableConfigSignature(config: PlanVsActualTableConfig): string {
+  return JSON.stringify(config)
+}
+
 function getPvaRowTint(displayAoa: CellValue[][] | null, rowIndex: number): PvaRowTint {
   if (rowIndex <= 1) return "header-light"
   if (rowIndex === 2) return "header-medium"
@@ -245,6 +256,7 @@ function rowPassesCrossPairingFilter(
 }
 
 export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: string; reportMonthKey: string }) {
+  const { user, userProfile } = useAuth()
   const [rpUpdateData, setRpUpdateData] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
@@ -275,10 +287,26 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [pvaStyleDraft, setPvaStyleDraft] = useState<PvaStyleConfig>(
     configToDraft(DEFAULT_PVA_STYLE_CONFIG),
   )
+  const tableConfigSkipSaveRef = useRef(false)
+  const tableConfigLastAppliedSignatureRef = useRef<string | null>(null)
+  const tableConfigLastSavedSignatureRef = useRef<string | null>(null)
+  const tableConfigSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [tableConfigSnapshotKey, setTableConfigSnapshotKey] = useState("")
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const activeMappingsSnapshotKey = projectId
   const activePvaStyleSnapshotKey = projectId
+  const activeTableConfigSnapshotKey = activeMonthSnapshotKey
+
+  const persistedTableConfig = useMemo<PlanVsActualTableConfig>(() => ({
+    density,
+    headerMode,
+    dateDisplayMode,
+    hideAwalMeta,
+    hideUpdateMeta,
+    hideLhpMeta,
+    cutoffDay,
+  }), [cutoffDay, dateDisplayMode, density, headerMode, hideAwalMeta, hideLhpMeta, hideUpdateMeta])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -335,6 +363,68 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     return unsub
   }, [projectId])
 
+  useEffect(() => {
+    if (!reportMonthKey) {
+      setTableConfigSnapshotKey("")
+      tableConfigLastAppliedSignatureRef.current = buildPlanVsActualTableConfigSignature(
+        DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG,
+      )
+      tableConfigLastSavedSignatureRef.current = null
+      return () => {}
+    }
+
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+    const unsub = subscribePlanVsActualTableConfig(
+      projectId,
+      reportMonthKey,
+      (doc) => {
+        const nextConfig = doc?.config ?? DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG
+        const nextSignature = buildPlanVsActualTableConfigSignature(nextConfig)
+        if (tableConfigLastAppliedSignatureRef.current === nextSignature) {
+          setTableConfigSnapshotKey(snapshotKey)
+          if (!doc?.metadata.hasPendingWrites) {
+            tableConfigLastSavedSignatureRef.current = nextSignature
+          }
+          return
+        }
+
+        tableConfigSkipSaveRef.current = true
+        tableConfigLastAppliedSignatureRef.current = nextSignature
+        if (!doc?.metadata.hasPendingWrites) {
+          tableConfigLastSavedSignatureRef.current = nextSignature
+        }
+
+        setDensity(nextConfig.density)
+        setHeaderMode(nextConfig.headerMode)
+        setDateDisplayMode(nextConfig.dateDisplayMode)
+        setHideAwalMeta(nextConfig.hideAwalMeta)
+        setHideUpdateMeta(nextConfig.hideUpdateMeta)
+        setHideLhpMeta(nextConfig.hideLhpMeta)
+        setCutoffDay(nextConfig.cutoffDay)
+        setTableConfigSnapshotKey(snapshotKey)
+      },
+      () => {
+        tableConfigSkipSaveRef.current = true
+        tableConfigLastAppliedSignatureRef.current = buildPlanVsActualTableConfigSignature(
+          DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG,
+        )
+        tableConfigLastSavedSignatureRef.current = null
+        setDensity(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.density)
+        setHeaderMode(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.headerMode)
+        setDateDisplayMode(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.dateDisplayMode)
+        setHideAwalMeta(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideAwalMeta)
+        setHideUpdateMeta(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideUpdateMeta)
+        setHideLhpMeta(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideLhpMeta)
+        setCutoffDay(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.cutoffDay)
+        setTableConfigSnapshotKey(snapshotKey)
+      },
+    )
+
+    return () => {
+      unsub()
+    }
+  }, [projectId, reportMonthKey])
+
   const scopedRpUpdateData = rpUpdateSnapshotKey === activeMonthSnapshotKey ? rpUpdateData : null
   const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
   const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
@@ -350,6 +440,68 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   useEffect(() => {
     setPvaStyleDraft(configToDraft(scopedPvaStyle))
   }, [scopedPvaStyle])
+
+  useEffect(() => {
+    if (tableConfigSnapshotKey !== activeTableConfigSnapshotKey) return
+
+    const nextSignature = buildPlanVsActualTableConfigSignature(persistedTableConfig)
+
+    if (tableConfigSkipSaveRef.current) {
+      tableConfigSkipSaveRef.current = false
+      tableConfigLastAppliedSignatureRef.current = nextSignature
+      return
+    }
+
+    if (!user || !reportMonthKey) {
+      tableConfigLastAppliedSignatureRef.current = nextSignature
+      return
+    }
+
+    if (tableConfigLastSavedSignatureRef.current === nextSignature) {
+      tableConfigLastAppliedSignatureRef.current = nextSignature
+      return
+    }
+
+    if (tableConfigSaveTimerRef.current) {
+      clearTimeout(tableConfigSaveTimerRef.current)
+    }
+
+    tableConfigSaveTimerRef.current = setTimeout(() => {
+      void savePlanVsActualTableConfig(projectId, {
+        monthKey: reportMonthKey,
+        config: persistedTableConfig,
+        updatedBy: {
+          uid: user.uid,
+          fullName: userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
+        },
+      }).then((result) => {
+        if (result.error) {
+          toast.error("Gagal menyimpan config table PvA", {
+            description: result.error,
+          })
+          return
+        }
+        tableConfigLastSavedSignatureRef.current = nextSignature
+      })
+    }, 600)
+
+    tableConfigLastAppliedSignatureRef.current = nextSignature
+
+    return () => {
+      if (tableConfigSaveTimerRef.current) {
+        clearTimeout(tableConfigSaveTimerRef.current)
+        tableConfigSaveTimerRef.current = null
+      }
+    }
+  }, [
+    activeTableConfigSnapshotKey,
+    persistedTableConfig,
+    projectId,
+    reportMonthKey,
+    tableConfigSnapshotKey,
+    user,
+    userProfile?.fullName,
+  ])
 
   const pvaStyleCssVars = useMemo<CSSProperties>(
     () => ({

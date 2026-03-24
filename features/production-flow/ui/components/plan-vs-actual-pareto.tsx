@@ -6,18 +6,15 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { type CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
+import {
+  getPreferredPeriodLabel,
+  getProductFields,
+  type PvaAnalyticsIndex,
+  toNumeric,
+} from "@/features/production-flow/ui/lib/plan-vs-actual-analytics"
 
 type ParetoBaseline = "update" | "awal"
 type ParetoMode = "absolute" | "under" | "over"
-
-interface ColumnGroup {
-  label: string
-  kind: "daily" | "period"
-  awalCol: number
-  updateCol: number
-  actualCol: number
-}
 
 interface ParetoRow {
   rank: number
@@ -34,91 +31,11 @@ interface ParetoRow {
 }
 
 interface PlanVsActualParetoProps {
-  mergedAoa: CellValue[][]
+  analyticsIndex: PvaAnalyticsIndex
   selectedLine: string
   hideAwalMeta: boolean
   hideUpdateMeta: boolean
   hideLhpMeta: boolean
-}
-
-function toNumeric(value: CellValue): number | null {
-  if (typeof value === "number") return Number.isFinite(value) ? value : null
-  if (typeof value !== "string") return null
-  const trimmed = value.trim()
-  if (!trimmed || trimmed === "—") return null
-  const normalized = trimmed.replaceAll(",", "")
-  const parsed = Number(normalized)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-function extractColumnGroups(aoa: CellValue[][]): ColumnGroup[] {
-  const row0 = aoa[0] ?? []
-  const row2 = aoa[2] ?? []
-  const maxCol = Math.min(row0.length, row2.length)
-  const groups: ColumnGroup[] = []
-
-  for (let col = 0; col < maxCol - 2; col += 1) {
-    const c0 = String(row2[col] ?? "").trim().toLowerCase()
-    const c1 = String(row2[col + 1] ?? "").trim().toLowerCase()
-    const c2 = String(row2[col + 2] ?? "").trim().toLowerCase()
-    if (c0 !== "awal" || c1 !== "update" || c2 !== "actual") continue
-
-    const label = String(row0[col] ?? "").trim()
-    if (!label) continue
-
-    const c3 = String(row2[col + 3] ?? "").trim().toLowerCase()
-    const c4 = String(row2[col + 4] ?? "").trim().toLowerCase()
-    const isPeriod = c3 === "% awal" && c4 === "% update"
-
-    groups.push({
-      label,
-      kind: isPeriod ? "period" : "daily",
-      awalCol: col,
-      updateCol: col + 1,
-      actualCol: col + 2,
-    })
-
-    col += isPeriod ? 4 : 2
-  }
-
-  return groups
-}
-
-function rowPassesCrossPairingFilter(
-  row: CellValue[],
-  hideAwalMeta: boolean,
-  hideUpdateMeta: boolean,
-  hideLhpMeta: boolean,
-): boolean {
-  const hasAwal = String(row[1] ?? "") !== "—"
-  const hasUpdate = String(row[3] ?? "") !== "—"
-  const hasLhp = String(row[5] ?? "") !== "—"
-
-  const showAwal = !hideAwalMeta
-  const showUpdate = !hideUpdateMeta
-  const showLhp = !hideLhpMeta
-
-  return (showAwal && hasAwal) || (showUpdate && hasUpdate) || (showLhp && hasLhp)
-}
-
-function isSummaryLine(line: string): boolean {
-  return line === "TOTAL" || line.startsWith("TOTAL LINE")
-}
-
-function getDefaultPeriodLabel(groups: ColumnGroup[]): string {
-  const labels = groups.filter((group) => group.kind === "period").map((group) => group.label)
-  if (labels.includes("GRAND")) return "GRAND"
-  const ytd = labels.find((label) => label.startsWith("YTD"))
-  if (ytd) return ytd
-  const latestPeriod = labels
-    .map((label) => {
-      const match = label.trim().match(/^P(\d+)$/i)
-      return match ? { label, number: Number(match[1]) } : null
-    })
-    .filter((value): value is { label: string; number: number } => value !== null)
-    .sort((a, b) => b.number - a.number)[0]
-  if (latestPeriod) return latestPeriod.label
-  return labels[0] ?? ""
 }
 
 function formatNum(value: number): string {
@@ -130,40 +47,27 @@ function formatPct(value: number | null): string {
   return `${value.toFixed(2)}%`
 }
 
-function getPlanMeta(row: CellValue[], baseline: ParetoBaseline): { itemNo: string; itemName: string } {
-  if (baseline === "awal") {
-    return {
-      itemNo: String(row[1] ?? "").trim(),
-      itemName: String(row[2] ?? "").trim(),
-    }
-  }
-
-  return {
-    itemNo: String(row[3] ?? "").trim(),
-    itemName: String(row[4] ?? "").trim(),
-  }
+function getPlanMeta(row: Array<string | number | boolean | Date | null>, baseline: ParetoBaseline): { itemNo: string; itemName: string } {
+  return getProductFields(row, baseline)
 }
 
 export function PlanVsActualPareto({
-  mergedAoa,
+  analyticsIndex,
   selectedLine,
   hideAwalMeta,
   hideUpdateMeta,
-  hideLhpMeta,
 }: PlanVsActualParetoProps) {
   const [baseline, setBaseline] = useState<ParetoBaseline>("update")
   const [mode, setMode] = useState<ParetoMode>("absolute")
   const [topN, setTopN] = useState<number>(10)
   const [selectedPeriodLabel, setSelectedPeriodLabel] = useState("")
 
-  const periodGroups = useMemo(() => {
-    return extractColumnGroups(mergedAoa).filter((group) => group.kind === "period")
-  }, [mergedAoa])
+  const { periodGroups, visibleMergedRowsByLine } = analyticsIndex
 
   const effectiveSelectedPeriodLabel = useMemo(() => {
     if (periodGroups.length === 0) return ""
     if (periodGroups.some((group) => group.label === selectedPeriodLabel)) return selectedPeriodLabel
-    return getDefaultPeriodLabel(periodGroups)
+    return getPreferredPeriodLabel(periodGroups)
   }, [periodGroups, selectedPeriodLabel])
 
   const effectiveBaseline = useMemo<ParetoBaseline>(() => {
@@ -174,7 +78,7 @@ export function PlanVsActualPareto({
 
   const summary = useMemo(() => {
     const selectedGroup = periodGroups.find((group) => group.label === effectiveSelectedPeriodLabel) ?? null
-    if (!selectedGroup || mergedAoa.length <= 3) {
+    if (!selectedGroup) {
       return {
         rows: [] as ParetoRow[],
         totalAbsGap: 0,
@@ -184,12 +88,7 @@ export function PlanVsActualPareto({
       }
     }
 
-    const sourceRows = mergedAoa
-      .slice(3)
-      .filter((row) => String(row[0] ?? "").trim() === selectedLine)
-      .filter((row) => !isSummaryLine(String(row[0] ?? "")))
-      .filter((row) => rowPassesCrossPairingFilter(row, hideAwalMeta, hideUpdateMeta, hideLhpMeta))
-
+    const sourceRows = visibleMergedRowsByLine.get(selectedLine) ?? []
     const rankedRows: Omit<ParetoRow, "rank" | "contributionPct">[] = []
     let excludedRows = 0
 
@@ -226,31 +125,18 @@ export function PlanVsActualPareto({
     const totalAbsGap = rankedRows.reduce((sum, row) => sum + row.absGap, 0)
     const totalGap = rankedRows.reduce((sum, row) => sum + row.gap, 0)
 
-    const rows = rankedRows.slice(0, topN).map((row, index) => ({
-      ...row,
-      rank: index + 1,
-      contributionPct: totalAbsGap > 0 ? (row.absGap / totalAbsGap) * 100 : 0,
-    }))
-
     return {
-      rows,
+      rows: rankedRows.slice(0, topN).map((row, index) => ({
+        ...row,
+        rank: index + 1,
+        contributionPct: totalAbsGap > 0 ? (row.absGap / totalAbsGap) * 100 : 0,
+      })),
       totalAbsGap,
       totalGap,
       excludedRows,
       scannedRows: sourceRows.length,
     }
-  }, [
-    periodGroups,
-    effectiveSelectedPeriodLabel,
-    mergedAoa,
-    selectedLine,
-    hideAwalMeta,
-    hideUpdateMeta,
-    hideLhpMeta,
-    effectiveBaseline,
-    mode,
-    topN,
-  ])
+  }, [effectiveBaseline, effectiveSelectedPeriodLabel, mode, periodGroups, selectedLine, topN, visibleMergedRowsByLine])
 
   return (
     <Card className="mt-3 sm:mt-4">

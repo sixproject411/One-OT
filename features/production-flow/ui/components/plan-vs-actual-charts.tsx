@@ -14,20 +14,19 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { type CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
+import {
+  buildProductLabel,
+  extractLineName,
+  getPreferredPeriodLabel,
+  getProductFields,
+  type PvaAnalyticsIndex,
+  type PvaColumnGroup,
+  type PvaColumnGroupKind,
+  type PvaProductSource,
+  toNumeric,
+} from "@/features/production-flow/ui/lib/plan-vs-actual-analytics"
 
-type ColumnGroupKind = "daily" | "period"
-type ProductSource = "awal" | "update" | "lhp"
 type AllLinesSort = "actual-desc" | "update-desc" | "awal-desc" | "line-asc"
-
-interface ColumnGroup {
-  label: string
-  kind: ColumnGroupKind
-  awalCol: number
-  updateCol: number
-  actualCol: number
-  pctAwalCol?: number
-  pctUpdateCol?: number
-}
 
 interface ChartPoint {
   label: string
@@ -53,8 +52,7 @@ interface LineAggregatePoint {
 }
 
 interface PlanVsActualChartsProps {
-  displayAoa: CellValue[][]
-  mergedAoa: CellValue[][]
+  analyticsIndex: PvaAnalyticsIndex
   hideAwalMeta: boolean
   hideUpdateMeta: boolean
   hideLhpMeta: boolean
@@ -69,54 +67,6 @@ const chartConfig = {
   actual: { label: "Actual", color: "var(--chart-2)" },
 } satisfies ChartConfig
 
-function toNumeric(value: CellValue): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value
-  if (typeof value !== "string") return null
-  const trimmed = value.trim()
-  if (!trimmed || trimmed === "—") return null
-  const parsed = Number(trimmed)
-  return Number.isFinite(parsed) ? parsed : null
-}
-
-function isSummaryLine(line: string): boolean {
-  return line === "TOTAL" || line.startsWith("TOTAL LINE")
-}
-
-function extractColumnGroups(aoa: CellValue[][]): ColumnGroup[] {
-  const row0 = aoa[0] ?? []
-  const row2 = aoa[2] ?? []
-  const maxCol = Math.min(row0.length, row2.length)
-  const groups: ColumnGroup[] = []
-
-  for (let c = 0; c < maxCol - 2; c++) {
-    const c0 = String(row2[c] ?? "").trim().toLowerCase()
-    const c1 = String(row2[c + 1] ?? "").trim().toLowerCase()
-    const c2 = String(row2[c + 2] ?? "").trim().toLowerCase()
-    if (c0 !== "awal" || c1 !== "update" || c2 !== "actual") continue
-
-    const label = String(row0[c] ?? "").trim()
-    if (!label) continue
-
-    const c3 = String(row2[c + 3] ?? "").trim().toLowerCase()
-    const c4 = String(row2[c + 4] ?? "").trim().toLowerCase()
-    const isPeriod = c3 === "% awal" && c4 === "% update"
-
-    groups.push({
-      label,
-      kind: isPeriod ? "period" : "daily",
-      awalCol: c,
-      updateCol: c + 1,
-      actualCol: c + 2,
-      pctAwalCol: isPeriod ? c + 3 : undefined,
-      pctUpdateCol: isPeriod ? c + 4 : undefined,
-    })
-
-    c += isPeriod ? 4 : 2
-  }
-
-  return groups
-}
-
 function sortByLabel(data: ChartPoint[]): ChartPoint[] {
   return [...data].sort((a, b) => {
     const aNum = Number(a.label)
@@ -126,7 +76,7 @@ function sortByLabel(data: ChartPoint[]): ChartPoint[] {
   })
 }
 
-function buildSeries(groups: ColumnGroup[], rows: CellValue[][]) {
+function buildSeries(groups: PvaColumnGroup[], rows: CellValue[][]) {
   const periodSeries = groups
     .filter((group) => group.kind === "period")
     .map((group) => {
@@ -173,39 +123,6 @@ function buildSeries(groups: ColumnGroup[], rows: CellValue[][]) {
   return { periodSeries, dailySeries }
 }
 
-function rowPassesCrossPairingFilter(
-  row: CellValue[],
-  hideAwalMeta: boolean,
-  hideUpdateMeta: boolean,
-  hideLhpMeta: boolean,
-): boolean {
-  const hasAwal = String(row[1] ?? "") !== "—"
-  const hasUpdate = String(row[3] ?? "") !== "—"
-  const hasLhp = String(row[5] ?? "") !== "—"
-
-  const showAwal = !hideAwalMeta
-  const showUpdate = !hideUpdateMeta
-  const showLhp = !hideLhpMeta
-
-  return (showAwal && hasAwal) || (showUpdate && hasUpdate) || (showLhp && hasLhp)
-}
-
-function getProductFields(row: CellValue[], source: ProductSource) {
-  if (source === "awal") {
-    return { itemNo: String(row[1] ?? "").trim(), itemName: String(row[2] ?? "").trim() }
-  }
-  if (source === "update") {
-    return { itemNo: String(row[3] ?? "").trim(), itemName: String(row[4] ?? "").trim() }
-  }
-  return { itemNo: String(row[5] ?? "").trim(), itemName: String(row[6] ?? "").trim() }
-}
-
-function buildProductLabel(row: CellValue[], source: ProductSource): string {
-  const { itemNo, itemName } = getProductFields(row, source)
-  if (!itemNo || itemNo === "—") return "Produk tidak diketahui"
-  return `${itemNo} - ${itemName || "(Tanpa nama)"}`
-}
-
 function formatSeriesValue(value: unknown): string {
   const numberValue = typeof value === "number" ? value : Number(value)
   return Number.isFinite(numberValue)
@@ -213,29 +130,8 @@ function formatSeriesValue(value: unknown): string {
     : "0.00"
 }
 
-function extractLineName(summaryLabel: string): string {
-  return summaryLabel.replace(/^TOTAL\s+LINE\s+/i, "").trim() || "(Tanpa LINE)"
-}
-
-function getPreferredPeriodLabel(periodGroups: ColumnGroup[]): string {
-  const labels = periodGroups.map((group) => group.label)
-  if (labels.includes("GRAND")) return "GRAND"
-  const ytdLabel = labels.find((label) => label.startsWith("YTD"))
-  if (ytdLabel) return ytdLabel
-  const latestPeriod = labels
-    .map((label) => {
-      const match = label.trim().match(/^P(\d+)$/i)
-      return match ? { label, number: Number(match[1]) } : null
-    })
-    .filter((value): value is { label: string; number: number } => value !== null)
-    .sort((a, b) => b.number - a.number)[0]
-  if (latestPeriod) return latestPeriod.label
-  return labels[0] ?? ""
-}
-
 export function PlanVsActualCharts({
-  displayAoa,
-  mergedAoa,
+  analyticsIndex,
   hideAwalMeta,
   hideUpdateMeta,
   hideLhpMeta,
@@ -244,14 +140,14 @@ export function PlanVsActualCharts({
   onSelectedLineChange,
 }: PlanVsActualChartsProps) {
   const [activeTab, setActiveTab] = useState("period")
-  const [selectedProductSource, setSelectedProductSource] = useState<ProductSource>("lhp")
+  const [selectedProductSource, setSelectedProductSource] = useState<PvaProductSource>("lhp")
   const [selectedProductKey, setSelectedProductKey] = useState("")
-  const [allLinesKind, setAllLinesKind] = useState<ColumnGroupKind>("period")
+  const [allLinesKind, setAllLinesKind] = useState<PvaColumnGroupKind>("period")
   const [allLinesLabel, setAllLinesLabel] = useState("")
   const [allLinesSort, setAllLinesSort] = useState<AllLinesSort>("actual-desc")
 
-  const productSourceOptions = useMemo<{ value: ProductSource; label: string }[]>(() => {
-    const options: { value: ProductSource; label: string }[] = []
+  const productSourceOptions = useMemo<{ value: PvaProductSource; label: string }[]>(() => {
+    const options: { value: PvaProductSource; label: string }[] = []
     if (!hideLhpMeta) options.push({ value: "lhp", label: "LHP (Actual)" })
     if (!hideUpdateMeta) options.push({ value: "update", label: "RP Update" })
     if (!hideAwalMeta) options.push({ value: "awal", label: "RP Awal" })
@@ -263,7 +159,7 @@ export function PlanVsActualCharts({
     ]
   }, [hideAwalMeta, hideLhpMeta, hideUpdateMeta])
 
-  const effectiveProductSource = useMemo<ProductSource>(() => {
+  const effectiveProductSource = useMemo<PvaProductSource>(() => {
     if (productSourceOptions.some((option) => option.value === selectedProductSource)) return selectedProductSource
     return productSourceOptions[0]?.value ?? "lhp"
   }, [productSourceOptions, selectedProductSource])
@@ -273,27 +169,19 @@ export function PlanVsActualCharts({
   const showActualSeries = !hideLhpMeta
   const hasVisibleSeries = showAwalSeries || showUpdateSeries || showActualSeries
 
-  const displayGroups = useMemo(() => extractColumnGroups(displayAoa), [displayAoa])
-  const mergedGroups = useMemo(() => extractColumnGroups(mergedAoa), [mergedAoa])
+  const { displayGroups, mergedGroups, displayRowsByLine, visibleMergedRowsByLine, subtotalRowsForAllLines } = analyticsIndex
 
   const lineRowsForSummary = useMemo(() => {
-    if (!selectedLine || displayAoa.length <= 3) return []
-    return displayAoa.slice(3).filter((row) => {
-      const line = String(row[0] ?? "").trim()
-      if (!line || isSummaryLine(line)) return false
-      return line === selectedLine
-    })
-  }, [displayAoa, selectedLine])
+    if (!selectedLine) return []
+    return displayRowsByLine.get(selectedLine) ?? []
+  }, [displayRowsByLine, selectedLine])
 
   const summarySeries = useMemo(() => buildSeries(displayGroups, lineRowsForSummary), [displayGroups, lineRowsForSummary])
 
   const sourceRowsForProduct = useMemo(() => {
-    if (!selectedLine || mergedAoa.length <= 3) return []
-    return mergedAoa
-      .slice(3)
-      .filter((row) => String(row[0] ?? "").trim() === selectedLine)
-      .filter((row) => rowPassesCrossPairingFilter(row, hideAwalMeta, hideUpdateMeta, hideLhpMeta))
-  }, [mergedAoa, selectedLine, hideAwalMeta, hideUpdateMeta, hideLhpMeta])
+    if (!selectedLine) return []
+    return visibleMergedRowsByLine.get(selectedLine) ?? []
+  }, [selectedLine, visibleMergedRowsByLine])
 
   const productOptions = useMemo<ProductOption[]>(() => {
     const map = new Map<string, ProductOption>()
@@ -326,13 +214,8 @@ export function PlanVsActualCharts({
 
   const productSeries = useMemo(() => buildSeries(mergedGroups, rowsForSelectedProduct), [mergedGroups, rowsForSelectedProduct])
 
-  const subtotalRowsForAllLines = useMemo(() => {
-    if (displayAoa.length <= 3) return []
-    return displayAoa.slice(3).filter((row) => String(row[0] ?? "").trim().startsWith("TOTAL LINE"))
-  }, [displayAoa])
-
   const allLinesGroupOptions = useMemo(() => {
-    const map = new Map<string, ColumnGroup>()
+    const map = new Map<string, PvaColumnGroup>()
     for (const group of displayGroups.filter((item) => item.kind === allLinesKind)) {
       if (!map.has(group.label)) map.set(group.label, group)
     }
@@ -492,7 +375,7 @@ export function PlanVsActualCharts({
           <div className="grid gap-2 sm:grid-cols-2 sm:items-end">
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-medium text-muted-foreground">Sumber Produk</span>
-              <Select value={effectiveProductSource} onValueChange={(value) => setSelectedProductSource(value as ProductSource)}>
+              <Select value={effectiveProductSource} onValueChange={(value) => setSelectedProductSource(value as PvaProductSource)}>
                 <SelectTrigger className="h-8 w-full text-xs">
                   <SelectValue placeholder="Pilih sumber" />
                 </SelectTrigger>
@@ -599,7 +482,7 @@ export function PlanVsActualCharts({
           <div className="grid gap-2 sm:grid-cols-3 sm:items-end">
             <div className="flex flex-col gap-1.5">
               <span className="text-[11px] font-medium text-muted-foreground">Jenis</span>
-              <Select value={allLinesKind} onValueChange={(value) => setAllLinesKind(value as ColumnGroupKind)}>
+              <Select value={allLinesKind} onValueChange={(value) => setAllLinesKind(value as PvaColumnGroupKind)}>
                 <SelectTrigger className="h-8 w-full text-xs">
                   <SelectValue placeholder="Pilih jenis" />
                 </SelectTrigger>

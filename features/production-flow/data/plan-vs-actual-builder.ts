@@ -56,6 +56,8 @@ export function buildPlanVsActualAoa(
   const lhpRowMap = indexRowsByItemNo(lhpAoa)
   const rpDateIndexByKey = indexDateColsByKey(rpAoa[0] ?? [], preferredMonth)
   const lhpDateIndexByKey = indexDateColsByKey(lhpAoa[0] ?? [], preferredMonth)
+  const rpResolver = createSourceRowResolver(descriptors, rpDateIndexByKey)
+  const lhpResolver = createSourceRowResolver(descriptors, lhpDateIndexByKey)
 
   // ── 3. Build item groups ──────────────────────────────────────────────
   const usedRpNos = new Set<string>()
@@ -96,8 +98,8 @@ export function buildPlanVsActualAoa(
         hasRp ? rpDataRow : undefined,
         hasLhp ? lhpDataRow : undefined,
         descriptors,
-        rpDateIndexByKey,
-        lhpDateIndexByKey,
+        rpResolver,
+        lhpResolver,
       ),
     })
 
@@ -122,8 +124,8 @@ export function buildPlanVsActualAoa(
           row,
           undefined,
           descriptors,
-          rpDateIndexByKey,
-          lhpDateIndexByKey,
+          rpResolver,
+          lhpResolver,
         ),
       })
     }
@@ -146,8 +148,8 @@ export function buildPlanVsActualAoa(
           undefined,
           row,
           descriptors,
-          rpDateIndexByKey,
-          lhpDateIndexByKey,
+          rpResolver,
+          lhpResolver,
         ),
       })
     }
@@ -208,6 +210,9 @@ export function buildPlanVsActualAoaDualPlan(
   const rpAwalDateIndexByKey = hasRpAwal ? indexDateColsByKey(rpAwalAoa[0] ?? [], preferredMonth) : new Map<string, number>()
   const rpUpdateDateIndexByKey = hasRpUpdate ? indexDateColsByKey(rpUpdateAoa[0] ?? [], preferredMonth) : new Map<string, number>()
   const lhpDateIndexByKey = hasLhp ? indexDateColsByKey(lhpAoa[0] ?? [], preferredMonth) : new Map<string, number>()
+  const rpAwalResolver = createSourceRowResolver(descriptors, rpAwalDateIndexByKey)
+  const rpUpdateResolver = createSourceRowResolver(descriptors, rpUpdateDateIndexByKey)
+  const lhpResolver = createSourceRowResolver(descriptors, lhpDateIndexByKey)
 
   const usedAwalKeys = new Set<string>()
   const usedUpdateKeys = new Set<string>()
@@ -256,9 +261,9 @@ export function buildPlanVsActualAoaDualPlan(
         updateRow,
         lhpRow,
         descriptors,
-        rpAwalDateIndexByKey,
-        rpUpdateDateIndexByKey,
-        lhpDateIndexByKey,
+        rpAwalResolver,
+        rpUpdateResolver,
+        lhpResolver,
       ),
     })
 
@@ -289,9 +294,9 @@ export function buildPlanVsActualAoaDualPlan(
           undefined,
           undefined,
           descriptors,
-          rpAwalDateIndexByKey,
-          rpUpdateDateIndexByKey,
-          lhpDateIndexByKey,
+          rpAwalResolver,
+          rpUpdateResolver,
+          lhpResolver,
         ),
       })
     }
@@ -319,9 +324,9 @@ export function buildPlanVsActualAoaDualPlan(
           row,
           undefined,
           descriptors,
-          rpAwalDateIndexByKey,
-          rpUpdateDateIndexByKey,
-          lhpDateIndexByKey,
+          rpAwalResolver,
+          rpUpdateResolver,
+          lhpResolver,
         ),
       })
     }
@@ -349,9 +354,9 @@ export function buildPlanVsActualAoaDualPlan(
           undefined,
           row,
           descriptors,
-          rpAwalDateIndexByKey,
-          rpUpdateDateIndexByKey,
-          lhpDateIndexByKey,
+          rpAwalResolver,
+          rpUpdateResolver,
+          lhpResolver,
         ),
       })
     }
@@ -517,14 +522,76 @@ function resolveSourceDataIndex(desc: ColDescriptor, dateIndexByKey: Map<string,
   return desc.originalIndex
 }
 
-function readValueByDescriptor(
-  sourceRow: CellValue[] | undefined,
-  desc: ColDescriptor,
+interface SourceRowValueCache {
+  directValuesByOriginalIndex: Map<number, number | null>
+  sumByDailyKey: Map<string, number | null>
+}
+
+interface SourceRowResolver {
+  getValue: (sourceRow: CellValue[] | undefined, desc: ColDescriptor) => CellValue
+  getSum: (sourceRow: CellValue[] | undefined, dailyIndices: number[]) => CellValue
+}
+
+function createSourceRowResolver(
+  descriptors: ColDescriptor[],
   dateIndexByKey: Map<string, number>,
-): CellValue {
-  if (!sourceRow) return null
-  const sourceDataIndex = resolveSourceDataIndex(desc, dateIndexByKey)
-  return toFiniteNumber(sourceRow[3 + sourceDataIndex])
+): SourceRowResolver {
+  const resolvedSourceIndexByOriginalIndex = new Map<number, number>()
+  const rowCache = new WeakMap<CellValue[], SourceRowValueCache>()
+
+  for (const desc of descriptors) {
+    resolvedSourceIndexByOriginalIndex.set(desc.originalIndex, resolveSourceDataIndex(desc, dateIndexByKey))
+  }
+
+  function getOrCreateCache(sourceRow: CellValue[]): SourceRowValueCache {
+    const existing = rowCache.get(sourceRow)
+    if (existing) return existing
+
+    const next: SourceRowValueCache = {
+      directValuesByOriginalIndex: new Map<number, number | null>(),
+      sumByDailyKey: new Map<string, number | null>(),
+    }
+    rowCache.set(sourceRow, next)
+    return next
+  }
+
+  function getValue(sourceRow: CellValue[] | undefined, desc: ColDescriptor): CellValue {
+    if (!sourceRow) return null
+    const cache = getOrCreateCache(sourceRow)
+    const cached = cache.directValuesByOriginalIndex.get(desc.originalIndex)
+    if (cached !== undefined) return cached
+
+    const sourceDataIndex = resolvedSourceIndexByOriginalIndex.get(desc.originalIndex) ?? desc.originalIndex
+    const value = toFiniteNumber(sourceRow[3 + sourceDataIndex])
+    cache.directValuesByOriginalIndex.set(desc.originalIndex, value)
+    return value
+  }
+
+  function getSum(sourceRow: CellValue[] | undefined, dailyIndices: number[]): CellValue {
+    if (!sourceRow || dailyIndices.length === 0) return null
+    const cache = getOrCreateCache(sourceRow)
+    const cacheKey = dailyIndices.join(",")
+    const cached = cache.sumByDailyKey.get(cacheKey)
+    if (cached !== undefined) return cached
+
+    let sum = 0
+    let hasAnyValue = false
+    for (const baseDailyIndex of dailyIndices) {
+      const dailyDesc = descriptors[baseDailyIndex]
+      if (!dailyDesc || dailyDesc.type !== "daily") continue
+      const numericValue = getValue(sourceRow, dailyDesc)
+      if (typeof numericValue === "number") {
+        sum += numericValue
+        hasAnyValue = true
+      }
+    }
+
+    const result = hasAnyValue ? sum : null
+    cache.sumByDailyKey.set(cacheKey, result)
+    return result
+  }
+
+  return { getValue, getSum }
 }
 
 /**
@@ -707,8 +774,8 @@ function buildHorizontalRow(
   rpSourceRow: CellValue[] | undefined,
   lhpSourceRow: CellValue[] | undefined,
   descriptors: ColDescriptor[],
-  rpDateIndexByKey: Map<string, number>,
-  lhpDateIndexByKey: Map<string, number>,
+  rpResolver: SourceRowResolver,
+  lhpResolver: SourceRowResolver,
 ): CellValue[] {
   const row: CellValue[] = [line, rpItemNo, rpItemName, lhpItemNo, lhpItemName]
 
@@ -719,16 +786,14 @@ function buildHorizontalRow(
     let lhpVal: CellValue
 
     if (desc.type === 'daily') {
-      rpVal = readValueByDescriptor(rpSourceRow, desc, rpDateIndexByKey)
-      lhpVal = readValueByDescriptor(lhpSourceRow, desc, lhpDateIndexByKey)
+      rpVal = rpResolver.getValue(rpSourceRow, desc)
+      lhpVal = lhpResolver.getValue(lhpSourceRow, desc)
     } else if (desc.recalcDailyIndices.length > 0) {
-      // Recalculate period/ytd/grand from included dailies.
-      rpVal = sumDailies(rpSourceRow, descriptors, desc.recalcDailyIndices, rpDateIndexByKey)
-      lhpVal = sumDailies(lhpSourceRow, descriptors, desc.recalcDailyIndices, lhpDateIndexByKey)
+      rpVal = rpResolver.getSum(rpSourceRow, desc.recalcDailyIndices)
+      lhpVal = lhpResolver.getSum(lhpSourceRow, desc.recalcDailyIndices)
     } else {
-      // Defensive fallback when no daily indices are available.
-      rpVal = rpSourceRow ? toFiniteNumber(rpSourceRow[3 + desc.originalIndex]) : null
-      lhpVal = lhpSourceRow ? toFiniteNumber(lhpSourceRow[3 + desc.originalIndex]) : null
+      rpVal = rpResolver.getValue(rpSourceRow, desc)
+      lhpVal = lhpResolver.getValue(lhpSourceRow, desc)
     }
 
     row.push(rpVal, lhpVal)
@@ -753,9 +818,9 @@ function buildHorizontalRowDual(
   updateSourceRow: CellValue[] | undefined,
   lhpSourceRow: CellValue[] | undefined,
   descriptors: ColDescriptor[],
-  awalDateIndexByKey: Map<string, number>,
-  updateDateIndexByKey: Map<string, number>,
-  lhpDateIndexByKey: Map<string, number>,
+  awalResolver: SourceRowResolver,
+  updateResolver: SourceRowResolver,
+  lhpResolver: SourceRowResolver,
 ): CellValue[] {
   const row: CellValue[] = [
     line,
@@ -775,17 +840,17 @@ function buildHorizontalRowDual(
     let actualVal: CellValue
 
     if (desc.type === "daily") {
-      awalVal = readValueByDescriptor(awalSourceRow, desc, awalDateIndexByKey)
-      updateVal = readValueByDescriptor(updateSourceRow, desc, updateDateIndexByKey)
-      actualVal = readValueByDescriptor(lhpSourceRow, desc, lhpDateIndexByKey)
+      awalVal = awalResolver.getValue(awalSourceRow, desc)
+      updateVal = updateResolver.getValue(updateSourceRow, desc)
+      actualVal = lhpResolver.getValue(lhpSourceRow, desc)
     } else if (desc.recalcDailyIndices.length > 0) {
-      awalVal = sumDailies(awalSourceRow, descriptors, desc.recalcDailyIndices, awalDateIndexByKey)
-      updateVal = sumDailies(updateSourceRow, descriptors, desc.recalcDailyIndices, updateDateIndexByKey)
-      actualVal = sumDailies(lhpSourceRow, descriptors, desc.recalcDailyIndices, lhpDateIndexByKey)
+      awalVal = awalResolver.getSum(awalSourceRow, desc.recalcDailyIndices)
+      updateVal = updateResolver.getSum(updateSourceRow, desc.recalcDailyIndices)
+      actualVal = lhpResolver.getSum(lhpSourceRow, desc.recalcDailyIndices)
     } else {
-      awalVal = awalSourceRow ? toFiniteNumber(awalSourceRow[3 + desc.originalIndex]) : null
-      updateVal = updateSourceRow ? toFiniteNumber(updateSourceRow[3 + desc.originalIndex]) : null
-      actualVal = lhpSourceRow ? toFiniteNumber(lhpSourceRow[3 + desc.originalIndex]) : null
+      awalVal = awalResolver.getValue(awalSourceRow, desc)
+      updateVal = updateResolver.getValue(updateSourceRow, desc)
+      actualVal = lhpResolver.getValue(lhpSourceRow, desc)
     }
 
     row.push(awalVal, updateVal, actualVal)
@@ -813,29 +878,6 @@ function normalizeLineCode(value: string): string {
 
 function makeLineItemKey(lineCode: string, itemNo: string): string {
   return `${normalizeLineCode(lineCode)}::${String(itemNo ?? '').trim()}`
-}
-
-/** Sum daily values at specified original data-col indices from a source row. */
-function sumDailies(
-  sourceRow: CellValue[] | undefined,
-  descriptors: ColDescriptor[],
-  dailyIndices: number[],
-  dateIndexByKey: Map<string, number>,
-): CellValue {
-  if (!sourceRow || dailyIndices.length === 0) return null
-  let sum = 0
-  let hasAnyValue = false
-  for (const baseDailyIndex of dailyIndices) {
-    const dailyDesc = descriptors[baseDailyIndex]
-    if (!dailyDesc || dailyDesc.type !== 'daily') continue
-    const sourceDataIndex = resolveSourceDataIndex(dailyDesc, dateIndexByKey)
-    const n = toFiniteNumber(sourceRow[3 + sourceDataIndex])
-    if (n !== null) {
-      sum += n
-      hasAnyValue = true
-    }
-  }
-  return hasAnyValue ? sum : null
 }
 
 function calcPercentage(plan: CellValue, actual: CellValue): CellValue {

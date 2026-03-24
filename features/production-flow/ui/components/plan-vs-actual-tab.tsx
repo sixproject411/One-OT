@@ -56,6 +56,7 @@ import {
   DATE_DISPLAY_MODE_OPTIONS,
   type DateDisplayMode,
 } from "@/features/production-flow/ui/lib/date-display"
+import { buildPlanVsActualAnalyticsIndex } from "@/features/production-flow/ui/lib/plan-vs-actual-analytics"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 function parsePercentValue(raw: CellValue): number | null {
@@ -651,6 +652,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     return result
   }, [filteredAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta])
 
+  const analyticsIndex = useMemo(() => {
+    if (!displayAoa || !mergedAoa) return null
+    return buildPlanVsActualAnalyticsIndex(displayAoa, mergedAoa, hideAwalMeta, hideUpdateMeta, hideLhpMeta)
+  }, [displayAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta, mergedAoa])
+
   // Reset column widths when hide-meta toggles or cutoff change
   useEffect(() => {
     setColumnWidths([])
@@ -660,10 +666,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     if (!displayAoa || displayAoa.length === 0) return null
     const maxRow = displayAoa.length
     const maxCol = displayAoa[0]?.length ?? 0
-    const ws = XLSX.utils.aoa_to_sheet(displayAoa)
     return {
       sheetName: "Plan vs Actual",
-      worksheet: ws,
+      worksheet: {},
       visibleRows: Array.from({ length: maxRow }, (_, i) => i),
       visibleCols: Array.from({ length: maxCol }, (_, i) => i),
       report: {
@@ -693,20 +698,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   }, [displayAoa])
 
   const availableChartLines = useMemo(() => {
-    if (!displayAoa || displayAoa.length <= 3) return []
-
-    const lines = new Set<string>()
-    for (const row of displayAoa.slice(3)) {
-      const line = String(row[0] ?? "").trim()
-      if (!line) continue
-      if (line === "TOTAL" || line.startsWith("TOTAL LINE")) continue
-      lines.add(line)
-    }
-
-    return Array.from(lines).sort((a, b) =>
-      a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" })
-    )
-  }, [displayAoa])
+    return analyticsIndex?.availableLines ?? []
+  }, [analyticsIndex])
 
   useEffect(() => {
     if (availableChartLines.length === 0) {
@@ -1306,11 +1299,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         </div>
 
         <div className="mt-3 sm:mt-4">
-          {displayAoa && mergedAoa && selectedChartLine ? (
+          {analyticsIndex && selectedChartLine ? (
             <>
               <PlanVsActualCharts
-                displayAoa={displayAoa}
-                mergedAoa={mergedAoa}
+                analyticsIndex={analyticsIndex}
                 hideAwalMeta={hideAwalMeta}
                 hideUpdateMeta={hideUpdateMeta}
                 hideLhpMeta={hideLhpMeta}
@@ -1319,7 +1311,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                 onSelectedLineChange={setSelectedChartLine}
               />
               <PlanVsActualPareto
-                mergedAoa={mergedAoa}
+                analyticsIndex={analyticsIndex}
                 selectedLine={selectedChartLine}
                 hideAwalMeta={hideAwalMeta}
                 hideUpdateMeta={hideUpdateMeta}

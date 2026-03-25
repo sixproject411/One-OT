@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { memo, useEffect, useMemo, useRef, useState } from "react"
+import { useVirtualizer } from "@tanstack/react-virtual"
 import { CalendarIcon, Database, Layers3, Loader2 } from "lucide-react"
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
@@ -12,7 +13,6 @@ import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
   subscribeBpRekapBsByMonth,
   type BpRekapBsSavedDocument,
@@ -42,6 +42,43 @@ interface AnalisaProcessingTabProps {
   activeLineNumbers: Set<number>
 }
 
+const DATE_LABEL_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  day: "2-digit",
+  month: "long",
+  year: "numeric",
+})
+
+const NUMBER_FORMATTER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 })
+
+const PERCENT_FORMATTER = new Intl.NumberFormat("en-US", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+const ANALYSIS_LINE_SUMMARY_COLUMNS: Array<{ key: string; label: string; template: string; align?: "left" | "right" }> = [
+  { key: "line", label: "Line", template: "minmax(100px, 1fr)" },
+  { key: "rp-awal", label: "RP Awal", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "rp-update", label: "RP Update", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "lhp", label: "LHP", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "bp", label: "BP BS", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "eepe", label: "EEPE BS", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "oee-reject", label: "OEE Reject", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "oee-output", label: "OEE Output", template: "minmax(140px, 1.1fr)", align: "right" },
+  { key: "avg-oee", label: "Avg OEE", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "downtime", label: "Downtime", template: "minmax(120px, 1fr)", align: "right" },
+]
+
+const ANALYSIS_LINE_SUMMARY_GRID_TEMPLATE = ANALYSIS_LINE_SUMMARY_COLUMNS.map((column) => column.template).join(" ")
+const ANALYSIS_LINE_SUMMARY_ROW_HEIGHT = 42
+const ANALYSIS_SECTION_ROW_HEIGHT = 40
+
+function getAnalysisSectionGridTemplate(section: DailyAnalysisSection): string {
+  if (section.key === "downtime") {
+    return "minmax(140px,1fr) minmax(88px,0.7fr) minmax(88px,0.7fr) minmax(110px,0.8fr) minmax(120px,0.9fr) minmax(110px,0.8fr) minmax(360px,2.4fr)"
+  }
+  return `repeat(${Math.max(section.columns.length, 1)}, minmax(140px, 1fr))`
+}
+
 function parseDateKey(dateKey: string): Date | undefined {
   const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
   if (!match) return undefined
@@ -56,31 +93,24 @@ function parseDateKey(dateKey: string): Date | undefined {
 function formatDateLabel(dateKey: string): string {
   const date = parseDateKey(dateKey)
   if (!date) return dateKey
-  return new Intl.DateTimeFormat("id-ID", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  }).format(date)
+  return DATE_LABEL_FORMATTER.format(date)
 }
 
 function formatMetricValue(value: number | null, unit: string): string {
   if (value === null || !Number.isFinite(value)) return "-"
-  const formatted = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value)
+  const formatted = NUMBER_FORMATTER.format(value)
   return unit === "%" ? `${formatted}%` : `${formatted} ${unit}`
 }
 
 function formatPercentNumber(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "-"
-  return `${new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value)}%`
+  return `${PERCENT_FORMATTER.format(value)}%`
 }
 
 function formatCellValue(value: CellValue): string {
   if (value === null || value === "") return "-"
   if (typeof value === "number") {
-    return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(value)
+    return NUMBER_FORMATTER.format(value)
   }
   if (typeof value === "string") {
     const trimmed = value.trim()
@@ -88,20 +118,11 @@ function formatCellValue(value: CellValue): string {
       const numericPart = trimmed.slice(0, -1).trim()
       const parsed = Number(numericPart)
       if (Number.isFinite(parsed)) {
-        return `${new Intl.NumberFormat("en-US", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        }).format(parsed)}%`
+        return `${PERCENT_FORMATTER.format(parsed)}%`
       }
     }
   }
   return String(value)
-}
-
-function formatLineLabel(line: string): string {
-  const match = line.match(/(\d{1,2})$/)
-  if (!match) return line
-  return `Line ${match[1].padStart(2, "0")}`
 }
 
 function buildLineOptions(lines: DailyAnalysisLineSummary[], activeLineNumbers: Set<number>) {
@@ -203,6 +224,157 @@ function filterSectionRowsByLine(section: DailyAnalysisSection, selectedLineLabe
   }
 }
 
+interface AnalysisLineSummaryVirtualTableProps {
+  rows: DailyAnalysisLineSummary[]
+  onSelectLine: (line: DailyAnalysisLineSummary) => void
+}
+
+const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtualTable({ rows, onSelectLine }: AnalysisLineSummaryVirtualTableProps) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  // TanStack Virtual manages its own imperative virtualizer instance here.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => ANALYSIS_LINE_SUMMARY_ROW_HEIGHT,
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  if (rows.length === 0) {
+    return <div className="px-4 py-8 text-center text-sm text-muted-foreground">Tidak ada data line untuk filter ini.</div>
+  }
+
+  return (
+    <div className="min-w-[1220px]">
+      <div className="grid border-b bg-muted/30 text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: ANALYSIS_LINE_SUMMARY_GRID_TEMPLATE }}>
+        {ANALYSIS_LINE_SUMMARY_COLUMNS.map((column) => (
+          <div key={column.key} className={cn("border-r px-3 py-2 last:border-r-0", column.align === "right" ? "text-right" : "text-left")}>
+            {column.label}
+          </div>
+        ))}
+      </div>
+      <div ref={parentRef} className="h-[360px] overflow-auto" style={{ contain: "strict" }}>
+        <div className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const line = rows[virtualRow.index]
+            return (
+              <button
+                key={line.lineNumber}
+                type="button"
+                className="absolute left-0 top-0 grid w-full border-b text-left text-xs hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                style={{
+                  gridTemplateColumns: ANALYSIS_LINE_SUMMARY_GRID_TEMPLATE,
+                  transform: `translateY(${virtualRow.start}px)`,
+                  minHeight: `${virtualRow.size}px`,
+                }}
+                onClick={() => onSelectLine(line)}
+              >
+                <div className="border-r px-3 py-2 font-medium">{line.lineLabel}</div>
+                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.rpAwalPlan)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.rpUpdatePlan)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.lhpActual)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.bpTotalBs)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.eepeTotalBs)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.oeeRejects)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.oeeActualOutput)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatPercentNumber(line.oeeAverage)}</div>
+                <div className="px-3 py-2 text-right">{formatCellValue(line.downtimeMinutes)}</div>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+})
+
+interface AnalysisSectionVirtualTableProps {
+  section: DailyAnalysisSection
+}
+
+const AnalysisSectionVirtualTable = memo(function AnalysisSectionVirtualTable({ section }: AnalysisSectionVirtualTableProps) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const gridTemplateColumns = useMemo(() => getAnalysisSectionGridTemplate(section), [section])
+  const widthOwnerStyle = useMemo(
+    () => ({
+      width: "max-content",
+      minWidth: "100%",
+    }),
+    [],
+  )
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns,
+      width: "100%",
+    }),
+    [gridTemplateColumns],
+  )
+
+  // TanStack Virtual manages its own imperative virtualizer instance here.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: section.rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => ANALYSIS_SECTION_ROW_HEIGHT,
+    overscan: 6,
+    measureElement: (element) => element.getBoundingClientRect().height,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  if (section.rows.length === 0) {
+    return <div className="px-4 py-8 text-center text-sm text-muted-foreground">Tidak ada data untuk tanggal ini.</div>
+  }
+
+  return (
+    <div ref={parentRef} className="h-[320px] overflow-auto" style={{ contain: "strict" }}>
+      <div className="relative" style={widthOwnerStyle}>
+        <div className="sticky top-0 z-10 grid border-b bg-muted/95 text-xs font-medium text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-muted/80" style={sharedGridStyle}>
+          {section.columns.map((column) => (
+            <div key={`${section.key}-${column}`} className="border-r px-3 py-2 last:border-r-0">
+              {column}
+            </div>
+          ))}
+        </div>
+        <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = section.rows[virtualRow.index] ?? []
+            return (
+              <div
+                key={`${section.key}-${virtualRow.index}`}
+                data-index={virtualRow.index}
+                ref={rowVirtualizer.measureElement}
+                className="absolute left-0 right-0 top-0 grid border-b text-xs"
+                style={{
+                  ...sharedGridStyle,
+                  transform: `translateY(${virtualRow.start}px)`,
+                  minHeight: `${virtualRow.size}px`,
+                }}
+                >
+                  {section.columns.map((column, cellIndex) => (
+                    <div
+                      key={`${section.key}-${virtualRow.index}-${column}-${cellIndex}`}
+                      className={cn(
+                        "min-w-0 border-r px-3 py-2 last:border-r-0",
+                        cellIndex === 0 ? "font-medium" : "",
+                        section.key === "downtime" && cellIndex === section.columns.length - 1
+                          ? "whitespace-normal break-words [overflow-wrap:anywhere]"
+                          : "truncate",
+                      )}
+                      title={typeof row[cellIndex] === "string" ? row[cellIndex] : undefined}
+                    >
+                      {formatCellValue(row[cellIndex] ?? null)}
+                    </div>
+                  ))}
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+})
+
 export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumbers }: AnalisaProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const [selectedDateKey, setSelectedDateKey] = useState("")
@@ -226,8 +398,6 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
   useEffect(() => {
     if (!reportMonthKey) {
-      setRpAwalData(null)
-      setRpAwalSnapshotKey("")
       return () => {}
     }
     const currentSnapshotKey = `${projectId}:${reportMonthKey}`
@@ -239,8 +409,6 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
   useEffect(() => {
     if (!reportMonthKey) {
-      setRpUpdateData(null)
-      setRpUpdateSnapshotKey("")
       return () => {}
     }
     const currentSnapshotKey = `${projectId}:${reportMonthKey}`
@@ -252,8 +420,6 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
   useEffect(() => {
     if (!reportMonthKey) {
-      setLhpData(null)
-      setLhpSnapshotKey("")
       return () => {}
     }
     const currentSnapshotKey = `${projectId}:${reportMonthKey}`
@@ -265,8 +431,6 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
   useEffect(() => {
     if (!reportMonthKey) {
-      setBpData(null)
-      setBpSnapshotKey("")
       return () => {}
     }
     const currentSnapshotKey = `${projectId}:${reportMonthKey}`
@@ -278,8 +442,6 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
   useEffect(() => {
     if (!reportMonthKey) {
-      setEepeData(null)
-      setEepeSnapshotKey("")
       return () => {}
     }
     const currentSnapshotKey = `${projectId}:${reportMonthKey}`
@@ -291,8 +453,6 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
   useEffect(() => {
     if (!reportMonthKey) {
-      setOeeData(null)
-      setOeeSnapshotKey("")
       return () => {}
     }
     const currentSnapshotKey = `${projectId}:${reportMonthKey}`
@@ -304,8 +464,6 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
   useEffect(() => {
     if (!reportMonthKey) {
-      setDowntimeDocuments([])
-      setDowntimeSnapshotKey("")
       return () => {}
     }
     const currentSnapshotKey = `${projectId}:${reportMonthKey}`
@@ -336,17 +494,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
     ].some((key) => key !== snapshotKey)
 
   const monthDateKeys = useMemo(() => getMonthDateKeys(reportMonthKey), [reportMonthKey])
-
-  useEffect(() => {
-    if (!reportMonthKey) {
-      setSelectedDateKey("")
-      setSelectedLine("all")
-      return
-    }
-    const firstDate = monthDateKeys[0] ?? ""
-    setSelectedDateKey((current) => (current && monthDateKeys.includes(current) ? current : firstDate))
-    setSelectedLine("all")
-  }, [monthDateKeys, reportMonthKey])
+  const monthDateKeySet = useMemo(() => new Set(monthDateKeys), [monthDateKeys])
 
   const scopedRpAwal = rpAwalSnapshotKey === snapshotKey ? rpAwalData : null
   const scopedRpUpdate = rpUpdateSnapshotKey === snapshotKey ? rpUpdateData : null
@@ -354,13 +502,18 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const scopedBp = bpSnapshotKey === snapshotKey ? bpData : null
   const scopedEepe = eepeSnapshotKey === snapshotKey ? eepeData : null
   const scopedOee = oeeSnapshotKey === snapshotKey ? oeeData : null
-  const scopedDowntime = downtimeSnapshotKey === snapshotKey ? downtimeDocuments : []
+  const scopedDowntime = useMemo(() => (downtimeSnapshotKey === snapshotKey ? downtimeDocuments : []), [downtimeDocuments, downtimeSnapshotKey, snapshotKey])
+  const effectiveSelectedDateKey = useMemo(() => {
+    if (!reportMonthKey) return ""
+    if (selectedDateKey && monthDateKeySet.has(selectedDateKey)) return selectedDateKey
+    return monthDateKeys[0] ?? ""
+  }, [monthDateKeySet, monthDateKeys, reportMonthKey, selectedDateKey])
 
   const analysis = useMemo(() => {
-    if (!reportMonthKey || !selectedDateKey) return null
+    if (!reportMonthKey || !effectiveSelectedDateKey) return null
     return buildDailyAnalysisSnapshot({
       monthKey: reportMonthKey,
-      dateKey: selectedDateKey,
+      dateKey: effectiveSelectedDateKey,
       activeLineNumbers,
       rpAwalData: scopedRpAwal,
       rpUpdateData: scopedRpUpdate,
@@ -370,26 +523,34 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       oeeEntryData: scopedOee,
       downtimeDocuments: scopedDowntime,
     })
-  }, [activeLineNumbers, reportMonthKey, scopedBp, scopedDowntime, scopedEepe, scopedLhp, scopedOee, scopedRpAwal, scopedRpUpdate, selectedDateKey])
+  }, [activeLineNumbers, effectiveSelectedDateKey, reportMonthKey, scopedBp, scopedDowntime, scopedEepe, scopedLhp, scopedOee, scopedRpAwal, scopedRpUpdate])
 
   const lineOptions = useMemo(() => buildLineOptions(analysis?.lines ?? [], activeLineNumbers), [activeLineNumbers, analysis?.lines])
+  const effectiveSelectedLine = useMemo(() => {
+    if (selectedLine === "all") return "all"
+    return lineOptions.some((option) => option.value === selectedLine) ? selectedLine : "all"
+  }, [lineOptions, selectedLine])
   const filteredLines = useMemo(() => {
     if (!analysis) return []
-    if (selectedLine === "all") return analysis.lines
-    return analysis.lines.filter((line) => String(line.lineNumber) === selectedLine)
-  }, [analysis, selectedLine])
+    if (effectiveSelectedLine === "all") return analysis.lines
+    return analysis.lines.filter((line) => String(line.lineNumber) === effectiveSelectedLine)
+  }, [analysis, effectiveSelectedLine])
   const filteredSections = useMemo(() => {
     if (!analysis) return []
-    const selectedLineLabel = selectedLine === "all" ? null : `Line ${selectedLine.padStart(2, "0")}`
+    const selectedLineLabel = effectiveSelectedLine === "all" ? null : `Line ${effectiveSelectedLine.padStart(2, "0")}`
     return analysis.sections.map((section) => filterSectionRowsByLine(section, selectedLineLabel))
-  }, [analysis, selectedLine])
+  }, [analysis, effectiveSelectedLine])
   const filteredSummaryCards = useMemo(() => {
     if (!analysis) return []
     return buildSummaryCardsFromLines(filteredLines, analysis.availableSourceCount)
   }, [analysis, filteredLines])
 
-  const selectedDate = useMemo(() => parseDateKey(selectedDateKey), [selectedDateKey])
+  const selectedDate = useMemo(() => parseDateKey(effectiveSelectedDateKey), [effectiveSelectedDateKey])
   const availableDateSet = useMemo(() => new Set(analysis?.availableDates ?? []), [analysis?.availableDates])
+  const formattedAvailableDatesLabel = useMemo(() => {
+    if (availableDateSet.size === 0) return ""
+    return Array.from(availableDateSet).map(formatDateLabel).join(", ")
+  }, [availableDateSet])
 
   if (!reportMonthKey) {
     return (
@@ -420,9 +581,9 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-start text-left font-normal">
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {selectedDateKey ? formatDateLabel(selectedDateKey) : "Pilih tanggal"}
-                  </Button>
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {effectiveSelectedDateKey ? formatDateLabel(effectiveSelectedDateKey) : "Pilih tanggal"}
+                    </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
                   <Calendar
@@ -432,23 +593,23 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
                     onSelect={(date) => {
                       if (!date) return
                       const nextKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-                      if (monthDateKeys.includes(nextKey)) {
-                        setSelectedDateKey(nextKey)
-                      }
-                    }}
-                    disabled={(date) => {
-                      const nextKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-                      return !monthDateKeys.includes(nextKey)
-                    }}
-                    initialFocus
-                  />
+                       if (monthDateKeySet.has(nextKey)) {
+                         setSelectedDateKey(nextKey)
+                       }
+                     }}
+                     disabled={(date) => {
+                       const nextKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+                       return !monthDateKeySet.has(nextKey)
+                     }}
+                     initialFocus
+                   />
                 </PopoverContent>
               </Popover>
             </div>
 
             <div className="space-y-1.5">
               <Label>Filter Line</Label>
-              <Select value={selectedLine} onValueChange={setSelectedLine}>
+                <Select value={effectiveSelectedLine} onValueChange={setSelectedLine}>
                 <SelectTrigger>
                   <SelectValue placeholder="Pilih line" />
                 </SelectTrigger>
@@ -473,7 +634,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
           {analysis && availableDateSet.size > 0 ? (
             <p className="text-xs text-muted-foreground">
-              Tanggal dengan data tersimpan bulan ini: {Array.from(availableDateSet).map(formatDateLabel).join(", ")}
+              Tanggal dengan data tersimpan bulan ini: {formattedAvailableDatesLabel}
             </p>
           ) : null}
         </CardContent>
@@ -504,54 +665,11 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Ringkasan Per Line</CardTitle>
-              <CardDescription>{formatDateLabel(analysis.dateKey)}</CardDescription>
+             <CardDescription>{formatDateLabel(analysis.dateKey)}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="min-w-[100px]">Line</TableHead>
-                      <TableHead className="min-w-[120px]">RP Awal</TableHead>
-                      <TableHead className="min-w-[120px]">RP Update</TableHead>
-                      <TableHead className="min-w-[120px]">LHP</TableHead>
-                      <TableHead className="min-w-[120px]">BP BS</TableHead>
-                      <TableHead className="min-w-[120px]">EEPE BS</TableHead>
-                      <TableHead className="min-w-[120px]">OEE Reject</TableHead>
-                      <TableHead className="min-w-[140px]">OEE Output</TableHead>
-                      <TableHead className="min-w-[120px]">Avg OEE</TableHead>
-                      <TableHead className="min-w-[120px]">Downtime</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredLines.length > 0 ? (
-                      filteredLines.map((line) => (
-                        <TableRow
-                          key={line.lineNumber}
-                          className="cursor-pointer"
-                          onClick={() => setSelectedLineDetail(line)}
-                        >
-                          <TableCell className="font-medium">{line.lineLabel}</TableCell>
-                          <TableCell>{formatCellValue(line.rpAwalPlan)}</TableCell>
-                          <TableCell>{formatCellValue(line.rpUpdatePlan)}</TableCell>
-                          <TableCell>{formatCellValue(line.lhpActual)}</TableCell>
-                          <TableCell>{formatCellValue(line.bpTotalBs)}</TableCell>
-                          <TableCell>{formatCellValue(line.eepeTotalBs)}</TableCell>
-                          <TableCell>{formatCellValue(line.oeeRejects)}</TableCell>
-                          <TableCell>{formatCellValue(line.oeeActualOutput)}</TableCell>
-                          <TableCell>{formatPercentNumber(line.oeeAverage)}</TableCell>
-                          <TableCell>{formatCellValue(line.downtimeMinutes)}</TableCell>
-                        </TableRow>
-                      ))
-                    ) : (
-                      <TableRow>
-                        <TableCell colSpan={10} className="h-24 text-center text-muted-foreground">
-                          Tidak ada data line untuk filter ini.
-                        </TableCell>
-                      </TableRow>
-                    )}
-                  </TableBody>
-                </Table>
+                <AnalysisLineSummaryVirtualTable rows={filteredLines} onSelectLine={setSelectedLineDetail} />
               </div>
               <p className="mt-3 text-xs text-muted-foreground">Ketuk atau klik baris untuk melihat detail line dalam tampilan ringkas.</p>
             </CardContent>
@@ -591,36 +709,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
                       ) : null}
 
                       <div className="overflow-x-auto rounded-md border">
-                        <Table>
-                          <TableHeader>
-                            <TableRow>
-                              {section.columns.map((column) => (
-                                <TableHead key={`${section.key}-${column}`} className="whitespace-nowrap">
-                                  {column}
-                                </TableHead>
-                              ))}
-                            </TableRow>
-                          </TableHeader>
-                          <TableBody>
-                            {section.rows.length > 0 ? (
-                              section.rows.map((row, rowIndex) => (
-                                <TableRow key={`${section.key}-${rowIndex}`}>
-                                  {row.map((cell, cellIndex) => (
-                                    <TableCell key={`${section.key}-${rowIndex}-${cellIndex}`} className={cn(cellIndex === 0 ? "font-medium" : "") }>
-                                      {formatCellValue(cell)}
-                                    </TableCell>
-                                  ))}
-                                </TableRow>
-                              ))
-                            ) : (
-                              <TableRow>
-                                <TableCell colSpan={section.columns.length} className="h-24 text-center text-muted-foreground">
-                                  Tidak ada data untuk tanggal ini.
-                                </TableCell>
-                              </TableRow>
-                            )}
-                          </TableBody>
-                        </Table>
+                        <AnalysisSectionVirtualTable section={section} />
                       </div>
                     </AccordionContent>
                   </AccordionItem>
@@ -635,7 +724,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
         <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader className="px-6 pt-6 sm:px-7">
             <SheetTitle>{selectedLineDetail?.lineLabel ?? "Detail Line"}</SheetTitle>
-            <SheetDescription>{selectedDateKey ? formatDateLabel(selectedDateKey) : "Tanggal belum dipilih"}</SheetDescription>
+             <SheetDescription>{effectiveSelectedDateKey ? formatDateLabel(effectiveSelectedDateKey) : "Tanggal belum dipilih"}</SheetDescription>
           </SheetHeader>
 
           {selectedLineDetail ? (

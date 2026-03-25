@@ -392,7 +392,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                 <ItemDatabaseTab projectId={projectId} reportMonthKey={reportMonthKey} />
               </div>
             ) : null}
-            {mountedReportViews["data-processing"] ? (
+            {reportView === "data-processing" ? (
               <div className={cn(reportView === "data-processing" ? "" : "hidden")} aria-hidden={reportView !== "data-processing"}>
                 <div className="space-y-4">
                   <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:p-4">

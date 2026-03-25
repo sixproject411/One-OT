@@ -22,6 +22,10 @@ import {
   subscribeEepeManualMonthlyByMonth,
   type EepeManualSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import {
+  subscribeItemMappingsByLine,
+  type ItemMappingByLine,
+} from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import { subscribeLhpInputFgByMonth, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { subscribeOeeEntryByMonth, type OeeEntrySavedDocument } from "@/features/production-flow/data/oee-entry-firestore"
 import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
@@ -73,6 +77,22 @@ const ANALYSIS_LINE_SUMMARY_ROW_HEIGHT = 42
 const ANALYSIS_SECTION_ROW_HEIGHT = 40
 
 function getAnalysisSectionGridTemplate(section: DailyAnalysisSection): string {
+  if (section.key === "plan-vs-actual") {
+    return [
+      "minmax(88px,0.7fr)",
+      "minmax(108px,0.8fr)",
+      "minmax(180px,1.3fr)",
+      "minmax(108px,0.8fr)",
+      "minmax(180px,1.3fr)",
+      "minmax(108px,0.8fr)",
+      "minmax(180px,1.3fr)",
+      "minmax(100px,0.8fr)",
+      "minmax(100px,0.8fr)",
+      "minmax(100px,0.8fr)",
+      "minmax(96px,0.75fr)",
+      "minmax(96px,0.75fr)",
+    ].join(" ")
+  }
   if (section.key === "downtime") {
     return "minmax(140px,1fr) minmax(88px,0.7fr) minmax(88px,0.7fr) minmax(110px,0.8fr) minmax(120px,0.9fr) minmax(110px,0.8fr) minmax(360px,2.4fr)"
   }
@@ -188,6 +208,7 @@ function getSectionLineColumnIndex(sectionKey: DailyAnalysisSection["key"]): num
   switch (sectionKey) {
     case "downtime":
       return 1
+    case "plan-vs-actual":
     case "rp-awal":
     case "rp-update":
     case "lhp":
@@ -254,7 +275,7 @@ const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtual
           </div>
         ))}
       </div>
-      <div ref={parentRef} className="h-[360px] overflow-auto" style={{ contain: "strict" }}>
+      <div ref={parentRef} className="h-[300px] overflow-auto sm:h-[360px]" style={{ contain: "strict" }}>
         <div className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
           {virtualRows.map((virtualRow) => {
             const line = rows[virtualRow.index]
@@ -327,7 +348,7 @@ const AnalysisSectionVirtualTable = memo(function AnalysisSectionVirtualTable({ 
   }
 
   return (
-    <div ref={parentRef} className="h-[320px] overflow-auto" style={{ contain: "strict" }}>
+    <div ref={parentRef} className="h-[280px] overflow-auto sm:h-[320px]" style={{ contain: "strict" }}>
       <div className="relative" style={widthOwnerStyle}>
         <div className="sticky top-0 z-10 grid border-b bg-muted/95 text-xs font-medium text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-muted/80" style={sharedGridStyle}>
           {section.columns.map((column) => (
@@ -380,6 +401,8 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const [selectedDateKey, setSelectedDateKey] = useState("")
   const [selectedLine, setSelectedLine] = useState("all")
   const [selectedLineDetail, setSelectedLineDetail] = useState<DailyAnalysisLineSummary | null>(null)
+  const [itemMappings, setItemMappings] = useState<ItemMappingByLine[]>([])
+  const [itemMappingsSnapshotProjectId, setItemMappingsSnapshotProjectId] = useState("")
 
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
   const [rpAwalSnapshotKey, setRpAwalSnapshotKey] = useState("")
@@ -395,6 +418,13 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const [oeeSnapshotKey, setOeeSnapshotKey] = useState("")
   const [downtimeDocuments, setDowntimeDocuments] = useState<DowntimeSavedDocument[]>([])
   const [downtimeSnapshotKey, setDowntimeSnapshotKey] = useState("")
+
+  useEffect(() => {
+    return subscribeItemMappingsByLine(projectId, (mappings) => {
+      setItemMappings(mappings)
+      setItemMappingsSnapshotProjectId(projectId)
+    })
+  }, [projectId])
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -492,6 +522,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       oeeSnapshotKey,
       downtimeSnapshotKey,
     ].some((key) => key !== snapshotKey)
+    || (Boolean(snapshotKey) && itemMappingsSnapshotProjectId !== projectId)
 
   const monthDateKeys = useMemo(() => getMonthDateKeys(reportMonthKey), [reportMonthKey])
   const monthDateKeySet = useMemo(() => new Set(monthDateKeys), [monthDateKeys])
@@ -503,6 +534,10 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const scopedEepe = eepeSnapshotKey === snapshotKey ? eepeData : null
   const scopedOee = oeeSnapshotKey === snapshotKey ? oeeData : null
   const scopedDowntime = useMemo(() => (downtimeSnapshotKey === snapshotKey ? downtimeDocuments : []), [downtimeDocuments, downtimeSnapshotKey, snapshotKey])
+  const scopedItemMappings = useMemo(
+    () => (itemMappingsSnapshotProjectId === projectId ? itemMappings : []),
+    [itemMappings, itemMappingsSnapshotProjectId, projectId],
+  )
   const effectiveSelectedDateKey = useMemo(() => {
     if (!reportMonthKey) return ""
     if (selectedDateKey && monthDateKeySet.has(selectedDateKey)) return selectedDateKey
@@ -518,12 +553,13 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       rpAwalData: scopedRpAwal,
       rpUpdateData: scopedRpUpdate,
       lhpData: scopedLhp,
+      itemMappings: scopedItemMappings,
       bpData: scopedBp,
       eepeManualData: scopedEepe,
       oeeEntryData: scopedOee,
       downtimeDocuments: scopedDowntime,
     })
-  }, [activeLineNumbers, effectiveSelectedDateKey, reportMonthKey, scopedBp, scopedDowntime, scopedEepe, scopedLhp, scopedOee, scopedRpAwal, scopedRpUpdate])
+  }, [activeLineNumbers, effectiveSelectedDateKey, reportMonthKey, scopedBp, scopedDowntime, scopedEepe, scopedItemMappings, scopedLhp, scopedOee, scopedRpAwal, scopedRpUpdate])
 
   const lineOptions = useMemo(() => buildLineOptions(analysis?.lines ?? [], activeLineNumbers), [activeLineNumbers, analysis?.lines])
   const effectiveSelectedLine = useMemo(() => {
@@ -686,8 +722,8 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
             <CardContent>
               <Accordion type="multiple" className="w-full space-y-3">
                 {filteredSections.map((section) => (
-                  <AccordionItem key={section.key} value={section.key} className="rounded-lg border px-4">
-                    <AccordionTrigger className="gap-4 py-4 text-left hover:no-underline">
+                  <AccordionItem key={section.key} value={section.key} className="rounded-lg border px-3 sm:px-4">
+                    <AccordionTrigger className="gap-4 py-3 text-left hover:no-underline sm:py-4">
                       <div className="min-w-0 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-medium">{section.label}</span>

@@ -1,7 +1,9 @@
 import type { BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import type { DowntimeSavedDocument } from "@/features/production-flow/data/downtime-firestore"
 import type { EepeManualSavedDocument } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import type { ItemMappingByLine } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import type { LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { buildPlanVsActualAoaDualPlan } from "@/features/production-flow/data/plan-vs-actual-builder"
 import type { OeeEntrySavedDocument } from "@/features/production-flow/data/oee-entry-firestore"
 import type { RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import type { RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
@@ -17,6 +19,8 @@ export type DailyAnalysisSourceKey =
   | "eepe-manual"
   | "oee-entry"
   | "downtime"
+
+export type DailyAnalysisSectionKey = DailyAnalysisSourceKey | "plan-vs-actual"
 
 export interface DailyAnalysisMetricCard {
   key: string
@@ -45,7 +49,7 @@ export interface DailyAnalysisSectionStat {
 }
 
 export interface DailyAnalysisSection {
-  key: DailyAnalysisSourceKey
+  key: DailyAnalysisSectionKey
   label: string
   description: string
   available: boolean
@@ -73,22 +77,24 @@ interface BuildDailyAnalysisSnapshotParams {
   rpAwalData: RpWaferAwalSavedDocument | null
   rpUpdateData: RpWaferSavedDocument | null
   lhpData: LhpInputFgSavedDocument | null
+  itemMappings: ItemMappingByLine[]
   bpData: BpRekapBsSavedDocument | null
   eepeManualData: EepeManualSavedDocument | null
   oeeEntryData: OeeEntrySavedDocument | null
   downtimeDocuments: DowntimeSavedDocument[]
 }
 
+interface DailyPvaAnalysisResult {
+  section: DailyAnalysisSection
+  awalLineTotals: Map<number, number>
+  updateLineTotals: Map<number, number>
+  actualLineTotals: Map<number, number>
+  dates: Set<string>
+}
+
 interface LineQtyRow {
   lineNumber: number
   lineLabel: string
-  qty: number
-}
-
-interface PivotItemRow {
-  lineNumber: number
-  itemNo: string
-  itemName: string
   qty: number
 }
 
@@ -379,59 +385,146 @@ function sortByLineNumber<T extends { lineNumber: number }>(rows: T[]): T[] {
   return [...rows].sort((left, right) => left.lineNumber - right.lineNumber)
 }
 
-function buildPlanSection(
-  label: string,
-  description: string,
-  aoa: CellValue[][] | null,
+function formatComputedPercentage(planValue: CellValue, actualValue: CellValue): CellValue {
+  const plan = parseLocalizedNumber(planValue)
+  const actual = parseLocalizedNumber(actualValue)
+  if (plan === null || actual === null || Math.abs(plan) < 1e-9) return ""
+  return `${(actual / plan) * 100}%`
+}
+
+function buildDailyPvaSection(
+  rpAwalAoa: CellValue[][] | null,
+  rpUpdateAoa: CellValue[][] | null,
+  lhpAoa: CellValue[][] | null,
+  mappings: ItemMappingByLine[],
   dateKey: string,
-  preferredMonth?: number,
-): { section: DailyAnalysisSection; lineTotals: Map<number, number>; dates: Set<string> } {
-  const dates = new Set<string>()
-  if (!aoa || aoa.length < 4) {
+  monthKey: string,
+): DailyPvaAnalysisResult {
+  const rpAwalSource = rpAwalAoa ?? []
+  const rpUpdateSource = rpUpdateAoa ?? []
+  const lhpSource = lhpAoa ?? []
+  const hasSource = rpAwalSource.length >= 3 || rpUpdateSource.length >= 3 || lhpSource.length >= 3
+  const emptySection: DailyAnalysisSection = {
+    key: "plan-vs-actual",
+    label: "Plan vs Actual",
+    description: "Perbandingan RP Awal, RP Update, dan LHP untuk tanggal terpilih dengan model PvA.",
+    available: hasSource,
+    rowCount: 0,
+    columns: [
+      "Line",
+      "Awal Item No",
+      "Awal Item",
+      "Update Item No",
+      "Update Item",
+      "Actual Item No",
+      "Actual Item",
+      "Awal",
+      "Update",
+      "Actual",
+      "% Awal",
+      "% Update",
+    ],
+    rows: [],
+    stats: hasSource ? [{ label: "Tanggal", value: "Tidak tersedia" }] : [],
+  }
+
+  if (!hasSource) {
     return {
-      section: { key: label === "RP Awal" ? "rp-awal" : label === "RP Update" ? "rp-update" : "lhp", label, description, available: false, rowCount: 0, columns: ["Line", "Item No", "Item", "Qty"], rows: [], stats: [] },
-      lineTotals: new Map(),
-      dates,
+      section: emptySection,
+      awalLineTotals: new Map(),
+      updateLineTotals: new Map(),
+      actualLineTotals: new Map(),
+      dates: new Set(),
     }
   }
 
-  const dateIndex = indexPivotDateColumns(aoa[0] ?? [], 3, preferredMonth)
-  for (const value of dateIndex.keys()) dates.add(value)
+  const mergedAoa = buildPlanVsActualAoaDualPlan(
+    rpAwalSource as unknown as Array<Array<string | number | Date | null>>,
+    rpUpdateSource as unknown as Array<Array<string | number | Date | null>>,
+    lhpSource as unknown as Array<Array<string | number | Date | null>>,
+    mappings,
+    undefined,
+    monthKey,
+  )
+  if (mergedAoa.length < 4) {
+    return {
+      section: emptySection,
+      awalLineTotals: new Map(),
+      updateLineTotals: new Map(),
+      actualLineTotals: new Map(),
+      dates: new Set(),
+    }
+  }
+
+  const preferredMonth = parseMonthFromMonthKey(monthKey)
+  const dateIndex = indexPivotDateColumns(mergedAoa[0] ?? [], 7, preferredMonth)
+  const dates = new Set(dateIndex.keys())
   const targetCol = dateIndex.get(dateKey)
-  const detailRows: PivotItemRow[] = []
+  const rows: CellValue[][] = []
+  const awalLineTotals = new Map<number, number>()
+  const updateLineTotals = new Map<number, number>()
+  const actualLineTotals = new Map<number, number>()
+
   if (targetCol !== undefined) {
-    for (let rowIndex = 3; rowIndex < aoa.length; rowIndex += 1) {
-      const row = aoa[rowIndex] ?? []
+    for (let rowIndex = 3; rowIndex < mergedAoa.length; rowIndex += 1) {
+      const row = mergedAoa[rowIndex] ?? []
       const lineNumber = normalizeLineNumber(row[0] ?? null)
-      const qty = parseLocalizedNumber(row[targetCol] ?? null)
-      if (lineNumber === null || qty === null || Math.abs(qty) < 1e-9) continue
-      detailRows.push({
-        lineNumber,
-        itemNo: normalizeText(row[1] ?? null),
-        itemName: normalizeText(row[2] ?? null),
-        qty,
+      if (lineNumber === null) continue
+
+      const awalValue = row[targetCol] ?? null
+      const updateValue = row[targetCol + 1] ?? null
+      const actualValue = row[targetCol + 2] ?? null
+      const hasVisibleValue = [awalValue, updateValue, actualValue].some((value) => {
+        if (value === null) return false
+        if (typeof value === "number") return Math.abs(value) >= 1e-9
+        return String(value).trim() !== ""
       })
+      if (!hasVisibleValue) continue
+
+      const awalNumber = parseLocalizedNumber(awalValue)
+      const updateNumber = parseLocalizedNumber(updateValue)
+      const actualNumber = parseLocalizedNumber(actualValue)
+      if (awalNumber !== null) awalLineTotals.set(lineNumber, (awalLineTotals.get(lineNumber) ?? 0) + awalNumber)
+      if (updateNumber !== null) updateLineTotals.set(lineNumber, (updateLineTotals.get(lineNumber) ?? 0) + updateNumber)
+      if (actualNumber !== null) actualLineTotals.set(lineNumber, (actualLineTotals.get(lineNumber) ?? 0) + actualNumber)
+
+      rows.push([
+        formatLineLabel(lineNumber),
+        row[1] ?? "",
+        row[2] ?? "",
+        row[3] ?? "",
+        row[4] ?? "",
+        row[5] ?? "",
+        row[6] ?? "",
+        awalValue,
+        updateValue,
+        actualValue,
+        formatComputedPercentage(awalValue, actualValue),
+        formatComputedPercentage(updateValue, actualValue),
+      ])
     }
   }
 
-  const lineTotals = sumByLine(detailRows.map((row) => ({ lineNumber: row.lineNumber, lineLabel: formatLineLabel(row.lineNumber), qty: row.qty })))
-  const totalQty = detailRows.reduce((sum, row) => sum + row.qty, 0)
+  const totalAwal = Array.from(awalLineTotals.values()).reduce((sum, value) => sum + value, 0)
+  const totalUpdate = Array.from(updateLineTotals.values()).reduce((sum, value) => sum + value, 0)
+  const totalActual = Array.from(actualLineTotals.values()).reduce((sum, value) => sum + value, 0)
 
   return {
     section: {
-      key: label === "RP Awal" ? "rp-awal" : label === "RP Update" ? "rp-update" : "lhp",
-      label,
-      description,
+      ...emptySection,
       available: true,
-      rowCount: detailRows.length,
-      columns: ["Line", "Item No", "Item", "Qty"],
-      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.itemNo, row.itemName, row.qty]),
+      rowCount: rows.length,
+      rows,
       stats: [
         { label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey },
-        { label: "Total Qty", value: Number.isFinite(totalQty) ? String(totalQty) : "-" },
+        { label: "Total Awal", value: Number.isFinite(totalAwal) ? String(totalAwal) : "-" },
+        { label: "Total Update", value: Number.isFinite(totalUpdate) ? String(totalUpdate) : "-" },
+        { label: "Total Actual", value: Number.isFinite(totalActual) ? String(totalActual) : "-" },
       ],
     },
-    lineTotals,
+    awalLineTotals,
+    updateLineTotals,
+    actualLineTotals,
     dates,
   }
 }
@@ -824,15 +917,14 @@ export function buildDailyAnalysisSnapshot({
   rpAwalData,
   rpUpdateData,
   lhpData,
+  itemMappings,
   bpData,
   eepeManualData,
   oeeEntryData,
   downtimeDocuments,
 }: BuildDailyAnalysisSnapshotParams): DailyAnalysisSnapshot {
   const preferredMonth = parseMonthFromMonthKey(monthKey)
-  const rpAwal = buildPlanSection("RP Awal", "Plan dari file RP awal untuk tanggal terpilih.", rpAwalData?.aoa ?? null, dateKey, preferredMonth)
-  const rpUpdate = buildPlanSection("RP Update", "Plan update untuk tanggal terpilih.", rpUpdateData?.aoa ?? null, dateKey, preferredMonth)
-  const lhp = buildPlanSection("LHP", "Actual produksi dari LHP untuk tanggal terpilih.", lhpData?.aoa ?? null, dateKey, preferredMonth)
+  const pva = buildDailyPvaSection(rpAwalData?.aoa ?? null, rpUpdateData?.aoa ?? null, lhpData?.aoa ?? null, itemMappings, dateKey, monthKey)
   const bp = buildBpSection(bpData, dateKey, preferredMonth)
   const eepe = buildEepeSection(eepeManualData, dateKey, preferredMonth)
   const oee = buildOeeSection(oeeEntryData, dateKey, preferredMonth)
@@ -849,14 +941,14 @@ export function buildDailyAnalysisSnapshot({
   }
 
   const availableDates = Array.from(
-    new Set([...rpAwal.dates, ...rpUpdate.dates, ...lhp.dates, ...bp.dates, ...eepe.dates, ...oee.dates, ...downtime.dates])
+    new Set([...pva.dates, ...bp.dates, ...eepe.dates, ...oee.dates, ...downtime.dates])
   ).sort((left, right) => left.localeCompare(right))
 
   const lineNumbers = unionLineNumbers(
     [
-      rpAwal.lineTotals,
-      rpUpdate.lineTotals,
-      lhp.lineTotals,
+      pva.awalLineTotals,
+      pva.updateLineTotals,
+      pva.actualLineTotals,
       bp.lineTotals,
       eepe.lineTotals,
       oee.lineRejectTotals,
@@ -870,9 +962,9 @@ export function buildDailyAnalysisSnapshot({
   const lines = lineNumbers.map((lineNumber) => ({
     lineNumber,
     lineLabel: formatLineLabel(lineNumber),
-    rpAwalPlan: getNumberOrNull(rpAwal.lineTotals, lineNumber),
-    rpUpdatePlan: getNumberOrNull(rpUpdate.lineTotals, lineNumber),
-    lhpActual: getNumberOrNull(lhp.lineTotals, lineNumber),
+    rpAwalPlan: getNumberOrNull(pva.awalLineTotals, lineNumber),
+    rpUpdatePlan: getNumberOrNull(pva.updateLineTotals, lineNumber),
+    lhpActual: getNumberOrNull(pva.actualLineTotals, lineNumber),
     bpTotalBs: getNumberOrNull(bp.lineTotals, lineNumber),
     eepeTotalBs: getNumberOrNull(eepe.lineTotals, lineNumber),
     oeeRejects: getNumberOrNull(oee.lineRejectTotals, lineNumber),
@@ -889,6 +981,6 @@ export function buildDailyAnalysisSnapshot({
     availability,
     summaryCards: buildSummaryCards(lines, availability),
     lines,
-    sections: [rpAwal.section, rpUpdate.section, lhp.section, bp.section, eepe.section, oee.section, downtime.section],
+    sections: [pva.section, bp.section, eepe.section, oee.section, downtime.section],
   }
 }

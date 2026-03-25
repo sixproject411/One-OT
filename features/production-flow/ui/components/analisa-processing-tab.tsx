@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -59,7 +60,14 @@ const PERCENT_FORMATTER = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 })
 
-const ANALYSIS_LINE_SUMMARY_COLUMNS: Array<{ key: string; label: string; template: string; align?: "left" | "right" }> = [
+interface AnalysisLineSummaryColumn {
+  key: string
+  label: string
+  template: string
+  align?: "left" | "right"
+}
+
+const ANALYSIS_LINE_SUMMARY_COLUMNS: AnalysisLineSummaryColumn[] = [
   { key: "line", label: "Line", template: "minmax(100px, 1fr)" },
   { key: "rp-awal", label: "RP Awal", template: "minmax(120px, 1fr)", align: "right" },
   { key: "rp-update", label: "RP Update", template: "minmax(120px, 1fr)", align: "right" },
@@ -72,26 +80,79 @@ const ANALYSIS_LINE_SUMMARY_COLUMNS: Array<{ key: string; label: string; templat
   { key: "downtime", label: "Downtime", template: "minmax(120px, 1fr)", align: "right" },
 ]
 
-const ANALYSIS_LINE_SUMMARY_GRID_TEMPLATE = ANALYSIS_LINE_SUMMARY_COLUMNS.map((column) => column.template).join(" ")
 const ANALYSIS_LINE_SUMMARY_ROW_HEIGHT = 42
 const ANALYSIS_SECTION_ROW_HEIGHT = 40
 
+interface PvaVisibilityState {
+  hideAwal: boolean
+  hideUpdate: boolean
+  hideLhp: boolean
+}
+
+function buildLineSummaryGridTemplate(columns: AnalysisLineSummaryColumn[]): string {
+  return columns.map((column) => column.template).join(" ")
+}
+
+function projectPlanVsActualSection(section: DailyAnalysisSection, visibility: PvaVisibilityState): DailyAnalysisSection {
+  if (section.key !== "plan-vs-actual") return section
+
+  const visibleColumnIndexes = [0]
+  if (!visibility.hideAwal) visibleColumnIndexes.push(1, 2, 7, 10)
+  if (!visibility.hideUpdate) visibleColumnIndexes.push(3, 4, 8, 11)
+  if (!visibility.hideLhp) visibleColumnIndexes.push(5, 6, 9)
+
+  const sortedIndexes = visibleColumnIndexes.sort((left, right) => left - right)
+  return {
+    ...section,
+    columns: sortedIndexes.map((index) => section.columns[index] ?? ""),
+    rows: section.rows.map((row) => sortedIndexes.map((index) => row[index] ?? null)),
+  }
+}
+
+function getLineSummaryValue(line: DailyAnalysisLineSummary, columnKey: string): CellValue {
+  switch (columnKey) {
+    case "line":
+      return line.lineLabel
+    case "rp-awal":
+      return line.rpAwalPlan
+    case "rp-update":
+      return line.rpUpdatePlan
+    case "lhp":
+      return line.lhpActual
+    case "bp":
+      return line.bpTotalBs
+    case "eepe":
+      return line.eepeTotalBs
+    case "oee-reject":
+      return line.oeeRejects
+    case "oee-output":
+      return line.oeeActualOutput
+    case "avg-oee":
+      return line.oeeAverage
+    case "downtime":
+      return line.downtimeMinutes
+    default:
+      return null
+  }
+}
+
 function getAnalysisSectionGridTemplate(section: DailyAnalysisSection): string {
   if (section.key === "plan-vs-actual") {
-    return [
-      "minmax(88px,0.7fr)",
-      "minmax(108px,0.8fr)",
-      "minmax(180px,1.3fr)",
-      "minmax(108px,0.8fr)",
-      "minmax(180px,1.3fr)",
-      "minmax(108px,0.8fr)",
-      "minmax(180px,1.3fr)",
-      "minmax(100px,0.8fr)",
-      "minmax(100px,0.8fr)",
-      "minmax(100px,0.8fr)",
-      "minmax(96px,0.75fr)",
-      "minmax(96px,0.75fr)",
-    ].join(" ")
+    const templateByColumn: Record<string, string> = {
+      Line: "minmax(88px,0.7fr)",
+      "Awal Item No": "minmax(108px,0.8fr)",
+      "Awal Item": "minmax(180px,1.3fr)",
+      "Update Item No": "minmax(108px,0.8fr)",
+      "Update Item": "minmax(180px,1.3fr)",
+      "Actual Item No": "minmax(108px,0.8fr)",
+      "Actual Item": "minmax(180px,1.3fr)",
+      Awal: "minmax(100px,0.8fr)",
+      Update: "minmax(100px,0.8fr)",
+      Actual: "minmax(100px,0.8fr)",
+      "% Awal": "minmax(96px,0.75fr)",
+      "% Update": "minmax(96px,0.75fr)",
+    }
+    return section.columns.map((column) => templateByColumn[column] ?? "minmax(140px,1fr)").join(" ")
   }
   if (section.key === "downtime") {
     return "minmax(140px,1fr) minmax(88px,0.7fr) minmax(88px,0.7fr) minmax(110px,0.8fr) minmax(120px,0.9fr) minmax(110px,0.8fr) minmax(360px,2.4fr)"
@@ -247,11 +308,13 @@ function filterSectionRowsByLine(section: DailyAnalysisSection, selectedLineLabe
 
 interface AnalysisLineSummaryVirtualTableProps {
   rows: DailyAnalysisLineSummary[]
+  columns: AnalysisLineSummaryColumn[]
   onSelectLine: (line: DailyAnalysisLineSummary) => void
 }
 
-const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtualTable({ rows, onSelectLine }: AnalysisLineSummaryVirtualTableProps) {
+const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtualTable({ rows, columns, onSelectLine }: AnalysisLineSummaryVirtualTableProps) {
   const parentRef = useRef<HTMLDivElement | null>(null)
+  const gridTemplateColumns = useMemo(() => buildLineSummaryGridTemplate(columns), [columns])
   // TanStack Virtual manages its own imperative virtualizer instance here.
   // eslint-disable-next-line react-hooks/incompatible-library
   const rowVirtualizer = useVirtualizer({
@@ -267,9 +330,9 @@ const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtual
   }
 
   return (
-    <div className="min-w-[1220px]">
-      <div className="grid border-b bg-muted/30 text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: ANALYSIS_LINE_SUMMARY_GRID_TEMPLATE }}>
-        {ANALYSIS_LINE_SUMMARY_COLUMNS.map((column) => (
+    <div className="min-w-max min-w-full">
+      <div className="grid border-b bg-muted/30 text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns }}>
+        {columns.map((column) => (
           <div key={column.key} className={cn("border-r px-3 py-2 last:border-r-0", column.align === "right" ? "text-right" : "text-left")}>
             {column.label}
           </div>
@@ -285,22 +348,27 @@ const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtual
                 type="button"
                 className="absolute left-0 top-0 grid w-full border-b text-left text-xs hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 style={{
-                  gridTemplateColumns: ANALYSIS_LINE_SUMMARY_GRID_TEMPLATE,
+                  gridTemplateColumns,
                   transform: `translateY(${virtualRow.start}px)`,
                   minHeight: `${virtualRow.size}px`,
                 }}
                 onClick={() => onSelectLine(line)}
               >
-                <div className="border-r px-3 py-2 font-medium">{line.lineLabel}</div>
-                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.rpAwalPlan)}</div>
-                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.rpUpdatePlan)}</div>
-                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.lhpActual)}</div>
-                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.bpTotalBs)}</div>
-                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.eepeTotalBs)}</div>
-                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.oeeRejects)}</div>
-                <div className="border-r px-3 py-2 text-right">{formatCellValue(line.oeeActualOutput)}</div>
-                <div className="border-r px-3 py-2 text-right">{formatPercentNumber(line.oeeAverage)}</div>
-                <div className="px-3 py-2 text-right">{formatCellValue(line.downtimeMinutes)}</div>
+                {columns.map((column, columnIndex) => {
+                  const value = getLineSummaryValue(line, column.key)
+                  return (
+                    <div
+                      key={`${line.lineNumber}-${column.key}`}
+                      className={cn(
+                        "px-3 py-2",
+                        columnIndex < columns.length - 1 ? "border-r" : "",
+                        column.key === "line" ? "font-medium text-left" : column.align === "right" ? "text-right" : "text-left",
+                      )}
+                    >
+                      {column.key === "avg-oee" ? formatPercentNumber(value as number | null) : formatCellValue(value)}
+                    </div>
+                  )
+                })}
               </button>
             )
           })}
@@ -401,6 +469,9 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const [selectedDateKey, setSelectedDateKey] = useState("")
   const [selectedLine, setSelectedLine] = useState("all")
   const [selectedLineDetail, setSelectedLineDetail] = useState<DailyAnalysisLineSummary | null>(null)
+  const [hidePvaAwal, setHidePvaAwal] = useState(false)
+  const [hidePvaUpdate, setHidePvaUpdate] = useState(false)
+  const [hidePvaLhp, setHidePvaLhp] = useState(false)
   const [itemMappings, setItemMappings] = useState<ItemMappingByLine[]>([])
   const [itemMappingsSnapshotProjectId, setItemMappingsSnapshotProjectId] = useState("")
 
@@ -574,12 +645,49 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const filteredSections = useMemo(() => {
     if (!analysis) return []
     const selectedLineLabel = effectiveSelectedLine === "all" ? null : `Line ${effectiveSelectedLine.padStart(2, "0")}`
-    return analysis.sections.map((section) => filterSectionRowsByLine(section, selectedLineLabel))
-  }, [analysis, effectiveSelectedLine])
-  const filteredSummaryCards = useMemo(() => {
+    return analysis.sections.map((section) => {
+      const filteredSection = filterSectionRowsByLine(section, selectedLineLabel)
+      return projectPlanVsActualSection(filteredSection, {
+        hideAwal: hidePvaAwal,
+        hideUpdate: hidePvaUpdate,
+        hideLhp: hidePvaLhp,
+      })
+    })
+  }, [analysis, effectiveSelectedLine, hidePvaAwal, hidePvaLhp, hidePvaUpdate])
+  const visibleSummaryCards = useMemo(() => {
     if (!analysis) return []
-    return buildSummaryCardsFromLines(filteredLines, analysis.availableSourceCount)
-  }, [analysis, filteredLines])
+    return buildSummaryCardsFromLines(filteredLines, analysis.availableSourceCount).filter((card) => {
+      if (card.key === "rp-awal") return !hidePvaAwal
+      if (card.key === "rp-update") return !hidePvaUpdate
+      if (card.key === "lhp") return !hidePvaLhp
+      return true
+    })
+  }, [analysis, filteredLines, hidePvaAwal, hidePvaLhp, hidePvaUpdate])
+  const visibleLineSummaryColumns = useMemo(
+    () =>
+      ANALYSIS_LINE_SUMMARY_COLUMNS.filter((column) => {
+        if (column.key === "rp-awal") return !hidePvaAwal
+        if (column.key === "rp-update") return !hidePvaUpdate
+        if (column.key === "lhp") return !hidePvaLhp
+        return true
+      }),
+    [hidePvaAwal, hidePvaLhp, hidePvaUpdate],
+  )
+  const visibleLineDetailCards = useMemo(
+    () =>
+      [
+        ["RP Awal", selectedLineDetail?.rpAwalPlan, !hidePvaAwal],
+        ["RP Update", selectedLineDetail?.rpUpdatePlan, !hidePvaUpdate],
+        ["LHP", selectedLineDetail?.lhpActual, !hidePvaLhp],
+        ["BP BS", selectedLineDetail?.bpTotalBs, true],
+        ["EEPE BS", selectedLineDetail?.eepeTotalBs, true],
+        ["OEE Reject", selectedLineDetail?.oeeRejects, true],
+        ["OEE Actual Output", selectedLineDetail?.oeeActualOutput, true],
+        ["OEE Rata-rata", selectedLineDetail?.oeeAverage, true],
+        ["Downtime", selectedLineDetail?.downtimeMinutes, true],
+      ].filter(([, , visible]) => Boolean(visible)),
+    [hidePvaAwal, hidePvaLhp, hidePvaUpdate, selectedLineDetail],
+  )
 
   const selectedDate = useMemo(() => parseDateKey(effectiveSelectedDateKey), [effectiveSelectedDateKey])
   const availableDateSet = useMemo(() => new Set(analysis?.availableDates ?? []), [analysis?.availableDates])
@@ -659,6 +767,24 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
               </Select>
             </div>
 
+            <div className="space-y-2 lg:col-span-2 xl:col-span-1">
+              <Label>Tampilan PvA</Label>
+              <div className="flex flex-wrap gap-3 rounded-md border p-3">
+                <label className="flex items-center gap-2 text-xs sm:text-sm">
+                  <Checkbox checked={hidePvaAwal} onCheckedChange={(checked) => setHidePvaAwal(Boolean(checked))} />
+                  <span>Hide Awal</span>
+                </label>
+                <label className="flex items-center gap-2 text-xs sm:text-sm">
+                  <Checkbox checked={hidePvaUpdate} onCheckedChange={(checked) => setHidePvaUpdate(Boolean(checked))} />
+                  <span>Hide Update</span>
+                </label>
+                <label className="flex items-center gap-2 text-xs sm:text-sm">
+                  <Checkbox checked={hidePvaLhp} onCheckedChange={(checked) => setHidePvaLhp(Boolean(checked))} />
+                  <span>Hide LHP</span>
+                </label>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-end gap-2">
               {(analysis?.sections ?? []).map((section) => (
                 <Badge key={section.key} variant={section.available ? "secondary" : "outline"} className="h-8 rounded-full px-3">
@@ -686,9 +812,9 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       ) : null}
 
       {!loading && analysis ? (
-        <>
+        <> 
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-10">
-            {filteredSummaryCards.map((card) => (
+            {visibleSummaryCards.map((card) => (
               <Card key={card.key}>
                 <CardContent className="space-y-1 p-4">
                   <p className="text-xs text-muted-foreground">{card.label}</p>
@@ -705,7 +831,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto rounded-md border">
-                <AnalysisLineSummaryVirtualTable rows={filteredLines} onSelectLine={setSelectedLineDetail} />
+                <AnalysisLineSummaryVirtualTable rows={filteredLines} columns={visibleLineSummaryColumns} onSelectLine={setSelectedLineDetail} />
               </div>
               <p className="mt-3 text-xs text-muted-foreground">Ketuk atau klik baris untuk melihat detail line dalam tampilan ringkas.</p>
             </CardContent>
@@ -765,17 +891,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
           {selectedLineDetail ? (
             <div className="mt-6 grid gap-3 px-6 pb-6 sm:grid-cols-2 sm:px-7">
-              {[
-                ["RP Awal", selectedLineDetail.rpAwalPlan],
-                ["RP Update", selectedLineDetail.rpUpdatePlan],
-                ["LHP", selectedLineDetail.lhpActual],
-                ["BP BS", selectedLineDetail.bpTotalBs],
-                ["EEPE BS", selectedLineDetail.eepeTotalBs],
-                ["OEE Reject", selectedLineDetail.oeeRejects],
-                ["OEE Actual Output", selectedLineDetail.oeeActualOutput],
-                ["OEE Rata-rata", selectedLineDetail.oeeAverage],
-                ["Downtime", selectedLineDetail.downtimeMinutes],
-              ].map(([label, value]) => (
+              {visibleLineDetailCards.map(([label, value]) => (
                 <Card key={String(label)}>
                   <CardContent className="space-y-1 p-4">
                     <p className="text-xs text-muted-foreground">{label}</p>

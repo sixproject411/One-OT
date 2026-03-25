@@ -2,12 +2,14 @@
 
 import {
   type CSSProperties,
+  memo,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import * as XLSX from "xlsx-js-style";
 import { Database, FileSpreadsheet, Loader2, Palette } from "lucide-react";
 import { toast } from "sonner";
@@ -39,14 +41,10 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
 import {
   DEFAULT_BS_PROCESSING_STYLE_CONFIG,
   saveBsProcessingStyleConfig,
@@ -106,16 +104,13 @@ import {
   type HeaderMode,
   type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils";
+import { buildLightweightSheetPreviewModel } from "@/features/production-flow/ui/lib/lightweight-sheet-preview";
 import {
   DATE_DISPLAY_MODE_OPTIONS,
   formatDateTimeIndonesia,
   type DateDisplayMode,
 } from "@/features/production-flow/ui/lib/date-display";
 import {
-  filterBpRows,
-  injectBpAggregateRows,
-  injectBpEstimasiColumn,
-  normalizeBpPercentRows,
   parsePercentValue,
   type BpBsThresholds,
   type BpDisplayMode,
@@ -123,16 +118,11 @@ import {
 } from "@/features/production-flow/ui/lib/bp-bs-processing";
 import {
   extractEepeManualEstimationsFromTable,
-  filterEepeManualRows,
   getDefaultEepeManualLineTotals,
   getDefaultEepeManualMetricsByLine,
-  getEepeManualReferenceHeaderOptions,
   getEepeManualReferenceMetricsByLine,
   getEepeManualEstimationMetricOrder,
   getEepeManualLineOrder,
-  injectEepeManualAllLinesTotalRows,
-  injectEepeManualEstimasiColumn,
-  injectEepeManualPercentRows,
   resolveEepeManualSchema,
   type EepeManualAutoAdjustConfig,
   type EepeManualEstimationNotice,
@@ -147,10 +137,12 @@ import {
   type EepeManualTotalModeConfigByLine,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing";
 import {
-  applyBsColumnVisibility,
-  applyMonthlyCutoffToAoa,
   type BsColumnVisibility,
 } from "@/features/production-flow/ui/lib/monthly-cutoff";
+import {
+  buildBpProcessingDerivedResult,
+  buildEepeProcessingDerivedResult,
+} from "@/features/production-flow/ui/lib/bs-processing-derived";
 import {
   buildBsRejectComparison,
   filterBsRejectComparisonRows,
@@ -451,6 +443,160 @@ function getComparisonStatusBadgeVariant(
       return "outline";
   }
 }
+
+function BsRejectComparisonVirtualTable({
+  rows,
+}: {
+  rows: BsRejectComparisonRow[];
+}) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => 42,
+    overscan: 8,
+  });
+
+  const virtualRows = rowVirtualizer.getVirtualItems();
+  const totalHeight = rowVirtualizer.getTotalSize();
+  const gridTemplateColumns =
+    "minmax(92px,110px) minmax(72px,88px) minmax(92px,110px) minmax(100px,120px) minmax(88px,100px) minmax(88px,108px) minmax(220px,1fr)";
+
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-md border">
+        <div className="px-4 py-8 text-center text-xs text-muted-foreground">
+          Tidak ada data perbandingan untuk filter saat ini.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-hidden rounded-md border">
+      <div className="overflow-x-auto">
+        <div className="min-w-[860px]">
+          <div
+            className="grid border-b bg-muted/40 text-xs font-medium text-muted-foreground"
+            style={{ gridTemplateColumns }}
+          >
+            <div className="px-3 py-2">Tanggal</div>
+            <div className="px-3 py-2">Line</div>
+            <div className="px-3 py-2 text-right">Reject OEE</div>
+            <div className="px-3 py-2 text-right">TOTAL BS EEPE</div>
+            <div className="px-3 py-2 text-right">Selisih</div>
+            <div className="px-3 py-2">Status</div>
+            <div className="px-3 py-2">Catatan</div>
+          </div>
+
+          <div ref={scrollRef} className="relative h-[420px] overflow-auto">
+            <div style={{ height: totalHeight, position: "relative" }}>
+              {virtualRows.map((virtualRow) => {
+                const row = rows[virtualRow.index];
+                if (!row) return null;
+
+                const rowStyle: CSSProperties = {
+                  position: "absolute",
+                  top: 0,
+                  left: 0,
+                  width: "100%",
+                  height: virtualRow.size,
+                  transform: `translateY(${virtualRow.start}px)`,
+                };
+
+                return (
+                  <div
+                    key={`${row.dateKey}-${row.lineNumber}`}
+                    className="grid border-b text-xs"
+                    style={{ ...rowStyle, gridTemplateColumns }}
+                  >
+                    <div className="truncate px-3 py-2">
+                      {formatComparisonDate(row.dateKey)}
+                    </div>
+                    <div className="truncate px-3 py-2">{row.lineLabel}</div>
+                    <div className="px-3 py-2 text-right">
+                      {formatComparisonNumber(row.oeeRejects)}
+                    </div>
+                    <div className="px-3 py-2 text-right">
+                      {formatComparisonNumber(row.eepeTotalBs)}
+                    </div>
+                    <div className="px-3 py-2 text-right">
+                      {row.gap === null ? "-" : formatComparisonNumber(row.gap)}
+                    </div>
+                    <div className="px-3 py-2">
+                      <Badge
+                        variant={getComparisonStatusBadgeVariant(row.status)}
+                        className="text-[10px] sm:text-xs"
+                      >
+                        {getComparisonStatusLabel(row.status)}
+                      </Badge>
+                    </div>
+                    <div className="px-3 py-2 text-muted-foreground">
+                      {row.notes.length > 0 ? row.notes.join(", ") : "-"}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const BsProcessingGridPreview = memo(function BsProcessingGridPreview({
+  preview,
+  tableModel,
+  bsStyleCssVars,
+  density,
+  jumpRowInput,
+  jumpColInput,
+  headerMode,
+  dateDisplayMode,
+  columnWidths,
+  getRowClassName,
+  getCellClassName,
+}: {
+  preview: SanitizedSheetPreview | null;
+  tableModel: PreviewTableModel | null;
+  bsStyleCssVars: CSSProperties;
+  density: Density;
+  jumpRowInput: string;
+  jumpColInput: string;
+  headerMode: HeaderMode;
+  dateDisplayMode: DateDisplayMode;
+  columnWidths: number[];
+  getRowClassName: (rowIndex: number) => string;
+  getCellClassName: (rowIndex: number, colIndex: number) => string;
+}) {
+  if (!preview || !tableModel) {
+    return (
+      <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
+        Tidak ada data yang bisa ditampilkan untuk filter saat ini.
+      </div>
+    );
+  }
+
+  return (
+    <div style={bsStyleCssVars}>
+      <VirtualizedGrid
+        preview={preview}
+        density={density}
+        jumpRowInput={jumpRowInput}
+        jumpColInput={jumpColInput}
+        headerMode={headerMode}
+        dateDisplayMode={dateDisplayMode}
+        columnWidths={columnWidths}
+        tableModel={tableModel}
+        getRowClassName={getRowClassName}
+        getCellClassName={getCellClassName}
+      />
+    </div>
+  );
+});
 
 function findBpMetricHeaderRowIndex(aoa: CellValue[][]): number {
   const searchLimit = Math.min(aoa.length, 20);
@@ -1659,42 +1805,17 @@ function BsProcessingPanel({
     return Number.isFinite(parsed) ? parsed : undefined;
   }, [data?.metadata.monthKey]);
 
-  const cutoffSourceAoa = useMemo(() => {
-    if (sourceAoa.length === 0) return [];
-
-    if (source === "bp") {
-      return normalizeBpPercentRows(
-        applyMonthlyCutoffToAoa(sourceAoa, {
-          cutoffDay,
-          headerRowCount: 3,
-          dataStartCol: 4,
-          percentUnitCol: 1,
-          percentAggregateMode: "average",
-          preferredMonth,
-        }),
-      );
-    }
-
-    const sourceSchema = resolveEepeManualSchema(sourceAoa);
-    return applyMonthlyCutoffToAoa(sourceAoa, {
-      cutoffDay,
-      headerRowCount: sourceSchema.headerRows,
-      dataStartCol: sourceSchema.dataStartCol,
-      percentUnitCol: sourceSchema.unitCol,
-      percentAggregateMode: "average",
-      preferredMonth,
-    });
-  }, [cutoffDay, preferredMonth, source, sourceAoa]);
-
   const comparisonResult = useMemo(() => {
-    if (source !== "eepe-manual") return null;
+    if (source !== "eepe-manual" || eepeSubTab !== "reject-comparison") {
+      return null;
+    }
     if (!data?.aoa || !oeeData?.aoa) return null;
     return buildBsRejectComparison({
       oeeAoa: oeeData.aoa as CellValue[][],
       eepeAoa: data.aoa as CellValue[][],
       activeLineNumbers,
     });
-  }, [activeLineNumbers, data?.aoa, oeeData?.aoa, source]);
+  }, [activeLineNumbers, data?.aoa, eepeSubTab, oeeData?.aoa, source]);
 
   const comparisonRows = useMemo<BsRejectComparisonRow[]>(
     () => comparisonResult?.rows ?? [],
@@ -1771,35 +1892,6 @@ function BsProcessingPanel({
     effectiveBpThresholds.allu,
     effectiveBpThresholds.nonAllu,
   ]);
-
-  const aoaWithEstimasi = useMemo(
-    () =>
-      source === "bp"
-        ? injectBpEstimasiColumn(cutoffSourceAoa, previewBpThresholds)
-        : cutoffSourceAoa,
-    [cutoffSourceAoa, previewBpThresholds, source],
-  );
-  const aoaWithAggregates = useMemo(
-    () =>
-      source === "bp"
-        ? injectBpAggregateRows(aoaWithEstimasi, previewBpThresholds)
-        : aoaWithEstimasi,
-    [aoaWithEstimasi, previewBpThresholds, source],
-  );
-  const aoaWithEepePercent = useMemo(
-    () =>
-      source === "eepe-manual"
-        ? injectEepeManualPercentRows(cutoffSourceAoa)
-        : cutoffSourceAoa,
-    [cutoffSourceAoa, source],
-  );
-  const aoaWithEepeTotalGroup = useMemo(
-    () =>
-      source === "eepe-manual"
-        ? injectEepeManualAllLinesTotalRows(aoaWithEepePercent)
-        : aoaWithEepePercent,
-    [aoaWithEepePercent, source],
-  );
 
   const previewLineTotals = useMemo<EepeManualLineTotals>(() => {
     const nextTotals: EepeManualLineTotals = { ...effectiveLineTotals };
@@ -1897,16 +1989,85 @@ function BsProcessingPanel({
       source,
     ]);
 
-  const referenceHeaderOptions = useMemo<EepeManualReferenceHeaderOptions>(
+  const bpDerived = useMemo(
     () =>
-      source === "eepe-manual"
-        ? getEepeManualReferenceHeaderOptions(aoaWithEepeTotalGroup)
-        : { periodKeys: [], ytdKeys: [] },
-    [aoaWithEepeTotalGroup, source],
+      source === "bp"
+        ? buildBpProcessingDerivedResult({
+            sourceAoa,
+            cutoffDay,
+            preferredMonth,
+            previewBpThresholds,
+            columnVisibility,
+            hideEmptyRows,
+            bpDisplayMode,
+            sectionModeLine,
+            sectionModeTotal,
+            showBpSummaryMetrics,
+            showBpLineSeparator,
+            filterBpTitleRows: insertBpTitleRows,
+            insertBlankRowBetweenBpLines,
+          })
+        : null,
+    [
+      bpDisplayMode,
+      columnVisibility,
+      cutoffDay,
+      hideEmptyRows,
+      preferredMonth,
+      previewBpThresholds,
+      sectionModeLine,
+      sectionModeTotal,
+      showBpLineSeparator,
+      showBpSummaryMetrics,
+      source,
+      sourceAoa,
+    ],
   );
 
+  const eepeDerived = useMemo(
+    () =>
+      source === "eepe-manual"
+        ? buildEepeProcessingDerivedResult({
+            sourceAoa,
+            cutoffDay,
+            preferredMonth,
+            previewLineTotals,
+            lineEstimationModes,
+            previewMetricsByLine,
+            previewTotalModeConfigByLine,
+            columnVisibility,
+            hideEmptyRows,
+            eepeDisplayMode,
+            eepeRasaMode,
+            showEepeInputOutput,
+            eepeTotalPlacement,
+            showEepeLineSeparator,
+            transformEepeAoaForDisplay,
+            reorderEepeTotalRows,
+            insertBlankRowBetweenEepeLines,
+            insertEepeTitleRows,
+          })
+        : null,
+    [
+      columnVisibility,
+      cutoffDay,
+      eepeDisplayMode,
+      eepeRasaMode,
+      eepeTotalPlacement,
+      hideEmptyRows,
+      lineEstimationModes,
+      preferredMonth,
+      previewLineTotals,
+      previewMetricsByLine,
+      previewTotalModeConfigByLine,
+      showEepeInputOutput,
+      showEepeLineSeparator,
+      source,
+      sourceAoa,
+    ],
+  );
   const selectedReferenceMetricsByLine = useMemo(() => {
-    if (source !== "eepe-manual") return {};
+    if (source !== "eepe-manual" || eepeSubTab !== "estimation") return {};
 
     const cache = new Map<
       string,
@@ -1922,7 +2083,7 @@ function BsProcessingPanel({
         cache.set(
           cacheKey,
           getEepeManualReferenceMetricsByLine(
-            aoaWithEepeTotalGroup,
+            eepeDerived?.aoaWithTotalGroup ?? [],
             autoAdjust,
           ),
         );
@@ -1933,39 +2094,19 @@ function BsProcessingPanel({
 
     return byLine;
   }, [
-    aoaWithEepeTotalGroup,
+    eepeDerived?.aoaWithTotalGroup,
+    eepeSubTab,
     manualLineOrder,
     previewTotalModeConfigByLine,
     source,
   ]);
-
-  const eepeEstimasiResult = useMemo(
-    () =>
-      source === "eepe-manual"
-        ? injectEepeManualEstimasiColumn(
-            aoaWithEepeTotalGroup,
-            previewLineTotals,
-            lineEstimationModes,
-            previewMetricsByLine,
-            previewTotalModeConfigByLine,
-          )
-        : {
-            aoa: aoaWithEepeTotalGroup,
-            missingBaselineLines: [],
-            warningsByLine: {},
-          },
-    [
-      aoaWithEepeTotalGroup,
-      lineEstimationModes,
-      previewLineTotals,
-      previewMetricsByLine,
-      previewTotalModeConfigByLine,
-      source,
-    ],
-  );
-  const aoaWithEepeEstimasi = eepeEstimasiResult.aoa;
-  const missingBaselineLines = eepeEstimasiResult.missingBaselineLines;
-  const estimationWarningsByLine = eepeEstimasiResult.warningsByLine;
+  const aoaWithAggregates = bpDerived?.aoaWithAggregates ?? [];
+  const aoaWithEepeEstimasi = eepeDerived?.aoaWithEstimasi ?? [];
+  const missingBaselineLines = eepeDerived?.missingBaselineLines ?? [];
+  const estimationWarningsByLine: Record<string, EepeManualEstimationNotice[]> =
+    eepeDerived?.warningsByLine ?? {};
+  const referenceHeaderOptions: EepeManualReferenceHeaderOptions =
+    eepeDerived?.referenceHeaderOptions ?? { periodKeys: [], ytdKeys: [] };
   const activeColumnVisibilityCount = useMemo(
     () => Object.values(columnVisibility).filter(Boolean).length,
     [columnVisibility],
@@ -1988,172 +2129,36 @@ function BsProcessingPanel({
     const perMetricCount = manualLineOrder.length - totalCount;
     return { totalCount, perMetricCount };
   }, [lineEstimationModes, manualLineOrder]);
-
-  const bpVisibleAoa = useMemo(() => {
-    if (source !== "bp" || aoaWithAggregates.length === 0) return [];
-
-    return applyBsColumnVisibility(aoaWithAggregates, {
-      headerRowCount: 3,
-      dataStartCol: 5,
-      visibility: columnVisibility,
-      preferredMonth,
-    });
-  }, [aoaWithAggregates, columnVisibility, preferredMonth, source]);
-
-  const eepeVisibleAoa = useMemo(() => {
-    if (source !== "eepe-manual" || aoaWithEepeEstimasi.length === 0) return [];
-
-    const schema = resolveEepeManualSchema(aoaWithEepeEstimasi);
-    return applyBsColumnVisibility(aoaWithEepeEstimasi, {
-      headerRowCount: schema.headerRows,
-      dataStartCol: schema.dataStartCol,
-      visibility: columnVisibility,
-      preferredMonth,
-    });
-  }, [aoaWithEepeEstimasi, columnVisibility, preferredMonth, source]);
-
-  const filteredAoa = useMemo(() => {
-    if (source === "bp") {
-      if (bpVisibleAoa.length === 0) return [];
-      const filtered = filterBpRows(
-        bpVisibleAoa,
-        3,
-        5,
-        hideEmptyRows,
-        bpDisplayMode,
-        sectionModeLine,
-        sectionModeTotal,
-        showBpSummaryMetrics,
-      );
-      const withTitles = insertBpTitleRows(filtered);
-      return showBpLineSeparator
-        ? insertBlankRowBetweenBpLines(withTitles)
-        : withTitles;
-    }
-
-    if (eepeVisibleAoa.length === 0) return [];
-    const displayed = transformEepeAoaForDisplay(
-      filterEepeManualRows(
-        eepeVisibleAoa,
-        hideEmptyRows,
-        eepeDisplayMode,
-        eepeRasaMode,
-        showEepeInputOutput,
-      ),
-    );
-    const reordered = reorderEepeTotalRows(displayed, eepeTotalPlacement);
-    const separated = showEepeLineSeparator
-      ? insertBlankRowBetweenEepeLines(reordered)
-      : reordered;
-    return insertEepeTitleRows(separated);
-  }, [
-    bpVisibleAoa,
-    eepeVisibleAoa,
-    bpDisplayMode,
-    showBpLineSeparator,
-    showBpSummaryMetrics,
-    eepeDisplayMode,
-    showEepeInputOutput,
-    showEepeLineSeparator,
-    eepeTotalPlacement,
-    eepeRasaMode,
-    hideEmptyRows,
-    sectionModeLine,
-    sectionModeTotal,
-    source,
-  ]);
+  const filteredAoa = useMemo(
+    () =>
+      source === "bp"
+        ? (bpDerived?.filteredAoa ?? [])
+        : (eepeDerived?.filteredAoa ?? []),
+    [bpDerived?.filteredAoa, eepeDerived?.filteredAoa, source],
+  );
 
   const hiddenRowCount = Math.max(
     0,
     (source === "bp" ? aoaWithAggregates.length : aoaWithEepeEstimasi.length) -
       filteredAoa.length,
   );
-
-  const visibleCutoffDayCount = useMemo(() => {
-    if (cutoffSourceAoa.length === 0) return 0;
-    const dataStartCol =
-      source === "bp"
-        ? 4
-        : resolveEepeManualSchema(cutoffSourceAoa).dataStartCol;
-    const headerRow = cutoffSourceAoa[0] ?? [];
-    let count = 0;
-    for (
-      let colIndex = dataStartCol;
-      colIndex < headerRow.length;
-      colIndex += 1
-    ) {
-      const value = headerRow[colIndex];
-      if (
-        value instanceof Date ||
-        /^\d{1,2}(?:[\/-]\d{1,2})?/.test(String(value ?? "").trim())
-      ) {
-        count += 1;
-      }
-    }
-    return count;
-  }, [cutoffSourceAoa, source]);
+  const visibleCutoffDayCount =
+    source === "bp"
+      ? (bpDerived?.visibleCutoffDayCount ?? 0)
+      : (eepeDerived?.visibleCutoffDayCount ?? 0);
 
   const defaultSheetName = source === "bp" ? "BP_BS" : "EEPE_MANUAL_MONTHLY";
 
-  const preview = useMemo((): SanitizedSheetPreview | null => {
-    if (filteredAoa.length === 0) return null;
-    const maxRow = filteredAoa.length;
-    const maxCol = filteredAoa[0]?.length ?? 0;
-    const worksheet = XLSX.utils.aoa_to_sheet(filteredAoa);
-    return {
-      sheetName: data?.metadata.sheetName || defaultSheetName,
-      worksheet,
-      visibleRows: Array.from({ length: maxRow }, (_, i) => i),
-      visibleCols: Array.from({ length: maxCol }, (_, i) => i),
-      report: {
-        sheetName: data?.metadata.sheetName || defaultSheetName,
-        sourceMaxRow: maxRow,
-        sourceMaxCol: maxCol,
-        effectiveMaxRow: maxRow,
-        hiddenRowsSkipped: 0,
-        hiddenColsSkipped: 0,
-        rowsWritten: maxRow,
-        colsWritten: maxCol,
-        emptyRowsDropped: 0,
-        errorCellsBlanked: 0,
-        cellsWrittenNonEmpty: filteredAoa.reduce(
-          (sum, row) =>
-            sum + row.filter((cell) => cell !== null && cell !== "").length,
-          0,
-        ),
-        formulaCellsWithoutCachedValue: 0,
-      },
-    };
-  }, [data?.metadata.sheetName, defaultSheetName, filteredAoa]);
-
-  const tableModel = useMemo((): PreviewTableModel | null => {
-    if (filteredAoa.length === 0) return null;
-    return {
-      aoa: filteredAoa,
-      rowPosByActual: new Map(filteredAoa.map((_, i) => [i, i])),
-      colPosByActual: new Map((filteredAoa[0] ?? []).map((_, i) => [i, i])),
-    };
-  }, [filteredAoa]);
-
-  useEffect(() => {
-    if (!preview || !tableModel) return;
-    let cancelled = false;
-
-    computeAutoFitColumnWidths(
-      preview,
-      tableModel,
-      density,
-      () => {},
-      headerMode,
-      dateDisplayMode,
-    ).then((widths) => {
-      if (!cancelled) setColumnWidths(widths);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [dateDisplayMode, density, headerMode, preview, tableModel]);
+  const gridViewModel = useMemo(
+    () =>
+      buildLightweightSheetPreviewModel(
+        filteredAoa,
+        data?.metadata.sheetName || defaultSheetName,
+      ),
+    [data?.metadata.sheetName, defaultSheetName, filteredAoa],
+  );
+  const preview = gridViewModel.preview;
+  const tableModel = gridViewModel.tableModel;
 
   useEffect(() => {
     setColumnWidths([]);
@@ -2170,37 +2175,36 @@ function BsProcessingPanel({
     [filteredAoa],
   );
   const bpHeaderRows = Math.max(3, bpMetricHeaderRowIndex + 1);
+  const rowTintClassByIndex = useMemo(
+    () =>
+      filteredAoa.map((row, rowIndex) => {
+        if (source === "bp") {
+          if (rowIndex < bpMetricHeaderRowIndex)
+            return getBsRowTintClass("header-light");
+          if (rowIndex === bpMetricHeaderRowIndex)
+            return getBsRowTintClass("header-medium");
+          return getBsRowTintClass(getBsDataRowTint(row ?? []));
+        }
 
-  const getRowClassName = useCallback(
-    (rowIndex: number) => {
-      const row = filteredAoa[rowIndex] ?? [];
-      if (source === "bp") {
-        if (rowIndex < bpMetricHeaderRowIndex)
+        const headerLastRowIndex = eepeSchema.headerRows - 1;
+        if (rowIndex < headerLastRowIndex)
           return getBsRowTintClass("header-light");
-        if (rowIndex === bpMetricHeaderRowIndex)
+        if (rowIndex === headerLastRowIndex)
           return getBsRowTintClass("header-medium");
-        return getBsRowTintClass(getBsDataRowTint(row));
-      }
 
-      const headerLastRowIndex = eepeSchema.headerRows - 1;
-      if (rowIndex < headerLastRowIndex)
-        return getBsRowTintClass("header-light");
-      if (rowIndex === headerLastRowIndex)
-        return getBsRowTintClass("header-medium");
+        if (eepeSchema.rasaCol !== null) {
+          const lineLabel = String(row?.[eepeSchema.lineCol] ?? "")
+            .trim()
+            .toUpperCase();
+          if (lineLabel === "TOTAL") return getBsRowTintClass("total");
+          const rasa = String(row?.[eepeSchema.rasaCol] ?? "")
+            .trim()
+            .toUpperCase();
+          if (rasa === "TOTAL") return getBsRowTintClass("subtotal");
+        }
 
-      if (eepeSchema.rasaCol !== null) {
-        const lineLabel = String(row[eepeSchema.lineCol] ?? "")
-          .trim()
-          .toUpperCase();
-        if (lineLabel === "TOTAL") return getBsRowTintClass("total");
-        const rasa = String(row[eepeSchema.rasaCol] ?? "")
-          .trim()
-          .toUpperCase();
-        if (rasa === "TOTAL") return getBsRowTintClass("subtotal");
-      }
-
-      return "";
-    },
+        return "";
+      }),
     [
       bpMetricHeaderRowIndex,
       eepeSchema.headerRows,
@@ -2211,6 +2215,11 @@ function BsProcessingPanel({
     ],
   );
 
+  const getRowClassName = useCallback(
+    (rowIndex: number) => rowTintClassByIndex[rowIndex] ?? "",
+    [rowTintClassByIndex],
+  );
+
   const grandColIndex = useMemo(
     () =>
       (filteredAoa[0] ?? []).findIndex(
@@ -2218,6 +2227,60 @@ function BsProcessingPanel({
       ),
     [filteredAoa],
   );
+  const eepeHeaderTintByColIndex = useMemo(() => {
+    if (source !== "eepe-manual") return new Map<number, string>();
+
+    const metricHeaderRowIndex = Math.max(0, eepeSchema.headerRows - 1);
+    const headerRow = filteredAoa[metricHeaderRowIndex] ?? [];
+    const tintByCol = new Map<number, string>();
+
+    for (let colIndex = eepeSchema.dataStartCol; colIndex < headerRow.length; colIndex += 1) {
+      const headerVal = String(headerRow[colIndex] ?? "").trim();
+      if (isPeriodLabel(headerVal)) {
+        tintByCol.set(colIndex, getBsCellTintClass("period"));
+      } else if (headerVal.startsWith("YTD")) {
+        tintByCol.set(colIndex, getBsCellTintClass("ytd"));
+      } else if (headerVal === "GRAND") {
+        tintByCol.set(colIndex, getBsCellTintClass("grand"));
+      }
+    }
+
+    return tintByCol;
+  }, [eepeSchema.dataStartCol, eepeSchema.headerRows, filteredAoa, source]);
+  const eepeEstimasiComparisonRows = useMemo(() => {
+    if (
+      source !== "eepe-manual" ||
+      eepeSchema.rasaCol === null ||
+      eepeSchema.estimasiCol === null
+    ) {
+      return new Map<number, number | null>();
+    }
+
+    const comparisonRows = new Map<number, number | null>();
+    const rasaCol = eepeSchema.rasaCol;
+    const estimasiCol = eepeSchema.estimasiCol;
+    filteredAoa.forEach((row, rowIndex) => {
+      const rasa = String(row?.[rasaCol] ?? "").trim().toUpperCase();
+      const unit =
+        eepeSchema.unitCol !== null
+          ? String(row?.[eepeSchema.unitCol] ?? "").trim().toUpperCase()
+          : "";
+      if (rasa === "TOTAL" && unit === "%") {
+        comparisonRows.set(
+          rowIndex,
+          parsePercentValue(row?.[estimasiCol] ?? null),
+        );
+      }
+    });
+
+    return comparisonRows;
+  }, [
+    eepeSchema.estimasiCol,
+    eepeSchema.rasaCol,
+    eepeSchema.unitCol,
+    filteredAoa,
+    source,
+  ]);
 
   const getCellClassName = useCallback(
     (rowIndex: number, colIndex: number) => {
@@ -2237,34 +2300,15 @@ function BsProcessingPanel({
       if (rowIndex < eepeSchema.headerRows) {
         const metricHeaderRowIndex = Math.max(0, eepeSchema.headerRows - 1);
         if (rowIndex < metricHeaderRowIndex) return "";
-        const headerVal = String(
-          filteredAoa[metricHeaderRowIndex]?.[colIndex] ?? "",
-        ).trim();
-        if (isPeriodLabel(headerVal)) return getBsCellTintClass("period");
-        if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd");
-        if (headerVal === "GRAND") return getBsCellTintClass("grand");
+        return eepeHeaderTintByColIndex.get(colIndex) ?? "";
       }
 
-      const row = filteredAoa[rowIndex] ?? [];
-      if (eepeSchema.rasaCol !== null && eepeSchema.estimasiCol !== null) {
-        const rasa = String(row[eepeSchema.rasaCol] ?? "")
-          .trim()
-          .toUpperCase();
-        const unit =
-          eepeSchema.unitCol !== null
-            ? String(row[eepeSchema.unitCol] ?? "")
-                .trim()
-                .toUpperCase()
-            : "";
-        if (rasa === "TOTAL" && unit === "%") {
-          const estimasi = parsePercentValue(
-            row[eepeSchema.estimasiCol] ?? null,
-          );
-          const actual = parsePercentValue(row[colIndex] ?? null);
-          const tint = getEstimasiComparisonTint(actual, estimasi);
-          if (tint !== "none") {
-            return getBsCellTintClass(tint);
-          }
+      const estimasi = eepeEstimasiComparisonRows.get(rowIndex);
+      if (estimasi !== undefined) {
+        const actual = parsePercentValue(filteredAoa[rowIndex]?.[colIndex] ?? null);
+        const tint = getEstimasiComparisonTint(actual, estimasi);
+        if (tint !== "none") {
+          return getBsCellTintClass(tint);
         }
       }
 
@@ -2273,10 +2317,9 @@ function BsProcessingPanel({
     [
       bpMetricHeaderRowIndex,
       eepeSchema.dataStartCol,
-      eepeSchema.estimasiCol,
       eepeSchema.headerRows,
-      eepeSchema.rasaCol,
-      eepeSchema.unitCol,
+      eepeEstimasiComparisonRows,
+      eepeHeaderTintByColIndex,
       filteredAoa,
       grandColIndex,
       source,
@@ -4344,84 +4387,7 @@ function BsProcessingPanel({
                   </Button>
                 </div>
 
-                <div className="rounded-md border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="whitespace-nowrap text-xs">
-                          Tanggal
-                        </TableHead>
-                        <TableHead className="whitespace-nowrap text-xs">
-                          Line
-                        </TableHead>
-                        <TableHead className="whitespace-nowrap text-xs text-right">
-                          Reject OEE
-                        </TableHead>
-                        <TableHead className="whitespace-nowrap text-xs text-right">
-                          TOTAL BS EEPE
-                        </TableHead>
-                        <TableHead className="whitespace-nowrap text-xs text-right">
-                          Selisih
-                        </TableHead>
-                        <TableHead className="whitespace-nowrap text-xs">
-                          Status
-                        </TableHead>
-                        <TableHead className="whitespace-nowrap text-xs">
-                          Catatan
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {filteredComparisonRows.length === 0 ? (
-                        <TableRow>
-                          <TableCell
-                            colSpan={7}
-                            className="py-8 text-center text-xs text-muted-foreground"
-                          >
-                            Tidak ada data perbandingan untuk filter saat ini.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        filteredComparisonRows.map((row) => (
-                          <TableRow key={`${row.dateKey}-${row.lineNumber}`}>
-                            <TableCell className="text-xs">
-                              {formatComparisonDate(row.dateKey)}
-                            </TableCell>
-                            <TableCell className="text-xs">
-                              {row.lineLabel}
-                            </TableCell>
-                            <TableCell className="text-right text-xs">
-                              {formatComparisonNumber(row.oeeRejects)}
-                            </TableCell>
-                            <TableCell className="text-right text-xs">
-                              {formatComparisonNumber(row.eepeTotalBs)}
-                            </TableCell>
-                            <TableCell className="text-right text-xs">
-                              {row.gap === null
-                                ? "-"
-                                : formatComparisonNumber(row.gap)}
-                            </TableCell>
-                            <TableCell>
-                              <Badge
-                                variant={getComparisonStatusBadgeVariant(
-                                  row.status,
-                                )}
-                                className="text-[10px] sm:text-xs"
-                              >
-                                {getComparisonStatusLabel(row.status)}
-                              </Badge>
-                            </TableCell>
-                            <TableCell className="text-xs text-muted-foreground">
-                              {row.notes.length > 0
-                                ? row.notes.join(", ")
-                                : "-"}
-                            </TableCell>
-                          </TableRow>
-                        ))
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+                <BsRejectComparisonVirtualTable rows={filteredComparisonRows} />
               </>
             ) : (
               <div className="rounded-md border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">
@@ -4714,26 +4680,19 @@ function BsProcessingPanel({
         ) : null}
 
         {source === "bp" || eepeSubTab === "processing" ? (
-          preview && tableModel ? (
-            <div style={bsStyleCssVars}>
-              <VirtualizedGrid
-                preview={preview}
-                density={density}
-                jumpRowInput={jumpRowInput}
-                jumpColInput={jumpColInput}
-                headerMode={headerMode}
-                dateDisplayMode={dateDisplayMode}
-                columnWidths={columnWidths}
-                tableModel={tableModel}
-                getRowClassName={getRowClassName}
-                getCellClassName={getCellClassName}
-              />
-            </div>
-          ) : (
-            <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">
-              Tidak ada data yang bisa ditampilkan untuk filter saat ini.
-            </div>
-          )
+          <BsProcessingGridPreview
+            preview={preview}
+            tableModel={tableModel}
+            bsStyleCssVars={bsStyleCssVars}
+            density={density}
+            jumpRowInput={jumpRowInput}
+            jumpColInput={jumpColInput}
+            headerMode={headerMode}
+            dateDisplayMode={dateDisplayMode}
+            columnWidths={columnWidths}
+            getRowClassName={getRowClassName}
+            getCellClassName={getCellClassName}
+          />
         ) : null}
       </CardContent>
     </Card>

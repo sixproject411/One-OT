@@ -5,6 +5,21 @@ import * as XLSX from "xlsx-js-style"
 import { toast } from "sonner"
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime-firestore"
+import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
+import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
+import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
+import {
+  extractUniqueItems,
+  saveLhpInputFgItems,
+  saveRpWaferAwalItems,
+  saveRpWaferItems,
+} from "@/features/production-flow/data/production-items-firestore"
+import { saveRpWaferAwalByMonth } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import { saveRpWaferByMonth, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import {
   extractEepePershiftActualTotals,
   parseEepeDateKeyFromFilename,
@@ -53,7 +68,9 @@ import {
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import {
   extractAllDowntimeData,
+  buildDowntimeAoA,
   getAvailableDowntimeSheets,
+  parseMonthFromFilename,
   type DowntimeSheetData,
   type DowntimeSheetName,
 } from "@/features/production-flow/model/presets/downtime-utils"
@@ -66,17 +83,24 @@ import {
   type GlobalWeekGroupingMode,
   type ProductionFlowWeekGroupingConfig,
 } from "@/features/production-flow/data/week-grouping-config-firestore"
-import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
+import {
+  DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS,
+  DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG,
+  hasMonthlyDataRows,
+  resolveUploadPolicy,
+  type ProductionFlowBundleSlotId,
+} from "@/features/production-flow/input/config"
 import {
   buildExportBaseFilename,
   buildAoAFromPreview,
+  buildDateFormattedAoA,
   buildOeeEntryAoAFromPreview,
   buildOeeReportAoAFromPreview,
-  buildDateFormattedAoA,
   buildRoundedAoAWithDateSum,
   buildSanitizedCsv,
   buildSheetWidthKey,
   computeAutoFitColumnWidths,
+  deriveSingleMonthKeyFromOeeReportAoA,
   downloadTextFile,
   parseCustomEndDaysInput,
   parseMonthKeyFromFilename,
@@ -94,6 +118,25 @@ type Density = "compact" | "comfortable"
 type HeaderMode = "excel" | "sequential"
 type RpPlanSource = "update" | "awal"
 type EepeManualDisplayMode = "detail" | "total"
+type UploadMode = "single" | "bundle"
+type BundleSlotStatus = "idle" | "ready" | "saving" | "success" | "error"
+
+interface BundleSlotSummary {
+  monthKey?: string
+  rowCount?: number
+  colCount?: number
+  savedCount?: number
+  sheetCount?: number
+  detectedPreset?: MonthlyPlanPresetId
+  message: string
+}
+
+interface BundleSlotState {
+  files: File[]
+  status: BundleSlotStatus
+  error: string | null
+  summary: BundleSlotSummary | null
+}
 
 interface EepeFileSummary {
   fileName: string
@@ -118,9 +161,26 @@ interface RencanaProduksiTabProps {
   activeLineLabels: string[]
 }
 
+const initialBundleSlotsState = (): Record<ProductionFlowBundleSlotId, BundleSlotState> =>
+  Object.fromEntries(
+    DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.map((slot) => [
+      slot.id,
+      {
+        files: [],
+        status: "idle",
+        error: null,
+        summary: null,
+      } satisfies BundleSlotState,
+    ]),
+  ) as unknown as Record<ProductionFlowBundleSlotId, BundleSlotState>
+
 export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLabels }: RencanaProduksiTabProps) {
   const { user, userProfile } = useAuth()
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const [uploadMode, setUploadMode] = useState<UploadMode>("single")
+  const [bundleSlots, setBundleSlots] = useState<Record<ProductionFlowBundleSlotId, BundleSlotState>>(() => initialBundleSlotsState())
+  const [bundleProgress, setBundleProgress] = useState<{ processed: number; total: number } | null>(null)
+  const [isSavingBundle, setIsSavingBundle] = useState(false)
   const [status, setStatus] = useState<LoadStatus>("idle")
   const [tab, setTab] = useState<SubTab>("upload")
   const [error, setError] = useState<string | null>(null)
@@ -207,6 +267,27 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       monthOptions,
       selectedMonth,
     }
+  }, [])
+  const bundleFilledSlotIds = useMemo(
+    () => DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.filter((slot) => bundleSlots[slot.id].files.length > 0).map((slot) => slot.id),
+    [bundleSlots],
+  )
+  const bundleStatusCounts = useMemo(
+    () =>
+      Object.values(bundleSlots).reduce(
+        (counts, slot) => {
+          counts[slot.status] += 1
+          return counts
+        },
+        { idle: 0, ready: 0, saving: 0, success: 0, error: 0 } as Record<BundleSlotStatus, number>,
+      ),
+    [bundleSlots],
+  )
+  const updateBundleSlot = useCallback((slotId: ProductionFlowBundleSlotId, updater: (slot: BundleSlotState) => BundleSlotState) => {
+    setBundleSlots((prev) => ({
+      ...prev,
+      [slotId]: updater(prev[slotId]),
+    }))
   }, [])
   const rpBuildSignature = useMemo(() => {
     const customEndDays = weekGroupingDraftMode === "custom" ? globalCustomEndDays.join(",") : ""
@@ -644,6 +725,634 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
   }
 
+  const readWorkbookFile = useCallback(async (file: File) => {
+    const buffer = await file.arrayBuffer()
+    return XLSX.read(buffer, { type: "array", cellDates: true, cellStyles: true })
+  }, [])
+
+  const clearBundleSlot = useCallback((slotId: ProductionFlowBundleSlotId) => {
+    updateBundleSlot(slotId, () => ({
+      files: [],
+      status: "idle",
+      error: null,
+      summary: null,
+    }))
+  }, [updateBundleSlot])
+
+  const clearBundleAll = useCallback(() => {
+    setBundleSlots(initialBundleSlotsState())
+    setBundleProgress(null)
+  }, [])
+
+  const handleBundleSlotFiles = useCallback((slotId: ProductionFlowBundleSlotId, files: FileList | null) => {
+    const nextFiles = files ? Array.from(files) : []
+    const slotConfig = DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.find((slot) => slot.id === slotId)
+    if (!slotConfig) {
+      return
+    }
+
+    if (nextFiles.length === 0) {
+      clearBundleSlot(slotId)
+      return
+    }
+
+    const uploadPolicy = resolveUploadPolicy(slotConfig.uploadModeKey)
+    if (!uploadPolicy.multiple && nextFiles.length > 1) {
+      updateBundleSlot(slotId, () => ({
+        files: [],
+        status: "error",
+        error: `${slotConfig.label} hanya menerima satu file`,
+        summary: null,
+      }))
+      return
+    }
+
+    const allowsXls = uploadPolicy.accept.includes(".xls")
+    for (const file of nextFiles) {
+      const lowerName = file.name.toLowerCase()
+      if (!lowerName.endsWith(".xlsx") && !(allowsXls && lowerName.endsWith(".xls"))) {
+        updateBundleSlot(slotId, () => ({
+          files: [],
+          status: "error",
+          error: allowsXls ? "File harus berformat .xls/.xlsx" : "File harus berformat .xlsx",
+          summary: null,
+        }))
+        return
+      }
+    }
+
+    updateBundleSlot(slotId, () => ({
+      files: nextFiles,
+      status: "ready",
+      error: null,
+      summary: {
+        detectedPreset: slotConfig.expectedPreset,
+        message: `${nextFiles.length} file siap diproses ke ${slotConfig.saveTargetLabel}`,
+      },
+    }))
+  }, [clearBundleSlot, updateBundleSlot])
+
+  const processAndSaveBundleSlot = useCallback(async (slotId: ProductionFlowBundleSlotId): Promise<BundleSlotSummary> => {
+    const slotState = bundleSlots[slotId]
+    const slotConfig = DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.find((slot) => slot.id === slotId)
+    if (!slotConfig) {
+      throw new Error("Konfigurasi slot tidak ditemukan")
+    }
+    if (!user) {
+      throw new Error("Login diperlukan untuk menyimpan bundle upload")
+    }
+    if (slotState.files.length === 0) {
+      throw new Error(`Belum ada file untuk ${slotConfig.label}`)
+    }
+
+    const savedBy = {
+      uid: user.uid,
+      fullName: userProfile?.fullName ?? undefined,
+    }
+    const weekMode = weekGroupingDraftMode
+    const weekCustomEndDays = weekMode === "custom" ? globalCustomEndDays : []
+
+    if (slotId === "rp-wafer-awal" || slotId === "rp-wafer-update") {
+      const file = slotState.files[0]
+      const workbookForRun = await readWorkbookFile(file)
+      const detected = detectPreset(workbookForRun)
+      if (detected !== "rp-wafer") {
+        throw new Error(`Preset terdeteksi ${detected}, bukan RP Wafer`)
+      }
+      const sanitized = sanitizeWorkbookForPreview(workbookForRun, options)
+      const monthSelection = getRpWaferMonthSelection(workbookForRun, sanitized.previewsBySheet, sanitized.defaultSheetName)
+      const monthKey = monthSelection.dominantMonth ?? monthSelection.monthOptions[0] ?? toMonthKey(new Date())
+      const postFiltered = applyPresetPostFilter({
+        workbook: workbookForRun,
+        previewsBySheet: sanitized.previewsBySheet,
+        defaultSheetName: sanitized.defaultSheetName,
+        mode: "rp-wafer",
+        rpWaferWeeklyOptions: {
+          ...rpWaferWeeklyOptions,
+          monthKey,
+        },
+      })
+      const sheetName = postFiltered.defaultSheetName || workbookForRun.SheetNames[0] || "RP_WAFER"
+      const preview = postFiltered.previewsBySheet[sheetName]
+      if (!preview) {
+        throw new Error("Preview RP Wafer tidak ditemukan")
+      }
+      const aoa = buildRoundedAoAWithDateSum(preview).aoa
+      if (!hasMonthlyDataRows("rp-wafer", aoa)) {
+        throw new Error("Tidak ada data RP untuk bulan terdeteksi")
+      }
+      const serializedAoa = serializeAoa(aoa as unknown[][])
+      const payload = {
+        aoa: serializedAoa,
+        metadata: {
+          fileName: file.name,
+          presetId: "rp-wafer" as const,
+          monthKey,
+          weekMode,
+          customEndDays: weekCustomEndDays,
+          sheetName,
+          rowCount: aoa.length,
+          colCount: aoa[0]?.length ?? 0,
+        },
+        savedBy,
+      }
+      const saveResult =
+        slotId === "rp-wafer-awal"
+          ? await saveRpWaferAwalByMonth(projectId, monthKey, payload)
+          : await saveRpWaferByMonth(projectId, monthKey, payload)
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+
+      const items = extractUniqueItems(serializedAoa)
+      const itemResult =
+        slotId === "rp-wafer-awal"
+          ? await saveRpWaferAwalItems(projectId, {
+              items,
+              metadata: { presetId: "rp-wafer", fileName: file.name, monthKey, itemCount: items.length },
+              savedBy,
+            })
+          : await saveRpWaferItems(projectId, {
+              items,
+              metadata: { presetId: "rp-wafer", fileName: file.name, monthKey, itemCount: items.length },
+              savedBy,
+            })
+      if (itemResult.error) {
+        throw new Error(itemResult.error)
+      }
+
+      return {
+        detectedPreset: "rp-wafer",
+        monthKey,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: 1,
+        message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
+    if (slotId === "lhp-oracle") {
+      const file = slotState.files[0]
+      const workbookForRun = await readWorkbookFile(file)
+      const detected = detectPreset(workbookForRun)
+      if (detected !== "lhp-input-fg") {
+        throw new Error(`Preset terdeteksi ${detected}, bukan LHP Input FG`)
+      }
+      const [rows, inputFgValuesSnapshot] = await Promise.all([
+        extractInputFgRows(workbookForRun, {
+          allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
+        }),
+        extractInputFgValuesSnapshot(workbookForRun),
+      ])
+      const monthOptions = listMonthOptions(rows)
+      const monthKey = pickDominantMonth(rows) || monthOptions[0] || toMonthKey(new Date())
+      const preview = buildPivotPreviewFromInputFgRows(rows, monthKey, lhpWeeklyOptions)
+      const aoa = buildRoundedAoAWithDateSum(preview).aoa
+      if (!hasMonthlyDataRows("lhp-input-fg", aoa)) {
+        throw new Error("Tidak ada data LHP untuk bulan terdeteksi")
+      }
+      const serializedAoa = serializeAoa(aoa as unknown[][])
+      const saveResult = await saveLhpInputFgByMonth(projectId, monthKey, {
+        aoa: serializedAoa,
+        inputFgValuesAoa: inputFgValuesSnapshot?.aoa ? serializeAoa(inputFgValuesSnapshot.aoa as unknown[][]) : undefined,
+        inputFgValuesMeta: inputFgValuesSnapshot
+          ? {
+              sheetName: inputFgValuesSnapshot.sheetName,
+              rowCount: inputFgValuesSnapshot.rowCount,
+              colCount: inputFgValuesSnapshot.colCount,
+            }
+          : undefined,
+        metadata: {
+          fileName: file.name,
+          presetId: "lhp-input-fg",
+          monthKey,
+          weekMode,
+          customEndDays: weekCustomEndDays,
+          sheetName: preview.sheetName,
+          rowCount: aoa.length,
+          colCount: aoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+
+      const items = extractUniqueItems(serializedAoa)
+      const itemResult = await saveLhpInputFgItems(projectId, {
+        items,
+        metadata: { presetId: "lhp-input-fg", fileName: file.name, monthKey, itemCount: items.length },
+        savedBy,
+      })
+      if (itemResult.error) {
+        throw new Error(itemResult.error)
+      }
+
+      return {
+        detectedPreset: "lhp-input-fg",
+        monthKey,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: 1,
+        message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
+    if (slotId === "eepe") {
+      const summaries: EepeFileSummary[] = []
+      const recordsByDate = new Map<string, EepeDayRecord>()
+      const summaryIndexByDate = new Map<string, number>()
+
+      for (const file of slotState.files) {
+        const dateKey = parseEepeDateKeyFromFilename(file.name)
+        if (!dateKey) {
+          summaries.push({ fileName: file.name, status: "skipped", reason: "Tanggal tidak ditemukan di nama file" })
+          continue
+        }
+        const workbookForRun = await readWorkbookFile(file)
+        const extracted = extractEepePershiftActualTotals(workbookForRun, dateKey)
+        if (!extracted) {
+          summaries.push({ fileName: file.name, status: "skipped", reason: "Data PERSHIFT actual tidak ditemukan" })
+          continue
+        }
+        if (recordsByDate.has(dateKey)) {
+          const previousIndex = summaryIndexByDate.get(dateKey)
+          if (previousIndex !== undefined) {
+            summaries[previousIndex] = {
+              ...summaries[previousIndex],
+              status: "duplicate",
+              reason: "Tanggal duplikat, pakai file terakhir",
+            }
+          }
+        }
+        recordsByDate.set(dateKey, extracted.record)
+        summaryIndexByDate.set(dateKey, summaries.length)
+        summaries.push({ fileName: file.name, dateKey, monthKey: dateKey.slice(0, 7), status: "ok" })
+      }
+
+      const records = Array.from(recordsByDate.values()).sort((left, right) => left.dateKey.localeCompare(right.dateKey))
+      const monthKey = Array.from(new Set(records.map((record) => record.dateKey.slice(0, 7)))).sort()[0] ?? toMonthKey(new Date())
+      const preview = buildEepeMonthlyPivotPreview(records, monthKey, eepeWeeklyOptions)
+      const aoa = buildAoAFromPreview(preview).aoa
+      if (!hasMonthlyDataRows("eepe", aoa)) {
+        throw new Error("Tidak ada data EEPE valid yang bisa disimpan")
+      }
+      const saveResult = await saveEepePershiftMonthlyByMonth(projectId, monthKey, {
+        aoa: serializeAoa(aoa as unknown[][]),
+        metadata: {
+          fileName: `${slotState.files.length} file EEPE`,
+          presetId: "eepe",
+          monthKey,
+          weekMode,
+          customEndDays: weekCustomEndDays,
+          sheetName: preview.sheetName,
+          rowCount: aoa.length,
+          colCount: aoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+      return {
+        detectedPreset: "eepe",
+        monthKey,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: summaries.filter((summary) => summary.status === "ok").length,
+        message: `${slotConfig.label} tersimpan dari ${slotState.files.length} file`,
+      }
+    }
+
+    if (slotId === "eepe-manual") {
+      const entries: Array<{
+        lineLabel: string
+        rasa: string
+        monthKey: string
+        extracted: NonNullable<ReturnType<typeof extractEepeManualRekapByDay>>
+      }> = []
+      const seen = new Set<string>()
+
+      for (const file of slotState.files) {
+        const meta = parseEepeManualMetaFromFilename(file.name)
+        if (!meta) {
+          continue
+        }
+        const workbookForRun = await readWorkbookFile(file)
+        const extracted = extractEepeManualRekapByDay(workbookForRun, meta.monthKey, options)
+        if (!extracted) {
+          continue
+        }
+        const duplicateKey = `${meta.lineLabel}-${meta.rasa}-${meta.monthKey}`
+        if (seen.has(duplicateKey)) {
+          for (let index = entries.length - 1; index >= 0; index -= 1) {
+            const entry = entries[index]
+            if (`${entry.lineLabel}-${entry.rasa}-${entry.monthKey}` === duplicateKey) {
+              entries.splice(index, 1)
+              break
+            }
+          }
+        }
+        seen.add(duplicateKey)
+        entries.push({
+          lineLabel: meta.lineLabel,
+          rasa: meta.rasa,
+          monthKey: meta.monthKey,
+          extracted,
+        })
+      }
+
+      const built = buildEepeManualRecords({ entries })
+      const monthKey = built.monthOptions[0] ?? toMonthKey(new Date())
+      const effectiveRecords =
+        eepeManualDisplayMode === "total"
+          ? built.records.map((record) => ({
+              ...record,
+              lineOrder: record.lineOrder.filter((lineLabel) => !lineLabel.includes("-")),
+            }))
+          : built.records
+      const preview = buildEepeMonthlyPivotPreview(effectiveRecords, monthKey, eepeManualWeeklyOptions, {
+        sheetName: "EEPE_MANUAL_MONTHLY",
+        rowHeaderLabels: eepeManualDisplayMode === "total" ? ["LINE", "METRIC"] : ["LINE", "RASA", "METRIC"],
+        buildRowHeaderCells: (lineLabel) => {
+          if (eepeManualDisplayMode === "total") {
+            return [lineLabel]
+          }
+
+          const [line, rasa] = lineLabel.includes("-") ? lineLabel.split("-", 2) : [lineLabel, "TOTAL"]
+          return [line, rasa]
+        },
+      })
+      const aoa = buildAoAFromPreview(preview).aoa
+      if (!hasMonthlyDataRows("eepe-manual", aoa)) {
+        throw new Error("Tidak ada data EEPE Manual valid yang bisa disimpan")
+      }
+      const saveResult = await saveEepeManualMonthlyByMonth(projectId, monthKey, {
+        aoa: serializeAoa(aoa as unknown[][]),
+        metadata: {
+          fileName: `${slotState.files.length} file EEPE Manual`,
+          presetId: "eepe-manual",
+          monthKey,
+          weekMode,
+          customEndDays: weekCustomEndDays,
+          sheetName: preview.sheetName,
+          rowCount: aoa.length,
+          colCount: aoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+      return {
+        detectedPreset: "eepe-manual",
+        monthKey,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: entries.length,
+        message: `${slotConfig.label} tersimpan dalam mode ${eepeManualDisplayMode}`,
+      }
+    }
+
+    if (slotId === "bp-rekap-bs") {
+      const file = slotState.files[0]
+      const workbookForRun = await readWorkbookFile(file)
+      const detected = detectPreset(workbookForRun)
+      if (detected !== "bp-rekap-bs") {
+        throw new Error(`Preset terdeteksi ${detected}, bukan BP Rekap BS`)
+      }
+      const monthKey = parseMonthKeyFromFilename(file.name) ?? toMonthKey(new Date())
+      const preview = buildPivotPreviewFromBpRekapBs(workbookForRun, monthKey, bpWeeklyOptions)
+      if (!preview) {
+        throw new Error("Preview BP Rekap BS tidak ditemukan")
+      }
+      const aoa = buildBpRekapBsPreviewTableModel(preview).aoa
+      if (!hasMonthlyDataRows("bp-rekap-bs", aoa)) {
+        throw new Error("Tidak ada data BP Rekap BS untuk bulan terdeteksi")
+      }
+      const saveResult = await saveBpRekapBsByMonth(projectId, monthKey, {
+        aoa: serializeAoa(aoa as unknown[][]),
+        metadata: {
+          fileName: file.name,
+          presetId: "bp-rekap-bs",
+          monthKey,
+          weekMode,
+          customEndDays: weekCustomEndDays,
+          sheetName: preview.sheetName,
+          rowCount: aoa.length,
+          colCount: aoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+      return {
+        detectedPreset: "bp-rekap-bs",
+        monthKey,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: 1,
+        message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
+    if (slotId === "oee-entry" || slotId === "oee-report") {
+      const file = slotState.files[0]
+      const workbookForRun = await readWorkbookFile(file)
+      const expectedPreset = slotId === "oee-entry" ? "oee-entry" : "oee-report"
+      const detected = detectPreset(workbookForRun)
+      if (detected !== expectedPreset) {
+        throw new Error(`Preset terdeteksi ${detected}, bukan ${expectedPreset}`)
+      }
+      const sanitized = sanitizeWorkbookForPreview(workbookForRun, options)
+      const postFiltered = applyPresetPostFilter({
+        workbook: workbookForRun,
+        previewsBySheet: sanitized.previewsBySheet,
+        defaultSheetName: sanitized.defaultSheetName,
+        mode: expectedPreset,
+      })
+      const sheetName = postFiltered.defaultSheetName || workbookForRun.SheetNames[0] || expectedPreset.toUpperCase()
+      const preview = postFiltered.previewsBySheet[sheetName]
+      if (!preview) {
+        throw new Error(`Preview ${expectedPreset} tidak ditemukan`)
+      }
+      const aoa =
+        expectedPreset === "oee-entry" ? buildOeeEntryAoAFromPreview(preview).aoa : buildOeeReportAoAFromPreview(preview).aoa
+      if (!hasMonthlyDataRows(expectedPreset, aoa)) {
+        throw new Error(`Tidak ada data ${slotConfig.label} untuk disimpan`)
+      }
+      const monthKey =
+        expectedPreset === "oee-entry"
+          ? parseMonthKeyFromFilename(file.name)
+          : deriveSingleMonthKeyFromOeeReportAoA(aoa).monthKey
+      if (!monthKey) {
+        throw new Error(`Month ${slotConfig.label} tidak ditemukan`)
+      }
+      const saveResult =
+        expectedPreset === "oee-entry"
+          ? await saveOeeEntryByMonth(projectId, monthKey, {
+              aoa: serializeAoa(aoa as unknown[][]),
+              metadata: {
+                fileName: file.name,
+                presetId: expectedPreset,
+                monthKey,
+                weekMode: "auto",
+                customEndDays: [],
+                sheetName,
+                rowCount: aoa.length,
+                colCount: aoa[0]?.length ?? 0,
+              },
+              savedBy,
+            })
+          : await saveOeeReportByMonth(projectId, monthKey, {
+              aoa: serializeAoa(aoa as unknown[][]),
+              metadata: {
+                fileName: file.name,
+                presetId: expectedPreset,
+                monthKey,
+                weekMode: "auto",
+                customEndDays: [],
+                sheetName,
+                rowCount: aoa.length,
+                colCount: aoa[0]?.length ?? 0,
+              },
+              savedBy,
+            })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+      return {
+        detectedPreset: expectedPreset,
+        monthKey,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: 1,
+        message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
+    if (slotId === "downtime") {
+      const file = slotState.files[0]
+      const workbookForRun = await readWorkbookFile(file)
+      const detected = detectPreset(workbookForRun)
+      if (detected !== "downtime") {
+        throw new Error(`Preset terdeteksi ${detected}, bukan downtime`)
+      }
+      const monthKey = parseMonthFromFilename(file.name)
+      if (!monthKey) {
+        throw new Error("Month downtime tidak ditemukan dari nama file")
+      }
+      const downtimeData = extractAllDowntimeData(workbookForRun, file.name)
+      const sheetsWithData = downtimeData
+        .map((sheetData) => ({
+          sheetName: sheetData.sheetName,
+          aoa: buildDowntimeAoA(sheetData.records),
+        }))
+        .filter(({ aoa }) => hasMonthlyDataRows("downtime", aoa))
+      if (sheetsWithData.length === 0) {
+        throw new Error("Semua sheet downtime kosong")
+      }
+      const results = await Promise.all(
+        sheetsWithData.map(({ sheetName, aoa }) =>
+          saveDowntimeByMonth(projectId, monthKey, {
+            aoa: serializeAoa(aoa as unknown[][]),
+            metadata: {
+              fileName: file.name,
+              presetId: "downtime",
+              monthKey,
+              weekMode: "auto",
+              sheetName,
+              rowCount: aoa.length,
+              colCount: aoa[0]?.length ?? 0,
+            },
+            savedBy,
+          }).then((result) => ({ sheetName, result })),
+        ),
+      )
+      const failedSheets = results.filter(({ result }) => result.error)
+      if (failedSheets.length > 0) {
+        throw new Error(failedSheets.map(({ sheetName, result }) => `${sheetName}: ${result.error}`).join(" | "))
+      }
+      return {
+        detectedPreset: "downtime",
+        monthKey,
+        savedCount: sheetsWithData.length,
+        sheetCount: sheetsWithData.length,
+        message: `${slotConfig.label} tersimpan untuk ${sheetsWithData.length} sheet`,
+      }
+    }
+
+    throw new Error("Slot bundle belum didukung")
+  }, [
+    activeLineNumbers,
+    bpWeeklyOptions,
+    bundleSlots,
+    eepeManualDisplayMode,
+    eepeManualWeeklyOptions,
+    eepeWeeklyOptions,
+    globalCustomEndDays,
+    lhpWeeklyOptions,
+    options,
+    projectId,
+    readWorkbookFile,
+    rpWaferWeeklyOptions,
+    user,
+    userProfile?.fullName,
+    weekGroupingDraftMode,
+  ])
+
+  const handleSaveBundle = useCallback(async () => {
+    if (bundleFilledSlotIds.length === 0) {
+      toast.error("Pilih minimal satu file bundle untuk diproses")
+      return
+    }
+
+    setIsSavingBundle(true)
+    setBundleProgress({ processed: 0, total: bundleFilledSlotIds.length })
+
+    let successCount = 0
+    let errorCount = 0
+
+    for (const [index, slotId] of bundleFilledSlotIds.entries()) {
+      updateBundleSlot(slotId, (slot) => ({
+        ...slot,
+        status: "saving",
+        error: null,
+      }))
+
+      try {
+        const summary = await processAndSaveBundleSlot(slotId)
+        successCount += 1
+        updateBundleSlot(slotId, (slot) => ({
+          ...slot,
+          status: "success",
+          error: null,
+          summary,
+        }))
+      } catch (bundleError) {
+        errorCount += 1
+        updateBundleSlot(slotId, (slot) => ({
+          ...slot,
+          status: "error",
+          error: bundleError instanceof Error ? bundleError.message : "Gagal memproses bundle slot",
+        }))
+      } finally {
+        setBundleProgress({ processed: index + 1, total: bundleFilledSlotIds.length })
+      }
+    }
+
+    setIsSavingBundle(false)
+
+    if (successCount > 0) {
+      toast.success("Bundle upload selesai diproses", {
+        description: `${successCount} slot berhasil${errorCount > 0 ? `, ${errorCount} slot gagal` : ""}`,
+      })
+    } else {
+      toast.error("Bundle upload gagal diproses")
+    }
+  }, [bundleFilledSlotIds, processAndSaveBundleSlot, updateBundleSlot])
+
   const handleFiles = async (files: FileList | null) => {
     const fileList = files ? Array.from(files) : []
     if (fileList.length === 0) {
@@ -941,6 +1650,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }, [globalCustomEndDays, projectId, user, userProfile?.fullName, weekGroupingDraftMode])
 
   useEffect(() => {
+    if (uploadMode === "bundle" && tab !== "upload") {
+      setTab("upload")
+    }
+  }, [tab, uploadMode])
+
+  useEffect(() => {
     if (activePreset !== "downtime" || !downtimeSelectedSheet) {
       return
     }
@@ -1073,15 +1788,26 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     <Tabs value={tab} onValueChange={(v) => setTab(v as SubTab)} className="space-y-4">
       <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
         <TabsTrigger value="upload">Input</TabsTrigger>
-        <TabsTrigger value="preview">Preview</TabsTrigger>
+        {uploadMode === "single" ? <TabsTrigger value="preview">Preview</TabsTrigger> : null}
       </TabsList>
 
-        <RencanaProduksiUploadPane
+      <RencanaProduksiUploadPane
+        uploadMode={uploadMode}
+        setUploadMode={setUploadMode}
         inputRef={inputRef}
         dragActive={dragActive}
         setDragActive={setDragActive}
         handleFiles={handleFiles}
         clear={clear}
+        bundleSlots={bundleSlots}
+        bundleProgress={bundleProgress}
+        bundleFilledCount={bundleFilledSlotIds.length}
+        bundleStatusCounts={bundleStatusCounts}
+        isSavingBundle={isSavingBundle}
+        handleBundleSlotFiles={handleBundleSlotFiles}
+        clearBundleSlot={clearBundleSlot}
+        clearBundleAll={clearBundleAll}
+        handleSaveBundle={handleSaveBundle}
         status={status}
         canPreview={canPreview}
         setTab={setTab}
@@ -1135,70 +1861,72 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         downtimeSheetOptions={downtimeSheetOptions}
       />
 
-      <RencanaProduksiPreviewPane
-        projectId={projectId}
-        status={status}
-        canPreview={canPreview}
-        active={active}
-        activePreset={activePreset}
-        isEepeMonthlyPivot={isEepeMonthlyPivot}
-        isEepeManualMonthlyPivot={isEepeManualMonthlyPivot}
-        tablePreviewModel={tablePreviewModel}
-        fileName={fileName}
-        user={user}
-        userProfile={userProfile}
-        sheet={sheet}
-        setSheet={setSheet}
-        order={order}
-        density={density}
-        setDensity={setDensity}
-        headerMode={headerMode}
-        setHeaderMode={setHeaderMode}
-        dateDisplayMode={dateDisplayMode}
-        setDateDisplayMode={setDateDisplayMode}
-        jumpRowInput={jumpRowInput}
-        setJumpRowInput={setJumpRowInput}
-        jumpColInput={jumpColInput}
-        setJumpColInput={setJumpColInput}
-        weekGroupingMode={weekGroupingDraftMode}
-        weekGroupingCustomEndDaysInput={weekGroupingDraftInput}
-        weekGroupingCustomEndDays={globalCustomEndDays}
-        weekGroupingUpdatedAt={weekGroupingConfig.updatedAt}
-        weekGroupingUpdatedByName={weekGroupingConfig.updatedBy?.fullName ?? null}
-        isWeekGroupingDirty={isWeekGroupingDirty}
-        lhpSelectedMonth={lhpSelectedMonth}
-        setLhpSelectedMonth={setLhpSelectedMonth}
-        lhpMonthOptions={lhpMonthOptions}
-        lhpInputFgValuesSnapshot={lhpInputFgValuesSnapshot}
-        bpSelectedMonth={bpSelectedMonth}
-        setBpSelectedMonth={setBpSelectedMonth}
-        bpMonthOptions={bpMonthOptions}
-        eepeSelectedMonth={eepeSelectedMonth}
-        setEepeSelectedMonth={setEepeSelectedMonth}
-        eepeMonthOptions={eepeMonthOptions}
-        eepeManualSelectedMonth={eepeManualSelectedMonth}
-        setEepeManualSelectedMonth={setEepeManualSelectedMonth}
-        eepeManualMonthOptions={eepeManualMonthOptions}
-        eepeManualDisplayMode={eepeManualDisplayMode}
-        setEepeManualDisplayMode={setEepeManualDisplayMode}
-        rpSelectedMonth={rpSelectedMonth}
-        setRpSelectedMonth={setRpSelectedMonth}
-        rpMonthOptions={rpMonthOptions}
-        rpPlanSource={rpPlanSource}
-        rpNeedsResanitize={rpNeedsResanitize}
-        downtimeSheetsData={downtimeSheetsData}
-        handleAutoFitColumns={handleAutoFitColumns}
-        handleResetColumnWidths={handleResetColumnWidths}
-        handleExportCsv={handleExportCsv}
-        handleExportExcel={handleExportExcel}
-        isAutoFitting={isAutoFitting}
-        autoFitProgress={autoFitProgress}
-        columnWidths={columnWidthsByKey[widthKey]}
-        isExportingCsv={isExportingCsv}
-        isExportingExcel={isExportingExcel}
-        isSavingToDb={isSavingToDb}
-        setIsSavingToDb={setIsSavingToDb}
-      />
+      {uploadMode === "single" ? (
+        <RencanaProduksiPreviewPane
+          projectId={projectId}
+          status={status}
+          canPreview={canPreview}
+          active={active}
+          activePreset={activePreset}
+          isEepeMonthlyPivot={isEepeMonthlyPivot}
+          isEepeManualMonthlyPivot={isEepeManualMonthlyPivot}
+          tablePreviewModel={tablePreviewModel}
+          fileName={fileName}
+          user={user}
+          userProfile={userProfile}
+          sheet={sheet}
+          setSheet={setSheet}
+          order={order}
+          density={density}
+          setDensity={setDensity}
+          headerMode={headerMode}
+          setHeaderMode={setHeaderMode}
+          dateDisplayMode={dateDisplayMode}
+          setDateDisplayMode={setDateDisplayMode}
+          jumpRowInput={jumpRowInput}
+          setJumpRowInput={setJumpRowInput}
+          jumpColInput={jumpColInput}
+          setJumpColInput={setJumpColInput}
+          weekGroupingMode={weekGroupingDraftMode}
+          weekGroupingCustomEndDaysInput={weekGroupingDraftInput}
+          weekGroupingCustomEndDays={globalCustomEndDays}
+          weekGroupingUpdatedAt={weekGroupingConfig.updatedAt}
+          weekGroupingUpdatedByName={weekGroupingConfig.updatedBy?.fullName ?? null}
+          isWeekGroupingDirty={isWeekGroupingDirty}
+          lhpSelectedMonth={lhpSelectedMonth}
+          setLhpSelectedMonth={setLhpSelectedMonth}
+          lhpMonthOptions={lhpMonthOptions}
+          lhpInputFgValuesSnapshot={lhpInputFgValuesSnapshot}
+          bpSelectedMonth={bpSelectedMonth}
+          setBpSelectedMonth={setBpSelectedMonth}
+          bpMonthOptions={bpMonthOptions}
+          eepeSelectedMonth={eepeSelectedMonth}
+          setEepeSelectedMonth={setEepeSelectedMonth}
+          eepeMonthOptions={eepeMonthOptions}
+          eepeManualSelectedMonth={eepeManualSelectedMonth}
+          setEepeManualSelectedMonth={setEepeManualSelectedMonth}
+          eepeManualMonthOptions={eepeManualMonthOptions}
+          eepeManualDisplayMode={eepeManualDisplayMode}
+          setEepeManualDisplayMode={setEepeManualDisplayMode}
+          rpSelectedMonth={rpSelectedMonth}
+          setRpSelectedMonth={setRpSelectedMonth}
+          rpMonthOptions={rpMonthOptions}
+          rpPlanSource={rpPlanSource}
+          rpNeedsResanitize={rpNeedsResanitize}
+          downtimeSheetsData={downtimeSheetsData}
+          handleAutoFitColumns={handleAutoFitColumns}
+          handleResetColumnWidths={handleResetColumnWidths}
+          handleExportCsv={handleExportCsv}
+          handleExportExcel={handleExportExcel}
+          isAutoFitting={isAutoFitting}
+          autoFitProgress={autoFitProgress}
+          columnWidths={columnWidthsByKey[widthKey]}
+          isExportingCsv={isExportingCsv}
+          isExportingExcel={isExportingExcel}
+          isSavingToDb={isSavingToDb}
+          setIsSavingToDb={setIsSavingToDb}
+        />
+      ) : null}
     </Tabs>
   )
 }

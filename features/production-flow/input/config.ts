@@ -11,6 +11,17 @@ export type ProductionFlowPresetKey =
 
 export type ProductionFlowPresetModeKey = ProductionFlowPresetKey | "auto"
 
+export type ProductionFlowBundleSlotId =
+  | "rp-wafer-awal"
+  | "rp-wafer-update"
+  | "lhp-oracle"
+  | "eepe"
+  | "eepe-manual"
+  | "bp-rekap-bs"
+  | "oee-entry"
+  | "oee-report"
+  | "downtime"
+
 interface MarkerConfig {
   primary: string
   aliases: string[]
@@ -40,6 +51,15 @@ interface ProductionFlowInputConfig {
   }
   uploadPolicies: Record<ProductionFlowPresetModeKey, UploadPolicy>
   pivotSchemas: Record<ProductionFlowPresetKey, PivotSchema>
+}
+
+interface ProductionFlowBundleSlotConfig {
+  id: ProductionFlowBundleSlotId
+  label: string
+  description: string
+  expectedPreset: ProductionFlowPresetKey
+  uploadModeKey: ProductionFlowPresetModeKey
+  saveTargetLabel: string
 }
 
 const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
@@ -77,6 +97,85 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "downtime": { headerRowCount: 1, metaColCount: 0 },
   },
 }
+
+const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfig[] = [
+  {
+    id: "rp-wafer-awal",
+    label: "RP Wafer Awal",
+    description: "Upload file RP Awal untuk rekap monthly plan awal.",
+    expectedPreset: "rp-wafer",
+    uploadModeKey: "rp-wafer",
+    saveTargetLabel: "Rekap Data > RP Wafer Awal",
+  },
+  {
+    id: "rp-wafer-update",
+    label: "RP Wafer Update",
+    description: "Upload file RP Update untuk rekap monthly plan terbaru.",
+    expectedPreset: "rp-wafer",
+    uploadModeKey: "rp-wafer",
+    saveTargetLabel: "Rekap Data > RP Wafer Update",
+  },
+  {
+    id: "lhp-oracle",
+    label: "LHP Oracle",
+    description: "Upload file LHP Oracle / Input FG.",
+    expectedPreset: "lhp-input-fg",
+    uploadModeKey: "lhp-input-fg",
+    saveTargetLabel: "Rekap Data > LHP Input FG",
+  },
+  {
+    id: "eepe",
+    label: "EEPE",
+    description: "Upload banyak file EEPE per shift untuk dibangun jadi pivot bulanan.",
+    expectedPreset: "eepe",
+    uploadModeKey: "eepe",
+    saveTargetLabel: "Rekap Data > EEPE Monthly",
+  },
+  {
+    id: "eepe-manual",
+    label: "EEPE Manual",
+    description: "Upload banyak file EEPE Manual REKAP.",
+    expectedPreset: "eepe-manual",
+    uploadModeKey: "eepe-manual",
+    saveTargetLabel: "Rekap Data > EEPE Manual Monthly",
+  },
+  {
+    id: "bp-rekap-bs",
+    label: "BP Rekap BS",
+    description: "Upload file BP Packing REKAP_BS.",
+    expectedPreset: "bp-rekap-bs",
+    uploadModeKey: "bp-rekap-bs",
+    saveTargetLabel: "Rekap Data > BP Rekap BS",
+  },
+  {
+    id: "oee-entry",
+    label: "OEE Entry",
+    description: "Upload file OEE Entry.",
+    expectedPreset: "oee-entry",
+    uploadModeKey: "oee-entry",
+    saveTargetLabel: "Rekap Data > OEE Entry",
+  },
+  {
+    id: "oee-report",
+    label: "OEE Report",
+    description: "Upload file OEE Report.",
+    expectedPreset: "oee-report",
+    uploadModeKey: "oee-report",
+    saveTargetLabel: "Rekap Data > OEE Report",
+  },
+  {
+    id: "downtime",
+    label: "Downtime",
+    description: "Upload file downtime per bulan.",
+    expectedPreset: "downtime",
+    uploadModeKey: "downtime",
+    saveTargetLabel: "Rekap Data > Downtime",
+  },
+]
+
+const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIG_BY_ID = Object.fromEntries(
+  DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.map((config) => [config.id, config]),
+) as Record<ProductionFlowBundleSlotId, ProductionFlowBundleSlotConfig>
 
 function normalizeMarkerValue(value: unknown): string {
   return typeof value === "string" ? value.trim().toUpperCase() : ""
@@ -144,10 +243,18 @@ function hasMonthlyDataRows(preset: ProductionFlowPresetKey, aoa: Array<Array<un
 }
 
 export {
+  DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIG_BY_ID,
+  DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS,
   DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG,
   markerMatches,
   normalizeMarkerValue,
   resolveUploadPolicy,
   hasMonthlyDataRows,
 }
-export type { MarkerConfig, UploadPolicy, PivotSchema, ProductionFlowInputConfig }
+export type {
+  MarkerConfig,
+  ProductionFlowBundleSlotConfig,
+  PivotSchema,
+  ProductionFlowInputConfig,
+  UploadPolicy,
+}

@@ -27,6 +27,10 @@ import {
   subscribeItemMappingsByLine,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
+import {
+  subscribePlanVsActualTableConfig,
+  type PlanVsActualTableConfigDocument,
+} from "@/features/production-flow/data/plan-vs-actual-table-config-firestore"
 import { subscribeLhpInputFgByMonth, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { subscribeOeeEntryByMonth, type OeeEntrySavedDocument } from "@/features/production-flow/data/oee-entry-firestore"
 import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
@@ -474,6 +478,8 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const [hidePvaLhp, setHidePvaLhp] = useState(false)
   const [itemMappings, setItemMappings] = useState<ItemMappingByLine[]>([])
   const [itemMappingsSnapshotProjectId, setItemMappingsSnapshotProjectId] = useState("")
+  const [pvaTableConfig, setPvaTableConfig] = useState<PlanVsActualTableConfigDocument | null>(null)
+  const [pvaTableConfigSnapshotKey, setPvaTableConfigSnapshotKey] = useState("")
 
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
   const [rpAwalSnapshotKey, setRpAwalSnapshotKey] = useState("")
@@ -496,6 +502,17 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       setItemMappingsSnapshotProjectId(projectId)
     })
   }, [projectId])
+
+  useEffect(() => {
+    if (!reportMonthKey) {
+      return () => {}
+    }
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    return subscribePlanVsActualTableConfig(projectId, reportMonthKey, (config) => {
+      setPvaTableConfig(config)
+      setPvaTableConfigSnapshotKey(currentSnapshotKey)
+    })
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -592,6 +609,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       eepeSnapshotKey,
       oeeSnapshotKey,
       downtimeSnapshotKey,
+      pvaTableConfigSnapshotKey,
     ].some((key) => key !== snapshotKey)
     || (Boolean(snapshotKey) && itemMappingsSnapshotProjectId !== projectId)
 
@@ -604,11 +622,13 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const scopedBp = bpSnapshotKey === snapshotKey ? bpData : null
   const scopedEepe = eepeSnapshotKey === snapshotKey ? eepeData : null
   const scopedOee = oeeSnapshotKey === snapshotKey ? oeeData : null
+  const scopedPvaTableConfig = pvaTableConfigSnapshotKey === snapshotKey ? pvaTableConfig : null
   const scopedDowntime = useMemo(() => (downtimeSnapshotKey === snapshotKey ? downtimeDocuments : []), [downtimeDocuments, downtimeSnapshotKey, snapshotKey])
   const scopedItemMappings = useMemo(
     () => (itemMappingsSnapshotProjectId === projectId ? itemMappings : []),
     [itemMappings, itemMappingsSnapshotProjectId, projectId],
   )
+  const pvaCutoffDay = scopedPvaTableConfig?.config.cutoffDay ?? null
   const effectiveSelectedDateKey = useMemo(() => {
     if (!reportMonthKey) return ""
     if (selectedDateKey && monthDateKeySet.has(selectedDateKey)) return selectedDateKey
@@ -625,12 +645,13 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       rpUpdateData: scopedRpUpdate,
       lhpData: scopedLhp,
       itemMappings: scopedItemMappings,
+      pvaCutoffDay,
       bpData: scopedBp,
       eepeManualData: scopedEepe,
       oeeEntryData: scopedOee,
       downtimeDocuments: scopedDowntime,
     })
-  }, [activeLineNumbers, effectiveSelectedDateKey, reportMonthKey, scopedBp, scopedDowntime, scopedEepe, scopedItemMappings, scopedLhp, scopedOee, scopedRpAwal, scopedRpUpdate])
+  }, [activeLineNumbers, effectiveSelectedDateKey, pvaCutoffDay, reportMonthKey, scopedBp, scopedDowntime, scopedEepe, scopedItemMappings, scopedLhp, scopedOee, scopedRpAwal, scopedRpUpdate])
 
   const lineOptions = useMemo(() => buildLineOptions(analysis?.lines ?? [], activeLineNumbers), [activeLineNumbers, analysis?.lines])
   const effectiveSelectedLine = useMemo(() => {

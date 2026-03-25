@@ -1,187 +1,168 @@
-# PROJECT KNOWLEDGE BASE
+# AGENTS.md
 
-**Generated:** 2026-03-02
-**Project:** OT-UPA-Insight
-**Stack:** Next.js 16, React 19, TypeScript, Shadcn UI, Tailwind CSS v4, Firebase
+## Overview
 
----
+- Project: `OT-UPA-Insight`
+- Stack: Next.js 16 App Router, React 19, TypeScript strict mode, Tailwind CSS v4, Shadcn UI, Firebase
+- Package manager: `pnpm` only
+- Main app behavior: `/` redirects to `/projects`
+- Primary domains: project dashboards, admin tooling, hardware monitoring, production-flow features
 
-## COMMANDS
+## Rule Files
 
-### Development & Production
+- Root agent guide exists and should be kept current: `AGENTS.md`
+- Additional local guides exist in subtrees and should be checked when editing there: `app/(dashboard)/AGENTS.md`, `components/admin/AGENTS.md`, `components/ui/AGENTS.md`, `lib/firebase/AGENTS.md`
+- No Cursor rules were found in `.cursor/rules/`
+- No `.cursorrules` file was found
+- No Copilot instructions were found in `.github/copilot-instructions.md`
+
+## Install And Run
+
 ```bash
-pnpm dev         # Development server on port 3113
-pnpm build       # Production build with full type checking
-pnpm start       # Production server on port 3114
-pnpm lint        # ESLint verification
-npx tsc --noEmit # TypeScript type checking only
+pnpm install
+cp .env.example .env.local
+pnpm dev
 ```
 
-### Testing
-This project does **not** have a test framework configured. Manual testing via browser or API clients is required.
+- Dev server: `pnpm dev` on port `3113`
+- Production build: `pnpm build`
+- Production server: `pnpm start` on port `3114`
+- App landing route redirects from `/` to `/projects`
 
-### Database Migrations
+## Build, Lint, Typecheck, Test
+
 ```bash
-pnpm migrate:projects  # Run project migration script
+# development
+pnpm dev
+
+# production
+pnpm build
+pnpm start
+
+# lint whole repo
+pnpm lint
+
+# lint one file or folder
+pnpm eslint app/page.tsx
+pnpm eslint "components/ui/**/*.tsx"
+
+# typecheck whole repo
+npx tsc --noEmit
+
+# run migration scripts
+pnpm migrate:projects
+pnpm migrate:production-flow-monthly
 ```
 
----
+## Testing Reality
 
-## DIRECTORY STRUCTURE
+- There is currently no test runner configured in `package.json`
+- No `*.test.*` or `*.spec.*` files were found in the application code
+- There is no single-test command today because there are no automated tests set up
+- For any task that would normally require tests, use this verification order:
+  1. `pnpm lint`
+  2. `npx tsc --noEmit`
+  3. `pnpm build`
+  4. Manual browser validation via `pnpm dev`
+- If you add a test framework later, update this file with both full-suite and single-test commands immediately
 
-```
-OT-UPA-Insight/
-├── app/                    # Next.js 16 App Router with (dashboard) group
-├── components/
-│   ├── ui/                # 33 shared Shadcn components
-│   ├── admin/             # 19 admin-specific components
-│   ├── hardware/          # 11 hardware dashboard components
-│   └── features/         # 5 domain-specific feature components
-├── lib/
-│   └── firebase/          # 18 modular Firebase integration files
-├── types/                 # TypeScript definitions
-├── hooks/                 # 8 custom React hooks
-├── scripts/              # Database migration utilities
-└── firmware/             # Arduino/embedded code (separate testing required)
-```
+## Key Paths
 
----
+- `app/`: App Router routes, layouts, redirects
+- `components/ui/`: shared Shadcn and Radix primitives
+- `components/admin/`: admin panels, forms, management tables
+- `features/production-flow/`: largest domain area; edit carefully
+- `lib/firebase/`: auth, Firestore, Realtime Database helpers
+- `hooks/`, `types/`, `lib/utils.ts`: shared hooks, types, utilities
+- `firmware/`: embedded code and vendored libraries; higher-risk area
 
-## CODE STYLE GUIDELINES
+## Code Style
 
-### General Rules
-- **Package Manager:** ALWAYS use pnpm (NEVER npm/yarn)
-- **Strict Mode:** TypeScript strict mode is enabled - no `any` types allowed
-- **No Suppression:** NEVER use `@ts-ignore` or `// @ts-ignore`
+### Imports
 
-### Naming Conventions
-- **Files:** kebab-case (e.g., `cooler-monitor.tsx`, `use-local-storage.ts`)
-- **Components:** PascalCase (e.g., `Button`, `CoolerMonitor`)
-- **Functions:** camelCase (e.g., `cn()`, `useLocalStorage()`)
-- **Constants:** PascalCase with `as const` (NEVER use TypeScript enums)
-- **Props Interfaces:** Suffix with `Props` (e.g., `ButtonProps`, `CoolerMonitorProps`)
-- **Types:** Prefix with descriptive noun (e.g., `ProjectData`, `HardwareStatus`)
+- Prefer absolute imports with `@/` for app code
+- Typical order: React/Next/third-party, then `@/...`, then relative imports
+- Use `import type` for type-only imports when practical
+- Keep imports grouped and stable; follow surrounding file conventions
 
-### Imports & Exports
-- **Absolute Imports:** Use `@/` path alias (e.g., `import { cn } from "@/lib/utils"`)
-- **Import Order:**
-  1. External libraries (React, Radix, etc.)
-  2. Internal absolute imports (@/...)
-  3. Relative imports (./, ../)
-- **Exports:** Named exports preferred; default exports only for page components
+### Formatting
 
-### Component Structure
-```typescript
-// 1. 'use client' at top if hooks/browser APIs used
-'use client'
+- Match the existing file's style before imposing a new one
+- Most app code uses double quotes and no semicolons
+- Generated or config files may use semicolons; leave them consistent with the file
+- Keep lines readable; extract helpers instead of building huge inline expressions when they become hard to scan
+- Use ASCII unless the file already needs localized content or special symbols
 
-// 2. Imports
-import * as React from "react"
-import { SomeComponent } from "@some-lib"
-import { cn } from "@/lib/utils"
-import type { SomeProps } from "@/types"
+### Naming
 
-// 3. Props interface (if complex)
-interface ButtonProps extends React.ComponentProps<"button"> {
-  variant?: "default" | "outline"
-  // ...
-}
+- Files: kebab-case like `cooler-monitor.tsx` and `use-local-storage.ts`
+- Components: PascalCase
+- Hooks: `useSomething`
+- Functions and variables: camelCase
+- Constants: `UPPER_SNAKE_CASE` for true constants, otherwise descriptive `camelCase`; many literal option arrays use `as const`
+- Props interfaces: `SomethingProps`
+- Avoid TypeScript `enum`; prefer unions or `as const` objects/arrays
 
-// 4. Main component with ForwardRef when interactive
-const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "default", ...props }, ref) => {
-    return (
-      <button
-        ref={ref}
-        className={cn("base-classes", variantClasses[variant], className)}
-        {...props}
-      />
-    )
-  }
-)
-Button.displayName = "Button"
+### TypeScript
 
-// 5. Named exports
-export { Button, buttonVariants }
-```
+- `strict` mode is enabled; preserve strict typing
+- Do not use `any`; use `unknown` plus narrowing when necessary
+- Prefer `interface` for object-like props and shared shapes
+- Use explicit return types for exported helpers and non-trivial functions
+- Favor narrow literal types with `as const` where appropriate
+- Use optional chaining and nullish coalescing for nullable paths
+- Do not add `@ts-ignore`; fix the type issue properly
 
-### Styling Guidelines
-- **Tailwind v4:** Use utility classes directly
-- **Conditional Classes:** ALWAYS use `cn()` from `@/lib/utils` (never raw template literals)
-- **Variants:** Use CVA (class-variance-authority) for component variants
-- **Colors:** Use CSS custom properties (e.g., `bg-primary`, `text-destructive`)
-- **Spacing:** Use Tailwind scale (m-4, p-2, gap-3, etc.)
+### React And Next.js
 
-### TypeScript Rules
-- **Prefer `interface`** over `type` for object shapes
-- **Explicit Return Types:** Add return types for complex functions
-- **Null Handling:** Use optional chaining (`?.`) and nullish coalescing (`??`)
-- **Generic Constraints:** Use `<T extends ...>` for reusable components
-- **Avoid `any`:** Use `unknown` if type is truly unknown, then narrow with type guards
+- Add `'use client'` only when hooks, browser APIs, or client-only libraries are needed
+- Default export page components in `app/`; prefer named exports elsewhere
+- Keep server/client boundaries clear
+- Use `React.forwardRef` for reusable interactive primitives when the existing component pattern calls for it
+- Preserve App Router conventions and colocated route files
+
+### Styling
+
+- Use Tailwind utility classes directly
+- Use `cn()` from `@/lib/utils` for conditional class composition
+- Use `cva` for reusable variant-heavy components where it already fits the local pattern
+- Prefer design tokens and semantic classes such as `bg-primary`, `text-muted-foreground`, `border-border`
+- Do not build class strings with raw template literals when `cn()` is clearer
+
+### Firebase Boundaries
+
+- Keep browser-safe Firebase code separate from admin/server code
+- Never import Firebase admin code into client components
+- Client-side Firebase config lives in `.env.local` via `NEXT_PUBLIC_FIREBASE_*`
+- Never hardcode API keys, tokens, or Firebase credentials
+- Check `lib/firebase/AGENTS.md` when editing Firebase integration points
 
 ### Error Handling
-- **Try/Catch:** Wrap async operations in try/catch
-- **Console Errors:** Use `console.error()` for logging (see `hooks/use-local-storage.ts:15-17`)
-- **User Feedback:** Use toast notifications (sonner) for user-facing errors
-- **Error Boundaries:** Use existing `error-boundary.tsx` for component-level error catching
+
+- Wrap async mutations and network work in `try/catch`
+- Use `console.error(error)` for developer diagnostics when needed
+- Use `toast.success(...)` and `toast.error(...)` from `sonner` for user-facing outcomes in client UI
+- Fail with actionable messages; do not swallow errors silently
+
+### Lint Expectations
+
+- ESLint uses Next core-web-vitals plus TypeScript rules
+- Unused variables are errors unless intentionally prefixed with `_`
+- If a value is intentionally unused, rename it with a leading underscore instead of disabling the rule
 
 ### Accessibility
-- Use Radix UI primitives (already accessible)
-- Include `aria-*` attributes where needed
-- Ensure keyboard navigation works
-- Use semantic HTML elements
 
----
+- Prefer Radix and Shadcn primitives for accessible interactions
+- Preserve keyboard navigation, focus visibility, and semantic HTML
+- Add `aria-*` attributes when state is not obvious from native semantics
 
-## KEY PATTERNS
+## Working Agreement For Agents
 
-### Firebase Separation
-- **Client SDK:** `lib/firebase/client.ts` - for browser contexts
-- **Server SDK:** `lib/firebase/admin.ts` - for server components/API routes
-- NEVER import admin SDK in client components
-
-### Hardware Components
-- Naming: `{system}-{type}` (e.g., `cooler-monitor.tsx`)
-- State: Complex components manage their own state (1000+ lines common)
-- Data: Real-time subscriptions via Firebase
-
-### Dashboard Routes
-- Organized in `(dashboard)` route group
-- Nested admin routes in `app/(dashboard)/admin/`
-
----
-
-## ANTI-PATTERNS (NEVER DO)
-
-| Anti-Pattern | Solution |
-|--------------|----------|
-| Using npm/yarn | Use pnpm exclusively |
-| TypeScript enums | Use `as const` objects |
-| Hardcoded API keys | Use environment variables |
-| Default exports (utils) | Use named exports |
-| `@ts-ignore` | Fix the type error properly |
-| Raw template literals for classes | Always use `cn()` |
-| Modifying firmware without testing | Test thoroughly first |
-
----
-
-## WHERE TO LOOK
-
-| Task | Location | Notes |
-|------|----------|-------|
-| Routing | app/(dashboard) | Complex nested admin routes |
-| UI Components | components/ui | Shadcn-based, use cn() |
-| Firebase | lib/firebase | Client/server separation |
-| Hardware | components/hardware | Cooler/energy/tray systems |
-| Admin | components/admin | Forms, tables, management |
-| Hooks | hooks | Custom React patterns |
-| Types | types | Strict TypeScript interfaces |
-
----
-
-## NOTES
-
-- Main entry redirects to `/projects`
-- Firebase Admin SDK only in server contexts
-- Hardware monitoring is core domain
-- No test framework - manual testing required
+- Check for a nearer `AGENTS.md` before editing files deep in a subtree
+- Make the smallest reasonable change that fits existing patterns
+- Do not introduce a new framework or major pattern for a local fix
+- Run `pnpm lint` and `npx tsc --noEmit` after meaningful TypeScript changes
+- Run `pnpm build` for changes that affect routes, config, or shared infrastructure
+- Manual QA is required for UI-heavy changes because no automated tests exist
+- Production-flow files can be very large; prefer targeted edits and helper extraction over broad rewrites
+- This repo already contains subtree-specific guidance; root guidance should stay general and accurate

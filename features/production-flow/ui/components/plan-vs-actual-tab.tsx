@@ -57,6 +57,7 @@ import {
   type DateDisplayMode,
 } from "@/features/production-flow/ui/lib/date-display"
 import { buildPlanVsActualAnalyticsIndex } from "@/features/production-flow/ui/lib/plan-vs-actual-analytics"
+import { buildPlanVsActualDisplayModel } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 function parsePercentValue(raw: CellValue): number | null {
@@ -172,10 +173,6 @@ function toColorInputHex(value: string, fallback: string): string {
   return normalizeColorInputToHex(fallback) ?? "#000000"
 }
 
-function getPvaMetaCount(hideAwalMeta: boolean, hideUpdateMeta: boolean, hideLhpMeta: boolean): number {
-  return 1 + (hideAwalMeta ? 0 : 2) + (hideUpdateMeta ? 0 : 2) + (hideLhpMeta ? 0 : 2)
-}
-
 function buildPlanVsActualTableConfigSignature(config: PlanVsActualTableConfig): string {
   return JSON.stringify(config)
 }
@@ -237,23 +234,6 @@ function getPvaCellTintClass(tint: PvaCellTint): string {
     default:
       return ""
   }
-}
-
-function rowPassesCrossPairingFilter(
-  row: CellValue[],
-  hideAwalMeta: boolean,
-  hideUpdateMeta: boolean,
-  hideLhpMeta: boolean,
-): boolean {
-  const hasAwal = String(row[1] ?? "") !== "—"
-  const hasUpdate = String(row[3] ?? "") !== "—"
-  const hasLhp = String(row[5] ?? "") !== "—"
-
-  const showAwal = !hideAwalMeta
-  const showUpdate = !hideUpdateMeta
-  const showLhp = !hideLhpMeta
-
-  return (showAwal && hasAwal) || (showUpdate && hasUpdate) || (showLhp && hasLhp)
 }
 
 export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: string; reportMonthKey: string }) {
@@ -546,111 +526,17 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     return result.length > 0 ? result : null
   }, [cutoffDay, reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
 
-  // Apply hide-meta filters:
-  // 1) Keep rows that still have at least one visible entity (Awal/Update/LHP)
-  // 2) Hide selected meta columns
-  const filteredAoa = useMemo(() => {
-    if (!mergedAoa || mergedAoa.length === 0) return null
+  const pvaDisplayModel = useMemo(
+    () =>
+      buildPlanVsActualDisplayModel(mergedAoa, {
+        hideAwalMeta,
+        hideUpdateMeta,
+        hideLhpMeta,
+      }),
+    [hideAwalMeta, hideLhpMeta, hideUpdateMeta, mergedAoa],
+  )
 
-    // Step 1: keep headers, apply cross pairing filter to data rows
-    const headers = mergedAoa.slice(0, 3)
-    const dataRows = mergedAoa
-      .slice(3)
-      .filter((row) => rowPassesCrossPairingFilter(row, hideAwalMeta, hideUpdateMeta, hideLhpMeta))
-
-    const rowFiltered = [...headers, ...dataRows]
-
-    // Step 2: Determine which columns to hide
-    const hideCols = new Set<number>()
-    if (hideAwalMeta) { hideCols.add(1); hideCols.add(2) }
-    if (hideUpdateMeta) { hideCols.add(3); hideCols.add(4) }
-    if (hideLhpMeta) { hideCols.add(5); hideCols.add(6) }
-
-    if (hideCols.size === 0) return rowFiltered
-
-    // Remove hidden columns from every row
-    return rowFiltered.map((row) =>
-      row.filter((_, colIdx) => !hideCols.has(colIdx))
-    )
-  }, [mergedAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta])
-
-  // Build displayAoa: filteredAoa + subtotal rows per LINE + TOTAL row
-  const displayAoa = useMemo(() => {
-    if (!filteredAoa || filteredAoa.length <= 3) return filteredAoa
-
-    const colCount = filteredAoa[0]?.length ?? 0
-    const headerRow2 = filteredAoa[2] ?? []
-    const dataRows = filteredAoa.slice(3)
-
-    // Determine meta col count (LINE + visible item cols)
-    const metaCount = 1 + (hideAwalMeta ? 0 : 2) + (hideUpdateMeta ? 0 : 2) + (hideLhpMeta ? 0 : 2)
-
-    // Helper: build a summary row (subtotal or grand total)
-    function buildSummaryRow(label: string, rows: CellValue[][]): CellValue[] {
-      const row: CellValue[] = new Array(colCount).fill(null)
-      row[0] = label
-      for (let i = 1; i < metaCount; i++) row[i] = ''
-
-      const sums: number[] = new Array(colCount).fill(0)
-      const hasVal: boolean[] = new Array(colCount).fill(false)
-
-      for (const r of rows) {
-        for (let c = metaCount; c < colCount; c++) {
-          const lbl = String(headerRow2[c] ?? '')
-          if (lbl === '% Awal' || lbl === '% Update') continue
-          const val = r[c]
-          if (val == null || val === '') continue
-          const n = typeof val === 'number' ? val : Number(val)
-          if (!isNaN(n)) { sums[c] += n; hasVal[c] = true }
-        }
-      }
-
-      for (let c = metaCount; c < colCount; c++) {
-        const lbl = String(headerRow2[c] ?? '')
-        if (lbl === '% Awal') {
-          const totalAwal = sums[c - 3] ?? 0
-          const totalActual = sums[c - 1] ?? 0
-          row[c] = totalAwal === 0 || (!hasVal[c - 3] && !hasVal[c - 1]) ? '' : `${(totalActual / totalAwal) * 100}%`
-        } else if (lbl === '% Update') {
-          const totalUpdate = sums[c - 3] ?? 0
-          const totalActual = sums[c - 2] ?? 0
-          row[c] = totalUpdate === 0 || (!hasVal[c - 3] && !hasVal[c - 2]) ? '' : `${(totalActual / totalUpdate) * 100}%`
-        } else {
-          row[c] = hasVal[c] ? sums[c] : null
-        }
-      }
-
-      return row
-    }
-
-    // Group data rows by LINE (col 0), preserving order
-    const result: CellValue[][] = [...filteredAoa.slice(0, 3)]
-    let currentLine = ''
-    let currentGroup: CellValue[][] = []
-
-    for (const row of dataRows) {
-      const line = String(row[0] ?? '').trim()
-      if (line !== currentLine && currentGroup.length > 0) {
-        // Flush previous group: data rows + subtotal
-        result.push(...currentGroup)
-        result.push(buildSummaryRow(`TOTAL LINE ${currentLine}`, currentGroup))
-        currentGroup = []
-      }
-      currentLine = line
-      currentGroup.push(row)
-    }
-
-    // Flush last group
-    if (currentGroup.length > 0) {
-      result.push(...currentGroup)
-      result.push(buildSummaryRow(`TOTAL LINE ${currentLine}`, currentGroup))
-    }
-
-    // Grand total from all data rows
-    result.push(buildSummaryRow('TOTAL', dataRows))
-
-    return result
-  }, [filteredAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta])
+  const displayAoa = pvaDisplayModel.displayAoa
 
   const analyticsIndex = useMemo(() => {
     if (!displayAoa || !mergedAoa) return null
@@ -713,8 +599,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   }, [availableChartLines, selectedChartLine])
 
   const metaCount = useMemo(
-    () => getPvaMetaCount(hideAwalMeta, hideUpdateMeta, hideLhpMeta),
-    [hideAwalMeta, hideLhpMeta, hideUpdateMeta],
+    () => pvaDisplayModel.metaCount,
+    [pvaDisplayModel.metaCount],
   )
 
   const pvaRowClassName = useCallback(

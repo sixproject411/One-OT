@@ -9,6 +9,7 @@ import type { RpWaferAwalSavedDocument } from "@/features/production-flow/data/r
 import type { RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import { buildDowntimeProcessingRows } from "@/features/production-flow/ui/lib/downtime-processing"
 import { injectEepeManualPercentRows, resolveEepeManualSchema } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
+import { buildPlanVsActualDisplayModel, getPvaMetaCount } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 
 export type DailyAnalysisSourceKey =
@@ -78,6 +79,7 @@ interface BuildDailyAnalysisSnapshotParams {
   rpUpdateData: RpWaferSavedDocument | null
   lhpData: LhpInputFgSavedDocument | null
   itemMappings: ItemMappingByLine[]
+  pvaCutoffDay: number | null
   bpData: BpRekapBsSavedDocument | null
   eepeManualData: EepeManualSavedDocument | null
   oeeEntryData: OeeEntrySavedDocument | null
@@ -399,6 +401,7 @@ function buildDailyPvaSection(
   mappings: ItemMappingByLine[],
   dateKey: string,
   monthKey: string,
+  cutoffDay: number | null,
 ): DailyPvaAnalysisResult {
   const rpAwalSource = rpAwalAoa ?? []
   const rpUpdateSource = rpUpdateAoa ?? []
@@ -443,7 +446,7 @@ function buildDailyPvaSection(
     rpUpdateSource as unknown as Array<Array<string | number | Date | null>>,
     lhpSource as unknown as Array<Array<string | number | Date | null>>,
     mappings,
-    undefined,
+    cutoffDay ?? undefined,
     monthKey,
   )
   if (mergedAoa.length < 4) {
@@ -457,36 +460,61 @@ function buildDailyPvaSection(
   }
 
   const preferredMonth = parseMonthFromMonthKey(monthKey)
-  const dateIndex = indexPivotDateColumns(mergedAoa[0] ?? [], 7, preferredMonth)
+  const { displayAoa, metaCount } = buildPlanVsActualDisplayModel(mergedAoa, {
+    hideAwalMeta: false,
+    hideUpdateMeta: false,
+    hideLhpMeta: false,
+  })
+  const effectiveAoa = displayAoa ?? mergedAoa
+  const effectiveMetaCount = displayAoa ? metaCount : getPvaMetaCount(false, false, false)
+  const dateIndex = indexPivotDateColumns(effectiveAoa[0] ?? [], effectiveMetaCount, preferredMonth)
   const dates = new Set(dateIndex.keys())
   const targetCol = dateIndex.get(dateKey)
   const rows: CellValue[][] = []
   const awalLineTotals = new Map<number, number>()
   const updateLineTotals = new Map<number, number>()
   const actualLineTotals = new Map<number, number>()
+  let totalAwal: number | null = null
+  let totalUpdate: number | null = null
+  let totalActual: number | null = null
 
   if (targetCol !== undefined) {
-    for (let rowIndex = 3; rowIndex < mergedAoa.length; rowIndex += 1) {
-      const row = mergedAoa[rowIndex] ?? []
-      const lineNumber = normalizeLineNumber(row[0] ?? null)
-      if (lineNumber === null) continue
-
+    for (let rowIndex = 3; rowIndex < effectiveAoa.length; rowIndex += 1) {
+      const row = effectiveAoa[rowIndex] ?? []
+      const lineLabel = String(row[0] ?? "").trim()
       const awalValue = row[targetCol] ?? null
       const updateValue = row[targetCol + 1] ?? null
       const actualValue = row[targetCol + 2] ?? null
+
+      if (lineLabel === "TOTAL") {
+        totalAwal = parseLocalizedNumber(awalValue)
+        totalUpdate = parseLocalizedNumber(updateValue)
+        totalActual = parseLocalizedNumber(actualValue)
+        continue
+      }
+
+      if (lineLabel.startsWith("TOTAL LINE")) {
+        const lineNumber = normalizeLineNumber(lineLabel)
+        if (lineNumber === null) continue
+
+        const awalNumber = parseLocalizedNumber(awalValue)
+        const updateNumber = parseLocalizedNumber(updateValue)
+        const actualNumber = parseLocalizedNumber(actualValue)
+        if (awalNumber !== null) awalLineTotals.set(lineNumber, awalNumber)
+        if (updateNumber !== null) updateLineTotals.set(lineNumber, updateNumber)
+        if (actualNumber !== null) actualLineTotals.set(lineNumber, actualNumber)
+        continue
+      }
+
+      const lineNumber = normalizeLineNumber(lineLabel)
+      if (lineNumber === null) continue
+
       const hasVisibleValue = [awalValue, updateValue, actualValue].some((value) => {
         if (value === null) return false
         if (typeof value === "number") return Math.abs(value) >= 1e-9
         return String(value).trim() !== ""
       })
       if (!hasVisibleValue) continue
-
-      const awalNumber = parseLocalizedNumber(awalValue)
-      const updateNumber = parseLocalizedNumber(updateValue)
-      const actualNumber = parseLocalizedNumber(actualValue)
-      if (awalNumber !== null) awalLineTotals.set(lineNumber, (awalLineTotals.get(lineNumber) ?? 0) + awalNumber)
-      if (updateNumber !== null) updateLineTotals.set(lineNumber, (updateLineTotals.get(lineNumber) ?? 0) + updateNumber)
-      if (actualNumber !== null) actualLineTotals.set(lineNumber, (actualLineTotals.get(lineNumber) ?? 0) + actualNumber)
 
       rows.push([
         formatLineLabel(lineNumber),
@@ -505,23 +533,23 @@ function buildDailyPvaSection(
     }
   }
 
-  const totalAwal = Array.from(awalLineTotals.values()).reduce((sum, value) => sum + value, 0)
-  const totalUpdate = Array.from(updateLineTotals.values()).reduce((sum, value) => sum + value, 0)
-  const totalActual = Array.from(actualLineTotals.values()).reduce((sum, value) => sum + value, 0)
+  const safeTotalAwal = totalAwal ?? Array.from(awalLineTotals.values()).reduce((sum, value) => sum + value, 0)
+  const safeTotalUpdate = totalUpdate ?? Array.from(updateLineTotals.values()).reduce((sum, value) => sum + value, 0)
+  const safeTotalActual = totalActual ?? Array.from(actualLineTotals.values()).reduce((sum, value) => sum + value, 0)
 
   return {
     section: {
-      ...emptySection,
-      available: true,
-      rowCount: rows.length,
-      rows,
-      stats: [
-        { label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey },
-        { label: "Total Awal", value: Number.isFinite(totalAwal) ? String(totalAwal) : "-" },
-        { label: "Total Update", value: Number.isFinite(totalUpdate) ? String(totalUpdate) : "-" },
-        { label: "Total Actual", value: Number.isFinite(totalActual) ? String(totalActual) : "-" },
-      ],
-    },
+        ...emptySection,
+        available: effectiveAoa.length >= 4,
+        rowCount: rows.length,
+        rows,
+        stats: [
+          { label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey },
+          { label: "Total Awal", value: Number.isFinite(safeTotalAwal) ? String(safeTotalAwal) : "-" },
+          { label: "Total Update", value: Number.isFinite(safeTotalUpdate) ? String(safeTotalUpdate) : "-" },
+          { label: "Total Actual", value: Number.isFinite(safeTotalActual) ? String(safeTotalActual) : "-" },
+        ],
+      },
     awalLineTotals,
     updateLineTotals,
     actualLineTotals,
@@ -918,13 +946,22 @@ export function buildDailyAnalysisSnapshot({
   rpUpdateData,
   lhpData,
   itemMappings,
+  pvaCutoffDay,
   bpData,
   eepeManualData,
   oeeEntryData,
   downtimeDocuments,
 }: BuildDailyAnalysisSnapshotParams): DailyAnalysisSnapshot {
   const preferredMonth = parseMonthFromMonthKey(monthKey)
-  const pva = buildDailyPvaSection(rpAwalData?.aoa ?? null, rpUpdateData?.aoa ?? null, lhpData?.aoa ?? null, itemMappings, dateKey, monthKey)
+  const pva = buildDailyPvaSection(
+    rpAwalData?.aoa ?? null,
+    rpUpdateData?.aoa ?? null,
+    lhpData?.aoa ?? null,
+    itemMappings,
+    dateKey,
+    monthKey,
+    pvaCutoffDay,
+  )
   const bp = buildBpSection(bpData, dateKey, preferredMonth)
   const eepe = buildEepeSection(eepeManualData, dateKey, preferredMonth)
   const oee = buildOeeSection(oeeEntryData, dateKey, preferredMonth)

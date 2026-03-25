@@ -2,6 +2,7 @@ import {
   collection,
   type DocumentData,
   type QuerySnapshot,
+  query,
   type Unsubscribe,
   Timestamp,
   deleteDoc,
@@ -9,6 +10,7 @@ import {
   getDoc,
   getDocs,
   onSnapshot,
+  where,
   serverTimestamp,
   setDoc,
 } from "firebase/firestore"
@@ -66,6 +68,10 @@ function downtimeSheetDocRef(projectId: string, monthKey: string, sheetName: str
 
 function downtimeCollectionRef(projectId: string) {
   return collection(db, "projects", projectId, COLLECTION_NAME)
+}
+
+function downtimeMonthQuery(projectId: string, monthKey: string) {
+  return query(downtimeCollectionRef(projectId), where("metadata.monthKey", "==", monthKey))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -241,7 +247,7 @@ async function getDowntimeByMonth(projectId: string, monthKey: string): Promise<
   const normalizedMonthKey = sanitizeMonthKey(monthKey)
   if (!normalizedMonthKey) return []
 
-  const snapshot = await getDocs(downtimeCollectionRef(projectId))
+  const snapshot = await getDocs(downtimeMonthQuery(projectId, normalizedMonthKey))
   return getDowntimeDocumentsForMonth(snapshot, normalizedMonthKey)
 }
 
@@ -277,7 +283,7 @@ async function deleteDowntimeByMonth(projectId: string, monthKey: string, sheetN
       return { error: null }
     }
 
-    const snapshot = await getDocs(downtimeCollectionRef(projectId))
+    const snapshot = await getDocs(downtimeMonthQuery(projectId, normalizedMonthKey))
     const matchingDocs = snapshot.docs.filter(
       (docSnapshot) =>
         docSnapshot.id !== LATEST_DOC_ID && sanitizeMonthKey(docSnapshot.data().metadata?.monthKey) === normalizedMonthKey,
@@ -340,7 +346,7 @@ function subscribeDowntimeByMonth(
   }
 
   return onSnapshot(
-    downtimeCollectionRef(projectId),
+    downtimeMonthQuery(projectId, normalizedMonthKey),
     (snapshot) => {
       onData(getDowntimeDocumentsForMonth(snapshot, normalizedMonthKey))
     },

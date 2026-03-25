@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useState } from "react"
 import * as XLSX from "xlsx-js-style"
 import { ArrowLeftRight, Calendar as CalendarIcon, CalendarRange, Columns3, Database, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
@@ -13,7 +13,6 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { subscribeDowntimeByMonth, type DowntimeSavedDocument } from "@/features/production-flow/data/downtime-firestore"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -23,17 +22,15 @@ import {
   computeAutoFitColumnWidths,
   downloadTextFile,
   sanitizeSheetNameForExcel,
+  type CellValue,
   type Density,
   type HeaderMode,
-  type PreviewTableModel,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
 import { type DateDisplayMode } from "@/features/production-flow/ui/lib/date-display"
+import { buildLightweightSheetPreviewModel } from "@/features/production-flow/ui/lib/lightweight-sheet-preview"
 import {
   buildDowntimeFilterRange,
-  buildDowntimeProcessingAoA,
-  buildDowntimeProcessingRows,
-  filterDowntimeProcessingRows,
-  getDowntimeLineOptions,
+  buildDowntimeProcessingDerivedResult,
 } from "@/features/production-flow/ui/lib/downtime-processing"
 
 interface DowntimeProcessingTabProps {
@@ -74,59 +71,60 @@ function formatDateButtonLabel(value: string): string {
   }).format(date)
 }
 
-function buildPreviewFromAoa(aoa: (string | number | null)[][]): {
-  preview: SanitizedSheetPreview
-  tableModel: PreviewTableModel
-} {
-  const worksheet = XLSX.utils.aoa_to_sheet(aoa)
-  const rowCount = aoa.length
-  const colCount = aoa.reduce((max, row) => Math.max(max, row.length), 0)
-  const visibleRows = Array.from({ length: rowCount }, (_, index) => index)
-  const visibleCols = Array.from({ length: colCount }, (_, index) => index)
-  const rowPosByActual = new Map<number, number>()
-  const colPosByActual = new Map<number, number>()
-
-  visibleRows.forEach((actual, pos) => rowPosByActual.set(actual, pos))
-  visibleCols.forEach((actual, pos) => colPosByActual.set(actual, pos))
-
-  return {
-    preview: {
-      sheetName: "Downtime Processing",
-      worksheet,
-      visibleRows,
-      visibleCols,
-      report: {
-        sheetName: "Downtime Processing",
-        sourceMaxRow: rowCount,
-        sourceMaxCol: colCount,
-        effectiveMaxRow: rowCount,
-        hiddenRowsSkipped: 0,
-        hiddenColsSkipped: 0,
-        rowsWritten: rowCount,
-        colsWritten: colCount,
-        emptyRowsDropped: 0,
-        errorCellsBlanked: 0,
-        cellsWrittenNonEmpty: aoa.reduce(
-          (total, row) => total + row.filter((cell) => cell !== null && cell !== "").length,
-          0,
-        ),
-        formulaCellsWithoutCachedValue: 0,
-      },
-    },
-    tableModel: {
-      aoa,
-      rowPosByActual,
-      colPosByActual,
-    },
-  }
-}
-
 function buildFilteredAoa(
-  aoa: (string | number | null)[][],
+  aoa: CellValue[][],
   visibleColumnIndexes: number[],
-): (string | number | null)[][] {
+): CellValue[][] {
   return aoa.map((row) => visibleColumnIndexes.map((index) => row[index] ?? null))
 }
+
+interface DowntimeGridPreviewProps {
+  preview: ReturnType<typeof buildLightweightSheetPreviewModel>["preview"]
+  tableModel: ReturnType<typeof buildLightweightSheetPreviewModel>["tableModel"]
+  density: Density
+  jumpRowInput: string
+  jumpColInput: string
+  headerMode: HeaderMode
+  dateDisplayMode: DateDisplayMode
+  columnWidths: number[]
+  getRowClassName: (rowIndex: number) => string
+  onCopyCell: (rowIndex: number, colIndex: number) => Promise<void>
+  onCopyRow: (rowIndex: number) => Promise<void>
+}
+
+const DowntimeGridPreview = memo(function DowntimeGridPreview({
+  preview,
+  tableModel,
+  density,
+  jumpRowInput,
+  jumpColInput,
+  headerMode,
+  dateDisplayMode,
+  columnWidths,
+  getRowClassName,
+  onCopyCell,
+  onCopyRow,
+}: DowntimeGridPreviewProps) {
+  if (!preview || !tableModel) {
+    return null
+  }
+
+  return (
+    <VirtualizedGrid
+      preview={preview}
+      density={density}
+      jumpRowInput={jumpRowInput}
+      jumpColInput={jumpColInput}
+      headerMode={headerMode}
+      dateDisplayMode={dateDisplayMode}
+      columnWidths={columnWidths}
+      tableModel={tableModel}
+      getRowClassName={getRowClassName}
+      onCopyCell={onCopyCell}
+      onCopyRow={onCopyRow}
+    />
+  )
+})
 
 export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNumbers }: DowntimeProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
@@ -185,8 +183,20 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     [documents, documentsSnapshotKey, snapshotKey],
   )
   const loading = Boolean(snapshotKey) && documentsSnapshotKey !== snapshotKey
-  const rows = useMemo(() => buildDowntimeProcessingRows(scopedDocuments), [scopedDocuments])
-  const lineOptions = useMemo(() => getDowntimeLineOptions(rows, activeLineNumbers), [activeLineNumbers, rows])
+  const derived = useMemo(
+    () =>
+      buildDowntimeProcessingDerivedResult(scopedDocuments, {
+        activeLineNumbers,
+        line: selectedLine,
+        lineStop: lineStopFilter,
+        startDate,
+        endDate,
+        dateSortOrder,
+      }),
+    [activeLineNumbers, dateSortOrder, endDate, lineStopFilter, scopedDocuments, selectedLine, startDate],
+  )
+  const rows = derived.rows
+  const lineOptions = derived.lineOptions
 
   useEffect(() => {
     if (selectedLine !== "all" && !lineOptions.includes(selectedLine)) {
@@ -194,46 +204,12 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     }
   }, [lineOptions, selectedLine])
 
-  const filteredRows = useMemo(
-    () => filterDowntimeProcessingRows(rows, { line: selectedLine, lineStop: lineStopFilter, startDate, endDate }),
-    [endDate, lineStopFilter, rows, selectedLine, startDate],
-  )
-
-  const sortedRows = useMemo(
-    () =>
-      [...filteredRows].sort((left, right) => {
-        const dateCompare = left.dateKey.localeCompare(right.dateKey)
-        if (dateCompare !== 0) {
-          return dateSortOrder === "asc" ? dateCompare : -dateCompare
-        }
-
-        if (left.line !== right.line) {
-          return left.line - right.line
-        }
-
-        if (left.shift !== right.shift) {
-          return left.shift - right.shift
-        }
-
-        return left.id.localeCompare(right.id)
-      }),
-    [dateSortOrder, filteredRows],
-  )
-
-  const resultAoa = useMemo(() => buildDowntimeProcessingAoA(sortedRows), [sortedRows])
-  const totalSheets = useMemo(() => new Set(sortedRows.map((row) => row.sheetName)).size, [sortedRows])
-  const totalLineStopMinutes = useMemo(
-    () => sortedRows.reduce((total, row) => total + row.lineStopMinutes, 0),
-    [sortedRows],
-  )
-  const rowsWithLineStop = useMemo(
-    () => sortedRows.filter((row) => row.lineStop.trim().length > 0).length,
-    [sortedRows],
-  )
-  const averageLineStopMinutes = useMemo(
-    () => (rowsWithLineStop > 0 ? Math.round(totalLineStopMinutes / rowsWithLineStop) : 0),
-    [rowsWithLineStop, totalLineStopMinutes],
-  )
+  const filteredRows = derived.filteredRows
+  const resultAoa = derived.resultAoa
+  const totalSheets = derived.totalSheets
+  const totalLineStopMinutes = derived.totalLineStopMinutes
+  const rowsWithLineStop = derived.rowsWithLineStop
+  const averageLineStopMinutes = derived.averageLineStopMinutes
   const columnOptions = useMemo(
     () =>
       (resultAoa[0] ?? []).map((header, index) => ({
@@ -248,13 +224,10 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     return columnOptions.filter((column) => keySet.has(column.key))
   }, [columnOptions, visibleColumnKeys])
   const displayAoa = useMemo(() => buildFilteredAoa(resultAoa, visibleColumns.map((column) => column.index)), [resultAoa, visibleColumns])
-  const gridData = useMemo(() => {
-    if (filteredRows.length === 0) {
-      return { preview: null, tableModel: null }
-    }
-
-    return buildPreviewFromAoa(displayAoa)
-  }, [displayAoa, filteredRows.length])
+  const gridData = useMemo(
+    () => buildLightweightSheetPreviewModel(displayAoa, "Downtime Processing"),
+    [displayAoa],
+  )
   const filterRange = useMemo(() => buildDowntimeFilterRange(reportMonthKey), [reportMonthKey])
   const startDateValue = useMemo(() => parseDateInput(startDate), [startDate])
   const endDateValue = useMemo(() => parseDateInput(endDate), [endDate])
@@ -284,36 +257,12 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
 
   useEffect(() => {
     setColumnWidths([])
+  }, [reportMonthKey, visibleColumnKeys])
+
+  useEffect(() => {
     setJumpRowInput("1")
     setJumpColInput("1")
   }, [reportMonthKey, selectedLine, lineStopFilter, startDate, endDate, visibleColumnKeys])
-
-  useEffect(() => {
-    if (!gridData.preview || !gridData.tableModel || columnWidths.length > 0) {
-      return
-    }
-
-    let cancelled = false
-    setIsAutoFitting(true)
-
-    computeAutoFitColumnWidths(
-      gridData.preview,
-      gridData.tableModel,
-      density,
-      () => {},
-      headerMode,
-      dateDisplayMode,
-    ).then((widths) => {
-      if (!cancelled) {
-        setColumnWidths(widths)
-        setIsAutoFitting(false)
-      }
-    })
-
-    return () => {
-      cancelled = true
-    }
-  }, [columnWidths.length, dateDisplayMode, density, gridData, headerMode])
 
   const handleResetFilters = useCallback(() => {
     setSelectedLine("all")
@@ -794,15 +743,15 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 </Button>
               </div>
 
-              <VirtualizedGrid
-                preview={gridData.preview!}
+              <DowntimeGridPreview
+                preview={gridData.preview}
+                tableModel={gridData.tableModel}
                 density={density}
                 jumpRowInput={jumpRowInput}
                 jumpColInput={jumpColInput}
                 headerMode={headerMode}
                 dateDisplayMode={dateDisplayMode}
                 columnWidths={columnWidths}
-                tableModel={gridData.tableModel}
                 getRowClassName={getCopyableRowClassName}
                 onCopyCell={handleCopyCell}
                 onCopyRow={handleCopyRow}

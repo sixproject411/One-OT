@@ -35,6 +35,20 @@ interface DowntimeFilterOptions {
   lineStop: "all" | "with-line-stop" | "without-line-stop"
 }
 
+type DowntimeProcessingAoa = (string | number | null)[][]
+
+export interface DowntimeProcessingDerivedResult {
+  rows: DowntimeProcessingRow[]
+  lineOptions: string[]
+  filteredRows: DowntimeProcessingRow[]
+  sortedRows: DowntimeProcessingRow[]
+  resultAoa: DowntimeProcessingAoa
+  totalSheets: number
+  totalLineStopMinutes: number
+  rowsWithLineStop: number
+  averageLineStopMinutes: number
+}
+
 function normalizeText(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return ""
   return String(value).trim()
@@ -107,6 +121,30 @@ export function computeLineStopMinutes(lineStop: string): number {
     .reduce((total, minutes) => total + minutes, 0)
 }
 
+function buildLineStopMinutesResolver(): (lineStop: string) => number {
+  const cache = new Map<string, number>()
+
+  return (lineStop: string): number => {
+    const normalizedValue = normalizeLineStopText(lineStop)
+    if (!normalizedValue) {
+      return 0
+    }
+
+    const cachedValue = cache.get(normalizedValue)
+    if (cachedValue !== undefined) {
+      return cachedValue
+    }
+
+    const totalMinutes = normalizedValue
+      .split(",")
+      .map((segment) => parseLineStopSegmentMinutes(segment))
+      .reduce((total, minutes) => total + minutes, 0)
+
+    cache.set(normalizedValue, totalMinutes)
+    return totalMinutes
+  }
+}
+
 function buildDateKey(monthKey: string | null, dayValue: string | number | null | undefined): string | null {
   if (!monthKey) return null
   const monthMatch = monthKey.match(/^(\d{4})-(\d{2})$/)
@@ -126,6 +164,8 @@ function buildDateKey(monthKey: string | null, dayValue: string | number | null 
 }
 
 export function buildDowntimeProcessingRows(documents: DowntimeSavedDocument[]): DowntimeProcessingRow[] {
+  const getLineStopMinutes = buildLineStopMinutesResolver()
+
   return documents.flatMap((document) => {
     const rows = document.aoa.slice(1)
 
@@ -159,7 +199,7 @@ export function buildDowntimeProcessingRows(documents: DowntimeSavedDocument[]):
           repairTime: normalizeNumber(row[14]),
           sparePart: normalizeText(row[15]),
           lineStop: normalizeText(row[16]),
-          lineStopMinutes: computeLineStopMinutes(normalizeText(row[16])),
+          lineStopMinutes: getLineStopMinutes(normalizeText(row[16])),
           startAwal: normalizeText(row[17]),
           stopKarena: normalizeText(row[18]),
         },
@@ -270,4 +310,56 @@ export function buildDowntimeProcessingAoA(rows: DowntimeProcessingRow[]): (stri
       row.sheetName,
     ]),
   ]
+}
+
+export function buildDowntimeProcessingDerivedResult(
+  documents: DowntimeSavedDocument[],
+  options: DowntimeFilterOptions & {
+    activeLineNumbers: Set<number>
+    dateSortOrder: "asc" | "desc"
+  },
+): DowntimeProcessingDerivedResult {
+  const rows = buildDowntimeProcessingRows(documents)
+  const lineOptions = getDowntimeLineOptions(rows, options.activeLineNumbers)
+  const filteredRows = filterDowntimeProcessingRows(rows, options)
+  const sortedRows = [...filteredRows].sort((left, right) => {
+    const dateCompare = left.dateKey.localeCompare(right.dateKey)
+    if (dateCompare !== 0) {
+      return options.dateSortOrder === "asc" ? dateCompare : -dateCompare
+    }
+
+    if (left.line !== right.line) {
+      return left.line - right.line
+    }
+
+    if (left.shift !== right.shift) {
+      return left.shift - right.shift
+    }
+
+    return left.id.localeCompare(right.id)
+  })
+
+  const totalSheets = new Set<string>()
+  let totalLineStopMinutes = 0
+  let rowsWithLineStop = 0
+
+  for (const row of sortedRows) {
+    totalSheets.add(row.sheetName)
+    totalLineStopMinutes += row.lineStopMinutes
+    if (row.lineStop.trim().length > 0) {
+      rowsWithLineStop += 1
+    }
+  }
+
+  return {
+    rows,
+    lineOptions,
+    filteredRows,
+    sortedRows,
+    resultAoa: buildDowntimeProcessingAoA(sortedRows),
+    totalSheets: totalSheets.size,
+    totalLineStopMinutes,
+    rowsWithLineStop,
+    averageLineStopMinutes: rowsWithLineStop > 0 ? Math.round(totalLineStopMinutes / rowsWithLineStop) : 0,
+  }
 }

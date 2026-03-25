@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useVirtualizer } from "@tanstack/react-virtual"
 import * as XLSX from "xlsx-js-style"
 import { Database, FileSpreadsheet, Loader2, Settings2 } from "lucide-react"
 import { toast } from "sonner"
@@ -12,7 +13,6 @@ import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import {
   DEFAULT_OEE_COMPARISON_THRESHOLDS,
@@ -39,11 +39,13 @@ import {
 } from "@/features/production-flow/ui/lib/dashboard-utils"
 import { formatDateTimeIndonesia, type DateDisplayMode } from "@/features/production-flow/ui/lib/date-display"
 import {
-  buildOeeComparison,
+  applyOeeComparisonThresholds,
+  buildOeeComparisonBase,
+  buildOeeComparisonDetailRow,
   filterOeeComparisonRows,
-  type OeeComparisonRow,
   type OeeComparisonStatus,
   type OeeComparisonStatusFilter,
+  type OeeComparisonTableRow,
 } from "@/features/production-flow/ui/lib/oee-comparison"
 import { OeeComparisonDetailView } from "@/features/production-flow/ui/components/oee-comparison-detail-view"
 
@@ -143,6 +145,123 @@ function isSameThresholds(left: OeeComparisonThresholds, right: OeeComparisonThr
   return THRESHOLD_FIELDS.every((field) => Math.abs(left[field.key] - right[field.key]) < 1e-12)
 }
 
+const OEE_TABLE_COLUMNS = [
+  { key: "date", label: "Tanggal", className: "minmax(96px, 1fr)" },
+  { key: "line", label: "Line", className: "minmax(88px, 0.85fr)" },
+  { key: "shift", label: "Shift", className: "minmax(84px, 0.85fr)" },
+  { key: "regu", label: "Regu", className: "minmax(70px, 0.7fr)" },
+  { key: "calendar", label: "Calendar (E/R)", className: "minmax(140px, 1.15fr)" },
+  { key: "no-order", label: "No Order (E/R)", className: "minmax(140px, 1.15fr)" },
+  { key: "break-time", label: "Break Time (E/R)", className: "minmax(140px, 1.15fr)" },
+  { key: "maintenance", label: "Maintenance (E/R)", className: "minmax(150px, 1.2fr)" },
+  { key: "trial", label: "Trial (E/R)", className: "minmax(120px, 1fr)" },
+  { key: "schedule-loss", label: "Schedule Loss (E/R)", className: "minmax(155px, 1.25fr)" },
+  { key: "planned-dt", label: "Planned DT (E/R)", className: "minmax(145px, 1.2fr)" },
+  { key: "unplanned-dt", label: "Unplanned DT (E/R)", className: "minmax(155px, 1.25fr)" },
+  { key: "std-output", label: "Std Output (E/R)", className: "minmax(145px, 1.15fr)" },
+  { key: "good-kg", label: "Good Kg (E/R)", className: "minmax(135px, 1.1fr)" },
+  { key: "actual", label: "Actual (E/R)", className: "minmax(130px, 1.05fr)" },
+  { key: "item-distinct", label: "Item Distinct (E/R)", className: "minmax(150px, 1.2fr)" },
+  { key: "status", label: "Status", className: "minmax(100px, 0.9fr)" },
+  { key: "notes", label: "Catatan", className: "minmax(220px, 1.9fr)" },
+] as const
+
+const OEE_TABLE_GRID_TEMPLATE = OEE_TABLE_COLUMNS.map((column) => column.className).join(" ")
+const OEE_TABLE_ROW_HEIGHT = 44
+
+interface OeeComparisonVirtualTableProps {
+  rows: OeeComparisonTableRow[]
+  onOpenDetail: (rowKey: string) => void
+}
+
+function OeeComparisonVirtualTable({
+  rows,
+  onOpenDetail,
+}: OeeComparisonVirtualTableProps) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  // TanStack Virtual manages its own imperative virtualizer instance here.
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => OEE_TABLE_ROW_HEIGHT,
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  if (rows.length === 0) {
+    return (
+      <div className="px-4 py-8 text-center text-xs text-muted-foreground">
+        Tidak ada data perbandingan untuk filter saat ini.
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-w-[2200px]">
+      <div
+        className="grid border-b bg-muted/30 text-xs font-medium text-muted-foreground"
+        style={{ gridTemplateColumns: OEE_TABLE_GRID_TEMPLATE }}
+      >
+        {OEE_TABLE_COLUMNS.map((column) => (
+          <div key={column.key} className="border-r px-3 py-2 last:border-r-0">
+            {column.label}
+          </div>
+        ))}
+      </div>
+
+      <div ref={parentRef} className="h-[60vh] overflow-auto" style={{ contain: "strict" }}>
+        <div className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            return (
+              <div
+                key={row.key}
+                className="absolute left-0 top-0 grid w-full border-b text-xs"
+                style={{
+                  gridTemplateColumns: OEE_TABLE_GRID_TEMPLATE,
+                  transform: `translateY(${virtualRow.start}px)`,
+                  minHeight: `${virtualRow.size}px`,
+                }}
+              >
+                <div className="border-r px-3 py-2">{formatComparisonDate(row.dateKey)}</div>
+                <div className="border-r px-3 py-2">{row.lineLabel}</div>
+                <div className="border-r px-3 py-2">{row.shiftLabel}</div>
+                <div className="border-r px-3 py-2">{row.reguKey}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryCalendarTime)} / {formatOutputNumber(row.reportCalendarTime)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryNoOrder)} / {formatOutputNumber(row.reportNoOrder)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryBreakTime)} / {formatOutputNumber(row.reportBreakTime)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryMaintenance)} / {formatOutputNumber(row.reportMaintenance)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryTrial)} / {formatOutputNumber(row.reportTrial)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryScheduleLoss)} / {formatOutputNumber(row.reportScheduleLoss)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryPlannedDt)} / {formatOutputNumber(row.reportPlannedDt)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryUnplannedDt)} / {formatOutputNumber(row.reportUnplannedDt)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryStandardOutput)} / {formatOutputNumber(row.reportStandardOutput)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryGoodOutputKg)} / {formatOutputNumber(row.reportGoodOutputKg)}</div>
+                <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryActualOutput)} / {formatOutputNumber(row.reportActualOutput)}</div>
+                <div className="border-r px-3 py-2 text-right">{row.entryItemDistinctCount} / {row.reportItemDistinctCount}</div>
+                <div className="border-r px-3 py-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenDetail(row.key)}
+                    className="inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    aria-label={`Lihat detail ${getStatusLabel(row.status)} untuk ${row.lineLabel} ${row.shiftLabel} Regu ${row.reguKey}`}
+                  >
+                    <Badge variant={getStatusBadgeVariant(row.status)} className="cursor-pointer text-[10px] hover:opacity-90 sm:text-xs">
+                      {getStatusLabel(row.status)}
+                    </Badge>
+                  </button>
+                </div>
+                <div className="px-3 py-2 text-muted-foreground">{row.notes.length > 0 ? row.notes.join(", ") : "-"}</div>
+              </div>
+            )
+          })}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers }: OeeProcessingTabProps) {
   const [entryData, setEntryData] = useState<OeeEntrySavedDocument | null>(null)
   const [entrySnapshotKey, setEntrySnapshotKey] = useState("")
@@ -158,6 +277,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [isSavingThresholds, setIsSavingThresholds] = useState(false)
   const [thresholdUpdatedAt, setThresholdUpdatedAt] = useState<Date | null>(null)
   const [savedThresholds, setSavedThresholds] = useState<OeeComparisonThresholds>(DEFAULT_OEE_COMPARISON_THRESHOLDS)
+  const [appliedThresholds, setAppliedThresholds] = useState<OeeComparisonThresholds>(DEFAULT_OEE_COMPARISON_THRESHOLDS)
   const [thresholdInputs, setThresholdInputs] = useState<Record<keyof OeeComparisonThresholds, string>>(
     thresholdsToInputs(DEFAULT_OEE_COMPARISON_THRESHOLDS)
   )
@@ -181,6 +301,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       projectId,
       (config) => {
         setSavedThresholds(config.thresholds)
+        setAppliedThresholds(config.thresholds)
         setThresholdInputs(thresholdsToInputs(config.thresholds))
         setThresholdUpdatedAt(config.updatedAt)
       },
@@ -208,9 +329,14 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     [effectiveThresholds, savedThresholds]
   )
 
+  const isThresholdPendingApply = useMemo(
+    () => !isSameThresholds(effectiveThresholds, appliedThresholds),
+    [appliedThresholds, effectiveThresholds]
+  )
+
   const isUsingDefaultThreshold = useMemo(
-    () => isSameThresholds(effectiveThresholds, DEFAULT_OEE_COMPARISON_THRESHOLDS),
-    [effectiveThresholds]
+    () => isSameThresholds(appliedThresholds, DEFAULT_OEE_COMPARISON_THRESHOLDS),
+    [appliedThresholds]
   )
 
   useEffect(() => {
@@ -232,17 +358,21 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const reportLoading = Boolean(activeMonthSnapshotKey) && reportSnapshotKey !== activeMonthSnapshotKey
   const isLoading = entryLoading || reportLoading
 
-  const comparisonResult = useMemo(() => {
+  const comparisonBaseResult = useMemo(() => {
     if (!scopedEntryData?.aoa || !scopedReportData?.aoa) return null
-    return buildOeeComparison({
+    return buildOeeComparisonBase({
       entryAoa: scopedEntryData.aoa as CellValue[][],
       reportAoa: scopedReportData.aoa as CellValue[][],
       activeLineNumbers,
-      thresholds: effectiveThresholds,
     })
-  }, [activeLineNumbers, effectiveThresholds, scopedEntryData?.aoa, scopedReportData?.aoa])
+  }, [activeLineNumbers, scopedEntryData?.aoa, scopedReportData?.aoa])
 
-  const comparisonRows = useMemo<OeeComparisonRow[]>(() => comparisonResult?.rows ?? [], [comparisonResult?.rows])
+  const comparisonResult = useMemo(() => {
+    if (!comparisonBaseResult) return null
+    return applyOeeComparisonThresholds(comparisonBaseResult, appliedThresholds)
+  }, [appliedThresholds, comparisonBaseResult])
+
+  const comparisonRows = useMemo<OeeComparisonTableRow[]>(() => comparisonResult?.rows ?? [], [comparisonResult?.rows])
 
   const filteredComparisonRows = useMemo(
     () =>
@@ -255,8 +385,11 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   )
 
   const selectedDetailRow = useMemo(
-    () => comparisonRows.find((row) => row.key === selectedDetailRowKey) ?? null,
-    [comparisonRows, selectedDetailRowKey]
+    () =>
+      selectedDetailRowKey && comparisonBaseResult
+        ? buildOeeComparisonDetailRow(comparisonBaseResult, selectedDetailRowKey, appliedThresholds)
+        : null,
+    [appliedThresholds, comparisonBaseResult, selectedDetailRowKey]
   )
 
   function handleOpenDetail(rowKey: string) {
@@ -277,6 +410,10 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     setThresholdInputs(thresholdsToInputs(DEFAULT_OEE_COMPARISON_THRESHOLDS))
   }
 
+  function handleApplyThresholds() {
+    setAppliedThresholds(effectiveThresholds)
+  }
+
   async function handleSaveThresholds() {
     setIsSavingThresholds(true)
     const result = await saveOeeComparisonThresholdConfig(projectId, effectiveThresholds)
@@ -285,6 +422,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       toast.error(result.error)
       return
     }
+    setSavedThresholds(effectiveThresholds)
+    setAppliedThresholds(effectiveThresholds)
     toast.success("Threshold OEE berhasil disimpan")
   }
 
@@ -600,7 +739,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                         ))}
                       </div>
 
-                      <div className="flex flex-col gap-2 sm:flex-row sm:justify-between">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-between">
                         <Button
                           type="button"
                           variant="ghost"
@@ -610,20 +749,32 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                         >
                           Reset default
                         </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={handleSaveThresholds}
-                          disabled={!isThresholdDirty || isSavingThresholds}
-                          className="h-8 text-xs"
-                        >
-                          {isSavingThresholds ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                          Simpan
-                        </Button>
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleApplyThresholds}
+                            disabled={!isThresholdPendingApply}
+                            className="h-8 text-xs"
+                          >
+                            Terapkan
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={handleSaveThresholds}
+                            disabled={!isThresholdDirty || isSavingThresholds}
+                            className="h-8 text-xs"
+                          >
+                            {isSavingThresholds ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                            Simpan
+                          </Button>
+                        </div>
                       </div>
 
                       <p className="text-[11px] text-muted-foreground">
-                        Mode: {isUsingDefaultThreshold ? "Default" : "Custom"}
+                        Mode aktif: {isUsingDefaultThreshold ? "Default" : "Custom"}
                       </p>
                     </PopoverContent>
                   </Popover>
@@ -657,102 +808,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               </Button>
             </div>
 
-            <div className="rounded-md border">
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="whitespace-nowrap text-xs">Tanggal</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">Line</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">Shift</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">Regu</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Calendar (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">No Order (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Break Time (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Maintenance (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Trial (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Schedule Loss (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Planned DT (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Unplanned DT (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Std Output (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Good Kg (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Actual (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs text-right">Item Distinct (E/R)</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">Status</TableHead>
-                      <TableHead className="whitespace-nowrap text-xs">Catatan</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredComparisonRows.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={18} className="py-8 text-center text-xs text-muted-foreground">
-                          Tidak ada data perbandingan untuk filter saat ini.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      filteredComparisonRows.map((row) => (
-                        <TableRow key={row.key}>
-                          <TableCell className="text-xs">{formatComparisonDate(row.dateKey)}</TableCell>
-                          <TableCell className="text-xs">{row.lineLabel}</TableCell>
-                          <TableCell className="text-xs">{row.shiftLabel}</TableCell>
-                          <TableCell className="text-xs">{row.reguKey}</TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryCalendarTime)} / {formatOutputNumber(row.reportCalendarTime)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryNoOrder)} / {formatOutputNumber(row.reportNoOrder)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryBreakTime)} / {formatOutputNumber(row.reportBreakTime)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryMaintenance)} / {formatOutputNumber(row.reportMaintenance)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryTrial)} / {formatOutputNumber(row.reportTrial)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryScheduleLoss)} / {formatOutputNumber(row.reportScheduleLoss)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryPlannedDt)} / {formatOutputNumber(row.reportPlannedDt)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryUnplannedDt)} / {formatOutputNumber(row.reportUnplannedDt)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryStandardOutput)} / {formatOutputNumber(row.reportStandardOutput)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryGoodOutputKg)} / {formatOutputNumber(row.reportGoodOutputKg)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {formatOutputNumber(row.entryActualOutput)} / {formatOutputNumber(row.reportActualOutput)}
-                          </TableCell>
-                          <TableCell className="text-right text-xs">
-                            {row.entryItemDistinctCount} / {row.reportItemDistinctCount}
-                          </TableCell>
-                          <TableCell>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenDetail(row.key)}
-                              className="inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                              aria-label={`Lihat detail ${getStatusLabel(row.status)} untuk ${row.lineLabel} ${row.shiftLabel} Regu ${row.reguKey}`}
-                            >
-                              <Badge variant={getStatusBadgeVariant(row.status)} className="cursor-pointer text-[10px] hover:opacity-90 sm:text-xs">
-                                {getStatusLabel(row.status)}
-                              </Badge>
-                            </button>
-                          </TableCell>
-                          <TableCell className="max-w-[14rem] text-xs text-muted-foreground">
-                            {row.notes.length > 0 ? row.notes.join(", ") : "-"}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
+            <div className="overflow-x-auto rounded-md border">
+              <OeeComparisonVirtualTable rows={filteredComparisonRows} onOpenDetail={handleOpenDetail} />
             </div>
           </>
         ) : (

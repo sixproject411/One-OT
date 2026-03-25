@@ -128,7 +128,7 @@ export interface OeeComparisonItemBreakdown {
   onlyInReportItems: string[]
 }
 
-export interface OeeComparisonRow {
+export interface OeeComparisonTableRow {
   key: string
   dateKey: string
   lineNumber: number
@@ -173,19 +173,51 @@ export interface OeeComparisonRow {
   entryActualOutput: number | null
   reportActualOutput: number | null
   gapActualOutput: number | null
-  metricDetails: OeeComparisonMetricDetail[]
-  matchedMetricCount: number
-  mismatchedMetricCount: number
   hasDuplicateEntry: boolean
   hasDuplicateReport: boolean
   hasSplitItem: boolean
+  status: OeeComparisonStatus
+  notes: string[]
+}
+
+export interface OeeComparisonRow extends OeeComparisonTableRow {
+  metricDetails: OeeComparisonMetricDetail[]
+  matchedMetricCount: number
+  mismatchedMetricCount: number
   rateItemCount: number
   rateMismatchItemCount: number
   rateAmbiguousItemCount: number
   rateComparisons: OeeRateItemComparison[]
   itemBreakdown: OeeComparisonItemBreakdown
-  status: OeeComparisonStatus
-  notes: string[]
+}
+
+interface OeeComparisonBaseRow extends OeeComparisonTableRow {
+  entryItems: string[]
+  reportItems: string[]
+  entryRateItemMap: Map<string, RateItemAggregate>
+  reportRateItemMap: Map<string, RateItemAggregate>
+}
+
+export interface OeeComparisonBaseSummary {
+  overlapDateCount: number
+  rowCount: number
+  splitItemCount: number
+  duplicateCount: number
+  excludedInactiveLineCount: number
+  nonOverlappingEntryDateCount: number
+  nonOverlappingReportDateCount: number
+}
+
+export interface BuildOeeComparisonBaseResult {
+  rows: OeeComparisonBaseRow[]
+  summary: OeeComparisonBaseSummary
+  overlapDates: string[]
+}
+
+export interface BuildOeeComparisonThresholdResult {
+  rows: OeeComparisonTableRow[]
+  summary: OeeComparisonSummary
+  overlapDates: string[]
 }
 
 export interface OeeComparisonSummary {
@@ -203,7 +235,7 @@ export interface OeeComparisonSummary {
 }
 
 export interface BuildOeeComparisonResult {
-  rows: OeeComparisonRow[]
+  rows: OeeComparisonTableRow[]
   summary: OeeComparisonSummary
   overlapDates: string[]
 }
@@ -1071,9 +1103,17 @@ export function buildOeeComparison({
   activeLineNumbers,
   thresholds,
 }: BuildOeeComparisonParams): BuildOeeComparisonResult {
+  const baseResult = buildOeeComparisonBase({ entryAoa, reportAoa, activeLineNumbers })
+  return applyOeeComparisonThresholds(baseResult, thresholds)
+}
+
+export function buildOeeComparisonBase({
+  entryAoa,
+  reportAoa,
+  activeLineNumbers,
+}: Omit<BuildOeeComparisonParams, "thresholds">): BuildOeeComparisonBaseResult {
   const entry = collectEntryGroups(entryAoa)
   const report = collectReportGroups(reportAoa)
-  const resolvedThresholds = resolveOeeComparisonThresholds(thresholds)
 
   const overlapDates = Array.from(entry.dates)
     .filter((dateKey) => report.dates.has(dateKey))
@@ -1083,7 +1123,7 @@ export function buildOeeComparison({
   entry.map.forEach((_value, key) => keys.add(key))
   report.map.forEach((_value, key) => keys.add(key))
 
-  const rows: OeeComparisonRow[] = []
+  const rows: OeeComparisonBaseRow[] = []
   const excludedInactiveLines = new Set<number>()
 
   keys.forEach((key) => {
@@ -1150,198 +1190,6 @@ export function buildOeeComparison({
 
     const entryItems = Array.from(entryGroup?.itemSet ?? []).sort()
     const reportItems = Array.from(reportGroup?.itemSet ?? []).sort()
-    const reportItemSet = new Set(reportItems)
-    const entryItemSet = new Set(entryItems)
-    const onlyInEntryItems = entryItems.filter((item) => !reportItemSet.has(item))
-    const onlyInReportItems = reportItems.filter((item) => !entryItemSet.has(item))
-
-    const rateItemKeys = Array.from(new Set<string>([...entryItems, ...reportItems])).sort()
-    const rateComparisons: OeeRateItemComparison[] = rateItemKeys.map((itemKey) => {
-      const entryRateAggregate = entryGroup?.rateItemMap.get(itemKey) ?? null
-      const reportRateAggregate = reportGroup?.rateItemMap.get(itemKey) ?? null
-
-      const metrics: OeeRateMetricDetail[] = [
-        buildRateMetricDetail({
-          key: "availabilityRate",
-          label: "AR",
-          itemKey,
-          entrySet: entryRateAggregate?.availabilityRateSet ?? null,
-          reportSet: reportRateAggregate?.availabilityRateSet ?? null,
-        }),
-        buildRateMetricDetail({
-          key: "performanceRate",
-          label: "PR",
-          itemKey,
-          entrySet: entryRateAggregate?.performanceRateSet ?? null,
-          reportSet: reportRateAggregate?.performanceRateSet ?? null,
-        }),
-        buildRateMetricDetail({
-          key: "qualityRate",
-          label: "QR",
-          itemKey,
-          entrySet: entryRateAggregate?.qualityRateSet ?? null,
-          reportSet: reportRateAggregate?.qualityRateSet ?? null,
-        }),
-        buildRateMetricDetail({
-          key: "oeeRate",
-          label: "OEE",
-          itemKey,
-          entrySet: entryRateAggregate?.oeeRateSet ?? null,
-          reportSet: reportRateAggregate?.oeeRateSet ?? null,
-        }),
-      ]
-
-      const matchedMetricCount = metrics.filter((metric) => metric.outcome === "match").length
-      const mismatchedMetricCount = metrics.filter((metric) => metric.outcome === "mismatch").length
-
-      const notes: string[] = []
-      if ((entryRateAggregate?.rowCount ?? 0) > 1) notes.push(`Duplikat item Entry (${entryRateAggregate?.rowCount})`)
-      if ((reportRateAggregate?.rowCount ?? 0) > 1) notes.push(`Duplikat item Report (${reportRateAggregate?.rowCount})`)
-
-      return {
-        itemKey,
-        entryRowCount: entryRateAggregate?.rowCount ?? 0,
-        reportRowCount: reportRateAggregate?.rowCount ?? 0,
-        metrics,
-        matchedMetricCount,
-        mismatchedMetricCount,
-        notes,
-      }
-    })
-
-    const rateMismatchItemCount = rateComparisons.filter((item) => item.mismatchedMetricCount > 0).length
-    const rateAmbiguousItemCount = rateComparisons.filter((item) =>
-      item.metrics.some((metric) =>
-        metric.outcome === "ambiguous-entry" || metric.outcome === "ambiguous-report" || metric.outcome === "ambiguous-both"
-      )
-    ).length
-
-    const metricDetails: OeeComparisonMetricDetail[] = [
-      buildMetricDetail({
-        key: "noOrder",
-        label: "No Order",
-        unit: "minute",
-        entryValue: entryNoOrder,
-        reportValue: reportNoOrder,
-        tolerance: resolvedThresholds.noOrder,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "breakTime",
-        label: "Break Time",
-        unit: "minute",
-        entryValue: entryBreakTime,
-        reportValue: reportBreakTime,
-        tolerance: resolvedThresholds.breakTime,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "maintenance",
-        label: "Maintenance",
-        unit: "minute",
-        entryValue: entryMaintenance,
-        reportValue: reportMaintenance,
-        tolerance: resolvedThresholds.maintenance,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "trial",
-        label: "Trial",
-        unit: "minute",
-        entryValue: entryTrial,
-        reportValue: reportTrial,
-        tolerance: resolvedThresholds.trial,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "calendarTime",
-        label: "Calendar Time",
-        unit: "minute",
-        entryValue: entryCalendarTime,
-        reportValue: reportCalendarTime,
-        tolerance: resolvedThresholds.calendarTime,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "scheduleLoss",
-        label: "Schedule Loss",
-        unit: "minute",
-        entryValue: entryScheduleLoss,
-        reportValue: reportScheduleLoss,
-        tolerance: resolvedThresholds.scheduleLoss,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "plannedDt",
-        label: "Planned DT",
-        unit: "minute",
-        entryValue: entryPlannedDt,
-        reportValue: reportPlannedDt,
-        tolerance: resolvedThresholds.plannedDt,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "unplannedDt",
-        label: "Unplanned DT",
-        unit: "minute",
-        entryValue: entryUnplannedDt,
-        reportValue: reportUnplannedDt,
-        tolerance: resolvedThresholds.unplannedDt,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "standardOutput",
-        label: "Standard Output",
-        unit: "count",
-        entryValue: entryStandardOutput,
-        reportValue: reportStandardOutput,
-        tolerance: resolvedThresholds.standardOutput,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "goodOutputKg",
-        label: "Good Output Kg",
-        unit: "kg",
-        entryValue: entryGoodOutputKg,
-        reportValue: reportGoodOutputKg,
-        tolerance: resolvedThresholds.goodOutputKg,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "actualOutput",
-        label: "Actual Output",
-        unit: "count",
-        entryValue: entryActualOutput,
-        reportValue: reportActualOutput,
-        tolerance: resolvedThresholds.actualOutput,
-        affectsStatus: true,
-      }),
-      buildMetricDetail({
-        key: "itemDistinctCount",
-        label: "Item Distinct",
-        unit: "count",
-        entryValue: entryGroup?.itemSet.size ?? null,
-        reportValue: reportGroup?.itemSet.size ?? null,
-        tolerance: 0,
-        affectsStatus: false,
-      }),
-    ]
-
-    const matchedMetricCount = metricDetails.filter((metric) => metric.outcome === "match").length
-    const mismatchedMetricCount = metricDetails.filter(
-      (metric) => metric.outcome === "mismatch" && metric.affectsStatus
-    ).length
-
-    let status: OeeComparisonStatus = "ok"
-    if (!entryGroup && reportGroup) {
-      status = "missing-entry"
-    } else if (entryGroup && !reportGroup) {
-      status = "missing-report"
-    } else {
-      const hasMismatch = metricDetails.some((metric) => metric.affectsStatus && metric.outcome === "mismatch")
-      status = hasMismatch ? "mismatch" : "ok"
-    }
-
     rows.push({
       key,
       dateKey: seed.dateKey,
@@ -1387,24 +1235,15 @@ export function buildOeeComparison({
       entryActualOutput,
       reportActualOutput,
       gapActualOutput,
-      metricDetails,
-      matchedMetricCount,
-      mismatchedMetricCount,
       hasDuplicateEntry,
       hasDuplicateReport,
       hasSplitItem,
-      rateItemCount: rateComparisons.length,
-      rateMismatchItemCount,
-      rateAmbiguousItemCount,
-      rateComparisons,
-      itemBreakdown: {
-        entryItems,
-        reportItems,
-        onlyInEntryItems,
-        onlyInReportItems,
-      },
-      status,
+      status: !entryGroup && reportGroup ? "missing-entry" : entryGroup && !reportGroup ? "missing-report" : "ok",
       notes,
+      entryItems,
+      reportItems,
+      entryRateItemMap: entryGroup?.rateItemMap ?? new Map<string, RateItemAggregate>(),
+      reportRateItemMap: reportGroup?.rateItemMap ?? new Map<string, RateItemAggregate>(),
     })
   })
 
@@ -1415,13 +1254,9 @@ export function buildOeeComparison({
     return left.reguKey.localeCompare(right.reguKey)
   })
 
-  const summary: OeeComparisonSummary = {
+  const summary: OeeComparisonBaseSummary = {
     overlapDateCount: overlapDates.length,
     rowCount: rows.length,
-    okCount: rows.filter((row) => row.status === "ok").length,
-    mismatchCount: rows.filter((row) => row.status === "mismatch").length,
-    missingEntryCount: rows.filter((row) => row.status === "missing-entry").length,
-    missingReportCount: rows.filter((row) => row.status === "missing-report").length,
     splitItemCount: rows.filter((row) => row.entryItemDistinctCount !== row.reportItemDistinctCount).length,
     duplicateCount: rows.filter((row) => row.entryRowCount > 1 || row.reportRowCount > 1).length,
     excludedInactiveLineCount: excludedInactiveLines.size,
@@ -1432,7 +1267,157 @@ export function buildOeeComparison({
   return { rows, summary, overlapDates }
 }
 
-export function filterOeeComparisonRows(rows: OeeComparisonRow[], options: FilterOeeComparisonOptions): OeeComparisonRow[] {
+function buildMetricDetailsForRow(
+  row: OeeComparisonTableRow,
+  thresholds: OeeComparisonThresholds
+): OeeComparisonMetricDetail[] {
+  return [
+    buildMetricDetail({ key: "noOrder", label: "No Order", unit: "minute", entryValue: row.entryNoOrder, reportValue: row.reportNoOrder, tolerance: thresholds.noOrder, affectsStatus: true }),
+    buildMetricDetail({ key: "breakTime", label: "Break Time", unit: "minute", entryValue: row.entryBreakTime, reportValue: row.reportBreakTime, tolerance: thresholds.breakTime, affectsStatus: true }),
+    buildMetricDetail({ key: "maintenance", label: "Maintenance", unit: "minute", entryValue: row.entryMaintenance, reportValue: row.reportMaintenance, tolerance: thresholds.maintenance, affectsStatus: true }),
+    buildMetricDetail({ key: "trial", label: "Trial", unit: "minute", entryValue: row.entryTrial, reportValue: row.reportTrial, tolerance: thresholds.trial, affectsStatus: true }),
+    buildMetricDetail({ key: "calendarTime", label: "Calendar Time", unit: "minute", entryValue: row.entryCalendarTime, reportValue: row.reportCalendarTime, tolerance: thresholds.calendarTime, affectsStatus: true }),
+    buildMetricDetail({ key: "scheduleLoss", label: "Schedule Loss", unit: "minute", entryValue: row.entryScheduleLoss, reportValue: row.reportScheduleLoss, tolerance: thresholds.scheduleLoss, affectsStatus: true }),
+    buildMetricDetail({ key: "plannedDt", label: "Planned DT", unit: "minute", entryValue: row.entryPlannedDt, reportValue: row.reportPlannedDt, tolerance: thresholds.plannedDt, affectsStatus: true }),
+    buildMetricDetail({ key: "unplannedDt", label: "Unplanned DT", unit: "minute", entryValue: row.entryUnplannedDt, reportValue: row.reportUnplannedDt, tolerance: thresholds.unplannedDt, affectsStatus: true }),
+    buildMetricDetail({ key: "standardOutput", label: "Standard Output", unit: "count", entryValue: row.entryStandardOutput, reportValue: row.reportStandardOutput, tolerance: thresholds.standardOutput, affectsStatus: true }),
+    buildMetricDetail({ key: "goodOutputKg", label: "Good Output Kg", unit: "kg", entryValue: row.entryGoodOutputKg, reportValue: row.reportGoodOutputKg, tolerance: thresholds.goodOutputKg, affectsStatus: true }),
+    buildMetricDetail({ key: "actualOutput", label: "Actual Output", unit: "count", entryValue: row.entryActualOutput, reportValue: row.reportActualOutput, tolerance: thresholds.actualOutput, affectsStatus: true }),
+    buildMetricDetail({ key: "itemDistinctCount", label: "Item Distinct", unit: "count", entryValue: row.entryItemDistinctCount, reportValue: row.reportItemDistinctCount, tolerance: 0, affectsStatus: false }),
+  ]
+}
+
+function getRowStatus(
+  row: OeeComparisonTableRow,
+  metricDetails: OeeComparisonMetricDetail[]
+): { status: OeeComparisonStatus; matchedMetricCount: number; mismatchedMetricCount: number } {
+  const matchedMetricCount = metricDetails.filter((metric) => metric.outcome === "match").length
+  const mismatchedMetricCount = metricDetails.filter((metric) => metric.outcome === "mismatch" && metric.affectsStatus).length
+
+  if (row.entryRowCount === 0 && row.reportRowCount > 0) {
+    return { status: "missing-entry", matchedMetricCount, mismatchedMetricCount }
+  }
+  if (row.entryRowCount > 0 && row.reportRowCount === 0) {
+    return { status: "missing-report", matchedMetricCount, mismatchedMetricCount }
+  }
+
+  const hasMismatch = metricDetails.some((metric) => metric.affectsStatus && metric.outcome === "mismatch")
+  return { status: hasMismatch ? "mismatch" : "ok", matchedMetricCount, mismatchedMetricCount }
+}
+
+export function applyOeeComparisonThresholds(
+  baseResult: BuildOeeComparisonBaseResult,
+  thresholds?: Partial<OeeComparisonThresholds>
+): BuildOeeComparisonThresholdResult {
+  const resolvedThresholds = resolveOeeComparisonThresholds(thresholds)
+
+  let okCount = 0
+  let mismatchCount = 0
+  let missingEntryCount = 0
+  let missingReportCount = 0
+
+  const rows = baseResult.rows.map<OeeComparisonTableRow>((row) => {
+    const metricDetails = buildMetricDetailsForRow(row, resolvedThresholds)
+    const { status } = getRowStatus(row, metricDetails)
+
+    if (status === "ok") okCount += 1
+    else if (status === "mismatch") mismatchCount += 1
+    else if (status === "missing-entry") missingEntryCount += 1
+    else if (status === "missing-report") missingReportCount += 1
+
+    return status === row.status ? row : { ...row, status }
+  })
+
+  return {
+    rows,
+    overlapDates: baseResult.overlapDates,
+    summary: {
+      ...baseResult.summary,
+      okCount,
+      mismatchCount,
+      missingEntryCount,
+      missingReportCount,
+    },
+  }
+}
+
+export function buildOeeComparisonDetailRow(
+  baseResult: BuildOeeComparisonBaseResult,
+  rowKey: string,
+  thresholds?: Partial<OeeComparisonThresholds>
+): OeeComparisonRow | null {
+  const baseRow = baseResult.rows.find((row) => row.key === rowKey)
+  if (!baseRow) return null
+
+  const resolvedThresholds = resolveOeeComparisonThresholds(thresholds)
+  const metricDetails = buildMetricDetailsForRow(baseRow, resolvedThresholds)
+  const { status, matchedMetricCount, mismatchedMetricCount } = getRowStatus(baseRow, metricDetails)
+
+  const reportItemSet = new Set(baseRow.reportItems)
+  const entryItemSet = new Set(baseRow.entryItems)
+  const onlyInEntryItems = baseRow.entryItems.filter((item) => !reportItemSet.has(item))
+  const onlyInReportItems = baseRow.reportItems.filter((item) => !entryItemSet.has(item))
+  const rateItemKeys = Array.from(new Set<string>([...baseRow.entryItems, ...baseRow.reportItems])).sort()
+
+  let rateMismatchItemCount = 0
+  let rateAmbiguousItemCount = 0
+
+  const rateComparisons = rateItemKeys.map<OeeRateItemComparison>((itemKey) => {
+    const entryRateAggregate = baseRow.entryRateItemMap.get(itemKey) ?? null
+    const reportRateAggregate = baseRow.reportRateItemMap.get(itemKey) ?? null
+    const metrics: OeeRateMetricDetail[] = [
+      buildRateMetricDetail({ key: "availabilityRate", label: "AR", itemKey, entrySet: entryRateAggregate?.availabilityRateSet ?? null, reportSet: reportRateAggregate?.availabilityRateSet ?? null }),
+      buildRateMetricDetail({ key: "performanceRate", label: "PR", itemKey, entrySet: entryRateAggregate?.performanceRateSet ?? null, reportSet: reportRateAggregate?.performanceRateSet ?? null }),
+      buildRateMetricDetail({ key: "qualityRate", label: "QR", itemKey, entrySet: entryRateAggregate?.qualityRateSet ?? null, reportSet: reportRateAggregate?.qualityRateSet ?? null }),
+      buildRateMetricDetail({ key: "oeeRate", label: "OEE", itemKey, entrySet: entryRateAggregate?.oeeRateSet ?? null, reportSet: reportRateAggregate?.oeeRateSet ?? null }),
+    ]
+    const matchedMetricCount = metrics.filter((metric) => metric.outcome === "match").length
+    const mismatchedMetricCount = metrics.filter((metric) => metric.outcome === "mismatch").length
+    const hasAmbiguousMetric = metrics.some(
+      (metric) =>
+        metric.outcome === "ambiguous-entry" || metric.outcome === "ambiguous-report" || metric.outcome === "ambiguous-both"
+    )
+    if (mismatchedMetricCount > 0) rateMismatchItemCount += 1
+    if (hasAmbiguousMetric) rateAmbiguousItemCount += 1
+
+    const notes: string[] = []
+    if ((entryRateAggregate?.rowCount ?? 0) > 1) notes.push(`Duplikat item Entry (${entryRateAggregate?.rowCount})`)
+    if ((reportRateAggregate?.rowCount ?? 0) > 1) notes.push(`Duplikat item Report (${reportRateAggregate?.rowCount})`)
+
+    return {
+      itemKey,
+      entryRowCount: entryRateAggregate?.rowCount ?? 0,
+      reportRowCount: reportRateAggregate?.rowCount ?? 0,
+      metrics,
+      matchedMetricCount,
+      mismatchedMetricCount,
+      notes,
+    }
+  })
+
+  return {
+    ...baseRow,
+    status,
+    metricDetails,
+    matchedMetricCount,
+    mismatchedMetricCount,
+    rateItemCount: rateComparisons.length,
+    rateMismatchItemCount,
+    rateAmbiguousItemCount,
+    rateComparisons,
+    itemBreakdown: {
+      entryItems: baseRow.entryItems,
+      reportItems: baseRow.reportItems,
+      onlyInEntryItems,
+      onlyInReportItems,
+    },
+  }
+}
+
+export function filterOeeComparisonRows(
+  rows: OeeComparisonTableRow[],
+  options: FilterOeeComparisonOptions
+): OeeComparisonTableRow[] {
   return rows.filter((row) => {
     if (options.hideMatched && row.status === "ok") return false
 

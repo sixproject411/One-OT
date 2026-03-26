@@ -77,8 +77,8 @@ const ANALYSIS_LINE_SUMMARY_COLUMNS: AnalysisLineSummaryColumn[] = [
   { key: "rp-awal", label: "RP Awal", template: "minmax(120px, 1fr)", align: "right" },
   { key: "rp-update", label: "RP Update", template: "minmax(120px, 1fr)", align: "right" },
   { key: "lhp", label: "LHP", template: "minmax(120px, 1fr)", align: "right" },
-  { key: "bp", label: "BP BS", template: "minmax(120px, 1fr)", align: "right" },
-  { key: "eepe", label: "EEPE BS", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "bp", label: "BP BS %", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "eepe", label: "EEPE BS %", template: "minmax(120px, 1fr)", align: "right" },
   { key: "oee-reject", label: "OEE Reject", template: "minmax(120px, 1fr)", align: "right" },
   { key: "oee-output", label: "OEE Output", template: "minmax(140px, 1.1fr)", align: "right" },
   { key: "avg-oee", label: "Avg OEE", template: "minmax(120px, 1fr)", align: "right" },
@@ -272,7 +272,13 @@ function buildLineOptions(lines: DailyAnalysisLineSummary[], activeLineNumbers: 
   return options
 }
 
-function buildSummaryCardsFromLines(lines: DailyAnalysisLineSummary[], sourceCount: number): DailyAnalysisMetricCard[] {
+function buildSummaryCardsFromLines(
+  lines: DailyAnalysisLineSummary[],
+  sourceCount: number,
+  bpTotalPercent: number | null,
+  eepeTotalPercent: number | null,
+  useOverallPercent: boolean,
+): DailyAnalysisMetricCard[] {
   const sumField = (selector: (line: DailyAnalysisLineSummary) => number | null): number | null => {
     let found = false
     let total = 0
@@ -302,8 +308,8 @@ function buildSummaryCardsFromLines(lines: DailyAnalysisLineSummary[], sourceCou
     { key: "rp-awal", label: "Total RP Awal", value: sumField((line) => line.rpAwalPlan), unit: "qty" },
     { key: "rp-update", label: "Total RP Update", value: sumField((line) => line.rpUpdatePlan), unit: "qty" },
     { key: "lhp", label: "Total LHP", value: sumField((line) => line.lhpActual), unit: "qty" },
-    { key: "bp", label: "Total BS BP", value: sumField((line) => line.bpTotalBs), unit: "qty" },
-    { key: "eepe", label: "Total BS EEPE", value: sumField((line) => line.eepeTotalBs), unit: "qty" },
+    { key: "bp", label: "Total BS BP", value: useOverallPercent ? bpTotalPercent : sumField((line) => line.bpTotalBs), unit: "%" },
+    { key: "eepe", label: "Total BS EEPE", value: useOverallPercent ? eepeTotalPercent : sumField((line) => line.eepeTotalBs), unit: "%" },
     { key: "oee", label: "Total Reject OEE", value: sumField((line) => line.oeeRejects), unit: "qty" },
     { key: "oee-output", label: "Actual Output OEE", value: sumField((line) => line.oeeActualOutput), unit: "qty" },
     { key: "oee-avg", label: "Rata-rata OEE", value: averageField((line) => line.oeeAverage), unit: "%" },
@@ -718,18 +724,24 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       })
     })
   }, [analysis, effectiveSelectedLine, hidePvaAwal, hidePvaLhp, hidePvaUpdate])
-  const visibleSummaryCards = useMemo(
-    () => (analysis ? buildSummaryCardsFromLines(filteredLines, analysis.availableSourceCount) : []),
-    [analysis, filteredLines],
-  )
+  const visibleSummaryCards = useMemo(() => {
+    if (!analysis) return []
+    return buildSummaryCardsFromLines(
+      filteredLines,
+      analysis.availableSourceCount,
+      analysis.summaryCards.find((card) => card.key === "bp")?.value ?? null,
+      analysis.summaryCards.find((card) => card.key === "eepe")?.value ?? null,
+      effectiveSelectedLine === "all",
+    )
+  }, [analysis, effectiveSelectedLine, filteredLines])
   const visibleLineSummaryColumns = useMemo(() => ANALYSIS_LINE_SUMMARY_COLUMNS, [])
   const visibleLineDetailCards = useMemo(
     () => [
       ["RP Awal", selectedLineDetail?.rpAwalPlan],
       ["RP Update", selectedLineDetail?.rpUpdatePlan],
       ["LHP", selectedLineDetail?.lhpActual],
-      ["BP BS", selectedLineDetail?.bpTotalBs],
-      ["EEPE BS", selectedLineDetail?.eepeTotalBs],
+      ["BP BS %", selectedLineDetail?.bpTotalBs],
+      ["EEPE BS %", selectedLineDetail?.eepeTotalBs],
       ["OEE Reject", selectedLineDetail?.oeeRejects],
       ["OEE Actual Output", selectedLineDetail?.oeeActualOutput],
       ["OEE Rata-rata", selectedLineDetail?.oeeAverage],
@@ -964,7 +976,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
                   <CardContent className="space-y-1 p-4">
                     <p className="text-xs text-muted-foreground">{label}</p>
                     <p className="text-sm font-semibold">
-                      {label === "OEE Rata-rata"
+                      {label === "OEE Rata-rata" || label === "BP BS %" || label === "EEPE BS %"
                         ? formatPercentNumber(value as number | null)
                         : formatCellValue(value as number | null)}
                     </p>

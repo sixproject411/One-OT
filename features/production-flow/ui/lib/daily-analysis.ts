@@ -7,8 +7,13 @@ import { buildPlanVsActualAoaDualPlan } from "@/features/production-flow/data/pl
 import type { OeeEntrySavedDocument } from "@/features/production-flow/data/oee-entry-firestore"
 import type { RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import type { RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
+import { injectBpAggregateRows, normalizeBpPercentRows } from "@/features/production-flow/ui/lib/bp-bs-processing"
 import { buildDowntimeProcessingRows } from "@/features/production-flow/ui/lib/downtime-processing"
-import { injectEepeManualPercentRows, resolveEepeManualSchema } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
+import {
+  injectEepeManualAllLinesTotalRows,
+  injectEepeManualPercentRows,
+  resolveEepeManualSchema,
+} from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
 import { buildPlanVsActualDisplayModel, getPvaMetaCount } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 
@@ -94,10 +99,18 @@ interface DailyPvaAnalysisResult {
   dates: Set<string>
 }
 
-interface LineQtyRow {
-  lineNumber: number
-  lineLabel: string
-  qty: number
+interface DailyPercentSectionResult {
+  section: DailyAnalysisSection
+  lineTotals: Map<number, number>
+  totalPercent: number | null
+  dates: Set<string>
+}
+
+interface DailyPercentSectionResult {
+  section: DailyAnalysisSection
+  lineTotals: Map<number, number>
+  totalPercent: number | null
+  dates: Set<string>
 }
 
 interface BpDetailRow {
@@ -235,6 +248,13 @@ function parseLocalizedNumber(value: CellValue): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+function parsePercentNumber(value: CellValue): number | null {
+  if (typeof value === "string") {
+    return parseLocalizedNumber(value.replace(/%/g, "").trim())
+  }
+  return parseLocalizedNumber(value)
+}
+
 function toFourDigitYear(raw: number): number {
   if (raw >= 1000) return raw
   if (raw >= 70) return 1900 + raw
@@ -351,14 +371,6 @@ function normalizeLineNumber(value: CellValue): number | null {
   if (!match) return null
   const parsed = Number(match[1])
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null
-}
-
-function sumByLine(rows: LineQtyRow[]): Map<number, number> {
-  const map = new Map<number, number>()
-  for (const row of rows) {
-    map.set(row.lineNumber, (map.get(row.lineNumber) ?? 0) + row.qty)
-  }
-  return map
 }
 
 function indexPivotDateColumns(headerRow: CellValue[], dataStartCol: number, preferredMonth?: number): Map<string, number> {
@@ -573,12 +585,13 @@ function buildBpSection(
   data: BpRekapBsSavedDocument | null,
   dateKey: string,
   preferredMonth?: number,
-): { section: DailyAnalysisSection; lineTotals: Map<number, number>; dates: Set<string> } {
+): DailyPercentSectionResult {
   const dates = new Set<string>()
   if (!data || data.aoa.length < 4) {
     return {
       section: { key: "bp", label: "BP Rekap BS", description: "Ringkasan BS Packing per line untuk tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Info", "Item", "Persentase"], rows: [], stats: [] },
       lineTotals: new Map(),
+      totalPercent: null,
       dates,
     }
   }
@@ -588,29 +601,45 @@ function buildBpSection(
     return {
         section: { key: "bp", label: "BP Rekap BS", description: "Ringkasan BS Packing per line untuk tanggal terpilih.", available: true, rowCount: 0, columns: ["Line", "Info", "Item", "Persentase"], rows: [], stats: [{ label: "Status", value: "Struktur tidak dikenali" }] },
       lineTotals: new Map(),
+      totalPercent: null,
       dates,
     }
   }
 
-  const dateIndex = indexPivotDateColumns(data.aoa[0] ?? [], schema.dataStartCol, preferredMonth)
+  const normalizedAoa = normalizeBpPercentRows(data.aoa)
+  const aggregateAoa = injectBpAggregateRows(normalizedAoa)
+  const aggregateSchema = resolveBpSchema(aggregateAoa)
+  if (!aggregateSchema) {
+    return {
+      section: { key: "bp", label: "BP Rekap BS", description: "Baris persentase total BS Packing per line pada tanggal terpilih.", available: true, rowCount: 0, columns: ["Line", "Info", "Item", "Persentase"], rows: [], stats: [{ label: "Status", value: "Struktur agregat tidak dikenali" }] },
+      lineTotals: new Map(),
+      totalPercent: null,
+      dates,
+    }
+  }
+
+  const dateIndex = indexPivotDateColumns(aggregateAoa[0] ?? [], aggregateSchema.dataStartCol, preferredMonth)
   for (const value of dateIndex.keys()) dates.add(value)
   const targetCol = dateIndex.get(dateKey)
   const detailRows: BpDetailRow[] = []
-  const totalBsRows: LineQtyRow[] = []
+  const lineTotals = new Map<number, number>()
+  let totalPercent: number | null = null
 
   if (targetCol !== undefined) {
-    for (let rowIndex = schema.headerRows; rowIndex < data.aoa.length; rowIndex += 1) {
-      const row = data.aoa[rowIndex] ?? []
+    for (let rowIndex = aggregateSchema.headerRows; rowIndex < aggregateAoa.length; rowIndex += 1) {
+      const row = aggregateAoa[rowIndex] ?? []
       const lineNumber = normalizeLineNumber(row[0] ?? null)
       const info = normalizeText(row[2] ?? null)
       const item = normalizeText(row[3] ?? null)
       const unit = normalizeText(row[1] ?? null)
       const rawValue = row[targetCol] ?? null
 
-      if (lineNumber !== null && info.toUpperCase() === "TOTAL" && item && !item.includes("%")) {
-        const qty = parseLocalizedNumber(rawValue)
-        if (qty !== null && Math.abs(qty) >= 1e-9 && item.toUpperCase() === "TOTAL BS") {
-          totalBsRows.push({ lineNumber, lineLabel: formatLineLabel(lineNumber), qty })
+      if (info.toUpperCase() === "TOTAL" && item.toUpperCase() === "TOTAL % BS (OVERALL)") {
+        const percentValue = parsePercentNumber(rawValue)
+        if (lineNumber !== null && percentValue !== null) {
+          lineTotals.set(lineNumber, percentValue)
+        } else if (String(row[0] ?? "").trim().toUpperCase() === "TOTAL" && percentValue !== null) {
+          totalPercent = percentValue
         }
       }
 
@@ -621,7 +650,6 @@ function buildBpSection(
     }
   }
 
-  const lineTotals = sumByLine(totalBsRows)
   return {
     section: {
       key: "bp",
@@ -634,6 +662,7 @@ function buildBpSection(
       stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
     },
     lineTotals,
+    totalPercent,
     dates,
   }
 }
@@ -642,45 +671,43 @@ function buildEepeSection(
   data: EepeManualSavedDocument | null,
   dateKey: string,
   preferredMonth?: number,
-): { section: DailyAnalysisSection; lineTotals: Map<number, number>; dates: Set<string> } {
+): DailyPercentSectionResult {
   const dates = new Set<string>()
   if (!data || data.aoa.length < 4) {
     return {
         section: { key: "eepe-manual", label: "EEPE Manual", description: "Data BS manual EEPE per line/rasa/metric pada tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Rasa", "Metric", "Persentase"], rows: [], stats: [] },
       lineTotals: new Map(),
+      totalPercent: null,
       dates,
     }
   }
 
   const rawAoa = data.aoa
   const percentAoa = injectEepeManualPercentRows(rawAoa)
-  const rawSchema = resolveEepeManualSchema(rawAoa)
-  const percentSchema = resolveEepeManualSchema(percentAoa)
-  const dateIndex = indexPivotDateColumns(percentAoa[0] ?? [], percentSchema.dataStartCol, preferredMonth)
+  const aggregateAoa = injectEepeManualAllLinesTotalRows(percentAoa)
+  const percentSchema = resolveEepeManualSchema(aggregateAoa)
+  const dateIndex = indexPivotDateColumns(aggregateAoa[0] ?? [], percentSchema.dataStartCol, preferredMonth)
   for (const value of dateIndex.keys()) dates.add(value)
   const targetCol = dateIndex.get(dateKey)
   const detailRows: EepeDetailRow[] = []
-  const totalBsRows: LineQtyRow[] = []
-
-  for (let rowIndex = rawSchema.headerRows; rowIndex < rawAoa.length; rowIndex += 1) {
-    const row = rawAoa[rowIndex] ?? []
-    const lineNumber = normalizeLineNumber(row[rawSchema.lineCol] ?? null)
-    const metric = normalizeText(row[rawSchema.metricCol] ?? null)
-    const rasa = rawSchema.rasaCol === null ? "TOTAL" : normalizeText(row[rawSchema.rasaCol] ?? null) || "TOTAL"
-    if (lineNumber === null || !metric || metric.endsWith("(%)") || rasa.toUpperCase() !== "TOTAL" || targetCol === undefined) continue
-    const qty = parseLocalizedNumber(row[targetCol] ?? null)
-    if (qty !== null && Math.abs(qty) >= 1e-9 && metric.toUpperCase() === "TOTAL BS") {
-      totalBsRows.push({ lineNumber, lineLabel: formatLineLabel(lineNumber), qty })
-    }
-  }
+  const lineTotals = new Map<number, number>()
+  let totalPercent: number | null = null
 
   if (targetCol !== undefined) {
-    for (let rowIndex = percentSchema.headerRows; rowIndex < percentAoa.length; rowIndex += 1) {
-      const row = percentAoa[rowIndex] ?? []
+    for (let rowIndex = percentSchema.headerRows; rowIndex < aggregateAoa.length; rowIndex += 1) {
+      const row = aggregateAoa[rowIndex] ?? []
       const lineNumber = normalizeLineNumber(row[percentSchema.lineCol] ?? null)
       const metric = normalizeText(row[percentSchema.metricCol] ?? null)
       const rasa = percentSchema.rasaCol === null ? "TOTAL" : normalizeText(row[percentSchema.rasaCol] ?? null) || "TOTAL"
       const unit = percentSchema.unitCol === null ? "" : normalizeText(row[percentSchema.unitCol] ?? null)
+      if (metric.toUpperCase() === "TOTAL BS (%)" && rasa.toUpperCase() === "TOTAL") {
+        const percentValue = parsePercentNumber(row[targetCol] ?? null)
+        if (lineNumber !== null && percentValue !== null) {
+          lineTotals.set(lineNumber, percentValue)
+        } else if (String(row[percentSchema.lineCol] ?? "").trim().toUpperCase() === "TOTAL" && percentValue !== null) {
+          totalPercent = percentValue
+        }
+      }
       if (lineNumber === null || !metric || !metric.endsWith("(%)") || rasa.toUpperCase() !== "TOTAL") continue
       const qty = typeof row[targetCol] === "string" ? String(row[targetCol]).trim() : row[targetCol]
       if (qty === null || qty === "") continue
@@ -699,7 +726,8 @@ function buildEepeSection(
       rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.rasa, row.metric, row.qty]),
       stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
     },
-    lineTotals: sumByLine(totalBsRows),
+    lineTotals,
+    totalPercent,
     dates,
   }
 }
@@ -899,7 +927,12 @@ function unionLineNumbers(maps: Map<number, number>[], activeLineNumbers: Set<nu
   return Array.from(values).sort((left, right) => left - right)
 }
 
-function buildSummaryCards(lines: DailyAnalysisLineSummary[], availability: Record<DailyAnalysisSourceKey, boolean>): DailyAnalysisMetricCard[] {
+function buildSummaryCards(
+  lines: DailyAnalysisLineSummary[],
+  availability: Record<DailyAnalysisSourceKey, boolean>,
+  bpTotalPercent: number | null,
+  eepeTotalPercent: number | null,
+): DailyAnalysisMetricCard[] {
   const sumField = (selector: (line: DailyAnalysisLineSummary) => number | null): number | null => {
     let found = false
     let total = 0
@@ -929,8 +962,8 @@ function buildSummaryCards(lines: DailyAnalysisLineSummary[], availability: Reco
     { key: "rp-awal", label: "Total RP Awal", value: sumField((line) => line.rpAwalPlan), unit: "qty" },
     { key: "rp-update", label: "Total RP Update", value: sumField((line) => line.rpUpdatePlan), unit: "qty" },
     { key: "lhp", label: "Total LHP", value: sumField((line) => line.lhpActual), unit: "qty" },
-    { key: "bp", label: "Total BS BP", value: sumField((line) => line.bpTotalBs), unit: "qty" },
-    { key: "eepe", label: "Total BS EEPE", value: sumField((line) => line.eepeTotalBs), unit: "qty" },
+    { key: "bp", label: "Total BS BP", value: bpTotalPercent, unit: "%" },
+    { key: "eepe", label: "Total BS EEPE", value: eepeTotalPercent, unit: "%" },
     { key: "oee", label: "Total Reject OEE", value: sumField((line) => line.oeeRejects), unit: "qty" },
     { key: "oee-output", label: "Actual Output OEE", value: sumField((line) => line.oeeActualOutput), unit: "qty" },
     { key: "oee-avg", label: "Rata-rata OEE", value: averageField((line) => line.oeeAverage), unit: "%" },
@@ -1016,7 +1049,7 @@ export function buildDailyAnalysisSnapshot({
     availableDates,
     availableSourceCount: Object.values(availability).filter(Boolean).length,
     availability,
-    summaryCards: buildSummaryCards(lines, availability),
+    summaryCards: buildSummaryCards(lines, availability, bp.totalPercent, eepe.totalPercent),
     lines,
     sections: [pva.section, bp.section, eepe.section, oee.section, downtime.section],
   }

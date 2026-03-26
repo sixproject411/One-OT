@@ -14,6 +14,11 @@ import {
   injectEepeManualPercentRows,
   resolveEepeManualSchema,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
+import {
+  aggregateOeeEntrySemanticRows,
+  computeOeeMetricsFromRowLike,
+  parseOeeEntrySemanticRows,
+} from "@/features/production-flow/ui/lib/oee-semantic-metrics"
 import { buildPlanVsActualDisplayModel, getPvaMetaCount } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 
@@ -44,8 +49,8 @@ export interface DailyAnalysisLineSummary {
   bpTotalBs: number | null
   eepeTotalBs: number | null
   oeeRejects: number | null
-  oeeActualOutput: number | null
-  oeeAverage: number | null
+  oeeActualOutputKg: number | null
+  oeePercent: number | null
   downtimeMinutes: number | null
 }
 
@@ -106,13 +111,6 @@ interface DailyPercentSectionResult {
   dates: Set<string>
 }
 
-interface DailyPercentSectionResult {
-  section: DailyAnalysisSection
-  lineTotals: Map<number, number>
-  totalPercent: number | null
-  dates: Set<string>
-}
-
 interface BpDetailRow {
   lineNumber: number
   info: string
@@ -135,28 +133,30 @@ interface OeeDetailRow {
   regu: string
   item: string
   rejects: number | null
-  actualOutput: number | null
+  actualOutputKg: number | null
   goodOutputKg: number | null
-  oee: number | null
-}
-
-interface OeeEntryColumns {
-  headerRowIndex: number
-  tanggalCol: number
-  lineCol: number
-  shiftCol: number
-  reguCol: number
-  itemCol: number
-  rejectsCol: number
-  actualOutputCol: number
-  goodOutputKgCol: number
-  oeeCol: number
+  oeePercent: number | null
+  calendarTime: number | null
+  noOrder: number | null
+  breakTime: number | null
+  maintenance: number | null
+  trial: number | null
+  setUp: number | null
+  changeOver: number | null
+  shutDown: number | null
+  machineDowntime: number | null
+  productionDowntime: number | null
+  materialDowntime: number | null
+  otherDowntime: number | null
+  standardOutputKg: number | null
+  rawOee: number | null
 }
 
 interface OeeLineAggregate {
   rejectTotals: Map<number, number>
-  actualOutputTotals: Map<number, number>
-  averageOee: Map<number, number>
+  actualOutputKgTotals: Map<number, number>
+  oeePercentTotals: Map<number, number>
+  totalOeePercent: number | null
 }
 
 function formatLineLabel(lineNumber: number): string {
@@ -165,64 +165,6 @@ function formatLineLabel(lineNumber: number): string {
 
 function normalizeText(value: CellValue): string {
   return String(value ?? "").trim()
-}
-
-function normalizeHeaderToken(value: CellValue): string {
-  return normalizeText(value)
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, " ")
-    .replace(/\s+/g, " ")
-}
-
-function selectHeaderColumn(row: CellValue[], expectedTokens: string[]): number {
-  const normalizedTokens = row.map((cell) => normalizeHeaderToken(cell))
-  for (let index = 0; index < normalizedTokens.length; index += 1) {
-    const token = normalizedTokens[index]
-    if (!token) continue
-    if (expectedTokens.some((expectedToken) => token === expectedToken || token.includes(expectedToken))) {
-      return index
-    }
-  }
-  return -1
-}
-
-function hasUnitTokenInColumn(
-  aoa: CellValue[][],
-  headerRowIndex: number,
-  columnIndex: number,
-  unitTokens: string[],
-  lookbackRows: number,
-): boolean {
-  const startRow = Math.max(0, headerRowIndex - lookbackRows)
-  for (let rowIndex = startRow; rowIndex <= headerRowIndex; rowIndex += 1) {
-    const token = normalizeHeaderToken(aoa[rowIndex]?.[columnIndex] ?? null)
-    if (unitTokens.some((unitToken) => token === unitToken || token.includes(unitToken))) {
-      return true
-    }
-  }
-  return false
-}
-
-function selectHeaderColumnWithUnit(
-  aoa: CellValue[][],
-  headerRowIndex: number,
-  expectedTokens: string[],
-  unitTokens: string[],
-  lookbackRows = 3,
-): number {
-  const row = aoa[headerRowIndex] ?? []
-  const matches: number[] = []
-  for (let index = 0; index < row.length; index += 1) {
-    const token = normalizeHeaderToken(row[index])
-    if (!token) continue
-    if (expectedTokens.some((expectedToken) => token === expectedToken || token.includes(expectedToken))) {
-      matches.push(index)
-    }
-  }
-  if (matches.length === 0) return -1
-  const withUnit = matches.find((columnIndex) => hasUnitTokenInColumn(aoa, headerRowIndex, columnIndex, unitTokens, lookbackRows))
-  if (withUnit !== undefined) return withUnit
-  return matches[0] ?? -1
 }
 
 function parseLocalizedNumber(value: CellValue): number | null {
@@ -732,48 +674,6 @@ function buildEepeSection(
   }
 }
 
-function findOeeEntryColumns(aoa: CellValue[][]): OeeEntryColumns | null {
-  const maxRows = Math.min(aoa.length, 60)
-  for (let rowIndex = 0; rowIndex < maxRows; rowIndex += 1) {
-    const row = aoa[rowIndex] ?? []
-    const tanggalCol = selectHeaderColumn(row, ["TANGGAL"])
-    const lineCol = selectHeaderColumn(row, ["LINE"])
-    const shiftCol = selectHeaderColumn(row, ["SHIFT"])
-    const reguCol = selectHeaderColumn(row, ["REGU"])
-    const itemCol = selectHeaderColumn(row, ["ITEM NO", "ITEM"])
-    const rejectsCol = selectHeaderColumn(row, ["REJECTS", "REJECT"])
-    const actualOutputCol = selectHeaderColumn(row, ["ACTUAL OUTPUT"])
-    const goodOutputKgCol = selectHeaderColumnWithUnit(aoa, rowIndex, ["GOOD OUTPUT KG", "GOOD OUTPUT"], ["KG"], 3)
-    const oeeCol = selectHeaderColumn(row, ["OEE"])
-    if (tanggalCol >= 0 && lineCol >= 0 && shiftCol >= 0 && reguCol >= 0 && itemCol >= 0 && oeeCol >= 0) {
-      return {
-        headerRowIndex: rowIndex,
-        tanggalCol,
-        lineCol,
-        shiftCol,
-        reguCol,
-        itemCol,
-        rejectsCol,
-        actualOutputCol,
-        goodOutputKgCol,
-        oeeCol,
-      }
-    }
-  }
-  return null
-}
-
-function normalizeShiftNumber(value: CellValue): number | null {
-  if (typeof value === "number") {
-    const rounded = Math.round(value)
-    return Number.isFinite(rounded) && rounded > 0 ? rounded : null
-  }
-  const match = normalizeText(value).match(/(\d{1,2})/)
-  if (!match) return null
-  const parsed = Number(match[1])
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
-}
-
 function pushMapTotal(map: Map<number, number>, lineNumber: number, value: number | null): void {
   if (value === null || !Number.isFinite(value)) return
   map.set(lineNumber, (map.get(lineNumber) ?? 0) + value)
@@ -781,83 +681,144 @@ function pushMapTotal(map: Map<number, number>, lineNumber: number, value: numbe
 
 function buildOeeLineAggregate(rows: OeeDetailRow[]): OeeLineAggregate {
   const rejectTotals = new Map<number, number>()
-  const actualOutputTotals = new Map<number, number>()
-  const oeeParts = new Map<number, { total: number; count: number }>()
+  const actualOutputKgTotals = new Map<number, number>()
+  const oeePercentTotals = new Map<number, number>()
+  const rowsByLine = new Map<number, OeeDetailRow[]>()
 
   for (const row of rows) {
     pushMapTotal(rejectTotals, row.lineNumber, row.rejects)
-    pushMapTotal(actualOutputTotals, row.lineNumber, row.actualOutput)
-    if (row.oee !== null && Number.isFinite(row.oee)) {
-      const current = oeeParts.get(row.lineNumber) ?? { total: 0, count: 0 }
-      current.total += row.oee
-      current.count += 1
-      oeeParts.set(row.lineNumber, current)
+    pushMapTotal(actualOutputKgTotals, row.lineNumber, row.actualOutputKg)
+    const bucket = rowsByLine.get(row.lineNumber) ?? []
+    bucket.push(row)
+    rowsByLine.set(row.lineNumber, bucket)
+  }
+
+  for (const [lineNumber, lineRows] of rowsByLine.entries()) {
+    const aggregate = aggregateOeeEntrySemanticRows(
+      lineRows.map((row) => ({
+        dateKey: "",
+        lineNumber: row.lineNumber,
+        shift: row.shift,
+        regu: row.regu,
+        item: row.item,
+        rejects: row.rejects,
+        actualOutputKg: row.actualOutputKg,
+        goodOutputKg: row.goodOutputKg,
+        calendarTime: row.calendarTime,
+        noOrder: row.noOrder,
+        breakTime: row.breakTime,
+        maintenance: row.maintenance,
+        trial: row.trial,
+        setUp: row.setUp,
+        changeOver: row.changeOver,
+        shutDown: row.shutDown,
+        machineDowntime: row.machineDowntime,
+        productionDowntime: row.productionDowntime,
+        materialDowntime: row.materialDowntime,
+        otherDowntime: row.otherDowntime,
+        standardOutputKg: row.standardOutputKg,
+        rawOee: row.rawOee,
+      }))
+    )
+    if (aggregate.oeePercent !== null) {
+      oeePercentTotals.set(lineNumber, aggregate.oeePercent)
     }
   }
 
-  const averageOee = new Map<number, number>()
-  for (const [lineNumber, value] of oeeParts.entries()) {
-    if (value.count > 0) {
-      averageOee.set(lineNumber, value.total / value.count)
-    }
-  }
+  const totalAggregate = aggregateOeeEntrySemanticRows(
+    rows.map((row) => ({
+      dateKey: "",
+      lineNumber: row.lineNumber,
+      shift: row.shift,
+      regu: row.regu,
+      item: row.item,
+      rejects: row.rejects,
+      actualOutputKg: row.actualOutputKg,
+      goodOutputKg: row.goodOutputKg,
+      calendarTime: row.calendarTime,
+      noOrder: row.noOrder,
+      breakTime: row.breakTime,
+      maintenance: row.maintenance,
+      trial: row.trial,
+      setUp: row.setUp,
+      changeOver: row.changeOver,
+      shutDown: row.shutDown,
+      machineDowntime: row.machineDowntime,
+      productionDowntime: row.productionDowntime,
+      materialDowntime: row.materialDowntime,
+      otherDowntime: row.otherDowntime,
+      standardOutputKg: row.standardOutputKg,
+      rawOee: row.rawOee,
+    }))
+  )
 
-  return { rejectTotals, actualOutputTotals, averageOee }
+  return {
+    rejectTotals,
+    actualOutputKgTotals,
+    oeePercentTotals,
+    totalOeePercent: totalAggregate.oeePercent,
+  }
 }
 
 function buildOeeSection(
   data: OeeEntrySavedDocument | null,
   dateKey: string,
   preferredMonth?: number,
-): { section: DailyAnalysisSection; lineRejectTotals: Map<number, number>; lineActualOutputTotals: Map<number, number>; lineAverageOee: Map<number, number>; dates: Set<string> } {
+) : { section: DailyAnalysisSection; lineRejectTotals: Map<number, number>; lineActualOutputKgTotals: Map<number, number>; lineOeePercentTotals: Map<number, number>; totalOeePercent: number | null; dates: Set<string> } {
   const dates = new Set<string>()
   if (!data || data.aoa.length < 2) {
     return {
-      section: { key: "oee-entry", label: "OEE Entry", description: "Data OEE Entry per line/shift/regu pada tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Shift", "Regu", "Item", "Rejects", "Actual Output", "Good Output Kg", "OEE"], rows: [], stats: [] },
+      section: { key: "oee-entry", label: "OEE Entry", description: "Data OEE Entry per line/shift/regu pada tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Shift", "Regu", "Item", "Rejects", "Actual Output Kg", "Good Output Kg", "OEE %"], rows: [], stats: [] },
       lineRejectTotals: new Map(),
-      lineActualOutputTotals: new Map(),
-      lineAverageOee: new Map(),
+      lineActualOutputKgTotals: new Map(),
+      lineOeePercentTotals: new Map(),
+      totalOeePercent: null,
       dates,
     }
   }
 
-  const columns = findOeeEntryColumns(data.aoa)
-  if (!columns) {
+  const semanticRows = parseOeeEntrySemanticRows(data.aoa, preferredMonth)
+  for (const row of semanticRows) {
+    dates.add(row.dateKey)
+  }
+
+  if (semanticRows.length === 0) {
     return {
-      section: { key: "oee-entry", label: "OEE Entry", description: "Data OEE Entry per line/shift/regu pada tanggal terpilih.", available: true, rowCount: 0, columns: ["Line", "Shift", "Regu", "Item", "Rejects", "Actual Output", "Good Output Kg", "OEE"], rows: [], stats: [{ label: "Status", value: "Struktur tidak dikenali" }] },
+      section: { key: "oee-entry", label: "OEE Entry", description: "Data OEE Entry per line/shift/regu pada tanggal terpilih.", available: true, rowCount: 0, columns: ["Line", "Shift", "Regu", "Item", "Rejects", "Actual Output Kg", "Good Output Kg", "OEE %"], rows: [], stats: [{ label: "Status", value: "Struktur tidak dikenali" }] },
       lineRejectTotals: new Map(),
-      lineActualOutputTotals: new Map(),
-      lineAverageOee: new Map(),
+      lineActualOutputKgTotals: new Map(),
+      lineOeePercentTotals: new Map(),
+      totalOeePercent: null,
       dates,
     }
   }
 
-  const preferred = preferredMonth
-  const detailRows: OeeDetailRow[] = []
-  for (let rowIndex = columns.headerRowIndex + 1; rowIndex < data.aoa.length; rowIndex += 1) {
-    const row = data.aoa[rowIndex] ?? []
-    const parsedDateKey = parseDateKey(row[columns.tanggalCol] ?? null, preferred)
-    if (!parsedDateKey) continue
-    dates.add(parsedDateKey)
-    if (parsedDateKey !== dateKey) continue
-    const lineNumber = normalizeLineNumber(row[columns.lineCol] ?? null)
-    const shift = normalizeShiftNumber(row[columns.shiftCol] ?? null)
-    if (lineNumber === null || shift === null) continue
-    const rejects = columns.rejectsCol >= 0 ? parseLocalizedNumber(row[columns.rejectsCol] ?? null) : null
-    const actualOutput = columns.actualOutputCol >= 0 ? parseLocalizedNumber(row[columns.actualOutputCol] ?? null) : null
-    const goodOutputKg = columns.goodOutputKgCol >= 0 ? parseLocalizedNumber(row[columns.goodOutputKgCol] ?? null) : null
-    const oee = parseLocalizedNumber(row[columns.oeeCol] ?? null)
-    detailRows.push({
-      lineNumber,
-      shift,
-      regu: normalizeText(row[columns.reguCol] ?? null),
-      item: normalizeText(row[columns.itemCol] ?? null),
-      rejects,
-      actualOutput,
-      goodOutputKg,
-      oee,
-    })
-  }
+  const detailRows: OeeDetailRow[] = semanticRows
+    .filter((row) => row.dateKey === dateKey)
+    .map((row) => ({
+      lineNumber: row.lineNumber,
+      shift: row.shift,
+      regu: row.regu,
+      item: row.item,
+      rejects: row.rejects,
+      actualOutputKg: row.actualOutputKg,
+      goodOutputKg: row.goodOutputKg,
+      oeePercent: computeOeeMetricsFromRowLike(row).oeePercent ?? row.rawOee,
+      calendarTime: row.calendarTime,
+      noOrder: row.noOrder,
+      breakTime: row.breakTime,
+      maintenance: row.maintenance,
+      trial: row.trial,
+      setUp: row.setUp,
+      changeOver: row.changeOver,
+      shutDown: row.shutDown,
+      machineDowntime: row.machineDowntime,
+      productionDowntime: row.productionDowntime,
+      materialDowntime: row.materialDowntime,
+      otherDowntime: row.otherDowntime,
+      standardOutputKg: row.standardOutputKg,
+      rawOee: row.rawOee,
+    }))
 
   const aggregate = buildOeeLineAggregate(detailRows)
 
@@ -868,16 +829,17 @@ function buildOeeSection(
       description: "Data OEE Entry per line/shift/regu pada tanggal terpilih.",
       available: true,
       rowCount: detailRows.length,
-      columns: ["Line", "Shift", "Regu", "Item", "Rejects", "Actual Output", "Good Output Kg", "OEE"],
-      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.shift, row.regu, row.item, row.rejects, row.actualOutput, row.goodOutputKg, row.oee]),
+      columns: ["Line", "Shift", "Regu", "Item", "Rejects", "Actual Output Kg", "Good Output Kg", "OEE %"],
+      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.shift, row.regu, row.item, row.rejects, row.actualOutputKg, row.goodOutputKg, row.oeePercent]),
       stats: [
         { label: "Tanggal", value: detailRows.length > 0 ? dateKey : dates.has(dateKey) ? dateKey : "Tidak tersedia" },
         { label: "Baris OEE", value: String(detailRows.length) },
       ],
     },
     lineRejectTotals: aggregate.rejectTotals,
-    lineActualOutputTotals: aggregate.actualOutputTotals,
-    lineAverageOee: aggregate.averageOee,
+    lineActualOutputKgTotals: aggregate.actualOutputKgTotals,
+    lineOeePercentTotals: aggregate.oeePercentTotals,
+    totalOeePercent: aggregate.totalOeePercent,
     dates,
   }
 }
@@ -932,6 +894,7 @@ function buildSummaryCards(
   availability: Record<DailyAnalysisSourceKey, boolean>,
   bpTotalPercent: number | null,
   eepeTotalPercent: number | null,
+  oeeTotalPercent: number | null,
 ): DailyAnalysisMetricCard[] {
   const sumField = (selector: (line: DailyAnalysisLineSummary) => number | null): number | null => {
     let found = false
@@ -945,18 +908,6 @@ function buildSummaryCards(
     return found ? total : null
   }
 
-  const averageField = (selector: (line: DailyAnalysisLineSummary) => number | null): number | null => {
-    let total = 0
-    let count = 0
-    for (const line of lines) {
-      const value = selector(line)
-      if (value === null) continue
-      total += value
-      count += 1
-    }
-    return count > 0 ? total / count : null
-  }
-
   return [
     { key: "sources", label: "Sumber Tersedia", value: Object.values(availability).filter(Boolean).length, unit: "/ 7" },
     { key: "rp-awal", label: "Total RP Awal", value: sumField((line) => line.rpAwalPlan), unit: "qty" },
@@ -965,8 +916,8 @@ function buildSummaryCards(
     { key: "bp", label: "Total BS BP", value: bpTotalPercent, unit: "%" },
     { key: "eepe", label: "Total BS EEPE", value: eepeTotalPercent, unit: "%" },
     { key: "oee", label: "Total Reject OEE", value: sumField((line) => line.oeeRejects), unit: "qty" },
-    { key: "oee-output", label: "Actual Output OEE", value: sumField((line) => line.oeeActualOutput), unit: "qty" },
-    { key: "oee-avg", label: "Rata-rata OEE", value: averageField((line) => line.oeeAverage), unit: "%" },
+    { key: "oee-output", label: "Actual Output OEE", value: sumField((line) => line.oeeActualOutputKg), unit: "kg" },
+    { key: "oee-percent", label: "OEE Total %", value: oeeTotalPercent, unit: "%" },
     { key: "downtime", label: "Total Downtime", value: sumField((line) => line.downtimeMinutes), unit: "menit" },
   ]
 }
@@ -1022,8 +973,8 @@ export function buildDailyAnalysisSnapshot({
       bp.lineTotals,
       eepe.lineTotals,
       oee.lineRejectTotals,
-      oee.lineActualOutputTotals,
-      oee.lineAverageOee,
+      oee.lineActualOutputKgTotals,
+      oee.lineOeePercentTotals,
       downtime.lineTotals,
     ],
     activeLineNumbers,
@@ -1038,8 +989,8 @@ export function buildDailyAnalysisSnapshot({
     bpTotalBs: getNumberOrNull(bp.lineTotals, lineNumber),
     eepeTotalBs: getNumberOrNull(eepe.lineTotals, lineNumber),
     oeeRejects: getNumberOrNull(oee.lineRejectTotals, lineNumber),
-    oeeActualOutput: getNumberOrNull(oee.lineActualOutputTotals, lineNumber),
-    oeeAverage: getNumberOrNull(oee.lineAverageOee, lineNumber),
+    oeeActualOutputKg: getNumberOrNull(oee.lineActualOutputKgTotals, lineNumber),
+    oeePercent: getNumberOrNull(oee.lineOeePercentTotals, lineNumber),
     downtimeMinutes: getNumberOrNull(downtime.lineTotals, lineNumber),
   }))
 
@@ -1049,7 +1000,7 @@ export function buildDailyAnalysisSnapshot({
     availableDates,
     availableSourceCount: Object.values(availability).filter(Boolean).length,
     availability,
-    summaryCards: buildSummaryCards(lines, availability, bp.totalPercent, eepe.totalPercent),
+    summaryCards: buildSummaryCards(lines, availability, bp.totalPercent, eepe.totalPercent, oee.totalOeePercent),
     lines,
     sections: [pva.section, bp.section, eepe.section, oee.section, downtime.section],
   }

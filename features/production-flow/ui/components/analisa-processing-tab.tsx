@@ -82,8 +82,8 @@ const ANALYSIS_LINE_SUMMARY_COLUMNS: AnalysisLineSummaryColumn[] = [
   { key: "bp", label: "BP BS %", template: "minmax(120px, 1fr)", align: "right" },
   { key: "eepe", label: "EEPE BS %", template: "minmax(120px, 1fr)", align: "right" },
   { key: "oee-reject", label: "OEE Reject", template: "minmax(120px, 1fr)", align: "right" },
-  { key: "oee-output", label: "OEE Output", template: "minmax(140px, 1.1fr)", align: "right" },
-  { key: "avg-oee", label: "Avg OEE", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "oee-output", label: "OEE Output Kg", template: "minmax(140px, 1.1fr)", align: "right" },
+  { key: "oee-percent", label: "OEE %", template: "minmax(120px, 1fr)", align: "right" },
   { key: "downtime", label: "Downtime", template: "minmax(120px, 1fr)", align: "right" },
 ]
 
@@ -149,9 +149,9 @@ function getLineSummaryValue(line: DailyAnalysisLineSummary, columnKey: string):
     case "oee-reject":
       return line.oeeRejects
     case "oee-output":
-      return line.oeeActualOutput
-    case "avg-oee":
-      return line.oeeAverage
+      return line.oeeActualOutputKg
+    case "oee-percent":
+      return line.oeePercent
     case "downtime":
       return line.downtimeMinutes
     default:
@@ -289,6 +289,7 @@ function buildSummaryCardsFromLines(
   sourceCount: number,
   bpTotalPercent: number | null,
   eepeTotalPercent: number | null,
+  oeeTotalPercent: number | null,
   useOverallPercent: boolean,
 ): DailyAnalysisMetricCard[] {
   const sumField = (selector: (line: DailyAnalysisLineSummary) => number | null): number | null => {
@@ -303,17 +304,7 @@ function buildSummaryCardsFromLines(
     return found ? total : null
   }
 
-  const averageField = (selector: (line: DailyAnalysisLineSummary) => number | null): number | null => {
-    let total = 0
-    let count = 0
-    for (const line of lines) {
-      const value = selector(line)
-      if (value === null) continue
-      total += value
-      count += 1
-    }
-    return count > 0 ? total / count : null
-  }
+  const selectedLineOeePercent = lines.length === 1 ? lines[0]?.oeePercent ?? null : null
 
   return [
     { key: "sources", label: "Sumber Tersedia", value: sourceCount, unit: "/ 7" },
@@ -323,8 +314,8 @@ function buildSummaryCardsFromLines(
     { key: "bp", label: "Total BS BP", value: useOverallPercent ? bpTotalPercent : sumField((line) => line.bpTotalBs), unit: "%" },
     { key: "eepe", label: "Total BS EEPE", value: useOverallPercent ? eepeTotalPercent : sumField((line) => line.eepeTotalBs), unit: "%" },
     { key: "oee", label: "Total Reject OEE", value: sumField((line) => line.oeeRejects), unit: "qty" },
-    { key: "oee-output", label: "Actual Output OEE", value: sumField((line) => line.oeeActualOutput), unit: "qty" },
-    { key: "oee-avg", label: "Rata-rata OEE", value: averageField((line) => line.oeeAverage), unit: "%" },
+    { key: "oee-output", label: "Actual Output OEE", value: sumField((line) => line.oeeActualOutputKg), unit: "kg" },
+    { key: "oee-percent", label: "OEE Total %", value: useOverallPercent ? oeeTotalPercent : selectedLineOeePercent, unit: "%" },
     { key: "downtime", label: "Total Downtime", value: sumField((line) => line.downtimeMinutes), unit: "menit" },
   ]
 }
@@ -429,7 +420,7 @@ const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtual
                         column.key === "line" ? "font-medium text-left" : column.align === "right" ? "text-right" : "text-left",
                       )}
                     >
-                      {column.key === "avg-oee" || column.key === "bp" || column.key === "eepe" || column.key === "percent-awal" || column.key === "percent-update"
+                      {column.key === "oee-percent" || column.key === "bp" || column.key === "eepe" || column.key === "percent-awal" || column.key === "percent-update"
                         ? formatPercentNumber(value as number | null)
                         : formatCellValue(value)}
                     </div>
@@ -745,6 +736,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       analysis.availableSourceCount,
       analysis.summaryCards.find((card) => card.key === "bp")?.value ?? null,
       analysis.summaryCards.find((card) => card.key === "eepe")?.value ?? null,
+      analysis.summaryCards.find((card) => card.key === "oee-percent")?.value ?? null,
       effectiveSelectedLine === "all",
     )
   }, [analysis, effectiveSelectedLine, filteredLines])
@@ -759,8 +751,8 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       ["BP BS %", selectedLineDetail?.bpTotalBs],
       ["EEPE BS %", selectedLineDetail?.eepeTotalBs],
       ["OEE Reject", selectedLineDetail?.oeeRejects],
-      ["OEE Actual Output", selectedLineDetail?.oeeActualOutput],
-      ["OEE Rata-rata", selectedLineDetail?.oeeAverage],
+      ["OEE Actual Output Kg", selectedLineDetail?.oeeActualOutputKg],
+      ["OEE Total %", selectedLineDetail?.oeePercent],
       ["Downtime", selectedLineDetail?.downtimeMinutes],
     ],
     [selectedLineDetail],
@@ -992,7 +984,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
                   <CardContent className="space-y-1 p-4">
                     <p className="text-xs text-muted-foreground">{label}</p>
                     <p className="text-sm font-semibold">
-                      {label === "OEE Rata-rata" || label === "BP BS %" || label === "EEPE BS %" || label === "% Awal" || label === "% Update"
+                      {label === "OEE Total %" || label === "BP BS %" || label === "EEPE BS %" || label === "% Awal" || label === "% Update"
                         ? formatPercentNumber(value as number | null)
                         : formatCellValue(value as number | null)}
                     </p>

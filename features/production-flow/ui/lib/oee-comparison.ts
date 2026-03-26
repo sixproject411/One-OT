@@ -1280,9 +1280,9 @@ function buildMetricDetailsForRow(
     buildMetricDetail({ key: "scheduleLoss", label: "Schedule Loss", unit: "minute", entryValue: row.entryScheduleLoss, reportValue: row.reportScheduleLoss, tolerance: thresholds.scheduleLoss, affectsStatus: true }),
     buildMetricDetail({ key: "plannedDt", label: "Planned DT", unit: "minute", entryValue: row.entryPlannedDt, reportValue: row.reportPlannedDt, tolerance: thresholds.plannedDt, affectsStatus: true }),
     buildMetricDetail({ key: "unplannedDt", label: "Unplanned DT", unit: "minute", entryValue: row.entryUnplannedDt, reportValue: row.reportUnplannedDt, tolerance: thresholds.unplannedDt, affectsStatus: true }),
-    buildMetricDetail({ key: "standardOutput", label: "Standard Output", unit: "count", entryValue: row.entryStandardOutput, reportValue: row.reportStandardOutput, tolerance: thresholds.standardOutput, affectsStatus: true }),
+    buildMetricDetail({ key: "standardOutput", label: "Standard Output", unit: "kg", entryValue: row.entryStandardOutput, reportValue: row.reportStandardOutput, tolerance: thresholds.standardOutput, affectsStatus: true }),
     buildMetricDetail({ key: "goodOutputKg", label: "Good Output Kg", unit: "kg", entryValue: row.entryGoodOutputKg, reportValue: row.reportGoodOutputKg, tolerance: thresholds.goodOutputKg, affectsStatus: true }),
-    buildMetricDetail({ key: "actualOutput", label: "Actual Output", unit: "count", entryValue: row.entryActualOutput, reportValue: row.reportActualOutput, tolerance: thresholds.actualOutput, affectsStatus: true }),
+    buildMetricDetail({ key: "actualOutput", label: "Actual Output", unit: "kg", entryValue: row.entryActualOutput, reportValue: row.reportActualOutput, tolerance: thresholds.actualOutput, affectsStatus: true }),
     buildMetricDetail({ key: "itemDistinctCount", label: "Item Distinct", unit: "count", entryValue: row.entryItemDistinctCount, reportValue: row.reportItemDistinctCount, tolerance: 0, affectsStatus: false }),
   ]
 }

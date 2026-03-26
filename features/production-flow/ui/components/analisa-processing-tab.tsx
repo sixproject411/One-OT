@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { CalendarIcon, Database, Layers3, Loader2 } from "lucide-react"
+import { CalendarIcon, Database, Info, Layers3, Loader2 } from "lucide-react"
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
@@ -216,6 +216,41 @@ function formatCellValue(value: CellValue): string {
   }
   return String(value)
 }
+
+interface AnalysisInfoPanelProps {
+  sections: DailyAnalysisSection[]
+  formattedAvailableDatesLabel: string
+}
+
+const AnalysisInfoPanel = memo(function AnalysisInfoPanel({
+  sections,
+  formattedAvailableDatesLabel,
+}: AnalysisInfoPanelProps) {
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <div className="text-sm font-medium">Status Sumber</div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {sections.map((section) => (
+            <div key={section.key} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
+              <span className="min-w-0 truncate text-muted-foreground">{section.label}</span>
+              <Badge variant={section.available ? "secondary" : "outline"} className="shrink-0 rounded-full px-2.5">
+                {section.available ? "Ada" : "Kosong"}
+              </Badge>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="text-sm font-medium">Tanggal Tersedia</div>
+        <div className="max-h-48 overflow-y-auto rounded-md border bg-muted/30 px-3 py-2 text-xs leading-5 text-muted-foreground sm:text-sm">
+          {formattedAvailableDatesLabel || "Belum ada tanggal tersimpan untuk bulan ini."}
+        </div>
+      </div>
+    </div>
+  )
+})
 
 function buildLineOptions(lines: DailyAnalysisLineSummary[], activeLineNumbers: Set<number>) {
   const seen = new Set<string>()
@@ -480,6 +515,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const [selectedDateKey, setSelectedDateKey] = useState("")
   const [selectedLine, setSelectedLine] = useState("all")
   const [selectedLineDetail, setSelectedLineDetail] = useState<DailyAnalysisLineSummary | null>(null)
+  const [isInfoSheetOpen, setIsInfoSheetOpen] = useState(false)
   const [hidePvaAwal, setHidePvaAwal] = useState(false)
   const [hidePvaUpdate, setHidePvaUpdate] = useState(false)
   const [hidePvaLhp, setHidePvaLhp] = useState(false)
@@ -732,86 +768,105 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,260px)_minmax(0,220px)_1fr]">
-            <div className="space-y-1.5">
-              <Label>Tanggal</Label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" className="w-full justify-start text-left font-normal">
-                      <CalendarIcon className="mr-2 h-4 w-4" />
-                      {effectiveSelectedDateKey ? formatDateLabel(effectiveSelectedDateKey) : "Pilih tanggal"}
-                    </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={selectedDate}
-                    defaultMonth={selectedDate ?? parseDateKey(monthDateKeys[0] ?? "")}
-                    onSelect={(date) => {
-                      if (!date) return
-                      const nextKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-                       if (monthDateKeySet.has(nextKey)) {
-                         setSelectedDateKey(nextKey)
-                       }
-                     }}
-                     disabled={(date) => {
-                       const nextKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-                       return !monthDateKeySet.has(nextKey)
-                     }}
-                     initialFocus
-                   />
-                </PopoverContent>
-              </Popover>
-            </div>
+          <div className="space-y-3">
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,260px)_minmax(0,220px)_minmax(0,220px)] xl:items-end">
+              <div className="space-y-1.5">
+                <Label>Tanggal</Label>
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" className="h-10 w-full justify-start text-left font-normal">
+                       <CalendarIcon className="mr-2 h-4 w-4" />
+                       {effectiveSelectedDateKey ? formatDateLabel(effectiveSelectedDateKey) : "Pilih tanggal"}
+                     </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                      mode="single"
+                      selected={selectedDate}
+                      defaultMonth={selectedDate ?? parseDateKey(monthDateKeys[0] ?? "")}
+                      onSelect={(date) => {
+                        if (!date) return
+                        const nextKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+                        if (monthDateKeySet.has(nextKey)) {
+                          setSelectedDateKey(nextKey)
+                        }
+                      }}
+                      disabled={(date) => {
+                        const nextKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+                        return !monthDateKeySet.has(nextKey)
+                      }}
+                      initialFocus
+                    />
+                  </PopoverContent>
+                </Popover>
+              </div>
 
-            <div className="space-y-1.5">
-              <Label>Filter Line</Label>
+              <div className="space-y-1.5">
+                <Label>Filter Line</Label>
                 <Select value={effectiveSelectedLine} onValueChange={setSelectedLine}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Pilih line" />
-                </SelectTrigger>
-                <SelectContent>
-                  {lineOptions.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                  <SelectTrigger className="h-10">
+                    <SelectValue placeholder="Pilih line" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {lineOptions.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {option.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <div className="space-y-2 lg:col-span-2 xl:col-span-1">
-              <Label>Tampilan PvA</Label>
-              <div className="flex flex-wrap gap-3 rounded-md border p-3">
-                <label className="flex items-center gap-2 text-xs sm:text-sm">
-                  <Checkbox checked={hidePvaAwal} onCheckedChange={(checked) => setHidePvaAwal(Boolean(checked))} />
-                  <span>Hide Awal</span>
-                </label>
-                <label className="flex items-center gap-2 text-xs sm:text-sm">
-                  <Checkbox checked={hidePvaUpdate} onCheckedChange={(checked) => setHidePvaUpdate(Boolean(checked))} />
-                  <span>Hide Update</span>
-                </label>
-                <label className="flex items-center gap-2 text-xs sm:text-sm">
-                  <Checkbox checked={hidePvaLhp} onCheckedChange={(checked) => setHidePvaLhp(Boolean(checked))} />
-                  <span>Hide LHP</span>
-                </label>
+              <div className="space-y-1.5">
+                <Label>Informasi</Label>
+                <div className="flex gap-2">
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" className="hidden h-10 w-full items-center justify-start gap-2 sm:inline-flex xl:justify-center">
+                        <Info className="h-4 w-4" />
+                        Info Data
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="hidden w-[min(92vw,34rem)] p-4 sm:block">
+                      <AnalysisInfoPanel
+                        sections={analysis?.sections ?? []}
+                        formattedAvailableDatesLabel={formattedAvailableDatesLabel}
+                      />
+                    </PopoverContent>
+                  </Popover>
+
+                  <Button variant="outline" className="h-10 w-full items-center justify-start gap-2 sm:hidden" onClick={() => setIsInfoSheetOpen(true)}>
+                    <Info className="h-4 w-4" />
+                    Info Data
+                  </Button>
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-end gap-2">
-              {(analysis?.sections ?? []).map((section) => (
-                <Badge key={section.key} variant={section.available ? "secondary" : "outline"} className="h-8 rounded-full px-3">
-                  {section.label}: {section.available ? "Ada" : "Kosong"}
-                </Badge>
-              ))}
+            <div className="rounded-lg border bg-muted/20 p-3 sm:p-4">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                <div className="space-y-1">
+                  <Label className="text-sm">Tampilan PvA</Label>
+                  <p className="text-xs text-muted-foreground">Atur metadata sumber yang ingin disembunyikan tanpa mengubah nilai utama plan dan actual.</p>
+                </div>
+
+                <div className="flex flex-wrap gap-3 lg:justify-end">
+                  <label className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 text-xs sm:text-sm">
+                    <Checkbox checked={hidePvaAwal} onCheckedChange={(checked) => setHidePvaAwal(Boolean(checked))} />
+                    <span>Hide Awal</span>
+                  </label>
+                  <label className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 text-xs sm:text-sm">
+                    <Checkbox checked={hidePvaUpdate} onCheckedChange={(checked) => setHidePvaUpdate(Boolean(checked))} />
+                    <span>Hide Update</span>
+                  </label>
+                  <label className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 text-xs sm:text-sm">
+                    <Checkbox checked={hidePvaLhp} onCheckedChange={(checked) => setHidePvaLhp(Boolean(checked))} />
+                    <span>Hide LHP</span>
+                  </label>
+                </div>
+              </div>
             </div>
           </div>
-
-          {analysis && availableDateSet.size > 0 ? (
-            <p className="text-xs text-muted-foreground">
-              Tanggal dengan data tersimpan bulan ini: {formattedAvailableDatesLabel}
-            </p>
-          ) : null}
         </CardContent>
       </Card>
 
@@ -918,6 +973,22 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
               ))}
             </div>
           ) : null}
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={isInfoSheetOpen} onOpenChange={setIsInfoSheetOpen}>
+        <SheetContent side="bottom" className="h-[80vh] overflow-y-auto sm:hidden">
+          <SheetHeader className="px-1 pb-4">
+            <SheetTitle className="flex items-center gap-2">
+              <Info className="h-4 w-4" />
+              Info Data Analisa
+            </SheetTitle>
+            <SheetDescription>Status sumber dan tanggal tersimpan untuk bulan laporan aktif.</SheetDescription>
+          </SheetHeader>
+
+          <div className="px-1 pb-6">
+            <AnalysisInfoPanel sections={analysis?.sections ?? []} formattedAvailableDatesLabel={formattedAvailableDatesLabel} />
+          </div>
         </SheetContent>
       </Sheet>
     </div>

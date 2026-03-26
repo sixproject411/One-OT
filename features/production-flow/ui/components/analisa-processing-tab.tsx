@@ -74,9 +74,11 @@ interface AnalysisLineSummaryColumn {
 
 const ANALYSIS_LINE_SUMMARY_COLUMNS: AnalysisLineSummaryColumn[] = [
   { key: "line", label: "Line", template: "minmax(100px, 1fr)" },
-  { key: "rp-awal", label: "RP Awal", template: "minmax(120px, 1fr)", align: "right" },
-  { key: "rp-update", label: "RP Update", template: "minmax(120px, 1fr)", align: "right" },
-  { key: "lhp", label: "LHP", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "rp-awal", label: "Awal", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "rp-update", label: "Update", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "lhp", label: "Actual", template: "minmax(120px, 1fr)", align: "right" },
+  { key: "percent-awal", label: "% Awal", template: "minmax(110px, 0.95fr)", align: "right" },
+  { key: "percent-update", label: "% Update", template: "minmax(110px, 0.95fr)", align: "right" },
   { key: "bp", label: "BP BS %", template: "minmax(120px, 1fr)", align: "right" },
   { key: "eepe", label: "EEPE BS %", template: "minmax(120px, 1fr)", align: "right" },
   { key: "oee-reject", label: "OEE Reject", template: "minmax(120px, 1fr)", align: "right" },
@@ -96,6 +98,12 @@ interface PvaVisibilityState {
 
 function buildLineSummaryGridTemplate(columns: AnalysisLineSummaryColumn[]): string {
   return columns.map((column) => column.template).join(" ")
+}
+
+function computePvaPercent(planValue: number | null, actualValue: number | null): number | null {
+  if (planValue === null || actualValue === null) return null
+  if (!Number.isFinite(planValue) || !Number.isFinite(actualValue) || Math.abs(planValue) < 1e-12) return null
+  return (actualValue / planValue) * 100
 }
 
 function projectPlanVsActualSection(section: DailyAnalysisSection, visibility: PvaVisibilityState): DailyAnalysisSection {
@@ -130,6 +138,10 @@ function getLineSummaryValue(line: DailyAnalysisLineSummary, columnKey: string):
       return line.rpUpdatePlan
     case "lhp":
       return line.lhpActual
+    case "percent-awal":
+      return computePvaPercent(line.rpAwalPlan, line.lhpActual)
+    case "percent-update":
+      return computePvaPercent(line.rpUpdatePlan, line.lhpActual)
     case "bp":
       return line.bpTotalBs
     case "eepe":
@@ -305,9 +317,9 @@ function buildSummaryCardsFromLines(
 
   return [
     { key: "sources", label: "Sumber Tersedia", value: sourceCount, unit: "/ 7" },
-    { key: "rp-awal", label: "Total RP Awal", value: sumField((line) => line.rpAwalPlan), unit: "qty" },
-    { key: "rp-update", label: "Total RP Update", value: sumField((line) => line.rpUpdatePlan), unit: "qty" },
-    { key: "lhp", label: "Total LHP", value: sumField((line) => line.lhpActual), unit: "qty" },
+    { key: "rp-awal", label: "Total Awal", value: sumField((line) => line.rpAwalPlan), unit: "qty" },
+    { key: "rp-update", label: "Total Update", value: sumField((line) => line.rpUpdatePlan), unit: "qty" },
+    { key: "lhp", label: "Total Actual", value: sumField((line) => line.lhpActual), unit: "qty" },
     { key: "bp", label: "Total BS BP", value: useOverallPercent ? bpTotalPercent : sumField((line) => line.bpTotalBs), unit: "%" },
     { key: "eepe", label: "Total BS EEPE", value: useOverallPercent ? eepeTotalPercent : sumField((line) => line.eepeTotalBs), unit: "%" },
     { key: "oee", label: "Total Reject OEE", value: sumField((line) => line.oeeRejects), unit: "qty" },
@@ -417,7 +429,9 @@ const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtual
                         column.key === "line" ? "font-medium text-left" : column.align === "right" ? "text-right" : "text-left",
                       )}
                     >
-                      {column.key === "avg-oee" ? formatPercentNumber(value as number | null) : formatCellValue(value)}
+                      {column.key === "avg-oee" || column.key === "bp" || column.key === "eepe" || column.key === "percent-awal" || column.key === "percent-update"
+                        ? formatPercentNumber(value as number | null)
+                        : formatCellValue(value)}
                     </div>
                   )
                 })}
@@ -737,9 +751,11 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const visibleLineSummaryColumns = useMemo(() => ANALYSIS_LINE_SUMMARY_COLUMNS, [])
   const visibleLineDetailCards = useMemo(
     () => [
-      ["RP Awal", selectedLineDetail?.rpAwalPlan],
-      ["RP Update", selectedLineDetail?.rpUpdatePlan],
-      ["LHP", selectedLineDetail?.lhpActual],
+      ["Awal", selectedLineDetail?.rpAwalPlan],
+      ["Update", selectedLineDetail?.rpUpdatePlan],
+      ["Actual", selectedLineDetail?.lhpActual],
+      ["% Awal", computePvaPercent(selectedLineDetail?.rpAwalPlan ?? null, selectedLineDetail?.lhpActual ?? null)],
+      ["% Update", computePvaPercent(selectedLineDetail?.rpUpdatePlan ?? null, selectedLineDetail?.lhpActual ?? null)],
       ["BP BS %", selectedLineDetail?.bpTotalBs],
       ["EEPE BS %", selectedLineDetail?.eepeTotalBs],
       ["OEE Reject", selectedLineDetail?.oeeRejects],
@@ -976,7 +992,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
                   <CardContent className="space-y-1 p-4">
                     <p className="text-xs text-muted-foreground">{label}</p>
                     <p className="text-sm font-semibold">
-                      {label === "OEE Rata-rata" || label === "BP BS %" || label === "EEPE BS %"
+                      {label === "OEE Rata-rata" || label === "BP BS %" || label === "EEPE BS %" || label === "% Awal" || label === "% Update"
                         ? formatPercentNumber(value as number | null)
                         : formatCellValue(value as number | null)}
                     </p>

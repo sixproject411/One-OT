@@ -179,6 +179,20 @@ function OeeComparisonVirtualTable({
   onOpenDetail,
 }: OeeComparisonVirtualTableProps) {
   const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(
+    () => ({
+      width: "max-content",
+      minWidth: "max(100%, 2200px)",
+    }),
+    [],
+  )
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: OEE_TABLE_GRID_TEMPLATE,
+      width: "100%",
+    }),
+    [],
+  )
   // TanStack Virtual manages its own imperative virtualizer instance here.
   // eslint-disable-next-line react-hooks/incompatible-library
   const rowVirtualizer = useVirtualizer({
@@ -198,28 +212,28 @@ function OeeComparisonVirtualTable({
   }
 
   return (
-    <div className="min-w-[2200px]">
-      <div
-        className="grid border-b bg-muted/30 text-xs font-medium text-muted-foreground"
-        style={{ gridTemplateColumns: OEE_TABLE_GRID_TEMPLATE }}
-      >
-        {OEE_TABLE_COLUMNS.map((column) => (
-          <div key={column.key} className="border-r px-3 py-2 last:border-r-0">
-            {column.label}
-          </div>
-        ))}
-      </div>
+    <div ref={parentRef} className="h-[60vh] overflow-auto" style={{ contain: "strict" }}>
+      <div style={widthOwnerStyle}>
+        <div
+          className="sticky top-0 z-10 grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground"
+          style={sharedGridStyle}
+        >
+          {OEE_TABLE_COLUMNS.map((column) => (
+            <div key={column.key} className="border-r px-3 py-2 last:border-r-0">
+              {column.label}
+            </div>
+          ))}
+        </div>
 
-      <div ref={parentRef} className="h-[60vh] overflow-auto" style={{ contain: "strict" }}>
-        <div className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+        <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
           {virtualRows.map((virtualRow) => {
             const row = rows[virtualRow.index]
             return (
               <div
                 key={row.key}
-                className="absolute left-0 top-0 grid w-full border-b text-xs"
+                className="absolute left-0 right-0 top-0 grid border-b text-xs"
                 style={{
-                  gridTemplateColumns: OEE_TABLE_GRID_TEMPLATE,
+                  ...sharedGridStyle,
                   transform: `translateY(${virtualRow.start}px)`,
                   minHeight: `${virtualRow.size}px`,
                 }}
@@ -808,7 +822,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               </Button>
             </div>
 
-            <div className="overflow-x-auto rounded-md border">
+            <div className="rounded-md border">
               <OeeComparisonVirtualTable rows={filteredComparisonRows} onOpenDetail={handleOpenDetail} />
             </div>
           </>

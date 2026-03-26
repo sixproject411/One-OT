@@ -18,9 +18,9 @@ function rowPassesCrossPairingFilter(
   hideUpdateMeta: boolean,
   hideLhpMeta: boolean,
 ): boolean {
-  const hasAwal = String(row[1] ?? "") !== "—"
-  const hasUpdate = String(row[3] ?? "") !== "—"
-  const hasLhp = String(row[5] ?? "") !== "—"
+  const hasAwal = !["", "—"].includes(String(row[1] ?? "").trim())
+  const hasUpdate = !["", "—"].includes(String(row[3] ?? "").trim())
+  const hasLhp = !["", "—"].includes(String(row[5] ?? "").trim())
 
   const showAwal = !hideAwalMeta
   const showUpdate = !hideUpdateMeta

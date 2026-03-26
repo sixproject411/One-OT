@@ -43,6 +43,7 @@ import {
   type DailyAnalysisLineSummary,
 } from "@/features/production-flow/ui/lib/daily-analysis"
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { rowPassesCrossPairingFilter } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
 import { cn } from "@/lib/utils"
 
 interface AnalisaProcessingTabProps {
@@ -100,16 +101,22 @@ function buildLineSummaryGridTemplate(columns: AnalysisLineSummaryColumn[]): str
 function projectPlanVsActualSection(section: DailyAnalysisSection, visibility: PvaVisibilityState): DailyAnalysisSection {
   if (section.key !== "plan-vs-actual") return section
 
+  const visibleRows = section.rows.filter((row) =>
+    rowPassesCrossPairingFilter(row, visibility.hideAwal, visibility.hideUpdate, visibility.hideLhp),
+  )
+
   const visibleColumnIndexes = [0]
-  if (!visibility.hideAwal) visibleColumnIndexes.push(1, 2, 7, 10)
-  if (!visibility.hideUpdate) visibleColumnIndexes.push(3, 4, 8, 11)
-  if (!visibility.hideLhp) visibleColumnIndexes.push(5, 6, 9)
+  if (!visibility.hideAwal) visibleColumnIndexes.push(1, 2)
+  if (!visibility.hideUpdate) visibleColumnIndexes.push(3, 4)
+  if (!visibility.hideLhp) visibleColumnIndexes.push(5, 6)
+  visibleColumnIndexes.push(7, 8, 9, 10, 11)
 
   const sortedIndexes = visibleColumnIndexes.sort((left, right) => left - right)
   return {
     ...section,
+    rowCount: visibleRows.length,
     columns: sortedIndexes.map((index) => section.columns[index] ?? ""),
-    rows: section.rows.map((row) => sortedIndexes.map((index) => row[index] ?? null)),
+    rows: visibleRows.map((row) => sortedIndexes.map((index) => row[index] ?? null)),
   }
 }
 
@@ -675,39 +682,24 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       })
     })
   }, [analysis, effectiveSelectedLine, hidePvaAwal, hidePvaLhp, hidePvaUpdate])
-  const visibleSummaryCards = useMemo(() => {
-    if (!analysis) return []
-    return buildSummaryCardsFromLines(filteredLines, analysis.availableSourceCount).filter((card) => {
-      if (card.key === "rp-awal") return !hidePvaAwal
-      if (card.key === "rp-update") return !hidePvaUpdate
-      if (card.key === "lhp") return !hidePvaLhp
-      return true
-    })
-  }, [analysis, filteredLines, hidePvaAwal, hidePvaLhp, hidePvaUpdate])
-  const visibleLineSummaryColumns = useMemo(
-    () =>
-      ANALYSIS_LINE_SUMMARY_COLUMNS.filter((column) => {
-        if (column.key === "rp-awal") return !hidePvaAwal
-        if (column.key === "rp-update") return !hidePvaUpdate
-        if (column.key === "lhp") return !hidePvaLhp
-        return true
-      }),
-    [hidePvaAwal, hidePvaLhp, hidePvaUpdate],
+  const visibleSummaryCards = useMemo(
+    () => (analysis ? buildSummaryCardsFromLines(filteredLines, analysis.availableSourceCount) : []),
+    [analysis, filteredLines],
   )
+  const visibleLineSummaryColumns = useMemo(() => ANALYSIS_LINE_SUMMARY_COLUMNS, [])
   const visibleLineDetailCards = useMemo(
-    () =>
-      [
-        ["RP Awal", selectedLineDetail?.rpAwalPlan, !hidePvaAwal],
-        ["RP Update", selectedLineDetail?.rpUpdatePlan, !hidePvaUpdate],
-        ["LHP", selectedLineDetail?.lhpActual, !hidePvaLhp],
-        ["BP BS", selectedLineDetail?.bpTotalBs, true],
-        ["EEPE BS", selectedLineDetail?.eepeTotalBs, true],
-        ["OEE Reject", selectedLineDetail?.oeeRejects, true],
-        ["OEE Actual Output", selectedLineDetail?.oeeActualOutput, true],
-        ["OEE Rata-rata", selectedLineDetail?.oeeAverage, true],
-        ["Downtime", selectedLineDetail?.downtimeMinutes, true],
-      ].filter(([, , visible]) => Boolean(visible)),
-    [hidePvaAwal, hidePvaLhp, hidePvaUpdate, selectedLineDetail],
+    () => [
+      ["RP Awal", selectedLineDetail?.rpAwalPlan],
+      ["RP Update", selectedLineDetail?.rpUpdatePlan],
+      ["LHP", selectedLineDetail?.lhpActual],
+      ["BP BS", selectedLineDetail?.bpTotalBs],
+      ["EEPE BS", selectedLineDetail?.eepeTotalBs],
+      ["OEE Reject", selectedLineDetail?.oeeRejects],
+      ["OEE Actual Output", selectedLineDetail?.oeeActualOutput],
+      ["OEE Rata-rata", selectedLineDetail?.oeeAverage],
+      ["Downtime", selectedLineDetail?.downtimeMinutes],
+    ],
+    [selectedLineDetail],
   )
 
   const selectedDate = useMemo(() => parseDateKey(effectiveSelectedDateKey), [effectiveSelectedDateKey])

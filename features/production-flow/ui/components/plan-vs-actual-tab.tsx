@@ -1,7 +1,7 @@
 "use client"
 
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import * as XLSX from "xlsx-js-style"
+import type { Alignment, Borders, Fill, Font } from "exceljs"
 import { AlertCircle, ArrowLeftRight, Check, FileSpreadsheet, Link2, Loader2, Palette } from "lucide-react"
 import { toast } from "sonner"
 
@@ -105,6 +105,21 @@ function buildNumericExcelExportAoa(
       return cell
     }),
   )
+}
+
+function hexToExcelArgb(hex: string): string {
+  return `FF${hexToExcelRgb(hex)}`
+}
+
+function downloadBlobFile(fileName: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement("a")
+  anchor.href = url
+  anchor.download = fileName
+  document.body.append(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
 type PvaRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
@@ -748,129 +763,128 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     if (!displayAoa) return
     setIsExportingExcel(true)
     try {
-      const wb = XLSX.utils.book_new()
+      const ExcelJS = await import("exceljs")
+      const wb = new ExcelJS.Workbook()
       const exportAoa = buildNumericExcelExportAoa(displayAoa, dateDisplayMode, metaCount)
-      const ws = XLSX.utils.aoa_to_sheet(exportAoa)
+      const ws = wb.addWorksheet("Plan vs Actual", {
+        views: [
+          {
+            state: "frozen",
+            xSplit: 3,
+            ySplit: 3,
+            topLeftCell: "D4",
+            activeCell: "D4",
+          },
+        ],
+      })
 
       const rows = exportAoa.length
       const cols = exportAoa[0]?.length ?? 0
-      // ── Style constants ──
-      const border = {
-        top:    { style: "thin" as const, color: { rgb: "B0B0B0" } },
-        bottom: { style: "thin" as const, color: { rgb: "B0B0B0" } },
-        left:   { style: "thin" as const, color: { rgb: "B0B0B0" } },
-        right:  { style: "thin" as const, color: { rgb: "B0B0B0" } },
+      const border: Partial<Borders> = {
+        top: { style: "thin", color: { argb: "FFB0B0B0" } },
+        bottom: { style: "thin", color: { argb: "FFB0B0B0" } },
+        left: { style: "thin", color: { argb: "FFB0B0B0" } },
+        right: { style: "thin", color: { argb: "FFB0B0B0" } },
       }
-      const headerFont   = { bold: true, sz: 10, color: { rgb: "1E3A5F" } }
-      const centerAlign   = { horizontal: "center" as const, vertical: "center" as const, wrapText: true }
-      const fillHeaderL   = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.row.headerLight.bg) } }
-      const fillHeaderM   = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.row.headerMedium.bg) } }
-      const fillSubtotal  = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.row.subtotal.bg) } }
-      const fillTotal     = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.row.total.bg) } }
-      const fillPeriod    = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.cell.period.bg) } }
-      const fillYtd       = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.cell.ytd.bg) } }
-      const fillGrand     = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.cell.grand.bg) } }
-      const fillPctBad    = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.cell.pctBad.bg) } }
-      const fillPctGood   = { fgColor: { rgb: hexToExcelRgb(scopedPvaStyle.cell.pctGood.bg) } }
-      const fontHeaderLRgb = hexToExcelRgb(scopedPvaStyle.row.headerLight.text)
-      const fontHeaderMRgb = hexToExcelRgb(scopedPvaStyle.row.headerMedium.text)
-      const fontSubtotalRgb = hexToExcelRgb(scopedPvaStyle.row.subtotal.text)
-      const fontTotalRgb = hexToExcelRgb(scopedPvaStyle.row.total.text)
-      const fontPeriodRgb = hexToExcelRgb(scopedPvaStyle.cell.period.text)
-      const fontYtdRgb = hexToExcelRgb(scopedPvaStyle.cell.ytd.text)
-      const fontGrandRgb = hexToExcelRgb(scopedPvaStyle.cell.grand.text)
-      const fontPctBadRgb = hexToExcelRgb(scopedPvaStyle.cell.pctBad.text)
-      const fontPctGoodRgb = hexToExcelRgb(scopedPvaStyle.cell.pctGood.text)
+      const centerAlign: Partial<Alignment> = { horizontal: "center", vertical: "middle", wrapText: true }
+      const headerFont: Partial<Font> = { bold: true, size: 10, color: { argb: "FF1E3A5F" } }
+      const fillHeaderL: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.headerLight.bg) } }
+      const fillHeaderM: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.headerMedium.bg) } }
+      const fillSubtotal: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.subtotal.bg) } }
+      const fillTotal: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.total.bg) } }
+      const fillPeriod: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.period.bg) } }
+      const fillYtd: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.ytd.bg) } }
+      const fillGrand: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.grand.bg) } }
+      const fillPctBad: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.pctBad.bg) } }
+      const fillPctGood: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.pctGood.bg) } }
+      const fontHeaderLArgb = hexToExcelArgb(scopedPvaStyle.row.headerLight.text)
+      const fontHeaderMArgb = hexToExcelArgb(scopedPvaStyle.row.headerMedium.text)
+      const fontSubtotalArgb = hexToExcelArgb(scopedPvaStyle.row.subtotal.text)
+      const fontTotalArgb = hexToExcelArgb(scopedPvaStyle.row.total.text)
+      const fontPeriodArgb = hexToExcelArgb(scopedPvaStyle.cell.period.text)
+      const fontYtdArgb = hexToExcelArgb(scopedPvaStyle.cell.ytd.text)
+      const fontGrandArgb = hexToExcelArgb(scopedPvaStyle.cell.grand.text)
+      const fontPctBadArgb = hexToExcelArgb(scopedPvaStyle.cell.pctBad.text)
+      const fontPctGoodArgb = hexToExcelArgb(scopedPvaStyle.cell.pctGood.text)
 
-      // ── Apply cell styling ──
       for (let r = 0; r < rows; r++) {
+        ws.getRow(r + 1).height = 15
         const rowTint = getPvaRowTint(displayAoa, r)
 
         for (let c = 0; c < cols; c++) {
-          const ref = XLSX.utils.encode_cell({ r, c })
-          if (!ws[ref]) ws[ref] = { t: "s", v: "" }
+          const cell = ws.getCell(r + 1, c + 1)
+          const value = exportAoa[r]?.[c]
 
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const s: Record<string, any> = { border, alignment: centerAlign }
+          if (value === null || value === undefined) {
+            cell.value = ""
+          } else {
+            cell.value = value as string | number | boolean | Date
+          }
 
-          // ── Row-level styling ──
+          cell.border = border
+          cell.alignment = centerAlign
+
           if (rowTint === "header-light") {
-            s.fill = fillHeaderL
-            s.font = { ...headerFont, color: { rgb: fontHeaderLRgb } }
-            s.alignment = centerAlign
+            cell.fill = fillHeaderL
+            cell.font = { ...headerFont, color: { argb: fontHeaderLArgb } }
           } else if (rowTint === "header-medium") {
-            s.fill = fillHeaderM
-            s.font = { ...headerFont, color: { rgb: fontHeaderMRgb } }
-            s.alignment = centerAlign
+            cell.fill = fillHeaderM
+            cell.font = { ...headerFont, color: { argb: fontHeaderMArgb } }
           } else if (rowTint === "total") {
-            s.fill = fillTotal
-            s.font = { bold: true, sz: 10, color: { rgb: fontTotalRgb } }
+            cell.fill = fillTotal
+            cell.font = { bold: true, size: 10, color: { argb: fontTotalArgb } }
           } else if (rowTint === "subtotal") {
-            s.fill = fillSubtotal
-            s.font = { bold: true, sz: 10, color: { rgb: fontSubtotalRgb } }
+            cell.fill = fillSubtotal
+            cell.font = { bold: true, size: 10, color: { argb: fontSubtotalArgb } }
           }
 
           const cellTint = getPvaCellTint(displayAoa, r, c, metaCount)
-          if (cellTint !== "none") {
-            if (cellTint === "period") {
-              s.fill = fillPeriod
-              s.font = { ...(s.font ?? {}), color: { rgb: fontPeriodRgb } }
-            } else if (cellTint === "ytd") {
-              s.fill = fillYtd
-              s.font = { ...(s.font ?? {}), color: { rgb: fontYtdRgb } }
-            } else if (cellTint === "grand") {
-              s.fill = fillGrand
-              s.font = { ...(s.font ?? {}), color: { rgb: fontGrandRgb } }
-            }
-            else if (cellTint === "pct-bad") {
-              s.fill = fillPctBad
-              s.font = { ...(s.font ?? {}), color: { rgb: fontPctBadRgb } }
-            } else if (cellTint === "pct-good") {
-              s.fill = fillPctGood
-              s.font = { ...(s.font ?? {}), color: { rgb: fontPctGoodRgb } }
-            }
-
-            if (r <= 2) {
-              s.font = rowTint === "header-medium"
-                ? { ...headerFont, color: { rgb: fontHeaderMRgb } }
-                : { ...headerFont, color: { rgb: fontHeaderLRgb } }
-              s.alignment = centerAlign
-            }
+          if (cellTint === "period") {
+            cell.fill = fillPeriod
+            cell.font = { ...(cell.font ?? {}), color: { argb: fontPeriodArgb } }
+          } else if (cellTint === "ytd") {
+            cell.fill = fillYtd
+            cell.font = { ...(cell.font ?? {}), color: { argb: fontYtdArgb } }
+          } else if (cellTint === "grand") {
+            cell.fill = fillGrand
+            cell.font = { ...(cell.font ?? {}), color: { argb: fontGrandArgb } }
+          } else if (cellTint === "pct-bad") {
+            cell.fill = fillPctBad
+            cell.font = { ...(cell.font ?? {}), color: { argb: fontPctBadArgb } }
+          } else if (cellTint === "pct-good") {
+            cell.fill = fillPctGood
+            cell.font = { ...(cell.font ?? {}), color: { argb: fontPctGoodArgb } }
           }
 
           const headerLabel = String(exportAoa[2]?.[c] ?? "").trim()
-          if (ws[ref].t === "n" && (headerLabel === "% Awal" || headerLabel === "% Update")) {
-            s.numFmt = "0.00%"
+          if (typeof value === "number" && (headerLabel === "% Awal" || headerLabel === "% Update")) {
+            cell.numFmt = "0.00%"
           }
-
-          ws[ref].s = s
         }
       }
 
-      // ── Auto-fit column widths ──
-      const colInfos: XLSX.ColInfo[] = []
       for (let c = 0; c < cols; c++) {
         const headerLabel = String(exportAoa[2]?.[c] ?? "").trim().toUpperCase()
         const topHeaderLabel = String(exportAoa[0]?.[c] ?? "").trim().toUpperCase()
         const secondHeaderLabel = String(exportAoa[1]?.[c] ?? "").trim().toUpperCase()
 
         if (topHeaderLabel === "TGL" || secondHeaderLabel === "HARI" || headerLabel === "LINE") {
-          colInfos.push({ wch: 12 })
+          ws.getColumn(c + 1).width = 12
           continue
         }
 
         if (headerLabel === "ACTUAL ITEM NO") {
-          colInfos.push({ wch: 18 })
+          ws.getColumn(c + 1).width = 18
           continue
         }
 
         if (headerLabel === "ACTUAL ITEM") {
-          colInfos.push({ wch: 50 })
+          ws.getColumn(c + 1).width = 50
           continue
         }
 
         if (c >= metaCount) {
-          colInfos.push({ wch: 10 })
+          ws.getColumn(c + 1).width = 10
           continue
         }
 
@@ -879,12 +893,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
           const len = String(exportAoa[r]?.[c] ?? "").length
           if (len + 2 > max) max = len + 2
         }
-        colInfos.push({ wch: Math.min(max, 40) })
+        ws.getColumn(c + 1).width = Math.min(max, 40)
       }
-      ws["!cols"] = colInfos
 
       // ── Merge repeated TGL / HARI headers in data area ──
-      const merges: XLSX.Range[] = []
       for (const headerRowIndex of [0, 1] as const) {
         let startCol = metaCount
 
@@ -900,31 +912,20 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
           }
 
           if (currentValue && endCol > startCol) {
-            merges.push({
-              s: { r: headerRowIndex, c: startCol },
-              e: { r: headerRowIndex, c: endCol },
-            })
+            ws.mergeCells(headerRowIndex + 1, startCol + 1, headerRowIndex + 1, endCol + 1)
           }
 
           startCol = endCol + 1
         }
       }
-      ws["!merges"] = merges
 
-      // ── Fixed row heights ──
-      ws["!rows"] = Array.from({ length: rows }, () => ({ hpt: 15 }))
-
-      // ── Freeze header rows ──
-      ws["!freeze"] = {
-        xSplit: "0",
-        ySplit: "3",
-        topLeftCell: "A4",
-        activePane: "bottomLeft",
-        state: "frozen",
-      }
-
-      XLSX.utils.book_append_sheet(wb, ws, "Plan vs Actual")
-      XLSX.writeFile(wb, "plan-vs-actual.xlsx")
+      const buffer = await wb.xlsx.writeBuffer()
+      downloadBlobFile(
+        "plan-vs-actual.xlsx",
+        new Blob([buffer], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }),
+      )
     } finally {
       setIsExportingExcel(false)
     }

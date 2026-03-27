@@ -73,6 +73,40 @@ function isPeriodLabel(label: string): boolean {
   return /^P\d+$/i.test(label.trim())
 }
 
+function buildNumericExcelExportAoa(
+  displayAoa: CellValue[][],
+  dateDisplayMode: DateDisplayMode,
+  metaCount: number,
+): CellValue[][] {
+  const formattedAoa = buildDateFormattedAoA(displayAoa, dateDisplayMode)
+
+  return formattedAoa.map((row, rowIndex) =>
+    row.map((cell, colIndex) => {
+      if (rowIndex < 3 || colIndex < metaCount) {
+        return cell
+      }
+
+      const headerLabel = String(formattedAoa[2]?.[colIndex] ?? "").trim()
+      if (headerLabel === "% Awal" || headerLabel === "% Update") {
+        const parsedPercent = parsePercentValue(cell)
+        return parsedPercent === null ? cell : parsedPercent / 100
+      }
+
+      if (typeof cell === "string") {
+        const trimmed = cell.trim()
+        if (!trimmed || trimmed === "—") {
+          return cell
+        }
+
+        const parsedNumber = Number(trimmed.replaceAll(",", ""))
+        return Number.isFinite(parsedNumber) ? parsedNumber : cell
+      }
+
+      return cell
+    }),
+  )
+}
+
 type PvaRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
 type PvaCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
 
@@ -715,7 +749,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     setIsExportingExcel(true)
     try {
       const wb = XLSX.utils.book_new()
-      const exportAoa = buildDateFormattedAoA(displayAoa, dateDisplayMode)
+      const exportAoa = buildNumericExcelExportAoa(displayAoa, dateDisplayMode, metaCount)
       const ws = XLSX.utils.aoa_to_sheet(exportAoa)
 
       const rows = exportAoa.length
@@ -804,6 +838,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             }
           }
 
+          const headerLabel = String(exportAoa[2]?.[c] ?? "").trim()
+          if (ws[ref].t === "n" && (headerLabel === "% Awal" || headerLabel === "% Update")) {
+            s.numFmt = "0.00%"
+          }
+
           ws[ref].s = s
         }
       }
@@ -876,7 +915,13 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       ws["!rows"] = Array.from({ length: rows }, () => ({ hpt: 15 }))
 
       // ── Freeze header rows ──
-      ws["!freeze"] = { xSplit: 0, ySplit: 3 }
+      ws["!freeze"] = {
+        xSplit: "0",
+        ySplit: "3",
+        topLeftCell: "A4",
+        activePane: "bottomLeft",
+        state: "frozen",
+      }
 
       XLSX.utils.book_append_sheet(wb, ws, "Plan vs Actual")
       XLSX.writeFile(wb, "plan-vs-actual.xlsx")

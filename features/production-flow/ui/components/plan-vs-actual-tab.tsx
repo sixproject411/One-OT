@@ -811,6 +811,30 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       // ── Auto-fit column widths ──
       const colInfos: XLSX.ColInfo[] = []
       for (let c = 0; c < cols; c++) {
+        const headerLabel = String(exportAoa[2]?.[c] ?? "").trim().toUpperCase()
+        const topHeaderLabel = String(exportAoa[0]?.[c] ?? "").trim().toUpperCase()
+        const secondHeaderLabel = String(exportAoa[1]?.[c] ?? "").trim().toUpperCase()
+
+        if (topHeaderLabel === "TGL" || secondHeaderLabel === "HARI" || headerLabel === "LINE") {
+          colInfos.push({ wch: 12 })
+          continue
+        }
+
+        if (headerLabel === "ACTUAL ITEM NO") {
+          colInfos.push({ wch: 18 })
+          continue
+        }
+
+        if (headerLabel === "ACTUAL ITEM") {
+          colInfos.push({ wch: 50 })
+          continue
+        }
+
+        if (c >= metaCount) {
+          colInfos.push({ wch: 10 })
+          continue
+        }
+
         let max = 8
         for (let r = 0; r < rows; r++) {
           const len = String(exportAoa[r]?.[c] ?? "").length
@@ -819,6 +843,34 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         colInfos.push({ wch: Math.min(max, 40) })
       }
       ws["!cols"] = colInfos
+
+      // ── Merge repeated TGL / HARI headers in data area ──
+      const merges: XLSX.Range[] = []
+      for (const headerRowIndex of [0, 1] as const) {
+        let startCol = metaCount
+
+        while (startCol < cols) {
+          const currentValue = String(exportAoa[headerRowIndex]?.[startCol] ?? "").trim()
+          let endCol = startCol
+
+          while (
+            endCol + 1 < cols &&
+            String(exportAoa[headerRowIndex]?.[endCol + 1] ?? "").trim() === currentValue
+          ) {
+            endCol += 1
+          }
+
+          if (currentValue && endCol > startCol) {
+            merges.push({
+              s: { r: headerRowIndex, c: startCol },
+              e: { r: headerRowIndex, c: endCol },
+            })
+          }
+
+          startCol = endCol + 1
+        }
+      }
+      ws["!merges"] = merges
 
       // ── Fixed row heights ──
       ws["!rows"] = Array.from({ length: rows }, () => ({ hpt: 15 }))

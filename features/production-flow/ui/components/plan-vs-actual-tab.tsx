@@ -757,7 +757,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
           if (!ws[ref]) ws[ref] = { t: "s", v: "" }
 
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const s: Record<string, any> = { border }
+          const s: Record<string, any> = { border, alignment: centerAlign }
 
           // ── Row-level styling ──
           if (rowTint === "header-light") {
@@ -819,6 +819,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         colInfos.push({ wch: Math.min(max, 40) })
       }
       ws["!cols"] = colInfos
+
+      // ── Fixed row heights ──
+      ws["!rows"] = Array.from({ length: rows }, () => ({ hpt: 15 }))
 
       // ── Freeze header rows ──
       ws["!freeze"] = { xSplit: 0, ySplit: 3 }
@@ -1181,6 +1184,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             tableModel={pvaTableModel}
             getRowClassName={pvaRowClassName}
             getCellClassName={pvaCellClassName}
+            centerAlignAllContent
           />
         </div>
 

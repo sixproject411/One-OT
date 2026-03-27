@@ -39,6 +39,7 @@ export function VirtualizedGrid({
   getCellClassName,
   onCopyCell,
   onCopyRow,
+  centerAlignAllContent = false,
 }: {
   preview: SanitizedSheetPreview
   density: Density
@@ -52,6 +53,7 @@ export function VirtualizedGrid({
   getCellClassName?: (rowIndex: number, colIndex: number) => string
   onCopyCell?: (rowIndex: number, colIndex: number) => void
   onCopyRow?: (rowIndex: number) => void
+  centerAlignAllContent?: boolean
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const jumpRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -127,11 +129,26 @@ export function VirtualizedGrid({
       <div ref={scrollRef} className="relative h-[58vh] overflow-auto sm:h-[60vh] lg:h-[58vh]">
         <div style={{ height: totalHeight, width: totalWidth, position: "relative" }}>
           <div className="sticky left-0 top-0 z-30 border-b bg-background" style={{ height: dims.header }}>
-            <div className="absolute left-0 top-0 z-40 border-r border-b bg-muted/70 px-2 text-xs font-medium text-muted-foreground" style={{ width: dims.rowHeader, height: dims.header, lineHeight: `${dims.header}px` }}>#</div>
+            <div
+              className={cn(
+                "absolute left-0 top-0 z-40 border-r border-b bg-muted/70 px-2 text-xs font-medium text-muted-foreground",
+                centerAlignAllContent ? "flex items-center justify-center text-center" : "",
+              )}
+              style={{ width: dims.rowHeader, height: dims.header, lineHeight: `${dims.header}px` }}
+            >
+              #
+            </div>
             {virtualCols.map((col) => {
               const actualCol = preview.visibleCols[col.index]
               return (
-                <div key={`h-${col.key}`} className="absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground" style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header, lineHeight: `${dims.header}px` }}>
+                <div
+                  key={`h-${col.key}`}
+                  className={cn(
+                    "absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground",
+                    centerAlignAllContent ? "flex items-center justify-center text-center" : "",
+                  )}
+                  style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header, lineHeight: `${dims.header}px` }}
+                >
                   {formatColumnHeader(col.index, actualCol, headerMode)}
                 </div>
               )
@@ -143,6 +160,7 @@ export function VirtualizedGrid({
               const actualRow = preview.visibleRows[row.index]
               const rowClassName = cn(
                 "absolute left-0 border-b border-r bg-muted/50 px-2 text-left text-xs font-medium text-muted-foreground",
+                centerAlignAllContent ? "flex items-center justify-center text-center" : "",
                 hasRowActions ? "cursor-pointer transition-colors hover:bg-accent/60 active:bg-accent" : "",
                 getRowClassName?.(actualRow),
               )
@@ -189,6 +207,7 @@ export function VirtualizedGrid({
                   const value = getDisplayValue(preview, tableModel, actualRow, actualCol, dateDisplayMode)
                   const cellClassName = cn(
                     "absolute border-b border-r px-2 text-left text-xs sm:text-sm",
+                    centerAlignAllContent ? "flex items-center justify-center text-center" : "",
                     hasCellActions ? "cursor-pointer transition-colors hover:bg-accent/50 active:bg-accent" : "",
                     getRowClassName?.(actualRow),
                     getCellClassName?.(actualRow, actualCol),
@@ -200,21 +219,21 @@ export function VirtualizedGrid({
                     lineHeight: `${row.size}px`,
                   }
 
-                  if (!hasCellActions) {
-                    return (
-                      <div key={`c-${row.key}-${col.key}`} className={cellClassName} style={cellStyle}>
-                        <span className="block truncate">{value}</span>
-                      </div>
-                    )
-                  }
+                    if (!hasCellActions) {
+                      return (
+                        <div key={`c-${row.key}-${col.key}`} className={cellClassName} style={cellStyle}>
+                          <span className={cn("block truncate", centerAlignAllContent ? "w-full text-center" : "")}>{value}</span>
+                        </div>
+                      )
+                    }
 
-                  return (
-                    <DropdownMenu key={`c-${row.key}-${col.key}`}>
-                      <DropdownMenuTrigger asChild>
-                        <button type="button" className={cellClassName} style={cellStyle}>
-                          <span className="block truncate">{value}</span>
-                        </button>
-                      </DropdownMenuTrigger>
+                    return (
+                      <DropdownMenu key={`c-${row.key}-${col.key}`}>
+                        <DropdownMenuTrigger asChild>
+                          <button type="button" className={cellClassName} style={cellStyle}>
+                            <span className={cn("block truncate", centerAlignAllContent ? "w-full text-center" : "")}>{value}</span>
+                          </button>
+                        </DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="w-52 max-w-[calc(100vw-2rem)]">
                         <DropdownMenuLabel className="text-xs">Aksi Copy</DropdownMenuLabel>
                         <DropdownMenuSeparator />

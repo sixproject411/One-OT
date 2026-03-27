@@ -8,6 +8,7 @@ export type OeeComparisonThresholdKey =
   | "maintenance"
   | "trial"
   | "calendarTime"
+  | "calendarTimeRule"
   | "scheduleLoss"
   | "plannedDt"
   | "unplannedDt"
@@ -21,6 +22,7 @@ export interface OeeComparisonThresholds {
   maintenance: number
   trial: number
   calendarTime: number
+  calendarTimeRule: number
   scheduleLoss: number
   plannedDt: number
   unplannedDt: number
@@ -35,6 +37,7 @@ export const DEFAULT_OEE_COMPARISON_THRESHOLDS: OeeComparisonThresholds = {
   maintenance: 0,
   trial: 0,
   calendarTime: 0.001,
+  calendarTimeRule: 0.001,
   scheduleLoss: 0.001,
   plannedDt: 0.001,
   unplannedDt: 0.001,
@@ -49,6 +52,7 @@ const THRESHOLD_KEYS: OeeComparisonThresholdKey[] = [
   "maintenance",
   "trial",
   "calendarTime",
+  "calendarTimeRule",
   "scheduleLoss",
   "plannedDt",
   "unplannedDt",
@@ -67,6 +71,7 @@ export type OeeComparisonMetricKey =
   | "maintenance"
   | "trial"
   | "calendarTime"
+  | "calendarTimeRule"
   | "scheduleLoss"
   | "plannedDt"
   | "unplannedDt"
@@ -99,6 +104,7 @@ export interface OeeComparisonMetricDetail {
   tolerance: number
   outcome: OeeComparisonMetricOutcome
   affectsStatus: boolean
+  description?: string
 }
 
 export interface OeeRateMetricDetail {
@@ -143,6 +149,11 @@ export interface OeeComparisonTableRow {
   entryCalendarTime: number | null
   reportCalendarTime: number | null
   gapCalendarTime: number | null
+  entryExpectedCalendarTime: number | null
+  reportExpectedCalendarTime: number | null
+  entryCalendarTimeRuleGap: number | null
+  reportCalendarTimeRuleGap: number | null
+  calendarTimeRuleOutcome: OeeComparisonMetricOutcome
   entryNoOrder: number | null
   reportNoOrder: number | null
   gapNoOrder: number | null
@@ -437,6 +448,116 @@ function toIsoDate(year: number, month: number, day: number): string | null {
     return null
   }
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}
+
+function getDefaultCalendarTimeRuleExpected(dateKey: string, shiftNumber: number): number | null {
+  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return null
+
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  if (Number.isNaN(date.getTime())) return null
+
+  const weekday = date.getUTCDay()
+  if (weekday >= 1 && weekday <= 5) {
+    return shiftNumber >= 1 && shiftNumber <= 3 ? 480 : null
+  }
+
+  if (weekday === 6) {
+    if (shiftNumber === 1 || shiftNumber === 2) return 300
+    if (shiftNumber === 3) return 840
+  }
+
+  return null
+}
+
+function isSaturdayDateKey(dateKey: string): boolean {
+  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return false
+
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  return !Number.isNaN(date.getTime()) && date.getUTCDay() === 6
+}
+
+function buildDateLineKey(dateKey: string, lineNumber: number): string {
+  return `${dateKey}__${lineNumber}`
+}
+
+function isCloseToExpected(value: number, expected: number, tolerance = 0.001): boolean {
+  return Math.abs(value - expected) <= tolerance
+}
+
+function buildSaturdayAll480ModeMap(groups: Map<string, GroupAggregate>): Map<string, boolean> {
+  const shiftSumsByDateLine = new Map<string, Map<number, { calendarTime: number; noOrder: number }>>()
+
+  groups.forEach((group) => {
+    if (!isSaturdayDateKey(group.dateKey)) return
+
+    const dateLineKey = buildDateLineKey(group.dateKey, group.lineNumber)
+    const shiftMap = shiftSumsByDateLine.get(dateLineKey) ?? new Map<number, { calendarTime: number; noOrder: number }>()
+    const current = shiftMap.get(group.shiftNumber) ?? { calendarTime: 0, noOrder: 0 }
+    current.calendarTime += group.calendarTimeSum
+    current.noOrder += group.noOrderSum
+    shiftMap.set(group.shiftNumber, current)
+    shiftSumsByDateLine.set(dateLineKey, shiftMap)
+  })
+
+  const modeMap = new Map<string, boolean>()
+  shiftSumsByDateLine.forEach((shiftMap, dateLineKey) => {
+    const shifts = [1, 2, 3]
+    const hasAllShifts = shifts.every((shiftNumber) => shiftMap.has(shiftNumber))
+    if (!hasAllShifts) {
+      modeMap.set(dateLineKey, false)
+      return
+    }
+
+    const usesAll480 = shifts.every((shiftNumber) => {
+      const shift = shiftMap.get(shiftNumber)
+      return Boolean(
+        shift &&
+          isCloseToExpected(shift.calendarTime, 480) &&
+          isCloseToExpected(shift.noOrder, 480)
+      )
+    })
+
+    modeMap.set(dateLineKey, usesAll480)
+  })
+
+  return modeMap
+}
+
+function getCalendarTimeRuleExpected(
+  dateKey: string,
+  lineNumber: number,
+  shiftNumber: number,
+  saturdayAll480ModeMap: Map<string, boolean>
+): number | null {
+  if (isSaturdayDateKey(dateKey) && saturdayAll480ModeMap.get(buildDateLineKey(dateKey, lineNumber))) {
+    return shiftNumber >= 1 && shiftNumber <= 3 ? 480 : null
+  }
+
+  return getDefaultCalendarTimeRuleExpected(dateKey, shiftNumber)
+}
+
+function getCalendarTimeRuleDescription(
+  dateKey: string,
+  shiftNumber: number,
+  entryExpectedCalendarTime: number | null,
+  reportExpectedCalendarTime: number | null
+): string {
+  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  const entryLabel = entryExpectedCalendarTime === null ? "-" : `${entryExpectedCalendarTime}`
+  const reportLabel = reportExpectedCalendarTime === null ? "-" : `${reportExpectedCalendarTime}`
+
+  if (!match) {
+    return `Expected Entry ${entryLabel} / Report ${reportLabel} menit untuk Shift ${shiftNumber}`
+  }
+
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  const weekdayLabel = new Intl.DateTimeFormat("id-ID", { weekday: "long", timeZone: "UTC" }).format(date)
+  if (isSaturdayDateKey(dateKey)) {
+    return `Expected Entry ${entryLabel} / Report ${reportLabel} menit untuk ${weekdayLabel} Shift ${shiftNumber}. Sabtu valid: 300/300/840 atau 480/480/480 saat full no-run.`
+  }
+  return `Expected Entry ${entryLabel} / Report ${reportLabel} menit untuk ${weekdayLabel} Shift ${shiftNumber}`
 }
 
 function xlsxSerialToIso(value: number): string | null {
@@ -980,6 +1101,114 @@ function buildMetricDetail(params: {
   }
 }
 
+function buildCalendarTimeRuleDetail(
+  row: OeeComparisonTableRow,
+  tolerance: number
+): OeeComparisonMetricDetail {
+  const entryExpectedCalendarTime = row.entryExpectedCalendarTime
+  const reportExpectedCalendarTime = row.reportExpectedCalendarTime
+  const entryValue = row.entryCalendarTime
+  const reportValue = row.reportCalendarTime
+  const entryGap = row.entryCalendarTimeRuleGap
+  const reportGap = row.reportCalendarTimeRuleGap
+
+  if (entryExpectedCalendarTime === null && reportExpectedCalendarTime === null) {
+    return {
+      key: "calendarTimeRule",
+      label: "Calendar Time Rule",
+      unit: "minute",
+      entryValue,
+      reportValue,
+      gapValue: null,
+      tolerance,
+      outcome: "match",
+      affectsStatus: false,
+      description: "Rule tidak berlaku untuk hari/shift ini.",
+    }
+  }
+
+  const entryMissing = entryValue === null
+  const reportMissing = reportValue === null
+  if (entryMissing && reportMissing) {
+    return {
+      key: "calendarTimeRule",
+      label: "Calendar Time Rule",
+      unit: "minute",
+      entryValue,
+      reportValue,
+      gapValue: null,
+      tolerance,
+      outcome: "match",
+      affectsStatus: true,
+      description: getCalendarTimeRuleDescription(
+        row.dateKey,
+        row.shiftNumber,
+        entryExpectedCalendarTime,
+        reportExpectedCalendarTime
+      ),
+    }
+  }
+
+  if (entryMissing) {
+    return {
+      key: "calendarTimeRule",
+      label: "Calendar Time Rule",
+      unit: "minute",
+      entryValue,
+      reportValue,
+      gapValue: reportGap,
+      tolerance,
+      outcome: "missing-entry",
+      affectsStatus: true,
+      description: getCalendarTimeRuleDescription(
+        row.dateKey,
+        row.shiftNumber,
+        entryExpectedCalendarTime,
+        reportExpectedCalendarTime
+      ),
+    }
+  }
+
+  if (reportMissing) {
+    return {
+      key: "calendarTimeRule",
+      label: "Calendar Time Rule",
+      unit: "minute",
+      entryValue,
+      reportValue,
+      gapValue: entryGap,
+      tolerance,
+      outcome: "missing-report",
+      affectsStatus: true,
+      description: getCalendarTimeRuleDescription(
+        row.dateKey,
+        row.shiftNumber,
+        entryExpectedCalendarTime,
+        reportExpectedCalendarTime
+      ),
+    }
+  }
+
+  const maxGap = Math.max(Math.abs(entryGap ?? 0), Math.abs(reportGap ?? 0))
+  return {
+    key: "calendarTimeRule",
+    label: "Calendar Time Rule",
+    unit: "minute",
+    entryValue,
+    reportValue,
+    gapValue: maxGap,
+    tolerance,
+    outcome: maxGap > tolerance ? "mismatch" : "match",
+    affectsStatus: true,
+    description: getCalendarTimeRuleDescription(
+      row.dateKey,
+      row.shiftNumber,
+      entryExpectedCalendarTime,
+      reportExpectedCalendarTime
+    ),
+  }
+}
+
 function getSingleRateValue(rateSet: Set<number>): number | null {
   if (rateSet.size !== 1) return null
   const [single] = Array.from(rateSet)
@@ -1114,6 +1343,8 @@ export function buildOeeComparisonBase({
 }: Omit<BuildOeeComparisonParams, "thresholds">): BuildOeeComparisonBaseResult {
   const entry = collectEntryGroups(entryAoa)
   const report = collectReportGroups(reportAoa)
+  const entrySaturdayAll480ModeMap = buildSaturdayAll480ModeMap(entry.map)
+  const reportSaturdayAll480ModeMap = buildSaturdayAll480ModeMap(report.map)
 
   const overlapDates = Array.from(entry.dates)
     .filter((dateKey) => report.dates.has(dateKey))
@@ -1139,6 +1370,26 @@ export function buildOeeComparisonBase({
 
     const entryCalendarTime = entryGroup ? entryGroup.calendarTimeSum : null
     const reportCalendarTime = reportGroup ? reportGroup.calendarTimeSum : null
+    const entryExpectedCalendarTime = getCalendarTimeRuleExpected(
+      seed.dateKey,
+      seed.lineNumber,
+      seed.shiftNumber,
+      entrySaturdayAll480ModeMap
+    )
+    const reportExpectedCalendarTime = getCalendarTimeRuleExpected(
+      seed.dateKey,
+      seed.lineNumber,
+      seed.shiftNumber,
+      reportSaturdayAll480ModeMap
+    )
+    const entryCalendarTimeRuleGap =
+      entryExpectedCalendarTime !== null && entryCalendarTime !== null
+        ? entryCalendarTime - entryExpectedCalendarTime
+        : null
+    const reportCalendarTimeRuleGap =
+      reportExpectedCalendarTime !== null && reportCalendarTime !== null
+        ? reportCalendarTime - reportExpectedCalendarTime
+        : null
     const entryNoOrder = entryGroup ? entryGroup.noOrderSum : null
     const reportNoOrder = reportGroup ? reportGroup.noOrderSum : null
     const entryBreakTime = entryGroup ? entryGroup.breakTimeSum : null
@@ -1205,6 +1456,11 @@ export function buildOeeComparisonBase({
       entryCalendarTime,
       reportCalendarTime,
       gapCalendarTime,
+      entryExpectedCalendarTime,
+      reportExpectedCalendarTime,
+      entryCalendarTimeRuleGap,
+      reportCalendarTimeRuleGap,
+      calendarTimeRuleOutcome: "match",
       entryNoOrder,
       reportNoOrder,
       gapNoOrder,
@@ -1277,6 +1533,7 @@ function buildMetricDetailsForRow(
     buildMetricDetail({ key: "maintenance", label: "Maintenance", unit: "minute", entryValue: row.entryMaintenance, reportValue: row.reportMaintenance, tolerance: thresholds.maintenance, affectsStatus: true }),
     buildMetricDetail({ key: "trial", label: "Trial", unit: "minute", entryValue: row.entryTrial, reportValue: row.reportTrial, tolerance: thresholds.trial, affectsStatus: true }),
     buildMetricDetail({ key: "calendarTime", label: "Calendar Time", unit: "minute", entryValue: row.entryCalendarTime, reportValue: row.reportCalendarTime, tolerance: thresholds.calendarTime, affectsStatus: true }),
+    buildCalendarTimeRuleDetail(row, thresholds.calendarTimeRule),
     buildMetricDetail({ key: "scheduleLoss", label: "Schedule Loss", unit: "minute", entryValue: row.entryScheduleLoss, reportValue: row.reportScheduleLoss, tolerance: thresholds.scheduleLoss, affectsStatus: true }),
     buildMetricDetail({ key: "plannedDt", label: "Planned DT", unit: "minute", entryValue: row.entryPlannedDt, reportValue: row.reportPlannedDt, tolerance: thresholds.plannedDt, affectsStatus: true }),
     buildMetricDetail({ key: "unplannedDt", label: "Unplanned DT", unit: "minute", entryValue: row.entryUnplannedDt, reportValue: row.reportUnplannedDt, tolerance: thresholds.unplannedDt, affectsStatus: true }),
@@ -1319,13 +1576,18 @@ export function applyOeeComparisonThresholds(
   const rows = baseResult.rows.map<OeeComparisonTableRow>((row) => {
     const metricDetails = buildMetricDetailsForRow(row, resolvedThresholds)
     const { status } = getRowStatus(row, metricDetails)
+    const calendarTimeRuleOutcome =
+      metricDetails.find((metric) => metric.key === "calendarTimeRule")?.outcome ?? row.calendarTimeRuleOutcome
 
     if (status === "ok") okCount += 1
     else if (status === "mismatch") mismatchCount += 1
     else if (status === "missing-entry") missingEntryCount += 1
     else if (status === "missing-report") missingReportCount += 1
 
-    return status === row.status ? row : { ...row, status }
+    if (status === row.status && calendarTimeRuleOutcome === row.calendarTimeRuleOutcome) {
+      return row
+    }
+    return { ...row, status, calendarTimeRuleOutcome }
   })
 
   return {

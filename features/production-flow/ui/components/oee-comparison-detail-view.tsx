@@ -1,7 +1,10 @@
 "use client"
 
+import { Info } from "lucide-react"
+
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Separator } from "@/components/ui/separator"
@@ -97,6 +100,12 @@ function getMetricUnitLabel(metric: OeeComparisonMetricDetail): string {
     default:
       return ""
   }
+}
+
+function getMetricShortDescription(metric: OeeComparisonMetricDetail): string | null {
+  if (!metric.description) return null
+  if (metric.key === "calendarTimeRule") return "Rule Sabtu aktif"
+  return null
 }
 
 function formatRatePercent(value: number | null): string {
@@ -247,9 +256,32 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
               {row.metricDetails.map((metric) => (
                 <TableRow key={metric.key}>
                   <TableCell className="text-xs">
-                    <div className="space-y-0.5">
-                      <p>{metric.label}</p>
+                    <div className="min-w-[140px] max-w-[220px] space-y-0.5 sm:max-w-[260px]">
+                      <p className="break-words">{metric.label}</p>
                       <p className="text-[10px] text-muted-foreground">{getMetricUnitLabel(metric)}</p>
+                      {getMetricShortDescription(metric) ? (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-[10px] leading-snug text-muted-foreground">
+                            {getMetricShortDescription(metric)}
+                          </p>
+                          <Popover>
+                            <PopoverTrigger asChild>
+                              <button
+                                type="button"
+                                className="inline-flex items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                aria-label={`Lihat detail rule ${metric.label}`}
+                              >
+                                <Info className="h-3.5 w-3.5" />
+                              </button>
+                            </PopoverTrigger>
+                            <PopoverContent align="start" className="w-[min(88vw,320px)] p-3 text-xs leading-relaxed">
+                              {metric.description}
+                            </PopoverContent>
+                          </Popover>
+                        </div>
+                      ) : metric.description ? (
+                        <p className="break-words text-[10px] leading-snug text-muted-foreground">{metric.description}</p>
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell className="text-right text-xs">{formatNumber(metric.entryValue)}</TableCell>

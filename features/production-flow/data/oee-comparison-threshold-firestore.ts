@@ -8,6 +8,7 @@ export type OeeComparisonThresholdKey =
   | "maintenance"
   | "trial"
   | "calendarTime"
+  | "calendarTimeRule"
   | "scheduleLoss"
   | "plannedDt"
   | "unplannedDt"
@@ -21,6 +22,7 @@ export interface OeeComparisonThresholds {
   maintenance: number
   trial: number
   calendarTime: number
+  calendarTimeRule: number
   scheduleLoss: number
   plannedDt: number
   unplannedDt: number
@@ -43,6 +45,7 @@ export const DEFAULT_OEE_COMPARISON_THRESHOLDS: OeeComparisonThresholds = {
   maintenance: 0,
   trial: 0,
   calendarTime: 0.001,
+  calendarTimeRule: 0.001,
   scheduleLoss: 0.001,
   plannedDt: 0.001,
   unplannedDt: 0.001,
@@ -57,6 +60,7 @@ const THRESHOLD_KEYS: OeeComparisonThresholdKey[] = [
   "maintenance",
   "trial",
   "calendarTime",
+  "calendarTimeRule",
   "scheduleLoss",
   "plannedDt",
   "unplannedDt",
@@ -88,6 +92,7 @@ function parseThresholds(raw: unknown): OeeComparisonThresholds {
     maintenance: clampThreshold(source.maintenance, DEFAULT_OEE_COMPARISON_THRESHOLDS.maintenance),
     trial: clampThreshold(source.trial, DEFAULT_OEE_COMPARISON_THRESHOLDS.trial),
     calendarTime: clampThreshold(source.calendarTime, DEFAULT_OEE_COMPARISON_THRESHOLDS.calendarTime),
+    calendarTimeRule: clampThreshold(source.calendarTimeRule, DEFAULT_OEE_COMPARISON_THRESHOLDS.calendarTimeRule),
     scheduleLoss: clampThreshold(source.scheduleLoss, DEFAULT_OEE_COMPARISON_THRESHOLDS.scheduleLoss),
     plannedDt: clampThreshold(source.plannedDt, DEFAULT_OEE_COMPARISON_THRESHOLDS.plannedDt),
     unplannedDt: clampThreshold(source.unplannedDt, DEFAULT_OEE_COMPARISON_THRESHOLDS.unplannedDt),

@@ -19,6 +19,8 @@ interface SidebarLayoutProps {
 export function SidebarLayout({ children }: SidebarLayoutProps) {
   const pathname = usePathname()
   const showSidebar = !pathname.startsWith("/auth")
+  const footerLabel = "Copyright © 2026 OT-UPA Insight"
+  const footerEmail = "iwan.dwp@gmail.com"
 
   return (
     <SidebarProvider defaultOpen={true}>
@@ -45,7 +47,21 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
                 </div>
               </div>
             </header>
-            <div className="flex flex-1 flex-col min-w-0">{children}</div>
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+              <footer className="border-t bg-background/80 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6">
+                <div className="flex flex-col items-center justify-center gap-1 text-center text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-2 md:justify-between md:text-left">
+                  <span>{footerLabel}</span>
+                  <div className="hidden h-1 w-1 rounded-full bg-muted-foreground/50 md:block" />
+                  <a
+                    href={`mailto:${footerEmail}`}
+                    className="font-medium transition-colors hover:text-foreground"
+                  >
+                    Contact: {footerEmail}
+                  </a>
+                </div>
+              </footer>
+            </div>
           </SidebarInset>
         </>
       ) : (

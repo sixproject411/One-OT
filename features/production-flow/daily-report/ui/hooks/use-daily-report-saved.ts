@@ -30,6 +30,7 @@ export function useDailyReportSaved({
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null)
   const [selectedReport, setSelectedReport] = useState<ProductionFlowSavedReportItem | null>(null)
   const [isLoadingDetail, setIsLoadingDetail] = useState(false)
+  const [isLoadingToForm, setIsLoadingToForm] = useState(false)
   const [isDeletingSingle, setIsDeletingSingle] = useState(false)
   const [isDeletingAll, setIsDeletingAll] = useState(false)
   const [deleteSingleOpen, setDeleteSingleOpen] = useState(false)
@@ -58,9 +59,14 @@ export function useDailyReportSaved({
 
   const handleLoadSelected = async () => {
     if (!selectedReport) return
-    hydrateValuesFromExternal(selectedReport.values)
-    setActiveTab("form")
-    toast.success(`Report ${selectedReport.dateKey} dimuat ke form.`)
+    setIsLoadingToForm(true)
+    try {
+      hydrateValuesFromExternal(selectedReport.values)
+      setActiveTab("form")
+      toast.success(`Report ${selectedReport.dateKey} dimuat ke form.`)
+    } finally {
+      setIsLoadingToForm(false)
+    }
   }
 
   const handleDeleteSelected = async () => {
@@ -105,6 +111,7 @@ export function useDailyReportSaved({
     setSelectedDateKey,
     selectedReport,
     isLoadingDetail,
+    isLoadingToForm,
     isDeletingSingle,
     isDeletingAll,
     deleteSingleOpen,

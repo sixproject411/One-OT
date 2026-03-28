@@ -83,6 +83,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
   const [errors, setErrors] = useState<string[]>([])
   const [lineMpCodesByLineNumber, setLineMpCodesByLineNumber] = useState<Record<string, string[]>>({})
   const [activeTab, setActiveTab] = useState("form")
+  const [formMode, setFormMode] = useState<"chooser" | "editor">("chooser")
   const [lineSearch, setLineSearch] = useState("")
   const [productNameSource, setProductNameSource] = useState<"lhp" | "rp">("lhp")
   const [rpSource, setRpSource] = useState<"update" | "awal">("update")
@@ -100,6 +101,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
   const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
   const [isLoadingProdukFromRekap, setIsLoadingProdukFromRekap] = useState(false)
   const [isLoadingBsFromRekap, setIsLoadingBsFromRekap] = useState(false)
+  const [isStartingNewForm, setIsStartingNewForm] = useState(false)
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)
   const [changesOpen, setChangesOpen] = useState(false)
@@ -318,24 +320,13 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       setLineMpCodesByLineNumber(config.lineMpCodesByLineNumber)
     })
 
-    const unsubDraft = subscribeProductionFlowDailyReportDraftLatest(projectId, (draft) => {
+    const unsubDraft = subscribeProductionFlowDailyReportDraftLatest(projectId, (_draft) => {
       if (hasHydratedDraftRef.current) {
         setIsLoading(false)
         return
       }
       hasHydratedDraftRef.current = true
-      if (!draft) {
-        setIsLoading(false)
-        return
-      }
-      skipAutosaveRef.current = true
-      pendingHistoryResetRef.current = true
-      pendingBaselineResetRef.current = true
-      setValues(draft.values)
       setIsLoading(false)
-      setTimeout(() => {
-        skipAutosaveRef.current = false
-      }, 100)
     })
 
     const unsubReports = reportMonthDateKeyRange
@@ -784,11 +775,39 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     toast.success("Report harian berhasil disimpan.")
   }
 
+  const handleStartNewForm = useCallback(async () => {
+    setIsStartingNewForm(true)
+    hasHydratedDraftRef.current = true
+    skipAutosaveRef.current = true
+    pendingHistoryResetRef.current = true
+    pendingBaselineResetRef.current = true
+    setErrors([])
+    setChangesOpen(false)
+    setActiveTab("form")
+    setFormMode("editor")
+
+    const nextValues = createDefaultDailyReportValues()
+    const nextLines = mergeLinesWithMaster(activeLines, nextValues.lines)
+
+    setValues({
+      ...nextValues,
+      lines: nextLines,
+    })
+
+    setTimeout(() => {
+      skipAutosaveRef.current = false
+      setIsStartingNewForm(false)
+    }, 100)
+  }, [activeLines])
+
   const hydrateValuesFromExternal = useCallback((nextValues: DailyReportValues) => {
     hasHydratedDraftRef.current = true
     skipAutosaveRef.current = true
     pendingHistoryResetRef.current = true
     pendingBaselineResetRef.current = true
+    setErrors([])
+    setChangesOpen(false)
+    setFormMode("editor")
     setValues(nextValues)
     setTimeout(() => {
       skipAutosaveRef.current = false
@@ -801,6 +820,8 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     linesError,
     activeTab,
     setActiveTab,
+    formMode,
+    setFormMode,
     values,
     setValues,
     productNames,
@@ -845,6 +866,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     setIsLoadingProdukFromRekap,
     isLoadingBsFromRekap,
     setIsLoadingBsFromRekap,
+    isStartingNewForm,
     canUndo,
     canRedo,
     handleUndo,
@@ -877,6 +899,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     handleSelectLine: lineIssueState.handleSelectLine,
     handlePrevLine: lineIssueState.handlePrevLine,
     handleNextLine: lineIssueState.handleNextLine,
+    handleStartNewForm,
     handleSaveReport,
     hydrateValuesFromExternal,
   }

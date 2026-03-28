@@ -43,6 +43,7 @@ interface DailyReportSavedContentProps {
   setSelectedDateKey: (value: string | null) => void
   selectedReport: ProductionFlowSavedReportItem | null
   isLoadingDetail: boolean
+  isLoadingToForm: boolean
   selectedPreviewText: string
   handleLoadSelected: () => Promise<void>
   deleteSingleOpen: boolean
@@ -69,6 +70,7 @@ export function DailyReportSavedContent({
   setSelectedDateKey,
   selectedReport,
   isLoadingDetail,
+  isLoadingToForm,
   selectedPreviewText,
   handleLoadSelected,
   deleteSingleOpen,
@@ -204,8 +206,9 @@ export function DailyReportSavedContent({
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" onClick={() => void handleLoadSelected()}>
-                    <Save className="mr-2 h-4 w-4" /> Load ke Form
+                  <Button type="button" variant="outline" onClick={() => void handleLoadSelected()} disabled={isLoadingToForm}>
+                    {isLoadingToForm ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    {isLoadingToForm ? "Memuat ke Form..." : "Load ke Form"}
                   </Button>
                   <AlertDialog open={deleteSingleOpen} onOpenChange={setDeleteSingleOpen}>
                     <AlertDialogTrigger asChild>

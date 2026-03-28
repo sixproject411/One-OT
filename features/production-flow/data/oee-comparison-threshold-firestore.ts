@@ -33,6 +33,7 @@ export interface OeeComparisonThresholds {
 
 export interface OeeComparisonThresholdConfig {
   thresholds: OeeComparisonThresholds
+  calendarTimeRuleEnabled: boolean
   updatedAt: Date | null
 }
 
@@ -84,6 +85,10 @@ function clampThreshold(value: unknown, fallback: number): number {
   return value
 }
 
+function parseBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback
+}
+
 function parseThresholds(raw: unknown): OeeComparisonThresholds {
   const source = isRecord(raw) ? raw : {}
   return {
@@ -104,10 +109,15 @@ function parseThresholds(raw: unknown): OeeComparisonThresholds {
 
 function parseConfig(raw: unknown): OeeComparisonThresholdConfig {
   if (!isRecord(raw)) {
-    return { thresholds: DEFAULT_OEE_COMPARISON_THRESHOLDS, updatedAt: null }
+    return {
+      thresholds: DEFAULT_OEE_COMPARISON_THRESHOLDS,
+      calendarTimeRuleEnabled: false,
+      updatedAt: null,
+    }
   }
   return {
     thresholds: parseThresholds(raw.thresholds),
+    calendarTimeRuleEnabled: parseBoolean(raw.calendarTimeRuleEnabled, false),
     updatedAt: raw.updatedAt instanceof Timestamp ? raw.updatedAt.toDate() : null,
   }
 }
@@ -125,13 +135,17 @@ export function sanitizeOeeComparisonThresholds(
 
 export async function saveOeeComparisonThresholdConfig(
   projectId: string,
-  thresholds: Partial<OeeComparisonThresholds>
+  config: {
+    thresholds: Partial<OeeComparisonThresholds>
+    calendarTimeRuleEnabled: boolean
+  }
 ): Promise<{ error: string | null }> {
   try {
     await setDoc(
       docRef(projectId),
       {
-        thresholds: sanitizeOeeComparisonThresholds(thresholds),
+        thresholds: sanitizeOeeComparisonThresholds(config.thresholds),
+        calendarTimeRuleEnabled: config.calendarTimeRuleEnabled,
         updatedAt: serverTimestamp(),
       },
       { merge: true }
@@ -151,14 +165,22 @@ export function subscribeOeeComparisonThresholdConfig(
   return onSnapshot(docRef(projectId), {
     next: (snap) => {
       if (!snap.exists()) {
-        callback({ thresholds: DEFAULT_OEE_COMPARISON_THRESHOLDS, updatedAt: null })
+        callback({
+          thresholds: DEFAULT_OEE_COMPARISON_THRESHOLDS,
+          calendarTimeRuleEnabled: false,
+          updatedAt: null,
+        })
         return
       }
       callback(parseConfig(snap.data()))
     },
     error: (error) => {
       console.error("subscribeOeeComparisonThresholdConfig error:", error)
-      callback({ thresholds: DEFAULT_OEE_COMPARISON_THRESHOLDS, updatedAt: null })
+      callback({
+        thresholds: DEFAULT_OEE_COMPARISON_THRESHOLDS,
+        calendarTimeRuleEnabled: false,
+        updatedAt: null,
+      })
       onError?.(error)
     },
   })

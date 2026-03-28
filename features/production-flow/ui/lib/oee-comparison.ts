@@ -231,6 +231,10 @@ export interface BuildOeeComparisonThresholdResult {
   overlapDates: string[]
 }
 
+interface OeeComparisonOptions {
+  calendarTimeRuleEnabled?: boolean
+}
+
 export interface OeeComparisonSummary {
   overlapDateCount: number
   rowCount: number
@@ -1525,15 +1529,15 @@ export function buildOeeComparisonBase({
 
 function buildMetricDetailsForRow(
   row: OeeComparisonTableRow,
-  thresholds: OeeComparisonThresholds
+  thresholds: OeeComparisonThresholds,
+  options?: OeeComparisonOptions
 ): OeeComparisonMetricDetail[] {
-  return [
+  const metricDetails: OeeComparisonMetricDetail[] = [
     buildMetricDetail({ key: "noOrder", label: "No Order", unit: "minute", entryValue: row.entryNoOrder, reportValue: row.reportNoOrder, tolerance: thresholds.noOrder, affectsStatus: true }),
     buildMetricDetail({ key: "breakTime", label: "Break Time", unit: "minute", entryValue: row.entryBreakTime, reportValue: row.reportBreakTime, tolerance: thresholds.breakTime, affectsStatus: true }),
     buildMetricDetail({ key: "maintenance", label: "Maintenance", unit: "minute", entryValue: row.entryMaintenance, reportValue: row.reportMaintenance, tolerance: thresholds.maintenance, affectsStatus: true }),
     buildMetricDetail({ key: "trial", label: "Trial", unit: "minute", entryValue: row.entryTrial, reportValue: row.reportTrial, tolerance: thresholds.trial, affectsStatus: true }),
     buildMetricDetail({ key: "calendarTime", label: "Calendar Time", unit: "minute", entryValue: row.entryCalendarTime, reportValue: row.reportCalendarTime, tolerance: thresholds.calendarTime, affectsStatus: true }),
-    buildCalendarTimeRuleDetail(row, thresholds.calendarTimeRule),
     buildMetricDetail({ key: "scheduleLoss", label: "Schedule Loss", unit: "minute", entryValue: row.entryScheduleLoss, reportValue: row.reportScheduleLoss, tolerance: thresholds.scheduleLoss, affectsStatus: true }),
     buildMetricDetail({ key: "plannedDt", label: "Planned DT", unit: "minute", entryValue: row.entryPlannedDt, reportValue: row.reportPlannedDt, tolerance: thresholds.plannedDt, affectsStatus: true }),
     buildMetricDetail({ key: "unplannedDt", label: "Unplanned DT", unit: "minute", entryValue: row.entryUnplannedDt, reportValue: row.reportUnplannedDt, tolerance: thresholds.unplannedDt, affectsStatus: true }),
@@ -1542,6 +1546,12 @@ function buildMetricDetailsForRow(
     buildMetricDetail({ key: "actualOutput", label: "Actual Output", unit: "kg", entryValue: row.entryActualOutput, reportValue: row.reportActualOutput, tolerance: thresholds.actualOutput, affectsStatus: true }),
     buildMetricDetail({ key: "itemDistinctCount", label: "Item Distinct", unit: "count", entryValue: row.entryItemDistinctCount, reportValue: row.reportItemDistinctCount, tolerance: 0, affectsStatus: false }),
   ]
+
+  if (options?.calendarTimeRuleEnabled) {
+    metricDetails.splice(5, 0, buildCalendarTimeRuleDetail(row, thresholds.calendarTimeRule))
+  }
+
+  return metricDetails
 }
 
 function getRowStatus(
@@ -1564,7 +1574,8 @@ function getRowStatus(
 
 export function applyOeeComparisonThresholds(
   baseResult: BuildOeeComparisonBaseResult,
-  thresholds?: Partial<OeeComparisonThresholds>
+  thresholds?: Partial<OeeComparisonThresholds>,
+  options?: OeeComparisonOptions
 ): BuildOeeComparisonThresholdResult {
   const resolvedThresholds = resolveOeeComparisonThresholds(thresholds)
 
@@ -1574,7 +1585,7 @@ export function applyOeeComparisonThresholds(
   let missingReportCount = 0
 
   const rows = baseResult.rows.map<OeeComparisonTableRow>((row) => {
-    const metricDetails = buildMetricDetailsForRow(row, resolvedThresholds)
+    const metricDetails = buildMetricDetailsForRow(row, resolvedThresholds, options)
     const { status } = getRowStatus(row, metricDetails)
     const calendarTimeRuleOutcome =
       metricDetails.find((metric) => metric.key === "calendarTimeRule")?.outcome ?? row.calendarTimeRuleOutcome
@@ -1606,13 +1617,14 @@ export function applyOeeComparisonThresholds(
 export function buildOeeComparisonDetailRow(
   baseResult: BuildOeeComparisonBaseResult,
   rowKey: string,
-  thresholds?: Partial<OeeComparisonThresholds>
+  thresholds?: Partial<OeeComparisonThresholds>,
+  options?: OeeComparisonOptions
 ): OeeComparisonRow | null {
   const baseRow = baseResult.rows.find((row) => row.key === rowKey)
   if (!baseRow) return null
 
   const resolvedThresholds = resolveOeeComparisonThresholds(thresholds)
-  const metricDetails = buildMetricDetailsForRow(baseRow, resolvedThresholds)
+  const metricDetails = buildMetricDetailsForRow(baseRow, resolvedThresholds, options)
   const { status, matchedMetricCount, mismatchedMetricCount } = getRowStatus(baseRow, metricDetails)
 
   const reportItemSet = new Set(baseRow.reportItems)

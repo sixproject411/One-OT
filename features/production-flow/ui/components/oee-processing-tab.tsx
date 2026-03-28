@@ -147,6 +147,18 @@ function isSameThresholds(left: OeeComparisonThresholds, right: OeeComparisonThr
   return THRESHOLD_FIELDS.every((field) => Math.abs(left[field.key] - right[field.key]) < 1e-12)
 }
 
+function isSameSettings(params: {
+  leftThresholds: OeeComparisonThresholds
+  rightThresholds: OeeComparisonThresholds
+  leftCalendarTimeRuleEnabled: boolean
+  rightCalendarTimeRuleEnabled: boolean
+}): boolean {
+  return (
+    isSameThresholds(params.leftThresholds, params.rightThresholds) &&
+    params.leftCalendarTimeRuleEnabled === params.rightCalendarTimeRuleEnabled
+  )
+}
+
 const OEE_TABLE_COLUMNS = [
   { key: "date", label: "Tanggal", className: "minmax(96px, 1fr)" },
   { key: "line", label: "Line", className: "minmax(88px, 0.85fr)" },
@@ -294,6 +306,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [thresholdUpdatedAt, setThresholdUpdatedAt] = useState<Date | null>(null)
   const [savedThresholds, setSavedThresholds] = useState<OeeComparisonThresholds>(DEFAULT_OEE_COMPARISON_THRESHOLDS)
   const [appliedThresholds, setAppliedThresholds] = useState<OeeComparisonThresholds>(DEFAULT_OEE_COMPARISON_THRESHOLDS)
+  const [savedCalendarTimeRuleEnabled, setSavedCalendarTimeRuleEnabled] = useState(false)
+  const [appliedCalendarTimeRuleEnabled, setAppliedCalendarTimeRuleEnabled] = useState(false)
+  const [calendarTimeRuleEnabled, setCalendarTimeRuleEnabled] = useState(false)
   const [thresholdInputs, setThresholdInputs] = useState<Record<keyof OeeComparisonThresholds, string>>(
     thresholdsToInputs(DEFAULT_OEE_COMPARISON_THRESHOLDS)
   )
@@ -318,6 +333,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       (config) => {
         setSavedThresholds(config.thresholds)
         setAppliedThresholds(config.thresholds)
+        setSavedCalendarTimeRuleEnabled(config.calendarTimeRuleEnabled)
+        setAppliedCalendarTimeRuleEnabled(config.calendarTimeRuleEnabled)
+        setCalendarTimeRuleEnabled(config.calendarTimeRuleEnabled)
         setThresholdInputs(thresholdsToInputs(config.thresholds))
         setThresholdUpdatedAt(config.updatedAt)
       },
@@ -341,18 +359,36 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   }, [thresholdInputs])
 
   const isThresholdDirty = useMemo(
-    () => !isSameThresholds(effectiveThresholds, savedThresholds),
-    [effectiveThresholds, savedThresholds]
+    () =>
+      !isSameSettings({
+        leftThresholds: effectiveThresholds,
+        rightThresholds: savedThresholds,
+        leftCalendarTimeRuleEnabled: calendarTimeRuleEnabled,
+        rightCalendarTimeRuleEnabled: savedCalendarTimeRuleEnabled,
+      }),
+    [calendarTimeRuleEnabled, effectiveThresholds, savedCalendarTimeRuleEnabled, savedThresholds]
   )
 
   const isThresholdPendingApply = useMemo(
-    () => !isSameThresholds(effectiveThresholds, appliedThresholds),
-    [appliedThresholds, effectiveThresholds]
+    () =>
+      !isSameSettings({
+        leftThresholds: effectiveThresholds,
+        rightThresholds: appliedThresholds,
+        leftCalendarTimeRuleEnabled: calendarTimeRuleEnabled,
+        rightCalendarTimeRuleEnabled: appliedCalendarTimeRuleEnabled,
+      }),
+    [appliedCalendarTimeRuleEnabled, appliedThresholds, calendarTimeRuleEnabled, effectiveThresholds]
   )
 
   const isUsingDefaultThreshold = useMemo(
-    () => isSameThresholds(appliedThresholds, DEFAULT_OEE_COMPARISON_THRESHOLDS),
-    [appliedThresholds]
+    () =>
+      isSameSettings({
+        leftThresholds: appliedThresholds,
+        rightThresholds: DEFAULT_OEE_COMPARISON_THRESHOLDS,
+        leftCalendarTimeRuleEnabled: appliedCalendarTimeRuleEnabled,
+        rightCalendarTimeRuleEnabled: false,
+      }),
+    [appliedCalendarTimeRuleEnabled, appliedThresholds]
   )
 
   useEffect(() => {
@@ -385,8 +421,10 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
   const comparisonResult = useMemo(() => {
     if (!comparisonBaseResult) return null
-    return applyOeeComparisonThresholds(comparisonBaseResult, appliedThresholds)
-  }, [appliedThresholds, comparisonBaseResult])
+    return applyOeeComparisonThresholds(comparisonBaseResult, appliedThresholds, {
+      calendarTimeRuleEnabled: appliedCalendarTimeRuleEnabled,
+    })
+  }, [appliedCalendarTimeRuleEnabled, appliedThresholds, comparisonBaseResult])
 
   const comparisonRows = useMemo<OeeComparisonTableRow[]>(() => comparisonResult?.rows ?? [], [comparisonResult?.rows])
 
@@ -403,9 +441,11 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const selectedDetailRow = useMemo(
     () =>
       selectedDetailRowKey && comparisonBaseResult
-        ? buildOeeComparisonDetailRow(comparisonBaseResult, selectedDetailRowKey, appliedThresholds)
+        ? buildOeeComparisonDetailRow(comparisonBaseResult, selectedDetailRowKey, appliedThresholds, {
+            calendarTimeRuleEnabled: appliedCalendarTimeRuleEnabled,
+          })
         : null,
-    [appliedThresholds, comparisonBaseResult, selectedDetailRowKey]
+    [appliedCalendarTimeRuleEnabled, appliedThresholds, comparisonBaseResult, selectedDetailRowKey]
   )
 
   function handleOpenDetail(rowKey: string) {
@@ -424,15 +464,20 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
   function handleResetThresholdToDefault() {
     setThresholdInputs(thresholdsToInputs(DEFAULT_OEE_COMPARISON_THRESHOLDS))
+    setCalendarTimeRuleEnabled(false)
   }
 
   function handleApplyThresholds() {
     setAppliedThresholds(effectiveThresholds)
+    setAppliedCalendarTimeRuleEnabled(calendarTimeRuleEnabled)
   }
 
   async function handleSaveThresholds() {
     setIsSavingThresholds(true)
-    const result = await saveOeeComparisonThresholdConfig(projectId, effectiveThresholds)
+    const result = await saveOeeComparisonThresholdConfig(projectId, {
+      thresholds: effectiveThresholds,
+      calendarTimeRuleEnabled,
+    })
     setIsSavingThresholds(false)
     if (result.error) {
       toast.error(result.error)
@@ -440,6 +485,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     }
     setSavedThresholds(effectiveThresholds)
     setAppliedThresholds(effectiveThresholds)
+    setSavedCalendarTimeRuleEnabled(calendarTimeRuleEnabled)
+    setAppliedCalendarTimeRuleEnabled(calendarTimeRuleEnabled)
     toast.success("Threshold OEE berhasil disimpan")
   }
 
@@ -452,11 +499,6 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       "Calendar Time Entry",
       "Calendar Time Report",
       "Selisih Calendar Time",
-      "Expected Calendar Time Entry",
-      "Expected Calendar Time Report",
-      "Selisih Calendar Time Rule Entry",
-      "Selisih Calendar Time Rule Report",
-      "Hasil Calendar Time Rule",
       "No Order Entry",
       "No Order Report",
       "Selisih No Order",
@@ -495,63 +537,87 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       "Jumlah Row Report",
     ]
 
+    if (appliedCalendarTimeRuleEnabled) {
+      header.splice(
+        7,
+        0,
+        "Expected Calendar Time Entry",
+        "Expected Calendar Time Report",
+        "Selisih Calendar Time Rule Entry",
+        "Selisih Calendar Time Rule Report",
+        "Hasil Calendar Time Rule"
+      )
+    }
+
     if (filteredComparisonRows.length === 0) {
       return [header]
     }
 
-    const rows = filteredComparisonRows.map<CellValue[]>((row) => [
-      row.dateKey,
-      row.lineLabel,
-      row.shiftLabel,
-      row.reguKey,
-      row.entryCalendarTime,
-      row.reportCalendarTime,
-      row.gapCalendarTime,
-      row.entryExpectedCalendarTime,
-      row.reportExpectedCalendarTime,
-      row.entryCalendarTimeRuleGap,
-      row.reportCalendarTimeRuleGap,
-      row.calendarTimeRuleOutcome,
-      row.entryNoOrder,
-      row.reportNoOrder,
-      row.gapNoOrder,
-      row.entryBreakTime,
-      row.reportBreakTime,
-      row.gapBreakTime,
-      row.entryMaintenance,
-      row.reportMaintenance,
-      row.gapMaintenance,
-      row.entryTrial,
-      row.reportTrial,
-      row.gapTrial,
-      row.entryScheduleLoss,
-      row.reportScheduleLoss,
-      row.gapScheduleLoss,
-      row.entryPlannedDt,
-      row.reportPlannedDt,
-      row.gapPlannedDt,
-      row.entryUnplannedDt,
-      row.reportUnplannedDt,
-      row.gapUnplannedDt,
-      row.entryStandardOutput,
-      row.reportStandardOutput,
-      row.gapStandardOutput,
-      row.entryGoodOutputKg,
-      row.reportGoodOutputKg,
-      row.gapGoodOutputKg,
-      row.entryActualOutput,
-      row.reportActualOutput,
-      row.gapActualOutput,
-      row.entryItemDistinctCount,
-      row.reportItemDistinctCount,
-      getStatusLabel(row.status),
-      row.notes.join("; "),
-      row.entryRowCount,
-      row.reportRowCount,
-    ])
+    const rows = filteredComparisonRows.map<CellValue[]>((row) => {
+        const exportRow: CellValue[] = [
+          row.dateKey,
+          row.lineLabel,
+          row.shiftLabel,
+          row.reguKey,
+          row.entryCalendarTime,
+          row.reportCalendarTime,
+          row.gapCalendarTime,
+        ]
+
+        if (appliedCalendarTimeRuleEnabled) {
+          exportRow.push(
+            row.entryExpectedCalendarTime,
+            row.reportExpectedCalendarTime,
+            row.entryCalendarTimeRuleGap,
+            row.reportCalendarTimeRuleGap,
+            row.calendarTimeRuleOutcome,
+          )
+        }
+
+        exportRow.push(
+          row.entryNoOrder,
+          row.reportNoOrder,
+          row.gapNoOrder,
+          row.entryBreakTime,
+          row.reportBreakTime,
+          row.gapBreakTime,
+          row.entryMaintenance,
+          row.reportMaintenance,
+          row.gapMaintenance,
+          row.entryTrial,
+          row.reportTrial,
+          row.gapTrial,
+          row.entryScheduleLoss,
+          row.reportScheduleLoss,
+          row.gapScheduleLoss,
+          row.entryPlannedDt,
+          row.reportPlannedDt,
+          row.gapPlannedDt,
+          row.entryUnplannedDt,
+          row.reportUnplannedDt,
+          row.gapUnplannedDt,
+          row.entryStandardOutput,
+          row.reportStandardOutput,
+          row.gapStandardOutput,
+          row.entryGoodOutputKg,
+          row.reportGoodOutputKg,
+          row.gapGoodOutputKg,
+          row.entryActualOutput,
+          row.reportActualOutput,
+          row.gapActualOutput,
+          row.entryItemDistinctCount,
+          row.reportItemDistinctCount,
+          getStatusLabel(row.status),
+          row.notes.join("; "),
+          row.entryRowCount,
+          row.reportRowCount,
+        )
+
+        return exportRow
+      })
 
     return [header, ...rows]
-  }, [filteredComparisonRows])
+  }, [appliedCalendarTimeRuleEnabled, filteredComparisonRows])
 
   async function handleExportCsv() {
     if (!scopedEntryData || filteredComparisonRows.length === 0) return
@@ -744,25 +810,49 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                         <p className="text-xs text-muted-foreground">Ubah ambang per parameter untuk status Match/Selisih.</p>
                       </div>
 
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {THRESHOLD_FIELDS.map((field) => (
-                          <div key={field.key} className="space-y-1">
-                            <Label htmlFor={`oee-threshold-${field.key}`} className="text-[11px]">
-                              {field.label}
+                      <div className="rounded-lg border p-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <Label htmlFor="oee-calendar-time-rule-enabled" className="cursor-pointer text-xs font-medium">
+                              Aktifkan Calendar Time Rule
                             </Label>
-                            <div className="flex items-center gap-1.5">
-                              <Input
-                                id={`oee-threshold-${field.key}`}
-                                inputMode="decimal"
-                                value={thresholdInputs[field.key]}
-                                onChange={(event) => handleThresholdInputChange(field.key, event.target.value)}
-                                className="h-8 text-xs"
-                                placeholder={formatThresholdInput(DEFAULT_OEE_COMPARISON_THRESHOLDS[field.key])}
-                              />
-                              <span className="text-[11px] text-muted-foreground">{field.unit}</span>
-                            </div>
+                            <p className="text-[11px] leading-relaxed text-muted-foreground">
+                              Saat non-aktif, rule Sabtu disembunyikan dan tidak mempengaruhi status compare atau export.
+                            </p>
                           </div>
-                        ))}
+                          <Switch
+                            id="oee-calendar-time-rule-enabled"
+                            checked={calendarTimeRuleEnabled}
+                            onCheckedChange={setCalendarTimeRuleEnabled}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {THRESHOLD_FIELDS.map((field) => {
+                          if (field.key === "calendarTimeRule" && !calendarTimeRuleEnabled) {
+                            return null
+                          }
+
+                          return (
+                            <div key={field.key} className="space-y-1">
+                              <Label htmlFor={`oee-threshold-${field.key}`} className="text-[11px]">
+                                {field.label}
+                              </Label>
+                              <div className="flex items-center gap-1.5">
+                                <Input
+                                  id={`oee-threshold-${field.key}`}
+                                  inputMode="decimal"
+                                  value={thresholdInputs[field.key]}
+                                  onChange={(event) => handleThresholdInputChange(field.key, event.target.value)}
+                                  className="h-8 text-xs"
+                                  placeholder={formatThresholdInput(DEFAULT_OEE_COMPARISON_THRESHOLDS[field.key])}
+                                />
+                                <span className="text-[11px] text-muted-foreground">{field.unit}</span>
+                              </div>
+                            </div>
+                          )
+                        })}
                       </div>
 
                       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-between">

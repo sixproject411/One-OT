@@ -17,6 +17,7 @@ import { TabsContent } from "@/components/ui/tabs"
 import { type GlobalWeekGroupingMode } from "@/features/production-flow/data/week-grouping-config-firestore"
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import { saveEepeManualPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import {
   extractUniqueItems,
@@ -99,6 +100,10 @@ interface RencanaProduksiPreviewPaneProps {
   setEepeManualSelectedMonth: (value: string) => void
   eepeManualMonthOptions: string[]
   eepeManualDisplayMode: "detail" | "total"
+  eepeManualPershiftTableData: {
+    preview: SanitizedSheetPreview
+    aoa: CellValue[][]
+  } | null
   setEepeManualDisplayMode: (value: "detail" | "total") => void
   rpSelectedMonth: string
   setRpSelectedMonth: (value: string) => void
@@ -164,6 +169,7 @@ export function RencanaProduksiPreviewPane({
   setEepeManualSelectedMonth,
   eepeManualMonthOptions,
   eepeManualDisplayMode,
+  eepeManualPershiftTableData,
   setEepeManualDisplayMode,
   rpSelectedMonth,
   setRpSelectedMonth,
@@ -442,6 +448,16 @@ export function RencanaProduksiPreviewPane({
                     </div>
                   </div>
                 </div>
+              ) : null}
+
+              {activePreset === "eepe-manual" ? (
+                <Alert>
+                  <Database className="h-4 w-4" />
+                  <AlertTitle>Simpan Ganda EEPE Manual</AlertTitle>
+                  <AlertDescription>
+                    Sekali simpan akan membuat dua section di Rekap Data: <strong>EEPE Manual</strong> dan <strong>EEPE Manual (Pershift)</strong>.
+                  </AlertDescription>
+                </Alert>
               ) : null}
 
               <div className="flex flex-wrap gap-2">
@@ -764,7 +780,7 @@ export function RencanaProduksiPreviewPane({
                     type="button"
                     variant="default"
                     onClick={async () => {
-                      if (!user || !tablePreviewModel) return
+                      if (!user || !tablePreviewModel || !eepeManualPershiftTableData) return
                       setIsSavingToDb(true)
                       if (!eepeManualSelectedMonth) {
                         toast.error("Pilih month terlebih dahulu sebelum menyimpan")
@@ -776,31 +792,50 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
-                      const { error } = await saveEepeManualMonthlyByMonth(projectId, eepeManualSelectedMonth, {
-                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
-                        metadata: {
-                          fileName: fileName,
-                          presetId: activePreset,
-                          monthKey: eepeManualSelectedMonth,
-                          weekMode: weekGroupingMode,
-                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
-                          sheetName: sheet,
-                          rowCount: tablePreviewModel.aoa.length,
-                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
-                        },
-                        savedBy: {
-                          uid: user.uid,
-                          fullName: userProfile?.fullName ?? undefined,
-                        },
-                      })
+                      const [{ error }, pershiftResult] = await Promise.all([
+                        saveEepeManualMonthlyByMonth(projectId, eepeManualSelectedMonth, {
+                          aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                          metadata: {
+                            fileName: fileName,
+                            presetId: activePreset,
+                            monthKey: eepeManualSelectedMonth,
+                            weekMode: weekGroupingMode,
+                            customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                            sheetName: sheet,
+                            rowCount: tablePreviewModel.aoa.length,
+                            colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                          },
+                          savedBy: {
+                            uid: user.uid,
+                            fullName: userProfile?.fullName ?? undefined,
+                          },
+                        }),
+                        saveEepeManualPershiftMonthlyByMonth(projectId, eepeManualSelectedMonth, {
+                          aoa: serializeAoa(eepeManualPershiftTableData.aoa as unknown[][]),
+                          metadata: {
+                            fileName: fileName,
+                            presetId: activePreset,
+                            monthKey: eepeManualSelectedMonth,
+                            weekMode: weekGroupingMode,
+                            customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                            sheetName: eepeManualPershiftTableData.preview.sheetName,
+                            rowCount: eepeManualPershiftTableData.aoa.length,
+                            colCount: eepeManualPershiftTableData.aoa.length > 0 ? eepeManualPershiftTableData.aoa[0].length : 0,
+                          },
+                          savedBy: {
+                            uid: user.uid,
+                            fullName: userProfile?.fullName ?? undefined,
+                          },
+                        }),
+                      ])
                       setIsSavingToDb(false)
-                      if (error) {
-                        toast.error("Gagal menyimpan ke database", { description: error })
+                      if (error || pershiftResult.error) {
+                        toast.error("Gagal menyimpan ke database", { description: error ?? pershiftResult.error ?? undefined })
                       } else {
-                        toast.success("Data EEPE Manual berhasil disimpan ke database")
+                        toast.success("Data EEPE Manual dan EEPE Manual (Pershift) berhasil disimpan ke database")
                       }
                     }}
-                    disabled={isSavingToDb || !user || !hasDataRows}
+                    disabled={isSavingToDb || !user || !hasDataRows || !eepeManualPershiftTableData}
                     className="w-full justify-center sm:w-auto"
                   >
                     {isSavingToDb ? (
@@ -809,7 +844,7 @@ export function RencanaProduksiPreviewPane({
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-2">
-                        <Database className="h-4 w-4" /> Simpan ke Database
+                        <Database className="h-4 w-4" /> Simpan Manual + Pershift
                       </span>
                     )}
                   </Button>

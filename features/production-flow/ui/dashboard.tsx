@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { subscribeBpRekapBsMonthKeys } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { subscribeEepeManualMonthKeys } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import { subscribeEepeManualPershiftMonthKeys } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import { subscribeEepePershiftMonthKeys } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { subscribeLhpInputFgMonthKeys } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { subscribeOeeEntryMonthKeys } from "@/features/production-flow/data/oee-entry-firestore"
@@ -115,6 +116,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       lhp: [] as string[],
       eepe: [] as string[],
       eepeManual: [] as string[],
+      eepeManualPershift: [] as string[],
       bp: [] as string[],
       oee: [] as string[],
       oeeReport: [] as string[],
@@ -129,6 +131,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
           ...sourceMonths.lhp,
           ...sourceMonths.eepe,
           ...sourceMonths.eepeManual,
+          ...sourceMonths.eepeManualPershift,
           ...sourceMonths.bp,
           ...sourceMonths.oee,
           ...sourceMonths.oeeReport,
@@ -163,6 +166,10 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       sourceMonths.eepeManual = months
       buildAndSet()
     })
+    const unsubEepeManualPershift = subscribeEepeManualPershiftMonthKeys(projectId, (months) => {
+      sourceMonths.eepeManualPershift = months
+      buildAndSet()
+    })
     const unsubBp = subscribeBpRekapBsMonthKeys(projectId, (months) => {
       sourceMonths.bp = months
       buildAndSet()
@@ -186,6 +193,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       unsubLhp()
       unsubEepe()
       unsubEepeManual()
+      unsubEepeManualPershift()
       unsubBp()
       unsubOee()
       unsubOeeReport()

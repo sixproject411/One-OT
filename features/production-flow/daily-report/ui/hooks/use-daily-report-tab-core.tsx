@@ -800,6 +800,11 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     }, 100)
   }, [activeLines])
 
+  const handleBackToChooser = useCallback(() => {
+    setActiveTab("form")
+    setFormMode("chooser")
+  }, [])
+
   const hydrateValuesFromExternal = useCallback((nextValues: DailyReportValues) => {
     hasHydratedDraftRef.current = true
     skipAutosaveRef.current = true
@@ -900,6 +905,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     handlePrevLine: lineIssueState.handlePrevLine,
     handleNextLine: lineIssueState.handleNextLine,
     handleStartNewForm,
+    handleBackToChooser,
     handleSaveReport,
     hydrateValuesFromExternal,
   }

@@ -1,6 +1,6 @@
 "use client"
 
-import { FilePlus2, FolderOpen, Loader2 } from "lucide-react"
+import { ArrowLeft, FilePlus2, FolderOpen, Loader2 } from "lucide-react"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -72,6 +72,13 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
     )
   }
 
+  const handleTabChange = (nextTab: string) => {
+    if (core.formMode === "chooser" && nextTab === "preview") {
+      return
+    }
+    core.setActiveTab(nextTab)
+  }
+
   return (
     <div className="space-y-4">
       <Card>
@@ -103,10 +110,12 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
         </Alert>
       ) : null}
 
-      <Tabs value={core.activeTab} onValueChange={core.setActiveTab} className="gap-4">
+      <Tabs value={core.activeTab} onValueChange={handleTabChange} className="gap-4">
         <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
           <TabsTrigger value="form">Form</TabsTrigger>
-          <TabsTrigger value="preview">Preview</TabsTrigger>
+          <TabsTrigger value="preview" disabled={core.formMode === "chooser"}>
+            Preview
+          </TabsTrigger>
           <TabsTrigger value="saved">Saved Reports</TabsTrigger>
           <TabsTrigger value="mp-management">MP Management</TabsTrigger>
         </TabsList>
@@ -165,6 +174,16 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
             </Card>
           ) : (
             <>
+              <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <p className="text-sm font-medium">Mode editor aktif</p>
+                  <p className="text-sm text-muted-foreground">Kembali ke pilihan awal untuk pilih saved report lain atau buat form baru.</p>
+                </div>
+                <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={core.handleBackToChooser}>
+                  <ArrowLeft className="mr-2 h-4 w-4" /> Kembali ke Pilihan
+                </Button>
+              </div>
+
               <DailyReportFormContent
                 values={core.values}
                 setValues={core.setValues}

@@ -133,7 +133,7 @@ export function createEmptyLine(lineNumber: number): DailyReportLine {
       allu: 0,
       karton: 0,
     },
-    issues: [createIssueEntry()],
+    issues: [],
     notes: "",
   }
 }

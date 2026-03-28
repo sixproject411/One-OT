@@ -622,14 +622,14 @@ export function buildPreviewText(values: DailyReportValues): string {
         .filter((item) => item.name.trim())
         .map((item) => `- ${item.name} ${formatPreviewNumber(item.plan)} / ${formatPreviewNumber(item.actual)} (${formatPct(item.plan, item.actual)})`)
         .join("\n")
-      const issuesText = line.issues.length > 0 ? line.issues.map((issue, index) => `${index + 1}. ${buildIssuePreviewText(issue)}`).join("\n") : "1. -"
+      const issuesText = line.issues.length > 0 ? line.issues.map((issue, index) => `${index + 1}. ${buildIssuePreviewText(issue)}`).join("\n") : ""
       return [
         `[LINE ${padLineNumber(line.lineNumber)}] :`,
         products || "- Tidak ada produk",
         `BS BB ${line.badstock.bb.toFixed(2)}% | Allu ${line.badstock.allu.toFixed(2)}% | Karton ${line.badstock.karton.toFixed(2)}%`,
-        "Kendala :",
+        issuesText ? "Kendala :" : "",
         issuesText,
-        line.notes ? `Catatan: ${line.notes}` : "",
+        line.notes ? `Catatan:\n${line.notes}` : "",
       ]
         .filter(Boolean)
         .join("\n")

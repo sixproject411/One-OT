@@ -118,24 +118,6 @@ export function MappingEditor({
     [lhpItems],
   )
 
-  const sortedMappings = useMemo(
-    () => [...mappings].sort((a, b) => {
-      const lineA = a.lineCode ?? "zzz"
-      const lineB = b.lineCode ?? "zzz"
-      const lineCmp = lineA.localeCompare(lineB, undefined, { numeric: true })
-      if (lineCmp !== 0) return lineCmp
-
-      const rankA = a.rpItemNo && a.rpAwalItemNo && a.lhpItemNo ? 0 : (a.rpItemNo || a.rpAwalItemNo) && a.lhpItemNo ? 1 : (a.rpItemNo || a.rpAwalItemNo) ? 2 : 3
-      const rankB = b.rpItemNo && b.rpAwalItemNo && b.lhpItemNo ? 0 : (b.rpItemNo || b.rpAwalItemNo) && b.lhpItemNo ? 1 : (b.rpItemNo || b.rpAwalItemNo) ? 2 : 3
-      if (rankA !== rankB) return rankA - rankB
-
-      const codeA = a.rpItemNo || a.rpAwalItemNo || a.lhpItemNo
-      const codeB = b.rpItemNo || b.rpAwalItemNo || b.lhpItemNo
-      return codeA.localeCompare(codeB)
-    }),
-    [mappings],
-  )
-
   const autoSummary = useMemo(() => {
     const high = autoSuggestions.filter((suggestion) => suggestion.confidence === "high").length
     const medium = autoSuggestions.filter((suggestion) => suggestion.confidence === "medium").length
@@ -153,8 +135,8 @@ export function MappingEditor({
   }, [availableLhp, availableRpAwal, availableRpUpdate])
 
   const mappingLineOptions = useMemo(
-    () => Array.from(new Set(sortedMappings.map((mapping) => mapping.lineCode).filter(Boolean))).sort((left, right) => left.localeCompare(right, undefined, { numeric: true })),
-    [sortedMappings],
+    () => Array.from(new Set(mappings.map((mapping) => mapping.lineCode).filter(Boolean))).sort((left, right) => left.localeCompare(right, undefined, { numeric: true })),
+    [mappings],
   )
 
   const manualLineOptions = autoLineOptions
@@ -989,7 +971,7 @@ export function MappingEditor({
       getChipQty={getChipQty}
       cutoffDay={cutoffDay}
       mappings={mappings}
-      sortedMappings={sortedMappings}
+      visibleMappingRows={mappings}
       selectedMappingLine={selectedMappingLine}
       setSelectedMappingLine={setSelectedMappingLine}
       mappingLineOptions={mappingLineOptions}

@@ -86,7 +86,7 @@ interface MappingEditorViewProps {
   getChipQty: (type: "rpAwal" | "rpUpdate" | "lhp", lineCode: string, itemNo: string) => number | null
   cutoffDay: number | null
   mappings: ItemMappingByLine[]
-  sortedMappings: ItemMappingByLine[]
+  visibleMappingRows: ItemMappingByLine[]
   selectedMappingLine: string
   setSelectedMappingLine: (value: string) => void
   mappingLineOptions: string[]
@@ -142,7 +142,7 @@ export function MappingEditorView({
   getChipQty,
   cutoffDay,
   mappings,
-  sortedMappings,
+  visibleMappingRows,
   selectedMappingLine,
   setSelectedMappingLine,
   mappingLineOptions,
@@ -166,8 +166,8 @@ export function MappingEditorView({
   }, [])
 
   const visibleMappings = useMemo(
-    () => (selectedMappingLine === "all" ? sortedMappings : sortedMappings.filter((mapping) => mapping.lineCode === selectedMappingLine)),
-    [selectedMappingLine, sortedMappings],
+    () => (selectedMappingLine === "all" ? visibleMappingRows : visibleMappingRows.filter((mapping) => mapping.lineCode === selectedMappingLine)),
+    [selectedMappingLine, visibleMappingRows],
   )
 
   function buildChipMeta(mapping: ItemMappingByLine, slot: MappingSlotType): MappingDnDChipMeta | null {

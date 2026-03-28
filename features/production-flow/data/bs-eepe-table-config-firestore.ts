@@ -59,6 +59,7 @@ interface BsEepeTableConfigDocument {
 }
 
 interface SaveBsEepeTableConfigPayload {
+  sourceKey?: string
   monthKey: string
   config: BsEepeTableConfig
   updatedBy: BsEepeTableConfigUpdatedBy
@@ -89,8 +90,19 @@ const DEFAULT_BS_EEPE_TABLE_CONFIG: BsEepeTableConfig = {
   },
 }
 
-function docRef(projectId: string, monthKey: string) {
-  return doc(db, "projects", projectId, COLLECTION_NAME, monthKey)
+function normalizeSourceKey(sourceKey?: string) {
+  return sourceKey?.trim() || "eepe-manual"
+}
+
+function buildDocId(monthKey: string, sourceKey?: string) {
+  const normalizedSourceKey = normalizeSourceKey(sourceKey)
+  return normalizedSourceKey === "eepe-manual"
+    ? monthKey
+    : `${normalizedSourceKey}__${monthKey}`
+}
+
+function docRef(projectId: string, monthKey: string, sourceKey?: string) {
+  return doc(db, "projects", projectId, COLLECTION_NAME, buildDocId(monthKey, sourceKey))
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -222,14 +234,16 @@ async function saveBsEepeTableConfig(
   payload: SaveBsEepeTableConfigPayload,
 ): Promise<{ error: string | null }> {
   const monthKey = sanitizeMonthKey(payload.monthKey)
+  const sourceKey = normalizeSourceKey(payload.sourceKey)
   if (!monthKey) {
     return { error: "Month key tidak valid." }
   }
 
   try {
     await setDoc(
-      docRef(projectId, monthKey),
+      docRef(projectId, monthKey, sourceKey),
       {
+        sourceKey,
         monthKey,
         config: payload.config,
         updatedAt: serverTimestamp(),
@@ -250,17 +264,19 @@ async function saveBsEepeTableConfig(
 function subscribeBsEepeTableConfig(
   projectId: string,
   monthKey: string,
+  sourceKey: string | undefined,
   onData: (doc: BsEepeTableConfigDocument | null) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
   const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  const normalizedSourceKey = normalizeSourceKey(sourceKey)
   if (!normalizedMonthKey) {
     onData(null)
     return () => {}
   }
 
   return onSnapshot(
-    docRef(projectId, normalizedMonthKey),
+    docRef(projectId, normalizedMonthKey, normalizedSourceKey),
     (snapshot) => {
       if (!snapshot.exists()) {
         onData(null)

@@ -87,6 +87,10 @@ import {
   type EepeManualSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-monthly-firestore";
 import {
+  subscribeEepeManualPershiftMonthlyByMonth,
+  type EepeManualPershiftSavedDocument,
+} from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore";
+import {
   subscribeOeeEntryByMonth,
   type OeeEntrySavedDocument,
 } from "@/features/production-flow/data/oee-entry-firestore";
@@ -161,7 +165,7 @@ interface BsProcessingTabProps {
   reportMonthKey: string;
 }
 
-type BsDataSource = "bp" | "eepe-manual";
+type BsDataSource = "bp" | "eepe-manual" | "eepe-manual-pershift";
 
 type BsRowTint =
   | "none"
@@ -187,6 +191,32 @@ type BsComparisonStatusFilter =
 
 type BsRowStyleKey = keyof BsProcessingTableRowStyleConfig;
 type BsCellStyleKey = keyof BsProcessingTableCellStyleConfig;
+
+function isEepeSource(source: BsDataSource): boolean {
+  return source === "eepe-manual" || source === "eepe-manual-pershift";
+}
+
+function getBsSourceLabel(source: BsDataSource): string {
+  switch (source) {
+    case "bp":
+      return "BP Rekap BS";
+    case "eepe-manual-pershift":
+      return "EEPE Manual Pershift";
+    default:
+      return "EEPE Manual";
+  }
+}
+
+function getBsPanelTitle(source: BsDataSource): string {
+  switch (source) {
+    case "bp":
+      return "Pengolahan BS - BP Rekap BS";
+    case "eepe-manual-pershift":
+      return "Pengolahan BS - EEPE Manual Pershift";
+    default:
+      return "Pengolahan BS - EEPE Manual";
+  }
+}
 
 interface BsStyleItem<T extends string> {
   key: T;
@@ -1027,6 +1057,10 @@ export function BsProcessingTab({
   const [eepeManualData, setEepeManualData] =
     useState<EepeManualSavedDocument | null>(null);
   const [eepeManualSnapshotKey, setEepeManualSnapshotKey] = useState("");
+  const [eepeManualPershiftData, setEepeManualPershiftData] =
+    useState<EepeManualPershiftSavedDocument | null>(null);
+  const [eepeManualPershiftSnapshotKey, setEepeManualPershiftSnapshotKey] =
+    useState("");
   const [oeeData, setOeeData] = useState<OeeEntrySavedDocument | null>(null);
   const [oeeSnapshotKey, setOeeSnapshotKey] = useState("");
   const [styleConfig, setStyleConfig] = useState<BsProcessingStyleConfig>(
@@ -1054,6 +1088,26 @@ export function BsProcessingTab({
       () => {
         setBpData(null);
         setBpSnapshotKey(snapshotKey);
+      },
+    );
+
+    return unsub;
+  }, [projectId, reportMonthKey]);
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {};
+    const snapshotKey = `${projectId}:${reportMonthKey}`;
+
+    const unsub = subscribeEepeManualPershiftMonthlyByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => {
+        setEepeManualPershiftData(data);
+        setEepeManualPershiftSnapshotKey(snapshotKey);
+      },
+      () => {
+        setEepeManualPershiftData(null);
+        setEepeManualPershiftSnapshotKey(snapshotKey);
       },
     );
 
@@ -1107,6 +1161,10 @@ export function BsProcessingTab({
   const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null;
   const scopedEepeManualData =
     eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null;
+  const scopedEepeManualPershiftData =
+    eepeManualPershiftSnapshotKey === activeMonthSnapshotKey
+      ? eepeManualPershiftData
+      : null;
   const scopedOeeData =
     oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null;
   const scopedStyleConfig =
@@ -1119,6 +1177,9 @@ export function BsProcessingTab({
   const eepeManualLoading =
     Boolean(activeMonthSnapshotKey) &&
     eepeManualSnapshotKey !== activeMonthSnapshotKey;
+  const eepeManualPershiftLoading =
+    Boolean(activeMonthSnapshotKey) &&
+    eepeManualPershiftSnapshotKey !== activeMonthSnapshotKey;
   const oeeLoading =
     Boolean(activeMonthSnapshotKey) &&
     oeeSnapshotKey !== activeMonthSnapshotKey;
@@ -1144,13 +1205,25 @@ export function BsProcessingTab({
         oeeLoading={oeeLoading}
         activeLineNumbers={activeLineNumbers}
       />
+      <BsProcessingPanel
+        source="eepe-manual-pershift"
+        data={scopedEepeManualPershiftData}
+        loading={eepeManualPershiftLoading}
+        projectId={projectId}
+        reportMonthKey={reportMonthKey}
+        styleConfig={scopedStyleConfig}
+      />
     </div>
   );
 }
 
 interface BsProcessingPanelProps {
   source: BsDataSource;
-  data: BpRekapBsSavedDocument | EepeManualSavedDocument | null;
+  data:
+    | BpRekapBsSavedDocument
+    | EepeManualSavedDocument
+    | EepeManualPershiftSavedDocument
+    | null;
   loading: boolean;
   projectId: string;
   reportMonthKey: string;
@@ -1333,7 +1406,7 @@ function BsProcessingPanel({
   }, [activeTableStyle]);
 
   useEffect(() => {
-    if (source !== "eepe-manual") return;
+    if (!isEepeSource(source)) return;
     setEepeTotalPlacement(styleConfig.eepeManualTotalPlacement);
   }, [source, styleConfig.eepeManualTotalPlacement]);
 
@@ -1417,6 +1490,7 @@ function BsProcessingPanel({
         : subscribeBsEepeTableConfig(
             projectId,
             reportMonthKey,
+            source,
             (doc) => {
               handleConfigDoc(
                 doc?.config ?? DEFAULT_BS_EEPE_TABLE_CONFIG,
@@ -1516,6 +1590,7 @@ function BsProcessingPanel({
               updatedBy,
             })
           : saveBsEepeTableConfig(projectId, {
+              sourceKey: source,
               monthKey: reportMonthKey,
               config: persistedEepeTableConfig,
               updatedBy,
@@ -1526,7 +1601,7 @@ function BsProcessingPanel({
           toast.error(
             source === "bp"
               ? "Gagal menyimpan config table BP Rekap BS"
-              : "Gagal menyimpan config table EEPE Manual",
+              : `Gagal menyimpan config table ${getBsSourceLabel(source)}`,
             { description: result.error },
           );
           return;
@@ -1574,9 +1649,12 @@ function BsProcessingPanel({
   );
   const manualMonthKey =
     source === "eepe-manual" ? (data?.metadata.monthKey ?? null) : null;
+  const isEepePanel = isEepeSource(source);
+  const supportsEepeEstimasi = source === "eepe-manual";
+  const supportsEepeRejectComparison = source === "eepe-manual";
 
   useEffect(() => {
-    if (source !== "eepe-manual" || !manualMonthKey) {
+    if (!supportsEepeEstimasi || !manualMonthKey) {
       setEepeEstimationsDoc(null);
       setEepeEstimationsLoading(false);
       return;
@@ -1597,7 +1675,7 @@ function BsProcessingPanel({
     );
 
     return unsub;
-  }, [manualMonthKey, projectId, source]);
+  }, [manualMonthKey, projectId, supportsEepeEstimasi]);
 
   const effectiveLineTotals = useMemo<EepeManualLineTotals>(() => {
     const merged: EepeManualLineTotals = { ...defaultLineTotals };
@@ -1641,7 +1719,7 @@ function BsProcessingPanel({
     }, [eepeEstimationsDoc?.totalModeConfigByLine, manualLineOrder]);
 
   useEffect(() => {
-    if (source !== "eepe-manual") return;
+    if (!supportsEepeEstimasi) return;
 
     const fallbackMode = eepeEstimationsDoc?.mode ?? "total";
     const nextModes: EepeManualModeByLine = { ...defaultModeByLine };
@@ -1657,11 +1735,11 @@ function BsProcessingPanel({
     eepeEstimationsDoc?.mode,
     eepeEstimationsDoc?.modeByLine,
     manualLineOrder,
-    source,
+      supportsEepeEstimasi,
   ]);
 
   useEffect(() => {
-    if (source !== "eepe-manual") {
+    if (!supportsEepeEstimasi) {
       return;
     }
 
@@ -1679,10 +1757,10 @@ function BsProcessingPanel({
         ? totalValue.toFixed(2)
         : "";
     setLineEstimationInputs(nextInputs);
-  }, [effectiveLineTotals, manualLineOrder, source]);
+  }, [effectiveLineTotals, manualLineOrder, supportsEepeEstimasi]);
 
   useEffect(() => {
-    if (source !== "eepe-manual") {
+    if (!supportsEepeEstimasi) {
       return;
     }
 
@@ -1699,10 +1777,15 @@ function BsProcessingPanel({
       nextMetricInputs[lineLabel] = row;
     });
     setLineMetricEstimationInputs(nextMetricInputs);
-  }, [effectiveMetricsByLine, manualLineOrder, manualMetricOrder, source]);
+  }, [
+    effectiveMetricsByLine,
+    manualLineOrder,
+    manualMetricOrder,
+    supportsEepeEstimasi,
+  ]);
 
   useEffect(() => {
-    if (source !== "eepe-manual") {
+    if (!supportsEepeEstimasi) {
       return;
     }
 
@@ -1747,7 +1830,7 @@ function BsProcessingPanel({
     effectiveTotalModeConfigByLine,
     manualLineOrder,
     manualMetricOrder,
-    source,
+    supportsEepeEstimasi,
   ]);
 
   const bpMonthKey = source === "bp" ? (data?.metadata.monthKey ?? null) : null;
@@ -1812,7 +1895,7 @@ function BsProcessingPanel({
   }, [data?.metadata.monthKey]);
 
   const comparisonResult = useMemo(() => {
-    if (source !== "eepe-manual" || eepeSubTab !== "reject-comparison") {
+    if (!supportsEepeRejectComparison || eepeSubTab !== "reject-comparison") {
       return null;
     }
     if (!data?.aoa || !oeeData?.aoa) return null;
@@ -1821,7 +1904,13 @@ function BsProcessingPanel({
       eepeAoa: data.aoa as CellValue[][],
       activeLineNumbers,
     });
-  }, [activeLineNumbers, data?.aoa, eepeSubTab, oeeData?.aoa, source]);
+  }, [
+    activeLineNumbers,
+    data?.aoa,
+    eepeSubTab,
+    oeeData?.aoa,
+    supportsEepeRejectComparison,
+  ]);
 
   const comparisonRows = useMemo<BsRejectComparisonRow[]>(
     () => comparisonResult?.rows ?? [],
@@ -1838,8 +1927,7 @@ function BsProcessingPanel({
     [comparisonRows, comparisonStatusFilter, hideMatchedRows, hideZeroRows],
   );
 
-  const isComparisonLoading =
-    source === "eepe-manual" ? loading || oeeLoading : false;
+  const isComparisonLoading = supportsEepeRejectComparison ? loading || oeeLoading : false;
 
   const comparisonExportAoa = useMemo<CellValue[][]>(() => {
     const header: CellValue[] = [
@@ -1874,10 +1962,10 @@ function BsProcessingPanel({
   }, [filteredComparisonRows]);
 
   useEffect(() => {
-    if (source !== "eepe-manual") {
+    if (!isEepePanel) {
       setEepeSubTab("processing");
     }
-  }, [source]);
+  }, [isEepePanel]);
 
   const previewBpThresholds = useMemo<BpBsThresholds>(() => {
     const parseWithFallback = (raw: string, fallback: number) => {
@@ -1901,7 +1989,7 @@ function BsProcessingPanel({
 
   const previewLineTotals = useMemo<EepeManualLineTotals>(() => {
     const nextTotals: EepeManualLineTotals = { ...effectiveLineTotals };
-    if (source !== "eepe-manual") return nextTotals;
+    if (!supportsEepeEstimasi) return nextTotals;
 
     manualLineOrder.forEach((lineLabel) => {
       const fallback =
@@ -1927,11 +2015,11 @@ function BsProcessingPanel({
     effectiveLineTotals,
     lineEstimationInputs,
     manualLineOrder,
-    source,
+    supportsEepeEstimasi,
   ]);
 
   const previewMetricsByLine = useMemo<EepeManualMetricsByLine>(() => {
-    if (source !== "eepe-manual") return {};
+    if (!supportsEepeEstimasi) return {};
 
     const next: EepeManualMetricsByLine = {};
     manualLineOrder.forEach((lineLabel) => {
@@ -1947,11 +2035,16 @@ function BsProcessingPanel({
     });
 
     return next;
-  }, [lineMetricEstimationInputs, manualLineOrder, manualMetricOrder, source]);
+  }, [
+    lineMetricEstimationInputs,
+    manualLineOrder,
+    manualMetricOrder,
+    supportsEepeEstimasi,
+  ]);
 
   const previewTotalModeConfigByLine =
     useMemo<EepeManualTotalModeConfigByLine>(() => {
-      if (source !== "eepe-manual") return {};
+      if (!supportsEepeEstimasi) return {};
 
       const next: EepeManualTotalModeConfigByLine = {};
       manualLineOrder.forEach((lineLabel) => {
@@ -1992,7 +2085,7 @@ function BsProcessingPanel({
       lineMaxThresholdInputs,
       manualLineOrder,
       manualMetricOrder,
-      source,
+      supportsEepeEstimasi,
     ]);
 
   const bpDerived = useMemo(
@@ -2032,7 +2125,7 @@ function BsProcessingPanel({
 
   const eepeDerived = useMemo(
     () =>
-      source === "eepe-manual"
+      isEepePanel
         ? buildEepeProcessingDerivedResult({
             sourceAoa,
             cutoffDay,
@@ -2048,6 +2141,7 @@ function BsProcessingPanel({
             showEepeInputOutput,
             eepeTotalPlacement,
             showEepeLineSeparator,
+            includeEstimasi: supportsEepeEstimasi,
             transformEepeAoaForDisplay,
             reorderEepeTotalRows,
             insertBlankRowBetweenEepeLines,
@@ -2068,12 +2162,13 @@ function BsProcessingPanel({
       previewTotalModeConfigByLine,
       showEepeInputOutput,
       showEepeLineSeparator,
-      source,
+      isEepePanel,
       sourceAoa,
+      supportsEepeEstimasi,
     ],
   );
   const selectedReferenceMetricsByLine = useMemo(() => {
-    if (source !== "eepe-manual" || eepeSubTab !== "estimation") return {};
+    if (!supportsEepeEstimasi || eepeSubTab !== "estimation") return {};
 
     const cache = new Map<
       string,
@@ -2104,7 +2199,7 @@ function BsProcessingPanel({
     eepeSubTab,
     manualLineOrder,
     previewTotalModeConfigByLine,
-    source,
+    supportsEepeEstimasi,
   ]);
   const aoaWithAggregates = bpDerived?.aoaWithAggregates ?? [];
   const aoaWithEepeEstimasi = eepeDerived?.aoaWithEstimasi ?? [];
@@ -2137,9 +2232,9 @@ function BsProcessingPanel({
   }, [lineEstimationModes, manualLineOrder]);
   const filteredAoa = useMemo(
     () =>
-      source === "bp"
-        ? (bpDerived?.filteredAoa ?? [])
-        : (eepeDerived?.filteredAoa ?? []),
+    source === "bp"
+      ? (bpDerived?.filteredAoa ?? [])
+      : (eepeDerived?.filteredAoa ?? []),
     [bpDerived?.filteredAoa, eepeDerived?.filteredAoa, source],
   );
 
@@ -2153,7 +2248,12 @@ function BsProcessingPanel({
       ? (bpDerived?.visibleCutoffDayCount ?? 0)
       : (eepeDerived?.visibleCutoffDayCount ?? 0);
 
-  const defaultSheetName = source === "bp" ? "BP_BS" : "EEPE_MANUAL_MONTHLY";
+  const defaultSheetName =
+    source === "bp"
+      ? "BP_BS"
+      : source === "eepe-manual-pershift"
+        ? "EEPE_MANUAL_PERSHIFT_MONTHLY"
+        : "EEPE_MANUAL_MONTHLY";
 
   const gridViewModel = useMemo(
     () =>
@@ -2234,7 +2334,7 @@ function BsProcessingPanel({
     [filteredAoa],
   );
   const eepeHeaderTintByColIndex = useMemo(() => {
-    if (source !== "eepe-manual") return new Map<number, string>();
+    if (!isEepePanel) return new Map<number, string>();
 
     const metricHeaderRowIndex = Math.max(0, eepeSchema.headerRows - 1);
     const headerRow = filteredAoa[metricHeaderRowIndex] ?? [];
@@ -2252,10 +2352,10 @@ function BsProcessingPanel({
     }
 
     return tintByCol;
-  }, [eepeSchema.dataStartCol, eepeSchema.headerRows, filteredAoa, source]);
+  }, [eepeSchema.dataStartCol, eepeSchema.headerRows, filteredAoa, isEepePanel]);
   const eepeEstimasiComparisonRows = useMemo(() => {
     if (
-      source !== "eepe-manual" ||
+      !supportsEepeEstimasi ||
       eepeSchema.rasaCol === null ||
       eepeSchema.estimasiCol === null
     ) {
@@ -2285,7 +2385,7 @@ function BsProcessingPanel({
     eepeSchema.rasaCol,
     eepeSchema.unitCol,
     filteredAoa,
-    source,
+    supportsEepeEstimasi,
   ]);
 
   const getCellClassName = useCallback(
@@ -2384,7 +2484,7 @@ function BsProcessingPanel({
     }
 
     if (
-      source === "eepe-manual" &&
+      supportsEepeEstimasi &&
       currentMode === "total" &&
       nextMode === "per-metric"
     ) {
@@ -2465,7 +2565,7 @@ function BsProcessingPanel({
   }
 
   async function handleSaveEstimations() {
-    if (source !== "eepe-manual" || !manualMonthKey || !user) {
+    if (!supportsEepeEstimasi || !manualMonthKey || !user) {
       return;
     }
 
@@ -2593,7 +2693,7 @@ function BsProcessingPanel({
   }
 
   async function handleLoadEstimationsFromTable() {
-    if (source !== "eepe-manual") return;
+    if (!supportsEepeEstimasi) return;
 
     setIsLoadingEstimationsFromTable(true);
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -2732,7 +2832,7 @@ function BsProcessingPanel({
   ) {
     setEepeTotalPlacement(value);
 
-    if (source !== "eepe-manual") return;
+    if (!isEepePanel) return;
 
     setIsSavingTotalPlacement(true);
     const nextConfig: BsProcessingStyleConfig = {
@@ -2780,7 +2880,7 @@ function BsProcessingPanel({
     }
 
     toast.success(
-      `Style ${source === "bp" ? "BP Rekap BS" : "EEPE Manual"} berhasil disimpan.`,
+      `Style ${getBsSourceLabel(source)} berhasil disimpan.`,
     );
     setIsStyleOpen(false);
   }
@@ -3030,7 +3130,7 @@ function BsProcessingPanel({
     ws["!cols"] = colInfos;
     ws["!freeze"] = {
       xSplit: 0,
-      ySplit: source === "eepe-manual" ? eepeSchema.headerRows : bpHeaderRows,
+      ySplit: source === "bp" ? bpHeaderRows : eepeSchema.headerRows,
     };
 
     const sheetLabel = data.metadata.sheetName || defaultSheetName;
@@ -3047,7 +3147,7 @@ function BsProcessingPanel({
 
   async function handleExportComparisonCsv() {
     if (
-      source !== "eepe-manual" ||
+      !supportsEepeRejectComparison ||
       !data ||
       filteredComparisonRows.length === 0
     )
@@ -3072,7 +3172,7 @@ function BsProcessingPanel({
 
   async function handleExportComparisonExcel() {
     if (
-      source !== "eepe-manual" ||
+      !supportsEepeRejectComparison ||
       !data ||
       filteredComparisonRows.length === 0
     )
@@ -3123,7 +3223,7 @@ function BsProcessingPanel({
           <div className="flex flex-col items-center gap-3">
             <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             <p className="text-sm text-muted-foreground">
-              Memuat data {source === "bp" ? "BP Rekap BS" : "EEPE Manual"}...
+              Memuat data {getBsSourceLabel(source)}...
             </p>
           </div>
         </CardContent>
@@ -3141,12 +3241,12 @@ function BsProcessingPanel({
               <p className="text-base font-medium text-muted-foreground">
                 {source === "bp"
                   ? "Data BP Rekap BS belum tersedia"
-                  : "Data EEPE Manual belum tersedia"}
+                  : `Data ${getBsSourceLabel(source)} belum tersedia`}
               </p>
               <p className="max-w-sm text-sm text-muted-foreground/70">
                 {source === "bp"
                   ? "Simpan data BP Rekap BS di tab Input -> Preview terlebih dahulu."
-                  : "Simpan data EEPE Manual di tab Input -> Preview terlebih dahulu."}
+                  : `Simpan data ${getBsSourceLabel(source)} di tab Input -> Preview terlebih dahulu.`}
               </p>
             </div>
           </div>
@@ -3202,9 +3302,7 @@ function BsProcessingPanel({
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">
-              {source === "bp"
-                ? "Pengolahan BS - BP Rekap BS"
-                : "Pengolahan BS - EEPE Manual"}
+              {getBsPanelTitle(source)}
             </CardTitle>
             <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
               {data.metadata.fileName ? (
@@ -3221,7 +3319,7 @@ function BsProcessingPanel({
               {data.metadata.monthKey}
             </Badge>
           ) : null}
-          {source === "eepe-manual" ? (
+          {supportsEepeEstimasi ? (
             <Badge variant="secondary" className="text-[10px] sm:text-xs">
               Mode Line: {lineModeSummary.totalCount} total ·{" "}
               {lineModeSummary.perMetricCount} per-metric
@@ -3252,7 +3350,7 @@ function BsProcessingPanel({
               {data.metadata.sheetName}
             </Badge>
           ) : null}
-          {source === "eepe-manual" && missingBaselineLines.length > 0 ? (
+          {supportsEepeEstimasi && missingBaselineLines.length > 0 ? (
             <Badge variant="destructive" className="text-[10px] sm:text-xs">
               Baseline kosong: {missingBaselineLines.join(", ")}
             </Badge>
@@ -3261,22 +3359,28 @@ function BsProcessingPanel({
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {source === "eepe-manual" ? (
+        {isEepePanel ? (
           <Tabs
             value={eepeSubTab}
             onValueChange={(value) => setEepeSubTab(value as BsEepeSubTab)}
           >
-            <TabsList className="grid h-auto w-full grid-cols-3 gap-1 bg-muted/50 p-1">
+            <TabsList
+              className={`grid h-auto w-full gap-1 bg-muted/50 p-1 ${supportsEepeEstimasi ? "grid-cols-3" : "grid-cols-1"}`}
+            >
               <TabsTrigger value="processing" className="text-xs">
                 <span className="sm:hidden">Pengolahan</span>
                 <span className="hidden sm:inline">Pengolahan BS</span>
               </TabsTrigger>
-              <TabsTrigger value="estimation" className="text-xs">
-                Estimasi
-              </TabsTrigger>
-              <TabsTrigger value="reject-comparison" className="text-xs">
-                Banding Reject
-              </TabsTrigger>
+              {supportsEepeEstimasi ? (
+                <TabsTrigger value="estimation" className="text-xs">
+                  Estimasi
+                </TabsTrigger>
+              ) : null}
+              {supportsEepeRejectComparison ? (
+                <TabsTrigger value="reject-comparison" className="text-xs">
+                  Banding Reject
+                </TabsTrigger>
+              ) : null}
             </TabsList>
           </Tabs>
         ) : null}
@@ -3731,7 +3835,7 @@ function BsProcessingPanel({
           </Accordion>
         ) : null}
 
-        {source === "eepe-manual" && eepeSubTab === "estimation" ? (
+        {supportsEepeEstimasi && eepeSubTab === "estimation" ? (
           <div className="space-y-3 rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -4273,7 +4377,7 @@ function BsProcessingPanel({
           </div>
         ) : null}
 
-        {source === "eepe-manual" && eepeSubTab === "reject-comparison" ? (
+        {supportsEepeRejectComparison && eepeSubTab === "reject-comparison" ? (
           <div className="space-y-4 rounded-lg border p-3">
             <div className="space-y-1">
               <p className="text-sm font-medium">
@@ -4500,7 +4604,7 @@ function BsProcessingPanel({
               >
                 <div className="space-y-1">
                   <p className="text-sm font-semibold">
-                    Style {source === "bp" ? "BP Rekap BS" : "EEPE Manual"}
+                    Style {getBsSourceLabel(source)}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     Gunakan HEX (#RRGGBB) atau RGB (rgb(r,g,b)).

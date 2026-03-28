@@ -177,6 +177,7 @@ export function buildEepeProcessingDerivedResult({
   showEepeInputOutput,
   eepeTotalPlacement,
   showEepeLineSeparator,
+  includeEstimasi,
   transformEepeAoaForDisplay,
   reorderEepeTotalRows,
   insertBlankRowBetweenEepeLines,
@@ -196,6 +197,7 @@ export function buildEepeProcessingDerivedResult({
   showEepeInputOutput: boolean;
   eepeTotalPlacement: "top" | "bottom";
   showEepeLineSeparator: boolean;
+  includeEstimasi: boolean;
   transformEepeAoaForDisplay: (aoa: CellValue[][]) => CellValue[][];
   reorderEepeTotalRows: (
     aoa: CellValue[][],
@@ -221,13 +223,15 @@ export function buildEepeProcessingDerivedResult({
 
   const aoaWithPercent = injectEepeManualPercentRows(cutoffSourceAoa);
   const aoaWithTotalGroup = injectEepeManualAllLinesTotalRows(aoaWithPercent);
-  const estimasiResult = injectEepeManualEstimasiColumn(
-    aoaWithTotalGroup,
-    previewLineTotals,
-    lineEstimationModes,
-    previewMetricsByLine,
-    previewTotalModeConfigByLine,
-  );
+  const estimasiResult = includeEstimasi
+    ? injectEepeManualEstimasiColumn(
+        aoaWithTotalGroup,
+        previewLineTotals,
+        lineEstimationModes,
+        previewMetricsByLine,
+        previewTotalModeConfigByLine,
+      )
+    : { aoa: aoaWithTotalGroup, missingBaselineLines: [], warningsByLine: {} };
   const aoaWithEstimasi = estimasiResult.aoa;
   const visibleSchema = resolveEepeManualSchema(aoaWithEstimasi);
   const visibleAoa = applyBsColumnVisibility(aoaWithEstimasi, {

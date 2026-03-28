@@ -27,6 +27,7 @@ export interface EepeManualEstimationNotice {
 interface EepeManualSchema {
   lineCol: number;
   rasaCol: number | null;
+  shiftCol: number | null;
   metricCol: number;
   unitCol: number | null;
   estimasiCol: number | null;
@@ -333,7 +334,8 @@ function findEepeHeaderRowIndex(aoa: CellValue[][]): number {
     const row = aoa[i] ?? [];
     if (normalizeText(row[0]) !== "LINE") continue;
     const hasRasa = normalizeText(row[1]) === "RASA";
-    const metricCol = hasRasa ? 2 : 1;
+    const hasShift = normalizeText(row[hasRasa ? 2 : 1]) === "SHIFT";
+    const metricCol = hasRasa ? (hasShift ? 3 : 2) : 1;
     if (normalizeText(row[metricCol]) === "METRIC") {
       return i;
     }
@@ -348,7 +350,10 @@ export function resolveEepeManualSchema(aoa: CellValue[][]): EepeManualSchema {
   const lineCol = 0;
   const hasRasa = normalizeText(header[1]) === "RASA";
   const rasaCol = hasRasa ? 1 : null;
-  const metricCol = hasRasa ? 2 : 1;
+  const shiftColCandidate = hasRasa ? 2 : 1;
+  const hasShift = normalizeText(header[shiftColCandidate]) === "SHIFT";
+  const shiftCol = hasShift ? shiftColCandidate : null;
+  const metricCol = hasRasa ? (hasShift ? 3 : 2) : 1;
   const unitColCandidate = metricCol + 1;
   const hasUnit =
     normalizeText(header[unitColCandidate]) === "SATUAN" ||
@@ -363,6 +368,7 @@ export function resolveEepeManualSchema(aoa: CellValue[][]): EepeManualSchema {
   return {
     lineCol,
     rasaCol,
+    shiftCol,
     metricCol,
     unitCol,
     estimasiCol,
@@ -371,13 +377,17 @@ export function resolveEepeManualSchema(aoa: CellValue[][]): EepeManualSchema {
   };
 }
 
-function buildLineRasaKey(row: CellValue[], schema: EepeManualSchema) {
+function buildLineRasaShiftKey(row: CellValue[], schema: EepeManualSchema) {
   const line = String(row[schema.lineCol] ?? "").trim();
   const rasa =
     schema.rasaCol === null
       ? "TOTAL"
       : String(row[schema.rasaCol] ?? "").trim() || "TOTAL";
-  return `${line}|${rasa.toUpperCase()}`;
+  const shift =
+    schema.shiftCol === null
+      ? "TOTAL"
+      : String(row[schema.shiftCol] ?? "").trim() || "TOTAL";
+  return `${line}|${rasa.toUpperCase()}|${shift.toUpperCase()}`;
 }
 
 function isNumericLine(lineLabel: string) {
@@ -399,7 +409,7 @@ export function injectEepeManualPercentRows(aoa: CellValue[][]): CellValue[][] {
     const row = aoa[rowIndex] ?? [];
     const metric = String(row[schema.metricCol] ?? "").trim();
     if (metric === "INPUT") {
-      inputRowByLineRasa.set(buildLineRasaKey(row, schema), row);
+      inputRowByLineRasa.set(buildLineRasaShiftKey(row, schema), row);
     }
   }
 
@@ -436,7 +446,9 @@ export function injectEepeManualPercentRows(aoa: CellValue[][]): CellValue[][] {
     });
 
     const firstRow = groupRows[0];
-    const inputRow = inputRowByLineRasa.get(buildLineRasaKey(firstRow, schema));
+    const inputRow = inputRowByLineRasa.get(
+      buildLineRasaShiftKey(firstRow, schema),
+    );
 
     PERCENT_METRIC_ORDER.forEach((metric) => {
       const sourceRow = metricRowMap.get(metric);
@@ -473,7 +485,7 @@ export function injectEepeManualPercentRows(aoa: CellValue[][]): CellValue[][] {
 
   for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
     const row = aoa[rowIndex] ?? [];
-    const groupKey = buildLineRasaKey(row, schema);
+    const groupKey = buildLineRasaShiftKey(row, schema);
 
     if (currentGroupKey === null) {
       currentGroupKey = groupKey;
@@ -506,7 +518,7 @@ export function injectEepeManualAllLinesTotalRows(
   }
 
   const out = aoa.map((row) => row.slice());
-  const metricTotals = new Map<string, number[]>();
+  const metricTotals = new Map<string, Map<string, number[]>>();
   let maxCols = 0;
 
   for (let rowIndex = schema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
@@ -517,6 +529,12 @@ export function injectEepeManualAllLinesTotalRows(
     const rasa = String(row[schema.rasaCol] ?? "")
       .trim()
       .toUpperCase();
+    const shift =
+      schema.shiftCol === null
+        ? "TOTAL"
+        : String(row[schema.shiftCol] ?? "")
+            .trim()
+            .toUpperCase() || "TOTAL";
     const metric = String(row[schema.metricCol] ?? "").trim();
 
     if (
@@ -528,11 +546,17 @@ export function injectEepeManualAllLinesTotalRows(
       continue;
     }
 
-    if (!metricTotals.has(metric)) {
-      metricTotals.set(metric, []);
+    if (!metricTotals.has(shift)) {
+      metricTotals.set(shift, new Map<string, number[]>());
     }
 
-    const totals = metricTotals.get(metric);
+    const totalsByMetric = metricTotals.get(shift);
+    if (!totalsByMetric) continue;
+    if (!totalsByMetric.has(metric)) {
+      totalsByMetric.set(metric, []);
+    }
+
+    const totals = totalsByMetric.get(metric);
     if (!totals) continue;
 
     maxCols = Math.max(maxCols, row.length);
@@ -551,60 +575,68 @@ export function injectEepeManualAllLinesTotalRows(
     return out;
   }
 
-  const inputTotals = metricTotals.get("INPUT") ?? [];
+  Array.from(metricTotals.entries()).forEach(([shift, totalsByMetric]) => {
+    const inputTotals = totalsByMetric.get("INPUT") ?? [];
 
-  VALUE_METRIC_ORDER.forEach((metric) => {
-    const totals = metricTotals.get(metric);
-    if (!totals) return;
+    VALUE_METRIC_ORDER.forEach((metric) => {
+      const totals = totalsByMetric.get(metric);
+      if (!totals) return;
 
-    const rowLength = Math.max(maxCols, schema.dataStartCol + 1);
-    const row = Array.from<CellValue>({ length: rowLength }).fill("");
-    row[schema.lineCol] = "TOTAL";
-    row[schema.rasaCol!] = "TOTAL";
-    row[schema.metricCol] = metric;
+      const rowLength = Math.max(maxCols, schema.dataStartCol + 1);
+      const row = Array.from<CellValue>({ length: rowLength }).fill("");
+      row[schema.lineCol] = "TOTAL";
+      row[schema.rasaCol!] = "TOTAL";
+      if (schema.shiftCol !== null) {
+        row[schema.shiftCol] = shift;
+      }
+      row[schema.metricCol] = metric;
 
-    for (
-      let colIndex = schema.dataStartCol;
-      colIndex < rowLength;
-      colIndex += 1
-    ) {
-      const value = totals[colIndex];
-      row[colIndex] =
-        typeof value === "number" && Number.isFinite(value) ? value : "";
-    }
+      for (
+        let colIndex = schema.dataStartCol;
+        colIndex < rowLength;
+        colIndex += 1
+      ) {
+        const value = totals[colIndex];
+        row[colIndex] =
+          typeof value === "number" && Number.isFinite(value) ? value : "";
+      }
 
-    out.push(row);
-  });
+      out.push(row);
+    });
 
-  PERCENT_METRIC_ORDER.forEach((metric) => {
-    const numeratorTotals = metricTotals.get(metric);
-    if (!numeratorTotals) return;
+    PERCENT_METRIC_ORDER.forEach((metric) => {
+      const numeratorTotals = totalsByMetric.get(metric);
+      if (!numeratorTotals) return;
 
-    const rowLength = Math.max(maxCols, schema.dataStartCol + 1);
-    const row = Array.from<CellValue>({ length: rowLength }).fill("");
-    row[schema.lineCol] = "TOTAL";
-    row[schema.rasaCol!] = "TOTAL";
-    row[schema.metricCol] = `${metric} (%)`;
+      const rowLength = Math.max(maxCols, schema.dataStartCol + 1);
+      const row = Array.from<CellValue>({ length: rowLength }).fill("");
+      row[schema.lineCol] = "TOTAL";
+      row[schema.rasaCol!] = "TOTAL";
+      if (schema.shiftCol !== null) {
+        row[schema.shiftCol] = shift;
+      }
+      row[schema.metricCol] = `${metric} (%)`;
 
-    for (
-      let colIndex = schema.dataStartCol;
-      colIndex < rowLength;
-      colIndex += 1
-    ) {
-      const numerator =
-        typeof numeratorTotals[colIndex] === "number"
-          ? numeratorTotals[colIndex]
-          : null;
-      const denominator =
-        typeof inputTotals[colIndex] === "number"
-          ? inputTotals[colIndex]
-          : null;
-      row[colIndex] = formatCalculatedPercent(
-        calculatePercent(numerator, denominator),
-      );
-    }
+      for (
+        let colIndex = schema.dataStartCol;
+        colIndex < rowLength;
+        colIndex += 1
+      ) {
+        const numerator =
+          typeof numeratorTotals[colIndex] === "number"
+            ? numeratorTotals[colIndex]
+            : null;
+        const denominator =
+          typeof inputTotals[colIndex] === "number"
+            ? inputTotals[colIndex]
+            : null;
+        row[colIndex] = formatCalculatedPercent(
+          calculatePercent(numerator, denominator),
+        );
+      }
 
-    out.push(row);
+      out.push(row);
+    });
   });
 
   return out;

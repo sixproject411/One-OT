@@ -603,6 +603,12 @@ export function formatFixedTwoDecimals(value: number): string {
   return twoDecimalFormatter.format(value)
 }
 
+export function formatPreviewNumber(value: number): string {
+  if (!Number.isFinite(value)) return "0"
+  const formatted = twoDecimalFormatter.format(value)
+  return formatted.endsWith(".00") ? formatted.slice(0, -3) : formatted
+}
+
 export function buildPreviewText(values: DailyReportValues): string {
   const totals = computeDailyReportTotals(values)
   const offLines = values.lines.filter((line) => line.isOff).sort((a, b) => a.lineNumber - b.lineNumber)
@@ -614,7 +620,7 @@ export function buildPreviewText(values: DailyReportValues): string {
     .map((line) => {
       const products = line.products
         .filter((item) => item.name.trim())
-        .map((item) => `- ${item.name} ${item.plan} / ${item.actual} (${formatPct(item.plan, item.actual)})`)
+        .map((item) => `- ${item.name} ${formatPreviewNumber(item.plan)} / ${formatPreviewNumber(item.actual)} (${formatPct(item.plan, item.actual)})`)
         .join("\n")
       const issuesText = line.issues.length > 0 ? line.issues.map((issue, index) => `${index + 1}. ${buildIssuePreviewText(issue)}`).join("\n") : "1. -"
       return [
@@ -641,7 +647,7 @@ export function buildPreviewText(values: DailyReportValues): string {
   }
 
   parts.push(
-    `TOTAL HARIAN: ${totals.totalPlan} / ${totals.totalActual} (${formatPct(totals.totalPlan, totals.totalActual)})`,
+    `TOTAL HARIAN: ${formatPreviewNumber(totals.totalPlan)} / ${formatPreviewNumber(totals.totalActual)} (${formatPct(totals.totalPlan, totals.totalActual)})`,
     `BS BB : ${totals.avgBadstockBb.toFixed(2)}%`,
     `BS ALLU : ${totals.avgBadstockAllu.toFixed(2)}%`,
     `BS KARTON : ${totals.avgBadstockKarton.toFixed(2)}%`,
@@ -669,7 +675,9 @@ export function buildAccumulationText(
   const linesText = accumulation.lines
     .map((line) => {
       const header = `[LINE ${padLineNumber(line.lineNumber)}] :`
-      const products = line.items.map((item) => `${item.name} ${item.plan} / ${item.actual} (${formatPct(item.plan, item.actual)})`).join("\n")
+      const products = line.items
+        .map((item) => `${item.name} ${formatPreviewNumber(item.plan)} / ${formatPreviewNumber(item.actual)} (${formatPct(item.plan, item.actual)})`)
+        .join("\n")
       return [header, products].filter(Boolean).join("\n")
     })
     .join("\n\n")
@@ -679,7 +687,7 @@ export function buildAccumulationText(
     "=================================",
     linesText,
     "",
-    `TOTAL AKUMULASI: ${accumulation.totalPlan} / ${accumulation.totalActual} (${formatPct(accumulation.totalPlan, accumulation.totalActual)})`,
+    `TOTAL AKUMULASI: ${formatPreviewNumber(accumulation.totalPlan)} / ${formatPreviewNumber(accumulation.totalActual)} (${formatPct(accumulation.totalPlan, accumulation.totalActual)})`,
   ].join("\n")
 }
 

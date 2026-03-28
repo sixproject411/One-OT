@@ -15,6 +15,12 @@ import { Database, FileSpreadsheet, Loader2, Palette } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/firebase/auth-context";
 
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -3153,6 +3159,42 @@ function BsProcessingPanel({
     ? formatDateTimeIndonesia(data.savedAt)
     : "-";
   const savedByLabel = data.savedBy?.fullName ?? data.savedBy?.uid ?? "-";
+  const densityLabel = density === "compact" ? "Compact" : "Comfortable";
+  const headerLabel = headerMode === "excel" ? "Excel" : "Sequential";
+  const dateDisplayLabel =
+    DATE_DISPLAY_MODE_OPTIONS.find((option) => option.value === dateDisplayMode)
+      ?.label ?? "Tanggal";
+  const displayModeLabel =
+    source === "bp"
+      ? bpDisplayMode === "all"
+        ? "Nilai + Persentase"
+        : bpDisplayMode === "values"
+          ? "Nilai saja"
+          : "Persentase saja"
+      : eepeDisplayMode === "all"
+        ? "Nilai + Persentase"
+        : eepeDisplayMode === "values"
+          ? "Nilai saja"
+          : "Persentase saja";
+  const cutoffSummaryLabel = cutoffDay ? `Cutoff ${cutoffDay}` : "Cutoff Semua";
+  const extraConfigLabel =
+    source === "bp"
+      ? sectionModeTotal === "all"
+        ? "Section Semua"
+        : sectionModeTotal === "total"
+          ? "Section Total"
+          : "Section Gramasi"
+      : eepeTotalPlacement === "top"
+        ? "Total di Atas"
+        : "Total di Bawah";
+  const configSummaryItems = [
+    densityLabel,
+    headerLabel,
+    dateDisplayLabel,
+    displayModeLabel,
+    cutoffSummaryLabel,
+    extraConfigLabel,
+  ];
 
   return (
     <Card>
@@ -3240,353 +3282,365 @@ function BsProcessingPanel({
         ) : null}
 
         {source === "bp" || eepeSubTab === "processing" ? (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
-            <div className="space-y-1">
-              <Label className="text-xs">Density</Label>
-              <Select
-                value={density}
-                onValueChange={(value) => setDensity(value as Density)}
-              >
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="compact">Compact</SelectItem>
-                  <SelectItem value="comfortable">Comfortable</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs">Header</Label>
-              <Select
-                value={headerMode}
-                onValueChange={(value) => setHeaderMode(value as HeaderMode)}
-              >
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="excel">Excel</SelectItem>
-                  <SelectItem value="sequential">Sequential</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs">Format Tanggal</Label>
-              <Select
-                value={dateDisplayMode}
-                onValueChange={(value) =>
-                  setDateDisplayMode(value as DateDisplayMode)
-                }
-              >
-                <SelectTrigger className="h-8 text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs">Jump Row</Label>
-              <Input
-                className="h-8 min-w-0 text-xs"
-                type="text"
-                value={jumpRowInput}
-                onChange={(event) => setJumpRowInput(event.target.value)}
-                placeholder="e.g. 10"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <Label className="text-xs">Jump Col</Label>
-              <Input
-                className="h-8 min-w-0 text-xs"
-                type="text"
-                value={jumpColInput}
-                onChange={(event) => setJumpColInput(event.target.value)}
-                placeholder="e.g. 5"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <Label htmlFor={`cutoff-day-bs-${source}`} className="text-xs">
-                Cut-Off s/d tgl
-              </Label>
-              <Input
-                id={`cutoff-day-bs-${source}`}
-                type="number"
-                min={1}
-                max={31}
-                placeholder="Semua"
-                value={cutoffDay ?? ""}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value === "") {
-                    setCutoffDay(null);
-                    return;
-                  }
-                  const parsed = Number.parseInt(value, 10);
-                  if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 31) {
-                    setCutoffDay(parsed);
-                  }
-                }}
-                className="h-8 min-w-0 text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-              />
-              <p className="text-[10px] text-muted-foreground">
-                {cutoffDay
-                  ? `Menampilkan ${visibleCutoffDayCount} kolom harian hingga tanggal ${cutoffDay}.`
-                  : "Tampilkan seluruh hari pada bulan aktif."}
-              </p>
-            </div>
-
-            <div className="space-y-2 sm:col-span-2 lg:col-span-4 xl:col-span-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs">Kolom Data</Label>
-                <Badge variant="outline" className="text-[10px] sm:text-xs">
-                  {activeColumnVisibilityCount}/4 aktif
-                </Badge>
-              </div>
-              <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-2">
-                {[
-                  { key: "daily", label: "Tanggal" },
-                  { key: "period", label: "P" },
-                  { key: "ytd", label: "YTD" },
-                  { key: "grand", label: "GRAND" },
-                ].map((item) => {
-                  const checked =
-                    columnVisibility[item.key as keyof BsColumnVisibility];
-                  const disableToggle =
-                    checked && activeColumnVisibilityCount <= 1;
-
-                  return (
-                    <label
-                      key={`column-visibility-${item.key}`}
-                      className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs"
+          <Accordion type="single" collapsible className="w-full">
+            <AccordionItem value={`config-${source}`} className="rounded-lg border bg-muted/20 px-4">
+              <AccordionTrigger className="py-3 hover:no-underline">
+                <div className="min-w-0 space-y-1 text-left">
+                  <div className="text-sm font-medium">Konfigurasi Tampilan & Filter</div>
+                  <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    {configSummaryItems.map((item) => (
+                      <span key={`${source}-${item}`}>{item}</span>
+                    ))}
+                  </div>
+                </div>
+              </AccordionTrigger>
+              <AccordionContent className="space-y-4 pt-1">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+                  <div className="space-y-1">
+                    <Label className="text-xs">Density</Label>
+                    <Select
+                      value={density}
+                      onValueChange={(value) => setDensity(value as Density)}
                     >
-                      <Checkbox
-                        checked={checked}
-                        disabled={disableToggle}
-                        onCheckedChange={(value) =>
-                          handleColumnVisibilityChange(
-                            item.key as keyof BsColumnVisibility,
-                            value === true,
-                          )
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="compact">Compact</SelectItem>
+                        <SelectItem value="comfortable">Comfortable</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs">Header</Label>
+                    <Select
+                      value={headerMode}
+                      onValueChange={(value) => setHeaderMode(value as HeaderMode)}
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="excel">Excel</SelectItem>
+                        <SelectItem value="sequential">Sequential</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs">Format Tanggal</Label>
+                    <Select
+                      value={dateDisplayMode}
+                      onValueChange={(value) =>
+                        setDateDisplayMode(value as DateDisplayMode)
+                      }
+                    >
+                      <SelectTrigger className="h-8 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs">Jump Row</Label>
+                    <Input
+                      className="h-8 min-w-0 text-xs"
+                      type="text"
+                      value={jumpRowInput}
+                      onChange={(event) => setJumpRowInput(event.target.value)}
+                      placeholder="e.g. 10"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs">Jump Col</Label>
+                    <Input
+                      className="h-8 min-w-0 text-xs"
+                      type="text"
+                      value={jumpColInput}
+                      onChange={(event) => setJumpColInput(event.target.value)}
+                      placeholder="e.g. 5"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label htmlFor={`cutoff-day-bs-${source}`} className="text-xs">
+                      Cut-Off s/d tgl
+                    </Label>
+                    <Input
+                      id={`cutoff-day-bs-${source}`}
+                      type="number"
+                      min={1}
+                      max={31}
+                      placeholder="Semua"
+                      value={cutoffDay ?? ""}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (value === "") {
+                          setCutoffDay(null);
+                          return;
                         }
-                      />
-                      <span className="font-medium">{item.label}</span>
-                    </label>
-                  );
-                })}
-              </div>
-              <p className="text-[10px] text-muted-foreground sm:text-[11px]">
-                Minimal 1 grup kolom tetap aktif. Cut-Off memengaruhi hari aktif
-                dan agregat P/YTD/GRAND yang dihitung dari hari tersebut.
-              </p>
-            </div>
+                        const parsed = Number.parseInt(value, 10);
+                        if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 31) {
+                          setCutoffDay(parsed);
+                        }
+                      }}
+                      className="h-8 min-w-0 text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    />
+                    <p className="text-[10px] text-muted-foreground">
+                      {cutoffDay
+                        ? `Menampilkan ${visibleCutoffDayCount} kolom harian hingga tanggal ${cutoffDay}.`
+                        : "Tampilkan seluruh hari pada bulan aktif."}
+                    </p>
+                  </div>
 
-            <div className="space-y-1">
-              <Label className="text-xs">Tampilan</Label>
-              {source === "bp" ? (
-                <Select
-                  value={bpDisplayMode}
-                  onValueChange={(value) =>
-                    setBpDisplayMode(value as BpDisplayMode)
-                  }
-                >
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Nilai + Persentase</SelectItem>
-                    <SelectItem value="values">Nilai saja</SelectItem>
-                    <SelectItem value="percent">Persentase saja</SelectItem>
-                  </SelectContent>
-                </Select>
-              ) : (
-                <Select
-                  value={eepeDisplayMode}
-                  onValueChange={(value) =>
-                    setEepeDisplayMode(value as EepeManualProcessingDisplayMode)
-                  }
-                >
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Nilai + Persentase</SelectItem>
-                    <SelectItem value="values">Nilai saja</SelectItem>
-                    <SelectItem value="percent">Persentase saja</SelectItem>
-                  </SelectContent>
-                </Select>
-              )}
-            </div>
+                  <div className="space-y-2 sm:col-span-2 lg:col-span-4 xl:col-span-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="text-xs">Kolom Data</Label>
+                      <Badge variant="outline" className="text-[10px] sm:text-xs">
+                        {activeColumnVisibilityCount}/4 aktif
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-2">
+                      {[
+                        { key: "daily", label: "Tanggal" },
+                        { key: "period", label: "P" },
+                        { key: "ytd", label: "YTD" },
+                        { key: "grand", label: "GRAND" },
+                      ].map((item) => {
+                        const checked =
+                          columnVisibility[item.key as keyof BsColumnVisibility];
+                        const disableToggle =
+                          checked && activeColumnVisibilityCount <= 1;
 
-            {source === "bp" ? (
-              <>
-                <div className="space-y-1">
-                  <Label className="text-xs">Section Line</Label>
-                  <Select
-                    value={sectionModeLine}
-                    onValueChange={(value) =>
-                      setSectionModeLine(value as BpSectionMode)
-                    }
-                  >
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      <SelectItem value="total">Total saja</SelectItem>
-                      <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
-                    </SelectContent>
-                  </Select>
+                        return (
+                          <label
+                            key={`column-visibility-${item.key}`}
+                            className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs"
+                          >
+                            <Checkbox
+                              checked={checked}
+                              disabled={disableToggle}
+                              onCheckedChange={(value) =>
+                                handleColumnVisibilityChange(
+                                  item.key as keyof BsColumnVisibility,
+                                  value === true,
+                                )
+                              }
+                            />
+                            <span className="font-medium">{item.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[10px] text-muted-foreground sm:text-[11px]">
+                      Minimal 1 grup kolom tetap aktif. Cut-Off memengaruhi hari aktif
+                      dan agregat P/YTD/GRAND yang dihitung dari hari tersebut.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label className="text-xs">Tampilan</Label>
+                    {source === "bp" ? (
+                      <Select
+                        value={bpDisplayMode}
+                        onValueChange={(value) =>
+                          setBpDisplayMode(value as BpDisplayMode)
+                        }
+                      >
+                        <SelectTrigger className="h-8 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Nilai + Persentase</SelectItem>
+                          <SelectItem value="values">Nilai saja</SelectItem>
+                          <SelectItem value="percent">Persentase saja</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <Select
+                        value={eepeDisplayMode}
+                        onValueChange={(value) =>
+                          setEepeDisplayMode(value as EepeManualProcessingDisplayMode)
+                        }
+                      >
+                        <SelectTrigger className="h-8 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Nilai + Persentase</SelectItem>
+                          <SelectItem value="values">Nilai saja</SelectItem>
+                          <SelectItem value="percent">Persentase saja</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
+
+                  {source === "bp" ? (
+                    <>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Section Line</Label>
+                        <Select
+                          value={sectionModeLine}
+                          onValueChange={(value) =>
+                            setSectionModeLine(value as BpSectionMode)
+                          }
+                        >
+                          <SelectTrigger className="h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">Semua</SelectItem>
+                            <SelectItem value="total">Total saja</SelectItem>
+                            <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label className="text-xs">Section Total</Label>
+                        <Select
+                          value={sectionModeTotal}
+                          onValueChange={(value) =>
+                            setSectionModeTotal(value as BpSectionMode)
+                          }
+                        >
+                          <SelectTrigger className="h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">Semua</SelectItem>
+                            <SelectItem value="total">Total saja</SelectItem>
+                            <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end pb-1">
+                        <Switch
+                          id={`show-bp-line-separator-${source}`}
+                          checked={showBpLineSeparator}
+                          onCheckedChange={setShowBpLineSeparator}
+                        />
+                        <Label
+                          htmlFor={`show-bp-line-separator-${source}`}
+                          className="cursor-pointer text-xs leading-tight"
+                        >
+                          Pisah antar line (1 baris kosong)
+                        </Label>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end pb-1">
+                        <Switch
+                          id={`show-bp-summary-metrics-${source}`}
+                          checked={showBpSummaryMetrics}
+                          onCheckedChange={setShowBpSummaryMetrics}
+                        />
+                        <Label
+                          htmlFor={`show-bp-summary-metrics-${source}`}
+                          className="cursor-pointer text-xs leading-tight"
+                        >
+                          Tampilkan metric ringkasan TOTAL
+                        </Label>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="space-y-1">
+                        <Label className="text-xs">Mode Rasa</Label>
+                        <Select
+                          value={eepeRasaMode}
+                          onValueChange={(value) =>
+                            setEepeRasaMode(value as EepeManualRasaMode)
+                          }
+                        >
+                          <SelectTrigger className="h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="detail">Rasa + Total</SelectItem>
+                            <SelectItem value="total">Total saja</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <Label className="text-xs">Posisi Total BS</Label>
+                        <Select
+                          value={eepeTotalPlacement}
+                          onValueChange={(value) =>
+                            void handleEepeTotalPlacementChange(
+                              value as EepeManualTotalPlacement,
+                            )
+                          }
+                          disabled={isSavingTotalPlacement}
+                        >
+                          <SelectTrigger className="h-8 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="bottom">Bawah per satuan</SelectItem>
+                            <SelectItem value="top">Atas per satuan</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end pb-1">
+                        <Switch
+                          id={`show-eepe-input-output-${source}`}
+                          checked={showEepeInputOutput}
+                          onCheckedChange={setShowEepeInputOutput}
+                        />
+                        <Label
+                          htmlFor={`show-eepe-input-output-${source}`}
+                          className="cursor-pointer text-xs leading-tight"
+                        >
+                          Tampilkan INPUT/OUTPUT
+                        </Label>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end pb-1">
+                        <Switch
+                          id={`show-eepe-line-separator-${source}`}
+                          checked={showEepeLineSeparator}
+                          onCheckedChange={setShowEepeLineSeparator}
+                        />
+                        <Label
+                          htmlFor={`show-eepe-line-separator-${source}`}
+                          className="cursor-pointer text-xs leading-tight"
+                        >
+                          Pisah antar line (1 baris kosong)
+                        </Label>
+                      </div>
+                    </>
+                  )}
+
+                  <div className="flex items-center gap-2 self-end pb-1">
+                    <Switch
+                      id={`hide-empty-rows-bs-processing-${source}`}
+                      checked={hideEmptyRows}
+                      onCheckedChange={setHideEmptyRows}
+                    />
+                    <Label
+                      htmlFor={`hide-empty-rows-bs-processing-${source}`}
+                      className="cursor-pointer text-xs leading-tight"
+                    >
+                      Sembunyikan baris kosong
+                      {hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
+                    </Label>
+                  </div>
                 </div>
 
-                <div className="space-y-1">
-                  <Label className="text-xs">Section Total</Label>
-                  <Select
-                    value={sectionModeTotal}
-                    onValueChange={(value) =>
-                      setSectionModeTotal(value as BpSectionMode)
-                    }
-                  >
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      <SelectItem value="total">Total saja</SelectItem>
-                      <SelectItem value="gramasi">Per Gramasi saja</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex items-center gap-2 self-end pb-1">
-                  <Switch
-                    id={`show-bp-line-separator-${source}`}
-                    checked={showBpLineSeparator}
-                    onCheckedChange={setShowBpLineSeparator}
-                  />
-                  <Label
-                    htmlFor={`show-bp-line-separator-${source}`}
-                    className="cursor-pointer text-xs leading-tight"
-                  >
-                    Pisah antar line (1 baris kosong)
-                  </Label>
-                </div>
-
-                <div className="flex items-center gap-2 self-end pb-1">
-                  <Switch
-                    id={`show-bp-summary-metrics-${source}`}
-                    checked={showBpSummaryMetrics}
-                    onCheckedChange={setShowBpSummaryMetrics}
-                  />
-                  <Label
-                    htmlFor={`show-bp-summary-metrics-${source}`}
-                    className="cursor-pointer text-xs leading-tight"
-                  >
-                    Tampilkan metric ringkasan TOTAL
-                  </Label>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="space-y-1">
-                  <Label className="text-xs">Mode Rasa</Label>
-                  <Select
-                    value={eepeRasaMode}
-                    onValueChange={(value) =>
-                      setEepeRasaMode(value as EepeManualRasaMode)
-                    }
-                  >
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="detail">Rasa + Total</SelectItem>
-                      <SelectItem value="total">Total saja</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-xs">Posisi Total BS</Label>
-                  <Select
-                    value={eepeTotalPlacement}
-                    onValueChange={(value) =>
-                      void handleEepeTotalPlacementChange(
-                        value as EepeManualTotalPlacement,
-                      )
-                    }
-                    disabled={isSavingTotalPlacement}
-                  >
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="bottom">Bawah per satuan</SelectItem>
-                      <SelectItem value="top">Atas per satuan</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex items-center gap-2 self-end pb-1">
-                  <Switch
-                    id={`show-eepe-input-output-${source}`}
-                    checked={showEepeInputOutput}
-                    onCheckedChange={setShowEepeInputOutput}
-                  />
-                  <Label
-                    htmlFor={`show-eepe-input-output-${source}`}
-                    className="cursor-pointer text-xs leading-tight"
-                  >
-                    Tampilkan INPUT/OUTPUT
-                  </Label>
-                </div>
-
-                <div className="flex items-center gap-2 self-end pb-1">
-                  <Switch
-                    id={`show-eepe-line-separator-${source}`}
-                    checked={showEepeLineSeparator}
-                    onCheckedChange={setShowEepeLineSeparator}
-                  />
-                  <Label
-                    htmlFor={`show-eepe-line-separator-${source}`}
-                    className="cursor-pointer text-xs leading-tight"
-                  >
-                    Pisah antar line (1 baris kosong)
-                  </Label>
-                </div>
-              </>
-            )}
-
-            <div className="flex items-center gap-2 self-end pb-1">
-              <Switch
-                id={`hide-empty-rows-bs-processing-${source}`}
-                checked={hideEmptyRows}
-                onCheckedChange={setHideEmptyRows}
-              />
-              <Label
-                htmlFor={`hide-empty-rows-bs-processing-${source}`}
-                className="cursor-pointer text-xs leading-tight"
-              >
-                Sembunyikan baris kosong
-                {hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
-              </Label>
-            </div>
-          </div>
-        ) : null}
-
-        {source === "bp" ? (
-          <div className="space-y-3 rounded-lg border p-3">
+                {source === "bp" ? (
+                  <div className="space-y-3 rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-medium">
@@ -3670,7 +3724,11 @@ function BsProcessingPanel({
                 <span className="text-xs">Reset Default</span>
               </Button>
             </div>
-          </div>
+                  </div>
+                ) : null}
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
         ) : null}
 
         {source === "eepe-manual" && eepeSubTab === "estimation" ? (

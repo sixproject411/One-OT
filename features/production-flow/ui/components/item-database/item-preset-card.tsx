@@ -51,6 +51,7 @@ export function ItemPresetCard({
 
   const matchedCount = expandedRows.filter((row) => matchedKeys.has(`${row.lineCode}::${row.itemNo}`)).length
   const registeredCount = expandedRows.filter((row) => registeredKeys.has(`${row.lineCode}::${row.itemNo}`)).length
+  const unmatchedCount = expandedRows.length - matchedCount - registeredCount
 
   return (
     <Card>
@@ -74,9 +75,9 @@ export function ItemPresetCard({
               {registeredCount} terdaftar
             </Badge>
           )}
-          {meta.itemCount - matchedCount - registeredCount > 0 && (
+          {unmatchedCount > 0 && (
             <Badge variant="outline" className="text-[10px] text-muted-foreground sm:text-xs">
-              {meta.itemCount - matchedCount - registeredCount} unmatched
+              {unmatchedCount} unmatched
             </Badge>
           )}
         </div>

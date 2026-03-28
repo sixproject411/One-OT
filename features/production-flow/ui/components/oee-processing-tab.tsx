@@ -176,7 +176,7 @@ const OEE_TABLE_COLUMNS = [
   { key: "good-kg", label: "Good Kg (E/R)", className: "minmax(135px, 1.1fr)" },
   { key: "actual", label: "Actual (E/R)", className: "minmax(130px, 1.05fr)" },
   { key: "item-distinct", label: "Item Distinct (E/R)", className: "minmax(150px, 1.2fr)" },
-  { key: "status", label: "Status", className: "minmax(100px, 0.9fr)" },
+  { key: "status", label: "Status", className: "minmax(138px, 1.05fr)" },
   { key: "notes", label: "Catatan", className: "minmax(220px, 1.9fr)" },
 ] as const
 
@@ -268,7 +268,7 @@ function OeeComparisonVirtualTable({
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryGoodOutputKg)} / {formatOutputNumber(row.reportGoodOutputKg)}</div>
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryActualOutput)} / {formatOutputNumber(row.reportActualOutput)}</div>
                 <div className="border-r px-3 py-2 text-right">{row.entryItemDistinctCount} / {row.reportItemDistinctCount}</div>
-                <div className="border-r px-3 py-2">
+                <div className="flex items-center border-r px-3 py-2">
                   <button
                     type="button"
                     onClick={() => onOpenDetail(row.key)}

@@ -18,8 +18,8 @@ export interface LhpInputFgPershiftRow {
   lineLabel: string
   lineNumber: number
   shift: "1" | "2" | "3"
-  sourceType: "combined" | "fg" | "wip"
-  sourceLabel: "FG + Pengerjaan WIP" | "FG" | "WIP"
+  sourceType: "combined" | "fg" | "pengerjaan-wip"
+  sourceLabel: "FG + Pengerjaan WIP" | "FG" | "Pengerjaan WIP"
   itemNo: string
   description: string
   actualQty: number | null
@@ -474,8 +474,8 @@ export function buildPivotPreviewFromInputFgPershiftRows(
   const grouped = new Map<string, {
     lineLabel: string
     shift: "1" | "2" | "3"
-    sourceType: "combined" | "fg" | "wip"
-    sourceLabel: "FG + Pengerjaan WIP" | "FG" | "WIP"
+    sourceType: "combined" | "fg" | "pengerjaan-wip"
+    sourceLabel: "FG + Pengerjaan WIP" | "FG" | "Pengerjaan WIP"
     itemNo: string
     description: string
     perDate: Map<string, number>
@@ -780,10 +780,10 @@ function resolvePershiftShiftColumnGroups(worksheet: XLSX.WorkSheet) {
       fallbackStartCol: 12,
     },
     {
-      sourceType: "wip" as const,
-      sourceLabel: "WIP" as const,
-      headerText: "HASIL LINE WIP",
-      fallbackStartCol: 16,
+      sourceType: "pengerjaan-wip" as const,
+      sourceLabel: "Pengerjaan WIP" as const,
+      headerText: "HASIL PENGERJAAN WIP",
+      fallbackStartCol: 20,
     },
   ]
 
@@ -826,8 +826,8 @@ function compareLhpShift(left: "1" | "2" | "3", right: "1" | "2" | "3") {
   return Number(left) - Number(right)
 }
 
-function compareLhpSource(left: "combined" | "fg" | "wip", right: "combined" | "fg" | "wip") {
-  const order = ["combined", "fg", "wip"] as const
+function compareLhpSource(left: "combined" | "fg" | "pengerjaan-wip", right: "combined" | "fg" | "pengerjaan-wip") {
+  const order = ["combined", "fg", "pengerjaan-wip"] as const
   return order.indexOf(left) - order.indexOf(right)
 }
 

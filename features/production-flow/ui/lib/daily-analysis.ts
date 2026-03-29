@@ -116,11 +116,20 @@ interface DailyPercentSectionResult {
 
 interface LhpPershiftDetailRow {
   lineNumber: number
-  shift: string
-  source: string
   itemNo: string
   item: string
-  qty: CellValue
+  combinedShift1: number | null
+  combinedShift2: number | null
+  combinedShift3: number | null
+  combinedTotal: number | null
+  fgShift1: number | null
+  fgShift2: number | null
+  fgShift3: number | null
+  fgTotal: number | null
+  pengerjaanWipShift1: number | null
+  pengerjaanWipShift2: number | null
+  pengerjaanWipShift3: number | null
+  pengerjaanWipTotal: number | null
 }
 
 interface BpDetailRow {
@@ -129,6 +138,26 @@ interface BpDetailRow {
   item: string
   unit: string
   qty: CellValue
+}
+
+function getLhpPershiftWorkbookColumns(): string[] {
+  return [
+    "Line",
+    "Item No",
+    "Item",
+    "Actual Qty\nShift 1",
+    "Actual Qty\nShift 2",
+    "Actual Qty\nShift 3",
+    "Actual Qty\nTotal",
+    "FG\nShift 1",
+    "FG\nShift 2",
+    "FG\nShift 3",
+    "FG\nTotal",
+    "Pengerjaan WIP\nShift 1",
+    "Pengerjaan WIP\nShift 2",
+    "Pengerjaan WIP\nShift 3",
+    "Pengerjaan WIP\nTotal",
+  ]
 }
 
 interface EepeDetailRow {
@@ -801,10 +830,10 @@ function buildLhpPershiftSection(
       section: {
         key: "lhp-pershift",
         label: "LHP Input FG Pershift",
-        description: "Detail output LHP per shift dan source untuk tanggal terpilih.",
+        description: "Detail output LHP per item dengan susunan source dan shift seperti workbook asli.",
         available: false,
         rowCount: 0,
-        columns: ["Line", "Shift", "Source", "Item No", "Item", "Qty"],
+        columns: getLhpPershiftWorkbookColumns(),
         rows: [],
         stats: [],
       },
@@ -818,10 +847,10 @@ function buildLhpPershiftSection(
       section: {
         key: "lhp-pershift",
         label: "LHP Input FG Pershift",
-        description: "Detail output LHP per shift dan source untuk tanggal terpilih.",
+        description: "Detail output LHP per item dengan susunan source dan shift seperti workbook asli.",
         available: true,
         rowCount: 0,
-        columns: ["Line", "Shift", "Source", "Item No", "Item", "Qty"],
+        columns: getLhpPershiftWorkbookColumns(),
         rows: [],
         stats: [{ label: "Status", value: "Struktur tidak dikenali" }],
       },
@@ -832,7 +861,71 @@ function buildLhpPershiftSection(
   const dateIndex = indexPivotDateColumns(data.aoa[0] ?? [], schema.dataStartCol, preferredMonth)
   for (const value of dateIndex.keys()) dates.add(value)
   const targetCol = dateIndex.get(dateKey)
-  const detailRows: LhpPershiftDetailRow[] = []
+  const detailRows = new Map<string, LhpPershiftDetailRow>()
+
+  const ensureDetailRow = (lineNumber: number, itemNo: string, item: string): LhpPershiftDetailRow => {
+    const key = `${lineNumber}||${itemNo}||${item}`
+    const existing = detailRows.get(key)
+    if (existing) {
+      return existing
+    }
+
+    const created: LhpPershiftDetailRow = {
+      lineNumber,
+      itemNo,
+      item,
+      combinedShift1: null,
+      combinedShift2: null,
+      combinedShift3: null,
+      combinedTotal: null,
+      fgShift1: null,
+      fgShift2: null,
+      fgShift3: null,
+      fgTotal: null,
+      pengerjaanWipShift1: null,
+      pengerjaanWipShift2: null,
+      pengerjaanWipShift3: null,
+      pengerjaanWipTotal: null,
+    }
+    detailRows.set(key, created)
+    return created
+  }
+
+  const assignShiftValue = (row: LhpPershiftDetailRow, source: string, shift: string, qtyNumber: number) => {
+    const normalizedSource = normalizeText(source).toUpperCase()
+
+    if (normalizedSource === "FG + PENGERJAAN WIP") {
+      if (shift === "1") row.combinedShift1 = qtyNumber
+      if (shift === "2") row.combinedShift2 = qtyNumber
+      if (shift === "3") row.combinedShift3 = qtyNumber
+      row.combinedTotal = [row.combinedShift1, row.combinedShift2, row.combinedShift3].reduce<number>(
+        (sum, value) => sum + (value ?? 0),
+        0,
+      )
+      return
+    }
+
+    if (normalizedSource === "FG") {
+      if (shift === "1") row.fgShift1 = qtyNumber
+      if (shift === "2") row.fgShift2 = qtyNumber
+      if (shift === "3") row.fgShift3 = qtyNumber
+      row.fgTotal = [row.fgShift1, row.fgShift2, row.fgShift3].reduce<number>(
+        (sum, value) => sum + (value ?? 0),
+        0,
+      )
+      return
+    }
+
+    if (normalizedSource === "PENGERJAAN WIP" || normalizedSource === "WIP") {
+      if (shift === "1") row.pengerjaanWipShift1 = qtyNumber
+      if (shift === "2") row.pengerjaanWipShift2 = qtyNumber
+      if (shift === "3") row.pengerjaanWipShift3 = qtyNumber
+      row.pengerjaanWipTotal = [row.pengerjaanWipShift1, row.pengerjaanWipShift2, row.pengerjaanWipShift3].reduce<number>(
+        (sum, value) => sum + (value ?? 0),
+        0,
+      )
+    }
+  }
 
   if (targetCol !== undefined) {
     for (let rowIndex = schema.headerRows; rowIndex < data.aoa.length; rowIndex += 1) {
@@ -848,21 +941,13 @@ function buildLhpPershiftSection(
       if (lineNumber === null || !shift || !source || !itemNo || !item) continue
       if (qtyNumber === null || Math.abs(qtyNumber) < 1e-9) continue
 
-      detailRows.push({
-        lineNumber,
-        shift,
-        source,
-        itemNo,
-        item,
-        qty: qtyNumber,
-      })
+      const detailRow = ensureDetailRow(lineNumber, itemNo, item)
+      assignShiftValue(detailRow, source, shift, qtyNumber)
     }
   }
 
-  detailRows.sort((left, right) => {
+  const rows = Array.from(detailRows.values()).sort((left, right) => {
     if (left.lineNumber !== right.lineNumber) return left.lineNumber - right.lineNumber
-    if (left.shift !== right.shift) return left.shift.localeCompare(right.shift, undefined, { numeric: true })
-    if (left.source !== right.source) return left.source.localeCompare(right.source)
     if (left.itemNo !== right.itemNo) return left.itemNo.localeCompare(right.itemNo)
     return left.item.localeCompare(right.item)
   })
@@ -871,14 +956,30 @@ function buildLhpPershiftSection(
     section: {
       key: "lhp-pershift",
       label: "LHP Input FG Pershift",
-      description: "Detail output LHP per shift dan source untuk tanggal terpilih.",
+      description: "Detail output LHP per item dengan susunan source dan shift seperti workbook asli.",
       available: true,
-      rowCount: detailRows.length,
-      columns: ["Line", "Shift", "Source", "Item No", "Item", "Qty"],
-      rows: detailRows.map((row) => [formatLineLabel(row.lineNumber), row.shift, row.source, row.itemNo, row.item, row.qty]),
+      rowCount: rows.length,
+      columns: getLhpPershiftWorkbookColumns(),
+      rows: rows.map((row) => [
+        formatLineLabel(row.lineNumber),
+        row.itemNo,
+        row.item,
+        row.combinedShift1,
+        row.combinedShift2,
+        row.combinedShift3,
+        row.combinedTotal,
+        row.fgShift1,
+        row.fgShift2,
+        row.fgShift3,
+        row.fgTotal,
+        row.pengerjaanWipShift1,
+        row.pengerjaanWipShift2,
+        row.pengerjaanWipShift3,
+        row.pengerjaanWipTotal,
+      ]),
       stats: [
         { label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey },
-        { label: "Rows", value: String(detailRows.length) },
+        { label: "Rows", value: String(rows.length) },
       ],
     },
     dates,

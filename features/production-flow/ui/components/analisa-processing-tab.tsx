@@ -184,6 +184,14 @@ function getAnalysisSectionGridTemplate(section: DailyAnalysisSection): string {
   if (section.key === "downtime") {
     return "minmax(140px,1fr) minmax(88px,0.7fr) minmax(88px,0.7fr) minmax(110px,0.8fr) minmax(120px,0.9fr) minmax(110px,0.8fr) minmax(360px,2.4fr)"
   }
+  if (section.key === "lhp-pershift") {
+    return [
+      "minmax(92px,0.75fr)",
+      "minmax(118px,0.95fr)",
+      "minmax(240px,1.9fr)",
+      ...Array.from({ length: 12 }, () => "minmax(96px,0.75fr)"),
+    ].join(" ")
+  }
   return `repeat(${Math.max(section.columns.length, 1)}, minmax(140px, 1fr))`
 }
 
@@ -249,7 +257,7 @@ const AnalysisInfoPanel = memo(function AnalysisInfoPanel({
         <div className="grid gap-2 sm:grid-cols-2">
           {sections.map((section) => (
             <div key={section.key} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
-              <span className="min-w-0 truncate text-muted-foreground">{section.label}</span>
+              <span className={cn("min-w-0 text-muted-foreground", section.key === "lhp-pershift" ? "whitespace-normal break-words" : "truncate")}>{section.label}</span>
               <Badge variant={section.available ? "secondary" : "outline"} className="shrink-0 rounded-full px-2.5">
                 {section.available ? "Ada" : "Kosong"}
               </Badge>
@@ -482,7 +490,13 @@ const AnalysisSectionVirtualTable = memo(function AnalysisSectionVirtualTable({ 
       <div className="relative" style={widthOwnerStyle}>
         <div className="sticky top-0 z-10 grid border-b bg-muted/95 text-xs font-medium text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-muted/80" style={sharedGridStyle}>
           {section.columns.map((column) => (
-            <div key={`${section.key}-${column}`} className="border-r px-3 py-2 last:border-r-0">
+            <div
+              key={`${section.key}-${column}`}
+              className={cn(
+                "border-r px-3 py-2 last:border-r-0",
+                section.key === "lhp-pershift" ? "whitespace-pre-line leading-4" : "",
+              )}
+            >
               {column}
             </div>
           ))}
@@ -508,9 +522,11 @@ const AnalysisSectionVirtualTable = memo(function AnalysisSectionVirtualTable({ 
                       className={cn(
                         "min-w-0 border-r px-3 py-2 last:border-r-0",
                         cellIndex === 0 ? "font-medium" : "",
-                        section.key === "downtime" && cellIndex === section.columns.length - 1
+                        section.key === "lhp-pershift"
                           ? "whitespace-normal break-words [overflow-wrap:anywhere]"
-                          : "truncate",
+                          : section.key === "downtime" && cellIndex === section.columns.length - 1
+                            ? "whitespace-normal break-words [overflow-wrap:anywhere]"
+                            : "truncate",
                       )}
                       title={typeof row[cellIndex] === "string" ? row[cellIndex] : undefined}
                     >

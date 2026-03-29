@@ -15,6 +15,7 @@ import { subscribeEepeManualMonthKeys } from "@/features/production-flow/data/ee
 import { subscribeEepeManualPershiftMonthKeys } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import { subscribeEepePershiftMonthKeys } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { subscribeLhpInputFgMonthKeys } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { subscribeLhpInputFgPershiftMonthKeys } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import { subscribeOeeEntryMonthKeys } from "@/features/production-flow/data/oee-entry-firestore"
 import { subscribeOeeReportMonthKeys } from "@/features/production-flow/data/oee-report-firestore"
 import { subscribeRpWaferAwalMonthKeys } from "@/features/production-flow/data/rp-wafer-awal-firestore"
@@ -114,6 +115,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       rpUpdate: [] as string[],
       rpAwal: [] as string[],
       lhp: [] as string[],
+      lhpPershift: [] as string[],
       eepe: [] as string[],
       eepeManual: [] as string[],
       eepeManualPershift: [] as string[],
@@ -129,6 +131,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
           ...sourceMonths.rpUpdate,
           ...sourceMonths.rpAwal,
           ...sourceMonths.lhp,
+          ...sourceMonths.lhpPershift,
           ...sourceMonths.eepe,
           ...sourceMonths.eepeManual,
           ...sourceMonths.eepeManualPershift,
@@ -156,6 +159,10 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     })
     const unsubLhp = subscribeLhpInputFgMonthKeys(projectId, (months) => {
       sourceMonths.lhp = months
+      buildAndSet()
+    })
+    const unsubLhpPershift = subscribeLhpInputFgPershiftMonthKeys(projectId, (months) => {
+      sourceMonths.lhpPershift = months
       buildAndSet()
     })
     const unsubEepe = subscribeEepePershiftMonthKeys(projectId, (months) => {
@@ -191,6 +198,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       unsubRpUpdate()
       unsubRpAwal()
       unsubLhp()
+      unsubLhpPershift()
       unsubEepe()
       unsubEepeManual()
       unsubEepeManualPershift()

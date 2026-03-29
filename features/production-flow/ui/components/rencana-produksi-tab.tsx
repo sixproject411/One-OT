@@ -11,6 +11,7 @@ import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/ee
 import { saveEepeManualPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
 import {
@@ -46,13 +47,14 @@ import {
   type BpWeeklyOptions,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import {
-  extractInputFgValuesSnapshot,
+  buildPivotPreviewFromInputFgPershiftRows,
   buildPivotPreviewFromInputFgRows,
+  extractInputFgPershiftRows,
   extractInputFgRows,
   listMonthOptions,
   pickDominantMonth,
+  type LhpInputFgPershiftRow,
   type LhpInputFgRow,
-  type LhpInputFgValuesSnapshot,
   type LhpWeeklyOptions,
 } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import {
@@ -212,7 +214,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [isSavingToDb, setIsSavingToDb] = useState(false)
   const [isExtractingLhp, setIsExtractingLhp] = useState(false)
   const [lhpRows, setLhpRows] = useState<LhpInputFgRow[]>([])
-  const [lhpInputFgValuesSnapshot, setLhpInputFgValuesSnapshot] = useState<LhpInputFgValuesSnapshot | null>(null)
+  const [lhpPershiftRows, setLhpPershiftRows] = useState<LhpInputFgPershiftRow[]>([])
   const [lhpMonthOptions, setLhpMonthOptions] = useState<string[]>([])
   const [lhpSelectedMonth, setLhpSelectedMonth] = useState("")
   const [weekGroupingConfig, setWeekGroupingConfig] = useState<ProductionFlowWeekGroupingConfig>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG)
@@ -412,17 +414,35 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setTab("preview")
   }, [lhpWeeklyOptions])
 
+  const buildLhpPershiftPreview = useCallback((rows: LhpInputFgPershiftRow[], monthKey: string) => {
+    return buildPivotPreviewFromInputFgPershiftRows(rows, monthKey, lhpWeeklyOptions)
+  }, [lhpWeeklyOptions])
+
+  const lhpPershiftTableData = useMemo(() => {
+    if (lhpPershiftRows.length === 0 || !lhpSelectedMonth) {
+      return null
+    }
+
+    const preview = buildLhpPershiftPreview(lhpPershiftRows, lhpSelectedMonth)
+    return {
+      preview,
+      aoa: buildAoAFromPreview(preview).aoa,
+    }
+  }, [buildLhpPershiftPreview, lhpPershiftRows, lhpSelectedMonth])
+
   const runLhpExtraction = async (wb: XLSX.WorkBook) => {
     setIsExtractingLhp(true)
     setStatus("reading")
     setError(null)
 
     try {
-      const [rows, inputFgValuesSnapshot] = await Promise.all([
+      const [rows, pershiftRows] = await Promise.all([
         extractInputFgRows(wb, {
           allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
         }),
-        extractInputFgValuesSnapshot(wb),
+        extractInputFgPershiftRows(wb, {
+          allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
+        }),
       ])
       const detectedMonthOptions = listMonthOptions(rows)
       const dominantMonth = pickDominantMonth(rows)
@@ -430,7 +450,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       const { monthOptions, selectedMonth } = resolveMonthSelection(detectedMonthOptions, autoMonth, lhpSelectedMonth)
 
       setLhpRows(rows)
-      setLhpInputFgValuesSnapshot(inputFgValuesSnapshot)
+      setLhpPershiftRows(pershiftRows)
       setLhpMonthOptions(monthOptions)
       setLhpSelectedMonth(selectedMonth)
       setBpMonthOptions([])
@@ -537,7 +557,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeManualFiles([])
     setWorkbook(null)
     setLhpRows([])
-    setLhpInputFgValuesSnapshot(null)
+    setLhpPershiftRows([])
     setLhpMonthOptions([])
     setLhpSelectedMonth("")
     setBpMonthOptions([])
@@ -626,7 +646,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeFiles([])
     setWorkbook(null)
     setLhpRows([])
-    setLhpInputFgValuesSnapshot(null)
+    setLhpPershiftRows([])
     setLhpMonthOptions([])
     setLhpSelectedMonth("")
     setBpMonthOptions([])
@@ -962,30 +982,29 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       if (detected !== "lhp-input-fg") {
         throw new Error(`Preset terdeteksi ${detected}, bukan LHP Input FG`)
       }
-      const [rows, inputFgValuesSnapshot] = await Promise.all([
+      const [rows, pershiftRows] = await Promise.all([
         extractInputFgRows(workbookForRun, {
           allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
         }),
-        extractInputFgValuesSnapshot(workbookForRun),
+        extractInputFgPershiftRows(workbookForRun, {
+          allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
+        }),
       ])
       const monthOptions = listMonthOptions(rows)
       const monthKey = pickDominantMonth(rows) || monthOptions[0] || toMonthKey(new Date())
       const preview = buildPivotPreviewFromInputFgRows(rows, monthKey, lhpWeeklyOptions)
       const aoa = buildRoundedAoAWithDateSum(preview).aoa
+      const pershiftPreview = buildLhpPershiftPreview(pershiftRows, monthKey)
+      const pershiftAoa = buildAoAFromPreview(pershiftPreview).aoa
       if (!hasMonthlyDataRows("lhp-input-fg", aoa)) {
         throw new Error("Tidak ada data LHP untuk bulan terdeteksi")
+      }
+      if (!hasMonthlyDataRows("lhp-input-fg", pershiftAoa)) {
+        throw new Error("Tidak ada data LHP Pershift untuk bulan terdeteksi")
       }
       const serializedAoa = serializeAoa(aoa as unknown[][])
       const saveResult = await saveLhpInputFgByMonth(projectId, monthKey, {
         aoa: serializedAoa,
-        inputFgValuesAoa: inputFgValuesSnapshot?.aoa ? serializeAoa(inputFgValuesSnapshot.aoa as unknown[][]) : undefined,
-        inputFgValuesMeta: inputFgValuesSnapshot
-          ? {
-              sheetName: inputFgValuesSnapshot.sheetName,
-              rowCount: inputFgValuesSnapshot.rowCount,
-              colCount: inputFgValuesSnapshot.colCount,
-            }
-          : undefined,
         metadata: {
           fileName: file.name,
           presetId: "lhp-input-fg",
@@ -1000,6 +1019,23 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       })
       if (saveResult.error) {
         throw new Error(saveResult.error)
+      }
+      const pershiftSaveResult = await saveLhpInputFgPershiftByMonth(projectId, monthKey, {
+        aoa: serializeAoa(pershiftAoa as unknown[][]),
+        metadata: {
+          fileName: file.name,
+          presetId: "lhp-input-fg",
+          monthKey,
+          weekMode,
+          customEndDays: weekCustomEndDays,
+          sheetName: pershiftPreview.sheetName,
+          rowCount: pershiftAoa.length,
+          colCount: pershiftAoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (pershiftSaveResult.error) {
+        throw new Error(pershiftSaveResult.error)
       }
 
       const items = extractUniqueItems(serializedAoa)
@@ -1018,7 +1054,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         rowCount: aoa.length,
         colCount: aoa[0]?.length ?? 0,
         savedCount: 1,
-        message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
+        message: `${slotConfig.label} dan LHP Input FG Pershift tersimpan ke Rekap Data`,
       }
     }
 
@@ -1395,6 +1431,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     activeLineNumbers,
     bpWeeklyOptions,
     buildEepeManualPershiftPreview,
+    buildLhpPershiftPreview,
     bundleSlots,
     eepeManualDisplayMode,
     eepeManualWeeklyOptions,
@@ -1497,7 +1534,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setJumpRowInput("1")
     setJumpColInput("1")
     setLhpRows([])
-    setLhpInputFgValuesSnapshot(null)
+    setLhpPershiftRows([])
     setLhpMonthOptions([])
     setLhpSelectedMonth("")
     setBpMonthOptions([])
@@ -1689,7 +1726,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setWorkbook(null); setOrder([]); setPreviews({}); setSheet(""); setStatus("idle"); setError(null); setFileName(""); setTab("upload")
     setPendingFiles([])
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
-    setLhpRows([]); setLhpInputFgValuesSnapshot(null); setLhpMonthOptions([]); setLhpSelectedMonth("")
+    setLhpRows([]); setLhpPershiftRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
     setEepeFiles([]); setEepeFileSummaries([]); setEepeRecords([]); setEepeMonthOptions([]); setEepeSelectedMonth("")
     setEepeManualFiles([]); setEepeManualFileSummaries([]); setEepeManualRecords([]); setEepeManualPershiftRecords([]); setEepeManualMonthOptions([]); setEepeManualSelectedMonth("")
     setEepeManualDisplayMode("detail")
@@ -2004,7 +2041,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           lhpSelectedMonth={lhpSelectedMonth}
           setLhpSelectedMonth={setLhpSelectedMonth}
           lhpMonthOptions={lhpMonthOptions}
-          lhpInputFgValuesSnapshot={lhpInputFgValuesSnapshot}
+          lhpPershiftTableData={lhpPershiftTableData}
           bpSelectedMonth={bpSelectedMonth}
           setBpSelectedMonth={setBpSelectedMonth}
           bpMonthOptions={bpMonthOptions}

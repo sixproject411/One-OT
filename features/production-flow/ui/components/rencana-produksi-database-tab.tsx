@@ -30,6 +30,11 @@ import {
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import {
+  deleteLhpInputFgPershiftByMonth,
+  subscribeLhpInputFgPershiftByMonth,
+  type LhpInputFgPershiftSavedDocument,
+} from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
+import {
   deleteEepePershiftMonthlyByMonth,
   subscribeEepePershiftMonthlyByMonth,
   type EepePershiftSavedDocument,
@@ -104,6 +109,8 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   // LHP Input FG subscription
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
+  const [lhpPershiftData, setLhpPershiftData] = useState<LhpInputFgPershiftSavedDocument | null>(null)
+  const [lhpPershiftSnapshotKey, setLhpPershiftSnapshotKey] = useState("")
 
   // EEPE Pershift Monthly subscription
   const [eepeData, setEepeData] = useState<EepePershiftSavedDocument | null>(null)
@@ -141,6 +148,19 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
       reportMonthKey,
       (data) => { setRpData(data); setRpSnapshotKey(snapshotKey) },
       () => { setRpData(null); setRpSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeLhpInputFgPershiftByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setLhpPershiftData(data); setLhpPershiftSnapshotKey(snapshotKey) },
+      () => { setLhpPershiftData(null); setLhpPershiftSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -336,6 +356,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const rpLoading = Boolean(activeMonthSnapshotKey) && rpSnapshotKey !== activeMonthSnapshotKey
   const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
   const lhpLoading = Boolean(activeMonthSnapshotKey) && lhpSnapshotKey !== activeMonthSnapshotKey
+  const lhpPershiftLoading = Boolean(activeMonthSnapshotKey) && lhpPershiftSnapshotKey !== activeMonthSnapshotKey
   const eepeLoading = Boolean(activeMonthSnapshotKey) && eepeSnapshotKey !== activeMonthSnapshotKey
   const eepeManualLoading = Boolean(activeMonthSnapshotKey) && eepeManualSnapshotKey !== activeMonthSnapshotKey
   const eepeManualPershiftLoading = Boolean(activeMonthSnapshotKey) && eepeManualPershiftSnapshotKey !== activeMonthSnapshotKey
@@ -344,7 +365,9 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const oeeReportLoading = Boolean(activeMonthSnapshotKey) && oeeReportSnapshotKey !== activeMonthSnapshotKey
   const downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = rpLoading || rpAwalLoading || lhpLoading || eepeLoading || eepeManualLoading || eepeManualPershiftLoading || bpLoading || oeeLoading || oeeReportLoading || downtimeLoading
+  const isLoading = rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepeManualLoading || eepeManualPershiftLoading || bpLoading || oeeLoading || oeeReportLoading || downtimeLoading
+
+  const scopedLhpPershiftData = lhpPershiftSnapshotKey === activeMonthSnapshotKey ? lhpPershiftData : null
 
   const visibleSections = [
     scopedRpAwalData
@@ -377,23 +400,14 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           colorized: true,
         }
       : null,
-    scopedLhpData?.inputFgValuesAoa && scopedLhpData.inputFgValuesMeta
+    scopedLhpPershiftData
       ? {
-          key: "lhp-input-fg-raw",
-          label: "LHP Input FG Raw",
-          savedData: {
-            aoa: scopedLhpData.inputFgValuesAoa,
-            metadata: {
-              ...scopedLhpData.metadata,
-              sheetName: scopedLhpData.inputFgValuesMeta.sheetName,
-              rowCount: scopedLhpData.inputFgValuesMeta.rowCount,
-              colCount: scopedLhpData.inputFgValuesMeta.colCount,
-            },
-            savedAt: scopedLhpData.savedAt,
-            savedBy: scopedLhpData.savedBy,
-          },
-          onDelete: () => deleteLhpInputFgByMonth(projectId, reportMonthKey),
-          deleteTitle: "Hapus Data LHP Input FG Raw?",
+          key: "lhp-input-fg-pershift",
+          label: "LHP Input FG Pershift",
+          savedData: scopedLhpPershiftData,
+          onDelete: () => deleteLhpInputFgPershiftByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data LHP Input FG Pershift?",
+          colorized: true,
         }
       : null,
     scopedEepeData

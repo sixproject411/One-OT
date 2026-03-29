@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch"
 import { TabsContent } from "@/components/ui/tabs"
 import { type GlobalWeekGroupingMode } from "@/features/production-flow/data/week-grouping-config-firestore"
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import { saveEepeManualPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
@@ -33,7 +34,6 @@ import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-f
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
 import { parseMonthFromFilename } from "@/features/production-flow/model/presets/downtime-utils"
 import { buildDowntimeAoA, type DowntimeSheetData } from "@/features/production-flow/model/presets/downtime-utils"
-import type { LhpInputFgValuesSnapshot } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
@@ -89,7 +89,10 @@ interface RencanaProduksiPreviewPaneProps {
   lhpSelectedMonth: string
   setLhpSelectedMonth: (value: string) => void
   lhpMonthOptions: string[]
-  lhpInputFgValuesSnapshot: LhpInputFgValuesSnapshot | null
+  lhpPershiftTableData: {
+    preview: SanitizedSheetPreview
+    aoa: CellValue[][]
+  } | null
   bpSelectedMonth: string
   setBpSelectedMonth: (value: string) => void
   bpMonthOptions: string[]
@@ -158,7 +161,7 @@ export function RencanaProduksiPreviewPane({
   lhpSelectedMonth,
   setLhpSelectedMonth,
   lhpMonthOptions,
-  lhpInputFgValuesSnapshot,
+  lhpPershiftTableData,
   bpSelectedMonth,
   setBpSelectedMonth,
   bpMonthOptions,
@@ -653,7 +656,7 @@ export function RencanaProduksiPreviewPane({
                     type="button"
                     variant="default"
                     onClick={async () => {
-                      if (!user || !tablePreviewModel) return
+                      if (!user || !tablePreviewModel || !lhpPershiftTableData) return
                       setIsSavingToDb(true)
                       if (!lhpSelectedMonth) {
                         toast.error("Pilih month terlebih dahulu sebelum menyimpan")
@@ -665,38 +668,47 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
-                      const { error } = await saveLhpInputFgByMonth(projectId, lhpSelectedMonth, {
-                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
-                        inputFgValuesAoa: lhpInputFgValuesSnapshot?.aoa
-                          ? serializeAoa(lhpInputFgValuesSnapshot.aoa as unknown[][])
-                          : undefined,
-                        inputFgValuesMeta: lhpInputFgValuesSnapshot
-                          ? {
-                              sheetName: lhpInputFgValuesSnapshot.sheetName,
-                              rowCount: lhpInputFgValuesSnapshot.rowCount,
-                              colCount: lhpInputFgValuesSnapshot.colCount,
-                            }
-                          : undefined,
-                        metadata: {
-                          fileName: fileName,
-                          presetId: activePreset,
-                          monthKey: lhpSelectedMonth,
-                          weekMode: weekGroupingMode,
-                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
-                          sheetName: sheet,
-                          rowCount: tablePreviewModel.aoa.length,
-                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
-                        },
-                        savedBy: {
-                          uid: user.uid,
-                          fullName: userProfile?.fullName ?? undefined,
-                        },
-                      })
+                      const [{ error }, pershiftResult] = await Promise.all([
+                        saveLhpInputFgByMonth(projectId, lhpSelectedMonth, {
+                          aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                          metadata: {
+                            fileName: fileName,
+                            presetId: activePreset,
+                            monthKey: lhpSelectedMonth,
+                            weekMode: weekGroupingMode,
+                            customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                            sheetName: sheet,
+                            rowCount: tablePreviewModel.aoa.length,
+                            colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                          },
+                          savedBy: {
+                            uid: user.uid,
+                            fullName: userProfile?.fullName ?? undefined,
+                          },
+                        }),
+                        saveLhpInputFgPershiftByMonth(projectId, lhpSelectedMonth, {
+                          aoa: serializeAoa(lhpPershiftTableData.aoa as unknown[][]),
+                          metadata: {
+                            fileName: fileName,
+                            presetId: activePreset,
+                            monthKey: lhpSelectedMonth,
+                            weekMode: weekGroupingMode,
+                            customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                            sheetName: lhpPershiftTableData.preview.sheetName,
+                            rowCount: lhpPershiftTableData.aoa.length,
+                            colCount: lhpPershiftTableData.aoa[0]?.length ?? 0,
+                          },
+                          savedBy: {
+                            uid: user.uid,
+                            fullName: userProfile?.fullName ?? undefined,
+                          },
+                        }),
+                      ])
                       setIsSavingToDb(false)
-                      if (error) {
-                        toast.error("Gagal menyimpan ke database", { description: error })
+                      if (error || pershiftResult.error) {
+                        toast.error("Gagal menyimpan ke database", { description: error ?? pershiftResult.error ?? undefined })
                       } else {
-                        toast.success("Data LHP berhasil disimpan ke database")
+                        toast.success("Data LHP Input FG dan LHP Input FG Pershift berhasil disimpan ke database")
                         const serializedAoaData = serializeAoa(tablePreviewModel.aoa as unknown[][])
                         const items = extractUniqueItems(serializedAoaData)
                         saveLhpInputFgItems(projectId, {
@@ -706,7 +718,7 @@ export function RencanaProduksiPreviewPane({
                         }).catch(() => toast.error("Gagal menyimpan item database"))
                       }
                     }}
-                    disabled={isSavingToDb || !user || !hasDataRows}
+                    disabled={isSavingToDb || !user || !hasDataRows || !lhpPershiftTableData}
                     className="w-full justify-center sm:w-auto"
                   >
                     {isSavingToDb ? (
@@ -715,7 +727,7 @@ export function RencanaProduksiPreviewPane({
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-2">
-                        <Database className="h-4 w-4" /> Simpan ke Database
+                        <Database className="h-4 w-4" /> Simpan LHP + Pershift
                       </span>
                     )}
                   </Button>

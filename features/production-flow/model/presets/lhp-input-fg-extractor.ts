@@ -13,6 +13,16 @@ export interface LhpInputFgRow {
   actualQty: number | null
 }
 
+export interface LhpInputFgPershiftRow {
+  dateKey: string
+  lineLabel: string
+  lineNumber: number
+  shift: "1" | "2" | "3"
+  itemNo: string
+  description: string
+  actualQty: number | null
+}
+
 export interface LhpInputFgValuesSnapshot {
   aoa: Array<Array<string | number | boolean | Date | null>>
   sheetName: string
@@ -73,6 +83,63 @@ export async function extractInputFgRows(
       itemNo,
       description,
       actualQty: parseActualQty(actualQtyCell),
+    })
+
+    if ((rowIndex + 1) % 5000 === 0) {
+      await waitForYield()
+    }
+  }
+
+  return result
+}
+
+export async function extractInputFgPershiftRows(
+  workbook: XLSX.WorkBook,
+  options: ExtractRowsOptions = {},
+): Promise<LhpInputFgPershiftRow[]> {
+  const worksheet = workbook.Sheets[INPUT_FG_SHEET_NAME]
+  if (!worksheet) {
+    return []
+  }
+
+  const allowedLines = options.allowedLines
+  const range = XLSX.utils.decode_range(worksheet["!ref"] ?? "A1:A1")
+  const result: LhpInputFgPershiftRow[] = []
+  const shiftColumns = resolvePershiftShiftColumns(worksheet)
+
+  for (let rowIndex = 3; rowIndex <= range.e.r; rowIndex += 1) {
+    const dateCell = getCell(worksheet, rowIndex, 0)
+    const lineCell = getCell(worksheet, rowIndex, 1)
+    const itemNoCell = getCell(worksheet, rowIndex, 3)
+    const descriptionCell = getCell(worksheet, rowIndex, 4)
+
+    const dateKey = parseDateKey(dateCell)
+    const lineInfo = parseLine(lineCell)
+    const itemNo = normalizeText(itemNoCell)
+    const description = normalizeText(descriptionCell)
+
+    if (!dateKey || !lineInfo || (allowedLines && !allowedLines.has(lineInfo.lineNumber)) || !itemNo || !description) {
+      continue
+    }
+
+    const shiftValues = shiftColumns
+      .map(({ shift, colIndex }) => ({ shift, value: parseActualQty(getCell(worksheet, rowIndex, colIndex)) }))
+      .filter(({ value }) => value !== null && Math.abs(value) > 1e-9)
+
+    if (shiftValues.length === 0) {
+      continue
+    }
+
+    shiftValues.forEach(({ shift, value }) => {
+      result.push({
+        dateKey,
+        lineLabel: lineInfo.lineLabel,
+        lineNumber: lineInfo.lineNumber,
+        shift,
+        itemNo,
+        description,
+        actualQty: value,
+      })
     })
 
     if ((rowIndex + 1) % 5000 === 0) {
@@ -378,6 +445,196 @@ export function buildPivotPreviewFromInputFgRows(
   }
 }
 
+export function buildPivotPreviewFromInputFgPershiftRows(
+  rows: LhpInputFgPershiftRow[],
+  monthKey: string,
+  weeklyOptions: LhpWeeklyOptions = DEFAULT_LHP_WEEKLY_OPTIONS,
+): SanitizedSheetPreview {
+  const { year, monthOneBased } = parseMonthKey(monthKey)
+  const monthIndex = monthOneBased - 1
+  const dayCount = new Date(Date.UTC(year, monthOneBased, 0)).getUTCDate()
+
+  const dateKeys: string[] = []
+  const dateValues: Date[] = []
+  for (let day = 1; day <= dayCount; day += 1) {
+    dateKeys.push(`${year}-${String(monthOneBased).padStart(2, "0")}-${String(day).padStart(2, "0")}`)
+    dateValues.push(new Date(Date.UTC(year, monthIndex, day)))
+  }
+
+  const grouped = new Map<string, {
+    lineLabel: string
+    shift: "1" | "2" | "3"
+    itemNo: string
+    description: string
+    perDate: Map<string, number>
+  }>()
+
+  for (const row of rows) {
+    if (!row.dateKey.startsWith(`${monthKey}-`)) {
+      continue
+    }
+
+    const key = `${row.lineLabel}||${row.shift}||${row.itemNo}||${row.description}`
+    const entry = grouped.get(key) ?? {
+      lineLabel: row.lineLabel,
+      shift: row.shift,
+      itemNo: row.itemNo,
+      description: row.description,
+      perDate: new Map<string, number>(),
+    }
+
+    if (row.actualQty !== null) {
+      entry.perDate.set(row.dateKey, (entry.perDate.get(row.dateKey) ?? 0) + row.actualQty)
+    }
+
+    grouped.set(key, entry)
+  }
+
+  const sortedRows = Array.from(grouped.values()).sort((a, b) => {
+    const lineDiff = extractLineNumber(a.lineLabel) - extractLineNumber(b.lineLabel)
+    if (lineDiff !== 0) {
+      return lineDiff
+    }
+
+    const shiftDiff = compareLhpShift(a.shift, b.shift)
+    if (shiftDiff !== 0) {
+      return shiftDiff
+    }
+
+    const itemNoDiff = a.itemNo.localeCompare(b.itemNo)
+    if (itemNoDiff !== 0) {
+      return itemNoDiff
+    }
+
+    return a.description.localeCompare(b.description)
+  })
+
+  const dateGroups = buildLhpDateGroups(dateValues, normalizeLhpWeeklyOptions(weeklyOptions))
+  const columnDefs = buildLhpColumnDefs(dateValues, dateGroups, 4)
+
+  const markers = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers
+  const headerRow: Array<string | Date> = [markers.tgl.primary, "", "", ""]
+  const dayRow: string[] = [markers.hari.primary, "", "", ""]
+  const itemHeaderRow: string[] = ["LINE", "SHIFT", "ITEM NO", markers.item.primary]
+
+  for (const colDef of columnDefs) {
+    if (colDef.kind === "date") {
+      headerRow.push(colDef.date)
+      dayRow.push(mapDayCode(colDef.date))
+      itemHeaderRow.push("")
+      continue
+    }
+
+    if (colDef.kind === "period") {
+      headerRow.push(`P${colDef.periodIndex}`)
+      dayRow.push("")
+      itemHeaderRow.push("")
+      continue
+    }
+
+    if (colDef.kind === "ytd") {
+      headerRow.push(`YTD P${colDef.periodIndex}`)
+      dayRow.push("")
+      itemHeaderRow.push("")
+      continue
+    }
+
+    headerRow.push(markers.grand.primary)
+    dayRow.push(markers.total.primary)
+    itemHeaderRow.push("")
+  }
+
+  const dataRows: Array<Array<string | number | Date | null>> = sortedRows.map((entry) => {
+    const valuesByDate = dateKeys.map((dateKey) => entry.perDate.get(dateKey) ?? null)
+
+    const periodSum = new Map<number, number>()
+    for (const group of dateGroups) {
+      let total = 0
+      for (const dateIndex of group.dateIndexes) {
+        const value = valuesByDate[dateIndex]
+        if (typeof value === "number") {
+          total += value
+        }
+      }
+
+      periodSum.set(group.periodIndex, total)
+    }
+
+    const grand = valuesByDate.reduce<number>((acc, value) => {
+      if (typeof value === "number") {
+        return acc + value
+      }
+      return acc
+    }, 0)
+
+    const computedCells: Array<string | number | Date | null> = []
+    for (const colDef of columnDefs) {
+      if (colDef.kind === "date") {
+        computedCells.push(valuesByDate[colDef.dateIndex] ?? null)
+      } else if (colDef.kind === "period") {
+        const total = periodSum.get(colDef.periodIndex) ?? 0
+        computedCells.push(Math.abs(total) < 1e-9 ? null : total)
+      } else if (colDef.kind === "ytd") {
+        let ytd = 0
+        for (const group of dateGroups) {
+          if (group.periodIndex > colDef.periodIndex) {
+            break
+          }
+          ytd += periodSum.get(group.periodIndex) ?? 0
+        }
+        computedCells.push(Math.abs(ytd) < 1e-9 ? null : ytd)
+      } else {
+        computedCells.push(Math.abs(grand) < 1e-9 ? null : grand)
+      }
+    }
+
+    return [entry.lineLabel, entry.shift, entry.itemNo, entry.description, ...computedCells]
+  })
+
+  const aoa = [headerRow, dayRow, itemHeaderRow, ...dataRows]
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true })
+
+  for (const colDef of columnDefs) {
+    if (colDef.kind !== "date") {
+      continue
+    }
+
+    const address = XLSX.utils.encode_cell({ r: 0, c: colDef.outCol })
+    worksheet[address] = {
+      ...(worksheet[address] ?? {}),
+      t: "d",
+      v: colDef.date,
+      z: "d/m/yyyy",
+    }
+  }
+
+  const visibleRows = Array.from({ length: aoa.length }, (_, index) => index)
+  const visibleCols = Array.from({ length: headerRow.length }, (_, index) => index)
+
+  const report: SanitizedSheetReport = {
+    sheetName: "LHP_INPUT_FG_PERSHIFT",
+    sourceMaxRow: aoa.length,
+    sourceMaxCol: headerRow.length,
+    effectiveMaxRow: aoa.length,
+    hiddenRowsSkipped: 0,
+    hiddenColsSkipped: 0,
+    rowsWritten: aoa.length,
+    colsWritten: headerRow.length,
+    emptyRowsDropped: 0,
+    errorCellsBlanked: 0,
+    cellsWrittenNonEmpty: dataRows.length * headerRow.length,
+    formulaCellsWithoutCachedValue: 0,
+  }
+
+  return {
+    sheetName: "LHP_INPUT_FG_PERSHIFT",
+    worksheet,
+    visibleRows,
+    visibleCols,
+    report,
+  }
+}
+
 interface LhpDateGroup {
   periodIndex: number
   dateIndexes: number[]
@@ -461,9 +718,9 @@ function ensureMaxFiveLhpPeriods(groups: LhpDateGroup[]) {
   return compact
 }
 
-function buildLhpColumnDefs(dateValues: Date[], dateGroups: LhpDateGroup[]) {
+function buildLhpColumnDefs(dateValues: Date[], dateGroups: LhpDateGroup[], startOutCol = 3) {
   const defs: LhpColDef[] = []
-  let outCol = 3
+  let outCol = startOutCol
 
   for (const group of dateGroups) {
     for (const dateIndex of group.dateIndexes) {
@@ -486,6 +743,42 @@ function buildLhpColumnDefs(dateValues: Date[], dateGroups: LhpDateGroup[]) {
   defs.push({ kind: "grand", outCol })
 
   return defs
+}
+
+function resolvePershiftShiftColumns(worksheet: XLSX.WorkSheet): Array<{ shift: "1" | "2" | "3"; colIndex: number }> {
+  const labels = ["1", "2", "3"] as const
+
+  for (let colIndex = 0; colIndex < 40; colIndex += 1) {
+    const headerCell = normalizeText(getCell(worksheet, 0, colIndex)).toUpperCase()
+    if (headerCell !== "HASIL LINE FG + PENGERJAAN WIP") {
+      continue
+    }
+
+    const shiftHeader = normalizeText(getCell(worksheet, 1, colIndex)).toUpperCase()
+    if (shiftHeader !== "SHIFT") {
+      continue
+    }
+
+    const resolved = labels.map((shift, offset) => ({
+      shift,
+      colIndex: colIndex + offset,
+      label: normalizeText(getCell(worksheet, 2, colIndex + offset)),
+    }))
+
+    if (resolved.every((entry) => entry.label === entry.shift)) {
+      return resolved.map(({ shift, colIndex: nextColIndex }) => ({ shift, colIndex: nextColIndex }))
+    }
+  }
+
+  return [
+    { shift: "1", colIndex: 8 },
+    { shift: "2", colIndex: 9 },
+    { shift: "3", colIndex: 10 },
+  ]
+}
+
+function compareLhpShift(left: "1" | "2" | "3", right: "1" | "2" | "3") {
+  return Number(left) - Number(right)
 }
 
 function normalizeLhpWeeklyOptions(options: LhpWeeklyOptions): LhpWeeklyOptions {

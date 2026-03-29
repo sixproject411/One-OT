@@ -3,6 +3,7 @@ import type { DowntimeSavedDocument } from "@/features/production-flow/data/down
 import type { EepeManualSavedDocument } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import type { ItemMappingByLine } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import type { LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import type { LhpInputFgPershiftSavedDocument } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import { buildPlanVsActualAoaDualPlan } from "@/features/production-flow/data/plan-vs-actual-builder"
 import type { OeeEntrySavedDocument } from "@/features/production-flow/data/oee-entry-firestore"
 import type { RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
@@ -26,6 +27,7 @@ export type DailyAnalysisSourceKey =
   | "rp-awal"
   | "rp-update"
   | "lhp"
+  | "lhp-pershift"
   | "bp"
   | "eepe-manual"
   | "oee-entry"
@@ -88,6 +90,7 @@ interface BuildDailyAnalysisSnapshotParams {
   rpAwalData: RpWaferAwalSavedDocument | null
   rpUpdateData: RpWaferSavedDocument | null
   lhpData: LhpInputFgSavedDocument | null
+  lhpPershiftData: LhpInputFgPershiftSavedDocument | null
   itemMappings: ItemMappingByLine[]
   pvaCutoffDay: number | null
   bpData: BpRekapBsSavedDocument | null
@@ -109,6 +112,15 @@ interface DailyPercentSectionResult {
   lineTotals: Map<number, number>
   totalPercent: number | null
   dates: Set<string>
+}
+
+interface LhpPershiftDetailRow {
+  lineNumber: number
+  shift: string
+  source: string
+  itemNo: string
+  item: string
+  qty: CellValue
 }
 
 interface BpDetailRow {
@@ -760,6 +772,119 @@ function buildOeeLineAggregate(rows: OeeDetailRow[]): OeeLineAggregate {
   }
 }
 
+function resolveLhpPershiftSchema(aoa: CellValue[][]): { headerRows: number; dataStartCol: number } | null {
+  const headerRowIndex = aoa.findIndex((row) => {
+    return ["LINE", "SHIFT", "SOURCE", "ITEM NO", "ITEM"].every(
+      (token, index) => normalizeText(row[index] ?? null).toUpperCase() === token,
+    )
+  })
+
+  if (headerRowIndex < 0) {
+    return null
+  }
+
+  return {
+    headerRows: headerRowIndex + 1,
+    dataStartCol: 5,
+  }
+}
+
+function buildLhpPershiftSection(
+  data: LhpInputFgPershiftSavedDocument | null,
+  dateKey: string,
+  preferredMonth?: number,
+): { section: DailyAnalysisSection; dates: Set<string> } {
+  const dates = new Set<string>()
+
+  if (!data || data.aoa.length < 4) {
+    return {
+      section: {
+        key: "lhp-pershift",
+        label: "LHP Input FG Pershift",
+        description: "Detail output LHP per shift dan source untuk tanggal terpilih.",
+        available: false,
+        rowCount: 0,
+        columns: ["Line", "Shift", "Source", "Item No", "Item", "Qty"],
+        rows: [],
+        stats: [],
+      },
+      dates,
+    }
+  }
+
+  const schema = resolveLhpPershiftSchema(data.aoa)
+  if (!schema) {
+    return {
+      section: {
+        key: "lhp-pershift",
+        label: "LHP Input FG Pershift",
+        description: "Detail output LHP per shift dan source untuk tanggal terpilih.",
+        available: true,
+        rowCount: 0,
+        columns: ["Line", "Shift", "Source", "Item No", "Item", "Qty"],
+        rows: [],
+        stats: [{ label: "Status", value: "Struktur tidak dikenali" }],
+      },
+      dates,
+    }
+  }
+
+  const dateIndex = indexPivotDateColumns(data.aoa[0] ?? [], schema.dataStartCol, preferredMonth)
+  for (const value of dateIndex.keys()) dates.add(value)
+  const targetCol = dateIndex.get(dateKey)
+  const detailRows: LhpPershiftDetailRow[] = []
+
+  if (targetCol !== undefined) {
+    for (let rowIndex = schema.headerRows; rowIndex < data.aoa.length; rowIndex += 1) {
+      const row = data.aoa[rowIndex] ?? []
+      const lineNumber = normalizeLineNumber(row[0] ?? null)
+      const shift = normalizeText(row[1] ?? null)
+      const source = normalizeText(row[2] ?? null)
+      const itemNo = normalizeText(row[3] ?? null)
+      const item = normalizeText(row[4] ?? null)
+      const qty = row[targetCol] ?? null
+      const qtyNumber = parseLocalizedNumber(qty)
+
+      if (lineNumber === null || !shift || !source || !itemNo || !item) continue
+      if (qtyNumber === null || Math.abs(qtyNumber) < 1e-9) continue
+
+      detailRows.push({
+        lineNumber,
+        shift,
+        source,
+        itemNo,
+        item,
+        qty: qtyNumber,
+      })
+    }
+  }
+
+  detailRows.sort((left, right) => {
+    if (left.lineNumber !== right.lineNumber) return left.lineNumber - right.lineNumber
+    if (left.shift !== right.shift) return left.shift.localeCompare(right.shift, undefined, { numeric: true })
+    if (left.source !== right.source) return left.source.localeCompare(right.source)
+    if (left.itemNo !== right.itemNo) return left.itemNo.localeCompare(right.itemNo)
+    return left.item.localeCompare(right.item)
+  })
+
+  return {
+    section: {
+      key: "lhp-pershift",
+      label: "LHP Input FG Pershift",
+      description: "Detail output LHP per shift dan source untuk tanggal terpilih.",
+      available: true,
+      rowCount: detailRows.length,
+      columns: ["Line", "Shift", "Source", "Item No", "Item", "Qty"],
+      rows: detailRows.map((row) => [formatLineLabel(row.lineNumber), row.shift, row.source, row.itemNo, row.item, row.qty]),
+      stats: [
+        { label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey },
+        { label: "Rows", value: String(detailRows.length) },
+      ],
+    },
+    dates,
+  }
+}
+
 function buildOeeSection(
   data: OeeEntrySavedDocument | null,
   dateKey: string,
@@ -909,7 +1034,7 @@ function buildSummaryCards(
   }
 
   return [
-    { key: "sources", label: "Sumber Tersedia", value: Object.values(availability).filter(Boolean).length, unit: "/ 7" },
+    { key: "sources", label: "Sumber Tersedia", value: Object.values(availability).filter(Boolean).length, unit: "/ 8" },
     { key: "rp-awal", label: "Total RP Awal", value: sumField((line) => line.rpAwalPlan), unit: "qty" },
     { key: "rp-update", label: "Total RP Update", value: sumField((line) => line.rpUpdatePlan), unit: "qty" },
     { key: "lhp", label: "Total LHP", value: sumField((line) => line.lhpActual), unit: "qty" },
@@ -929,6 +1054,7 @@ export function buildDailyAnalysisSnapshot({
   rpAwalData,
   rpUpdateData,
   lhpData,
+  lhpPershiftData,
   itemMappings,
   pvaCutoffDay,
   bpData,
@@ -947,6 +1073,7 @@ export function buildDailyAnalysisSnapshot({
     pvaCutoffDay,
   )
   const bp = buildBpSection(bpData, dateKey, preferredMonth)
+  const lhpPershift = buildLhpPershiftSection(lhpPershiftData, dateKey, preferredMonth)
   const eepe = buildEepeSection(eepeManualData, dateKey, preferredMonth)
   const oee = buildOeeSection(oeeEntryData, dateKey, preferredMonth)
   const downtime = buildDowntimeSection(downtimeDocuments, dateKey)
@@ -955,6 +1082,7 @@ export function buildDailyAnalysisSnapshot({
     "rp-awal": Boolean(rpAwalData),
     "rp-update": Boolean(rpUpdateData),
     lhp: Boolean(lhpData),
+    "lhp-pershift": Boolean(lhpPershiftData),
     bp: Boolean(bpData),
     "eepe-manual": Boolean(eepeManualData),
     "oee-entry": Boolean(oeeEntryData),
@@ -962,7 +1090,7 @@ export function buildDailyAnalysisSnapshot({
   }
 
   const availableDates = Array.from(
-    new Set([...pva.dates, ...bp.dates, ...eepe.dates, ...oee.dates, ...downtime.dates])
+    new Set([...pva.dates, ...lhpPershift.dates, ...bp.dates, ...eepe.dates, ...oee.dates, ...downtime.dates])
   ).sort((left, right) => left.localeCompare(right))
 
   const lineNumbers = unionLineNumbers(
@@ -1002,6 +1130,6 @@ export function buildDailyAnalysisSnapshot({
     availability,
     summaryCards: buildSummaryCards(lines, availability, bp.totalPercent, eepe.totalPercent, oee.totalOeePercent),
     lines,
-    sections: [pva.section, bp.section, eepe.section, oee.section, downtime.section],
+    sections: [pva.section, lhpPershift.section, bp.section, eepe.section, oee.section, downtime.section],
   }
 }

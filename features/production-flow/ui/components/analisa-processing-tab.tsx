@@ -28,6 +28,10 @@ import {
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
+  subscribeLhpInputFgPershiftByMonth,
+  type LhpInputFgPershiftSavedDocument,
+} from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
+import {
   subscribePlanVsActualTableConfig,
   type PlanVsActualTableConfigDocument,
 } from "@/features/production-flow/data/plan-vs-actual-table-config-firestore"
@@ -307,7 +311,7 @@ function buildSummaryCardsFromLines(
   const selectedLineOeePercent = lines.length === 1 ? lines[0]?.oeePercent ?? null : null
 
   return [
-    { key: "sources", label: "Sumber Tersedia", value: sourceCount, unit: "/ 7" },
+    { key: "sources", label: "Sumber Tersedia", value: sourceCount, unit: "/ 8" },
     { key: "rp-awal", label: "Total Awal", value: sumField((line) => line.rpAwalPlan), unit: "qty" },
     { key: "rp-update", label: "Total Update", value: sumField((line) => line.rpUpdatePlan), unit: "qty" },
     { key: "lhp", label: "Total Actual", value: sumField((line) => line.lhpActual), unit: "qty" },
@@ -328,6 +332,7 @@ function getSectionLineColumnIndex(sectionKey: DailyAnalysisSection["key"]): num
     case "rp-awal":
     case "rp-update":
     case "lhp":
+    case "lhp-pershift":
     case "bp":
     case "eepe-manual":
     case "oee-entry":
@@ -541,6 +546,8 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const [rpUpdateSnapshotKey, setRpUpdateSnapshotKey] = useState("")
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
+  const [lhpPershiftData, setLhpPershiftData] = useState<LhpInputFgPershiftSavedDocument | null>(null)
+  const [lhpPershiftSnapshotKey, setLhpPershiftSnapshotKey] = useState("")
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [bpSnapshotKey, setBpSnapshotKey] = useState("")
   const [eepeData, setEepeData] = useState<EepeManualSavedDocument | null>(null)
@@ -565,6 +572,17 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
     return subscribePlanVsActualTableConfig(projectId, reportMonthKey, (config) => {
       setPvaTableConfig(config)
       setPvaTableConfigSnapshotKey(currentSnapshotKey)
+    })
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) {
+      return () => {}
+    }
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    return subscribeLhpInputFgPershiftByMonth(projectId, reportMonthKey, (data) => {
+      setLhpPershiftData(data)
+      setLhpPershiftSnapshotKey(currentSnapshotKey)
     })
   }, [projectId, reportMonthKey])
 
@@ -659,6 +677,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       rpAwalSnapshotKey,
       rpUpdateSnapshotKey,
       lhpSnapshotKey,
+      lhpPershiftSnapshotKey,
       bpSnapshotKey,
       eepeSnapshotKey,
       oeeSnapshotKey,
@@ -673,6 +692,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const scopedRpAwal = rpAwalSnapshotKey === snapshotKey ? rpAwalData : null
   const scopedRpUpdate = rpUpdateSnapshotKey === snapshotKey ? rpUpdateData : null
   const scopedLhp = lhpSnapshotKey === snapshotKey ? lhpData : null
+  const scopedLhpPershift = lhpPershiftSnapshotKey === snapshotKey ? lhpPershiftData : null
   const scopedBp = bpSnapshotKey === snapshotKey ? bpData : null
   const scopedEepe = eepeSnapshotKey === snapshotKey ? eepeData : null
   const scopedOee = oeeSnapshotKey === snapshotKey ? oeeData : null
@@ -698,6 +718,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       rpAwalData: scopedRpAwal,
       rpUpdateData: scopedRpUpdate,
       lhpData: scopedLhp,
+      lhpPershiftData: scopedLhpPershift,
       itemMappings: scopedItemMappings,
       pvaCutoffDay,
       bpData: scopedBp,
@@ -705,7 +726,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       oeeEntryData: scopedOee,
       downtimeDocuments: scopedDowntime,
     })
-  }, [activeLineNumbers, effectiveSelectedDateKey, pvaCutoffDay, reportMonthKey, scopedBp, scopedDowntime, scopedEepe, scopedItemMappings, scopedLhp, scopedOee, scopedRpAwal, scopedRpUpdate])
+  }, [activeLineNumbers, effectiveSelectedDateKey, pvaCutoffDay, reportMonthKey, scopedBp, scopedDowntime, scopedEepe, scopedItemMappings, scopedLhp, scopedLhpPershift, scopedOee, scopedRpAwal, scopedRpUpdate])
 
   const lineOptions = useMemo(() => buildLineOptions(analysis?.lines ?? [], activeLineNumbers), [activeLineNumbers, analysis?.lines])
   const effectiveSelectedLine = useMemo(() => {
@@ -784,7 +805,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
             Analisa Harian
           </CardTitle>
           <CardDescription>
-            Gabungkan RP Awal, RP Update, LHP, BP Rekap BS, EEPE Manual, OEE Entry, dan Downtime untuk satu tanggal.
+            Gabungkan RP Awal, RP Update, LHP, LHP Pershift, BP Rekap BS, EEPE Manual, OEE Entry, dan Downtime untuk satu tanggal.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">

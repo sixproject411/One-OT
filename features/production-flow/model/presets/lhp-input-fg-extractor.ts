@@ -18,6 +18,8 @@ export interface LhpInputFgPershiftRow {
   lineLabel: string
   lineNumber: number
   shift: "1" | "2" | "3"
+  sourceType: "combined" | "fg" | "wip"
+  sourceLabel: "FG + Pengerjaan WIP" | "FG" | "WIP"
   itemNo: string
   description: string
   actualQty: number | null
@@ -105,7 +107,7 @@ export async function extractInputFgPershiftRows(
   const allowedLines = options.allowedLines
   const range = XLSX.utils.decode_range(worksheet["!ref"] ?? "A1:A1")
   const result: LhpInputFgPershiftRow[] = []
-  const shiftColumns = resolvePershiftShiftColumns(worksheet)
+  const shiftColumnGroups = resolvePershiftShiftColumnGroups(worksheet)
 
   for (let rowIndex = 3; rowIndex <= range.e.r; rowIndex += 1) {
     const dateCell = getCell(worksheet, rowIndex, 0)
@@ -122,25 +124,33 @@ export async function extractInputFgPershiftRows(
       continue
     }
 
-    const shiftValues = shiftColumns
-      .map(({ shift, colIndex }) => ({ shift, value: parseActualQty(getCell(worksheet, rowIndex, colIndex)) }))
-      .filter(({ value }) => value !== null && Math.abs(value) > 1e-9)
+    let hasNonZeroValue = false
 
-    if (shiftValues.length === 0) {
-      continue
-    }
+    shiftColumnGroups.forEach(({ sourceType, sourceLabel, columns }) => {
+      columns.forEach(({ shift, colIndex }) => {
+        const value = parseActualQty(getCell(worksheet, rowIndex, colIndex))
+        if (value === null || Math.abs(value) <= 1e-9) {
+          return
+        }
 
-    shiftValues.forEach(({ shift, value }) => {
-      result.push({
-        dateKey,
-        lineLabel: lineInfo.lineLabel,
-        lineNumber: lineInfo.lineNumber,
-        shift,
-        itemNo,
-        description,
-        actualQty: value,
+        hasNonZeroValue = true
+        result.push({
+          dateKey,
+          lineLabel: lineInfo.lineLabel,
+          lineNumber: lineInfo.lineNumber,
+          shift,
+          sourceType,
+          sourceLabel,
+          itemNo,
+          description,
+          actualQty: value,
+        })
       })
     })
+
+    if (!hasNonZeroValue) {
+      continue
+    }
 
     if ((rowIndex + 1) % 5000 === 0) {
       await waitForYield()
@@ -464,6 +474,8 @@ export function buildPivotPreviewFromInputFgPershiftRows(
   const grouped = new Map<string, {
     lineLabel: string
     shift: "1" | "2" | "3"
+    sourceType: "combined" | "fg" | "wip"
+    sourceLabel: "FG + Pengerjaan WIP" | "FG" | "WIP"
     itemNo: string
     description: string
     perDate: Map<string, number>
@@ -474,10 +486,12 @@ export function buildPivotPreviewFromInputFgPershiftRows(
       continue
     }
 
-    const key = `${row.lineLabel}||${row.shift}||${row.itemNo}||${row.description}`
+    const key = `${row.lineLabel}||${row.shift}||${row.sourceType}||${row.itemNo}||${row.description}`
     const entry = grouped.get(key) ?? {
       lineLabel: row.lineLabel,
       shift: row.shift,
+      sourceType: row.sourceType,
+      sourceLabel: row.sourceLabel,
       itemNo: row.itemNo,
       description: row.description,
       perDate: new Map<string, number>(),
@@ -501,6 +515,11 @@ export function buildPivotPreviewFromInputFgPershiftRows(
       return shiftDiff
     }
 
+    const sourceDiff = compareLhpSource(a.sourceType, b.sourceType)
+    if (sourceDiff !== 0) {
+      return sourceDiff
+    }
+
     const itemNoDiff = a.itemNo.localeCompare(b.itemNo)
     if (itemNoDiff !== 0) {
       return itemNoDiff
@@ -510,12 +529,12 @@ export function buildPivotPreviewFromInputFgPershiftRows(
   })
 
   const dateGroups = buildLhpDateGroups(dateValues, normalizeLhpWeeklyOptions(weeklyOptions))
-  const columnDefs = buildLhpColumnDefs(dateValues, dateGroups, 4)
+  const columnDefs = buildLhpColumnDefs(dateValues, dateGroups, 5)
 
   const markers = DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.markers
-  const headerRow: Array<string | Date> = [markers.tgl.primary, "", "", ""]
-  const dayRow: string[] = [markers.hari.primary, "", "", ""]
-  const itemHeaderRow: string[] = ["LINE", "SHIFT", "ITEM NO", markers.item.primary]
+  const headerRow: Array<string | Date> = [markers.tgl.primary, "", "", "", ""]
+  const dayRow: string[] = [markers.hari.primary, "", "", "", ""]
+  const itemHeaderRow: string[] = ["LINE", "SHIFT", "SOURCE", "ITEM NO", markers.item.primary]
 
   for (const colDef of columnDefs) {
     if (colDef.kind === "date") {
@@ -588,7 +607,7 @@ export function buildPivotPreviewFromInputFgPershiftRows(
       }
     }
 
-    return [entry.lineLabel, entry.shift, entry.itemNo, entry.description, ...computedCells]
+    return [entry.lineLabel, entry.shift, entry.sourceLabel, entry.itemNo, entry.description, ...computedCells]
   })
 
   const aoa = [headerRow, dayRow, itemHeaderRow, ...dataRows]
@@ -745,40 +764,71 @@ function buildLhpColumnDefs(dateValues: Date[], dateGroups: LhpDateGroup[], star
   return defs
 }
 
-function resolvePershiftShiftColumns(worksheet: XLSX.WorkSheet): Array<{ shift: "1" | "2" | "3"; colIndex: number }> {
+function resolvePershiftShiftColumnGroups(worksheet: XLSX.WorkSheet) {
   const labels = ["1", "2", "3"] as const
-
-  for (let colIndex = 0; colIndex < 40; colIndex += 1) {
-    const headerCell = normalizeText(getCell(worksheet, 0, colIndex)).toUpperCase()
-    if (headerCell !== "HASIL LINE FG + PENGERJAAN WIP") {
-      continue
-    }
-
-    const shiftHeader = normalizeText(getCell(worksheet, 1, colIndex)).toUpperCase()
-    if (shiftHeader !== "SHIFT") {
-      continue
-    }
-
-    const resolved = labels.map((shift, offset) => ({
-      shift,
-      colIndex: colIndex + offset,
-      label: normalizeText(getCell(worksheet, 2, colIndex + offset)),
-    }))
-
-    if (resolved.every((entry) => entry.label === entry.shift)) {
-      return resolved.map(({ shift, colIndex: nextColIndex }) => ({ shift, colIndex: nextColIndex }))
-    }
-  }
-
-  return [
-    { shift: "1", colIndex: 8 },
-    { shift: "2", colIndex: 9 },
-    { shift: "3", colIndex: 10 },
+  const blockConfigs = [
+    {
+      sourceType: "combined" as const,
+      sourceLabel: "FG + Pengerjaan WIP" as const,
+      headerText: "HASIL LINE FG + PENGERJAAN WIP",
+      fallbackStartCol: 8,
+    },
+    {
+      sourceType: "fg" as const,
+      sourceLabel: "FG" as const,
+      headerText: "HASIL LINE FG",
+      fallbackStartCol: 12,
+    },
+    {
+      sourceType: "wip" as const,
+      sourceLabel: "WIP" as const,
+      headerText: "HASIL LINE WIP",
+      fallbackStartCol: 16,
+    },
   ]
+
+  return blockConfigs.map((config) => {
+    for (let colIndex = 0; colIndex < 40; colIndex += 1) {
+      const headerCell = normalizeText(getCell(worksheet, 0, colIndex)).toUpperCase()
+      if (headerCell !== config.headerText) {
+        continue
+      }
+
+      const shiftHeader = normalizeText(getCell(worksheet, 1, colIndex)).toUpperCase()
+      if (shiftHeader !== "SHIFT") {
+        continue
+      }
+
+      const resolved = labels.map((shift, offset) => ({
+        shift,
+        colIndex: colIndex + offset,
+        label: normalizeText(getCell(worksheet, 2, colIndex + offset)),
+      }))
+
+      if (resolved.every((entry) => entry.label === entry.shift)) {
+        return {
+          sourceType: config.sourceType,
+          sourceLabel: config.sourceLabel,
+          columns: resolved.map(({ shift, colIndex: nextColIndex }) => ({ shift, colIndex: nextColIndex })),
+        }
+      }
+    }
+
+    return {
+      sourceType: config.sourceType,
+      sourceLabel: config.sourceLabel,
+      columns: labels.map((shift, offset) => ({ shift, colIndex: config.fallbackStartCol + offset })),
+    }
+  })
 }
 
 function compareLhpShift(left: "1" | "2" | "3", right: "1" | "2" | "3") {
   return Number(left) - Number(right)
+}
+
+function compareLhpSource(left: "combined" | "fg" | "wip", right: "combined" | "fg" | "wip") {
+  const order = ["combined", "fg", "wip"] as const
+  return order.indexOf(left) - order.indexOf(right)
 }
 
 function normalizeLhpWeeklyOptions(options: LhpWeeklyOptions): LhpWeeklyOptions {

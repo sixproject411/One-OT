@@ -257,7 +257,14 @@ const AnalysisInfoPanel = memo(function AnalysisInfoPanel({
         <div className="grid gap-2 sm:grid-cols-2">
           {sections.map((section) => (
             <div key={section.key} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2 text-sm">
-              <span className={cn("min-w-0 text-muted-foreground", section.key === "lhp-pershift" ? "whitespace-normal break-words" : "truncate")}>{section.label}</span>
+              <span
+                className={cn(
+                  "min-w-0 text-muted-foreground",
+                  "whitespace-normal break-words [overflow-wrap:anywhere]",
+                )}
+              >
+                {section.label}
+              </span>
               <Badge variant={section.available ? "secondary" : "outline"} className="shrink-0 rounded-full px-2.5">
                 {section.available ? "Ada" : "Kosong"}
               </Badge>
@@ -398,14 +405,20 @@ const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtual
   }
 
   return (
-    <div className="min-w-max min-w-full">
-      <div className="grid border-b bg-muted/30 text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns }}>
-        {columns.map((column) => (
-          <div key={column.key} className={cn("border-r px-3 py-2 last:border-r-0", column.align === "right" ? "text-right" : "text-left")}>
-            {column.label}
+      <div className="min-w-max min-w-full">
+        <div className="grid border-b bg-muted/30 text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns }}>
+          {columns.map((column) => (
+          <div
+            key={column.key}
+            className={cn(
+              "border-r px-3 py-2 whitespace-normal break-words [overflow-wrap:anywhere] last:border-r-0",
+              column.align === "right" ? "text-right" : "text-left",
+            )}
+          >
+             {column.label}
           </div>
-        ))}
-      </div>
+          ))}
+        </div>
       <div ref={parentRef} className="h-[300px] overflow-auto sm:h-[360px]" style={{ contain: "strict" }}>
         <div className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
           {virtualRows.map((virtualRow) => {
@@ -428,7 +441,7 @@ const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtual
                     <div
                       key={`${line.lineNumber}-${column.key}`}
                       className={cn(
-                        "px-3 py-2",
+                        "px-3 py-2 whitespace-normal break-words [overflow-wrap:anywhere]",
                         columnIndex < columns.length - 1 ? "border-r" : "",
                         column.key === "line" ? "font-medium text-left" : column.align === "right" ? "text-right" : "text-left",
                       )}
@@ -493,7 +506,7 @@ const AnalysisSectionVirtualTable = memo(function AnalysisSectionVirtualTable({ 
             <div
               key={`${section.key}-${column}`}
               className={cn(
-                "border-r px-3 py-2 last:border-r-0",
+                "border-r px-3 py-2 whitespace-normal break-words [overflow-wrap:anywhere] last:border-r-0",
                 section.key === "lhp-pershift" ? "whitespace-pre-line leading-4" : "",
               )}
             >
@@ -520,13 +533,9 @@ const AnalysisSectionVirtualTable = memo(function AnalysisSectionVirtualTable({ 
                     <div
                       key={`${section.key}-${virtualRow.index}-${column}-${cellIndex}`}
                       className={cn(
-                        "min-w-0 border-r px-3 py-2 last:border-r-0",
+                        "min-w-0 border-r px-3 py-2 whitespace-normal break-words [overflow-wrap:anywhere] last:border-r-0",
                         cellIndex === 0 ? "font-medium" : "",
-                        section.key === "lhp-pershift"
-                          ? "whitespace-normal break-words [overflow-wrap:anywhere]"
-                          : section.key === "downtime" && cellIndex === section.columns.length - 1
-                            ? "whitespace-normal break-words [overflow-wrap:anywhere]"
-                            : "truncate",
+                        section.key === "lhp-pershift" ? "whitespace-pre-line" : "",
                       )}
                       title={typeof row[cellIndex] === "string" ? row[cellIndex] : undefined}
                     >

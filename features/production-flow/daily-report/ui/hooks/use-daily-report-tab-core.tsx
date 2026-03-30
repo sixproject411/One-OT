@@ -38,6 +38,7 @@ import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/fe
 import { subscribeBpRekapBsByMonth, type BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { subscribeEepeManualMonthlyByMonth, type EepeManualSavedDocument } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import { clampDateToRange, getMonthDateKeyRange, getMonthDateRange, sanitizeMonthKey } from "@/features/production-flow/data/month-key-utils"
+import { injectEepeManualAllLinesTotalRows, injectEepeManualPercentRows } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { useMasterMesins } from "@/features/production-flow/hooks/use-master-mesins"
 import { useAuth } from "@/lib/firebase/auth-context"
@@ -49,15 +50,19 @@ import {
   buildDirtyChanges,
   buildPreviewText,
   cloneDailyReportValues,
+  computeRatioPercent,
   createValuesHistorySignature,
   dateKeyToDate,
   findDailyColumnPair,
+  getBpDailyValue,
+  getEepeManualDailyTotalRaw,
   isEditableElement,
   listDailyColumnPairsUpToDate,
   mergeLinesWithMaster,
   toDateKey,
   toDateLabel,
   toNumeric,
+  type DailyReportAccumulationSummary,
   type PlanVsActualCell,
 } from "@/features/production-flow/daily-report/ui/daily-report-utils"
 import { useDailyReportLineIssueState } from "@/features/production-flow/daily-report/ui/hooks/use-daily-report-line-issue-state"
@@ -610,6 +615,14 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
 
   const totals = useMemo(() => computeDailyReportTotals(values), [values])
   const lineNameMap = useMemo(() => new Map(activeLines.map((line) => [line.lineNumber, line.lineName])), [activeLines])
+  const bpAoa = useMemo(() => (scopedBpData?.aoa ?? []) as PlanVsActualCell[][], [scopedBpData])
+  const transformedEepeAoa = useMemo<PlanVsActualCell[][]>(
+    () =>
+      scopedEepeData?.aoa?.length
+        ? (injectEepeManualAllLinesTotalRows(injectEepeManualPercentRows(scopedEepeData.aoa as PlanVsActualCell[][])) as PlanVsActualCell[][])
+        : [],
+    [scopedEepeData],
+  )
   const accumulation = useMemo(() => {
     if (!mergedAoa) return null
     const pairs = listDailyColumnPairsUpToDate(mergedAoa, values.meta.date)
@@ -668,8 +681,68 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       }
     }
 
-    return { lines, totalPlan, totalActual }
-  }, [mergedAoa, productNameSource, values.meta.date])
+    const currentDate = dateKeyToDate(values.meta.date)
+
+    let bbNumerator = 0
+    let bbDenominator = 0
+    let hasBbAccumulation = false
+    let alluNumerator = 0
+    let alluDenominator = 0
+    let hasAlluAccumulation = false
+    let kartonNumerator = 0
+    let kartonDenominator = 0
+    let hasKartonAccumulation = false
+
+    if (reportMonthDateRange && currentDate) {
+      const activeLineNumbers = values.lines.map((line) => line.lineNumber)
+      const cursor = new Date(reportMonthDateRange.startDate)
+      const endTime = currentDate.getTime()
+
+      while (cursor.getTime() <= endTime) {
+        const dateKey = toDateKey(cursor)
+
+        for (const lineNumber of activeLineNumbers) {
+          const eepeTotals = getEepeManualDailyTotalRaw(transformedEepeAoa, dateKey, lineNumber)
+          if (eepeTotals.totalBs !== null && eepeTotals.input !== null && eepeTotals.input > 0) {
+            bbNumerator += eepeTotals.totalBs
+            bbDenominator += eepeTotals.input
+            hasBbAccumulation = true
+          }
+
+          const pakaiAllu = getBpDailyValue(bpAoa, dateKey, lineNumber, "Total", "Pakai allu")
+          const bsAllu = getBpDailyValue(bpAoa, dateKey, lineNumber, "Total", "BS allu")
+          const alluSourceDenominator = (pakaiAllu ?? 0) + (bsAllu ?? 0)
+          if (bsAllu !== null && alluSourceDenominator > 0) {
+            alluNumerator += bsAllu
+            alluDenominator += alluSourceDenominator
+            hasAlluAccumulation = true
+          }
+
+          const pakaiKarton = getBpDailyValue(bpAoa, dateKey, lineNumber, "Total", "Pakai karton")
+          const bsKarton = getBpDailyValue(bpAoa, dateKey, lineNumber, "Total", "BS karton")
+          const kartonSourceDenominator = (pakaiKarton ?? 0) + (bsKarton ?? 0)
+          if (bsKarton !== null && kartonSourceDenominator > 0) {
+            kartonNumerator += bsKarton
+            kartonDenominator += kartonSourceDenominator
+            hasKartonAccumulation = true
+          }
+        }
+
+        cursor.setDate(cursor.getDate() + 1)
+      }
+    }
+
+    return {
+      lines,
+      totalPlan,
+      totalActual,
+      badstock: {
+        bb: hasBbAccumulation ? computeRatioPercent(bbNumerator, bbDenominator) : null,
+        allu: hasAlluAccumulation ? computeRatioPercent(alluNumerator, alluDenominator) : null,
+        karton: hasKartonAccumulation ? computeRatioPercent(kartonNumerator, kartonDenominator) : null,
+      },
+    } satisfies DailyReportAccumulationSummary
+  }, [bpAoa, mergedAoa, productNameSource, reportMonthDateRange, transformedEepeAoa, values.lines, values.meta.date])
 
   const accumulationText = useMemo(() => buildAccumulationText(accumulation, values.meta.date), [accumulation, values.meta.date])
   const masterMpCodes = useMemo(() => normalizeMpCodeList(activeMesins.map((mesin) => mesin.mesinCode)), [activeMesins])

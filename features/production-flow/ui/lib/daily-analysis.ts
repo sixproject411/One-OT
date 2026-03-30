@@ -753,11 +753,18 @@ function buildEepePershiftSection(
     }
   }
 
-  const schema = resolveEepeManualSchema(data.aoa)
-  const dateIndex = indexPivotDateColumns(data.aoa[0] ?? [], schema.dataStartCol, preferredMonth)
+  const rawAoa = data.aoa
+  const percentAoa = injectEepeManualPercentRows(rawAoa)
+  const schema = resolveEepeManualSchema(percentAoa)
+  const rawSchema = resolveEepeManualSchema(rawAoa)
+  const dateIndex = indexPivotDateColumns(percentAoa[0] ?? [], schema.dataStartCol, preferredMonth)
+  const rawDateIndex = indexPivotDateColumns(rawAoa[0] ?? [], rawSchema.dataStartCol, preferredMonth)
   for (const value of dateIndex.keys()) dates.add(value)
   const targetCol = dateIndex.get(dateKey)
+  const rawTargetCol = rawDateIndex.get(dateKey)
   const detailRows = new Map<string, EepePershiftDetailRow>()
+  const inputByShiftKey = new Map<string, number>()
+  const totalBasisByGroup = new Map<string, { numerator: number; denominator: number }>()
 
   const ensureDetailRow = (lineNumber: number, rasa: string, metric: string): EepePershiftDetailRow => {
     const key = `${lineNumber}||${rasa}||${metric}`
@@ -799,9 +806,39 @@ function buildEepePershiftSection(
     }
   }
 
+  if (rawTargetCol !== undefined) {
+    for (let rowIndex = rawSchema.headerRows; rowIndex < rawAoa.length; rowIndex += 1) {
+      const row = rawAoa[rowIndex] ?? []
+      const lineNumber = normalizeLineNumber(row[rawSchema.lineCol] ?? null)
+      const rasa = rawSchema.rasaCol === null ? "TOTAL" : normalizeText(row[rawSchema.rasaCol] ?? null) || "TOTAL"
+      const shift = rawSchema.shiftCol === null ? "TOTAL" : normalizeText(row[rawSchema.shiftCol] ?? null) || "TOTAL"
+      const metric = normalizeText(row[rawSchema.metricCol] ?? null)
+      const qtyNumber = parseLocalizedNumber(row[rawTargetCol] ?? null)
+
+      if (lineNumber === null || !metric || qtyNumber === null) continue
+
+      const shiftKey = `${lineNumber}||${rasa}||${shift}`
+      if (metric === "INPUT") {
+        inputByShiftKey.set(shiftKey, qtyNumber)
+        continue
+      }
+
+      if (metric.endsWith("(%)") || metric === "OUTPUT") continue
+
+      const denominator = inputByShiftKey.get(shiftKey)
+      if (denominator === undefined || !Number.isFinite(denominator)) continue
+
+      const groupKey = `${lineNumber}||${rasa}||${metric}`
+      const current = totalBasisByGroup.get(groupKey) ?? { numerator: 0, denominator: 0 }
+      current.numerator += qtyNumber
+      current.denominator += denominator
+      totalBasisByGroup.set(groupKey, current)
+    }
+  }
+
   if (targetCol !== undefined) {
-    for (let rowIndex = schema.headerRows; rowIndex < data.aoa.length; rowIndex += 1) {
-      const row = data.aoa[rowIndex] ?? []
+    for (let rowIndex = schema.headerRows; rowIndex < percentAoa.length; rowIndex += 1) {
+      const row = percentAoa[rowIndex] ?? []
       const lineNumber = normalizeLineNumber(row[schema.lineCol] ?? null)
       const rasa = schema.rasaCol === null ? "TOTAL" : normalizeText(row[schema.rasaCol] ?? null) || "TOTAL"
       const shift = schema.shiftCol === null ? "TOTAL" : normalizeText(row[schema.shiftCol] ?? null) || "TOTAL"
@@ -810,8 +847,9 @@ function buildEepePershiftSection(
 
       if (lineNumber === null || !metric) continue
       if (qty === null || qty === "") continue
+      if (!metric.endsWith("(%)")) continue
 
-      const detailRow = ensureDetailRow(lineNumber, rasa, metric)
+      const detailRow = ensureDetailRow(lineNumber, rasa, metric.replace(/\s*\(%\)$/, ""))
       assignShiftValue(detailRow, shift, qty)
     }
   }
@@ -833,9 +871,14 @@ function buildEepePershiftSection(
       return (sum ?? 0) + parsed
     }, null)
 
+    const basis = totalBasisByGroup.get(`${row.lineNumber}||${row.rasa}||${row.metric}`)
+    const computedPercentTotal = basis && Math.abs(basis.denominator) > 1e-9
+      ? `${(basis.numerator / basis.denominator) * 100}%`
+      : computedTotal
+
     return {
       ...row,
-      total: computedTotal,
+      total: computedPercentTotal,
     }
   })
 

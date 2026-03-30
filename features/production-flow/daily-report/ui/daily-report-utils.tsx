@@ -252,6 +252,22 @@ export function padLineNumber(value: number): string {
 
 export type PlanVsActualCell = string | number | Date | null
 
+export interface EepeManualDailyTotalRaw {
+  totalBs: number | null
+  input: number | null
+}
+
+export interface DailyReportAccumulationSummary {
+  lines: Array<{ lineNumber: number; items: Array<{ name: string; plan: number; actual: number }> }>
+  totalPlan: number
+  totalActual: number
+  badstock: {
+    bb: number | null
+    allu: number | null
+    karton: number | null
+  }
+}
+
 function parseDateKeyFromCell(value: PlanVsActualCell, fallbackYear: number): string | null {
   if (value == null) return null
   if (value instanceof Date) return toDateKey(value)
@@ -448,6 +464,11 @@ function resolveEepeManualLookupSchema(aoa: PlanVsActualCell[][]): EepeManualLoo
 }
 
 export function getEepeManualDailyTotalPercent(aoa: PlanVsActualCell[][], dateKey: string, lineNumber: number): number | null {
+  const totals = getEepeManualDailyTotalRaw(aoa, dateKey, lineNumber)
+  if (totals.totalBs !== null && totals.input !== null && totals.input > 0) {
+    return (totals.totalBs / totals.input) * 100
+  }
+
   if (aoa.length < 2) return null
   const dateCol = findDateColumnIndex(aoa, dateKey)
   if (dateCol < 0) return null
@@ -463,6 +484,57 @@ export function getEepeManualDailyTotalPercent(aoa: PlanVsActualCell[][], dateKe
   const fallbackMetric = normalizeCellText("TOTAL BS")
   const startIndex = schema.headerRowIndex >= 0 ? schema.headerRowIndex + 1 : 0
   let fallbackValue: number | null = null
+
+  for (const row of aoa.slice(startIndex)) {
+    const lineCellNumber = parseLineNumberCell(row[schema.lineCol] ?? null)
+    if (lineCellNumber === null || lineCellNumber !== targetLineNumber) continue
+
+    const rasaCell = normalizeCellText(schema.rasaCol !== null ? (row[schema.rasaCol] ?? null) : "TOTAL")
+    if (rasaCell !== targetRasa) continue
+
+    const metricRaw = String(row[schema.metricCol] ?? "").trim()
+    if (!metricRaw) continue
+    const metricBase = normalizeCellText(metricRaw.endsWith("(%)") ? metricRaw.slice(0, -4).trim() : metricRaw)
+    const unitCell = normalizeCellText(schema.unitCol !== null ? (row[schema.unitCol] ?? null) : null)
+    const isPercentRow = metricRaw.endsWith("(%)") || unitCell === "%"
+    if (!isPercentRow) continue
+
+    const value = parsePercentLikeCell(row[dateCol] ?? null)
+    if (value === null) continue
+
+    if (preferredMetrics.has(metricBase)) {
+      return value
+    }
+
+    if (metricBase === fallbackMetric) {
+      fallbackValue = value
+    }
+  }
+
+  return fallbackValue
+}
+
+export function getEepeManualDailyTotalRaw(aoa: PlanVsActualCell[][], dateKey: string, lineNumber: number): EepeManualDailyTotalRaw {
+  if (aoa.length < 2) {
+    return {
+      totalBs: null,
+      input: null,
+    }
+  }
+  const dateCol = findDateColumnIndex(aoa, dateKey)
+  if (dateCol < 0) {
+    return {
+      totalBs: null,
+      input: null,
+    }
+  }
+
+  const schema = resolveEepeManualLookupSchema(aoa)
+
+  const targetLineNumber = Math.trunc(lineNumber)
+  const targetRasa = "TOTAL"
+  const fallbackMetric = normalizeCellText("TOTAL BS")
+  const startIndex = schema.headerRowIndex >= 0 ? schema.headerRowIndex + 1 : 0
   let totalBsValue: number | null = null
   let inputValue: number | null = null
 
@@ -480,17 +552,6 @@ export function getEepeManualDailyTotalPercent(aoa: PlanVsActualCell[][], dateKe
     const isPercentRow = metricRaw.endsWith("(%)") || unitCell === "%"
 
     if (isPercentRow) {
-      const value = parsePercentLikeCell(row[dateCol] ?? null)
-      if (value === null) continue
-
-      if (preferredMetrics.has(metricBase)) {
-        return value
-      }
-
-      if (metricBase === fallbackMetric) {
-        fallbackValue = value
-      }
-
       continue
     }
 
@@ -504,11 +565,10 @@ export function getEepeManualDailyTotalPercent(aoa: PlanVsActualCell[][], dateKe
     }
   }
 
-  if (totalBsValue !== null && inputValue !== null && inputValue > 0) {
-    return (totalBsValue / inputValue) * 100
+  return {
+    totalBs: totalBsValue,
+    input: inputValue,
   }
-
-  return fallbackValue
 }
 
 export function computeRatioPercent(numerator: number | null, denominator: number | null): number | null {
@@ -626,7 +686,9 @@ export function buildPreviewText(values: DailyReportValues): string {
       return [
         `[LINE ${padLineNumber(line.lineNumber)}] :`,
         products || "- Tidak ada produk",
-        `BS BB ${line.badstock.bb.toFixed(2)}% | Allu ${line.badstock.allu.toFixed(2)}% | Karton ${line.badstock.karton.toFixed(2)}%`,
+        `BS BB ${line.badstock.bb.toFixed(2)}%`,
+        `BS Allu ${line.badstock.allu.toFixed(2)}%`,
+        `BS Karton ${line.badstock.karton.toFixed(2)}%`,
         issuesText ? "Kendala :" : "",
         issuesText,
         line.notes ? `Catatan:\n${line.notes}` : "",
@@ -661,11 +723,7 @@ export function buildPreviewText(values: DailyReportValues): string {
 }
 
 export function buildAccumulationText(
-  accumulation: {
-    lines: Array<{ lineNumber: number; items: Array<{ name: string; plan: number; actual: number }> }>
-    totalPlan: number
-    totalActual: number
-  } | null,
+  accumulation: DailyReportAccumulationSummary | null,
   endDateKey: string,
 ): string {
   if (!accumulation || accumulation.lines.length === 0) return ""
@@ -688,6 +746,9 @@ export function buildAccumulationText(
     linesText,
     "",
     `TOTAL AKUMULASI: ${formatPreviewNumber(accumulation.totalPlan)} / ${formatPreviewNumber(accumulation.totalActual)} (${formatPct(accumulation.totalPlan, accumulation.totalActual)})`,
+    `BS BB : ${accumulation.badstock.bb === null ? "-" : `${accumulation.badstock.bb.toFixed(2)}%`}`,
+    `BS ALLU : ${accumulation.badstock.allu === null ? "-" : `${accumulation.badstock.allu.toFixed(2)}%`}`,
+    `BS KARTON : ${accumulation.badstock.karton === null ? "-" : `${accumulation.badstock.karton.toFixed(2)}%`}`,
   ].join("\n")
 }
 

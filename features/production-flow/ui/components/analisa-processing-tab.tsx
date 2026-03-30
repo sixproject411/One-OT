@@ -361,6 +361,8 @@ function getSectionLineColumnIndex(sectionKey: DailyAnalysisSection["key"]): num
     case "lhp":
     case "lhp-pershift":
     case "bp":
+    case "bp-total":
+    case "bp-gramasi":
     case "eepe-manual":
     case "eepe-manual-pershift":
     case "oee-entry":

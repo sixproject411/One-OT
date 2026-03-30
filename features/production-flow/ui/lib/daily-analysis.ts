@@ -32,7 +32,7 @@ export type DailyAnalysisSourceKey =
   | "oee-entry"
   | "downtime"
 
-export type DailyAnalysisSectionKey = DailyAnalysisSourceKey | "plan-vs-actual" | "eepe-manual-pershift"
+export type DailyAnalysisSectionKey = DailyAnalysisSourceKey | "plan-vs-actual" | "eepe-manual-pershift" | "bp-total" | "bp-gramasi"
 
 export interface DailyAnalysisMetricCard {
   key: string
@@ -109,6 +109,14 @@ interface DailyPvaAnalysisResult {
 
 interface DailyPercentSectionResult {
   section: DailyAnalysisSection
+  lineTotals: Map<number, number>
+  totalPercent: number | null
+  dates: Set<string>
+}
+
+interface DailyBpSectionResult {
+  totalSection: DailyAnalysisSection
+  gramasiSection: DailyAnalysisSection
   lineTotals: Map<number, number>
   totalPercent: number | null
   dates: Set<string>
@@ -621,15 +629,37 @@ function resolveBpSchema(aoa: CellValue[][]): { headerRows: number; dataStartCol
   }
 }
 
-function buildBpSection(
+function buildBpSections(
   data: BpRekapBsSavedDocument | null,
   dateKey: string,
   preferredMonth?: number,
-): DailyPercentSectionResult {
+): DailyBpSectionResult {
   const dates = new Set<string>()
+  const emptyTotalSection: DailyAnalysisSection = {
+    key: "bp-total",
+    label: "BP Rekap BS (Total)",
+    description: "Baris persentase total BS Packing per line pada tanggal terpilih.",
+    available: false,
+    rowCount: 0,
+    columns: ["Line", "Info", "Item", "Persentase"],
+    rows: [],
+    stats: [],
+  }
+  const emptyGramasiSection: DailyAnalysisSection = {
+    key: "bp-gramasi",
+    label: "BP Rekap BS (Per Gramasi)",
+    description: "Baris persentase BS Packing per gramasi pada tanggal terpilih.",
+    available: false,
+    rowCount: 0,
+    columns: ["Line", "Info", "Item", "Persentase"],
+    rows: [],
+    stats: [],
+  }
+
   if (!data || data.aoa.length < 4) {
     return {
-      section: { key: "bp", label: "BP Rekap BS", description: "Ringkasan BS Packing per line untuk tanggal terpilih.", available: false, rowCount: 0, columns: ["Line", "Info", "Item", "Persentase"], rows: [], stats: [] },
+      totalSection: emptyTotalSection,
+      gramasiSection: emptyGramasiSection,
       lineTotals: new Map(),
       totalPercent: null,
       dates,
@@ -639,7 +669,16 @@ function buildBpSection(
   const schema = resolveBpSchema(data.aoa)
   if (!schema) {
     return {
-        section: { key: "bp", label: "BP Rekap BS", description: "Ringkasan BS Packing per line untuk tanggal terpilih.", available: true, rowCount: 0, columns: ["Line", "Info", "Item", "Persentase"], rows: [], stats: [{ label: "Status", value: "Struktur tidak dikenali" }] },
+      totalSection: {
+        ...emptyTotalSection,
+        available: true,
+        stats: [{ label: "Status", value: "Struktur tidak dikenali" }],
+      },
+      gramasiSection: {
+        ...emptyGramasiSection,
+        available: true,
+        stats: [{ label: "Status", value: "Struktur tidak dikenali" }],
+      },
       lineTotals: new Map(),
       totalPercent: null,
       dates,
@@ -651,7 +690,16 @@ function buildBpSection(
   const aggregateSchema = resolveBpSchema(aggregateAoa)
   if (!aggregateSchema) {
     return {
-      section: { key: "bp", label: "BP Rekap BS", description: "Baris persentase total BS Packing per line pada tanggal terpilih.", available: true, rowCount: 0, columns: ["Line", "Info", "Item", "Persentase"], rows: [], stats: [{ label: "Status", value: "Struktur agregat tidak dikenali" }] },
+      totalSection: {
+        ...emptyTotalSection,
+        available: true,
+        stats: [{ label: "Status", value: "Struktur agregat tidak dikenali" }],
+      },
+      gramasiSection: {
+        ...emptyGramasiSection,
+        available: true,
+        stats: [{ label: "Status", value: "Struktur agregat tidak dikenali" }],
+      },
       lineTotals: new Map(),
       totalPercent: null,
       dates,
@@ -661,7 +709,8 @@ function buildBpSection(
   const dateIndex = indexPivotDateColumns(aggregateAoa[0] ?? [], aggregateSchema.dataStartCol, preferredMonth)
   for (const value of dateIndex.keys()) dates.add(value)
   const targetCol = dateIndex.get(dateKey)
-  const detailRows: BpDetailRow[] = []
+  const totalRows: BpDetailRow[] = []
+  const gramasiRows: BpDetailRow[] = []
   const lineTotals = new Map<number, number>()
   let totalPercent: number | null = null
 
@@ -683,22 +732,39 @@ function buildBpSection(
         }
       }
 
-      if (lineNumber === null || info.toUpperCase() !== "TOTAL" || unit !== "%" || !item) continue
+      if (lineNumber === null || unit !== "%" || !item) continue
       const qty = typeof rawValue === "string" ? rawValue.trim() : rawValue
       if (qty === null || qty === "") continue
-      detailRows.push({ lineNumber, info, item, unit, qty })
+
+      const detailRow = { lineNumber, info, item, unit, qty }
+      if (info.toUpperCase() === "TOTAL") {
+        totalRows.push(detailRow)
+        continue
+      }
+
+      gramasiRows.push(detailRow)
     }
   }
 
   return {
-    section: {
-      key: "bp",
-      label: "BP Rekap BS",
+    totalSection: {
+      key: "bp-total",
+      label: "BP Rekap BS (Total)",
       description: "Baris persentase total BS Packing per line pada tanggal terpilih.",
       available: true,
-      rowCount: detailRows.length,
+      rowCount: totalRows.length,
       columns: ["Line", "Info", "Item", "Persentase"],
-      rows: sortByLineNumber(detailRows).map((row) => [formatLineLabel(row.lineNumber), row.info, row.item, row.qty]),
+      rows: sortByLineNumber(totalRows).map((row) => [formatLineLabel(row.lineNumber), row.info, row.item, row.qty]),
+      stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
+    },
+    gramasiSection: {
+      key: "bp-gramasi",
+      label: "BP Rekap BS (Per Gramasi)",
+      description: "Baris persentase BS Packing per gramasi pada tanggal terpilih.",
+      available: true,
+      rowCount: gramasiRows.length,
+      columns: ["Line", "Info", "Item", "Persentase"],
+      rows: sortByLineNumber(gramasiRows).map((row) => [formatLineLabel(row.lineNumber), row.info, row.item, row.qty]),
       stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
     },
     lineTotals,
@@ -1455,7 +1521,7 @@ export function buildDailyAnalysisSnapshot({
     monthKey,
     pvaCutoffDay,
   )
-  const bp = buildBpSection(bpData, dateKey, preferredMonth)
+  const bp = buildBpSections(bpData, dateKey, preferredMonth)
   const lhpPershift = buildLhpPershiftSection(lhpPershiftData, dateKey, preferredMonth)
   const eepe = buildEepeSection(eepeManualData, dateKey, preferredMonth)
   const eepePershift = buildEepePershiftSection(eepeManualPershiftData, dateKey, preferredMonth)
@@ -1514,6 +1580,6 @@ export function buildDailyAnalysisSnapshot({
     availability,
     summaryCards: buildSummaryCards(lines, availability, bp.totalPercent, eepe.totalPercent, oee.totalOeePercent),
     lines,
-    sections: [pva.section, lhpPershift.section, bp.section, eepe.section, eepePershift.section, oee.section, downtime.section],
+    sections: [pva.section, lhpPershift.section, bp.totalSection, bp.gramasiSection, eepe.section, eepePershift.section, oee.section, downtime.section],
   }
 }

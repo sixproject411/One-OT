@@ -12,8 +12,6 @@ import type { RpWaferSavedDocument } from "@/features/production-flow/data/rp-wa
 import { injectBpAggregateRows, normalizeBpPercentRows } from "@/features/production-flow/ui/lib/bp-bs-processing"
 import { buildDowntimeProcessingRows } from "@/features/production-flow/ui/lib/downtime-processing"
 import {
-  injectEepeManualAllLinesTotalRows,
-  injectEepeManualPercentRows,
   resolveEepeManualSchema,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
 import {
@@ -184,6 +182,23 @@ function getEepePershiftColumns(): string[] {
   return ["Line", "Rasa", "Metric", "Shift 1", "Shift 2", "Shift 3", "Total"]
 }
 
+const EEPE_PERCENT_METRICS = new Set([
+  "BS ADONAN",
+  "BS CREAM",
+  "CO PRODUCT 1",
+  "BS OVEN BASAH",
+  "CO PRODUCT BOOK",
+  "CO PRODUCT CUTTING",
+  "CO PRODUCT BAIK CUTTING",
+  "BS BUBUK",
+  "CO PRODUCT BAIK PACKING",
+  "BS LANTAI",
+  "BS UJI BOCOR",
+  "BS OVERWEIGHT",
+  "BS PROSES",
+  "TOTAL BS",
+])
+
 interface OeeDetailRow {
   lineNumber: number
   shift: number
@@ -207,6 +222,30 @@ interface OeeDetailRow {
   otherDowntime: number | null
   standardOutputKg: number | null
   rawOee: number | null
+}
+
+function normalizeEepeMetricKey(metric: CellValue): string {
+  return normalizeText(metric).toUpperCase().replace(/\s*\(%\)$/, "")
+}
+
+function normalizeEepeShiftBucket(shift: string): "1" | "2" | "3" | "TOTAL" {
+  const normalized = shift.trim().toUpperCase()
+  if (normalized === "1" || normalized === "I") return "1"
+  if (normalized === "2" || normalized === "II") return "2"
+  if (normalized === "3" || normalized === "III") return "3"
+  return "TOTAL"
+}
+
+function formatDisplayPercent(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return ""
+  return `${value.toFixed(2)}%`
+}
+
+function calculateRawEepePercent(numerator: number | null, denominator: number | null): number | null {
+  if (numerator === null || denominator === null) return null
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator)) return null
+  if (Math.abs(denominator) < 1e-9) return null
+  return (numerator / denominator) * 100
 }
 
 interface OeeLineAggregate {
@@ -682,10 +721,8 @@ function buildEepeSection(
   }
 
   const rawAoa = data.aoa
-  const percentAoa = injectEepeManualPercentRows(rawAoa)
-  const aggregateAoa = injectEepeManualAllLinesTotalRows(percentAoa)
-  const percentSchema = resolveEepeManualSchema(aggregateAoa)
-  const dateIndex = indexPivotDateColumns(aggregateAoa[0] ?? [], percentSchema.dataStartCol, preferredMonth)
+  const schema = resolveEepeManualSchema(rawAoa)
+  const dateIndex = indexPivotDateColumns(rawAoa[0] ?? [], schema.dataStartCol, preferredMonth)
   for (const value of dateIndex.keys()) dates.add(value)
   const targetCol = dateIndex.get(dateKey)
   const detailRows: EepeDetailRow[] = []
@@ -693,25 +730,83 @@ function buildEepeSection(
   let totalPercent: number | null = null
 
   if (targetCol !== undefined) {
-    for (let rowIndex = percentSchema.headerRows; rowIndex < aggregateAoa.length; rowIndex += 1) {
-      const row = aggregateAoa[rowIndex] ?? []
-      const lineNumber = normalizeLineNumber(row[percentSchema.lineCol] ?? null)
-      const metric = normalizeText(row[percentSchema.metricCol] ?? null)
-      const rasa = percentSchema.rasaCol === null ? "TOTAL" : normalizeText(row[percentSchema.rasaCol] ?? null) || "TOTAL"
-      const unit = percentSchema.unitCol === null ? "" : normalizeText(row[percentSchema.unitCol] ?? null)
-      if (metric.toUpperCase() === "TOTAL BS (%)" && rasa.toUpperCase() === "TOTAL") {
-        const percentValue = parsePercentNumber(row[targetCol] ?? null)
-        if (lineNumber !== null && percentValue !== null) {
-          lineTotals.set(lineNumber, percentValue)
-        } else if (String(row[percentSchema.lineCol] ?? "").trim().toUpperCase() === "TOTAL" && percentValue !== null) {
-          totalPercent = percentValue
-        }
+    const inputByGroup = new Map<string, number>()
+    const basisByMetric = new Map<string, { lineNumber: number; rasa: string; metric: string; numerator: number; denominator: number }>()
+
+    for (let rowIndex = schema.headerRows; rowIndex < rawAoa.length; rowIndex += 1) {
+      const row = rawAoa[rowIndex] ?? []
+      const lineNumber = normalizeLineNumber(row[schema.lineCol] ?? null)
+      const rasa = schema.rasaCol === null ? "TOTAL" : normalizeText(row[schema.rasaCol] ?? null) || "TOTAL"
+      const shift = schema.shiftCol === null ? "TOTAL" : normalizeText(row[schema.shiftCol] ?? null) || "TOTAL"
+      const metricKey = normalizeEepeMetricKey(row[schema.metricCol] ?? null)
+      const qtyNumber = parseLocalizedNumber(row[targetCol] ?? null)
+
+      if (lineNumber === null || !metricKey || qtyNumber === null) continue
+
+      const groupKey = `${lineNumber}||${rasa.toUpperCase()}||${shift.toUpperCase()}`
+      if (metricKey === "INPUT") {
+        inputByGroup.set(groupKey, qtyNumber)
       }
-      if (lineNumber === null || !metric || !metric.endsWith("(%)") || rasa.toUpperCase() !== "TOTAL") continue
-      const qty = typeof row[targetCol] === "string" ? String(row[targetCol]).trim() : row[targetCol]
-      if (qty === null || qty === "") continue
-      detailRows.push({ lineNumber, rasa, metric, unit, qty })
     }
+
+    let totalNumerator = 0
+    let totalDenominator = 0
+
+    for (let rowIndex = schema.headerRows; rowIndex < rawAoa.length; rowIndex += 1) {
+      const row = rawAoa[rowIndex] ?? []
+      const lineNumber = normalizeLineNumber(row[schema.lineCol] ?? null)
+      const rasa = schema.rasaCol === null ? "TOTAL" : normalizeText(row[schema.rasaCol] ?? null) || "TOTAL"
+      const shift = schema.shiftCol === null ? "TOTAL" : normalizeText(row[schema.shiftCol] ?? null) || "TOTAL"
+      const metricKey = normalizeEepeMetricKey(row[schema.metricCol] ?? null)
+      const qtyNumber = parseLocalizedNumber(row[targetCol] ?? null)
+
+      if (lineNumber === null || !metricKey || qtyNumber === null) continue
+      if (metricKey === "INPUT" || metricKey === "OUTPUT" || !EEPE_PERCENT_METRICS.has(metricKey)) continue
+      if (rasa.toUpperCase() !== "TOTAL") continue
+
+      const denominator = inputByGroup.get(`${lineNumber}||${rasa.toUpperCase()}||${shift.toUpperCase()}`)
+      if (denominator === undefined || !Number.isFinite(denominator) || Math.abs(denominator) < 1e-9) continue
+
+      const basisKey = `${lineNumber}||${metricKey}`
+      const current = basisByMetric.get(basisKey) ?? {
+        lineNumber,
+        rasa,
+        metric: metricKey,
+        numerator: 0,
+        denominator: 0,
+      }
+      current.numerator += qtyNumber
+      current.denominator += denominator
+      basisByMetric.set(basisKey, current)
+
+      if (metricKey === "TOTAL BS") {
+        totalNumerator += qtyNumber
+        totalDenominator += denominator
+      }
+    }
+
+    const sortedRows = Array.from(basisByMetric.values()).sort((left, right) => {
+      if (left.lineNumber !== right.lineNumber) return left.lineNumber - right.lineNumber
+      return left.metric.localeCompare(right.metric)
+    })
+
+    for (const row of sortedRows) {
+      const percentValue = calculateRawEepePercent(row.numerator, row.denominator)
+      if (percentValue === null) continue
+      detailRows.push({
+        lineNumber: row.lineNumber,
+        rasa: row.rasa,
+        metric: `${row.metric} (%)`,
+        unit: "%",
+        qty: formatDisplayPercent(percentValue),
+      })
+
+      if (row.metric === "TOTAL BS") {
+        lineTotals.set(row.lineNumber, percentValue)
+      }
+    }
+
+    totalPercent = calculateRawEepePercent(totalNumerator, totalDenominator)
   }
 
   return {
@@ -754,10 +849,9 @@ function buildEepePershiftSection(
   }
 
   const rawAoa = data.aoa
-  const percentAoa = injectEepeManualPercentRows(rawAoa)
-  const schema = resolveEepeManualSchema(percentAoa)
+  const schema = resolveEepeManualSchema(rawAoa)
   const rawSchema = resolveEepeManualSchema(rawAoa)
-  const dateIndex = indexPivotDateColumns(percentAoa[0] ?? [], schema.dataStartCol, preferredMonth)
+  const dateIndex = indexPivotDateColumns(rawAoa[0] ?? [], schema.dataStartCol, preferredMonth)
   const rawDateIndex = indexPivotDateColumns(rawAoa[0] ?? [], rawSchema.dataStartCol, preferredMonth)
   for (const value of dateIndex.keys()) dates.add(value)
   const targetCol = dateIndex.get(dateKey)
@@ -812,18 +906,19 @@ function buildEepePershiftSection(
       const lineNumber = normalizeLineNumber(row[rawSchema.lineCol] ?? null)
       const rasa = rawSchema.rasaCol === null ? "TOTAL" : normalizeText(row[rawSchema.rasaCol] ?? null) || "TOTAL"
       const shift = rawSchema.shiftCol === null ? "TOTAL" : normalizeText(row[rawSchema.shiftCol] ?? null) || "TOTAL"
-      const metric = normalizeText(row[rawSchema.metricCol] ?? null)
+      const metric = normalizeEepeMetricKey(row[rawSchema.metricCol] ?? null)
       const qtyNumber = parseLocalizedNumber(row[rawTargetCol] ?? null)
 
       if (lineNumber === null || !metric || qtyNumber === null) continue
 
-      const shiftKey = `${lineNumber}||${rasa}||${shift}`
+      const shiftBucket = normalizeEepeShiftBucket(shift)
+      const shiftKey = `${lineNumber}||${rasa.toUpperCase()}||${shiftBucket}`
       if (metric === "INPUT") {
         inputByShiftKey.set(shiftKey, qtyNumber)
         continue
       }
 
-      if (metric.endsWith("(%)") || metric === "OUTPUT") continue
+      if (metric === "OUTPUT" || !EEPE_PERCENT_METRICS.has(metric)) continue
 
       const denominator = inputByShiftKey.get(shiftKey)
       if (denominator === undefined || !Number.isFinite(denominator)) continue
@@ -837,20 +932,24 @@ function buildEepePershiftSection(
   }
 
   if (targetCol !== undefined) {
-    for (let rowIndex = schema.headerRows; rowIndex < percentAoa.length; rowIndex += 1) {
-      const row = percentAoa[rowIndex] ?? []
+    for (let rowIndex = schema.headerRows; rowIndex < rawAoa.length; rowIndex += 1) {
+      const row = rawAoa[rowIndex] ?? []
       const lineNumber = normalizeLineNumber(row[schema.lineCol] ?? null)
       const rasa = schema.rasaCol === null ? "TOTAL" : normalizeText(row[schema.rasaCol] ?? null) || "TOTAL"
       const shift = schema.shiftCol === null ? "TOTAL" : normalizeText(row[schema.shiftCol] ?? null) || "TOTAL"
-      const metric = normalizeText(row[schema.metricCol] ?? null)
-      const qty = typeof row[targetCol] === "string" ? String(row[targetCol]).trim() : row[targetCol]
+      const metric = normalizeEepeMetricKey(row[schema.metricCol] ?? null)
+      const numerator = parseLocalizedNumber(row[targetCol] ?? null)
 
       if (lineNumber === null || !metric) continue
-      if (qty === null || qty === "") continue
-      if (!metric.endsWith("(%)")) continue
+      if (numerator === null || !EEPE_PERCENT_METRICS.has(metric)) continue
 
-      const detailRow = ensureDetailRow(lineNumber, rasa, metric.replace(/\s*\(%\)$/, ""))
-      assignShiftValue(detailRow, shift, qty)
+      const shiftBucket = normalizeEepeShiftBucket(shift)
+      const denominator = inputByShiftKey.get(`${lineNumber}||${rasa.toUpperCase()}||${shiftBucket}`)
+      const percentValue = calculateRawEepePercent(numerator, denominator ?? null)
+      if (percentValue === null) continue
+
+      const detailRow = ensureDetailRow(lineNumber, rasa, metric)
+      assignShiftValue(detailRow, shiftBucket, formatDisplayPercent(percentValue))
     }
   }
 
@@ -873,7 +972,7 @@ function buildEepePershiftSection(
 
     const basis = totalBasisByGroup.get(`${row.lineNumber}||${row.rasa}||${row.metric}`)
     const computedPercentTotal = basis && Math.abs(basis.denominator) > 1e-9
-      ? `${(basis.numerator / basis.denominator) * 100}%`
+      ? formatDisplayPercent(calculateRawEepePercent(basis.numerator, basis.denominator))
       : computedTotal
 
     return {

@@ -176,6 +176,8 @@ interface EepePershiftDetailRow {
   shift2: CellValue
   shift3: CellValue
   total: CellValue
+  totalNumerator: number
+  totalDenominator: number
 }
 
 function getEepePershiftColumns(): string[] {
@@ -850,15 +852,11 @@ function buildEepePershiftSection(
 
   const rawAoa = data.aoa
   const schema = resolveEepeManualSchema(rawAoa)
-  const rawSchema = resolveEepeManualSchema(rawAoa)
   const dateIndex = indexPivotDateColumns(rawAoa[0] ?? [], schema.dataStartCol, preferredMonth)
-  const rawDateIndex = indexPivotDateColumns(rawAoa[0] ?? [], rawSchema.dataStartCol, preferredMonth)
   for (const value of dateIndex.keys()) dates.add(value)
   const targetCol = dateIndex.get(dateKey)
-  const rawTargetCol = rawDateIndex.get(dateKey)
   const detailRows = new Map<string, EepePershiftDetailRow>()
   const inputByShiftKey = new Map<string, number>()
-  const totalBasisByGroup = new Map<string, { numerator: number; denominator: number }>()
 
   const ensureDetailRow = (lineNumber: number, rasa: string, metric: string): EepePershiftDetailRow => {
     const key = `${lineNumber}||${rasa}||${metric}`
@@ -875,6 +873,8 @@ function buildEepePershiftSection(
       shift2: null,
       shift3: null,
       total: null,
+      totalNumerator: 0,
+      totalDenominator: 0,
     }
     detailRows.set(key, created)
     return created
@@ -900,38 +900,24 @@ function buildEepePershiftSection(
     }
   }
 
-  if (rawTargetCol !== undefined) {
-    for (let rowIndex = rawSchema.headerRows; rowIndex < rawAoa.length; rowIndex += 1) {
+  if (targetCol !== undefined) {
+    for (let rowIndex = schema.headerRows; rowIndex < rawAoa.length; rowIndex += 1) {
       const row = rawAoa[rowIndex] ?? []
-      const lineNumber = normalizeLineNumber(row[rawSchema.lineCol] ?? null)
-      const rasa = rawSchema.rasaCol === null ? "TOTAL" : normalizeText(row[rawSchema.rasaCol] ?? null) || "TOTAL"
-      const shift = rawSchema.shiftCol === null ? "TOTAL" : normalizeText(row[rawSchema.shiftCol] ?? null) || "TOTAL"
-      const metric = normalizeEepeMetricKey(row[rawSchema.metricCol] ?? null)
-      const qtyNumber = parseLocalizedNumber(row[rawTargetCol] ?? null)
+      const lineNumber = normalizeLineNumber(row[schema.lineCol] ?? null)
+      const rasa = schema.rasaCol === null ? "TOTAL" : normalizeText(row[schema.rasaCol] ?? null) || "TOTAL"
+      const shift = schema.shiftCol === null ? "TOTAL" : normalizeText(row[schema.shiftCol] ?? null) || "TOTAL"
+      const metric = normalizeEepeMetricKey(row[schema.metricCol] ?? null)
+      const value = parseLocalizedNumber(row[targetCol] ?? null)
 
-      if (lineNumber === null || !metric || qtyNumber === null) continue
-
-      const shiftBucket = normalizeEepeShiftBucket(shift)
-      const shiftKey = `${lineNumber}||${rasa.toUpperCase()}||${shiftBucket}`
-      if (metric === "INPUT") {
-        inputByShiftKey.set(shiftKey, qtyNumber)
+      if (lineNumber === null || metric !== "INPUT" || value === null) {
         continue
       }
 
-      if (metric === "OUTPUT" || !EEPE_PERCENT_METRICS.has(metric)) continue
-
-      const denominator = inputByShiftKey.get(shiftKey)
-      if (denominator === undefined || !Number.isFinite(denominator)) continue
-
-      const groupKey = `${lineNumber}||${rasa}||${metric}`
-      const current = totalBasisByGroup.get(groupKey) ?? { numerator: 0, denominator: 0 }
-      current.numerator += qtyNumber
-      current.denominator += denominator
-      totalBasisByGroup.set(groupKey, current)
+      const shiftBucket = normalizeEepeShiftBucket(shift)
+      const shiftKey = `${lineNumber}||${rasa.toUpperCase()}||${shiftBucket}`
+      inputByShiftKey.set(shiftKey, value)
     }
-  }
 
-  if (targetCol !== undefined) {
     for (let rowIndex = schema.headerRows; rowIndex < rawAoa.length; rowIndex += 1) {
       const row = rawAoa[rowIndex] ?? []
       const lineNumber = normalizeLineNumber(row[schema.lineCol] ?? null)
@@ -941,15 +927,22 @@ function buildEepePershiftSection(
       const numerator = parseLocalizedNumber(row[targetCol] ?? null)
 
       if (lineNumber === null || !metric) continue
+      if (metric === "INPUT" || metric === "OUTPUT") continue
       if (numerator === null || !EEPE_PERCENT_METRICS.has(metric)) continue
 
       const shiftBucket = normalizeEepeShiftBucket(shift)
-      const denominator = inputByShiftKey.get(`${lineNumber}||${rasa.toUpperCase()}||${shiftBucket}`)
+      const shiftKey = `${lineNumber}||${rasa.toUpperCase()}||${shiftBucket}`
+
+      const denominator = inputByShiftKey.get(shiftKey)
       const percentValue = calculateRawEepePercent(numerator, denominator ?? null)
       if (percentValue === null) continue
 
       const detailRow = ensureDetailRow(lineNumber, rasa, metric)
       assignShiftValue(detailRow, shiftBucket, formatDisplayPercent(percentValue))
+      if (denominator !== undefined && Number.isFinite(denominator) && Math.abs(denominator) > 1e-9) {
+        detailRow.totalNumerator += numerator
+        detailRow.totalDenominator += denominator
+      }
     }
   }
 
@@ -970,9 +963,8 @@ function buildEepePershiftSection(
       return (sum ?? 0) + parsed
     }, null)
 
-    const basis = totalBasisByGroup.get(`${row.lineNumber}||${row.rasa}||${row.metric}`)
-    const computedPercentTotal = basis && Math.abs(basis.denominator) > 1e-9
-      ? formatDisplayPercent(calculateRawEepePercent(basis.numerator, basis.denominator))
+    const computedPercentTotal = Math.abs(row.totalDenominator) > 1e-9
+      ? formatDisplayPercent(calculateRawEepePercent(row.totalNumerator, row.totalDenominator))
       : computedTotal
 
     return {

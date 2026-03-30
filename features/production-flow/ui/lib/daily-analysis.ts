@@ -1,6 +1,7 @@
 import type { BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import type { DowntimeSavedDocument } from "@/features/production-flow/data/downtime-firestore"
 import type { EepeManualSavedDocument } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import type { EepeManualPershiftSavedDocument } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import type { ItemMappingByLine } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import type { LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import type { LhpInputFgPershiftSavedDocument } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
@@ -33,7 +34,7 @@ export type DailyAnalysisSourceKey =
   | "oee-entry"
   | "downtime"
 
-export type DailyAnalysisSectionKey = DailyAnalysisSourceKey | "plan-vs-actual"
+export type DailyAnalysisSectionKey = DailyAnalysisSourceKey | "plan-vs-actual" | "eepe-manual-pershift"
 
 export interface DailyAnalysisMetricCard {
   key: string
@@ -95,6 +96,7 @@ interface BuildDailyAnalysisSnapshotParams {
   pvaCutoffDay: number | null
   bpData: BpRekapBsSavedDocument | null
   eepeManualData: EepeManualSavedDocument | null
+  eepeManualPershiftData: EepeManualPershiftSavedDocument | null
   oeeEntryData: OeeEntrySavedDocument | null
   downtimeDocuments: DowntimeSavedDocument[]
 }
@@ -166,6 +168,20 @@ interface EepeDetailRow {
   metric: string
   unit: string
   qty: CellValue
+}
+
+interface EepePershiftDetailRow {
+  lineNumber: number
+  rasa: string
+  metric: string
+  shift1: CellValue
+  shift2: CellValue
+  shift3: CellValue
+  total: CellValue
+}
+
+function getEepePershiftColumns(): string[] {
+  return ["Line", "Rasa", "Metric", "Shift 1", "Shift 2", "Shift 3", "Total"]
 }
 
 interface OeeDetailRow {
@@ -715,6 +731,137 @@ function buildEepeSection(
   }
 }
 
+function buildEepePershiftSection(
+  data: EepeManualPershiftSavedDocument | null,
+  dateKey: string,
+  preferredMonth?: number,
+): { section: DailyAnalysisSection; dates: Set<string> } {
+  const dates = new Set<string>()
+  if (!data || data.aoa.length < 4) {
+    return {
+      section: {
+        key: "eepe-manual-pershift",
+        label: "EEPE Manual Pershift",
+        description: "Detail BS manual EEPE per line, rasa, dan metric dengan susunan shift pada tanggal terpilih.",
+        available: false,
+        rowCount: 0,
+        columns: getEepePershiftColumns(),
+        rows: [],
+        stats: [],
+      },
+      dates,
+    }
+  }
+
+  const schema = resolveEepeManualSchema(data.aoa)
+  const dateIndex = indexPivotDateColumns(data.aoa[0] ?? [], schema.dataStartCol, preferredMonth)
+  for (const value of dateIndex.keys()) dates.add(value)
+  const targetCol = dateIndex.get(dateKey)
+  const detailRows = new Map<string, EepePershiftDetailRow>()
+
+  const ensureDetailRow = (lineNumber: number, rasa: string, metric: string): EepePershiftDetailRow => {
+    const key = `${lineNumber}||${rasa}||${metric}`
+    const existing = detailRows.get(key)
+    if (existing) {
+      return existing
+    }
+
+    const created: EepePershiftDetailRow = {
+      lineNumber,
+      rasa,
+      metric,
+      shift1: null,
+      shift2: null,
+      shift3: null,
+      total: null,
+    }
+    detailRows.set(key, created)
+    return created
+  }
+
+  const assignShiftValue = (row: EepePershiftDetailRow, shift: string, qty: CellValue) => {
+    const normalizedShift = shift.trim().toUpperCase()
+
+    if (normalizedShift === "1" || normalizedShift === "I") {
+      row.shift1 = qty
+      return
+    }
+    if (normalizedShift === "2" || normalizedShift === "II") {
+      row.shift2 = qty
+      return
+    }
+    if (normalizedShift === "3" || normalizedShift === "III") {
+      row.shift3 = qty
+      return
+    }
+    if (normalizedShift === "TOTAL" || normalizedShift === "") {
+      row.total = qty
+    }
+  }
+
+  if (targetCol !== undefined) {
+    for (let rowIndex = schema.headerRows; rowIndex < data.aoa.length; rowIndex += 1) {
+      const row = data.aoa[rowIndex] ?? []
+      const lineNumber = normalizeLineNumber(row[schema.lineCol] ?? null)
+      const rasa = schema.rasaCol === null ? "TOTAL" : normalizeText(row[schema.rasaCol] ?? null) || "TOTAL"
+      const shift = schema.shiftCol === null ? "TOTAL" : normalizeText(row[schema.shiftCol] ?? null) || "TOTAL"
+      const metric = normalizeText(row[schema.metricCol] ?? null)
+      const qty = typeof row[targetCol] === "string" ? String(row[targetCol]).trim() : row[targetCol]
+
+      if (lineNumber === null || !metric) continue
+      if (qty === null || qty === "") continue
+
+      const detailRow = ensureDetailRow(lineNumber, rasa, metric)
+      assignShiftValue(detailRow, shift, qty)
+    }
+  }
+
+  const rows = Array.from(detailRows.values()).sort((left, right) => {
+    if (left.lineNumber !== right.lineNumber) return left.lineNumber - right.lineNumber
+    if (left.rasa !== right.rasa) return left.rasa.localeCompare(right.rasa)
+    return left.metric.localeCompare(right.metric)
+  }).map((row) => {
+    if (row.total !== null && row.total !== "") {
+      return row
+    }
+
+    const computedTotal = [row.shift1, row.shift2, row.shift3].reduce<number | null>((sum, value) => {
+      const parsed = parseLocalizedNumber(value)
+      if (parsed === null) {
+        return sum
+      }
+      return (sum ?? 0) + parsed
+    }, null)
+
+    return {
+      ...row,
+      total: computedTotal,
+    }
+  })
+
+  return {
+    section: {
+      key: "eepe-manual-pershift",
+      label: "EEPE Manual Pershift",
+      description: "Detail BS manual EEPE per line, rasa, dan metric dengan susunan shift pada tanggal terpilih.",
+      available: true,
+      rowCount: rows.length,
+      columns: getEepePershiftColumns(),
+      rows: rows.map((row) => [
+        formatLineLabel(row.lineNumber),
+        row.rasa,
+        row.metric,
+        row.shift1,
+        row.shift2,
+        row.shift3,
+        row.total,
+      ]),
+      stats: [{ label: "Tanggal", value: targetCol === undefined ? "Tidak tersedia" : dateKey }],
+    },
+    dates,
+  }
+}
+
 function pushMapTotal(map: Map<number, number>, lineNumber: number, value: number | null): void {
   if (value === null || !Number.isFinite(value)) return
   map.set(lineNumber, (map.get(lineNumber) ?? 0) + value)
@@ -1160,6 +1307,7 @@ export function buildDailyAnalysisSnapshot({
   pvaCutoffDay,
   bpData,
   eepeManualData,
+  eepeManualPershiftData,
   oeeEntryData,
   downtimeDocuments,
 }: BuildDailyAnalysisSnapshotParams): DailyAnalysisSnapshot {
@@ -1176,6 +1324,7 @@ export function buildDailyAnalysisSnapshot({
   const bp = buildBpSection(bpData, dateKey, preferredMonth)
   const lhpPershift = buildLhpPershiftSection(lhpPershiftData, dateKey, preferredMonth)
   const eepe = buildEepeSection(eepeManualData, dateKey, preferredMonth)
+  const eepePershift = buildEepePershiftSection(eepeManualPershiftData, dateKey, preferredMonth)
   const oee = buildOeeSection(oeeEntryData, dateKey, preferredMonth)
   const downtime = buildDowntimeSection(downtimeDocuments, dateKey)
 
@@ -1191,7 +1340,7 @@ export function buildDailyAnalysisSnapshot({
   }
 
   const availableDates = Array.from(
-    new Set([...pva.dates, ...lhpPershift.dates, ...bp.dates, ...eepe.dates, ...oee.dates, ...downtime.dates])
+    new Set([...pva.dates, ...lhpPershift.dates, ...bp.dates, ...eepe.dates, ...eepePershift.dates, ...oee.dates, ...downtime.dates])
   ).sort((left, right) => left.localeCompare(right))
 
   const lineNumbers = unionLineNumbers(
@@ -1231,6 +1380,6 @@ export function buildDailyAnalysisSnapshot({
     availability,
     summaryCards: buildSummaryCards(lines, availability, bp.totalPercent, eepe.totalPercent, oee.totalOeePercent),
     lines,
-    sections: [pva.section, lhpPershift.section, bp.section, eepe.section, oee.section, downtime.section],
+    sections: [pva.section, lhpPershift.section, bp.section, eepe.section, eepePershift.section, oee.section, downtime.section],
   }
 }

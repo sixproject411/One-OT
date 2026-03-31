@@ -18,6 +18,7 @@ import { type GlobalWeekGroupingMode } from "@/features/production-flow/data/wee
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import { saveEepeManualPpicPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-ppic-pershift-monthly-firestore"
 import { saveEepeManualPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import {
@@ -107,6 +108,10 @@ interface RencanaProduksiPreviewPaneProps {
     preview: SanitizedSheetPreview
     aoa: CellValue[][]
   } | null
+  eepeManualPpicPershiftTableData: {
+    preview: SanitizedSheetPreview
+    aoa: CellValue[][]
+  } | null
   setEepeManualDisplayMode: (value: "detail" | "total") => void
   rpSelectedMonth: string
   setRpSelectedMonth: (value: string) => void
@@ -173,6 +178,7 @@ export function RencanaProduksiPreviewPane({
   eepeManualMonthOptions,
   eepeManualDisplayMode,
   eepeManualPershiftTableData,
+  eepeManualPpicPershiftTableData,
   setEepeManualDisplayMode,
   rpSelectedMonth,
   setRpSelectedMonth,
@@ -458,7 +464,7 @@ export function RencanaProduksiPreviewPane({
                   <Database className="h-4 w-4" />
                   <AlertTitle>Simpan Ganda EEPE Manual</AlertTitle>
                   <AlertDescription>
-                    Sekali simpan akan membuat dua section di Rekap Data: <strong>EEPE Manual</strong> dan <strong>EEPE Manual (Pershift)</strong>.
+                    Sekali simpan akan membuat tiga section di Rekap Data: <strong>EEPE Manual</strong>, <strong>EEPE Manual (Pershift)</strong>, dan <strong>EEPE Pershift PPIC</strong>.
                   </AlertDescription>
                 </Alert>
               ) : null}
@@ -792,7 +798,7 @@ export function RencanaProduksiPreviewPane({
                     type="button"
                     variant="default"
                     onClick={async () => {
-                      if (!user || !tablePreviewModel || !eepeManualPershiftTableData) return
+                      if (!user || !tablePreviewModel || !eepeManualPershiftTableData || !eepeManualPpicPershiftTableData) return
                       setIsSavingToDb(true)
                       if (!eepeManualSelectedMonth) {
                         toast.error("Pilih month terlebih dahulu sebelum menyimpan")
@@ -804,7 +810,7 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
-                      const [{ error }, pershiftResult] = await Promise.all([
+                      const [manualResult, pershiftResult, ppicResult] = await Promise.all([
                         saveEepeManualMonthlyByMonth(projectId, eepeManualSelectedMonth, {
                           aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                           metadata: {
@@ -839,15 +845,34 @@ export function RencanaProduksiPreviewPane({
                             fullName: userProfile?.fullName ?? undefined,
                           },
                         }),
+                        saveEepeManualPpicPershiftMonthlyByMonth(projectId, eepeManualSelectedMonth, {
+                          aoa: serializeAoa(eepeManualPpicPershiftTableData.aoa as unknown[][]),
+                          metadata: {
+                            fileName: fileName,
+                            presetId: activePreset,
+                            monthKey: eepeManualSelectedMonth,
+                            weekMode: weekGroupingMode,
+                            customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                            sheetName: eepeManualPpicPershiftTableData.preview.sheetName,
+                            rowCount: eepeManualPpicPershiftTableData.aoa.length,
+                            colCount: eepeManualPpicPershiftTableData.aoa.length > 0 ? eepeManualPpicPershiftTableData.aoa[0].length : 0,
+                          },
+                          savedBy: {
+                            uid: user.uid,
+                            fullName: userProfile?.fullName ?? undefined,
+                          },
+                        }),
                       ])
                       setIsSavingToDb(false)
-                      if (error || pershiftResult.error) {
-                        toast.error("Gagal menyimpan ke database", { description: error ?? pershiftResult.error ?? undefined })
+                      if (manualResult.error || pershiftResult.error || ppicResult.error) {
+                        toast.error("Gagal menyimpan ke database", {
+                          description: manualResult.error ?? pershiftResult.error ?? ppicResult.error ?? undefined,
+                        })
                       } else {
-                        toast.success("Data EEPE Manual dan EEPE Manual (Pershift) berhasil disimpan ke database")
+                        toast.success("Data EEPE Manual, EEPE Manual (Pershift), dan EEPE Pershift PPIC berhasil disimpan ke database")
                       }
                     }}
-                    disabled={isSavingToDb || !user || !hasDataRows || !eepeManualPershiftTableData}
+                    disabled={isSavingToDb || !user || !hasDataRows || !eepeManualPershiftTableData || !eepeManualPpicPershiftTableData}
                     className="w-full justify-center sm:w-auto"
                   >
                     {isSavingToDb ? (
@@ -856,7 +881,7 @@ export function RencanaProduksiPreviewPane({
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-2">
-                        <Database className="h-4 w-4" /> Simpan Manual + Pershift
+                        <Database className="h-4 w-4" /> Simpan Manual + Pershift + PPIC
                       </span>
                     )}
                   </Button>

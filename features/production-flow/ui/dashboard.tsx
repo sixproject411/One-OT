@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { subscribeBpRekapBsMonthKeys } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { subscribeEepeManualMonthKeys } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import { subscribeEepeManualPpicPershiftMonthKeys } from "@/features/production-flow/data/eepe-manual-ppic-pershift-monthly-firestore"
 import { subscribeEepeManualPershiftMonthKeys } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import { subscribeEepePershiftMonthKeys } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { subscribeLhpInputFgMonthKeys } from "@/features/production-flow/data/lhp-input-fg-firestore"
@@ -119,6 +120,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       eepe: [] as string[],
       eepeManual: [] as string[],
       eepeManualPershift: [] as string[],
+      eepeManualPpicPershift: [] as string[],
       bp: [] as string[],
       oee: [] as string[],
       oeeReport: [] as string[],
@@ -135,6 +137,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
           ...sourceMonths.eepe,
           ...sourceMonths.eepeManual,
           ...sourceMonths.eepeManualPershift,
+          ...sourceMonths.eepeManualPpicPershift,
           ...sourceMonths.bp,
           ...sourceMonths.oee,
           ...sourceMonths.oeeReport,
@@ -177,6 +180,10 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       sourceMonths.eepeManualPershift = months
       buildAndSet()
     })
+    const unsubEepeManualPpicPershift = subscribeEepeManualPpicPershiftMonthKeys(projectId, (months) => {
+      sourceMonths.eepeManualPpicPershift = months
+      buildAndSet()
+    })
     const unsubBp = subscribeBpRekapBsMonthKeys(projectId, (months) => {
       sourceMonths.bp = months
       buildAndSet()
@@ -202,6 +209,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       unsubEepe()
       unsubEepeManual()
       unsubEepeManualPershift()
+      unsubEepeManualPpicPershift()
       unsubBp()
       unsubOee()
       unsubOeeReport()

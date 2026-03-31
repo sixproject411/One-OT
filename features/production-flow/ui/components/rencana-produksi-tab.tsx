@@ -8,6 +8,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime-firestore"
 import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
+import { saveEepeManualPpicPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-ppic-pershift-monthly-firestore"
 import { saveEepeManualPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
@@ -28,8 +29,12 @@ import {
   type EepeDayRecord,
 } from "@/features/production-flow/model/presets/eepe-pershift-actual-extractor"
 import {
+  buildEepeManualPpicPershiftPreview,
+  buildEepeManualPpicPershiftRecords,
   buildEepeManualPershiftRecords,
+  extractEepeManualBPpicPershiftByDay,
   extractEepeManualBPershiftByDay,
+  type EepeManualPpicDayRecord,
 } from "@/features/production-flow/model/presets/eepe-manual-b-pershift-extractor"
 import {
   buildEepeManualRecords,
@@ -230,6 +235,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [eepeManualFileSummaries, setEepeManualFileSummaries] = useState<EepeManualFileSummary[]>([])
   const [eepeManualRecords, setEepeManualRecords] = useState<EepeDayRecord[]>([])
   const [eepeManualPershiftRecords, setEepeManualPershiftRecords] = useState<EepeDayRecord[]>([])
+  const [eepeManualPpicPershiftRecords, setEepeManualPpicPershiftRecords] = useState<EepeManualPpicDayRecord[]>([])
   const [eepeManualMonthOptions, setEepeManualMonthOptions] = useState<string[]>([])
   const [eepeManualSelectedMonth, setEepeManualSelectedMonth] = useState("")
   const [eepeManualDisplayMode, setEepeManualDisplayMode] = useState<EepeManualDisplayMode>("detail")
@@ -548,6 +554,23 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
   }, [buildEepeManualPershiftPreview, eepeManualPershiftRecords, eepeManualSelectedMonth])
 
+  const eepeManualPpicPershiftTableData = useMemo(() => {
+    if (eepeManualPpicPershiftRecords.length === 0 || !eepeManualSelectedMonth) {
+      return null
+    }
+
+    const preview = buildEepeManualPpicPershiftPreview(
+      eepeManualPpicPershiftRecords,
+      eepeManualSelectedMonth,
+      eepeManualWeeklyOptions,
+    )
+
+    return {
+      preview,
+      aoa: buildAoAFromPreview(preview).aoa,
+    }
+  }, [eepeManualPpicPershiftRecords, eepeManualSelectedMonth, eepeManualWeeklyOptions])
+
   const runEepeExtraction = async (
     payloads: Array<{ file: File; workbook?: XLSX.WorkBook }>
   ) => {
@@ -567,6 +590,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeManualFileSummaries([])
     setEepeManualRecords([])
     setEepeManualPershiftRecords([])
+    setEepeManualPpicPershiftRecords([])
     setEepeManualMonthOptions([])
     setEepeManualSelectedMonth("")
     setEepeManualDisplayMode("detail")
@@ -667,6 +691,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       monthKey: string
       extracted: NonNullable<ReturnType<typeof extractEepeManualBPershiftByDay>>
     }> = []
+    const ppicEntries: Array<{
+      lineLabel: string
+      rasa: string
+      monthKey: string
+      extracted: NonNullable<ReturnType<typeof extractEepeManualBPpicPershiftByDay>>
+    }> = []
     const summaryIndexByLineRasaMonth = new Map<string, number>()
 
     for (const payload of payloads) {
@@ -689,8 +719,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
       const extracted = extractEepeManualRekapByDay(workbook, meta.monthKey, options)
       const pershiftExtracted = extractEepeManualBPershiftByDay(workbook, meta.monthKey)
-      if (!extracted || !pershiftExtracted) {
-        const missingSources = [extracted ? null : "REKAP", pershiftExtracted ? null : "sheet B"].filter(Boolean)
+      const ppicExtracted = extractEepeManualBPpicPershiftByDay(workbook, meta.monthKey)
+      if (!extracted || !pershiftExtracted || !ppicExtracted) {
+        const missingSources = [
+          extracted ? null : "REKAP",
+          pershiftExtracted ? null : "sheet B",
+          ppicExtracted ? null : "PENYERAHAN PRO_PPIC",
+        ].filter(Boolean)
         summaries.push({
           fileName: file.name,
           lineLabel: meta.lineLabel,
@@ -734,6 +769,17 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
             break
           }
         }
+        for (let idx = ppicEntries.length - 1; idx >= 0; idx -= 1) {
+          const entry = ppicEntries[idx]
+          if (
+            entry.lineLabel === meta.lineLabel &&
+            entry.rasa === meta.rasa &&
+            entry.monthKey === meta.monthKey
+          ) {
+            ppicEntries.splice(idx, 1)
+            break
+          }
+        }
       }
 
       entries.push({
@@ -748,6 +794,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         monthKey: meta.monthKey,
         extracted: pershiftExtracted,
       })
+      ppicEntries.push({
+        lineLabel: meta.lineLabel,
+        rasa: meta.rasa,
+        monthKey: meta.monthKey,
+        extracted: ppicExtracted,
+      })
       summaryIndexByLineRasaMonth.set(duplicateKey, summaries.length)
       summaries.push({
         fileName: file.name,
@@ -760,6 +812,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     const built = buildEepeManualRecords({ entries })
     const pershiftBuilt = buildEepeManualPershiftRecords({ entries: pershiftEntries })
+    const ppicBuilt = buildEepeManualPpicPershiftRecords({ entries: ppicEntries })
     const records = built.records
     const autoMonth = built.monthOptions.includes(eepeManualSelectedMonth)
       ? eepeManualSelectedMonth
@@ -768,6 +821,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     setEepeManualRecords(records)
     setEepeManualPershiftRecords(pershiftBuilt.records)
+    setEepeManualPpicPershiftRecords(ppicBuilt.records)
     setEepeManualMonthOptions(monthOptions)
     setEepeManualSelectedMonth(selectedMonth)
     setEepeManualFileSummaries(summaries)
@@ -776,9 +830,9 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setJumpRowInput("1")
     setJumpColInput("1")
 
-    if (records.length === 0 || pershiftBuilt.records.length === 0) {
+    if (records.length === 0 || pershiftBuilt.records.length === 0 || ppicBuilt.records.length === 0) {
       setStatus("error")
-      setError("Tidak ada data EEPE Manual REKAP / Pershift yang valid")
+      setError("Tidak ada data EEPE Manual REKAP / Pershift / PPIC yang valid")
       return
     }
 
@@ -1137,6 +1191,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         monthKey: string
         extracted: NonNullable<ReturnType<typeof extractEepeManualBPershiftByDay>>
       }> = []
+      const ppicEntries: Array<{
+        lineLabel: string
+        rasa: string
+        monthKey: string
+        extracted: NonNullable<ReturnType<typeof extractEepeManualBPpicPershiftByDay>>
+      }> = []
       const seen = new Set<string>()
 
       for (const file of slotState.files) {
@@ -1147,7 +1207,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         const workbookForRun = await readWorkbookFile(file)
         const extracted = extractEepeManualRekapByDay(workbookForRun, meta.monthKey, options)
         const pershiftExtracted = extractEepeManualBPershiftByDay(workbookForRun, meta.monthKey)
-        if (!extracted || !pershiftExtracted) {
+        const ppicExtracted = extractEepeManualBPpicPershiftByDay(workbookForRun, meta.monthKey)
+        if (!extracted || !pershiftExtracted || !ppicExtracted) {
           continue
         }
         const duplicateKey = `${meta.lineLabel}-${meta.rasa}-${meta.monthKey}`
@@ -1166,6 +1227,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
               break
             }
           }
+          for (let index = ppicEntries.length - 1; index >= 0; index -= 1) {
+            const entry = ppicEntries[index]
+            if (`${entry.lineLabel}-${entry.rasa}-${entry.monthKey}` === duplicateKey) {
+              ppicEntries.splice(index, 1)
+              break
+            }
+          }
         }
         seen.add(duplicateKey)
         entries.push({
@@ -1180,10 +1248,17 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           monthKey: meta.monthKey,
           extracted: pershiftExtracted,
         })
+        ppicEntries.push({
+          lineLabel: meta.lineLabel,
+          rasa: meta.rasa,
+          monthKey: meta.monthKey,
+          extracted: ppicExtracted,
+        })
       }
 
       const built = buildEepeManualRecords({ entries })
       const pershiftBuilt = buildEepeManualPershiftRecords({ entries: pershiftEntries })
+      const ppicBuilt = buildEepeManualPpicPershiftRecords({ entries: ppicEntries })
       const monthKey = built.monthOptions[0] ?? toMonthKey(new Date())
       const effectiveRecords =
         eepeManualDisplayMode === "total"
@@ -1210,8 +1285,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       }
       const pershiftPreview = buildEepeManualPershiftPreview(pershiftBuilt.records, monthKey)
       const pershiftAoa = buildAoAFromPreview(pershiftPreview).aoa
+      const ppicPreview = buildEepeManualPpicPershiftPreview(ppicBuilt.records, monthKey, eepeManualWeeklyOptions)
+      const ppicAoa = buildAoAFromPreview(ppicPreview).aoa
       if (!hasMonthlyDataRows("eepe-manual", pershiftAoa)) {
         throw new Error("Tidak ada data EEPE Manual Pershift valid yang bisa disimpan")
+      }
+      if (!hasMonthlyDataRows("eepe-manual", ppicAoa)) {
+        throw new Error("Tidak ada data EEPE Pershift PPIC valid yang bisa disimpan")
       }
       const saveResult = await saveEepeManualMonthlyByMonth(projectId, monthKey, {
         aoa: serializeAoa(aoa as unknown[][]),
@@ -1247,13 +1327,30 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       if (pershiftSaveResult.error) {
         throw new Error(pershiftSaveResult.error)
       }
+      const ppicSaveResult = await saveEepeManualPpicPershiftMonthlyByMonth(projectId, monthKey, {
+        aoa: serializeAoa(ppicAoa as unknown[][]),
+        metadata: {
+          fileName: `${slotState.files.length} file EEPE Manual`,
+          presetId: "eepe-manual",
+          monthKey,
+          weekMode,
+          customEndDays: weekCustomEndDays,
+          sheetName: ppicPreview.sheetName,
+          rowCount: ppicAoa.length,
+          colCount: ppicAoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (ppicSaveResult.error) {
+        throw new Error(ppicSaveResult.error)
+      }
       return {
         detectedPreset: "eepe-manual",
         monthKey,
-        rowCount: pershiftAoa.length,
-        colCount: pershiftAoa[0]?.length ?? 0,
+        rowCount: ppicAoa.length,
+        colCount: ppicAoa[0]?.length ?? 0,
         savedCount: entries.length,
-        message: `${slotConfig.label} dan EEPE Manual (Pershift) tersimpan dalam mode ${eepeManualDisplayMode}`,
+        message: `${slotConfig.label}, EEPE Manual (Pershift), dan EEPE Pershift PPIC tersimpan dalam mode ${eepeManualDisplayMode}`,
       }
     }
 
@@ -1546,6 +1643,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeManualFiles([])
     setEepeManualFileSummaries([])
     setEepeManualRecords([])
+    setEepeManualPershiftRecords([])
+    setEepeManualPpicPershiftRecords([])
     setEepeManualMonthOptions([])
     setEepeManualSelectedMonth("")
     setEepeManualDisplayMode("detail")
@@ -1728,7 +1827,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
     setLhpRows([]); setLhpPershiftRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
     setEepeFiles([]); setEepeFileSummaries([]); setEepeRecords([]); setEepeMonthOptions([]); setEepeSelectedMonth("")
-    setEepeManualFiles([]); setEepeManualFileSummaries([]); setEepeManualRecords([]); setEepeManualPershiftRecords([]); setEepeManualMonthOptions([]); setEepeManualSelectedMonth("")
+    setEepeManualFiles([]); setEepeManualFileSummaries([]); setEepeManualRecords([]); setEepeManualPershiftRecords([]); setEepeManualPpicPershiftRecords([]); setEepeManualMonthOptions([]); setEepeManualSelectedMonth("")
+    setEepeManualPpicPershiftRecords([])
     setEepeManualDisplayMode("detail")
     setBpMonthOptions([]); setBpSelectedMonth("")
     setRpMonthOptions([]); setRpSelectedMonth("")
@@ -2053,6 +2153,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           eepeManualMonthOptions={eepeManualMonthOptions}
           eepeManualDisplayMode={eepeManualDisplayMode}
           eepeManualPershiftTableData={eepeManualPershiftTableData}
+          eepeManualPpicPershiftTableData={eepeManualPpicPershiftTableData}
           setEepeManualDisplayMode={setEepeManualDisplayMode}
           rpSelectedMonth={rpSelectedMonth}
           setRpSelectedMonth={setRpSelectedMonth}

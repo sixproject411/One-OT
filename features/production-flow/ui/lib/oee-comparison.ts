@@ -63,7 +63,7 @@ const THRESHOLD_KEYS: OeeComparisonThresholdKey[] = [
 
 export type OeeComparisonStatus = "ok" | "mismatch" | "missing-entry" | "missing-report"
 
-export type OeeComparisonStatusFilter = "all" | "mismatch" | "missing" | "split-item" | "duplicate-note" | "ok"
+export type OeeComparisonStatusFilter = "all" | "mismatch" | "missing" | "missing-entry" | "missing-report" | "split-item" | "duplicate-note" | "ok"
 
 export type OeeComparisonMetricKey =
   | "noOrder"
@@ -142,6 +142,8 @@ export interface OeeComparisonTableRow {
   shiftNumber: number
   shiftLabel: string
   reguKey: string
+  itemCode: string
+  itemDescription: string
   entryRowCount: number
   reportRowCount: number
   entryItemDistinctCount: number
@@ -275,6 +277,7 @@ interface EntryColumns {
   shiftCol: number
   reguCol: number
   itemCol: number
+  descriptionCol: number
   calendarTimeCol: number
   noOrderCol: number
   breakTimeCol: number
@@ -323,6 +326,8 @@ interface GroupAggregate {
   lineNumber: number
   shiftNumber: number
   reguKey: string
+  itemCode: string
+  itemDescription: string
   rowCount: number
   itemSet: Set<string>
   rateItemMap: Map<string, RateItemAggregate>
@@ -656,8 +661,8 @@ function normalizeItemCode(value: CellValue): string {
   return raw.toUpperCase()
 }
 
-function buildGroupKey(dateKey: string, lineNumber: number, shiftNumber: number, reguKey: string): string {
-  return `${dateKey}__${lineNumber}__${shiftNumber}__${reguKey}`
+function buildGroupKey(dateKey: string, lineNumber: number, shiftNumber: number, reguKey: string, itemCode: string): string {
+  return `${dateKey}__${lineNumber}__${shiftNumber}__${reguKey}__${itemCode}`
 }
 
 function collectHeaderMatches(row: CellValue[], tokens: string[]): number[] {
@@ -729,6 +734,7 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
     const shiftCol = selectHeaderColumn(row, ["SHIFT"])
     const reguCol = selectHeaderColumn(row, ["REGU"])
     const itemCol = selectHeaderColumn(row, ["ITEM NO", "ITEM"])
+    const descriptionCol = selectHeaderColumn(row, ["DESCRIPTION"])
     const calendarTimeCol = selectHeaderColumn(row, ["CALENDAR TIME"])
     const noOrderCol = selectHeaderColumn(row, ["NO ORDER"])
     const breakTimeCol = selectHeaderColumn(row, ["BREAK TIME"])
@@ -757,6 +763,7 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
       shiftCol >= 0 &&
       reguCol >= 0 &&
       itemCol >= 0 &&
+      descriptionCol >= 0 &&
       calendarTimeCol >= 0 &&
       noOrderCol >= 0 &&
       breakTimeCol >= 0 &&
@@ -780,6 +787,7 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
         shiftCol,
         reguCol,
         itemCol,
+        descriptionCol,
         calendarTimeCol,
         noOrderCol,
         breakTimeCol,
@@ -960,14 +968,18 @@ function collectEntryGroups(aoa: CellValue[][]): { map: Map<string, GroupAggrega
     const shiftNumber = normalizeShiftNumber(row[columns.shiftCol] ?? null)
     if (!dateKey || lineNumber === null || shiftNumber === null) continue
     const reguKey = normalizeRegu(row[columns.reguCol] ?? null)
-    const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey)
+    const itemCode = normalizeItemCode(row[columns.itemCol] ?? null)
+    const itemDescription = String(row[columns.descriptionCol] ?? "").trim() || "-"
+    const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey, itemCode)
 
-    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey })
+    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey, itemCode, itemDescription })
     group.rowCount += 1
-    const itemKey = normalizeItemCode(row[columns.itemCol] ?? null)
-    group.itemSet.add(itemKey)
+    group.itemSet.add(itemCode)
+    if (group.itemDescription === "-" && itemDescription !== "-") {
+      group.itemDescription = itemDescription
+    }
 
-    const itemAggregate = getOrCreateRateItemAggregate(group.rateItemMap, itemKey)
+    const itemAggregate = getOrCreateRateItemAggregate(group.rateItemMap, itemCode)
     itemAggregate.rowCount += 1
     addRateValue(itemAggregate.availabilityRateSet, row[columns.availabilityRateCol] ?? null, "entry")
     addRateValue(itemAggregate.performanceRateSet, row[columns.performanceRateCol] ?? null, "entry")
@@ -1006,14 +1018,14 @@ function collectReportGroups(aoa: CellValue[][]): { map: Map<string, GroupAggreg
     const shiftNumber = normalizeShiftNumber(shiftRaw ?? null)
     if (!dateKey || lineNumber === null || shiftNumber === null) continue
     const reguKey = normalizeRegu(row[columns.reguCol] ?? null)
-    const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey)
+    const itemCode = normalizeItemCode(row[columns.itemCol] ?? null)
+    const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey, itemCode)
 
-    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey })
+    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey, itemCode, itemDescription: "-" })
     group.rowCount += 1
-    const itemKey = normalizeItemCode(row[columns.itemCol] ?? null)
-    group.itemSet.add(itemKey)
+    group.itemSet.add(itemCode)
 
-    const itemAggregate = getOrCreateRateItemAggregate(group.rateItemMap, itemKey)
+    const itemAggregate = getOrCreateRateItemAggregate(group.rateItemMap, itemCode)
     itemAggregate.rowCount += 1
     addRateValue(itemAggregate.availabilityRateSet, row[columns.arCol] ?? null, "report")
     addRateValue(itemAggregate.performanceRateSet, row[columns.prCol] ?? null, "report")
@@ -1453,6 +1465,8 @@ export function buildOeeComparisonBase({
       shiftNumber: seed.shiftNumber,
       shiftLabel: `Shift ${seed.shiftNumber}`,
       reguKey: seed.reguKey,
+      itemCode: seed.itemCode,
+      itemDescription: entryGroup?.itemDescription ?? reportGroup?.itemDescription ?? "-",
       entryRowCount: entryGroup?.rowCount ?? 0,
       reportRowCount: reportGroup?.rowCount ?? 0,
       entryItemDistinctCount: entryGroup?.itemSet.size ?? 0,
@@ -1725,6 +1739,12 @@ export function filterOeeComparisonRows(
     if (options.status === "all") return true
     if (options.status === "missing") {
       return row.status === "missing-entry" || row.status === "missing-report"
+    }
+    if (options.status === "missing-entry") {
+      return row.status === "missing-entry"
+    }
+    if (options.status === "missing-report") {
+      return row.status === "missing-report"
     }
     if (options.status === "split-item") {
       return row.entryItemDistinctCount !== row.reportItemDistinctCount

@@ -164,6 +164,8 @@ const OEE_TABLE_COLUMNS = [
   { key: "line", label: "Line", className: "minmax(88px, 0.85fr)" },
   { key: "shift", label: "Shift", className: "minmax(84px, 0.85fr)" },
   { key: "regu", label: "Regu", className: "minmax(70px, 0.7fr)" },
+  { key: "item", label: "Item", className: "minmax(120px, 1fr)" },
+  { key: "item-desc", label: "Nama Item", className: "minmax(300px, 2.5fr)" },
   { key: "calendar", label: "Calendar (E/R)", className: "minmax(140px, 1.15fr)" },
   { key: "no-order", label: "No Order (E/R)", className: "minmax(140px, 1.15fr)" },
   { key: "break-time", label: "Break Time (E/R)", className: "minmax(140px, 1.15fr)" },
@@ -256,6 +258,8 @@ function OeeComparisonVirtualTable({
                 <div className="border-r px-3 py-2">{row.lineLabel}</div>
                 <div className="border-r px-3 py-2">{row.shiftLabel}</div>
                 <div className="border-r px-3 py-2">{row.reguKey}</div>
+                <div className="border-r px-3 py-2">{row.itemCode}</div>
+                <div className="border-r px-3 py-2">{row.itemDescription}</div>
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryCalendarTime)} / {formatOutputNumber(row.reportCalendarTime)}</div>
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryNoOrder)} / {formatOutputNumber(row.reportNoOrder)}</div>
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryBreakTime)} / {formatOutputNumber(row.reportBreakTime)}</div>
@@ -496,6 +500,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       "Line",
       "Shift",
       "Regu",
+      "Item",
+      "Nama Item",
       "Calendar Time Entry",
       "Calendar Time Report",
       "Selisih Calendar Time",
@@ -559,6 +565,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           row.lineLabel,
           row.shiftLabel,
           row.reguKey,
+          row.itemCode,
+          row.itemDescription,
           row.entryCalendarTime,
           row.reportCalendarTime,
           row.gapCalendarTime,
@@ -770,7 +778,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                   <SelectContent>
                     <SelectItem value="all">Semua</SelectItem>
                     <SelectItem value="mismatch">Selisih saja</SelectItem>
-                    <SelectItem value="missing">Missing saja</SelectItem>
+                    <SelectItem value="missing-entry">Missing Entry</SelectItem>
+                    <SelectItem value="missing-report">Missing Report</SelectItem>
                     <SelectItem value="split-item">Split item</SelectItem>
                     <SelectItem value="duplicate-note">Ada catatan duplikat</SelectItem>
                     <SelectItem value="ok">OK saja</SelectItem>

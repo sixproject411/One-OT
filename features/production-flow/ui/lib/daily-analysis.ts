@@ -82,9 +82,39 @@ export interface DailyAnalysisSnapshot {
   sections: DailyAnalysisSection[]
 }
 
+export interface DateRangeAnalysisSnapshot {
+  startDateKey: string
+  endDateKey: string
+  monthKey: string
+  availableDates: string[]
+  availableSourceCount: number
+  availability: Record<DailyAnalysisSourceKey, boolean>
+  summaryCards: DailyAnalysisMetricCard[]
+  lines: DailyAnalysisLineSummary[]
+  sections: DailyAnalysisSection[]
+}
+
 interface BuildDailyAnalysisSnapshotParams {
   monthKey: string
   dateKey: string
+  activeLineNumbers: Set<number>
+  rpAwalData: RpWaferAwalSavedDocument | null
+  rpUpdateData: RpWaferSavedDocument | null
+  lhpData: LhpInputFgSavedDocument | null
+  lhpPershiftData: LhpInputFgPershiftSavedDocument | null
+  itemMappings: ItemMappingByLine[]
+  pvaCutoffDay: number | null
+  bpData: BpRekapBsSavedDocument | null
+  eepeManualData: EepeManualSavedDocument | null
+  eepeManualPershiftData: EepeManualPershiftSavedDocument | null
+  oeeEntryData: OeeEntrySavedDocument | null
+  downtimeDocuments: DowntimeSavedDocument[]
+}
+
+interface BuildDateRangeAnalysisSnapshotParams {
+  monthKey: string
+  startDateKey: string
+  endDateKey: string
   activeLineNumbers: Set<number>
   rpAwalData: RpWaferAwalSavedDocument | null
   rpUpdateData: RpWaferSavedDocument | null
@@ -1582,4 +1612,386 @@ export function buildDailyAnalysisSnapshot({
     lines,
     sections: [pva.section, lhpPershift.section, bp.totalSection, bp.gramasiSection, eepe.section, eepePershift.section, oee.section, downtime.section],
   }
+}
+
+interface DateRangeAggregationState {
+  rpAwalLineTotals: Map<number, number>
+  rpUpdateLineTotals: Map<number, number>
+  lhpLineTotals: Map<number, number>
+  bpLineNumerator: Map<number, number>
+  bpLineDenominator: Map<number, number>
+  bpTotalNumerator: number
+  bpTotalDenominator: number
+  eepeLineNumerator: Map<number, number>
+  eepeLineDenominator: Map<number, number>
+  eepeTotalNumerator: number
+  eepeTotalDenominator: number
+  oeeRejectLineTotals: Map<number, number>
+  oeeOutputKgLineTotals: Map<number, number>
+  oeeLineCalendarTime: Map<number, number>
+  oeeLineOperatingTime: Map<number, number>
+  oeeLineNetOperatingTime: Map<number, number>
+  oeeLineStandardOutputKg: Map<number, number>
+  oeeLineActualOutputKg: Map<number, number>
+  oeeLineGoodOutputKg: Map<number, number>
+  oeeTotalCalendarTime: number
+  oeeTotalOperatingTime: number
+  oeeTotalNetOperatingTime: number
+  oeeTotalStandardOutputKg: number
+  oeeTotalActualOutputKg: number
+  oeeTotalGoodOutputKg: number
+  downtimeLineTotals: Map<number, number>
+  allDates: Set<string>
+  sourceAvailability: Record<DailyAnalysisSourceKey, boolean>
+  lineNumbers: Set<number>
+}
+
+function initAggregationState(): DateRangeAggregationState {
+  return {
+    rpAwalLineTotals: new Map(),
+    rpUpdateLineTotals: new Map(),
+    lhpLineTotals: new Map(),
+    bpLineNumerator: new Map(),
+    bpLineDenominator: new Map(),
+    bpTotalNumerator: 0,
+    bpTotalDenominator: 0,
+    eepeLineNumerator: new Map(),
+    eepeLineDenominator: new Map(),
+    eepeTotalNumerator: 0,
+    eepeTotalDenominator: 0,
+    oeeRejectLineTotals: new Map(),
+    oeeOutputKgLineTotals: new Map(),
+    oeeLineCalendarTime: new Map(),
+    oeeLineOperatingTime: new Map(),
+    oeeLineNetOperatingTime: new Map(),
+    oeeLineStandardOutputKg: new Map(),
+    oeeLineActualOutputKg: new Map(),
+    oeeLineGoodOutputKg: new Map(),
+    oeeTotalCalendarTime: 0,
+    oeeTotalOperatingTime: 0,
+    oeeTotalNetOperatingTime: 0,
+    oeeTotalStandardOutputKg: 0,
+    oeeTotalActualOutputKg: 0,
+    oeeTotalGoodOutputKg: 0,
+    downtimeLineTotals: new Map(),
+    allDates: new Set(),
+    sourceAvailability: {
+      "rp-awal": false,
+      "rp-update": false,
+      lhp: false,
+      "lhp-pershift": false,
+      bp: false,
+      "eepe-manual": false,
+      "oee-entry": false,
+      downtime: false,
+    },
+    lineNumbers: new Set(),
+  }
+}
+
+function accumulateAggregationState(
+  state: DateRangeAggregationState,
+  daily: DailyAnalysisSnapshot,
+  dailyOeeData: OeeEntrySavedDocument | null,
+  preferredMonth: number | undefined,
+): void {
+  const { dateKey, availability, lines } = daily
+
+  state.allDates.add(dateKey)
+
+  for (const [key, value] of Object.entries(availability)) {
+    if (value) {
+      state.sourceAvailability[key as DailyAnalysisSourceKey] = true
+    }
+  }
+
+  for (const line of lines) {
+    state.lineNumbers.add(line.lineNumber)
+
+    pushMapTotal(state.rpAwalLineTotals, line.lineNumber, line.rpAwalPlan)
+    pushMapTotal(state.rpUpdateLineTotals, line.lineNumber, line.rpUpdatePlan)
+    pushMapTotal(state.lhpLineTotals, line.lineNumber, line.lhpActual)
+    pushMapTotal(state.downtimeLineTotals, line.lineNumber, line.downtimeMinutes)
+    pushMapTotal(state.oeeRejectLineTotals, line.lineNumber, line.oeeRejects)
+    pushMapTotal(state.oeeOutputKgLineTotals, line.lineNumber, line.oeeActualOutputKg)
+  }
+
+  for (const section of daily.sections) {
+    if (section.key === "bp-total" && section.available) {
+      for (const row of section.rows) {
+        const lineLabel = String(row[0] ?? "").trim()
+        const lineNumber = normalizeLineNumber(lineLabel)
+        if (lineNumber === null) continue
+        const percentStr = String(row[3] ?? "").replace("%", "").trim()
+        const percentValue = parsePercentNumber(percentStr)
+        if (percentValue !== null) {
+          state.bpLineNumerator.set(lineNumber, (state.bpLineNumerator.get(lineNumber) ?? 0) + percentValue)
+          state.bpLineDenominator.set(lineNumber, (state.bpLineDenominator.get(lineNumber) ?? 0) + 100)
+        }
+      }
+      const overallStat = section.stats.find((s) => s.label === "Total %")
+      if (overallStat) {
+        const val = parsePercentNumber(overallStat.value)
+        if (val !== null) {
+          state.bpTotalNumerator += val
+          state.bpTotalDenominator += 100
+        }
+      }
+    }
+
+    if (section.key === "eepe-manual" && section.available) {
+      for (const row of section.rows) {
+        const lineLabel = String(row[0] ?? "").trim()
+        const lineNumber = normalizeLineNumber(lineLabel)
+        if (lineNumber === null) continue
+        const percentStr = String(row[3] ?? "").replace("%", "").trim()
+        const percentValue = parsePercentNumber(percentStr)
+        if (percentValue !== null) {
+          state.eepeLineNumerator.set(lineNumber, (state.eepeLineNumerator.get(lineNumber) ?? 0) + percentValue)
+          state.eepeLineDenominator.set(lineNumber, (state.eepeLineDenominator.get(lineNumber) ?? 0) + 100)
+        }
+      }
+    }
+  }
+
+  if (dailyOeeData && dailyOeeData.aoa.length >= 2) {
+    const semanticRows = parseOeeEntrySemanticRows(dailyOeeData.aoa, preferredMonth)
+    const dateRows = semanticRows.filter((row) => row.dateKey === dateKey)
+    for (const row of dateRows) {
+      const metrics = computeOeeMetricsFromRowLike(row)
+      pushMapTotal(state.oeeLineCalendarTime, row.lineNumber, row.calendarTime)
+      if (metrics.availabilityRate !== null) {
+        const existing = state.oeeLineOperatingTime.get(row.lineNumber) ?? 0
+        state.oeeLineOperatingTime.set(row.lineNumber, existing + metrics.availabilityRate)
+      }
+      pushMapTotal(state.oeeLineStandardOutputKg, row.lineNumber, row.standardOutputKg)
+      pushMapTotal(state.oeeLineActualOutputKg, row.lineNumber, row.actualOutputKg)
+      pushMapTotal(state.oeeLineGoodOutputKg, row.lineNumber, row.goodOutputKg)
+
+      state.oeeTotalCalendarTime += row.calendarTime ?? 0
+      state.oeeTotalOperatingTime += metrics.availabilityRate ?? 0
+      state.oeeTotalStandardOutputKg += row.standardOutputKg ?? 0
+      state.oeeTotalActualOutputKg += row.actualOutputKg ?? 0
+      state.oeeTotalGoodOutputKg += row.goodOutputKg ?? 0
+    }
+  }
+}
+
+function buildAggregatedLineSummaries(state: DateRangeAggregationState): DailyAnalysisLineSummary[] {
+  const lineNumbers = Array.from(state.lineNumbers).sort((a, b) => a - b)
+
+  return lineNumbers.map((lineNumber) => {
+    const bpNumerator = state.bpLineNumerator.get(lineNumber) ?? 0
+    const bpDenominator = state.bpLineDenominator.get(lineNumber) ?? 0
+    const bpPercent = bpDenominator > 0 ? (bpNumerator / bpDenominator) * 100 : null
+
+    const eepeNumerator = state.eepeLineNumerator.get(lineNumber) ?? 0
+    const eepeDenominator = state.eepeLineDenominator.get(lineNumber) ?? 0
+    const eepePercent = eepeDenominator > 0 ? (eepeNumerator / eepeDenominator) * 100 : null
+
+    const calendarTime = state.oeeLineCalendarTime.get(lineNumber) ?? 0
+    const operatingTime = state.oeeLineOperatingTime.get(lineNumber) ?? 0
+    const availability = calendarTime > 0 ? (operatingTime / calendarTime) * 100 : 0
+
+    const standardOutput = state.oeeLineStandardOutputKg.get(lineNumber) ?? 0
+    const actualOutput = state.oeeLineActualOutputKg.get(lineNumber) ?? 0
+    const performance = standardOutput > 0 ? (actualOutput / standardOutput) * 100 : 0
+
+    const goodOutput = state.oeeLineGoodOutputKg.get(lineNumber) ?? 0
+    const quality = actualOutput > 0 ? (goodOutput / actualOutput) * 100 : 0
+
+    const oeePercent = (availability * performance * quality) / 10000
+
+    return {
+      lineNumber,
+      lineLabel: formatLineLabel(lineNumber),
+      rpAwalPlan: getNumberOrNull(state.rpAwalLineTotals, lineNumber),
+      rpUpdatePlan: getNumberOrNull(state.rpUpdateLineTotals, lineNumber),
+      lhpActual: getNumberOrNull(state.lhpLineTotals, lineNumber),
+      bpTotalBs: bpPercent,
+      eepeTotalBs: eepePercent,
+      oeeRejects: getNumberOrNull(state.oeeRejectLineTotals, lineNumber),
+      oeeActualOutputKg: getNumberOrNull(state.oeeOutputKgLineTotals, lineNumber),
+      oeePercent: oeePercent > 0 ? oeePercent : null,
+      downtimeMinutes: getNumberOrNull(state.downtimeLineTotals, lineNumber),
+    }
+  })
+}
+
+function buildAggregatedSections(
+  allDailySections: DailyAnalysisSection[][],
+): DailyAnalysisSection[] {
+  const sectionKeys: DailyAnalysisSectionKey[] = [
+    "plan-vs-actual",
+    "lhp-pershift",
+    "bp-total",
+    "bp-gramasi",
+    "eepe-manual",
+    "eepe-manual-pershift",
+    "oee-entry",
+    "downtime",
+  ]
+
+  const sectionLabels: Partial<Record<DailyAnalysisSectionKey, string>> = {
+    "plan-vs-actual": "Plan vs Actual",
+    "lhp-pershift": "LHP Input FG Pershift",
+    "bp-total": "BP Rekap BS (Total)",
+    "bp-gramasi": "BP Rekap BS (Per Gramasi)",
+    "eepe-manual": "EEPE Manual",
+    "eepe-manual-pershift": "EEPE Manual Pershift",
+    "oee-entry": "OEE Entry",
+    downtime: "Downtime",
+  }
+
+  const sectionDescriptions: Partial<Record<DailyAnalysisSectionKey, string>> = {
+    "plan-vs-actual": "Perbandingan RP Awal, RP Update, dan LHP untuk rentang tanggal terpilih.",
+    "lhp-pershift": "Detail output LHP per item dengan susunan source dan shift.",
+    "bp-total": "Persentase total BS Packing per line untuk rentang tanggal.",
+    "bp-gramasi": "Persentase BS Packing per gramasi untuk rentang tanggal.",
+    "eepe-manual": "Data persentase BS manual EEPE TOTAL per line untuk rentang tanggal.",
+    "eepe-manual-pershift": "Detail BS manual EEPE per line, rasa, dan metric dengan susunan shift.",
+    "oee-entry": "Data OEE Entry per line/shift/regu untuk rentang tanggal.",
+    downtime: "Event downtime dan stop line untuk rentang tanggal.",
+  }
+
+  return sectionKeys.map((key) => {
+    const allRows: CellValue[][] = []
+    let hasData = false
+    const allStats: DailyAnalysisSectionStat[] = []
+
+    for (const dailySections of allDailySections) {
+      const section = dailySections.find((s) => s.key === key)
+      if (!section) continue
+      if (section.available) hasData = true
+
+      const dateKey = section.stats.find((s) => s.label === "Tanggal")?.value ?? ""
+
+      if (section.columns.length > 0) {
+        for (const row of section.rows) {
+          allRows.push([dateKey, ...row])
+        }
+      }
+
+      for (const stat of section.stats) {
+        if (!allStats.some((s) => s.label === stat.label)) {
+          allStats.push(stat)
+        }
+      }
+    }
+
+    const baseSection = allDailySections[0]?.find((s) => s.key === key)
+    const baseColumns = baseSection?.columns ?? []
+    const label = sectionLabels[key] ?? key
+    const description = sectionDescriptions[key] ?? key
+
+    return {
+      key,
+      label,
+      description,
+      available: hasData,
+      rowCount: allRows.length,
+      columns: baseColumns.length > 0 ? ["Tanggal", ...baseColumns] : ["Tanggal"],
+      rows: allRows,
+      stats: allStats,
+    }
+  })
+}
+
+export function buildDateRangeAnalysisSnapshot({
+  startDateKey,
+  endDateKey,
+  monthKey,
+  activeLineNumbers,
+  rpAwalData,
+  rpUpdateData,
+  lhpData,
+  lhpPershiftData,
+  itemMappings,
+  pvaCutoffDay,
+  bpData,
+  eepeManualData,
+  eepeManualPershiftData,
+  oeeEntryData,
+  downtimeDocuments,
+}: BuildDateRangeAnalysisSnapshotParams): DateRangeAnalysisSnapshot {
+  const preferredMonth = parseMonthFromMonthKey(monthKey)
+  const state = initAggregationState()
+  const allDailySections: DailyAnalysisSection[][] = []
+
+  const datesInRange = getDatesInRange(startDateKey, endDateKey)
+
+  for (const dateKey of datesInRange) {
+    const daily = buildDailyAnalysisSnapshot({
+      monthKey,
+      dateKey,
+      activeLineNumbers,
+      rpAwalData,
+      rpUpdateData,
+      lhpData,
+      lhpPershiftData,
+      itemMappings,
+      pvaCutoffDay,
+      bpData,
+      eepeManualData,
+      eepeManualPershiftData,
+      oeeEntryData,
+      downtimeDocuments,
+    })
+
+    accumulateAggregationState(state, daily, oeeEntryData, preferredMonth)
+    allDailySections.push(daily.sections)
+  }
+
+  const lines = buildAggregatedLineSummaries(state)
+
+  const bpTotalPercent = state.bpTotalDenominator > 0
+    ? (state.bpTotalNumerator / state.bpTotalDenominator) * 100
+    : null
+
+  const eepeTotalPercent = state.eepeTotalDenominator > 0
+    ? (state.eepeTotalNumerator / state.eepeTotalDenominator) * 100
+    : null
+
+  const oeeAvailability = state.oeeTotalCalendarTime > 0
+    ? (state.oeeTotalOperatingTime / state.oeeTotalCalendarTime) * 100
+    : 0
+  const oeePerformance = state.oeeTotalStandardOutputKg > 0
+    ? (state.oeeTotalActualOutputKg / state.oeeTotalStandardOutputKg) * 100
+    : 0
+  const oeeQuality = state.oeeTotalActualOutputKg > 0
+    ? (state.oeeTotalGoodOutputKg / state.oeeTotalActualOutputKg) * 100
+    : 0
+  const oeeTotalPercent = (oeeAvailability * oeePerformance * oeeQuality) / 10000
+
+  const sections = buildAggregatedSections(allDailySections)
+
+  return {
+    startDateKey,
+    endDateKey,
+    monthKey,
+    availableDates: Array.from(state.allDates).sort((a, b) => a.localeCompare(b)),
+    availableSourceCount: Object.values(state.sourceAvailability).filter(Boolean).length,
+    availability: state.sourceAvailability,
+    summaryCards: buildSummaryCards(lines, state.sourceAvailability, bpTotalPercent, eepeTotalPercent, oeeTotalPercent > 0 ? oeeTotalPercent : null),
+    lines,
+    sections,
+  }
+}
+
+function getDatesInRange(startKey: string, endKey: string): string[] {
+  const dates: string[] = []
+  const start = parseDateKey(startKey)
+  const end = parseDateKey(endKey)
+  if (!start || !end) return [startKey]
+
+  const startDate = new Date(start)
+  const endDate = new Date(end)
+  const current = new Date(startDate)
+  while (current <= endDate) {
+    dates.push(
+      `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, "0")}-${String(current.getDate()).padStart(2, "0")}`
+    )
+    current.setDate(current.getDate() + 1)
+  }
+  return dates
 }

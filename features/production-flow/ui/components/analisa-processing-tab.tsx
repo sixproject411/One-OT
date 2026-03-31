@@ -3,6 +3,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import { CalendarIcon, Database, Info, Layers3, Loader2 } from "lucide-react"
+import type { DateRange } from "react-day-picker"
 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
@@ -45,6 +46,7 @@ import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/fe
 import { subscribeRpWaferByMonth, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import {
   buildDailyAnalysisSnapshot,
+  buildDateRangeAnalysisSnapshot,
   type DailyAnalysisMetricCard,
   type DailyAnalysisSection,
   getMonthDateKeys,
@@ -186,10 +188,11 @@ function getAnalysisSectionGridTemplate(section: DailyAnalysisSection): string {
     return section.columns.map((column) => templateByColumn[column] ?? "minmax(140px,1fr)").join(" ")
   }
   if (section.key === "downtime") {
-    return "minmax(140px,1fr) minmax(88px,0.7fr) minmax(88px,0.7fr) minmax(110px,0.8fr) minmax(120px,0.9fr) minmax(110px,0.8fr) minmax(360px,2.4fr)"
+    return "minmax(100px,0.8fr) minmax(140px,1fr) minmax(88px,0.7fr) minmax(88px,0.7fr) minmax(110px,0.8fr) minmax(120px,0.9fr) minmax(110px,0.8fr) minmax(360px,2.4fr)"
   }
   if (section.key === "lhp-pershift") {
     return [
+      "minmax(100px,0.8fr)",
       "minmax(92px,0.75fr)",
       "minmax(118px,0.95fr)",
       "minmax(240px,1.9fr)",
@@ -198,6 +201,7 @@ function getAnalysisSectionGridTemplate(section: DailyAnalysisSection): string {
   }
   if (section.key === "eepe-manual-pershift") {
     return [
+      "minmax(100px,0.8fr)",
       "minmax(92px,0.75fr)",
       "minmax(96px,0.75fr)",
       "minmax(220px,1.8fr)",
@@ -216,6 +220,28 @@ function parseDateKey(dateKey: string): Date | undefined {
   const date = new Date(year, monthIndex, day)
   if (date.getFullYear() !== year || date.getMonth() !== monthIndex || date.getDate() !== day) return undefined
   return date
+}
+
+function toDateKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+}
+
+function getWeekToDateRange(): DateRange {
+  const now = new Date()
+  const dayOfWeek = now.getDay()
+  const mondayOffset = dayOfWeek === 0 ? 6 : dayOfWeek - 1
+  const monday = new Date(now)
+  monday.setDate(now.getDate() - mondayOffset)
+  monday.setHours(0, 0, 0, 0)
+  return { from: monday, to: now }
+}
+
+function formatDateRangeLabel(range: DateRange | undefined): string {
+  if (!range?.from) return "Pilih rentang tanggal"
+  const fromLabel = DATE_LABEL_FORMATTER.format(range.from)
+  if (!range.to) return fromLabel
+  const toLabel = DATE_LABEL_FORMATTER.format(range.to)
+  return `${fromLabel} - ${toLabel}`
 }
 
 function formatDateLabel(dateKey: string): string {
@@ -434,13 +460,13 @@ const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtual
           </div>
           ))}
         </div>
-      <div ref={parentRef} className="h-[300px] overflow-auto sm:h-[360px]" style={{ contain: "strict" }}>
+      <div ref={parentRef} className="h-[240px] overflow-auto sm:h-[300px] md:h-[360px]" style={{ contain: "strict" }}>
         <div className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
           {virtualRows.map((virtualRow) => {
             const line = rows[virtualRow.index]
             return (
               <button
-                key={line.lineNumber}
+                key={`line-row-${virtualRow.index}`}
                 type="button"
                 className="absolute left-0 top-0 grid w-full border-b text-left text-xs hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 style={{
@@ -454,7 +480,7 @@ const AnalysisLineSummaryVirtualTable = memo(function AnalysisLineSummaryVirtual
                   const value = getLineSummaryValue(line, column.key)
                   return (
                     <div
-                      key={`${line.lineNumber}-${column.key}`}
+                      key={`line-cell-${virtualRow.index}-${columnIndex}`}
                       className={cn(
                         "px-3 py-2 whitespace-normal break-words [overflow-wrap:anywhere]",
                         columnIndex < columns.length - 1 ? "border-r" : "",
@@ -514,12 +540,12 @@ const AnalysisSectionVirtualTable = memo(function AnalysisSectionVirtualTable({ 
   }
 
   return (
-    <div ref={parentRef} className="h-[280px] overflow-auto sm:h-[320px]" style={{ contain: "strict" }}>
+    <div ref={parentRef} className="h-[220px] overflow-auto sm:h-[280px] md:h-[320px]" style={{ contain: "strict" }}>
       <div className="relative" style={widthOwnerStyle}>
         <div className="sticky top-0 z-10 grid border-b bg-muted/95 text-xs font-medium text-muted-foreground backdrop-blur supports-[backdrop-filter]:bg-muted/80" style={sharedGridStyle}>
-          {section.columns.map((column) => (
+          {section.columns.map((column, colIndex) => (
             <div
-              key={`${section.key}-${column}`}
+              key={`${section.key}-header-${colIndex}`}
               className={cn(
                 "border-r px-3 py-2 whitespace-normal break-words [overflow-wrap:anywhere] last:border-r-0",
                 section.key === "lhp-pershift" ? "whitespace-pre-line leading-4" : "",
@@ -534,7 +560,7 @@ const AnalysisSectionVirtualTable = memo(function AnalysisSectionVirtualTable({ 
             const row = section.rows[virtualRow.index] ?? []
             return (
               <div
-                key={`${section.key}-${virtualRow.index}`}
+                key={`${section.key}-row-${virtualRow.index}`}
                 data-index={virtualRow.index}
                 ref={rowVirtualizer.measureElement}
                 className="absolute left-0 right-0 top-0 grid border-b text-xs"
@@ -544,9 +570,9 @@ const AnalysisSectionVirtualTable = memo(function AnalysisSectionVirtualTable({ 
                   minHeight: `${virtualRow.size}px`,
                 }}
                 >
-                  {section.columns.map((column, cellIndex) => (
+                  {section.columns.map((_column, cellIndex) => (
                     <div
-                      key={`${section.key}-${virtualRow.index}-${column}-${cellIndex}`}
+                      key={`${section.key}-cell-${virtualRow.index}-${cellIndex}`}
                       className={cn(
                         "min-w-0 border-r px-3 py-2 whitespace-normal break-words [overflow-wrap:anywhere] last:border-r-0",
                         cellIndex === 0 ? "font-medium" : "",
@@ -568,12 +594,14 @@ const AnalysisSectionVirtualTable = memo(function AnalysisSectionVirtualTable({ 
 
 export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumbers }: AnalisaProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
+  const [dateRangeMode, setDateRangeMode] = useState<"single" | "range">("single")
   const [selectedDateKey, setSelectedDateKey] = useState("")
+  const [selectedDateRange, setSelectedDateRange] = useState<DateRange | undefined>(undefined)
   const [selectedLine, setSelectedLine] = useState("all")
   const [selectedLineDetail, setSelectedLineDetail] = useState<DailyAnalysisLineSummary | null>(null)
   const [isInfoSheetOpen, setIsInfoSheetOpen] = useState(false)
-  const [hidePvaAwal, setHidePvaAwal] = useState(false)
-  const [hidePvaUpdate, setHidePvaUpdate] = useState(false)
+  const [hidePvaAwal, setHidePvaAwal] = useState(true)
+  const [hidePvaUpdate, setHidePvaUpdate] = useState(true)
   const [hidePvaLhp, setHidePvaLhp] = useState(false)
   const [itemMappings, setItemMappings] = useState<ItemMappingByLine[]>([])
   const [itemMappingsSnapshotProjectId, setItemMappingsSnapshotProjectId] = useState("")
@@ -764,8 +792,39 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
     return monthDateKeys[0] ?? ""
   }, [monthDateKeySet, monthDateKeys, reportMonthKey, selectedDateKey])
 
+  const effectiveDateRange = useMemo(() => {
+    if (dateRangeMode !== "range" || !selectedDateRange?.from) return null
+    const fromKey = toDateKey(selectedDateRange.from)
+    const toKey = selectedDateRange.to ? toDateKey(selectedDateRange.to) : fromKey
+    if (!monthDateKeySet.has(fromKey)) return null
+    if (selectedDateRange.to && !monthDateKeySet.has(toKey)) return null
+    return { from: fromKey, to: toKey }
+  }, [dateRangeMode, monthDateKeySet, selectedDateRange])
+
   const analysis = useMemo(() => {
-    if (!reportMonthKey || !effectiveSelectedDateKey) return null
+    if (!reportMonthKey) return null
+
+    if (dateRangeMode === "range" && effectiveDateRange) {
+      return buildDateRangeAnalysisSnapshot({
+        monthKey: reportMonthKey,
+        startDateKey: effectiveDateRange.from,
+        endDateKey: effectiveDateRange.to,
+        activeLineNumbers,
+        rpAwalData: scopedRpAwal,
+        rpUpdateData: scopedRpUpdate,
+        lhpData: scopedLhp,
+        lhpPershiftData: scopedLhpPershift,
+        itemMappings: scopedItemMappings,
+        pvaCutoffDay,
+        bpData: scopedBp,
+        eepeManualData: scopedEepe,
+        eepeManualPershiftData: scopedEepePershift,
+        oeeEntryData: scopedOee,
+        downtimeDocuments: scopedDowntime,
+      })
+    }
+
+    if (!effectiveSelectedDateKey) return null
     return buildDailyAnalysisSnapshot({
       monthKey: reportMonthKey,
       dateKey: effectiveSelectedDateKey,
@@ -782,7 +841,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       oeeEntryData: scopedOee,
       downtimeDocuments: scopedDowntime,
     })
-  }, [activeLineNumbers, effectiveSelectedDateKey, pvaCutoffDay, reportMonthKey, scopedBp, scopedDowntime, scopedEepe, scopedEepePershift, scopedItemMappings, scopedLhp, scopedLhpPershift, scopedOee, scopedRpAwal, scopedRpUpdate])
+  }, [activeLineNumbers, dateRangeMode, effectiveDateRange, effectiveSelectedDateKey, pvaCutoffDay, reportMonthKey, scopedBp, scopedDowntime, scopedEepe, scopedEepePershift, scopedItemMappings, scopedLhp, scopedLhpPershift, scopedOee, scopedRpAwal, scopedRpUpdate])
 
   const lineOptions = useMemo(() => buildLineOptions(analysis?.lines ?? [], activeLineNumbers), [activeLineNumbers, analysis?.lines])
   const effectiveSelectedLine = useMemo(() => {
@@ -861,7 +920,9 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
             Analisa Harian
           </CardTitle>
           <CardDescription>
-            Gabungkan RP Awal, RP Update, LHP, LHP Pershift, BP Rekap BS, EEPE Manual, EEPE Manual Pershift, OEE Entry, dan Downtime untuk satu tanggal.
+            {dateRangeMode === "range"
+              ? "Gabungkan data produksi untuk rentang tanggal. Persentase dihitung ulang dari total kumulatif, bukan rata-rata sederhana."
+              : "Gabungkan RP Awal, RP Update, LHP, LHP Pershift, BP Rekap BS, EEPE Manual, EEPE Manual Pershift, OEE Entry, dan Downtime untuk satu tanggal."}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -869,33 +930,85 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,260px)_minmax(0,220px)_minmax(0,220px)] xl:items-end">
               <div className="space-y-1.5">
                 <Label>Tanggal</Label>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex-1 rounded-md border px-3 py-2 text-xs font-medium transition-colors",
+                      dateRangeMode === "single" ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground hover:bg-muted/50",
+                    )}
+                    onClick={() => setDateRangeMode("single")}
+                  >
+                    Single
+                  </button>
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex-1 rounded-md border px-3 py-2 text-xs font-medium transition-colors",
+                      dateRangeMode === "range" ? "border-primary bg-primary/10 text-primary" : "bg-background text-muted-foreground hover:bg-muted/50",
+                    )}
+                    onClick={() => setDateRangeMode("range")}
+                  >
+                    Range
+                  </button>
+                </div>
                 <Popover>
                   <PopoverTrigger asChild>
                     <Button variant="outline" className="h-10 w-full justify-start text-left font-normal">
-                       <CalendarIcon className="mr-2 h-4 w-4" />
-                       {effectiveSelectedDateKey ? formatDateLabel(effectiveSelectedDateKey) : "Pilih tanggal"}
-                     </Button>
+                      <CalendarIcon className="mr-2 h-4 w-4" />
+                      {dateRangeMode === "range"
+                        ? formatDateRangeLabel(selectedDateRange)
+                        : effectiveSelectedDateKey
+                          ? formatDateLabel(effectiveSelectedDateKey)
+                          : "Pilih tanggal"}
+                    </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start">
-                    <Calendar
-                      mode="single"
-                      selected={selectedDate}
-                      defaultMonth={selectedDate ?? parseDateKey(monthDateKeys[0] ?? "")}
-                      onSelect={(date) => {
-                        if (!date) return
-                        const nextKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-                        if (monthDateKeySet.has(nextKey)) {
-                          setSelectedDateKey(nextKey)
-                        }
-                      }}
-                      disabled={(date) => {
-                        const nextKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-                        return !monthDateKeySet.has(nextKey)
-                      }}
-                      initialFocus
-                    />
+                    {dateRangeMode === "range" ? (
+                      <Calendar
+                        mode="range"
+                        selected={selectedDateRange}
+                        defaultMonth={selectedDateRange?.from ?? selectedDate ?? parseDateKey(monthDateKeys[0] ?? "")}
+                        onSelect={(range) => {
+                          setSelectedDateRange(range)
+                        }}
+                        disabled={(date) => {
+                          const nextKey = toDateKey(date)
+                          return !monthDateKeySet.has(nextKey)
+                        }}
+                        initialFocus
+                      />
+                    ) : (
+                      <Calendar
+                        mode="single"
+                        selected={selectedDate}
+                        defaultMonth={selectedDate ?? parseDateKey(monthDateKeys[0] ?? "")}
+                        onSelect={(date) => {
+                          if (!date) return
+                          const nextKey = toDateKey(date)
+                          if (monthDateKeySet.has(nextKey)) {
+                            setSelectedDateKey(nextKey)
+                          }
+                        }}
+                        disabled={(date) => {
+                          const nextKey = toDateKey(date)
+                          return !monthDateKeySet.has(nextKey)
+                        }}
+                        initialFocus
+                      />
+                    )}
                   </PopoverContent>
                 </Popover>
+                {dateRangeMode === "range" && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 w-full text-xs"
+                    onClick={() => setSelectedDateRange(getWeekToDateRange())}
+                  >
+                    Week-to-Date
+                  </Button>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -978,12 +1091,12 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
 
       {!loading && analysis ? (
         <> 
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-10">
+          <div className="grid grid-cols-2 gap-2 sm:gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-10">
             {visibleSummaryCards.map((card) => (
               <Card key={card.key}>
-                <CardContent className="space-y-1 p-4">
-                  <p className="text-xs text-muted-foreground">{card.label}</p>
-                  <p className="text-sm font-semibold sm:text-base">{formatMetricValue(card.value, card.unit)}</p>
+                <CardContent className="space-y-1 p-3 sm:p-4">
+                  <p className="text-[10px] sm:text-xs text-muted-foreground">{card.label}</p>
+                  <p className="text-xs sm:text-sm font-semibold md:text-base">{formatMetricValue(card.value, card.unit)}</p>
                 </CardContent>
               </Card>
             ))}
@@ -992,7 +1105,11 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Ringkasan Per Line</CardTitle>
-             <CardDescription>{formatDateLabel(analysis.dateKey)}</CardDescription>
+              <CardDescription>
+                {"startDateKey" in analysis
+                  ? `${formatDateLabel(analysis.startDateKey)} - ${formatDateLabel(analysis.endDateKey)}`
+                  : formatDateLabel(analysis.dateKey)}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto rounded-md border">
@@ -1008,7 +1125,11 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
                 <Database className="h-4 w-4" />
                 Detail per Sumber
               </CardTitle>
-              <CardDescription>Setiap section menunjukkan data mentah yang relevan untuk tanggal terpilih.</CardDescription>
+              <CardDescription>
+                {dateRangeMode === "range"
+                  ? "Data agregat dari semua tanggal dalam rentang terpilih. Setiap baris menunjukkan tanggal asalnya."
+                  : "Setiap section menunjukkan data mentah yang relevan untuk tanggal terpilih."}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <Accordion type="multiple" className="w-full space-y-3">

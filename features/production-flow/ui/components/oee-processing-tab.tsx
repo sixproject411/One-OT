@@ -273,7 +273,19 @@ function OeeComparisonVirtualTable({
                 <div className="border-r px-3 py-2">{row.lineLabel}</div>
                 <div className="border-r px-3 py-2">{row.shiftLabel}</div>
                 <div className="border-r px-3 py-2">{row.reguKey}</div>
-                <div className="border-r px-3 py-2 max-w-[180px] truncate">{row.itemCode}</div>
+                <div className="border-r px-3 py-2 max-w-[180px] truncate">
+                  {(() => {
+                    const allCodes = Array.from(new Set([...row.entryItemCodes, ...row.reportItemCodes])).sort()
+                    if (allCodes.length === 0) return "(NONE)"
+                    if (allCodes.length === 1) return allCodes[0]
+                    return (
+                      <span className="inline-flex items-center gap-1">
+                        <span className="truncate">{allCodes[0]}</span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground">+{allCodes.length - 1}</span>
+                      </span>
+                    )
+                  })()}
+                </div>
                 <div className="border-r px-3 py-2">{row.entryItemDescription}</div>
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryCalendarTime)} / {formatOutputNumber(row.reportCalendarTime)}</div>
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryNoOrder)} / {formatOutputNumber(row.reportNoOrder)}</div>

@@ -203,23 +203,18 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
 
       <div className="grid grid-cols-1 gap-2 rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
         <div>
-          <p className="text-[11px] text-muted-foreground">Item</p>
-          <p className="text-sm font-semibold">{row.itemCode}</p>
+          <p className="text-[11px] text-muted-foreground">Item (Entry)</p>
+          <p className="text-sm font-semibold">{row.entryItemCodes.length > 0 ? row.entryItemCodes.join(", ") : "-"}</p>
+          {row.entryItemDescription && row.entryItemDescription !== "-" ? (
+            <p className="text-xs text-muted-foreground">{row.entryItemDescription}</p>
+          ) : null}
         </div>
         <div>
-          <p className="text-[11px] text-muted-foreground">Nama Item</p>
-          <p className="text-sm font-semibold">{row.entryItemDescription}</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-2 rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
-        <div>
-          <p className="text-[11px] text-muted-foreground">Nama Item (Entry)</p>
-          <p className="text-sm">{row.entryItemDescription}</p>
-        </div>
-        <div>
-          <p className="text-[11px] text-muted-foreground">Nama Item (Report)</p>
-          <p className="text-sm">{row.reportItemDescription}</p>
+          <p className="text-[11px] text-muted-foreground">Item (Report)</p>
+          <p className="text-sm font-semibold">{row.reportItemCodes.length > 0 ? row.reportItemCodes.join(", ") : "-"}</p>
+          {row.reportItemDescription && row.reportItemDescription !== "-" ? (
+            <p className="text-xs text-muted-foreground">{row.reportItemDescription}</p>
+          ) : null}
         </div>
       </div>
 

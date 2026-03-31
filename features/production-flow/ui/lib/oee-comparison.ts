@@ -143,6 +143,8 @@ export interface OeeComparisonTableRow {
   shiftLabel: string
   reguKey: string
   itemCode: string
+  entryItemCodes: string[]
+  reportItemCodes: string[]
   entryItemDescription: string
   reportItemDescription: string
   entryRowCount: number
@@ -328,8 +330,8 @@ interface GroupAggregate {
   lineNumber: number
   shiftNumber: number
   reguKey: string
-  itemCode: string
-  itemDescription: string
+  itemCodes: Set<string>
+  itemDescriptions: Map<string, string>
   rowCount: number
   itemSet: Set<string>
   rateItemMap: Map<string, RateItemAggregate>
@@ -663,8 +665,8 @@ function normalizeItemCode(value: CellValue): string {
   return raw.toUpperCase()
 }
 
-function buildGroupKey(dateKey: string, lineNumber: number, shiftNumber: number, reguKey: string, itemCode: string): string {
-  return `${dateKey}__${lineNumber}__${shiftNumber}__${reguKey}__${itemCode}`
+function buildGroupKey(dateKey: string, lineNumber: number, shiftNumber: number, reguKey: string): string {
+  return `${dateKey}__${lineNumber}__${shiftNumber}__${reguKey}`
 }
 
 function collectHeaderMatches(row: CellValue[], tokens: string[]): number[] {
@@ -974,13 +976,14 @@ function collectEntryGroups(aoa: CellValue[][]): { map: Map<string, GroupAggrega
     const reguKey = normalizeRegu(row[columns.reguCol] ?? null)
     const itemCode = normalizeItemCode(row[columns.itemCol] ?? null)
     const itemDescription = String(row[columns.descriptionCol] ?? "").trim() || "-"
-    const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey, itemCode)
+    const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey)
 
-    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey, itemCode, itemDescription })
+    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey, itemCodes: new Set<string>(), itemDescriptions: new Map<string, string>() })
     group.rowCount += 1
     group.itemSet.add(itemCode)
-    if (group.itemDescription === "-" && itemDescription !== "-") {
-      group.itemDescription = itemDescription
+    group.itemCodes.add(itemCode)
+    if (itemDescription !== "-" && !group.itemDescriptions.has(itemCode)) {
+      group.itemDescriptions.set(itemCode, itemDescription)
     }
 
     const itemAggregate = getOrCreateRateItemAggregate(group.rateItemMap, itemCode)
@@ -1026,13 +1029,14 @@ function collectReportGroups(aoa: CellValue[][]): { map: Map<string, GroupAggreg
     const itemDescription = columns.descriptionCol >= 0
       ? String(row[columns.descriptionCol] ?? "").trim() || "-"
       : "-"
-    const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey, itemCode)
+    const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey)
 
-    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey, itemCode, itemDescription })
+    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey, itemCodes: new Set<string>(), itemDescriptions: new Map<string, string>() })
     group.rowCount += 1
     group.itemSet.add(itemCode)
-    if (group.itemDescription === "-" && itemDescription !== "-") {
-      group.itemDescription = itemDescription
+    group.itemCodes.add(itemCode)
+    if (itemDescription !== "-" && !group.itemDescriptions.has(itemCode)) {
+      group.itemDescriptions.set(itemCode, itemDescription)
     }
 
     const itemAggregate = getOrCreateRateItemAggregate(group.rateItemMap, itemCode)
@@ -1467,6 +1471,31 @@ export function buildOeeComparisonBase({
 
     const entryItems = Array.from(entryGroup?.itemSet ?? []).sort()
     const reportItems = Array.from(reportGroup?.itemSet ?? []).sort()
+
+    const allItemCodes = Array.from(new Set<string>([
+      ...Array.from(entryGroup?.itemCodes ?? []),
+      ...Array.from(reportGroup?.itemCodes ?? []),
+    ])).sort()
+    const entryItemCodes = Array.from(entryGroup?.itemCodes ?? []).sort()
+    const reportItemCodes = Array.from(reportGroup?.itemCodes ?? []).sort()
+
+    const displayItemCode = allItemCodes.length === 0
+      ? "(NONE)"
+      : allItemCodes.length <= 3
+        ? allItemCodes.join(", ")
+        : `(${allItemCodes.length} items)`
+
+    const entryItemDescription = entryGroup
+      ? (entryItemCodes.length === 1
+        ? (entryGroup.itemDescriptions.get(entryItemCodes[0]) ?? "-")
+        : "-")
+      : "-"
+    const reportItemDescription = reportGroup
+      ? (reportItemCodes.length === 1
+        ? (reportGroup.itemDescriptions.get(reportItemCodes[0]) ?? "-")
+        : "-")
+      : "-"
+
     rows.push({
       key,
       dateKey: seed.dateKey,
@@ -1475,9 +1504,11 @@ export function buildOeeComparisonBase({
       shiftNumber: seed.shiftNumber,
       shiftLabel: `Shift ${seed.shiftNumber}`,
       reguKey: seed.reguKey,
-      itemCode: seed.itemCode,
-      entryItemDescription: entryGroup?.itemDescription ?? "-",
-      reportItemDescription: reportGroup?.itemDescription ?? "-",
+      itemCode: displayItemCode,
+      entryItemCodes,
+      reportItemCodes,
+      entryItemDescription,
+      reportItemDescription,
       entryRowCount: entryGroup?.rowCount ?? 0,
       reportRowCount: reportGroup?.rowCount ?? 0,
       entryItemDistinctCount: entryGroup?.itemSet.size ?? 0,

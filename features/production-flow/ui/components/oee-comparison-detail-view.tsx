@@ -201,6 +201,28 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
         ) : null}
       </div>
 
+      <div className="grid grid-cols-1 gap-2 rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
+        <div>
+          <p className="text-[11px] text-muted-foreground">Item</p>
+          <p className="text-sm font-semibold">{row.itemCode}</p>
+        </div>
+        <div>
+          <p className="text-[11px] text-muted-foreground">Nama Item</p>
+          <p className="text-sm font-semibold">{row.entryItemDescription}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2 rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
+        <div>
+          <p className="text-[11px] text-muted-foreground">Nama Item (Entry)</p>
+          <p className="text-sm">{row.entryItemDescription}</p>
+        </div>
+        <div>
+          <p className="text-[11px] text-muted-foreground">Nama Item (Report)</p>
+          <p className="text-sm">{row.reportItemDescription}</p>
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="rounded-md border p-2">
           <p className="text-[11px] text-muted-foreground">Matched</p>

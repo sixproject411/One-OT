@@ -143,7 +143,8 @@ export interface OeeComparisonTableRow {
   shiftLabel: string
   reguKey: string
   itemCode: string
-  itemDescription: string
+  entryItemDescription: string
+  reportItemDescription: string
   entryRowCount: number
   reportRowCount: number
   entryItemDistinctCount: number
@@ -304,6 +305,7 @@ interface ReportColumns {
   namaShiftCol: number
   reguCol: number
   itemCol: number
+  descriptionCol: number
   calendarTimeCol: number
   noOrderCol: number
   breakTimeCol: number
@@ -820,6 +822,7 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
     const namaShiftCol = selectHeaderColumn(row, ["NAMASHIFT"])
     const reguCol = selectHeaderColumn(row, ["REGU"])
     const itemCol = selectHeaderColumn(row, ["KODEITEM"])
+    const descriptionCol = selectHeaderColumn(row, ["DESCRITEM", "DESCR ITEM"])
     const calendarTimeCol = selectHeaderColumn(row, ["CALENDARTIME"])
     const noOrderCol = selectHeaderColumn(row, ["TIDAK ADA ORDER", "NO ORDER"])
     const breakTimeCol = selectHeaderColumn(row, ["ISTIRAHAT", "BREAK TIME"])
@@ -867,6 +870,7 @@ function findReportColumns(aoa: CellValue[][]): ReportColumns | null {
         namaShiftCol,
         reguCol,
         itemCol,
+        descriptionCol,
         calendarTimeCol,
         noOrderCol,
         breakTimeCol,
@@ -1019,11 +1023,17 @@ function collectReportGroups(aoa: CellValue[][]): { map: Map<string, GroupAggreg
     if (!dateKey || lineNumber === null || shiftNumber === null) continue
     const reguKey = normalizeRegu(row[columns.reguCol] ?? null)
     const itemCode = normalizeItemCode(row[columns.itemCol] ?? null)
+    const itemDescription = columns.descriptionCol >= 0
+      ? String(row[columns.descriptionCol] ?? "").trim() || "-"
+      : "-"
     const key = buildGroupKey(dateKey, lineNumber, shiftNumber, reguKey, itemCode)
 
-    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey, itemCode, itemDescription: "-" })
+    const group = getOrCreateGroup(map, key, { dateKey, lineNumber, shiftNumber, reguKey, itemCode, itemDescription })
     group.rowCount += 1
     group.itemSet.add(itemCode)
+    if (group.itemDescription === "-" && itemDescription !== "-") {
+      group.itemDescription = itemDescription
+    }
 
     const itemAggregate = getOrCreateRateItemAggregate(group.rateItemMap, itemCode)
     itemAggregate.rowCount += 1
@@ -1466,7 +1476,8 @@ export function buildOeeComparisonBase({
       shiftLabel: `Shift ${seed.shiftNumber}`,
       reguKey: seed.reguKey,
       itemCode: seed.itemCode,
-      itemDescription: entryGroup?.itemDescription ?? reportGroup?.itemDescription ?? "-",
+      entryItemDescription: entryGroup?.itemDescription ?? "-",
+      reportItemDescription: reportGroup?.itemDescription ?? "-",
       entryRowCount: entryGroup?.rowCount ?? 0,
       reportRowCount: reportGroup?.rowCount ?? 0,
       entryItemDistinctCount: entryGroup?.itemSet.size ?? 0,

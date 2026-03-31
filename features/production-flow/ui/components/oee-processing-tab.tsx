@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   DEFAULT_OEE_COMPARISON_THRESHOLDS,
   sanitizeOeeComparisonThresholds,
@@ -111,6 +112,20 @@ const THRESHOLD_FIELDS: Array<{ key: keyof OeeComparisonThresholds; label: strin
   { key: "goodOutputKg", label: "Good Output Kg", unit: "kg" },
   { key: "actualOutput", label: "Actual Output", unit: "qty" },
 ]
+
+const MISMATCH_METRIC_OPTIONS = [
+  { key: "calendarTime", label: "Calendar Time" },
+  { key: "noOrder", label: "No Order" },
+  { key: "breakTime", label: "Break Time" },
+  { key: "maintenance", label: "Maintenance" },
+  { key: "trial", label: "Trial" },
+  { key: "scheduleLoss", label: "Schedule Loss" },
+  { key: "plannedDt", label: "Planned DT" },
+  { key: "unplannedDt", label: "Unplanned DT" },
+  { key: "standardOutput", label: "Standard Output" },
+  { key: "goodOutputKg", label: "Good Output Kg" },
+  { key: "actualOutput", label: "Actual Output" },
+] as const
 
 function formatThresholdInput(value: number): string {
   if (!Number.isFinite(value)) return ""
@@ -259,7 +274,7 @@ function OeeComparisonVirtualTable({
                 <div className="border-r px-3 py-2">{row.shiftLabel}</div>
                 <div className="border-r px-3 py-2">{row.reguKey}</div>
                 <div className="border-r px-3 py-2">{row.itemCode}</div>
-                <div className="border-r px-3 py-2">{row.itemDescription}</div>
+                <div className="border-r px-3 py-2">{row.entryItemDescription}</div>
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryCalendarTime)} / {formatOutputNumber(row.reportCalendarTime)}</div>
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryNoOrder)} / {formatOutputNumber(row.reportNoOrder)}</div>
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryBreakTime)} / {formatOutputNumber(row.reportBreakTime)}</div>
@@ -303,6 +318,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [statusFilter, setStatusFilter] = useState<OeeComparisonStatusFilter>("all")
   const [hideMatchedRows, setHideMatchedRows] = useState(false)
   const [hideZeroRows, setHideZeroRows] = useState(false)
+  const [mismatchMetricFilter, setMismatchMetricFilter] = useState<Set<string>>(new Set())
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [selectedDetailRowKey, setSelectedDetailRowKey] = useState<string | null>(null)
@@ -433,13 +449,28 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const comparisonRows = useMemo<OeeComparisonTableRow[]>(() => comparisonResult?.rows ?? [], [comparisonResult?.rows])
 
   const filteredComparisonRows = useMemo(
-    () =>
-      filterOeeComparisonRows(comparisonRows, {
+    () => {
+      const rows = filterOeeComparisonRows(comparisonRows, {
         status: statusFilter,
         hideMatched: hideMatchedRows,
         hideZero: hideZeroRows,
-      }),
-    [comparisonRows, hideMatchedRows, hideZeroRows, statusFilter],
+      })
+
+      if (statusFilter === "mismatch" && mismatchMetricFilter.size > 0) {
+        return rows.filter((row) =>
+          Array.from(mismatchMetricFilter).some((metricKey) => {
+            const gapKey = `gap${metricKey.charAt(0).toUpperCase()}${metricKey.slice(1)}` as keyof OeeComparisonTableRow
+            const gap = row[gapKey] as number | null | undefined
+            const thresholdKey = metricKey as keyof OeeComparisonThresholds
+            const threshold = appliedThresholds[thresholdKey] ?? 0
+            return gap != null && Math.abs(gap) > threshold
+          })
+        )
+      }
+
+      return rows
+    },
+    [comparisonRows, hideMatchedRows, hideZeroRows, statusFilter, mismatchMetricFilter, appliedThresholds],
   )
 
   const selectedDetailRow = useMemo(
@@ -460,6 +491,23 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     if (!open) {
       setSelectedDetailRowKey(null)
     }
+  }
+
+  function toggleMismatchMetric(key: string) {
+    setMismatchMetricFilter((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
+  function selectAllMismatchMetrics() {
+    setMismatchMetricFilter(new Set(MISMATCH_METRIC_OPTIONS.map((m) => m.key)))
+  }
+
+  function clearAllMismatchMetrics() {
+    setMismatchMetricFilter(new Set())
   }
 
   function handleThresholdInputChange(key: keyof OeeComparisonThresholds, value: string) {
@@ -566,7 +614,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           row.shiftLabel,
           row.reguKey,
           row.itemCode,
-          row.itemDescription,
+          row.entryItemDescription,
           row.entryCalendarTime,
           row.reportCalendarTime,
           row.gapCalendarTime,
@@ -786,6 +834,57 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                   </SelectContent>
                 </Select>
               </div>
+
+              {statusFilter === "mismatch" && (
+                <div className="space-y-1">
+                  <Label className="text-xs">Metric Selisih</Label>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" size="sm" className="h-8 w-full justify-start text-xs font-normal">
+                        {mismatchMetricFilter.size === 0
+                          ? "Semua metric"
+                          : `${mismatchMetricFilter.size} / ${MISMATCH_METRIC_OPTIONS.length} dipilih`}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-[min(92vw,320px)] p-0">
+                      <div className="p-3">
+                        <div className="flex gap-1.5">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 flex-1 px-2 text-xs"
+                            onClick={selectAllMismatchMetrics}
+                          >
+                            Pilih Semua
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-6 flex-1 px-2 text-xs"
+                            onClick={clearAllMismatchMetrics}
+                          >
+                            Hapus Semua
+                          </Button>
+                        </div>
+                        <div className="mt-2 space-y-1.5">
+                          {MISMATCH_METRIC_OPTIONS.map((metric) => (
+                            <label
+                              key={metric.key}
+                              className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-0.5 hover:bg-accent"
+                            >
+                              <Checkbox
+                                checked={mismatchMetricFilter.has(metric.key)}
+                                onCheckedChange={() => toggleMismatchMetric(metric.key)}
+                              />
+                              <span className="text-xs">{metric.label}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              )}
 
               <div className="flex items-center gap-2 self-end pb-1">
                 <Switch id="hide-matched-oee-comparison" checked={hideMatchedRows} onCheckedChange={setHideMatchedRows} />

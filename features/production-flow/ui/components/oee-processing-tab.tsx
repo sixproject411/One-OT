@@ -179,7 +179,7 @@ const OEE_TABLE_COLUMNS = [
   { key: "line", label: "Line", className: "minmax(88px, 0.85fr)" },
   { key: "shift", label: "Shift", className: "minmax(84px, 0.85fr)" },
   { key: "regu", label: "Regu", className: "minmax(70px, 0.7fr)" },
-  { key: "item", label: "Item", className: "minmax(120px, 1fr)" },
+  { key: "item", label: "Item", className: "minmax(160px, 1.2fr)" },
   { key: "item-desc", label: "Nama Item", className: "minmax(300px, 2.5fr)" },
   { key: "calendar", label: "Calendar (E/R)", className: "minmax(140px, 1.15fr)" },
   { key: "no-order", label: "No Order (E/R)", className: "minmax(140px, 1.15fr)" },
@@ -328,6 +328,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [reportSnapshotKey, setReportSnapshotKey] = useState("")
 
   const [statusFilter, setStatusFilter] = useState<OeeComparisonStatusFilter>("all")
+  const [lineFilter, setLineFilter] = useState("all")
+  const [shiftFilter, setShiftFilter] = useState("all")
+  const [reguFilter, setReguFilter] = useState("all")
   const [hideMatchedRows, setHideMatchedRows] = useState(false)
   const [hideZeroRows, setHideZeroRows] = useState(false)
   const [mismatchMetricFilter, setMismatchMetricFilter] = useState<Set<string>>(new Set())
@@ -460,13 +463,39 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
   const comparisonRows = useMemo<OeeComparisonTableRow[]>(() => comparisonResult?.rows ?? [], [comparisonResult?.rows])
 
+  const uniqueFilterValues = useMemo(() => {
+    const lines = new Set<string>()
+    const shifts = new Set<string>()
+    const regus = new Set<string>()
+    for (const row of comparisonRows) {
+      lines.add(row.lineLabel)
+      shifts.add(row.shiftLabel)
+      regus.add(row.reguKey)
+    }
+    return {
+      lines: Array.from(lines).sort(),
+      shifts: Array.from(shifts).sort(),
+      regus: Array.from(regus).sort(),
+    }
+  }, [comparisonRows])
+
   const filteredComparisonRows = useMemo(
     () => {
-      const rows = filterOeeComparisonRows(comparisonRows, {
+      let rows = filterOeeComparisonRows(comparisonRows, {
         status: statusFilter,
         hideMatched: hideMatchedRows,
         hideZero: hideZeroRows,
       })
+
+      if (lineFilter !== "all") {
+        rows = rows.filter((row) => row.lineLabel === lineFilter)
+      }
+      if (shiftFilter !== "all") {
+        rows = rows.filter((row) => row.shiftLabel === shiftFilter)
+      }
+      if (reguFilter !== "all") {
+        rows = rows.filter((row) => row.reguKey === reguFilter)
+      }
 
       if (statusFilter === "mismatch" && mismatchMetricFilter.size > 0) {
         return rows.filter((row) =>
@@ -482,7 +511,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
       return rows
     },
-    [comparisonRows, hideMatchedRows, hideZeroRows, statusFilter, mismatchMetricFilter, appliedThresholds],
+    [comparisonRows, hideMatchedRows, hideZeroRows, statusFilter, mismatchMetricFilter, appliedThresholds, lineFilter, shiftFilter, reguFilter],
   )
 
   const selectedDetailRow = useMemo(
@@ -828,7 +857,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
               <div className="space-y-1">
                 <Label className="text-xs">Status</Label>
                 <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as OeeComparisonStatusFilter)}>
@@ -843,6 +872,51 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                     <SelectItem value="split-item">Split item</SelectItem>
                     <SelectItem value="duplicate-note">Ada catatan duplikat</SelectItem>
                     <SelectItem value="ok">OK saja</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs">Line</Label>
+                <Select value={lineFilter} onValueChange={setLineFilter}>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue placeholder="Semua Line" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua Line</SelectItem>
+                    {uniqueFilterValues.lines.map((line) => (
+                      <SelectItem key={line} value={line}>{line}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs">Shift</Label>
+                <Select value={shiftFilter} onValueChange={setShiftFilter}>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue placeholder="Semua Shift" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua Shift</SelectItem>
+                    {uniqueFilterValues.shifts.map((shift) => (
+                      <SelectItem key={shift} value={shift}>{shift}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <Label className="text-xs">Regu</Label>
+                <Select value={reguFilter} onValueChange={setReguFilter}>
+                  <SelectTrigger className="h-8 text-xs">
+                    <SelectValue placeholder="Semua Regu" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Semua Regu</SelectItem>
+                    {uniqueFilterValues.regus.map((regu) => (
+                      <SelectItem key={regu} value={regu}>Regu {regu}</SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

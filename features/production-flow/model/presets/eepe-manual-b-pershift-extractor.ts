@@ -283,10 +283,15 @@ function findMetricRowIndexes(aoa: unknown[][]): Map<string, number> {
   return metricRows
 }
 
-export function extractEepeManualBPershiftByDay(
+function extractBSharedContext(
   workbook: XLSX.WorkBook,
   monthKey: string,
-): EepeManualBShiftExtractResult | null {
+): {
+  displayAoa: unknown[][]
+  rawAoa: unknown[][]
+  parsedMonth: { year: number; month: number }
+  dateGroups: Array<{ dateKey: string; shifts: Array<{ shift: EepeShiftCode; colIndex: number }> }>
+} | null {
   const bSheetName = findBSheetName(workbook)
   if (!bSheetName) {
     return null
@@ -332,6 +337,14 @@ export function extractEepeManualBPershiftByDay(
     return null
   }
 
+  return { displayAoa, rawAoa, parsedMonth, dateGroups }
+}
+
+function buildPershiftResult(
+  displayAoa: unknown[][],
+  rawAoa: unknown[][],
+  dateGroups: Array<{ dateKey: string; shifts: Array<{ shift: EepeShiftCode; colIndex: number }> }>,
+): EepeManualBShiftExtractResult | null {
   const metricRows = findMetricRowIndexes(displayAoa)
   if (metricRows.size === 0) {
     return null
@@ -371,6 +384,106 @@ export function extractEepeManualBPershiftByDay(
   })
 
   return dayShiftMetrics.size > 0 ? { dayShiftMetrics } : null
+}
+
+function buildPpicResult(
+  displayAoa: unknown[][],
+  rawAoa: unknown[][],
+  dateGroups: Array<{ dateKey: string; shifts: Array<{ shift: EepeShiftCode; colIndex: number }> }>,
+): EepeManualBPpicExtractResult | null {
+  const startRowIndex = findPpicStartRowIndex(displayAoa)
+  const endRowIndex = findPpicEndRowIndex(displayAoa, startRowIndex)
+  if (startRowIndex < 0 || endRowIndex <= startRowIndex) {
+    return null
+  }
+
+  const dayShiftItems = new Map<string, Map<EepeShiftCode, Map<string, number>>>()
+  const itemOrder: string[] = []
+  const seenItems = new Set<string>()
+
+  for (let rowIndex = startRowIndex; rowIndex < endRowIndex; rowIndex += 1) {
+    const displayRow = displayAoa[rowIndex] ?? []
+    const rawRow = rawAoa[rowIndex] ?? []
+    const label = String(displayRow[3] ?? "").replace(/\s+/g, " ").trim()
+    const unit = String(displayRow[4] ?? "").replace(/\s+/g, " ").trim()
+
+    if (!label) {
+      continue
+    }
+
+    let hasNonZeroValue = false
+    for (const { shifts } of dateGroups) {
+      for (const { colIndex } of shifts) {
+        if (Math.abs(toNumeric(rawRow[colIndex])) > 1e-9) {
+          hasNonZeroValue = true
+          break
+        }
+      }
+      if (hasNonZeroValue) {
+        break
+      }
+    }
+
+    if (label === "0" && !hasNonZeroValue) {
+      continue
+    }
+
+    const itemKey = buildPpicItemKey(label, unit)
+    if (!seenItems.has(itemKey)) {
+      seenItems.add(itemKey)
+      itemOrder.push(itemKey)
+    }
+
+    for (const { dateKey, shifts } of dateGroups) {
+      const shiftMap = dayShiftItems.get(dateKey) ?? new Map<EepeShiftCode, Map<string, number>>()
+
+      for (const { shift, colIndex } of shifts) {
+        const value = toNumeric(rawRow[colIndex])
+        const itemMap = shiftMap.get(shift) ?? new Map<string, number>()
+        if (Math.abs(value) > 1e-9) {
+          itemMap.set(itemKey, value)
+        }
+        shiftMap.set(shift, itemMap)
+      }
+
+      if (shiftMap.size > 0) {
+        dayShiftItems.set(dateKey, shiftMap)
+      }
+    }
+  }
+
+  return itemOrder.length > 0 ? { dayShiftItems, itemOrder } : null
+}
+
+export function extractEepeManualBCombined(
+  workbook: XLSX.WorkBook,
+  monthKey: string,
+): { pershift: EepeManualBShiftExtractResult | null; ppic: EepeManualBPpicExtractResult | null } {
+  const ctx = extractBSharedContext(workbook, monthKey)
+  if (!ctx) {
+    return { pershift: null, ppic: null }
+  }
+
+  const { displayAoa, rawAoa, dateGroups } = ctx
+
+  const pershift = buildPershiftResult(displayAoa, rawAoa, dateGroups)
+  const ppic = buildPpicResult(displayAoa, rawAoa, dateGroups)
+
+  return { pershift, ppic }
+}
+
+export function extractEepeManualBPershiftByDay(
+  workbook: XLSX.WorkBook,
+  monthKey: string,
+): EepeManualBShiftExtractResult | null {
+  return extractEepeManualBCombined(workbook, monthKey).pershift
+}
+
+export function extractEepeManualBPpicPershiftByDay(
+  workbook: XLSX.WorkBook,
+  monthKey: string,
+): EepeManualBPpicExtractResult | null {
+  return extractEepeManualBCombined(workbook, monthKey).ppic
 }
 
 export function buildEepeManualPershiftRecords(params: {
@@ -487,119 +600,6 @@ function buildPpicRowOrder(left: string, right: string): number {
   const byItem = leftItem.localeCompare(rightItem, undefined, { numeric: true })
   if (byItem !== 0) return byItem
   return leftUnit.localeCompare(rightUnit)
-}
-
-export function extractEepeManualBPpicPershiftByDay(
-  workbook: XLSX.WorkBook,
-  monthKey: string,
-): EepeManualBPpicExtractResult | null {
-  const bSheetName = findBSheetName(workbook)
-  if (!bSheetName) {
-    return null
-  }
-
-  const parsedMonth = parseMonthKey(monthKey)
-  if (!parsedMonth) {
-    return null
-  }
-
-  const worksheet = workbook.Sheets[bSheetName]
-  if (!worksheet) {
-    return null
-  }
-
-  const displayAoa = XLSX.utils.sheet_to_json(worksheet, {
-    header: 1,
-    raw: false,
-    blankrows: false,
-    defval: null,
-  }) as unknown[][]
-
-  const rawAoa = XLSX.utils.sheet_to_json(worksheet, {
-    header: 1,
-    raw: true,
-    blankrows: false,
-    defval: null,
-  }) as unknown[][]
-
-  const tanggalRowIndex = findAnchorRowIndex(displayAoa, "TGL")
-  const shiftRowIndex = findAnchorRowIndex(displayAoa, "SHIFT")
-  if (tanggalRowIndex < 0 || shiftRowIndex < 0 || shiftRowIndex <= tanggalRowIndex) {
-    return null
-  }
-
-  const dateGroups = collectDateGroups({
-    tanggalRow: displayAoa[tanggalRowIndex] ?? [],
-    shiftRow: displayAoa[shiftRowIndex] ?? [],
-    year: parsedMonth.year,
-    month: parsedMonth.month,
-  })
-  if (dateGroups.length === 0) {
-    return null
-  }
-
-  const startRowIndex = findPpicStartRowIndex(displayAoa)
-  const endRowIndex = findPpicEndRowIndex(displayAoa, startRowIndex)
-  if (startRowIndex < 0 || endRowIndex <= startRowIndex) {
-    return null
-  }
-
-  const dayShiftItems = new Map<string, Map<EepeShiftCode, Map<string, number>>>()
-  const itemOrder: string[] = []
-  const seenItems = new Set<string>()
-
-  for (let rowIndex = startRowIndex; rowIndex < endRowIndex; rowIndex += 1) {
-    const displayRow = displayAoa[rowIndex] ?? []
-    const rawRow = rawAoa[rowIndex] ?? []
-    const label = String(displayRow[3] ?? "").replace(/\s+/g, " ").trim()
-    const unit = String(displayRow[4] ?? "").replace(/\s+/g, " ").trim()
-
-    if (!label) {
-      continue
-    }
-
-    let hasNonZeroValue = false
-    for (const { shifts } of dateGroups) {
-      for (const { colIndex } of shifts) {
-        if (Math.abs(toNumeric(rawRow[colIndex])) > 1e-9) {
-          hasNonZeroValue = true
-          break
-        }
-      }
-      if (hasNonZeroValue) {
-        break
-      }
-    }
-
-    if (label === "0" && !hasNonZeroValue) {
-      continue
-    }
-
-    const itemKey = buildPpicItemKey(label, unit)
-    if (!seenItems.has(itemKey)) {
-      seenItems.add(itemKey)
-      itemOrder.push(itemKey)
-    }
-
-    for (const { dateKey, shifts } of dateGroups) {
-      const shiftMap = dayShiftItems.get(dateKey) ?? new Map<EepeShiftCode, Map<string, number>>()
-
-      for (const { shift, colIndex } of shifts) {
-        const value = toNumeric(rawRow[colIndex])
-        const itemMap = shiftMap.get(shift) ?? new Map<string, number>()
-        if (Math.abs(value) > 1e-9) {
-          itemMap.set(itemKey, value)
-        }
-        shiftMap.set(shift, itemMap)
-      }
-
-      if (shiftMap.size > 0) {
-        dayShiftItems.set(dateKey, shiftMap)
-      }
-    }
-  }
-
-  return itemOrder.length > 0 ? { dayShiftItems, itemOrder } : null
 }
 
 export function buildEepeManualPpicPershiftRecords(params: {
@@ -915,4 +915,4 @@ export function buildEepeManualPpicPershiftPreview(
   }
 }
 
-export type { EepeManualBPpicExtractResult, EepeManualPpicDayRecord }
+export type { EepeManualBShiftExtractResult, EepeManualBPpicExtractResult, EepeManualPpicDayRecord }

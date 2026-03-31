@@ -32,8 +32,9 @@ import {
   buildEepeManualPpicPershiftPreview,
   buildEepeManualPpicPershiftRecords,
   buildEepeManualPershiftRecords,
-  extractEepeManualBPpicPershiftByDay,
-  extractEepeManualBPershiftByDay,
+  extractEepeManualBCombined,
+  type EepeManualBShiftExtractResult,
+  type EepeManualBPpicExtractResult,
   type EepeManualPpicDayRecord,
 } from "@/features/production-flow/model/presets/eepe-manual-b-pershift-extractor"
 import {
@@ -689,13 +690,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       lineLabel: string
       rasa: string
       monthKey: string
-      extracted: NonNullable<ReturnType<typeof extractEepeManualBPershiftByDay>>
+      extracted: EepeManualBShiftExtractResult
     }> = []
     const ppicEntries: Array<{
       lineLabel: string
       rasa: string
       monthKey: string
-      extracted: NonNullable<ReturnType<typeof extractEepeManualBPpicPershiftByDay>>
+      extracted: EepeManualBPpicExtractResult
     }> = []
     const summaryIndexByLineRasaMonth = new Map<string, number>()
 
@@ -718,8 +719,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true, cellStyles: true })
 
       const extracted = extractEepeManualRekapByDay(workbook, meta.monthKey, options)
-      const pershiftExtracted = extractEepeManualBPershiftByDay(workbook, meta.monthKey)
-      const ppicExtracted = extractEepeManualBPpicPershiftByDay(workbook, meta.monthKey)
+      const { pershift: pershiftExtracted, ppic: ppicExtracted } = extractEepeManualBCombined(workbook, meta.monthKey)
       if (!extracted || !pershiftExtracted || !ppicExtracted) {
         const missingSources = [
           extracted ? null : "REKAP",
@@ -1189,13 +1189,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         lineLabel: string
         rasa: string
         monthKey: string
-        extracted: NonNullable<ReturnType<typeof extractEepeManualBPershiftByDay>>
+        extracted: EepeManualBShiftExtractResult
       }> = []
       const ppicEntries: Array<{
         lineLabel: string
         rasa: string
         monthKey: string
-        extracted: NonNullable<ReturnType<typeof extractEepeManualBPpicPershiftByDay>>
+        extracted: EepeManualBPpicExtractResult
       }> = []
       const seen = new Set<string>()
 
@@ -1206,8 +1206,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         }
         const workbookForRun = await readWorkbookFile(file)
         const extracted = extractEepeManualRekapByDay(workbookForRun, meta.monthKey, options)
-        const pershiftExtracted = extractEepeManualBPershiftByDay(workbookForRun, meta.monthKey)
-        const ppicExtracted = extractEepeManualBPpicPershiftByDay(workbookForRun, meta.monthKey)
+        const { pershift: pershiftExtracted, ppic: ppicExtracted } = extractEepeManualBCombined(workbookForRun, meta.monthKey)
         if (!extracted || !pershiftExtracted || !ppicExtracted) {
           continue
         }

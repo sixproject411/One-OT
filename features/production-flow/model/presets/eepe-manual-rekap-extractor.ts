@@ -3,7 +3,8 @@ import * as XLSX from "xlsx-js-style"
 import { EEPE_ACTUAL_METRICS, type EepeDayRecord } from "@/features/production-flow/model/presets/eepe-pershift-actual-extractor"
 import {
   buildSanitizedSheetAoA,
-  sanitizeWorkbookForPreview,
+  sanitizeSheetForPreview,
+  DEFAULT_SANITIZER_OPTIONS,
   type SanitizerOptions,
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 
@@ -198,8 +199,16 @@ export function extractEepeManualRekapByDay(
     return null
   }
 
-  const sanitized = sanitizeWorkbookForPreview(workbook, sanitizerOptions)
-  const rekapPreview = sanitized.previewsBySheet[rekapSheetName]
+  const rekapSheet = workbook.Sheets[rekapSheetName]
+  if (!rekapSheet) {
+    return null
+  }
+
+  const rekapPreview = sanitizeSheetForPreview(
+    rekapSheetName,
+    rekapSheet,
+    sanitizerOptions ?? DEFAULT_SANITIZER_OPTIONS,
+  )
   if (!rekapPreview) {
     return null
   }

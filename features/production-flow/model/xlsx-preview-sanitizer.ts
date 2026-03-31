@@ -94,7 +94,7 @@ export function sanitizeWorkbookForPreview(
   }
 }
 
-function sanitizeSheetForPreview(
+export function sanitizeSheetForPreview(
   sheetName: string,
   worksheet: XLSX.WorkSheet,
   options: SanitizerOptions

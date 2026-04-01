@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import * as XLSX from "xlsx-js-style"
-import { Database, FileSpreadsheet, Loader2, Settings2 } from "lucide-react"
+import { Database, FileSpreadsheet, Loader2, RotateCcw, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -22,6 +22,11 @@ import {
   subscribeOeeComparisonThresholdConfig,
   type OeeComparisonThresholds,
 } from "@/features/production-flow/data/oee-comparison-threshold-firestore"
+import {
+  subscribeOeeComparisonDoneState,
+  toggleOeeComparisonDoneKey,
+  resetOeeComparisonDoneState,
+} from "@/features/production-flow/data/oee-comparison-done-firestore"
 import {
   subscribeOeeEntryByMonth,
   type OeeEntrySavedDocument,
@@ -194,6 +199,7 @@ const OEE_TABLE_COLUMNS = [
   { key: "actual", label: "Actual (E/R)", className: "minmax(130px, 1.05fr)" },
   { key: "item-distinct", label: "Item Distinct (E/R)", className: "minmax(150px, 1.2fr)" },
   { key: "status", label: "Status", className: "minmax(138px, 1.05fr)" },
+  { key: "done", label: "Done", className: "minmax(72px, 0.5fr)" },
   { key: "notes", label: "Catatan", className: "minmax(220px, 1.9fr)" },
 ] as const
 
@@ -203,11 +209,15 @@ const OEE_TABLE_ROW_HEIGHT = 44
 interface OeeComparisonVirtualTableProps {
   rows: OeeComparisonTableRow[]
   onOpenDetail: (rowKey: string) => void
+  doneKeys: Set<string>
+  onToggleDone: (rowKey: string, isDone: boolean) => void
 }
 
 function OeeComparisonVirtualTable({
   rows,
   onOpenDetail,
+  doneKeys,
+  onToggleDone,
 }: OeeComparisonVirtualTableProps) {
   const parentRef = useRef<HTMLDivElement | null>(null)
   const widthOwnerStyle = useMemo(
@@ -311,6 +321,13 @@ function OeeComparisonVirtualTable({
                     </Badge>
                   </button>
                 </div>
+                <div className="flex items-center justify-center border-r px-3 py-2">
+                  <Checkbox
+                    checked={doneKeys.has(row.key)}
+                    onCheckedChange={(checked) => onToggleDone(row.key, !!checked)}
+                    aria-label={`Tandai done untuk ${row.lineLabel} ${row.shiftLabel}`}
+                  />
+                </div>
                 <div className="px-3 py-2 text-muted-foreground">{row.notes.length > 0 ? row.notes.join(", ") : "-"}</div>
               </div>
             )
@@ -332,6 +349,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [lineFilter, setLineFilter] = useState("all")
   const [shiftFilter, setShiftFilter] = useState("all")
   const [reguFilter, setReguFilter] = useState("all")
+  const [doneKeys, setDoneKeys] = useState<Set<string>>(new Set())
   const [hideMatchedRows, setHideMatchedRows] = useState(false)
   const [hideZeroRows, setHideZeroRows] = useState(false)
   const [mismatchMetricFilter, setMismatchMetricFilter] = useState<Set<string>>(new Set())
@@ -382,6 +400,31 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
     return unsub
   }, [projectId])
+
+  useEffect(() => {
+    if (!reportMonthKey) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDoneKeys(new Set())
+      return () => {}
+    }
+    const unsub = subscribeOeeComparisonDoneState(
+      projectId,
+      reportMonthKey,
+      (state) => {
+        const keys = new Set(
+          Object.entries(state.doneKeys)
+            .filter(([, isDone]) => isDone)
+            .map(([key]) => key)
+        )
+        setDoneKeys(keys)
+      },
+      () => {
+        toast.error("Gagal memuat status done OEE")
+      }
+    )
+
+    return unsub
+  }, [projectId, reportMonthKey])
 
   const effectiveThresholds = useMemo<OeeComparisonThresholds>(() => {
     const parsed: Partial<OeeComparisonThresholds> = {}
@@ -558,6 +601,36 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     setMismatchMetricFilter(new Set())
   }
 
+  async function handleToggleDone(rowKey: string, isDone: boolean) {
+    setDoneKeys((prev) => {
+      const next = new Set(prev)
+      if (isDone) next.add(rowKey)
+      else next.delete(rowKey)
+      return next
+    })
+
+    const result = await toggleOeeComparisonDoneKey(projectId, reportMonthKey, rowKey, isDone)
+    if (result.error) {
+      toast.error(result.error)
+      setDoneKeys((prev) => {
+        const next = new Set(prev)
+        if (!isDone) next.add(rowKey)
+        else next.delete(rowKey)
+        return next
+      })
+    }
+  }
+
+  async function handleResetDone() {
+    const result = await resetOeeComparisonDoneState(projectId, reportMonthKey)
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+    setDoneKeys(new Set())
+    toast.success("Status done berhasil direset")
+  }
+
   function handleThresholdInputChange(key: keyof OeeComparisonThresholds, value: string) {
     setThresholdInputs((current) => ({ ...current, [key]: value }))
   }
@@ -634,6 +707,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       "Item Distinct Entry",
       "Item Distinct Report",
       "Status",
+      "Done",
       "Catatan",
       "Jumlah Row Entry",
       "Jumlah Row Report",
@@ -712,6 +786,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           row.entryItemDistinctCount,
           row.reportItemDistinctCount,
           getStatusLabel(row.status),
+          doneKeys.has(row.key) ? "✓" : "✗",
           row.notes.join("; "),
           row.entryRowCount,
           row.reportRowCount,
@@ -721,7 +796,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       })
 
     return [header, ...rows]
-  }, [appliedCalendarTimeRuleEnabled, filteredComparisonRows])
+  }, [appliedCalendarTimeRuleEnabled, filteredComparisonRows, doneKeys])
 
   async function handleExportCsv() {
     if (!scopedEntryData || filteredComparisonRows.length === 0) return
@@ -1140,10 +1215,22 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                 {isExportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
                 <span className="text-xs">Export Excel</span>
               </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleResetDone}
+                disabled={doneKeys.size === 0}
+                className="h-8 w-full justify-center gap-1.5 sm:w-auto"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span className="text-xs">Reset Done ({doneKeys.size})</span>
+              </Button>
             </div>
 
             <div className="rounded-md border">
-              <OeeComparisonVirtualTable rows={filteredComparisonRows} onOpenDetail={handleOpenDetail} />
+              <OeeComparisonVirtualTable rows={filteredComparisonRows} onOpenDetail={handleOpenDetail} doneKeys={doneKeys} onToggleDone={handleToggleDone} />
             </div>
           </>
         ) : (

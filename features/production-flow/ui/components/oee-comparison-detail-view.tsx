@@ -10,9 +10,10 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useIsMobile } from "@/hooks/use-mobile"
 
-import type { OeeComparisonMetricDetail, OeeComparisonMetricOutcome, OeeComparisonRow } from "@/features/production-flow/ui/lib/oee-comparison"
+import type { ItemMetricRow, OeeComparisonMetricDetail, OeeComparisonMetricOutcome, OeeComparisonRow } from "@/features/production-flow/ui/lib/oee-comparison"
 
 interface OeeComparisonDetailViewProps {
   row: OeeComparisonRow | null
@@ -185,46 +186,73 @@ function getRateOutcomeVariant(
   }
 }
 
-function DetailBody({ row }: { row: OeeComparisonRow }) {
+function buildItemMetricDisplayRow(row: OeeComparisonRow, itemMetric: ItemMetricRow): OeeComparisonRow {
+  return {
+    ...row,
+    entrySetUp: itemMetric.entrySetUp,
+    entryChangeOver: itemMetric.entryChangeOver,
+    entryShutDown: itemMetric.entryShutDown,
+    entryMachineDowntime: itemMetric.entryMachineDowntime,
+    entryProductionDowntime: itemMetric.entryProductionDowntime,
+    entryMaterialDowntime: itemMetric.entryMaterialDowntime,
+    entryOtherDowntime: itemMetric.entryOtherDowntime,
+    entryPlannedDt: itemMetric.entryPlannedDt,
+    entryUnplannedDt: itemMetric.entryUnplannedDt,
+  }
+}
+
+function SingleItemBody({ row, itemMetric }: { row: OeeComparisonRow; itemMetric: ItemMetricRow | null }) {
+  const displayRow = itemMetric ? buildItemMetricDisplayRow(row, itemMetric) : row
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-1.5">
-        <Badge variant={getStatusBadgeVariant(row.status)} className="text-[10px] sm:text-xs">
-          {getStatusLabel(row.status)}
+        <Badge variant={getStatusBadgeVariant(displayRow.status)} className="text-[10px] sm:text-xs">
+          {getStatusLabel(displayRow.status)}
         </Badge>
-        {row.hasSplitItem ? (
+        {displayRow.hasSplitItem ? (
           <Badge variant="outline" className="text-[10px] sm:text-xs">
             Item Split
           </Badge>
         ) : null}
-        {row.hasDuplicateEntry ? (
+        {displayRow.hasDuplicateEntry ? (
           <Badge variant="outline" className="text-[10px] sm:text-xs">
             Duplikat Entry
           </Badge>
         ) : null}
-        {row.hasDuplicateReport ? (
+        {displayRow.hasDuplicateReport ? (
           <Badge variant="outline" className="text-[10px] sm:text-xs">
             Duplikat Report
           </Badge>
         ) : null}
       </div>
 
-      <div className="grid grid-cols-1 gap-2 rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
-        <div>
-          <p className="text-[11px] text-muted-foreground">Item (Entry)</p>
-          <p className="text-sm font-semibold">{row.entryItemCodes.length > 0 ? row.entryItemCodes.join(", ") : "-"}</p>
-          {row.entryItemDescription && row.entryItemDescription !== "-" ? (
-            <p className="text-xs text-muted-foreground">{row.entryItemDescription}</p>
+      {itemMetric ? (
+        <div className="rounded-md border bg-muted/30 p-3">
+          <p className="text-[11px] text-muted-foreground">Item Code</p>
+          <p className="text-sm font-semibold">{itemMetric.itemCode}</p>
+          {itemMetric.itemDescription && itemMetric.itemDescription !== "-" ? (
+            <p className="text-xs text-muted-foreground">{itemMetric.itemDescription}</p>
           ) : null}
         </div>
-        <div>
-          <p className="text-[11px] text-muted-foreground">Item (Report)</p>
-          <p className="text-sm font-semibold">{row.reportItemCodes.length > 0 ? row.reportItemCodes.join(", ") : "-"}</p>
-          {row.reportItemDescription && row.reportItemDescription !== "-" ? (
-            <p className="text-xs text-muted-foreground">{row.reportItemDescription}</p>
-          ) : null}
+      ) : (
+        <div className="grid grid-cols-1 gap-2 rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
+          <div>
+            <p className="text-[11px] text-muted-foreground">Item (Entry)</p>
+            <p className="text-sm font-semibold">{displayRow.entryItemCodes.length > 0 ? displayRow.entryItemCodes.join(", ") : "-"}</p>
+            {displayRow.entryItemDescription && displayRow.entryItemDescription !== "-" ? (
+              <p className="text-xs text-muted-foreground">{displayRow.entryItemDescription}</p>
+            ) : null}
+          </div>
+          <div>
+            <p className="text-[11px] text-muted-foreground">Item (Report)</p>
+            <p className="text-sm font-semibold">{displayRow.reportItemCodes.length > 0 ? displayRow.reportItemCodes.join(", ") : "-"}</p>
+            {displayRow.reportItemDescription && displayRow.reportItemDescription !== "-" ? (
+              <p className="text-xs text-muted-foreground">{displayRow.reportItemDescription}</p>
+            ) : null}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="rounded-md border p-2">
@@ -344,51 +372,51 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">SET UP</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(row.entrySetUp)}</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(displayRow.entrySetUp)}</TableCell>
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">CHANGE OVER</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(row.entryChangeOver)}</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryChangeOver)}</TableCell>
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">SHUT DOWN</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(row.entryShutDown)}</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryShutDown)}</TableCell>
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs font-medium">Total Planned DT</TableCell>
-                <TableCell className="text-right text-xs font-medium">{formatNumber(row.entryPlannedDt)}</TableCell>
-                <TableCell className="text-right text-xs font-medium">{formatNumber(row.reportPlannedDt)}</TableCell>
+                <TableCell className="text-right text-xs font-medium">{formatNumber(displayRow.entryPlannedDt)}</TableCell>
+                <TableCell className="text-right text-xs font-medium">{formatNumber(displayRow.reportPlannedDt)}</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell colSpan={3} className="bg-muted/50 text-xs font-medium">Unplanned DT</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">Machine Downtime</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(row.entryMachineDowntime)}</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryMachineDowntime)}</TableCell>
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">Production Downtime</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(row.entryProductionDowntime)}</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryProductionDowntime)}</TableCell>
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">Material Downtime</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(row.entryMaterialDowntime)}</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryMaterialDowntime)}</TableCell>
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">Other Downtime</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(row.entryOtherDowntime)}</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryOtherDowntime)}</TableCell>
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs font-medium">Total Unplanned DT</TableCell>
-                <TableCell className="text-right text-xs font-medium">{formatNumber(row.entryUnplannedDt)}</TableCell>
-                <TableCell className="text-right text-xs font-medium">{formatNumber(row.reportUnplannedDt)}</TableCell>
+                <TableCell className="text-right text-xs font-medium">{formatNumber(displayRow.entryUnplannedDt)}</TableCell>
+                <TableCell className="text-right text-xs font-medium">{formatNumber(displayRow.reportUnplannedDt)}</TableCell>
               </TableRow>
             </TableBody>
           </Table>
@@ -494,6 +522,37 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
       </div>
     </div>
   )
+}
+
+function DetailBody({ row }: { row: OeeComparisonRow }) {
+  const itemCodes = Object.keys(row.itemMetrics ?? {})
+
+  if (itemCodes.length >= 2) {
+    return (
+      <Tabs defaultValue="total" className="w-full">
+        <TabsList className="w-full overflow-x-auto">
+          <TabsTrigger value="total" className="text-xs shrink-0">Total</TabsTrigger>
+          {itemCodes.map((code) => (
+            <TabsTrigger key={code} value={code} className="text-xs whitespace-nowrap shrink-0">
+              {code}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+
+        <TabsContent value="total" className="mt-3">
+          <SingleItemBody row={row} itemMetric={null} />
+        </TabsContent>
+
+        {itemCodes.map((code) => (
+          <TabsContent key={code} value={code} className="mt-3">
+            <SingleItemBody row={row} itemMetric={row.itemMetrics[code]} />
+          </TabsContent>
+        ))}
+      </Tabs>
+    )
+  }
+
+  return <SingleItemBody row={row} itemMetric={null} />
 }
 
 export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePrev, canNavigateNext, onNavigatePrev, onNavigateNext, navigationLabel, isRowDone, onToggleDoneAndClose }: OeeComparisonDetailViewProps) {

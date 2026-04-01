@@ -127,6 +127,40 @@ export interface OeeRateItemComparison {
   notes: string[]
 }
 
+export interface ItemMetricRow {
+  itemCode: string
+  itemDescription: string
+  entryCalendarTime: number | null
+  reportCalendarTime: number | null
+  entryNoOrder: number | null
+  reportNoOrder: number | null
+  entryBreakTime: number | null
+  reportBreakTime: number | null
+  entryMaintenance: number | null
+  reportMaintenance: number | null
+  entryTrial: number | null
+  reportTrial: number | null
+  entryScheduleLoss: number | null
+  reportScheduleLoss: number | null
+  entryPlannedDt: number | null
+  reportPlannedDt: number | null
+  entrySetUp: number | null
+  entryChangeOver: number | null
+  entryShutDown: number | null
+  entryMachineDowntime: number | null
+  entryProductionDowntime: number | null
+  entryMaterialDowntime: number | null
+  entryOtherDowntime: number | null
+  entryUnplannedDt: number | null
+  reportUnplannedDt: number | null
+  entryStandardOutput: number | null
+  reportStandardOutput: number | null
+  entryGoodOutputKg: number | null
+  reportGoodOutputKg: number | null
+  entryActualOutput: number | null
+  reportActualOutput: number | null
+}
+
 export interface OeeComparisonItemBreakdown {
   entryItems: string[]
   reportItems: string[]
@@ -201,6 +235,7 @@ export interface OeeComparisonTableRow {
   hasSplitItem: boolean
   status: OeeComparisonStatus
   notes: string[]
+  itemMetrics: Record<string, ItemMetricRow>
 }
 
 export interface OeeComparisonRow extends OeeComparisonTableRow {
@@ -219,6 +254,7 @@ interface OeeComparisonBaseRow extends OeeComparisonTableRow {
   reportItems: string[]
   entryRateItemMap: Map<string, RateItemAggregate>
   reportRateItemMap: Map<string, RateItemAggregate>
+  itemMetrics: Record<string, ItemMetricRow>
 }
 
 export interface OeeComparisonBaseSummary {
@@ -339,6 +375,28 @@ interface ReportColumns {
   totalInputCol: number
 }
 
+interface ItemMetricAggregate {
+  calendarTimeSum: number
+  noOrderSum: number
+  breakTimeSum: number
+  maintenanceSum: number
+  trialSum: number
+  scheduleLossSum: number
+  plannedDtSum: number
+  unplannedDtSum: number
+  setUpSum: number
+  changeOverSum: number
+  shutDownSum: number
+  machineDowntimeSum: number
+  productionDowntimeSum: number
+  materialDowntimeSum: number
+  otherDowntimeSum: number
+  standardOutputSum: number
+  goodOutputKgSum: number
+  actualOutputSum: number
+  rowCount: number
+}
+
 interface GroupAggregate {
   dateKey: string
   lineNumber: number
@@ -346,6 +404,7 @@ interface GroupAggregate {
   reguKey: string
   itemCodes: Set<string>
   itemDescriptions: Map<string, string>
+  itemMetricMap: Map<string, ItemMetricAggregate>
   rowCount: number
   itemSet: Set<string>
   rateItemMap: Map<string, RateItemAggregate>
@@ -944,6 +1003,7 @@ function getOrCreateGroup(
     | "rowCount"
     | "itemSet"
     | "rateItemMap"
+    | "itemMetricMap"
     | "calendarTimeSum"
     | "noOrderSum"
     | "breakTimeSum"
@@ -971,6 +1031,7 @@ function getOrCreateGroup(
     rowCount: 0,
     itemSet: new Set<string>(),
     rateItemMap: new Map<string, RateItemAggregate>(),
+    itemMetricMap: new Map<string, ItemMetricAggregate>(),
     calendarTimeSum: 0,
     noOrderSum: 0,
     breakTimeSum: 0,
@@ -1017,6 +1078,37 @@ function addRateValue(targetSet: Set<number>, rawValue: CellValue, source: "entr
   targetSet.add(normalized)
 }
 
+function getOrCreateItemMetricAggregate(
+  map: Map<string, ItemMetricAggregate>,
+  itemKey: string
+): ItemMetricAggregate {
+  const existing = map.get(itemKey)
+  if (existing) return existing
+  const created: ItemMetricAggregate = {
+    calendarTimeSum: 0,
+    noOrderSum: 0,
+    breakTimeSum: 0,
+    maintenanceSum: 0,
+    trialSum: 0,
+    scheduleLossSum: 0,
+    plannedDtSum: 0,
+    unplannedDtSum: 0,
+    setUpSum: 0,
+    changeOverSum: 0,
+    shutDownSum: 0,
+    machineDowntimeSum: 0,
+    productionDowntimeSum: 0,
+    materialDowntimeSum: 0,
+    otherDowntimeSum: 0,
+    standardOutputSum: 0,
+    goodOutputKgSum: 0,
+    actualOutputSum: 0,
+    rowCount: 0,
+  }
+  map.set(itemKey, created)
+  return created
+}
+
 function collectEntryGroups(aoa: CellValue[][]): { map: Map<string, GroupAggregate>; dates: Set<string> } {
   const map = new Map<string, GroupAggregate>()
   const dates = new Set<string>()
@@ -1048,6 +1140,27 @@ function collectEntryGroups(aoa: CellValue[][]): { map: Map<string, GroupAggrega
     addRateValue(itemAggregate.performanceRateSet, row[columns.performanceRateCol] ?? null, "entry")
     addRateValue(itemAggregate.qualityRateSet, row[columns.qualityRateCol] ?? null, "entry")
     addRateValue(itemAggregate.oeeRateSet, row[columns.oeeCol] ?? null, "entry")
+
+    const itemMetric = getOrCreateItemMetricAggregate(group.itemMetricMap, itemCode)
+    itemMetric.rowCount += 1
+    itemMetric.calendarTimeSum += parseLocalizedNumber(row[columns.calendarTimeCol] ?? null) ?? 0
+    itemMetric.noOrderSum += parseLocalizedNumber(row[columns.noOrderCol] ?? null) ?? 0
+    itemMetric.breakTimeSum += parseLocalizedNumber(row[columns.breakTimeCol] ?? null) ?? 0
+    itemMetric.maintenanceSum += parseLocalizedNumber(row[columns.maintenanceCol] ?? null) ?? 0
+    itemMetric.trialSum += parseLocalizedNumber(row[columns.trialCol] ?? null) ?? 0
+    itemMetric.scheduleLossSum += parseLocalizedNumber(row[columns.scheduleLossCol] ?? null) ?? 0
+    itemMetric.plannedDtSum += parseLocalizedNumber(row[columns.plannedDtCol] ?? null) ?? 0
+    itemMetric.unplannedDtSum += parseLocalizedNumber(row[columns.unplannedDtCol] ?? null) ?? 0
+    itemMetric.setUpSum += parseLocalizedNumber(row[columns.setUpCol] ?? null) ?? 0
+    itemMetric.changeOverSum += parseLocalizedNumber(row[columns.changeOverCol] ?? null) ?? 0
+    itemMetric.shutDownSum += parseLocalizedNumber(row[columns.shutDownCol] ?? null) ?? 0
+    itemMetric.machineDowntimeSum += parseLocalizedNumber(row[columns.machineDowntimeCol] ?? null) ?? 0
+    itemMetric.productionDowntimeSum += parseLocalizedNumber(row[columns.productionDowntimeCol] ?? null) ?? 0
+    itemMetric.materialDowntimeSum += parseLocalizedNumber(row[columns.materialDowntimeCol] ?? null) ?? 0
+    itemMetric.otherDowntimeSum += parseLocalizedNumber(row[columns.otherDowntimeCol] ?? null) ?? 0
+    itemMetric.standardOutputSum += parseLocalizedNumber(row[columns.standardOutputCol] ?? null) ?? 0
+    itemMetric.goodOutputKgSum += parseLocalizedNumber(row[columns.goodOutputKgCol] ?? null) ?? 0
+    itemMetric.actualOutputSum += parseLocalizedNumber(row[columns.actualOutputCol] ?? null) ?? 0
 
     group.calendarTimeSum += parseLocalizedNumber(row[columns.calendarTimeCol] ?? null) ?? 0
     group.noOrderSum += parseLocalizedNumber(row[columns.noOrderCol] ?? null) ?? 0
@@ -1108,6 +1221,20 @@ function collectReportGroups(aoa: CellValue[][]): { map: Map<string, GroupAggreg
     addRateValue(itemAggregate.performanceRateSet, row[columns.prCol] ?? null, "report")
     addRateValue(itemAggregate.qualityRateSet, row[columns.qrCol] ?? null, "report")
     addRateValue(itemAggregate.oeeRateSet, row[columns.oeeCol] ?? null, "report")
+
+    const itemMetric = getOrCreateItemMetricAggregate(group.itemMetricMap, itemCode)
+    itemMetric.rowCount += 1
+    itemMetric.calendarTimeSum += parseLocalizedNumber(row[columns.calendarTimeCol] ?? null) ?? 0
+    itemMetric.noOrderSum += parseLocalizedNumber(row[columns.noOrderCol] ?? null) ?? 0
+    itemMetric.breakTimeSum += parseLocalizedNumber(row[columns.breakTimeCol] ?? null) ?? 0
+    itemMetric.maintenanceSum += parseLocalizedNumber(row[columns.maintenanceCol] ?? null) ?? 0
+    itemMetric.trialSum += parseLocalizedNumber(row[columns.trialCol] ?? null) ?? 0
+    itemMetric.scheduleLossSum += parseLocalizedNumber(row[columns.scheduleLossCol] ?? null) ?? 0
+    itemMetric.plannedDtSum += parseLocalizedNumber(row[columns.plannedDtCol] ?? null) ?? 0
+    itemMetric.unplannedDtSum += parseLocalizedNumber(row[columns.unplannedDtCol] ?? null) ?? 0
+    itemMetric.standardOutputSum += parseLocalizedNumber(row[columns.standardOutputCol] ?? null) ?? 0
+    itemMetric.goodOutputKgSum += parseLocalizedNumber(row[columns.goodOutputKgCol] ?? null) ?? 0
+    itemMetric.actualOutputSum += parseLocalizedNumber(row[columns.totalInputCol] ?? null) ?? 0
 
     group.calendarTimeSum += parseLocalizedNumber(row[columns.calendarTimeCol] ?? null) ?? 0
     group.noOrderSum += parseLocalizedNumber(row[columns.noOrderCol] ?? null) ?? 0
@@ -1559,6 +1686,45 @@ export function buildOeeComparisonBase({
         : "-")
       : "-"
 
+    const itemMetrics: Record<string, ItemMetricRow> = {}
+    for (const ic of allItemCodes) {
+      const eIM = entryGroup?.itemMetricMap.get(ic) ?? null
+      const rIM = reportGroup?.itemMetricMap.get(ic) ?? null
+      itemMetrics[ic] = {
+        itemCode: ic,
+        itemDescription: entryGroup?.itemDescriptions.get(ic) ?? reportGroup?.itemDescriptions.get(ic) ?? "-",
+        entryCalendarTime: eIM ? eIM.calendarTimeSum : null,
+        reportCalendarTime: rIM ? rIM.calendarTimeSum : null,
+        entryNoOrder: eIM ? eIM.noOrderSum : null,
+        reportNoOrder: rIM ? rIM.noOrderSum : null,
+        entryBreakTime: eIM ? eIM.breakTimeSum : null,
+        reportBreakTime: rIM ? rIM.breakTimeSum : null,
+        entryMaintenance: eIM ? eIM.maintenanceSum : null,
+        reportMaintenance: rIM ? rIM.maintenanceSum : null,
+        entryTrial: eIM ? eIM.trialSum : null,
+        reportTrial: rIM ? rIM.trialSum : null,
+        entryScheduleLoss: eIM ? eIM.scheduleLossSum : null,
+        reportScheduleLoss: rIM ? rIM.scheduleLossSum : null,
+        entryPlannedDt: eIM ? eIM.plannedDtSum : null,
+        reportPlannedDt: rIM ? rIM.plannedDtSum : null,
+        entrySetUp: eIM ? eIM.setUpSum : null,
+        entryChangeOver: eIM ? eIM.changeOverSum : null,
+        entryShutDown: eIM ? eIM.shutDownSum : null,
+        entryMachineDowntime: eIM ? eIM.machineDowntimeSum : null,
+        entryProductionDowntime: eIM ? eIM.productionDowntimeSum : null,
+        entryMaterialDowntime: eIM ? eIM.materialDowntimeSum : null,
+        entryOtherDowntime: eIM ? eIM.otherDowntimeSum : null,
+        entryUnplannedDt: eIM ? eIM.unplannedDtSum : null,
+        reportUnplannedDt: rIM ? rIM.unplannedDtSum : null,
+        entryStandardOutput: eIM ? eIM.standardOutputSum : null,
+        reportStandardOutput: rIM ? rIM.standardOutputSum : null,
+        entryGoodOutputKg: eIM ? eIM.goodOutputKgSum : null,
+        reportGoodOutputKg: rIM ? rIM.goodOutputKgSum : null,
+        entryActualOutput: eIM ? eIM.actualOutputSum : null,
+        reportActualOutput: rIM ? rIM.actualOutputSum : null,
+      }
+    }
+
     rows.push({
       key,
       dateKey: seed.dateKey,
@@ -1630,6 +1796,7 @@ export function buildOeeComparisonBase({
       reportItems,
       entryRateItemMap: entryGroup?.rateItemMap ?? new Map<string, RateItemAggregate>(),
       reportRateItemMap: reportGroup?.rateItemMap ?? new Map<string, RateItemAggregate>(),
+      itemMetrics,
     })
   })
 

@@ -328,6 +328,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [reportSnapshotKey, setReportSnapshotKey] = useState("")
 
   const [statusFilter, setStatusFilter] = useState<OeeComparisonStatusFilter>("all")
+  const [dateFilter, setDateFilter] = useState("all")
   const [lineFilter, setLineFilter] = useState("all")
   const [shiftFilter, setShiftFilter] = useState("all")
   const [reguFilter, setReguFilter] = useState("all")
@@ -464,15 +465,18 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const comparisonRows = useMemo<OeeComparisonTableRow[]>(() => comparisonResult?.rows ?? [], [comparisonResult?.rows])
 
   const uniqueFilterValues = useMemo(() => {
+    const dates = new Set<string>()
     const lines = new Set<string>()
     const shifts = new Set<string>()
     const regus = new Set<string>()
     for (const row of comparisonRows) {
+      dates.add(row.dateKey)
       lines.add(row.lineLabel)
       shifts.add(row.shiftLabel)
       regus.add(row.reguKey)
     }
     return {
+      dates: Array.from(dates).sort(),
       lines: Array.from(lines).sort(),
       shifts: Array.from(shifts).sort(),
       regus: Array.from(regus).sort(),
@@ -487,6 +491,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
         hideZero: hideZeroRows,
       })
 
+      if (dateFilter !== "all") {
+        rows = rows.filter((row) => row.dateKey === dateFilter)
+      }
       if (lineFilter !== "all") {
         rows = rows.filter((row) => row.lineLabel === lineFilter)
       }
@@ -511,7 +518,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
       return rows
     },
-    [comparisonRows, hideMatchedRows, hideZeroRows, statusFilter, mismatchMetricFilter, appliedThresholds, lineFilter, shiftFilter, reguFilter],
+    [comparisonRows, hideMatchedRows, hideZeroRows, statusFilter, mismatchMetricFilter, appliedThresholds, dateFilter, lineFilter, shiftFilter, reguFilter],
   )
 
   const selectedDetailRow = useMemo(
@@ -858,7 +865,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
             </div>
 
             <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
                 <div className="space-y-1">
                   <Label className="text-xs">Status</Label>
                   <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as OeeComparisonStatusFilter)}>
@@ -873,6 +880,21 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                       <SelectItem value="split-item">Split item</SelectItem>
                       <SelectItem value="duplicate-note">Ada catatan duplikat</SelectItem>
                       <SelectItem value="ok">OK saja</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Tanggal</Label>
+                  <Select value={dateFilter} onValueChange={setDateFilter}>
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue placeholder="Semua Tanggal" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua Tanggal</SelectItem>
+                      {uniqueFilterValues.dates.map((date) => (
+                        <SelectItem key={date} value={date}>{formatComparisonDate(date)}</SelectItem>
+                      ))}
                     </SelectContent>
                   </Select>
                 </div>

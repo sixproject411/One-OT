@@ -187,8 +187,64 @@ function getRateOutcomeVariant(
 }
 
 function buildItemMetricDisplayRow(row: OeeComparisonRow, itemMetric: ItemMetricRow): OeeComparisonRow {
+  const entryCalendarTime = itemMetric.entryCalendarTime
+  const reportCalendarTime = itemMetric.reportCalendarTime
+  const entryNoOrder = itemMetric.entryNoOrder
+  const reportNoOrder = itemMetric.reportNoOrder
+  const entryBreakTime = itemMetric.entryBreakTime
+  const reportBreakTime = itemMetric.reportBreakTime
+  const entryMaintenance = itemMetric.entryMaintenance
+  const reportMaintenance = itemMetric.reportMaintenance
+  const entryTrial = itemMetric.entryTrial
+  const reportTrial = itemMetric.reportTrial
+  const entryScheduleLoss = itemMetric.entryScheduleLoss
+  const reportScheduleLoss = itemMetric.reportScheduleLoss
+  const entryPlannedDt = itemMetric.entryPlannedDt
+  const reportPlannedDt = itemMetric.reportPlannedDt
+  const entryUnplannedDt = itemMetric.entryUnplannedDt
+  const reportUnplannedDt = itemMetric.reportUnplannedDt
+  const entryStandardOutput = itemMetric.entryStandardOutput
+  const reportStandardOutput = itemMetric.reportStandardOutput
+  const entryGoodOutputKg = itemMetric.entryGoodOutputKg
+  const reportGoodOutputKg = itemMetric.reportGoodOutputKg
+  const entryActualOutput = itemMetric.entryActualOutput
+  const reportActualOutput = itemMetric.reportActualOutput
+
   return {
     ...row,
+    entryCalendarTime,
+    reportCalendarTime,
+    gapCalendarTime: (entryCalendarTime ?? 0) - (reportCalendarTime ?? 0),
+    entryNoOrder,
+    reportNoOrder,
+    gapNoOrder: (entryNoOrder ?? 0) - (reportNoOrder ?? 0),
+    entryBreakTime,
+    reportBreakTime,
+    gapBreakTime: (entryBreakTime ?? 0) - (reportBreakTime ?? 0),
+    entryMaintenance,
+    reportMaintenance,
+    gapMaintenance: (entryMaintenance ?? 0) - (reportMaintenance ?? 0),
+    entryTrial,
+    reportTrial,
+    gapTrial: (entryTrial ?? 0) - (reportTrial ?? 0),
+    entryScheduleLoss,
+    reportScheduleLoss,
+    gapScheduleLoss: (entryScheduleLoss ?? 0) - (reportScheduleLoss ?? 0),
+    entryPlannedDt,
+    reportPlannedDt,
+    gapPlannedDt: (entryPlannedDt ?? 0) - (reportPlannedDt ?? 0),
+    entryUnplannedDt,
+    reportUnplannedDt,
+    gapUnplannedDt: (entryUnplannedDt ?? 0) - (reportUnplannedDt ?? 0),
+    entryStandardOutput,
+    reportStandardOutput,
+    gapStandardOutput: (entryStandardOutput ?? 0) - (reportStandardOutput ?? 0),
+    entryGoodOutputKg,
+    reportGoodOutputKg,
+    gapGoodOutputKg: (entryGoodOutputKg ?? 0) - (reportGoodOutputKg ?? 0),
+    entryActualOutput,
+    reportActualOutput,
+    gapActualOutput: (entryActualOutput ?? 0) - (reportActualOutput ?? 0),
     entrySetUp: itemMetric.entrySetUp,
     entryChangeOver: itemMetric.entryChangeOver,
     entryShutDown: itemMetric.entryShutDown,
@@ -196,8 +252,6 @@ function buildItemMetricDisplayRow(row: OeeComparisonRow, itemMetric: ItemMetric
     entryProductionDowntime: itemMetric.entryProductionDowntime,
     entryMaterialDowntime: itemMetric.entryMaterialDowntime,
     entryOtherDowntime: itemMetric.entryOtherDowntime,
-    entryPlannedDt: itemMetric.entryPlannedDt,
-    entryUnplannedDt: itemMetric.entryUnplannedDt,
   }
 }
 
@@ -301,53 +355,128 @@ function SingleItemBody({ row, itemMetric }: { row: OeeComparisonRow; itemMetric
                 <TableHead className="text-xs text-right">Entry</TableHead>
                 <TableHead className="text-xs text-right">Report</TableHead>
                 <TableHead className="text-xs text-right">Selisih</TableHead>
-                <TableHead className="text-xs text-right">Threshold Aktif</TableHead>
-                <TableHead className="text-xs">Hasil</TableHead>
+                {itemMetric ? null : (
+                  <>
+                    <TableHead className="text-xs text-right">Threshold Aktif</TableHead>
+                    <TableHead className="text-xs">Hasil</TableHead>
+                  </>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
-              {row.metricDetails.map((metric) => (
-                <TableRow key={metric.key}>
-                  <TableCell className="text-xs">
-                    <div className="min-w-[140px] max-w-[220px] space-y-0.5 sm:max-w-[260px]">
-                      <p className="break-words">{metric.label}</p>
-                      <p className="text-[10px] text-muted-foreground">{getMetricUnitLabel(metric)}</p>
-                      {getMetricShortDescription(metric) ? (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="text-[10px] leading-snug text-muted-foreground">
-                            {getMetricShortDescription(metric)}
-                          </p>
-                          <Popover>
-                            <PopoverTrigger asChild>
-                              <button
-                                type="button"
-                                className="inline-flex items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                                aria-label={`Lihat detail rule ${metric.label}`}
-                              >
-                                <Info className="h-3.5 w-3.5" />
-                              </button>
-                            </PopoverTrigger>
-                            <PopoverContent align="start" className="w-[min(88vw,320px)] p-3 text-xs leading-relaxed">
-                              {metric.description}
-                            </PopoverContent>
-                          </Popover>
-                        </div>
-                      ) : metric.description ? (
-                        <p className="break-words text-[10px] leading-snug text-muted-foreground">{metric.description}</p>
-                      ) : null}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-right text-xs">{formatNumber(metric.entryValue)}</TableCell>
-                  <TableCell className="text-right text-xs">{formatNumber(metric.reportValue)}</TableCell>
-                  <TableCell className="text-right text-xs">{formatNumber(metric.gapValue)}</TableCell>
-                  <TableCell className="text-right text-xs">{formatNumber(metric.tolerance)}</TableCell>
-                  <TableCell>
-                    <Badge variant={getMetricOutcomeVariant(metric.outcome)} className="text-[10px] sm:text-xs">
-                      {getMetricOutcomeLabel(metric.outcome)}
-                    </Badge>
-                  </TableCell>
-                </TableRow>
-              ))}
+              {itemMetric ? (
+                <>
+                  <TableRow>
+                    <TableCell className="text-xs">Calendar Time</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryCalendarTime)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportCalendarTime)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapCalendarTime)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-xs">No Order</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryNoOrder)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportNoOrder)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapNoOrder)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-xs">Break Time</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryBreakTime)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportBreakTime)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapBreakTime)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-xs">Maintenance</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryMaintenance)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportMaintenance)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapMaintenance)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-xs">Trial</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryTrial)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportTrial)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapTrial)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-xs">Schedule Loss</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryScheduleLoss)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportScheduleLoss)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapScheduleLoss)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-xs">Planned DT</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryPlannedDt)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportPlannedDt)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapPlannedDt)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-xs">Unplanned DT</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryUnplannedDt)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportUnplannedDt)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapUnplannedDt)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-xs">Standard Output</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryStandardOutput)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportStandardOutput)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapStandardOutput)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-xs">Good Output Kg</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryGoodOutputKg)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportGoodOutputKg)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapGoodOutputKg)}</TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-xs">Actual Output</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryActualOutput)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportActualOutput)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapActualOutput)}</TableCell>
+                  </TableRow>
+                </>
+              ) : (
+                row.metricDetails.map((metric) => (
+                  <TableRow key={metric.key}>
+                    <TableCell className="text-xs">
+                      <div className="min-w-[140px] max-w-[220px] space-y-0.5 sm:max-w-[260px]">
+                        <p className="break-words">{metric.label}</p>
+                        <p className="text-[10px] text-muted-foreground">{getMetricUnitLabel(metric)}</p>
+                        {getMetricShortDescription(metric) ? (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="text-[10px] leading-snug text-muted-foreground">
+                              {getMetricShortDescription(metric)}
+                            </p>
+                            <Popover>
+                              <PopoverTrigger asChild>
+                                <button
+                                  type="button"
+                                  className="inline-flex items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                                  aria-label={`Lihat detail rule ${metric.label}`}
+                                >
+                                  <Info className="h-3.5 w-3.5" />
+                                </button>
+                              </PopoverTrigger>
+                              <PopoverContent align="start" className="w-[min(88vw,320px)] p-3 text-xs leading-relaxed">
+                                {metric.description}
+                              </PopoverContent>
+                            </Popover>
+                          </div>
+                        ) : metric.description ? (
+                          <p className="break-words text-[10px] leading-snug text-muted-foreground">{metric.description}</p>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(metric.entryValue)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(metric.reportValue)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(metric.gapValue)}</TableCell>
+                    <TableCell className="text-right text-xs">{formatNumber(metric.tolerance)}</TableCell>
+                    <TableCell>
+                      <Badge variant={getMetricOutcomeVariant(metric.outcome)} className="text-[10px] sm:text-xs">
+                        {getMetricOutcomeLabel(metric.outcome)}
+                      </Badge>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
             </TableBody>
           </Table>
         </div>

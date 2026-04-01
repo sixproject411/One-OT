@@ -857,143 +857,145 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
-              <div className="space-y-1">
-                <Label className="text-xs">Status</Label>
-                <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as OeeComparisonStatusFilter)}>
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua</SelectItem>
-                    <SelectItem value="mismatch">Selisih saja</SelectItem>
-                    <SelectItem value="missing-entry">Missing Entry</SelectItem>
-                    <SelectItem value="missing-report">Missing Report</SelectItem>
-                    <SelectItem value="split-item">Split item</SelectItem>
-                    <SelectItem value="duplicate-note">Ada catatan duplikat</SelectItem>
-                    <SelectItem value="ok">OK saja</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs">Line</Label>
-                <Select value={lineFilter} onValueChange={setLineFilter}>
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="Semua Line" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Line</SelectItem>
-                    {uniqueFilterValues.lines.map((line) => (
-                      <SelectItem key={line} value={line}>{line}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs">Shift</Label>
-                <Select value={shiftFilter} onValueChange={setShiftFilter}>
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="Semua Shift" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Shift</SelectItem>
-                    {uniqueFilterValues.shifts.map((shift) => (
-                      <SelectItem key={shift} value={shift}>{shift}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1">
-                <Label className="text-xs">Regu</Label>
-                <Select value={reguFilter} onValueChange={setReguFilter}>
-                  <SelectTrigger className="h-8 text-xs">
-                    <SelectValue placeholder="Semua Regu" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Regu</SelectItem>
-                    {uniqueFilterValues.regus.map((regu) => (
-                      <SelectItem key={regu} value={regu}>Regu {regu}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {statusFilter === "mismatch" && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="space-y-1">
-                  <Label className="text-xs">Metric Selisih</Label>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" size="sm" className="h-8 w-full justify-start text-xs font-normal">
-                        {mismatchMetricFilter.size === 0
-                          ? "Semua metric"
-                          : `${mismatchMetricFilter.size} / ${MISMATCH_METRIC_OPTIONS.length} dipilih`}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="w-[min(92vw,320px)] p-0">
-                      <div className="p-3">
-                        <div className="flex gap-1.5">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 flex-1 px-2 text-xs"
-                            onClick={selectAllMismatchMetrics}
-                          >
-                            Pilih Semua
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 flex-1 px-2 text-xs"
-                            onClick={clearAllMismatchMetrics}
-                          >
-                            Hapus Semua
-                          </Button>
-                        </div>
-                        <div className="mt-2 space-y-1.5">
-                          {MISMATCH_METRIC_OPTIONS.map((metric) => (
-                            <label
-                              key={metric.key}
-                              className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-0.5 hover:bg-accent"
-                            >
-                              <Checkbox
-                                checked={mismatchMetricFilter.has(metric.key)}
-                                onCheckedChange={() => toggleMismatchMetric(metric.key)}
-                              />
-                              <span className="text-xs">{metric.label}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    </PopoverContent>
-                  </Popover>
+                  <Label className="text-xs">Status</Label>
+                  <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as OeeComparisonStatusFilter)}>
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      <SelectItem value="mismatch">Selisih saja</SelectItem>
+                      <SelectItem value="missing-entry">Missing Entry</SelectItem>
+                      <SelectItem value="missing-report">Missing Report</SelectItem>
+                      <SelectItem value="split-item">Split item</SelectItem>
+                      <SelectItem value="duplicate-note">Ada catatan duplikat</SelectItem>
+                      <SelectItem value="ok">OK saja</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
-              )}
 
-              <div className="flex items-center gap-2 self-end pb-1">
-                <Switch id="hide-matched-oee-comparison" checked={hideMatchedRows} onCheckedChange={setHideMatchedRows} />
-                <Label htmlFor="hide-matched-oee-comparison" className="cursor-pointer text-xs leading-tight">
-                  Sembunyikan OK
-                </Label>
+                <div className="space-y-1">
+                  <Label className="text-xs">Line</Label>
+                  <Select value={lineFilter} onValueChange={setLineFilter}>
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue placeholder="Semua Line" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua Line</SelectItem>
+                      {uniqueFilterValues.lines.map((line) => (
+                        <SelectItem key={line} value={line}>{line}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Shift</Label>
+                  <Select value={shiftFilter} onValueChange={setShiftFilter}>
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue placeholder="Semua Shift" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua Shift</SelectItem>
+                      {uniqueFilterValues.shifts.map((shift) => (
+                        <SelectItem key={shift} value={shift}>{shift}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Regu</Label>
+                  <Select value={reguFilter} onValueChange={setReguFilter}>
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue placeholder="Semua Regu" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua Regu</SelectItem>
+                      {uniqueFilterValues.regus.map((regu) => (
+                        <SelectItem key={regu} value={regu}>Regu {regu}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
-              <div className="flex items-center gap-2 self-end pb-1">
-                <Switch id="hide-zero-oee-comparison" checked={hideZeroRows} onCheckedChange={setHideZeroRows} />
-                <Label htmlFor="hide-zero-oee-comparison" className="cursor-pointer text-xs leading-tight">
-                  Sembunyikan nol-nol
-                </Label>
-              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {statusFilter === "mismatch" && (
+                  <div className="space-y-1">
+                    <Label className="text-xs">Metric Selisih</Label>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button variant="outline" size="sm" className="h-8 w-full justify-start text-xs font-normal">
+                          {mismatchMetricFilter.size === 0
+                            ? "Semua metric"
+                            : `${mismatchMetricFilter.size} / ${MISMATCH_METRIC_OPTIONS.length} dipilih`}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent align="start" className="w-[min(92vw,320px)] p-0">
+                        <div className="p-3">
+                          <div className="flex gap-1.5">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 flex-1 px-2 text-xs"
+                              onClick={selectAllMismatchMetrics}
+                            >
+                              Pilih Semua
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 flex-1 px-2 text-xs"
+                              onClick={clearAllMismatchMetrics}
+                            >
+                              Hapus Semua
+                            </Button>
+                          </div>
+                          <div className="mt-2 space-y-1.5">
+                            {MISMATCH_METRIC_OPTIONS.map((metric) => (
+                              <label
+                                key={metric.key}
+                                className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-0.5 hover:bg-accent"
+                              >
+                                <Checkbox
+                                  checked={mismatchMetricFilter.has(metric.key)}
+                                  onCheckedChange={() => toggleMismatchMetric(metric.key)}
+                                />
+                                <span className="text-xs">{metric.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+                )}
 
-              <div className="flex items-end">
-                <div className="flex w-full flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-end">
-                  <Badge variant="outline" className="text-[10px] sm:text-xs">
-                    Ditampilkan: {filteredComparisonRows.length} / {comparisonRows.length}
+                <div className="flex items-center gap-2">
+                  <Switch id="hide-matched-oee-comparison" checked={hideMatchedRows} onCheckedChange={setHideMatchedRows} />
+                  <Label htmlFor="hide-matched-oee-comparison" className="cursor-pointer text-xs leading-tight whitespace-nowrap">
+                    Sembunyikan OK
+                  </Label>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Switch id="hide-zero-oee-comparison" checked={hideZeroRows} onCheckedChange={setHideZeroRows} />
+                  <Label htmlFor="hide-zero-oee-comparison" className="cursor-pointer text-xs leading-tight whitespace-nowrap">
+                    Sembunyikan nol-nol
+                  </Label>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="text-[10px] whitespace-nowrap">
+                    {filteredComparisonRows.length} / {comparisonRows.length}
                   </Badge>
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant="outline" size="sm" className="h-8 w-full gap-1.5 text-xs sm:w-auto">
+                      <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs whitespace-nowrap">
                         <Settings2 className="h-3.5 w-3.5" />
                         Pengaturan
                       </Button>

@@ -178,6 +178,91 @@ function isSameSettings(params: {
   )
 }
 
+type ColumnFilterKey =
+  | "date"
+  | "line"
+  | "shift"
+  | "regu"
+  | "item"
+  | "item-desc"
+  | "calendar"
+  | "no-order"
+  | "break-time"
+  | "maintenance"
+  | "trial"
+  | "schedule-loss"
+  | "planned-dt"
+  | "unplanned-dt"
+  | "std-output"
+  | "good-kg"
+  | "actual"
+  | "item-distinct"
+  | "status"
+  | "done"
+  | "notes"
+
+const ALL_COLUMN_FILTER_KEYS: ColumnFilterKey[] = [
+  "date", "line", "shift", "regu", "item", "item-desc",
+  "calendar", "no-order", "break-time", "maintenance", "trial",
+  "schedule-loss", "planned-dt", "unplanned-dt", "std-output",
+  "good-kg", "actual", "item-distinct", "status", "done", "notes",
+]
+
+function createEmptyColumnFilters(): Record<ColumnFilterKey, Set<string>> {
+  const result = {} as Record<ColumnFilterKey, Set<string>>
+  for (const key of ALL_COLUMN_FILTER_KEYS) {
+    result[key] = new Set()
+  }
+  return result
+}
+
+function getRowCellValue(row: OeeComparisonTableRow, columnKey: ColumnFilterKey, doneKeys: Set<string>): string {
+  switch (columnKey) {
+    case "date":
+      return row.dateKey
+    case "line":
+      return row.lineLabel
+    case "shift":
+      return row.shiftLabel
+    case "regu":
+      return row.reguKey
+    case "item":
+      return Array.from(new Set([...row.entryItemCodes, ...row.reportItemCodes])).sort().join(", ") || "(NONE)"
+    case "item-desc":
+      return row.entryItemDescription
+    case "calendar":
+      return `${formatOutputNumber(row.entryCalendarTime)} / ${formatOutputNumber(row.reportCalendarTime)}`
+    case "no-order":
+      return `${formatOutputNumber(row.entryNoOrder)} / ${formatOutputNumber(row.reportNoOrder)}`
+    case "break-time":
+      return `${formatOutputNumber(row.entryBreakTime)} / ${formatOutputNumber(row.reportBreakTime)}`
+    case "maintenance":
+      return `${formatOutputNumber(row.entryMaintenance)} / ${formatOutputNumber(row.reportMaintenance)}`
+    case "trial":
+      return `${formatOutputNumber(row.entryTrial)} / ${formatOutputNumber(row.reportTrial)}`
+    case "schedule-loss":
+      return `${formatOutputNumber(row.entryScheduleLoss)} / ${formatOutputNumber(row.reportScheduleLoss)}`
+    case "planned-dt":
+      return `${formatOutputNumber(row.entryPlannedDt)} / ${formatOutputNumber(row.reportPlannedDt)}`
+    case "unplanned-dt":
+      return `${formatOutputNumber(row.entryUnplannedDt)} / ${formatOutputNumber(row.reportUnplannedDt)}`
+    case "std-output":
+      return `${formatOutputNumber(row.entryStandardOutput)} / ${formatOutputNumber(row.reportStandardOutput)}`
+    case "good-kg":
+      return `${formatOutputNumber(row.entryGoodOutputKg)} / ${formatOutputNumber(row.reportGoodOutputKg)}`
+    case "actual":
+      return `${formatOutputNumber(row.entryActualOutput)} / ${formatOutputNumber(row.reportActualOutput)}`
+    case "item-distinct":
+      return `${row.entryItemDistinctCount} / ${row.reportItemDistinctCount}`
+    case "status":
+      return row.status
+    case "done":
+      return doneKeys.has(row.key) ? "✓" : "✗"
+    case "notes":
+      return row.notes.length > 0 ? row.notes.join(", ") : "-"
+  }
+}
+
 const OEE_TABLE_COLUMNS = [
   { key: "date", label: "Tanggal", className: "minmax(96px, 1fr)" },
   { key: "line", label: "Line", className: "minmax(88px, 0.85fr)" },
@@ -210,28 +295,9 @@ interface OeeComparisonVirtualTableProps {
   onOpenDetail: (rowKey: string) => void
   doneKeys: Set<string>
   onToggleDone: (rowKey: string, isDone: boolean) => void
-  uniqueFilterValues: {
-    dates: string[]
-    lines: string[]
-    shifts: string[]
-    regus: string[]
-    items: string[]
-    itemDescriptions: string[]
-  }
-  dateFilter: Set<string>
-  setDateFilter: (filter: Set<string>) => void
-  lineFilter: Set<string>
-  setLineFilter: (filter: Set<string>) => void
-  shiftFilter: Set<string>
-  setShiftFilter: (filter: Set<string>) => void
-  reguFilter: Set<string>
-  setReguFilter: (filter: Set<string>) => void
-  itemFilter: Set<string>
-  setItemFilter: (filter: Set<string>) => void
-  itemDescFilter: Set<string>
-  setItemDescFilter: (filter: Set<string>) => void
-  statusFilter: Set<string>
-  setStatusFilter: (filter: Set<string>) => void
+  uniqueValues: Record<ColumnFilterKey, string[]>
+  columnFilters: Record<ColumnFilterKey, Set<string>>
+  onColumnFilterChange: (key: ColumnFilterKey, filter: Set<string>) => void
 }
 
 function FilterableHeaderCell({
@@ -350,21 +416,9 @@ function OeeComparisonVirtualTable({
   onOpenDetail,
   doneKeys,
   onToggleDone,
-  uniqueFilterValues,
-  dateFilter,
-  setDateFilter,
-  lineFilter,
-  setLineFilter,
-  shiftFilter,
-  setShiftFilter,
-  reguFilter,
-  setReguFilter,
-  itemFilter,
-  setItemFilter,
-  itemDescFilter,
-  setItemDescFilter,
-  statusFilter,
-  setStatusFilter,
+  uniqueValues,
+  columnFilters,
+  onColumnFilterChange,
 }: OeeComparisonVirtualTableProps) {
   const parentRef = useRef<HTMLDivElement | null>(null)
   const widthOwnerStyle = useMemo(
@@ -381,7 +435,6 @@ function OeeComparisonVirtualTable({
     }),
     [],
   )
-  // TanStack Virtual manages its own imperative virtualizer instance here.
   // eslint-disable-next-line react-hooks/incompatible-library
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
@@ -399,6 +452,12 @@ function OeeComparisonVirtualTable({
     )
   }
 
+  const formatOptionMap: Partial<Record<ColumnFilterKey, (v: string) => string>> = {
+    date: formatComparisonDate,
+    regu: (v) => `Regu ${v}`,
+    status: (v) => getStatusLabel(v as OeeComparisonStatus),
+  }
+
   return (
     <div ref={parentRef} className="h-[60vh] overflow-auto" style={{ contain: "strict" }}>
       <div style={widthOwnerStyle}>
@@ -407,87 +466,24 @@ function OeeComparisonVirtualTable({
           style={sharedGridStyle}
         >
           {OEE_TABLE_COLUMNS.map((column) => {
-            if (column.key === "date") {
+            const columnKey = column.key as ColumnFilterKey
+            const filterOptions = uniqueValues[columnKey] ?? []
+            const activeFilter = columnFilters[columnKey] ?? new Set()
+            const formatOption = formatOptionMap[columnKey]
+
+            if (filterOptions.length > 0) {
               return (
                 <FilterableHeaderCell
                   key={column.key}
                   label={column.label}
-                  options={uniqueFilterValues.dates}
-                  activeFilter={dateFilter}
-                  onChange={setDateFilter}
-                  formatOption={formatComparisonDate}
+                  options={filterOptions}
+                  activeFilter={activeFilter}
+                  onChange={(filter) => onColumnFilterChange(columnKey, filter)}
+                  formatOption={formatOption}
                 />
               )
             }
-            if (column.key === "line") {
-              return (
-                <FilterableHeaderCell
-                  key={column.key}
-                  label={column.label}
-                  options={uniqueFilterValues.lines}
-                  activeFilter={lineFilter}
-                  onChange={setLineFilter}
-                />
-              )
-            }
-            if (column.key === "shift") {
-              return (
-                <FilterableHeaderCell
-                  key={column.key}
-                  label={column.label}
-                  options={uniqueFilterValues.shifts}
-                  activeFilter={shiftFilter}
-                  onChange={setShiftFilter}
-                />
-              )
-            }
-            if (column.key === "regu") {
-              return (
-                <FilterableHeaderCell
-                  key={column.key}
-                  label={column.label}
-                  options={uniqueFilterValues.regus}
-                  activeFilter={reguFilter}
-                  onChange={setReguFilter}
-                  formatOption={(v) => `Regu ${v}`}
-                />
-              )
-            }
-            if (column.key === "item") {
-              return (
-                <FilterableHeaderCell
-                  key={column.key}
-                  label={column.label}
-                  options={uniqueFilterValues.items}
-                  activeFilter={itemFilter}
-                  onChange={setItemFilter}
-                />
-              )
-            }
-            if (column.key === "item-desc") {
-              return (
-                <FilterableHeaderCell
-                  key={column.key}
-                  label={column.label}
-                  options={uniqueFilterValues.itemDescriptions}
-                  activeFilter={itemDescFilter}
-                  onChange={setItemDescFilter}
-                />
-              )
-            }
-            if (column.key === "status") {
-              const statusOptions: OeeComparisonStatus[] = ["ok", "mismatch", "missing-entry", "missing-report"]
-              return (
-                <FilterableHeaderCell
-                  key={column.key}
-                  label={column.label}
-                  options={statusOptions}
-                  activeFilter={statusFilter}
-                  onChange={setStatusFilter}
-                  formatOption={(v) => getStatusLabel(v as OeeComparisonStatus)}
-                />
-              )
-            }
+
             return (
               <div key={column.key} className="border-r px-3 py-2 last:border-r-0">
                 {column.label}
@@ -574,13 +570,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [reportData, setReportData] = useState<OeeReportSavedDocument | null>(null)
   const [reportSnapshotKey, setReportSnapshotKey] = useState("")
 
-  const [dateFilter, setDateFilter] = useState<Set<string>>(new Set())
-  const [lineFilter, setLineFilter] = useState<Set<string>>(new Set())
-  const [shiftFilter, setShiftFilter] = useState<Set<string>>(new Set())
-  const [reguFilter, setReguFilter] = useState<Set<string>>(new Set())
-  const [statusFilter, setStatusFilter] = useState<Set<string>>(new Set())
-  const [itemFilter, setItemFilter] = useState<Set<string>>(new Set())
-  const [itemDescFilter, setItemDescFilter] = useState<Set<string>>(new Set())
+  const [columnFilters, setColumnFilters] = useState<Record<ColumnFilterKey, Set<string>>>(createEmptyColumnFilters)
   const [doneKeys, setDoneKeys] = useState<Set<string>>(new Set())
   const [hideMatchedRows, setHideMatchedRows] = useState(false)
   const [hideZeroRows, setHideZeroRows] = useState(false)
@@ -739,32 +729,50 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
   const comparisonRows = useMemo<OeeComparisonTableRow[]>(() => comparisonResult?.rows ?? [], [comparisonResult?.rows])
 
-  const uniqueFilterValues = useMemo(() => {
-    const dates = new Set<string>()
-    const lines = new Set<string>()
-    const shifts = new Set<string>()
-    const regus = new Set<string>()
-    const items = new Set<string>()
-    const itemDescriptions = new Set<string>()
+  const uniqueValues = useMemo<Record<ColumnFilterKey, string[]>>(() => {
+    const sets: Record<ColumnFilterKey, Set<string>> = {} as Record<ColumnFilterKey, Set<string>>
+    for (const key of ALL_COLUMN_FILTER_KEYS) {
+      sets[key] = new Set()
+    }
+    sets.done.add("✓")
+    sets.done.add("✗")
+    sets.status.add("ok")
+    sets.status.add("mismatch")
+    sets.status.add("missing-entry")
+    sets.status.add("missing-report")
     for (const row of comparisonRows) {
-      dates.add(row.dateKey)
-      lines.add(row.lineLabel)
-      shifts.add(row.shiftLabel)
-      regus.add(row.reguKey)
+      sets.date.add(row.dateKey)
+      sets.line.add(row.lineLabel)
+      sets.shift.add(row.shiftLabel)
+      sets.regu.add(row.reguKey)
       const allCodes = Array.from(new Set([...row.entryItemCodes, ...row.reportItemCodes]))
-      for (const code of allCodes) items.add(code)
+      for (const code of allCodes) sets.item.add(code)
       if (row.entryItemDescription && row.entryItemDescription !== "-") {
-        itemDescriptions.add(row.entryItemDescription)
+        sets["item-desc"].add(row.entryItemDescription)
+      }
+      sets.calendar.add(`${formatOutputNumber(row.entryCalendarTime)} / ${formatOutputNumber(row.reportCalendarTime)}`)
+      sets["no-order"].add(`${formatOutputNumber(row.entryNoOrder)} / ${formatOutputNumber(row.reportNoOrder)}`)
+      sets["break-time"].add(`${formatOutputNumber(row.entryBreakTime)} / ${formatOutputNumber(row.reportBreakTime)}`)
+      sets.maintenance.add(`${formatOutputNumber(row.entryMaintenance)} / ${formatOutputNumber(row.reportMaintenance)}`)
+      sets.trial.add(`${formatOutputNumber(row.entryTrial)} / ${formatOutputNumber(row.reportTrial)}`)
+      sets["schedule-loss"].add(`${formatOutputNumber(row.entryScheduleLoss)} / ${formatOutputNumber(row.reportScheduleLoss)}`)
+      sets["planned-dt"].add(`${formatOutputNumber(row.entryPlannedDt)} / ${formatOutputNumber(row.reportPlannedDt)}`)
+      sets["unplanned-dt"].add(`${formatOutputNumber(row.entryUnplannedDt)} / ${formatOutputNumber(row.reportUnplannedDt)}`)
+      sets["std-output"].add(`${formatOutputNumber(row.entryStandardOutput)} / ${formatOutputNumber(row.reportStandardOutput)}`)
+      sets["good-kg"].add(`${formatOutputNumber(row.entryGoodOutputKg)} / ${formatOutputNumber(row.reportGoodOutputKg)}`)
+      sets.actual.add(`${formatOutputNumber(row.entryActualOutput)} / ${formatOutputNumber(row.reportActualOutput)}`)
+      sets["item-distinct"].add(`${row.entryItemDistinctCount} / ${row.reportItemDistinctCount}`)
+      if (row.notes.length > 0) {
+        for (const note of row.notes) sets.notes.add(note)
+      } else {
+        sets.notes.add("-")
       }
     }
-    return {
-      dates: Array.from(dates).sort(),
-      lines: Array.from(lines).sort(),
-      shifts: Array.from(shifts).sort(),
-      regus: Array.from(regus).sort(),
-      items: Array.from(items).sort(),
-      itemDescriptions: Array.from(itemDescriptions).sort(),
+    const result = {} as Record<ColumnFilterKey, string[]>
+    for (const key of ALL_COLUMN_FILTER_KEYS) {
+      result[key] = Array.from(sets[key]).sort()
     }
+    return result
   }, [comparisonRows])
 
   const filteredComparisonRows = useMemo(
@@ -775,29 +783,17 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
         hideZero: hideZeroRows,
       })
 
-      if (dateFilter.size > 0) {
-        rows = rows.filter((row) => dateFilter.has(row.dateKey))
-      }
-      if (lineFilter.size > 0) {
-        rows = rows.filter((row) => lineFilter.has(row.lineLabel))
-      }
-      if (shiftFilter.size > 0) {
-        rows = rows.filter((row) => shiftFilter.has(row.shiftLabel))
-      }
-      if (reguFilter.size > 0) {
-        rows = rows.filter((row) => reguFilter.has(row.reguKey))
-      }
-      if (itemFilter.size > 0) {
-        rows = rows.filter((row) => {
-          const allCodes = new Set([...row.entryItemCodes, ...row.reportItemCodes])
-          return Array.from(itemFilter).some((f) => allCodes.has(f))
-        })
-      }
-      if (itemDescFilter.size > 0) {
-        rows = rows.filter((row) => itemDescFilter.has(row.entryItemDescription))
-      }
-      if (statusFilter.size > 0) {
-        rows = rows.filter((row) => statusFilter.has(row.status))
+      for (const key of ALL_COLUMN_FILTER_KEYS) {
+        const filter = columnFilters[key]
+        if (filter.size === 0) continue
+        if (key === "item") {
+          rows = rows.filter((row) => {
+            const allCodes = new Set([...row.entryItemCodes, ...row.reportItemCodes])
+            return Array.from(filter).some((f) => allCodes.has(f))
+          })
+        } else {
+          rows = rows.filter((row) => filter.has(getRowCellValue(row, key, doneKeys)))
+        }
       }
 
       if (mismatchMetricFilter.size > 0) {
@@ -814,7 +810,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
       return rows
     },
-    [comparisonRows, hideMatchedRows, hideZeroRows, mismatchMetricFilter, appliedThresholds, dateFilter, lineFilter, shiftFilter, reguFilter, itemFilter, itemDescFilter, statusFilter],
+    [comparisonRows, hideMatchedRows, hideZeroRows, mismatchMetricFilter, appliedThresholds, columnFilters, doneKeys],
   )
 
   const selectedDetailRow = useMemo(
@@ -1399,26 +1395,14 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
             <div className="rounded-md border">
               <OeeComparisonVirtualTable
-              rows={filteredComparisonRows}
-              onOpenDetail={handleOpenDetail}
-              doneKeys={doneKeys}
-              onToggleDone={handleToggleDone}
-              uniqueFilterValues={uniqueFilterValues}
-              dateFilter={dateFilter}
-              setDateFilter={setDateFilter}
-              lineFilter={lineFilter}
-              setLineFilter={setLineFilter}
-              shiftFilter={shiftFilter}
-              setShiftFilter={setShiftFilter}
-              reguFilter={reguFilter}
-              setReguFilter={setReguFilter}
-              itemFilter={itemFilter}
-              setItemFilter={setItemFilter}
-              itemDescFilter={itemDescFilter}
-              setItemDescFilter={setItemDescFilter}
-              statusFilter={statusFilter}
-              setStatusFilter={setStatusFilter}
-            />
+                rows={filteredComparisonRows}
+                onOpenDetail={handleOpenDetail}
+                doneKeys={doneKeys}
+                onToggleDone={handleToggleDone}
+                uniqueValues={uniqueValues}
+                columnFilters={columnFilters}
+                onColumnFilterChange={(key, filter) => setColumnFilters((prev) => ({ ...prev, [key]: filter }))}
+              />
             </div>
           </>
         ) : (

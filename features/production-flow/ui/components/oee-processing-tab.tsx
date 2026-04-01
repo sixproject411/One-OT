@@ -410,9 +410,7 @@ function FilterableHeaderCell({
                     )}
                     onClick={onMatchToggle}
                   >
-                    {matchToggleState === "none" && "Select Matched"}
-                    {matchToggleState === "matched" && "Select Mismatched"}
-                    {matchToggleState === "mismatched" && "Clear Match"}
+                    {matchToggleState === "mismatched" ? "Clear Match" : matchToggleState === "matched" ? "Select Mismatched" : "Select Matched"}
                   </Button>
                 )}
               </div>

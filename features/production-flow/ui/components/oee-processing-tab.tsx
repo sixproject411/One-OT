@@ -539,12 +539,17 @@ function OeeComparisonVirtualTable({
             return (
               <div
                 key={row.key}
-                className="absolute left-0 right-0 top-0 grid border-b text-xs"
+                role="button"
+                tabIndex={0}
+                onClick={() => onOpenDetail(row.key)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpenDetail(row.key) } }}
+                className="absolute left-0 right-0 top-0 grid cursor-pointer border-b text-xs transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
                 style={{
                   ...sharedGridStyle,
                   transform: `translateY(${virtualRow.start}px)`,
                   minHeight: `${virtualRow.size}px`,
                 }}
+                aria-label={`Lihat detail ${getStatusLabel(row.status)} untuk ${row.lineLabel} ${row.shiftLabel} Regu ${row.reguKey}`}
               >
                 <div className="border-r px-3 py-2">{formatComparisonDate(row.dateKey)}</div>
                 <div className="border-r px-3 py-2">{row.lineLabel}</div>
@@ -577,21 +582,16 @@ function OeeComparisonVirtualTable({
                 <div className="border-r px-3 py-2 text-right">{formatOutputNumber(row.entryActualOutput)} / {formatOutputNumber(row.reportActualOutput)}</div>
                 <div className="border-r px-3 py-2 text-right">{row.entryItemDistinctCount} / {row.reportItemDistinctCount}</div>
                 <div className="flex items-center border-r px-3 py-2">
-                  <button
-                    type="button"
-                    onClick={() => onOpenDetail(row.key)}
-                    className="inline-flex focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                    aria-label={`Lihat detail ${getStatusLabel(row.status)} untuk ${row.lineLabel} ${row.shiftLabel} Regu ${row.reguKey}`}
-                  >
-                    <Badge variant={getStatusBadgeVariant(row.status)} className="cursor-pointer text-[10px] hover:opacity-90 sm:text-xs">
-                      {getStatusLabel(row.status)}
-                    </Badge>
-                  </button>
+                  <Badge variant={getStatusBadgeVariant(row.status)} className="text-[10px] sm:text-xs">
+                    {getStatusLabel(row.status)}
+                  </Badge>
                 </div>
                 <div className="flex items-center justify-center border-r px-3 py-2">
                   <Checkbox
                     checked={doneKeys.has(row.key)}
                     onCheckedChange={(checked) => onToggleDone(row.key, !!checked)}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
                     aria-label={`Tandai done untuk ${row.lineLabel} ${row.shiftLabel}`}
                   />
                 </div>

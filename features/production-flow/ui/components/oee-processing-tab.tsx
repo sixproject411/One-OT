@@ -263,6 +263,20 @@ function getRowCellValue(row: OeeComparisonTableRow, columnKey: ColumnFilterKey,
   }
 }
 
+type MatchToggleState = "none" | "matched" | "mismatched"
+
+const E_R_PAIR_COLUMNS = new Set<ColumnFilterKey>([
+  "calendar", "no-order", "break-time", "maintenance", "trial",
+  "schedule-loss", "planned-dt", "unplanned-dt", "std-output",
+  "good-kg", "actual", "item-distinct",
+])
+
+function isMatchedValue(value: string): boolean {
+  const parts = value.split(" / ")
+  if (parts.length !== 2) return false
+  return parts[0] === parts[1]
+}
+
 const OEE_TABLE_COLUMNS = [
   { key: "date", label: "Tanggal", className: "minmax(96px, 1fr)" },
   { key: "line", label: "Line", className: "minmax(88px, 0.85fr)" },
@@ -298,6 +312,8 @@ interface OeeComparisonVirtualTableProps {
   uniqueValues: Record<ColumnFilterKey, string[]>
   columnFilters: Record<ColumnFilterKey, Set<string>>
   onColumnFilterChange: (key: ColumnFilterKey, filter: Set<string>) => void
+  matchToggleState: Record<string, MatchToggleState>
+  onMatchToggle: (columnKey: string, options: string[]) => void
 }
 
 function FilterableHeaderCell({
@@ -306,12 +322,18 @@ function FilterableHeaderCell({
   activeFilter,
   onChange,
   formatOption,
+  showMatchToggle,
+  matchToggleState,
+  onMatchToggle,
 }: {
   label: string
   options: string[]
   activeFilter: Set<string>
   onChange: (filter: Set<string>) => void
   formatOption?: (value: string) => string
+  showMatchToggle?: boolean
+  matchToggleState?: MatchToggleState
+  onMatchToggle?: () => void
 }) {
   const isActive = activeFilter.size > 0
   const allSelected = activeFilter.size === options.length && options.length > 0
@@ -377,6 +399,22 @@ function FilterableHeaderCell({
                 >
                   {allSelected ? "Unselect All" : "Select All"}
                 </Button>
+                {showMatchToggle && onMatchToggle && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className={cn(
+                      "h-6 flex-1 px-1.5 text-[10px] whitespace-nowrap",
+                      matchToggleState === "matched" && "border-primary text-primary",
+                      matchToggleState === "mismatched" && "border-destructive text-destructive",
+                    )}
+                    onClick={onMatchToggle}
+                  >
+                    {matchToggleState === "none" && "Select Matched"}
+                    {matchToggleState === "matched" && "Select Mismatched"}
+                    {matchToggleState === "mismatched" && "Clear Match"}
+                  </Button>
+                )}
               </div>
               <div className="mt-2 max-h-[240px] space-y-0.5 overflow-y-auto">
                 {options.map((option) => (
@@ -419,6 +457,8 @@ function OeeComparisonVirtualTable({
   uniqueValues,
   columnFilters,
   onColumnFilterChange,
+  matchToggleState,
+  onMatchToggle,
 }: OeeComparisonVirtualTableProps) {
   const parentRef = useRef<HTMLDivElement | null>(null)
   const widthOwnerStyle = useMemo(
@@ -480,6 +520,9 @@ function OeeComparisonVirtualTable({
                   activeFilter={activeFilter}
                   onChange={(filter) => onColumnFilterChange(columnKey, filter)}
                   formatOption={formatOption}
+                  showMatchToggle={E_R_PAIR_COLUMNS.has(columnKey)}
+                  matchToggleState={matchToggleState[column.key]}
+                  onMatchToggle={() => onMatchToggle(column.key, filterOptions)}
                 />
               )
             }
@@ -571,6 +614,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [reportSnapshotKey, setReportSnapshotKey] = useState("")
 
   const [columnFilters, setColumnFilters] = useState<Record<ColumnFilterKey, Set<string>>>(createEmptyColumnFilters)
+  const [matchToggleState, setMatchToggleState] = useState<Record<string, MatchToggleState>>({})
   const [doneKeys, setDoneKeys] = useState<Set<string>>(new Set())
   const [hideMatchedRows, setHideMatchedRows] = useState(false)
   const [hideZeroRows, setHideZeroRows] = useState(false)
@@ -933,6 +977,24 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   function handleClearAllFilters() {
     setColumnFilters(createEmptyColumnFilters())
     setMismatchMetricFilter(new Set())
+    setMatchToggleState({})
+  }
+
+  function handleMatchToggle(columnKey: string, options: string[]) {
+    const current = matchToggleState[columnKey] ?? "none"
+    const next: MatchToggleState = current === "none" ? "matched" : current === "matched" ? "mismatched" : "none"
+
+    let newFilter: Set<string>
+    if (next === "matched") {
+      newFilter = new Set(options.filter(isMatchedValue))
+    } else if (next === "mismatched") {
+      newFilter = new Set(options.filter((v) => !isMatchedValue(v)))
+    } else {
+      newFilter = new Set()
+    }
+
+    setMatchToggleState((prev) => ({ ...prev, [columnKey]: next }))
+    setColumnFilters((prev) => ({ ...prev, [columnKey]: newFilter }))
   }
 
   const hasActiveFilters = useMemo(
@@ -1474,6 +1536,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                 uniqueValues={uniqueValues}
                 columnFilters={columnFilters}
                 onColumnFilterChange={(key, filter) => setColumnFilters((prev) => ({ ...prev, [key]: filter }))}
+                matchToggleState={matchToggleState}
+                onMatchToggle={handleMatchToggle}
               />
             </div>
           </>

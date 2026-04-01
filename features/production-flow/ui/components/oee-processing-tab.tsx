@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import * as XLSX from "xlsx-js-style"
-import { Database, FileSpreadsheet, Loader2, RotateCcw, Settings2 } from "lucide-react"
+import { Database, FileSpreadsheet, Filter, Loader2, RotateCcw, Settings2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -11,10 +11,10 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
+import { cn } from "@/lib/utils"
 import {
   DEFAULT_OEE_COMPARISON_THRESHOLDS,
   sanitizeOeeComparisonThresholds,
@@ -50,7 +50,6 @@ import {
   buildOeeComparisonDetailRow,
   filterOeeComparisonRows,
   type OeeComparisonStatus,
-  type OeeComparisonStatusFilter,
   type OeeComparisonTableRow,
 } from "@/features/production-flow/ui/lib/oee-comparison"
 import { OeeComparisonDetailView } from "@/features/production-flow/ui/components/oee-comparison-detail-view"
@@ -211,6 +210,139 @@ interface OeeComparisonVirtualTableProps {
   onOpenDetail: (rowKey: string) => void
   doneKeys: Set<string>
   onToggleDone: (rowKey: string, isDone: boolean) => void
+  uniqueFilterValues: {
+    dates: string[]
+    lines: string[]
+    shifts: string[]
+    regus: string[]
+    items: string[]
+    itemDescriptions: string[]
+  }
+  dateFilter: Set<string>
+  setDateFilter: (filter: Set<string>) => void
+  lineFilter: Set<string>
+  setLineFilter: (filter: Set<string>) => void
+  shiftFilter: Set<string>
+  setShiftFilter: (filter: Set<string>) => void
+  reguFilter: Set<string>
+  setReguFilter: (filter: Set<string>) => void
+  itemFilter: Set<string>
+  setItemFilter: (filter: Set<string>) => void
+  itemDescFilter: Set<string>
+  setItemDescFilter: (filter: Set<string>) => void
+  statusFilter: Set<string>
+  setStatusFilter: (filter: Set<string>) => void
+}
+
+function FilterableHeaderCell({
+  label,
+  options,
+  activeFilter,
+  onChange,
+  formatOption,
+}: {
+  label: string
+  options: string[]
+  activeFilter: Set<string>
+  onChange: (filter: Set<string>) => void
+  formatOption?: (value: string) => string
+}) {
+  const isActive = activeFilter.size > 0
+  const allSelected = activeFilter.size === options.length && options.length > 0
+
+  function toggleOption(value: string) {
+    const next = new Set(activeFilter)
+    if (next.has(value)) next.delete(value)
+    else next.add(value)
+    onChange(next)
+  }
+
+  function toggleAll() {
+    if (allSelected) {
+      onChange(new Set())
+    } else {
+      onChange(new Set(options))
+    }
+  }
+
+  function clearFilter() {
+    onChange(new Set())
+  }
+
+  return (
+    <div className="border-r px-2 py-1.5 last:border-r-0">
+      <div className="flex items-center justify-between gap-1">
+        <span className="truncate text-xs font-medium">{label}</span>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className={cn(
+                "shrink-0 rounded p-0.5 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                isActive ? "text-primary" : "text-muted-foreground"
+              )}
+              aria-label={`Filter ${label}`}
+            >
+              <Filter className="h-3.5 w-3.5" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[min(92vw,260px)] p-0">
+            <div className="p-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium">Filter {label}</span>
+                {isActive && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 px-1.5 text-[10px]"
+                    onClick={clearFilter}
+                  >
+                    <X className="mr-1 h-3 w-3" />
+                    Clear
+                  </Button>
+                )}
+              </div>
+              <div className="mt-1.5 flex gap-1.5">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-6 flex-1 px-1.5 text-[10px]"
+                  onClick={toggleAll}
+                >
+                  {allSelected ? "Unselect All" : "Select All"}
+                </Button>
+              </div>
+              <div className="mt-2 max-h-[240px] space-y-0.5 overflow-y-auto">
+                {options.map((option) => (
+                  <label
+                    key={option}
+                    className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-accent"
+                  >
+                    <Checkbox
+                      checked={activeFilter.has(option)}
+                      onCheckedChange={() => toggleOption(option)}
+                      className="h-3.5 w-3.5"
+                    />
+                    <span className="text-xs">{formatOption ? formatOption(option) : option}</span>
+                  </label>
+                ))}
+              </div>
+              {isActive && (
+                <div className="mt-2 border-t pt-2 text-[10px] text-muted-foreground">
+                  {activeFilter.size} / {options.length} selected
+                </div>
+              )}
+            </div>
+          </PopoverContent>
+        </Popover>
+      </div>
+      {isActive && (
+        <div className="mt-0.5 text-[10px] text-primary">
+          {activeFilter.size} selected
+        </div>
+      )}
+    </div>
+  )
 }
 
 function OeeComparisonVirtualTable({
@@ -218,6 +350,21 @@ function OeeComparisonVirtualTable({
   onOpenDetail,
   doneKeys,
   onToggleDone,
+  uniqueFilterValues,
+  dateFilter,
+  setDateFilter,
+  lineFilter,
+  setLineFilter,
+  shiftFilter,
+  setShiftFilter,
+  reguFilter,
+  setReguFilter,
+  itemFilter,
+  setItemFilter,
+  itemDescFilter,
+  setItemDescFilter,
+  statusFilter,
+  setStatusFilter,
 }: OeeComparisonVirtualTableProps) {
   const parentRef = useRef<HTMLDivElement | null>(null)
   const widthOwnerStyle = useMemo(
@@ -259,11 +406,94 @@ function OeeComparisonVirtualTable({
           className="sticky top-0 z-10 grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground"
           style={sharedGridStyle}
         >
-          {OEE_TABLE_COLUMNS.map((column) => (
-            <div key={column.key} className="border-r px-3 py-2 last:border-r-0">
-              {column.label}
-            </div>
-          ))}
+          {OEE_TABLE_COLUMNS.map((column) => {
+            if (column.key === "date") {
+              return (
+                <FilterableHeaderCell
+                  key={column.key}
+                  label={column.label}
+                  options={uniqueFilterValues.dates}
+                  activeFilter={dateFilter}
+                  onChange={setDateFilter}
+                  formatOption={formatComparisonDate}
+                />
+              )
+            }
+            if (column.key === "line") {
+              return (
+                <FilterableHeaderCell
+                  key={column.key}
+                  label={column.label}
+                  options={uniqueFilterValues.lines}
+                  activeFilter={lineFilter}
+                  onChange={setLineFilter}
+                />
+              )
+            }
+            if (column.key === "shift") {
+              return (
+                <FilterableHeaderCell
+                  key={column.key}
+                  label={column.label}
+                  options={uniqueFilterValues.shifts}
+                  activeFilter={shiftFilter}
+                  onChange={setShiftFilter}
+                />
+              )
+            }
+            if (column.key === "regu") {
+              return (
+                <FilterableHeaderCell
+                  key={column.key}
+                  label={column.label}
+                  options={uniqueFilterValues.regus}
+                  activeFilter={reguFilter}
+                  onChange={setReguFilter}
+                  formatOption={(v) => `Regu ${v}`}
+                />
+              )
+            }
+            if (column.key === "item") {
+              return (
+                <FilterableHeaderCell
+                  key={column.key}
+                  label={column.label}
+                  options={uniqueFilterValues.items}
+                  activeFilter={itemFilter}
+                  onChange={setItemFilter}
+                />
+              )
+            }
+            if (column.key === "item-desc") {
+              return (
+                <FilterableHeaderCell
+                  key={column.key}
+                  label={column.label}
+                  options={uniqueFilterValues.itemDescriptions}
+                  activeFilter={itemDescFilter}
+                  onChange={setItemDescFilter}
+                />
+              )
+            }
+            if (column.key === "status") {
+              const statusOptions: OeeComparisonStatus[] = ["ok", "mismatch", "missing-entry", "missing-report"]
+              return (
+                <FilterableHeaderCell
+                  key={column.key}
+                  label={column.label}
+                  options={statusOptions}
+                  activeFilter={statusFilter}
+                  onChange={setStatusFilter}
+                  formatOption={(v) => getStatusLabel(v as OeeComparisonStatus)}
+                />
+              )
+            }
+            return (
+              <div key={column.key} className="border-r px-3 py-2 last:border-r-0">
+                {column.label}
+              </div>
+            )
+          })}
         </div>
 
         <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
@@ -344,11 +574,13 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [reportData, setReportData] = useState<OeeReportSavedDocument | null>(null)
   const [reportSnapshotKey, setReportSnapshotKey] = useState("")
 
-  const [statusFilter, setStatusFilter] = useState<OeeComparisonStatusFilter>("all")
-  const [dateFilter, setDateFilter] = useState("all")
-  const [lineFilter, setLineFilter] = useState("all")
-  const [shiftFilter, setShiftFilter] = useState("all")
-  const [reguFilter, setReguFilter] = useState("all")
+  const [dateFilter, setDateFilter] = useState<Set<string>>(new Set())
+  const [lineFilter, setLineFilter] = useState<Set<string>>(new Set())
+  const [shiftFilter, setShiftFilter] = useState<Set<string>>(new Set())
+  const [reguFilter, setReguFilter] = useState<Set<string>>(new Set())
+  const [statusFilter, setStatusFilter] = useState<Set<string>>(new Set())
+  const [itemFilter, setItemFilter] = useState<Set<string>>(new Set())
+  const [itemDescFilter, setItemDescFilter] = useState<Set<string>>(new Set())
   const [doneKeys, setDoneKeys] = useState<Set<string>>(new Set())
   const [hideMatchedRows, setHideMatchedRows] = useState(false)
   const [hideZeroRows, setHideZeroRows] = useState(false)
@@ -512,42 +744,63 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     const lines = new Set<string>()
     const shifts = new Set<string>()
     const regus = new Set<string>()
+    const items = new Set<string>()
+    const itemDescriptions = new Set<string>()
     for (const row of comparisonRows) {
       dates.add(row.dateKey)
       lines.add(row.lineLabel)
       shifts.add(row.shiftLabel)
       regus.add(row.reguKey)
+      const allCodes = Array.from(new Set([...row.entryItemCodes, ...row.reportItemCodes]))
+      for (const code of allCodes) items.add(code)
+      if (row.entryItemDescription && row.entryItemDescription !== "-") {
+        itemDescriptions.add(row.entryItemDescription)
+      }
     }
     return {
       dates: Array.from(dates).sort(),
       lines: Array.from(lines).sort(),
       shifts: Array.from(shifts).sort(),
       regus: Array.from(regus).sort(),
+      items: Array.from(items).sort(),
+      itemDescriptions: Array.from(itemDescriptions).sort(),
     }
   }, [comparisonRows])
 
   const filteredComparisonRows = useMemo(
     () => {
       let rows = filterOeeComparisonRows(comparisonRows, {
-        status: statusFilter,
+        status: "all",
         hideMatched: hideMatchedRows,
         hideZero: hideZeroRows,
       })
 
-      if (dateFilter !== "all") {
-        rows = rows.filter((row) => row.dateKey === dateFilter)
+      if (dateFilter.size > 0) {
+        rows = rows.filter((row) => dateFilter.has(row.dateKey))
       }
-      if (lineFilter !== "all") {
-        rows = rows.filter((row) => row.lineLabel === lineFilter)
+      if (lineFilter.size > 0) {
+        rows = rows.filter((row) => lineFilter.has(row.lineLabel))
       }
-      if (shiftFilter !== "all") {
-        rows = rows.filter((row) => row.shiftLabel === shiftFilter)
+      if (shiftFilter.size > 0) {
+        rows = rows.filter((row) => shiftFilter.has(row.shiftLabel))
       }
-      if (reguFilter !== "all") {
-        rows = rows.filter((row) => row.reguKey === reguFilter)
+      if (reguFilter.size > 0) {
+        rows = rows.filter((row) => reguFilter.has(row.reguKey))
+      }
+      if (itemFilter.size > 0) {
+        rows = rows.filter((row) => {
+          const allCodes = new Set([...row.entryItemCodes, ...row.reportItemCodes])
+          return Array.from(itemFilter).some((f) => allCodes.has(f))
+        })
+      }
+      if (itemDescFilter.size > 0) {
+        rows = rows.filter((row) => itemDescFilter.has(row.entryItemDescription))
+      }
+      if (statusFilter.size > 0) {
+        rows = rows.filter((row) => statusFilter.has(row.status))
       }
 
-      if (statusFilter === "mismatch" && mismatchMetricFilter.size > 0) {
+      if (mismatchMetricFilter.size > 0) {
         return rows.filter((row) =>
           Array.from(mismatchMetricFilter).some((metricKey) => {
             const gapKey = `gap${metricKey.charAt(0).toUpperCase()}${metricKey.slice(1)}` as keyof OeeComparisonTableRow
@@ -561,7 +814,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
       return rows
     },
-    [comparisonRows, hideMatchedRows, hideZeroRows, statusFilter, mismatchMetricFilter, appliedThresholds, dateFilter, lineFilter, shiftFilter, reguFilter],
+    [comparisonRows, hideMatchedRows, hideZeroRows, mismatchMetricFilter, appliedThresholds, dateFilter, lineFilter, shiftFilter, reguFilter, itemFilter, itemDescFilter, statusFilter],
   )
 
   const selectedDetailRow = useMemo(
@@ -939,256 +1192,171 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               </div>
             </div>
 
-            <div className="space-y-3">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                <div className="space-y-1">
-                  <Label className="text-xs">Status</Label>
-                  <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as OeeComparisonStatusFilter)}>
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      <SelectItem value="mismatch">Selisih saja</SelectItem>
-                      <SelectItem value="missing-entry">Missing Entry</SelectItem>
-                      <SelectItem value="missing-report">Missing Report</SelectItem>
-                      <SelectItem value="split-item">Split item</SelectItem>
-                      <SelectItem value="duplicate-note">Ada catatan duplikat</SelectItem>
-                      <SelectItem value="ok">OK saja</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-xs">Tanggal</Label>
-                  <Select value={dateFilter} onValueChange={setDateFilter}>
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue placeholder="Semua Tanggal" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua Tanggal</SelectItem>
-                      {uniqueFilterValues.dates.map((date) => (
-                        <SelectItem key={date} value={date}>{formatComparisonDate(date)}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-xs">Line</Label>
-                  <Select value={lineFilter} onValueChange={setLineFilter}>
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue placeholder="Semua Line" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua Line</SelectItem>
-                      {uniqueFilterValues.lines.map((line) => (
-                        <SelectItem key={line} value={line}>{line}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-xs">Shift</Label>
-                  <Select value={shiftFilter} onValueChange={setShiftFilter}>
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue placeholder="Semua Shift" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua Shift</SelectItem>
-                      {uniqueFilterValues.shifts.map((shift) => (
-                        <SelectItem key={shift} value={shift}>{shift}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-xs">Regu</Label>
-                  <Select value={reguFilter} onValueChange={setReguFilter}>
-                    <SelectTrigger className="h-8 text-xs">
-                      <SelectValue placeholder="Semua Regu" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua Regu</SelectItem>
-                      {uniqueFilterValues.regus.map((regu) => (
-                        <SelectItem key={regu} value={regu}>Regu {regu}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                {statusFilter === "mismatch" && (
-                  <div className="space-y-1">
-                    <Label className="text-xs">Metric Selisih</Label>
-                    <Popover>
-                      <PopoverTrigger asChild>
-                        <Button variant="outline" size="sm" className="h-8 w-full justify-start text-xs font-normal">
-                          {mismatchMetricFilter.size === 0
-                            ? "Semua metric"
-                            : `${mismatchMetricFilter.size} / ${MISMATCH_METRIC_OPTIONS.length} dipilih`}
-                        </Button>
-                      </PopoverTrigger>
-                      <PopoverContent align="start" className="w-[min(92vw,320px)] p-0">
-                        <div className="p-3">
-                          <div className="flex gap-1.5">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 flex-1 px-2 text-xs"
-                              onClick={selectAllMismatchMetrics}
-                            >
-                              Pilih Semua
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 flex-1 px-2 text-xs"
-                              onClick={clearAllMismatchMetrics}
-                            >
-                              Hapus Semua
-                            </Button>
-                          </div>
-                          <div className="mt-2 space-y-1.5">
-                            {MISMATCH_METRIC_OPTIONS.map((metric) => (
-                              <label
-                                key={metric.key}
-                                className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-0.5 hover:bg-accent"
-                              >
-                                <Checkbox
-                                  checked={mismatchMetricFilter.has(metric.key)}
-                                  onCheckedChange={() => toggleMismatchMetric(metric.key)}
-                                />
-                                <span className="text-xs">{metric.label}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
-                      </PopoverContent>
-                    </Popover>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-2">
-                  <Switch id="hide-matched-oee-comparison" checked={hideMatchedRows} onCheckedChange={setHideMatchedRows} />
-                  <Label htmlFor="hide-matched-oee-comparison" className="cursor-pointer text-xs leading-tight whitespace-nowrap">
-                    Sembunyikan OK
-                  </Label>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Switch id="hide-zero-oee-comparison" checked={hideZeroRows} onCheckedChange={setHideZeroRows} />
-                  <Label htmlFor="hide-zero-oee-comparison" className="cursor-pointer text-xs leading-tight whitespace-nowrap">
-                    Sembunyikan nol-nol
-                  </Label>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="text-[10px] whitespace-nowrap">
-                    {filteredComparisonRows.length} / {comparisonRows.length}
-                  </Badge>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs whitespace-nowrap">
-                        <Settings2 className="h-3.5 w-3.5" />
-                        Pengaturan
+            <div className="flex flex-wrap items-center gap-2">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 text-xs font-normal">
+                    Metric Selisih
+                    {mismatchMetricFilter.size > 0 && (
+                      <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">
+                        {mismatchMetricFilter.size}
+                      </Badge>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-[min(92vw,320px)] p-0">
+                  <div className="p-3">
+                    <div className="flex gap-1.5">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 flex-1 px-2 text-xs"
+                        onClick={selectAllMismatchMetrics}
+                      >
+                        Pilih Semua
                       </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="end" className="w-[min(92vw,360px)] space-y-3 p-3">
-                      <div className="space-y-1">
-                        <p className="text-sm font-medium">Threshold / Tolerance</p>
-                        <p className="text-xs text-muted-foreground">Ubah ambang per parameter untuk status Match/Selisih.</p>
-                      </div>
-
-                      <div className="rounded-lg border p-3">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0 space-y-1">
-                            <Label htmlFor="oee-calendar-time-rule-enabled" className="cursor-pointer text-xs font-medium">
-                              Aktifkan Calendar Time Rule
-                            </Label>
-                            <p className="text-[11px] leading-relaxed text-muted-foreground">
-                              Saat non-aktif, rule Sabtu disembunyikan dan tidak mempengaruhi status compare atau export.
-                            </p>
-                          </div>
-                          <Switch
-                            id="oee-calendar-time-rule-enabled"
-                            checked={calendarTimeRuleEnabled}
-                            onCheckedChange={setCalendarTimeRuleEnabled}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {THRESHOLD_FIELDS.map((field) => {
-                          if (field.key === "calendarTimeRule" && !calendarTimeRuleEnabled) {
-                            return null
-                          }
-
-                          return (
-                            <div key={field.key} className="space-y-1">
-                              <Label htmlFor={`oee-threshold-${field.key}`} className="text-[11px]">
-                                {field.label}
-                              </Label>
-                              <div className="flex items-center gap-1.5">
-                                <Input
-                                  id={`oee-threshold-${field.key}`}
-                                  inputMode="decimal"
-                                  value={thresholdInputs[field.key]}
-                                  onChange={(event) => handleThresholdInputChange(field.key, event.target.value)}
-                                  className="h-8 text-xs"
-                                  placeholder={formatThresholdInput(DEFAULT_OEE_COMPARISON_THRESHOLDS[field.key])}
-                                />
-                                <span className="text-[11px] text-muted-foreground">{field.unit}</span>
-                              </div>
-                            </div>
-                          )
-                        })}
-                      </div>
-
-                      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-between">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleResetThresholdToDefault}
-                          className="h-8 justify-start px-2 text-xs sm:justify-center"
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 flex-1 px-2 text-xs"
+                        onClick={clearAllMismatchMetrics}
+                      >
+                        Hapus Semua
+                      </Button>
+                    </div>
+                    <div className="mt-2 space-y-1.5">
+                      {MISMATCH_METRIC_OPTIONS.map((metric) => (
+                        <label
+                          key={metric.key}
+                          className="flex cursor-pointer items-center gap-2 rounded-sm px-1 py-0.5 hover:bg-accent"
                         >
-                          Reset default
-                        </Button>
-                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={handleApplyThresholds}
-                            disabled={!isThresholdPendingApply}
-                            className="h-8 text-xs"
-                          >
-                            Terapkan
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={handleSaveThresholds}
-                            disabled={!isThresholdDirty || isSavingThresholds}
-                            className="h-8 text-xs"
-                          >
-                            {isSavingThresholds ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                            Simpan
-                          </Button>
-                        </div>
-                      </div>
+                          <Checkbox
+                            checked={mismatchMetricFilter.has(metric.key)}
+                            onCheckedChange={() => toggleMismatchMetric(metric.key)}
+                          />
+                          <span className="text-xs">{metric.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </PopoverContent>
+              </Popover>
 
-                      <p className="text-[11px] text-muted-foreground">
-                        Mode aktif: {isUsingDefaultThreshold ? "Default" : "Custom"}
-                      </p>
-                    </PopoverContent>
-                  </Popover>
-                </div>
+              <div className="flex items-center gap-2">
+                <Switch id="hide-matched-oee-comparison" checked={hideMatchedRows} onCheckedChange={setHideMatchedRows} />
+                <Label htmlFor="hide-matched-oee-comparison" className="cursor-pointer text-xs leading-tight whitespace-nowrap">
+                  Sembunyikan OK
+                </Label>
               </div>
+
+              <div className="flex items-center gap-2">
+                <Switch id="hide-zero-oee-comparison" checked={hideZeroRows} onCheckedChange={setHideZeroRows} />
+                <Label htmlFor="hide-zero-oee-comparison" className="cursor-pointer text-xs leading-tight whitespace-nowrap">
+                  Sembunyikan nol-nol
+                </Label>
+              </div>
+
+              <Badge variant="outline" className="text-[10px] whitespace-nowrap">
+                {filteredComparisonRows.length} / {comparisonRows.length}
+              </Badge>
+
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs whitespace-nowrap">
+                    <Settings2 className="h-3.5 w-3.5" />
+                    Pengaturan
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-[min(92vw,360px)] space-y-3 p-3">
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium">Threshold / Tolerance</p>
+                    <p className="text-xs text-muted-foreground">Ubah ambang per parameter untuk status Match/Selisih.</p>
+                  </div>
+
+                  <div className="rounded-lg border p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <Label htmlFor="oee-calendar-time-rule-enabled" className="cursor-pointer text-xs font-medium">
+                          Aktifkan Calendar Time Rule
+                        </Label>
+                        <p className="text-[11px] leading-relaxed text-muted-foreground">
+                          Saat non-aktif, rule Sabtu disembunyikan dan tidak mempengaruhi status compare atau export.
+                        </p>
+                      </div>
+                      <Switch
+                        id="oee-calendar-time-rule-enabled"
+                        checked={calendarTimeRuleEnabled}
+                        onCheckedChange={setCalendarTimeRuleEnabled}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {THRESHOLD_FIELDS.map((field) => {
+                      if (field.key === "calendarTimeRule" && !calendarTimeRuleEnabled) {
+                        return null
+                      }
+
+                      return (
+                        <div key={field.key} className="space-y-1">
+                          <Label htmlFor={`oee-threshold-${field.key}`} className="text-[11px]">
+                            {field.label}
+                          </Label>
+                          <div className="flex items-center gap-1.5">
+                            <Input
+                              id={`oee-threshold-${field.key}`}
+                              inputMode="decimal"
+                              value={thresholdInputs[field.key]}
+                              onChange={(event) => handleThresholdInputChange(field.key, event.target.value)}
+                              className="h-8 text-xs"
+                              placeholder={formatThresholdInput(DEFAULT_OEE_COMPARISON_THRESHOLDS[field.key])}
+                            />
+                            <span className="text-[11px] text-muted-foreground">{field.unit}</span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:justify-between">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={handleResetThresholdToDefault}
+                      className="h-8 justify-start px-2 text-xs sm:justify-center"
+                    >
+                      Reset default
+                    </Button>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleApplyThresholds}
+                        disabled={!isThresholdPendingApply}
+                        className="h-8 text-xs"
+                      >
+                        Terapkan
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={handleSaveThresholds}
+                        disabled={!isThresholdDirty || isSavingThresholds}
+                        className="h-8 text-xs"
+                      >
+                        {isSavingThresholds ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                        Simpan
+                      </Button>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-muted-foreground">
+                    Mode aktif: {isUsingDefaultThreshold ? "Default" : "Custom"}
+                  </p>
+                </PopoverContent>
+              </Popover>
             </div>
 
             <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -1230,7 +1398,27 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
             </div>
 
             <div className="rounded-md border">
-              <OeeComparisonVirtualTable rows={filteredComparisonRows} onOpenDetail={handleOpenDetail} doneKeys={doneKeys} onToggleDone={handleToggleDone} />
+              <OeeComparisonVirtualTable
+              rows={filteredComparisonRows}
+              onOpenDetail={handleOpenDetail}
+              doneKeys={doneKeys}
+              onToggleDone={handleToggleDone}
+              uniqueFilterValues={uniqueFilterValues}
+              dateFilter={dateFilter}
+              setDateFilter={setDateFilter}
+              lineFilter={lineFilter}
+              setLineFilter={setLineFilter}
+              shiftFilter={shiftFilter}
+              setShiftFilter={setShiftFilter}
+              reguFilter={reguFilter}
+              setReguFilter={setReguFilter}
+              itemFilter={itemFilter}
+              setItemFilter={setItemFilter}
+              itemDescFilter={itemDescFilter}
+              setItemDescFilter={setItemDescFilter}
+              statusFilter={statusFilter}
+              setStatusFilter={setStatusFilter}
+            />
             </div>
           </>
         ) : (

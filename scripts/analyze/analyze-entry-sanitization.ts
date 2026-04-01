@@ -1,7 +1,7 @@
 import fs from "node:fs"
 import * as XLSX from "xlsx-js-style"
-import { sanitizeWorkbookForPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
-import { applyPresetPostFilter, detectPreset } from "@/features/production-flow/model/presets/preset-registry"
+import { sanitizeWorkbookForPreview, buildSanitizedSheetAoA } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { applyPresetPostFilter } from "@/features/production-flow/model/presets/preset-registry"
 
 const filePath = "features/production-flow/input/3. OEE & EPE Report - UPA - WF - Analysis Format Maret 2026 Pandaan.xlsx"
 const buf = fs.readFileSync(filePath)
@@ -51,15 +51,16 @@ console.log(`Default sheet: ${sanitized.defaultSheetName}`)
 console.log(`Sheets after sanitization: ${Object.keys(sanitized.previewsBySheet).join(", ")}`)
 
 for (const [name, preview] of Object.entries(sanitized.previewsBySheet)) {
-  console.log(`\n"${name}": ${preview.aoa.length} rows`)
+  const aoa = buildSanitizedSheetAoA(preview)
+  console.log(`\n"${name}": ${aoa.length} rows`)
   // Print first 3 and last 3 rows
-  for (let i = 0; i < Math.min(3, preview.aoa.length); i++) {
-    console.log(`  [${i}] ${JSON.stringify(preview.aoa[i]?.slice(0, 10))}`)
+  for (let i = 0; i < Math.min(3, aoa.length); i++) {
+    console.log(`  [${i}] ${JSON.stringify(aoa[i]?.slice(0, 10))}`)
   }
-  if (preview.aoa.length > 6) {
+  if (aoa.length > 6) {
     console.log(`  ...`)
-    for (let i = preview.aoa.length - 3; i < preview.aoa.length; i++) {
-      console.log(`  [${i}] ${JSON.stringify(preview.aoa[i]?.slice(0, 10))}`)
+    for (let i = aoa.length - 3; i < aoa.length; i++) {
+      console.log(`  [${i}] ${JSON.stringify(aoa[i]?.slice(0, 10))}`)
     }
   }
 }
@@ -75,5 +76,6 @@ console.log(`\n=== POST-FILTER ===`)
 console.log(`Default sheet: ${postFiltered.defaultSheetName}`)
 const postPreview = postFiltered.previewsBySheet[postFiltered.defaultSheetName]
 if (postPreview) {
-  console.log(`Filtered preview rows: ${postPreview.aoa.length}`)
+  const postAoA = buildSanitizedSheetAoA(postPreview)
+  console.log(`Filtered preview rows: ${postAoA.length}`)
 }

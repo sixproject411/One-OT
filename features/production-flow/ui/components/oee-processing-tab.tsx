@@ -578,6 +578,10 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [selectedDetailRowKey, setSelectedDetailRowKey] = useState<string | null>(null)
+  const [detailNavigation, setDetailNavigation] = useState<{
+    allRowsForLine: OeeComparisonTableRow[]
+    currentIndex: number
+  } | null>(null)
   const [isSavingThresholds, setIsSavingThresholds] = useState(false)
   const [thresholdUpdatedAt, setThresholdUpdatedAt] = useState<Date | null>(null)
   const [savedThresholds, setSavedThresholds] = useState<OeeComparisonThresholds>(DEFAULT_OEE_COMPARISON_THRESHOLDS)
@@ -825,12 +829,33 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
   function handleOpenDetail(rowKey: string) {
     setSelectedDetailRowKey(rowKey)
+    const clickedRow = comparisonRows.find((r) => r.key === rowKey)
+    if (clickedRow) {
+      const sameLineRows = comparisonRows
+        .filter((r) => r.lineNumber === clickedRow.lineNumber)
+        .sort((a, b) => {
+          if (a.dateKey !== b.dateKey) return a.dateKey.localeCompare(b.dateKey)
+          return a.shiftNumber - b.shiftNumber
+        })
+      const idx = sameLineRows.findIndex((r) => r.key === rowKey)
+      setDetailNavigation({ allRowsForLine: sameLineRows, currentIndex: idx })
+    }
   }
 
   function handleDetailOpenChange(open: boolean) {
     if (!open) {
       setSelectedDetailRowKey(null)
+      setDetailNavigation(null)
     }
+  }
+
+  function handleNavigateDetail(direction: "prev" | "next") {
+    if (!detailNavigation) return
+    const newIndex = detailNavigation.currentIndex + (direction === "prev" ? -1 : 1)
+    if (newIndex < 0 || newIndex >= detailNavigation.allRowsForLine.length) return
+    const newRow = detailNavigation.allRowsForLine[newIndex]
+    setSelectedDetailRowKey(newRow.key)
+    setDetailNavigation((prev) => prev ? { ...prev, currentIndex: newIndex } : null)
   }
 
   function toggleMismatchMetric(key: string) {
@@ -879,6 +904,16 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     setDoneKeys(new Set())
     toast.success("Status done berhasil direset")
   }
+
+  function handleClearAllFilters() {
+    setColumnFilters(createEmptyColumnFilters())
+    setMismatchMetricFilter(new Set())
+  }
+
+  const hasActiveFilters = useMemo(
+    () => ALL_COLUMN_FILTER_KEYS.some((key) => columnFilters[key].size > 0) || mismatchMetricFilter.size > 0,
+    [columnFilters, mismatchMetricFilter],
+  )
 
   function handleThresholdInputChange(key: keyof OeeComparisonThresholds, value: string) {
     setThresholdInputs((current) => ({ ...current, [key]: value }))
@@ -1360,6 +1395,18 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                 type="button"
                 variant="outline"
                 size="sm"
+                onClick={handleClearAllFilters}
+                disabled={!hasActiveFilters}
+                className="h-8 w-full justify-center gap-1.5 sm:w-auto"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span className="text-xs">Clear All Filter</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
                 onClick={handleExportCsv}
                 disabled={filteredComparisonRows.length === 0 || isExportingCsv}
                 className="h-8 w-full justify-center gap-1.5 sm:w-auto"
@@ -1415,6 +1462,11 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           row={selectedDetailRow}
           open={Boolean(selectedDetailRow)}
           onOpenChange={handleDetailOpenChange}
+          canNavigatePrev={detailNavigation ? detailNavigation.currentIndex > 0 : false}
+          canNavigateNext={detailNavigation ? detailNavigation.currentIndex < detailNavigation.allRowsForLine.length - 1 : false}
+          onNavigatePrev={() => handleNavigateDetail("prev")}
+          onNavigateNext={() => handleNavigateDetail("next")}
+          navigationLabel={detailNavigation ? `${detailNavigation.currentIndex + 1} / ${detailNavigation.allRowsForLine.length}` : undefined}
         />
       </CardContent>
     </Card>

@@ -1,8 +1,9 @@
 "use client"
 
-import { Info } from "lucide-react"
+import { ChevronLeft, ChevronRight, Info } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -17,6 +18,11 @@ interface OeeComparisonDetailViewProps {
   row: OeeComparisonRow | null
   open: boolean
   onOpenChange: (open: boolean) => void
+  canNavigatePrev: boolean
+  canNavigateNext: boolean
+  onNavigatePrev: () => void
+  onNavigateNext: () => void
+  navigationLabel?: string
 }
 
 function formatComparisonDate(dateKey: string): string {
@@ -320,6 +326,76 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
       <Separator />
 
       <div className="space-y-2">
+        <p className="text-xs font-medium">Rincian Planned DT & Unplanned DT</p>
+        <div className="overflow-x-auto rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="text-xs">Parameter</TableHead>
+                <TableHead className="text-xs text-right">Entry</TableHead>
+                <TableHead className="text-xs text-right">Report</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow>
+                <TableCell colSpan={3} className="bg-muted/50 text-xs font-medium">Planned DT</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="text-xs">SET UP</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(row.entrySetUp)}</TableCell>
+                <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="text-xs">CHANGE OVER</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(row.entryChangeOver)}</TableCell>
+                <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="text-xs">SHUT DOWN</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(row.entryShutDown)}</TableCell>
+                <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="text-xs font-medium">Total Planned DT</TableCell>
+                <TableCell className="text-right text-xs font-medium">{formatNumber(row.entryPlannedDt)}</TableCell>
+                <TableCell className="text-right text-xs font-medium">{formatNumber(row.reportPlannedDt)}</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell colSpan={3} className="bg-muted/50 text-xs font-medium">Unplanned DT</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="text-xs">Machine Downtime</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(row.entryMachineDowntime)}</TableCell>
+                <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="text-xs">Production Downtime</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(row.entryProductionDowntime)}</TableCell>
+                <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="text-xs">Material Downtime</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(row.entryMaterialDowntime)}</TableCell>
+                <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="text-xs">Other Downtime</TableCell>
+                <TableCell className="text-right text-xs">{formatNumber(row.entryOtherDowntime)}</TableCell>
+                <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
+              </TableRow>
+              <TableRow>
+                <TableCell className="text-xs font-medium">Total Unplanned DT</TableCell>
+                <TableCell className="text-right text-xs font-medium">{formatNumber(row.entryUnplannedDt)}</TableCell>
+                <TableCell className="text-right text-xs font-medium">{formatNumber(row.reportUnplannedDt)}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+
+      <Separator />
+
+      <div className="space-y-2">
         <p className="text-xs font-medium">Per Item AR/PR/QR/OEE</p>
         {row.rateComparisons.length > 0 ? (
           <div className="space-y-2">
@@ -418,7 +494,7 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
   )
 }
 
-export function OeeComparisonDetailView({ row, open, onOpenChange }: OeeComparisonDetailViewProps) {
+export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePrev, canNavigateNext, onNavigatePrev, onNavigateNext, navigationLabel }: OeeComparisonDetailViewProps) {
   const isMobile = useIsMobile()
 
   if (!row) return null
@@ -426,13 +502,48 @@ export function OeeComparisonDetailView({ row, open, onOpenChange }: OeeComparis
   const title = `Detail ${row.lineLabel} - ${row.shiftLabel}`
   const description = `${formatComparisonDate(row.dateKey)} • Regu ${row.reguKey}`
 
+  const navControls = (
+    <div className="flex items-center gap-1 shrink-0">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onNavigatePrev}
+        disabled={!canNavigatePrev}
+        className="h-8 w-8 p-0"
+        aria-label="Previous row"
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </Button>
+      {navigationLabel && (
+        <span className="text-xs text-muted-foreground px-1 tabular-nums min-w-[48px] text-center">
+          {navigationLabel}
+        </span>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onNavigateNext}
+        disabled={!canNavigateNext}
+        className="h-8 w-8 p-0"
+        aria-label="Next row"
+      >
+        <ChevronRight className="h-4 w-4" />
+      </Button>
+    </div>
+  )
+
   if (isMobile) {
     return (
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent side="bottom" className="h-[90svh] overflow-y-auto">
           <SheetHeader>
-            <SheetTitle>{title}</SheetTitle>
-            <SheetDescription>{description}</SheetDescription>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <SheetTitle className="truncate">{title}</SheetTitle>
+                <SheetDescription className="truncate">{description}</SheetDescription>
+              </div>
+              {navControls}
+            </div>
           </SheetHeader>
           <div className="mt-4">
             <DetailBody row={row} />
@@ -445,9 +556,12 @@ export function OeeComparisonDetailView({ row, open, onOpenChange }: OeeComparis
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+        <DialogHeader className="flex-row items-center justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <DialogTitle className="truncate">{title}</DialogTitle>
+            <DialogDescription className="truncate">{description}</DialogDescription>
+          </div>
+          {navControls}
         </DialogHeader>
         <ScrollArea className="max-h-[70svh] pr-3">
           <DetailBody row={row} />

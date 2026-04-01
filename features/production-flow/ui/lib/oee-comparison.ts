@@ -177,6 +177,13 @@ export interface OeeComparisonTableRow {
   entryPlannedDt: number | null
   reportPlannedDt: number | null
   gapPlannedDt: number | null
+  entrySetUp: number | null
+  entryChangeOver: number | null
+  entryShutDown: number | null
+  entryMachineDowntime: number | null
+  entryProductionDowntime: number | null
+  entryMaterialDowntime: number | null
+  entryOtherDowntime: number | null
   entryUnplannedDt: number | null
   reportUnplannedDt: number | null
   gapUnplannedDt: number | null
@@ -293,6 +300,13 @@ interface EntryColumns {
   scheduleLossCol: number
   plannedDtCol: number
   unplannedDtCol: number
+  setUpCol: number
+  changeOverCol: number
+  shutDownCol: number
+  machineDowntimeCol: number
+  productionDowntimeCol: number
+  materialDowntimeCol: number
+  otherDowntimeCol: number
   standardOutputCol: number
   goodOutputKgCol: number
   actualOutputCol: number
@@ -343,6 +357,13 @@ interface GroupAggregate {
   scheduleLossSum: number
   plannedDtSum: number
   unplannedDtSum: number
+  setUpSum: number
+  changeOverSum: number
+  shutDownSum: number
+  machineDowntimeSum: number
+  productionDowntimeSum: number
+  materialDowntimeSum: number
+  otherDowntimeSum: number
   standardOutputSum: number
   goodOutputKgSum: number
   actualOutputSum: number
@@ -751,6 +772,13 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
     const scheduleLossCol = selectHeaderColumn(row, ["SCHEDULE LOSS"])
     const plannedDtCol = selectHeaderColumn(row, ["PLANNED DOWNTIME"])
     const unplannedDtCol = selectHeaderColumn(row, ["UNPLANNED DOWNTIME"])
+    const setUpCol = selectHeaderColumn(row, ["SET UP", "SETUP"])
+    const changeOverCol = selectHeaderColumn(row, ["CHANGE OVER", "CHANGEOVER"])
+    const shutDownCol = selectHeaderColumn(row, ["SHUT DOWN", "SHUTDOWN"])
+    const machineDowntimeCol = selectHeaderColumn(row, ["MACHINE DOWNTIME"])
+    const productionDowntimeCol = selectHeaderColumn(row, ["PRODUCTION DOWNTIME"])
+    const materialDowntimeCol = selectHeaderColumn(row, ["MATERIAL DOWNTIME"])
+    const otherDowntimeCol = selectHeaderColumn(row, ["OTHER DOWNTIME"])
     const standardOutputCol = selectHeaderColumn(row, ["STANDARD OUPUT", "STANDARD OUTPUT"])
     const goodOutputKgCol = selectHeaderColumnWithUnit(
       aoa,
@@ -780,6 +808,13 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
       scheduleLossCol >= 0 &&
       plannedDtCol >= 0 &&
       unplannedDtCol >= 0 &&
+      setUpCol >= 0 &&
+      changeOverCol >= 0 &&
+      shutDownCol >= 0 &&
+      machineDowntimeCol >= 0 &&
+      productionDowntimeCol >= 0 &&
+      materialDowntimeCol >= 0 &&
+      otherDowntimeCol >= 0 &&
       standardOutputCol >= 0 &&
       goodOutputKgCol >= 0 &&
       actualOutputCol >= 0
@@ -804,6 +839,13 @@ function findEntryColumns(aoa: CellValue[][]): EntryColumns | null {
         scheduleLossCol,
         plannedDtCol,
         unplannedDtCol,
+        setUpCol,
+        changeOverCol,
+        shutDownCol,
+        machineDowntimeCol,
+        productionDowntimeCol,
+        materialDowntimeCol,
+        otherDowntimeCol,
         standardOutputCol,
         goodOutputKgCol,
         actualOutputCol,
@@ -910,6 +952,13 @@ function getOrCreateGroup(
     | "scheduleLossSum"
     | "plannedDtSum"
     | "unplannedDtSum"
+    | "setUpSum"
+    | "changeOverSum"
+    | "shutDownSum"
+    | "machineDowntimeSum"
+    | "productionDowntimeSum"
+    | "materialDowntimeSum"
+    | "otherDowntimeSum"
     | "standardOutputSum"
     | "goodOutputKgSum"
     | "actualOutputSum"
@@ -930,6 +979,13 @@ function getOrCreateGroup(
     scheduleLossSum: 0,
     plannedDtSum: 0,
     unplannedDtSum: 0,
+    setUpSum: 0,
+    changeOverSum: 0,
+    shutDownSum: 0,
+    machineDowntimeSum: 0,
+    productionDowntimeSum: 0,
+    materialDowntimeSum: 0,
+    otherDowntimeSum: 0,
     standardOutputSum: 0,
     goodOutputKgSum: 0,
     actualOutputSum: 0,
@@ -1001,6 +1057,13 @@ function collectEntryGroups(aoa: CellValue[][]): { map: Map<string, GroupAggrega
     group.scheduleLossSum += parseLocalizedNumber(row[columns.scheduleLossCol] ?? null) ?? 0
     group.plannedDtSum += parseLocalizedNumber(row[columns.plannedDtCol] ?? null) ?? 0
     group.unplannedDtSum += parseLocalizedNumber(row[columns.unplannedDtCol] ?? null) ?? 0
+    group.setUpSum += parseLocalizedNumber(row[columns.setUpCol] ?? null) ?? 0
+    group.changeOverSum += parseLocalizedNumber(row[columns.changeOverCol] ?? null) ?? 0
+    group.shutDownSum += parseLocalizedNumber(row[columns.shutDownCol] ?? null) ?? 0
+    group.machineDowntimeSum += parseLocalizedNumber(row[columns.machineDowntimeCol] ?? null) ?? 0
+    group.productionDowntimeSum += parseLocalizedNumber(row[columns.productionDowntimeCol] ?? null) ?? 0
+    group.materialDowntimeSum += parseLocalizedNumber(row[columns.materialDowntimeCol] ?? null) ?? 0
+    group.otherDowntimeSum += parseLocalizedNumber(row[columns.otherDowntimeCol] ?? null) ?? 0
     group.standardOutputSum += parseLocalizedNumber(row[columns.standardOutputCol] ?? null) ?? 0
     group.goodOutputKgSum += parseLocalizedNumber(row[columns.goodOutputKgCol] ?? null) ?? 0
     group.actualOutputSum += parseLocalizedNumber(row[columns.actualOutputCol] ?? null) ?? 0
@@ -1539,6 +1602,13 @@ export function buildOeeComparisonBase({
       entryPlannedDt,
       reportPlannedDt,
       gapPlannedDt,
+      entrySetUp: entryGroup ? entryGroup.setUpSum : null,
+      entryChangeOver: entryGroup ? entryGroup.changeOverSum : null,
+      entryShutDown: entryGroup ? entryGroup.shutDownSum : null,
+      entryMachineDowntime: entryGroup ? entryGroup.machineDowntimeSum : null,
+      entryProductionDowntime: entryGroup ? entryGroup.productionDowntimeSum : null,
+      entryMaterialDowntime: entryGroup ? entryGroup.materialDowntimeSum : null,
+      entryOtherDowntime: entryGroup ? entryGroup.otherDowntimeSum : null,
       entryUnplannedDt,
       reportUnplannedDt,
       gapUnplannedDt,

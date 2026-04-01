@@ -110,6 +110,16 @@ interface RencanaProduksiUploadPaneProps {
   eepeSelectedMonth: string
   setEepeSelectedMonth: Dispatch<SetStateAction<string>>
   eepeMonthOptions: string[]
+  eepePerGramasiSelectedMonth: string
+  setEepePerGramasiSelectedMonth: Dispatch<SetStateAction<string>>
+  eepePerGramasiMonthOptions: string[]
+  eepePerGramasiSheetNames: string[]
+  eepePerGramasiFileSummaries: Array<{
+    fileName: string
+    monthKey?: string
+    status: "ok" | "skipped"
+    reason?: string
+  }>
   eepeManualFiles: File[]
   eepeManualFileSummaries: Array<{
     fileName: string
@@ -187,6 +197,11 @@ export function RencanaProduksiUploadPane({
   eepeSelectedMonth,
   setEepeSelectedMonth,
   eepeMonthOptions,
+  eepePerGramasiSelectedMonth,
+  setEepePerGramasiSelectedMonth,
+  eepePerGramasiMonthOptions,
+  eepePerGramasiSheetNames,
+  eepePerGramasiFileSummaries,
   eepeManualFiles,
   eepeManualFileSummaries,
   eepeManualSelectedMonth,
@@ -212,11 +227,12 @@ export function RencanaProduksiUploadPane({
   downtimeSheetOptions,
 }: RencanaProduksiUploadPaneProps) {
   const isEepeManual = activePreset === "eepe-manual"
+  const isEepePerGramasi = activePreset === "eepe-per-gramasi"
   const isAutoMode = presetMode === "auto"
   const uploadPolicy = resolveUploadPolicy(isAutoMode ? "auto" : activePreset)
   const isEepeLike = uploadPolicy.multiple
-  const supportsGlobalWeekGrouping = ["rp-wafer", "lhp-input-fg", "eepe", "eepe-manual", "bp-rekap-bs"].includes(activePreset)
-  const globalWeekGroupingPresetLabels = ["RP", "LHP", "EEPE", "EEPE Manual", "BP"]
+  const supportsGlobalWeekGrouping = ["rp-wafer", "lhp-input-fg", "eepe", "eepe-per-gramasi", "eepe-manual", "bp-rekap-bs"].includes(activePreset)
+  const globalWeekGroupingPresetLabels = ["RP", "LHP", "EEPE", "EEPE Per Gramasi", "EEPE Manual", "BP"]
   const weekGroupingUpdatedText = weekGroupingUpdatedAt
     ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(weekGroupingUpdatedAt)
     : "Belum pernah disimpan"
@@ -530,12 +546,13 @@ export function RencanaProduksiUploadPane({
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="auto">Auto (Recommended)</SelectItem>
-                    <SelectItem value="rp-wafer">RP Wafer</SelectItem>
-                    <SelectItem value="lhp-input-fg">LHP Oracle - Input FG</SelectItem>
-                    <SelectItem value="eepe">EEPE</SelectItem>
-                    <SelectItem value="eepe-manual">EEPE Manual</SelectItem>
+                    <SelectContent>
+                      <SelectItem value="auto">Auto (Recommended)</SelectItem>
+                      <SelectItem value="rp-wafer">RP Wafer</SelectItem>
+                      <SelectItem value="lhp-input-fg">LHP Oracle - Input FG</SelectItem>
+                      <SelectItem value="eepe">EEPE</SelectItem>
+                      <SelectItem value="eepe-per-gramasi">EEPE Per Gramasi</SelectItem>
+                      <SelectItem value="eepe-manual">EEPE Manual</SelectItem>
                     <SelectItem value="bp-rekap-bs">BP Packing - REKAP_BS</SelectItem>
                     <SelectItem value="oee-entry">OEE Entry</SelectItem>
                     <SelectItem value="oee-report">OEE Report</SelectItem>
@@ -738,6 +755,62 @@ export function RencanaProduksiUploadPane({
                     "Build EEPE Manual Monthly Pivot"
                   ) : (
                     "Build EEPE Monthly Pivot"
+                  )}
+                </Button>
+              </div>
+            ) : isEepePerGramasi ? (
+              <div className="space-y-3 rounded-lg border p-3">
+                <p className="text-sm font-medium">EEPE Per Gramasi Monthly Pivot</p>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="space-y-1">
+                    <Label>Month</Label>
+                    <Select
+                      value={eepePerGramasiSelectedMonth || undefined}
+                      onValueChange={setEepePerGramasiSelectedMonth}
+                      disabled={eepePerGramasiMonthOptions.length === 0 || status === "reading"}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select month" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {eepePerGramasiMonthOptions.map((month) => (
+                          <SelectItem key={month} value={month}>{month}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1 text-xs text-muted-foreground">
+                    <Label className="text-xs font-medium text-foreground">Sheet Gramasi Aktif</Label>
+                    <p>{eepePerGramasiSheetNames.length > 0 ? `${eepePerGramasiSheetNames.length} sheet terdeteksi` : "Belum ada sheet gramasi terdeteksi"}</p>
+                    <p>Extractor membaca semua sheet `Gramasi Pershift Lx` yang berisi data.</p>
+                  </div>
+                  <div className="space-y-1 text-xs text-muted-foreground sm:col-span-2">
+                    <Label className="text-xs font-medium text-foreground">Ringkasan File</Label>
+                    {eepePerGramasiFileSummaries.length > 0 ? (
+                      <div className="mt-2 space-y-2 rounded-md border bg-muted/30 p-2">
+                        {eepePerGramasiFileSummaries.map((summary) => (
+                          <div key={summary.fileName} className="flex flex-col gap-1 text-[11px] sm:flex-row sm:items-center sm:justify-between">
+                            <span className="font-medium text-foreground">{summary.fileName}</span>
+                            <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5", summary.status === "ok" ? "bg-emerald-500/10 text-emerald-700" : "bg-rose-500/10 text-rose-700")}>
+                              {summary.status === "ok" ? "OK" : "Skipped"}
+                              {summary.monthKey ? ` • ${summary.monthKey}` : ""}
+                            </span>
+                            {summary.reason ? <span className="text-muted-foreground">{summary.reason}</span> : null}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p>Upload satu workbook `.xlsx`, lalu build pivot bulanan per gramasi.</p>
+                    )}
+                  </div>
+                </div>
+                <Button onClick={resanitize} disabled={!hasWorkbook || status === "reading"} className="w-full">
+                  {status === "reading" ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />Building Pivot...
+                    </span>
+                  ) : (
+                    "Build EEPE Per Gramasi Monthly Pivot"
                   )}
                 </Button>
               </div>

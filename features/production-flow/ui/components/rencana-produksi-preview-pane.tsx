@@ -17,6 +17,7 @@ import { TabsContent } from "@/components/ui/tabs"
 import { type GlobalWeekGroupingMode } from "@/features/production-flow/data/week-grouping-config-firestore"
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
+import { saveEepePerGramasiMonthlyByMonth } from "@/features/production-flow/data/eepe-per-gramasi-monthly-firestore"
 import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import { saveEepeManualPpicPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-ppic-pershift-monthly-firestore"
 import { saveEepeManualPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
@@ -63,6 +64,7 @@ interface RencanaProduksiPreviewPaneProps {
   active: SanitizedSheetPreview | undefined
   activePreset: MonthlyPlanPresetId
   isEepeMonthlyPivot: boolean
+  isEepePerGramasiMonthlyPivot: boolean
   isEepeManualMonthlyPivot: boolean
   tablePreviewModel: PreviewTableModel | null
   fileName: string
@@ -100,6 +102,9 @@ interface RencanaProduksiPreviewPaneProps {
   eepeSelectedMonth: string
   setEepeSelectedMonth: (value: string) => void
   eepeMonthOptions: string[]
+  eepePerGramasiSelectedMonth: string
+  setEepePerGramasiSelectedMonth: (value: string) => void
+  eepePerGramasiMonthOptions: string[]
   eepeManualSelectedMonth: string
   setEepeManualSelectedMonth: (value: string) => void
   eepeManualMonthOptions: string[]
@@ -139,6 +144,7 @@ export function RencanaProduksiPreviewPane({
   active,
   activePreset,
   isEepeMonthlyPivot,
+  isEepePerGramasiMonthlyPivot,
   isEepeManualMonthlyPivot,
   tablePreviewModel,
   fileName,
@@ -173,6 +179,9 @@ export function RencanaProduksiPreviewPane({
   eepeSelectedMonth,
   setEepeSelectedMonth,
   eepeMonthOptions,
+  eepePerGramasiSelectedMonth,
+  setEepePerGramasiSelectedMonth,
+  eepePerGramasiMonthOptions,
   eepeManualSelectedMonth,
   setEepeManualSelectedMonth,
   eepeManualMonthOptions,
@@ -202,7 +211,7 @@ export function RencanaProduksiPreviewPane({
   const aoa = tablePreviewModel?.aoa
   const hasColoring = activePreset !== "none" && !!aoa
   const hasDataRows = Boolean(tablePreviewModel && hasMonthlyDataRows(activePreset, tablePreviewModel.aoa))
-  const supportsGlobalWeekGrouping = ["rp-wafer", "lhp-input-fg", "eepe", "eepe-manual", "bp-rekap-bs"].includes(activePreset)
+  const supportsGlobalWeekGrouping = ["rp-wafer", "lhp-input-fg", "eepe", "eepe-per-gramasi", "eepe-manual", "bp-rekap-bs"].includes(activePreset)
   const weekGroupingUpdatedText = weekGroupingUpdatedAt
     ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(weekGroupingUpdatedAt)
     : "Belum pernah disimpan"
@@ -369,6 +378,8 @@ export function RencanaProduksiPreviewPane({
                   <div className="space-y-1"><Label>Month</Label><Select value={bpSelectedMonth || undefined} onValueChange={setBpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{bpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                 ) : activePreset === "eepe" ? (
                   <div className="space-y-1"><Label>Month</Label><Select value={eepeSelectedMonth || undefined} onValueChange={setEepeSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{eepeMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                ) : activePreset === "eepe-per-gramasi" ? (
+                  <div className="space-y-1"><Label>Month</Label><Select value={eepePerGramasiSelectedMonth || undefined} onValueChange={setEepePerGramasiSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{eepePerGramasiMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                 ) : activePreset === "eepe-manual" ? (
                   <div className="space-y-1"><Label>Month</Label><Select value={eepeManualSelectedMonth || undefined} onValueChange={setEepeManualSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{eepeManualMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
                 ) : activePreset === "rp-wafer" ? (
@@ -777,6 +788,61 @@ export function RencanaProduksiPreviewPane({
                         toast.error("Gagal menyimpan ke database", { description: error })
                       } else {
                         toast.success("Data EEPE berhasil disimpan ke database")
+                      }
+                    }}
+                    disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "eepe-per-gramasi" && isEepePerGramasiMonthlyPivot && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      if (!eepePerGramasiSelectedMonth) {
+                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (!hasDataRows) {
+                        toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const { error } = await saveEepePerGramasiMonthlyByMonth(projectId, eepePerGramasiSelectedMonth, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName,
+                          presetId: activePreset,
+                          monthKey: eepePerGramasiSelectedMonth,
+                          weekMode: weekGroupingMode,
+                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa[0]?.length ?? 0,
+                        },
+                        savedBy: {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        },
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data EEPE Per Gramasi berhasil disimpan ke database")
                       }
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows}

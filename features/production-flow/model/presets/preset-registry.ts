@@ -9,6 +9,7 @@ import {
   applyDowntimePreset,
   isDowntimeWorkbook,
 } from "@/features/production-flow/model/presets/downtime-preset"
+import { isEepePerGramasiWorkbook } from "@/features/production-flow/model/presets/eepe-per-gramasi-extractor"
 import { isEepeManualWorkbook } from "@/features/production-flow/model/presets/eepe-manual-rekap-extractor"
 import { isEepeWorkbook } from "@/features/production-flow/model/presets/eepe-preset"
 import { isLhpInputFgWorkbook } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
@@ -33,6 +34,7 @@ export type MonthlyPlanPresetMode =
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
+  | "eepe-per-gramasi"
   | "eepe-manual"
   | "bp-rekap-bs"
   | "oee-entry"
@@ -43,6 +45,7 @@ export type MonthlyPlanPresetId =
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
+  | "eepe-per-gramasi"
   | "eepe-manual"
   | "bp-rekap-bs"
   | "oee-entry"
@@ -152,6 +155,10 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
 
   if (isEepeManualWorkbook(workbook)) {
     return "eepe-manual"
+  }
+
+  if (isEepePerGramasiWorkbook(workbook)) {
+    return "eepe-per-gramasi"
   }
 
   if (isEepeWorkbook(workbook)) {

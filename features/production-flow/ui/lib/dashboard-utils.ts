@@ -130,6 +130,10 @@ export function getPresetLabel(preset: MonthlyPlanPresetId) {
     return "EEPE"
   }
 
+  if (preset === "eepe-per-gramasi") {
+    return "EEPE Per Gramasi"
+  }
+
   if (preset === "eepe-manual") {
     return "EEPE Manual"
   }

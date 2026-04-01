@@ -24,6 +24,10 @@ import {
 import { saveRpWaferAwalByMonth } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { saveRpWaferByMonth, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import {
+  extractEepePerGramasiWorkbook,
+  type EepePerGramasiExtractionResult,
+} from "@/features/production-flow/model/presets/eepe-per-gramasi-extractor"
+import {
   extractEepePershiftActualTotals,
   parseEepeDateKeyFromFilename,
   type EepeDayRecord,
@@ -168,6 +172,13 @@ interface EepeManualFileSummary {
   reason?: string
 }
 
+interface EepePerGramasiFileSummary {
+  fileName: string
+  monthKey?: string
+  status: "ok" | "skipped"
+  reason?: string
+}
+
 interface RencanaProduksiTabProps {
   projectId: string
   activeLineNumbers: Set<number>
@@ -232,6 +243,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [eepeRecords, setEepeRecords] = useState<EepeDayRecord[]>([])
   const [eepeMonthOptions, setEepeMonthOptions] = useState<string[]>([])
   const [eepeSelectedMonth, setEepeSelectedMonth] = useState("")
+  const [eepePerGramasiRecords, setEepePerGramasiRecords] = useState<EepeDayRecord[]>([])
+  const [eepePerGramasiMonthOptions, setEepePerGramasiMonthOptions] = useState<string[]>([])
+  const [eepePerGramasiSelectedMonth, setEepePerGramasiSelectedMonth] = useState("")
+  const [eepePerGramasiSheetNames, setEepePerGramasiSheetNames] = useState<string[]>([])
+  const [eepePerGramasiFileSummaries, setEepePerGramasiFileSummaries] = useState<EepePerGramasiFileSummary[]>([])
   const [eepeManualFiles, setEepeManualFiles] = useState<File[]>([])
   const [eepeManualFileSummaries, setEepeManualFileSummaries] = useState<EepeManualFileSummary[]>([])
   const [eepeManualRecords, setEepeManualRecords] = useState<EepeDayRecord[]>([])
@@ -383,6 +399,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
   }, [globalCustomEndDays, weekGroupingDraftMode])
   const isEepeMonthlyPivot = activePreset === "eepe" && eepeRecords.length > 0
+  const isEepePerGramasiMonthlyPivot = activePreset === "eepe-per-gramasi" && eepePerGramasiRecords.length > 0
   const isEepeManualMonthlyPivot = activePreset === "eepe-manual" && eepeManualRecords.length > 0
   const tablePreviewModel = useMemo(() => {
     if (!active) {
@@ -391,6 +408,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     if (activePreset === "eepe") {
       return isEepeMonthlyPivot ? buildAoAFromPreview(active) : buildEepePreviewTableModel(active)
+    }
+
+    if (activePreset === "eepe-per-gramasi") {
+      return isEepePerGramasiMonthlyPivot ? buildAoAFromPreview(active) : buildEepePreviewTableModel(active)
     }
 
     if (activePreset === "eepe-manual") {
@@ -410,7 +431,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     return buildRoundedAoAWithDateSum(active)
-  }, [active, activePreset, isEepeManualMonthlyPivot, isEepeMonthlyPivot])
+  }, [active, activePreset, isEepeManualMonthlyPivot, isEepeMonthlyPivot, isEepePerGramasiMonthlyPivot])
 
   const applyLhpPreview = useCallback((rows: LhpInputFgRow[], monthKey: string) => {
     const preview = buildPivotPreviewFromInputFgRows(rows, monthKey, lhpWeeklyOptions)
@@ -500,6 +521,23 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setFileName(`EEPE_${monthKey}`)
   }, [eepeWeeklyOptions])
 
+  const applyEepePerGramasiPreview = useCallback((records: EepeDayRecord[], monthKey: string) => {
+    const preview = buildEepeMonthlyPivotPreview(records, monthKey, eepeWeeklyOptions, {
+      sheetName: "EEPE_PER_GRAMASI_MONTHLY",
+      rowHeaderLabels: ["LINE", "RASA", "GRAMASI", "SHIFT", "METRIC"],
+      buildRowHeaderCells: (lineLabel) => {
+        const [line = "", rasa = "", gramasi = "", shift = ""] = lineLabel.split("|")
+        return [line, rasa, gramasi, shift]
+      },
+    })
+    setPreviews({ [preview.sheetName]: preview })
+    setOrder([preview.sheetName])
+    setSheet(preview.sheetName)
+    setStatus("ready")
+    setTab("preview")
+    setFileName(`EEPE_PER_GRAMASI_${monthKey}`)
+  }, [eepeWeeklyOptions])
+
   const applyEepeManualPreview = useCallback((records: EepeDayRecord[], monthKey: string) => {
     const effectiveRecords =
       eepeManualDisplayMode === "total"
@@ -579,6 +617,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setError(null)
     setEepeFiles(payloads.map((payload) => payload.file))
     setEepeManualFiles([])
+    setEepePerGramasiRecords([])
+    setEepePerGramasiMonthOptions([])
+    setEepePerGramasiSelectedMonth("")
+    setEepePerGramasiSheetNames([])
+    setEepePerGramasiFileSummaries([])
     setWorkbook(null)
     setLhpRows([])
     setLhpPershiftRows([])
@@ -660,6 +703,77 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     applyEepePreview(records, selectedMonth)
     setRpAppliedBuildSignature("")
+  }
+
+  const runEepePerGramasiExtraction = async (wb: XLSX.WorkBook, sourceFileName: string) => {
+    setStatus("reading")
+    setError(null)
+    setEepeFiles([])
+    setEepeFileSummaries([])
+    setEepeRecords([])
+    setEepeMonthOptions([])
+    setEepeSelectedMonth("")
+    setEepePerGramasiRecords([])
+    setEepePerGramasiMonthOptions([])
+    setEepePerGramasiSelectedMonth("")
+    setEepePerGramasiSheetNames([])
+    setEepePerGramasiFileSummaries([])
+    setEepeManualFiles([])
+    setEepeManualFileSummaries([])
+    setEepeManualRecords([])
+    setEepeManualPershiftRecords([])
+    setEepeManualPpicPershiftRecords([])
+    setEepeManualMonthOptions([])
+    setEepeManualSelectedMonth("")
+
+    try {
+      const extracted: EepePerGramasiExtractionResult = extractEepePerGramasiWorkbook(wb)
+      if (extracted.records.length === 0 || extracted.monthOptions.length === 0) {
+        throw new Error("Data EEPE Per Gramasi tidak ditemukan di sheet Gramasi Pershift")
+      }
+
+      const autoMonth = extracted.monthOptions.includes(eepePerGramasiSelectedMonth)
+        ? eepePerGramasiSelectedMonth
+        : extracted.monthOptions[0] ?? toMonthKey(new Date())
+      const { monthOptions, selectedMonth } = resolveMonthSelection(
+        extracted.monthOptions,
+        autoMonth,
+        eepePerGramasiSelectedMonth,
+      )
+
+      setWorkbook(wb)
+      setEepePerGramasiRecords(extracted.records)
+      setEepePerGramasiMonthOptions(monthOptions)
+      setEepePerGramasiSelectedMonth(selectedMonth)
+      setEepePerGramasiSheetNames(extracted.sheetNames)
+      setEepePerGramasiFileSummaries([
+        {
+          fileName: sourceFileName,
+          monthKey: selectedMonth,
+          status: "ok",
+        },
+      ])
+      setColumnWidthsByKey({})
+      setJumpRowInput("1")
+      setJumpColInput("1")
+      applyEepePerGramasiPreview(extracted.records, selectedMonth)
+      setDetectedPreset("eepe-per-gramasi")
+      setRpAppliedBuildSignature("")
+    } catch (extractError) {
+      setEepePerGramasiRecords([])
+      setEepePerGramasiMonthOptions([])
+      setEepePerGramasiSelectedMonth("")
+      setEepePerGramasiSheetNames([])
+      setEepePerGramasiFileSummaries([
+        {
+          fileName: sourceFileName,
+          status: "skipped",
+          reason: extractError instanceof Error ? extractError.message : "Gagal extract EEPE Per Gramasi",
+        },
+      ])
+      setStatus("error")
+      setError(extractError instanceof Error ? extractError.message : "Gagal extract EEPE Per Gramasi")
+    }
   }
 
   const runEepeManualExtraction = async (
@@ -1639,6 +1753,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeRecords([])
     setEepeMonthOptions([])
     setEepeSelectedMonth("")
+    setEepePerGramasiRecords([])
+    setEepePerGramasiMonthOptions([])
+    setEepePerGramasiSelectedMonth("")
+    setEepePerGramasiSheetNames([])
+    setEepePerGramasiFileSummaries([])
     setEepeManualFiles([])
     setEepeManualFileSummaries([])
     setEepeManualRecords([])
@@ -1671,6 +1790,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     setEepeFiles([])
     setEepeManualFiles([])
+    setEepePerGramasiRecords([])
+    setEepePerGramasiMonthOptions([])
+    setEepePerGramasiSelectedMonth("")
+    setEepePerGramasiSheetNames([])
+    setEepePerGramasiFileSummaries([])
 
     const file = fileList[0]
     setFileName(file.name)
@@ -1694,6 +1818,16 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     if (activePreset === "eepe" && eepeFiles.length > 0) {
       void runEepeExtraction(eepeFiles.map((file) => ({ file })))
+      return
+    }
+
+    if (activePreset === "eepe-per-gramasi" && eepePerGramasiRecords.length > 0 && workbook) {
+      applyEepePerGramasiPreview(eepePerGramasiRecords, eepePerGramasiSelectedMonth)
+      return
+    }
+
+    if (activePreset === "eepe-per-gramasi" && workbook) {
+      void runEepePerGramasiExtraction(workbook, fileName || pendingFiles[0]?.name || "EEPE Per Gramasi")
       return
     }
 
@@ -1731,6 +1865,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         } else if (pendingFiles.length > 0) {
           await runEepeExtraction([{ file: pendingFiles[0], workbook: sourceWorkbook }])
         }
+        return
+      }
+
+      if (resolvedPreset === "eepe-per-gramasi") {
+        await runEepePerGramasiExtraction(sourceWorkbook, pendingFiles[0]?.name ?? fileName)
         return
       }
 
@@ -1826,6 +1965,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
     setLhpRows([]); setLhpPershiftRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
     setEepeFiles([]); setEepeFileSummaries([]); setEepeRecords([]); setEepeMonthOptions([]); setEepeSelectedMonth("")
+    setEepePerGramasiRecords([]); setEepePerGramasiMonthOptions([]); setEepePerGramasiSelectedMonth(""); setEepePerGramasiSheetNames([]); setEepePerGramasiFileSummaries([])
     setEepeManualFiles([]); setEepeManualFileSummaries([]); setEepeManualRecords([]); setEepeManualPershiftRecords([]); setEepeManualPpicPershiftRecords([]); setEepeManualMonthOptions([]); setEepeManualSelectedMonth("")
     setEepeManualPpicPershiftRecords([])
     setEepeManualDisplayMode("detail")
@@ -1940,6 +2080,14 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     applyEepeManualPreview(eepeManualRecords, eepeManualSelectedMonth)
   }, [activePreset, applyEepeManualPreview, eepeManualDisplayMode, eepeManualRecords, eepeManualSelectedMonth])
+
+  useEffect(() => {
+    if (activePreset !== "eepe-per-gramasi" || eepePerGramasiRecords.length === 0 || !eepePerGramasiSelectedMonth) {
+      return
+    }
+
+    applyEepePerGramasiPreview(eepePerGramasiRecords, eepePerGramasiSelectedMonth)
+  }, [activePreset, applyEepePerGramasiPreview, eepePerGramasiRecords, eepePerGramasiSelectedMonth])
 
   const handleAutoFitColumns = useCallback(async () => {
     if (!active || !sheet || isAutoFitting) {
@@ -2080,6 +2228,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           eepeSelectedMonth={eepeSelectedMonth}
           setEepeSelectedMonth={setEepeSelectedMonth}
           eepeMonthOptions={eepeMonthOptions}
+          eepePerGramasiSelectedMonth={eepePerGramasiSelectedMonth}
+          setEepePerGramasiSelectedMonth={setEepePerGramasiSelectedMonth}
+          eepePerGramasiMonthOptions={eepePerGramasiMonthOptions}
+          eepePerGramasiSheetNames={eepePerGramasiSheetNames}
+          eepePerGramasiFileSummaries={eepePerGramasiFileSummaries}
           eepeManualFiles={eepeManualFiles}
           eepeManualFileSummaries={eepeManualFileSummaries}
           eepeManualSelectedMonth={eepeManualSelectedMonth}
@@ -2113,6 +2266,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           active={active}
           activePreset={activePreset}
           isEepeMonthlyPivot={isEepeMonthlyPivot}
+          isEepePerGramasiMonthlyPivot={isEepePerGramasiMonthlyPivot}
           isEepeManualMonthlyPivot={isEepeManualMonthlyPivot}
           tablePreviewModel={tablePreviewModel}
           fileName={fileName}
@@ -2147,6 +2301,9 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           eepeSelectedMonth={eepeSelectedMonth}
           setEepeSelectedMonth={setEepeSelectedMonth}
           eepeMonthOptions={eepeMonthOptions}
+          eepePerGramasiSelectedMonth={eepePerGramasiSelectedMonth}
+          setEepePerGramasiSelectedMonth={setEepePerGramasiSelectedMonth}
+          eepePerGramasiMonthOptions={eepePerGramasiMonthOptions}
           eepeManualSelectedMonth={eepeManualSelectedMonth}
           setEepeManualSelectedMonth={setEepeManualSelectedMonth}
           eepeManualMonthOptions={eepeManualMonthOptions}

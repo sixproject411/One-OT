@@ -35,6 +35,11 @@ import {
   type LhpInputFgPershiftSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import {
+  deleteEepePerGramasiMonthlyByMonth,
+  subscribeEepePerGramasiMonthlyByMonth,
+  type EepePerGramasiSavedDocument,
+} from "@/features/production-flow/data/eepe-per-gramasi-monthly-firestore"
+import {
   deleteEepePershiftMonthlyByMonth,
   subscribeEepePershiftMonthlyByMonth,
   type EepePershiftSavedDocument,
@@ -120,6 +125,8 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   // EEPE Pershift Monthly subscription
   const [eepeData, setEepeData] = useState<EepePershiftSavedDocument | null>(null)
   const [eepeSnapshotKey, setEepeSnapshotKey] = useState("")
+  const [eepePerGramasiData, setEepePerGramasiData] = useState<EepePerGramasiSavedDocument | null>(null)
+  const [eepePerGramasiSnapshotKey, setEepePerGramasiSnapshotKey] = useState("")
   const [eepeManualData, setEepeManualData] = useState<EepeManualSavedDocument | null>(null)
   const [eepeManualSnapshotKey, setEepeManualSnapshotKey] = useState("")
   const [eepeManualPershiftData, setEepeManualPershiftData] = useState<EepeManualPershiftSavedDocument | null>(null)
@@ -155,6 +162,19 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
       reportMonthKey,
       (data) => { setRpData(data); setRpSnapshotKey(snapshotKey) },
       () => { setRpData(null); setRpSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeEepePerGramasiMonthlyByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setEepePerGramasiData(data); setEepePerGramasiSnapshotKey(snapshotKey) },
+      () => { setEepePerGramasiData(null); setEepePerGramasiSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -304,6 +324,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
   const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
   const scopedEepeData = eepeSnapshotKey === activeMonthSnapshotKey ? eepeData : null
+  const scopedEepePerGramasiData = eepePerGramasiSnapshotKey === activeMonthSnapshotKey ? eepePerGramasiData : null
   const scopedEepeManualData = eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null
   const scopedEepeManualPershiftData = eepeManualPershiftSnapshotKey === activeMonthSnapshotKey ? eepeManualPershiftData : null
   const scopedEepeManualPpicPershiftData = eepeManualPpicPershiftSnapshotKey === activeMonthSnapshotKey ? eepeManualPpicPershiftData : null
@@ -379,6 +400,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const lhpLoading = Boolean(activeMonthSnapshotKey) && lhpSnapshotKey !== activeMonthSnapshotKey
   const lhpPershiftLoading = Boolean(activeMonthSnapshotKey) && lhpPershiftSnapshotKey !== activeMonthSnapshotKey
   const eepeLoading = Boolean(activeMonthSnapshotKey) && eepeSnapshotKey !== activeMonthSnapshotKey
+  const eepePerGramasiLoading = Boolean(activeMonthSnapshotKey) && eepePerGramasiSnapshotKey !== activeMonthSnapshotKey
   const eepeManualLoading = Boolean(activeMonthSnapshotKey) && eepeManualSnapshotKey !== activeMonthSnapshotKey
   const eepeManualPershiftLoading = Boolean(activeMonthSnapshotKey) && eepeManualPershiftSnapshotKey !== activeMonthSnapshotKey
   const eepeManualPpicPershiftLoading = Boolean(activeMonthSnapshotKey) && eepeManualPpicPershiftSnapshotKey !== activeMonthSnapshotKey
@@ -387,7 +409,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const oeeReportLoading = Boolean(activeMonthSnapshotKey) && oeeReportSnapshotKey !== activeMonthSnapshotKey
   const downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeReportLoading || downtimeLoading
+  const isLoading = rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeReportLoading || downtimeLoading
 
   const scopedLhpPershiftData = lhpPershiftSnapshotKey === activeMonthSnapshotKey ? lhpPershiftData : null
 
@@ -439,6 +461,16 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           savedData: scopedEepeData,
           onDelete: () => deleteEepePershiftMonthlyByMonth(projectId, reportMonthKey),
           deleteTitle: "Hapus Data EEPE?",
+          colorized: true,
+        }
+      : null,
+    scopedEepePerGramasiData
+      ? {
+          key: "eepe-per-gramasi",
+          label: "EEPE Per Gramasi",
+          savedData: scopedEepePerGramasiData,
+          onDelete: () => deleteEepePerGramasiMonthlyByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data EEPE Per Gramasi?",
           colorized: true,
         }
       : null,

@@ -3,6 +3,7 @@ export type ProductionFlowPresetKey =
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
+  | "eepe-per-gramasi"
   | "eepe-manual"
   | "bp-rekap-bs"
   | "oee-entry"
@@ -79,6 +80,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "rp-wafer": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "lhp-input-fg": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     eepe: { accept: ".xlsx", multiple: true, browseLabel: "Browse .xlsx" },
+    "eepe-per-gramasi": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "eepe-manual": { accept: ".xls,.xlsx", multiple: true, browseLabel: "Browse .xls/.xlsx" },
     "bp-rekap-bs": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "oee-entry": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
@@ -90,6 +92,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "rp-wafer": { headerRowCount: 3, metaColCount: 3 },
     "lhp-input-fg": { headerRowCount: 3, metaColCount: 3 },
     eepe: { headerRowCount: 3, metaColCount: 2 },
+    "eepe-per-gramasi": { headerRowCount: 3, metaColCount: 5 },
     "eepe-manual": { headerRowCount: 3, metaColCount: 2 },
     "bp-rekap-bs": { headerRowCount: 3, metaColCount: 4 },
     "oee-entry": { headerRowCount: 1, metaColCount: 8 },

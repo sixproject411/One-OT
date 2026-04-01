@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeft, ChevronRight, Info } from "lucide-react"
+import { ChevronLeft, ChevronRight, Info, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -503,7 +503,7 @@ export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePr
   const description = `${formatComparisonDate(row.dateKey)} • Regu ${row.reguKey}`
 
   const navControls = (
-    <div className="flex items-center gap-1 shrink-0">
+    <div className="flex items-center gap-1.5 shrink-0">
       <Button
         variant="outline"
         size="sm"
@@ -528,6 +528,15 @@ export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePr
         aria-label="Next row"
       >
         <ChevronRight className="h-4 w-4" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => onOpenChange(false)}
+        className="h-8 w-8 p-0"
+        aria-label="Close"
+      >
+        <X className="h-4 w-4" />
       </Button>
     </div>
   )
@@ -555,7 +564,7 @@ export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePr
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
+      <DialogContent showCloseButton={false} className="max-h-[90svh] overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
         <DialogHeader className="flex-row items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             <DialogTitle className="truncate">{title}</DialogTitle>

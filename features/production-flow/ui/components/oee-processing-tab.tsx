@@ -482,14 +482,6 @@ function OeeComparisonVirtualTable({
   })
   const virtualRows = rowVirtualizer.getVirtualItems()
 
-  if (rows.length === 0) {
-    return (
-      <div className="px-4 py-8 text-center text-xs text-muted-foreground">
-        Tidak ada data perbandingan untuk filter saat ini.
-      </div>
-    )
-  }
-
   const formatOptionMap: Partial<Record<ColumnFilterKey, (v: string) => string>> = {
     date: formatComparisonDate,
     regu: (v) => `Regu ${v}`,
@@ -533,8 +525,13 @@ function OeeComparisonVirtualTable({
           })}
         </div>
 
-        <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
-          {virtualRows.map((virtualRow) => {
+        {rows.length === 0 ? (
+          <div className="px-4 py-8 text-center text-xs text-muted-foreground">
+            Tidak ada data perbandingan untuk filter saat ini.
+          </div>
+        ) : (
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {virtualRows.map((virtualRow) => {
             const row = rows[virtualRow.index]
             return (
               <div
@@ -599,7 +596,8 @@ function OeeComparisonVirtualTable({
               </div>
             )
           })}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   )

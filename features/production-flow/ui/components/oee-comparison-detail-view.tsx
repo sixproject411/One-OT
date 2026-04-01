@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronLeft, ChevronRight, Info, X } from "lucide-react"
+import { Check, CheckSquare, ChevronLeft, ChevronRight, Info, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -23,6 +23,8 @@ interface OeeComparisonDetailViewProps {
   onNavigatePrev: () => void
   onNavigateNext: () => void
   navigationLabel?: string
+  isRowDone: boolean
+  onToggleDoneAndClose: () => void
 }
 
 function formatComparisonDate(dateKey: string): string {
@@ -494,7 +496,7 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
   )
 }
 
-export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePrev, canNavigateNext, onNavigatePrev, onNavigateNext, navigationLabel }: OeeComparisonDetailViewProps) {
+export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePrev, canNavigateNext, onNavigatePrev, onNavigateNext, navigationLabel, isRowDone, onToggleDoneAndClose }: OeeComparisonDetailViewProps) {
   const isMobile = useIsMobile()
 
   if (!row) return null
@@ -504,6 +506,16 @@ export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePr
 
   const navControls = (
     <div className="flex items-center gap-1.5 shrink-0">
+      <Button
+        variant={isRowDone ? "default" : "outline"}
+        size="sm"
+        onClick={onToggleDoneAndClose}
+        className="h-8 gap-1 px-2 text-xs"
+      >
+        {isRowDone ? <Check className="h-3.5 w-3.5" /> : <CheckSquare className="h-3.5 w-3.5" />}
+        Done
+      </Button>
+      <Separator orientation="vertical" className="h-6" />
       <Button
         variant="outline"
         size="sm"

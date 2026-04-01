@@ -1,13 +1,13 @@
 # Add Done Button in Detail Popup Header
 
 ## Goal
-Tambahkan tombol Done di header detail popup, posisi sebelum tombol navigasi (Prev/Next). Saat diklik: toggle done status → tutup popup.
+Add a Done button in the detail popup header, positioned before the navigation buttons (Prev/Next). When clicked: toggle done status → close popup.
 
 ## Behavior
-- Tombol Done di kiri navControls (sebelum Prev button)
-- Jika sudah done: tampil dengan primary color + checkmark icon
-- Jika belum done: tampil dengan outline variant + checkbox icon
-- Saat diklik: toggle done → tutup popup (onOpenChange(false))
+- Done button positioned at the left of navControls (before Prev button)
+- If already done: filled primary color with checkmark icon
+- If not done: outline variant with checkbox icon
+- On click: toggle done → close popup
 
 ## Changes to `oee-processing-tab.tsx`
 
@@ -15,17 +15,14 @@ Tambahkan tombol Done di header detail popup, posisi sebelum tombol navigasi (Pr
 ```typescript
 function handleToggleDoneAndClose(rowKey: string) {
   const isDone = doneKeys.has(rowKey)
-  // Toggle locally immediately
   setDoneKeys((prev) => {
     const next = new Set(prev)
     if (!isDone) next.add(rowKey)
     else next.delete(rowKey)
     return next
   })
-  // Persist to Firestore
   toggleOeeComparisonDoneKey(projectId, reportMonthKey, rowKey, !isDone).then((result) => {
     if (result.error) {
-      // Rollback on error
       setDoneKeys((prev) => {
         const next = new Set(prev)
         if (isDone) next.add(rowKey)
@@ -37,13 +34,12 @@ function handleToggleDoneAndClose(rowKey: string) {
       toast.success(isDone ? "Status done dihapus" : "Row ditandai done")
     }
   })
-  // Close popup
   setSelectedDetailRowKey(null)
   setDetailNavigation(null)
 }
 ```
 
-### 2. Pass new prop to `OeeComparisonDetailView`
+### 2. Pass new props to `OeeComparisonDetailView`
 ```tsx
 <OeeComparisonDetailView
   ...
@@ -76,7 +72,7 @@ const navControls = (
       variant={isRowDone ? "default" : "outline"}
       size="sm"
       onClick={onToggleDoneAndClose}
-      className={cn("h-8 gap-1 px-2 text-xs", isRowDone && "bg-primary text-primary-foreground")}
+      className="h-8 gap-1 px-2 text-xs"
     >
       {isRowDone ? <Check className="h-3.5 w-3.5" /> : <CheckSquare className="h-3.5 w-3.5" />}
       Done
@@ -112,4 +108,4 @@ import { Separator } from "@/components/ui/separator"
 ## Verification
 - Lint: `pnpm eslint features/production-flow/ui/components/oee-processing-tab.tsx features/production-flow/ui/components/oee-comparison-detail-view.tsx`
 - Typecheck: `npx tsc --noEmit`
-- Manual: Buka detail → klik Done → popup tutup, toast muncul, checkbox di tabel tercentang
+- Manual: Open detail → click Done → popup closes, toast appears, checkbox in table checks

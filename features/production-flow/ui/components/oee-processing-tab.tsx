@@ -858,6 +858,31 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     setDetailNavigation((prev) => prev ? { ...prev, currentIndex: newIndex } : null)
   }
 
+  function handleToggleDoneAndClose(rowKey: string) {
+    const isDone = doneKeys.has(rowKey)
+    setDoneKeys((prev) => {
+      const next = new Set(prev)
+      if (!isDone) next.add(rowKey)
+      else next.delete(rowKey)
+      return next
+    })
+    toggleOeeComparisonDoneKey(projectId, reportMonthKey, rowKey, !isDone).then((result) => {
+      if (result.error) {
+        setDoneKeys((prev) => {
+          const next = new Set(prev)
+          if (isDone) next.add(rowKey)
+          else next.delete(rowKey)
+          return next
+        })
+        toast.error(result.error)
+      } else {
+        toast.success(isDone ? "Status done dihapus" : "Row ditandai done")
+      }
+    })
+    setSelectedDetailRowKey(null)
+    setDetailNavigation(null)
+  }
+
   function toggleMismatchMetric(key: string) {
     setMismatchMetricFilter((prev) => {
       const next = new Set(prev)
@@ -1467,6 +1492,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           onNavigatePrev={() => handleNavigateDetail("prev")}
           onNavigateNext={() => handleNavigateDetail("next")}
           navigationLabel={detailNavigation ? `${detailNavigation.currentIndex + 1} / ${detailNavigation.allRowsForLine.length}` : undefined}
+          isRowDone={selectedDetailRowKey ? doneKeys.has(selectedDetailRowKey) : false}
+          onToggleDoneAndClose={() => selectedDetailRowKey && handleToggleDoneAndClose(selectedDetailRowKey)}
         />
       </CardContent>
     </Card>

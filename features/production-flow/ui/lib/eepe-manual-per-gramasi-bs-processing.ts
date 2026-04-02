@@ -346,7 +346,8 @@ function pickNearestGramasi(item: string, knownGramasi: number[]): PpicItemMappi
   }
 
   const preferredPart = trimmed.split("@")[0] ?? trimmed
-  const numericParts = (preferredPart.match(/\d+(?:\.\d+)?/g) ?? [])
+  const primaryNumericMatch = preferredPart.match(/\d+(?:\.\d+)?/)
+  const numericParts = (primaryNumericMatch ? [primaryNumericMatch[0]] : [])
     .map((value) => Number(value))
     .filter((value) => Number.isFinite(value) && value > 0)
 
@@ -626,6 +627,36 @@ function formatRatio(ratio: number | null): string {
   return `${rounded}%`
 }
 
+function normalizeCombinedPpicReferences(values: Iterable<string>): string {
+  const parts = Array.from(
+    new Set(
+      Array.from(values)
+        .flatMap((value) =>
+          String(value)
+            .split(",")
+            .map((part) => part.trim())
+            .filter(Boolean),
+        )
+        .sort((left, right) => left.localeCompare(right)),
+    ),
+  )
+
+  return parts.join(", ")
+}
+
+function summarizeRowLevelPpicReferences(values: Iterable<string>): string {
+  const normalized = normalizeCombinedPpicReferences(values)
+  if (!normalized) return ""
+
+  const parts = normalized
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean)
+
+  if (parts.length <= 1) return normalized
+  return "Per tanggal/shift"
+}
+
 function buildPpicReferenceLabel(reference: ParsedPpicReference | undefined): string {
   if (!reference) return ""
   return reference.mappingDetails
@@ -670,6 +701,15 @@ function resolveReferenceForValueMap(
   const activeReferences = activeSignatures
     .map((signature) => reference.perSignature.get(signature))
     .filter((item): item is SignaturePpicReference => Boolean(item))
+
+  if (activeSignatures.length > 0 && activeReferences.length === 0) {
+    return {
+      mappedGramasis: [],
+      runMode: "unknown",
+      confidence: "none",
+      label: "",
+    }
+  }
 
   if (activeReferences.length === 0) {
     return {
@@ -1485,7 +1525,7 @@ export function buildEepeManualPerGramasiDerivedResult({
           gramasi: "",
           matchStatus: row.matchStatus,
           confidence: row.confidence,
-          ppicReference: Array.from(row.ppicReferences).join(", "),
+          ppicReference: summarizeRowLevelPpicReferences(row.ppicReferences),
           manualGrand: row.manualGrandTotal || null,
           gramasiGrand: row.gramasiGrandTotal || null,
           ratio:

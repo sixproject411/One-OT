@@ -8,9 +8,9 @@ import {
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
+import { sanitizeMonthKey } from "@/features/production-flow/data/month-key-utils"
 
 const COLLECTION_NAME = "productionFlowWeekGroupingConfig"
-const DOC_ID = "latest"
 
 export type GlobalWeekGroupingMode = "auto" | "custom"
 
@@ -39,8 +39,8 @@ export const DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG: ProductionFlowWeekGro
   updatedBy: null,
 }
 
-function docRef(projectId: string) {
-  return doc(db, "projects", projectId, COLLECTION_NAME, DOC_ID)
+function docRef(projectId: string, monthKey: string) {
+  return doc(db, "projects", projectId, COLLECTION_NAME, monthKey)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -107,12 +107,14 @@ function parseConfig(raw: unknown): ProductionFlowWeekGroupingConfig {
 
 export async function saveProductionFlowWeekGroupingConfig(
   projectId: string,
+  monthKey: string,
   input: SaveProductionFlowWeekGroupingConfigInput
 ): Promise<{ error: string | null }> {
   try {
     const sanitized = sanitizeProductionFlowWeekGroupingConfig(input)
+    const sanitizedMonthKey = sanitizeMonthKey(monthKey) || "default"
     await setDoc(
-      docRef(projectId),
+      docRef(projectId, sanitizedMonthKey),
       {
         mode: sanitized.mode,
         customEndDays: sanitized.customEndDays,
@@ -130,10 +132,12 @@ export async function saveProductionFlowWeekGroupingConfig(
 
 export function subscribeProductionFlowWeekGroupingConfig(
   projectId: string,
+  monthKey: string,
   callback: (config: ProductionFlowWeekGroupingConfig) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
-  return onSnapshot(docRef(projectId), {
+  const sanitizedMonthKey = sanitizeMonthKey(monthKey) || "default"
+  return onSnapshot(docRef(projectId, sanitizedMonthKey), {
     next: (snapshot) => {
       if (!snapshot.exists()) {
         callback(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG)

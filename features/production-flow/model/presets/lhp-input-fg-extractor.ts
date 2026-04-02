@@ -2,6 +2,7 @@ import * as XLSX from "xlsx-js-style"
 
 import { type SanitizedSheetPreview, type SanitizedSheetReport } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
+import { resolveLhpInputFgLayout } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
 
 const INPUT_FG_SHEET_NAME = "Input FG"
 export interface LhpInputFgRow {
@@ -59,15 +60,19 @@ export async function extractInputFgRows(
   }
 
   const allowedLines = options.allowedLines
+  const layout = resolveLhpInputFgLayout(worksheet)
+  if (!layout) {
+    return []
+  }
   const range = XLSX.utils.decode_range(worksheet["!ref"] ?? "A1:A1")
   const result: LhpInputFgRow[] = []
 
-  for (let rowIndex = 3; rowIndex <= range.e.r; rowIndex += 1) {
-    const dateCell = getCell(worksheet, rowIndex, 0)
-    const lineCell = getCell(worksheet, rowIndex, 1)
-    const itemNoCell = getCell(worksheet, rowIndex, 3)
-    const descriptionCell = getCell(worksheet, rowIndex, 4)
-    const actualQtyCell = getCell(worksheet, rowIndex, 6)
+  for (let rowIndex = layout.dataStartRowIndex; rowIndex <= range.e.r; rowIndex += 1) {
+    const dateCell = getCell(worksheet, rowIndex, layout.dateCol)
+    const lineCell = getCell(worksheet, rowIndex, layout.lineCol)
+    const itemNoCell = getCell(worksheet, rowIndex, layout.itemNoCol)
+    const descriptionCell = getCell(worksheet, rowIndex, layout.descriptionCol)
+    const actualQtyCell = getCell(worksheet, rowIndex, layout.actualQtyCol)
 
     const dateKey = parseDateKey(dateCell)
     const lineInfo = parseLine(lineCell)
@@ -105,15 +110,19 @@ export async function extractInputFgPershiftRows(
   }
 
   const allowedLines = options.allowedLines
+  const layout = resolveLhpInputFgLayout(worksheet)
+  if (!layout) {
+    return []
+  }
   const range = XLSX.utils.decode_range(worksheet["!ref"] ?? "A1:A1")
   const result: LhpInputFgPershiftRow[] = []
   const shiftColumnGroups = resolvePershiftShiftColumnGroups(worksheet)
 
-  for (let rowIndex = 3; rowIndex <= range.e.r; rowIndex += 1) {
-    const dateCell = getCell(worksheet, rowIndex, 0)
-    const lineCell = getCell(worksheet, rowIndex, 1)
-    const itemNoCell = getCell(worksheet, rowIndex, 3)
-    const descriptionCell = getCell(worksheet, rowIndex, 4)
+  for (let rowIndex = layout.dataStartRowIndex; rowIndex <= range.e.r; rowIndex += 1) {
+    const dateCell = getCell(worksheet, rowIndex, layout.dateCol)
+    const lineCell = getCell(worksheet, rowIndex, layout.lineCol)
+    const itemNoCell = getCell(worksheet, rowIndex, layout.itemNoCol)
+    const descriptionCell = getCell(worksheet, rowIndex, layout.descriptionCol)
 
     const dateKey = parseDateKey(dateCell)
     const lineInfo = parseLine(lineCell)
@@ -168,8 +177,9 @@ export async function extractInputFgValuesSnapshot(
     return null
   }
 
+  const layout = resolveLhpInputFgLayout(worksheet)
   const range = XLSX.utils.decode_range(worksheet["!ref"] ?? "A1:A1")
-  const lastActiveRow = await findLastMeaningfulInputFgRow(worksheet, range.e.r)
+  const lastActiveRow = await findLastMeaningfulInputFgRow(worksheet, range.e.r, layout)
   const lastActiveCol = Math.max(0, range.e.c)
   const aoa: Array<Array<string | number | boolean | Date | null>> = []
 
@@ -960,8 +970,14 @@ function parseActualQty(cell: XLSX.CellObject | undefined) {
   return numeric
 }
 
-async function findLastMeaningfulInputFgRow(worksheet: XLSX.WorkSheet, maxRow: number) {
-  const identityColumns = [0, 1, 2, 3, 4, 6]
+async function findLastMeaningfulInputFgRow(
+  worksheet: XLSX.WorkSheet,
+  maxRow: number,
+  layout: ReturnType<typeof resolveLhpInputFgLayout>,
+) {
+  const identityColumns = layout
+    ? [layout.dateCol, layout.lineCol, layout.itemNoCol, layout.descriptionCol, layout.actualQtyCol]
+    : [0, 1, 2, 3, 4, 6]
   let lastMeaningfulRow = 2
 
   for (let rowIndex = 3; rowIndex <= maxRow; rowIndex += 1) {

@@ -101,10 +101,10 @@ interface RencanaProduksiUploadPaneProps {
   fileName: string
   error: string | null
   activePreset: MonthlyPlanPresetId
-  lhpSelectedMonth: string
-  setLhpSelectedMonth: Dispatch<SetStateAction<string>>
-  lhpMonthOptions: string[]
   isExtractingLhp: boolean
+  reportMonth: string
+  setReportMonth: Dispatch<SetStateAction<string>>
+  reportMonthOptions: string[]
   weekGroupingMode: GlobalWeekGroupingMode
   setWeekGroupingMode: Dispatch<SetStateAction<GlobalWeekGroupingMode>>
   weekGroupingCustomEndDaysInput: string
@@ -125,12 +125,6 @@ interface RencanaProduksiUploadPaneProps {
     status: "ok" | "skipped" | "duplicate"
     reason?: string
   }>
-  eepeSelectedMonth: string
-  setEepeSelectedMonth: Dispatch<SetStateAction<string>>
-  eepeMonthOptions: string[]
-  eepePerGramasiSelectedMonth: string
-  setEepePerGramasiSelectedMonth: Dispatch<SetStateAction<string>>
-  eepePerGramasiMonthOptions: string[]
   eepePerGramasiSheetNames: string[]
   eepePerGramasiFileSummaries: Array<{
     fileName: string
@@ -147,17 +141,8 @@ interface RencanaProduksiUploadPaneProps {
     status: "ok" | "skipped" | "duplicate"
     reason?: string
   }>
-  eepeManualSelectedMonth: string
-  setEepeManualSelectedMonth: Dispatch<SetStateAction<string>>
-  eepeManualMonthOptions: string[]
   eepeManualDisplayMode: "detail" | "total"
   setEepeManualDisplayMode: Dispatch<SetStateAction<"detail" | "total">>
-  bpSelectedMonth: string
-  setBpSelectedMonth: Dispatch<SetStateAction<string>>
-  bpMonthOptions: string[]
-  rpSelectedMonth: string
-  setRpSelectedMonth: Dispatch<SetStateAction<string>>
-  rpMonthOptions: string[]
   rpPlanSource: RpPlanSource
   setRpPlanSource: Dispatch<SetStateAction<RpPlanSource>>
   options: SanitizerOptions
@@ -196,10 +181,10 @@ export function RencanaProduksiUploadPane({
   fileName,
   error,
   activePreset,
-  lhpSelectedMonth,
-  setLhpSelectedMonth,
-  lhpMonthOptions,
   isExtractingLhp,
+  reportMonth,
+  setReportMonth,
+  reportMonthOptions,
   weekGroupingMode,
   setWeekGroupingMode,
   weekGroupingCustomEndDaysInput,
@@ -212,27 +197,12 @@ export function RencanaProduksiUploadPane({
   resetWeekGroupingConfig,
   eepeFiles,
   eepeFileSummaries,
-  eepeSelectedMonth,
-  setEepeSelectedMonth,
-  eepeMonthOptions,
-  eepePerGramasiSelectedMonth,
-  setEepePerGramasiSelectedMonth,
-  eepePerGramasiMonthOptions,
   eepePerGramasiSheetNames,
   eepePerGramasiFileSummaries,
   eepeManualFiles,
   eepeManualFileSummaries,
-  eepeManualSelectedMonth,
-  setEepeManualSelectedMonth,
-  eepeManualMonthOptions,
   eepeManualDisplayMode,
   setEepeManualDisplayMode,
-  bpSelectedMonth,
-  setBpSelectedMonth,
-  bpMonthOptions,
-  rpSelectedMonth,
-  setRpSelectedMonth,
-  rpMonthOptions,
   rpPlanSource,
   setRpPlanSource,
   options,
@@ -253,6 +223,7 @@ export function RencanaProduksiUploadPane({
   const weekGroupingUpdatedText = weekGroupingUpdatedAt
     ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(weekGroupingUpdatedAt)
     : "Belum pernah disimpan"
+  const verificationMonthLabel = reportMonth || "Belum dipilih"
   const bundleProgressValue = bundleProgress && bundleProgress.total > 0
     ? (bundleProgress.processed / bundleProgress.total) * 100
     : 0
@@ -308,19 +279,40 @@ export function RencanaProduksiUploadPane({
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
                     <RadioGroupItem id="upload-mode-bundle" value="bundle" />
-                    <span className="font-medium text-foreground">Bundle Upload</span>
+                    <span className="font-medium text-foreground">Bundle Upload Langsung</span>
                   </div>
                   <p className="text-sm text-muted-foreground">
-                    Upload banyak dataset sekaligus. Tidak ada preview tabel; hasil dicek dari status slot dan Rekap Data.
+                    Langsung proses dan simpan ke Firestore untuk semua slot yang terisi.
                   </p>
                 </div>
-                <Badge variant="outline">Cepat</Badge>
+                <Badge variant="outline">Direct</Badge>
               </div>
               <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                <span>Batch save langsung ke Firebase</span>
+                <span>10 Slot: RP Awal/Update, LHP, EEPE, EEPE Gramasi, EEPE Manual, BP, OEE Entry/Report, Downtime</span>
               </div>
             </Label>
           </RadioGroup>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="min-w-0 space-y-1">
+              <Label>Bulan</Label>
+              <Select
+                value={reportMonth}
+                onValueChange={setReportMonth}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {reportMonthOptions.map((month) => (
+                    <SelectItem key={month} value={month}>
+                      {month}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </CardHeader>
       </Card>
 
@@ -616,7 +608,10 @@ export function RencanaProduksiUploadPane({
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
+                <p className="text-sm text-muted-foreground">
+                  Konfigurasi untuk bulan: <span className="font-medium text-foreground">{reportMonth}</span>
+                </p>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-2 xl:grid-cols-[minmax(0,180px)_minmax(0,1fr)]">
                   <div className="min-w-0 space-y-1">
                     <Label>Week Grouping</Label>
                     <Select
@@ -686,18 +681,10 @@ export function RencanaProduksiUploadPane({
               <div className="space-y-3 rounded-lg border p-3">
                 <p className="text-sm font-medium">Input FG Extractor</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label>Dominant Month</Label>
-                    <Select value={lhpSelectedMonth || undefined} onValueChange={setLhpSelectedMonth} disabled={lhpMonthOptions.length === 0 || isExtractingLhp}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select month" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {lhpMonthOptions.map((month) => (
-                          <SelectItem key={month} value={month}>{month}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                  <div className="space-y-1 text-xs text-muted-foreground">
+                    <Label className="text-xs font-medium text-foreground">Bulan Verifikasi</Label>
+                    <p>{verificationMonthLabel}</p>
+                    <p>File hanya boleh menghasilkan tepat satu bulan dan harus cocok dengan bulan verifikasi.</p>
                   </div>
                   <div className="space-y-1 text-xs text-muted-foreground">
                     <Label className="text-xs font-medium text-foreground">Active Line Filter</Label>
@@ -720,22 +707,10 @@ export function RencanaProduksiUploadPane({
               <div className="space-y-3 rounded-lg border p-3">
                 <p className="text-sm font-medium">{isEepeManual ? "EEPE Manual Monthly Pivot (REKAP)" : "EEPE Monthly Pivot (PERSHIFT)"}</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label>Month</Label>
-                    <Select
-                      value={isEepeManual ? eepeManualSelectedMonth || undefined : eepeSelectedMonth || undefined}
-                      onValueChange={isEepeManual ? setEepeManualSelectedMonth : setEepeSelectedMonth}
-                      disabled={(isEepeManual ? eepeManualMonthOptions.length : eepeMonthOptions.length) === 0 || status === "reading"}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select month" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(isEepeManual ? eepeManualMonthOptions : eepeMonthOptions).map((month) => (
-                          <SelectItem key={month} value={month}>{month}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                  <div className="space-y-1 text-xs text-muted-foreground">
+                    <Label className="text-xs font-medium text-foreground">Bulan Verifikasi</Label>
+                    <p>{verificationMonthLabel}</p>
+                    <p>Semua file akan divalidasi lebih awal dan mismatch bulan langsung ditolak.</p>
                   </div>
                   {isEepeManual ? (
                     <div className="space-y-1 sm:col-span-2 md:col-span-1">
@@ -798,22 +773,10 @@ export function RencanaProduksiUploadPane({
               <div className="space-y-3 rounded-lg border p-3">
                 <p className="text-sm font-medium">EEPE Per Gramasi Monthly Pivot</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label>Month</Label>
-                    <Select
-                      value={eepePerGramasiSelectedMonth || undefined}
-                      onValueChange={setEepePerGramasiSelectedMonth}
-                      disabled={eepePerGramasiMonthOptions.length === 0 || status === "reading"}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select month" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {eepePerGramasiMonthOptions.map((month) => (
-                          <SelectItem key={month} value={month}>{month}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                  <div className="space-y-1 text-xs text-muted-foreground">
+                    <Label className="text-xs font-medium text-foreground">Bulan Verifikasi</Label>
+                    <p>{verificationMonthLabel}</p>
+                    <p>Workbook gramasi harus mengandung tepat satu bulan yang sama dengan verifikasi global.</p>
                   </div>
                   <div className="space-y-1 text-xs text-muted-foreground">
                     <Label className="text-xs font-medium text-foreground">Sheet Gramasi Aktif</Label>
@@ -854,22 +817,14 @@ export function RencanaProduksiUploadPane({
               <div className="space-y-3 rounded-lg border p-3">
                 <p className="text-sm font-medium">BP REKAP_BS Pivot</p>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="space-y-1">
-                    <Label>Month Override</Label>
-                    <Select value={bpSelectedMonth || undefined} onValueChange={setBpSelectedMonth} disabled={bpMonthOptions.length === 0 || status === "reading"}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select month" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {bpMonthOptions.map((month) => (
-                          <SelectItem key={month} value={month}>{month}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                  <div className="space-y-1 text-xs text-muted-foreground">
+                    <Label className="text-xs font-medium text-foreground">Bulan Verifikasi</Label>
+                    <p>{verificationMonthLabel}</p>
+                    <p>Bulan dibaca dari nama file dan tidak bisa dioverride lagi.</p>
                   </div>
                   <div className="space-y-1 text-xs text-muted-foreground">
                     <Label className="text-xs font-medium text-foreground">Mode</Label>
-                    <p>Auto detect month dari nama file, bisa override manual.</p>
+                    <p>Auto detect month dari nama file lalu divalidasi terhadap bulan verifikasi.</p>
                     <p>Output mengikuti format pivot RP/LHP (single table).</p>
                     <p>Week grouping mengikuti konfigurasi global.</p>
                   </div>
@@ -901,18 +856,10 @@ export function RencanaProduksiUploadPane({
                         </SelectContent>
                       </Select>
                     </div>
-                    <div className="space-y-1">
-                      <Label>Dominant Month</Label>
-                      <Select value={rpSelectedMonth || undefined} onValueChange={setRpSelectedMonth}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select month" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {rpMonthOptions.map((month) => (
-                            <SelectItem key={month} value={month}>{month}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                    <div className="space-y-1 text-xs text-muted-foreground">
+                      <Label className="text-xs font-medium text-foreground">Bulan Verifikasi</Label>
+                      <p>{verificationMonthLabel}</p>
+                      <p>RP hanya boleh berisi satu bulan dan tidak lagi memakai dominant month.</p>
                     </div>
                     <div className="space-y-1 text-xs text-muted-foreground sm:col-span-2">
                       <Label className="text-xs font-medium text-foreground">Week Grouping</Label>

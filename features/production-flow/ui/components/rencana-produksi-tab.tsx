@@ -64,11 +64,14 @@ import {
   extractInputFgPershiftRows,
   extractInputFgRows,
   listMonthOptions,
-  pickDominantMonth,
   type LhpInputFgPershiftRow,
   type LhpInputFgRow,
   type LhpWeeklyOptions,
 } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
+import {
+  formatLhpInputFgDebugInfo,
+  inspectLhpInputFgWorkbook,
+} from "@/features/production-flow/model/presets/lhp-input-fg-preset"
 import {
   applyPresetPostFilter,
   detectPreset,
@@ -202,6 +205,23 @@ const initialBundleSlotsState = (): Record<ProductionFlowBundleSlotId, BundleSlo
     ]),
   ) as unknown as Record<ProductionFlowBundleSlotId, BundleSlotState>
 
+function buildReportMonthOptions(baseDate: Date): string[] {
+  const baseYear = baseDate.getFullYear()
+  const months: string[] = []
+
+  for (let year = baseYear - 1; year <= baseYear + 1; year += 1) {
+    for (let month = 1; month <= 12; month += 1) {
+      months.push(`${year}-${String(month).padStart(2, "0")}`)
+    }
+  }
+
+  return months
+}
+
+function buildLhpPresetMismatchMessage(workbook: XLSX.WorkBook, detected: MonthlyPlanPresetId): string {
+  return [`Preset terdeteksi ${detected}, bukan LHP Input FG`, formatLhpInputFgDebugInfo(inspectLhpInputFgWorkbook(workbook))].join("\n")
+}
+
 export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLabels }: RencanaProduksiTabProps) {
   const { user, userProfile } = useAuth()
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -236,8 +256,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [isExtractingLhp, setIsExtractingLhp] = useState(false)
   const [lhpRows, setLhpRows] = useState<LhpInputFgRow[]>([])
   const [lhpPershiftRows, setLhpPershiftRows] = useState<LhpInputFgPershiftRow[]>([])
-  const [lhpMonthOptions, setLhpMonthOptions] = useState<string[]>([])
-  const [lhpSelectedMonth, setLhpSelectedMonth] = useState("")
+  const [reportMonth, setReportMonth] = useState("")
+  const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
   const [weekGroupingConfig, setWeekGroupingConfig] = useState<ProductionFlowWeekGroupingConfig>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG)
   const [weekGroupingDraftMode, setWeekGroupingDraftMode] = useState<GlobalWeekGroupingMode>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG.mode)
   const [weekGroupingDraftInput, setWeekGroupingDraftInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
@@ -245,11 +265,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [eepeFiles, setEepeFiles] = useState<File[]>([])
   const [eepeFileSummaries, setEepeFileSummaries] = useState<EepeFileSummary[]>([])
   const [eepeRecords, setEepeRecords] = useState<EepeDayRecord[]>([])
-  const [eepeMonthOptions, setEepeMonthOptions] = useState<string[]>([])
-  const [eepeSelectedMonth, setEepeSelectedMonth] = useState("")
   const [eepePerGramasiRecords, setEepePerGramasiRecords] = useState<EepeDayRecord[]>([])
-  const [eepePerGramasiMonthOptions, setEepePerGramasiMonthOptions] = useState<string[]>([])
-  const [eepePerGramasiSelectedMonth, setEepePerGramasiSelectedMonth] = useState("")
   const [eepePerGramasiSheetNames, setEepePerGramasiSheetNames] = useState<string[]>([])
   const [eepePerGramasiFileSummaries, setEepePerGramasiFileSummaries] = useState<EepePerGramasiFileSummary[]>([])
   const [eepeManualFiles, setEepeManualFiles] = useState<File[]>([])
@@ -257,22 +273,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [eepeManualRecords, setEepeManualRecords] = useState<EepeDayRecord[]>([])
   const [eepeManualPershiftRecords, setEepeManualPershiftRecords] = useState<EepeDayRecord[]>([])
   const [eepeManualPpicPershiftRecords, setEepeManualPpicPershiftRecords] = useState<EepeManualPpicDayRecord[]>([])
-  const [eepeManualMonthOptions, setEepeManualMonthOptions] = useState<string[]>([])
-  const [eepeManualSelectedMonth, setEepeManualSelectedMonth] = useState("")
   const [eepeManualDisplayMode, setEepeManualDisplayMode] = useState<EepeManualDisplayMode>("detail")
-  const [bpMonthOptions, setBpMonthOptions] = useState<string[]>([])
-  const [bpSelectedMonth, setBpSelectedMonth] = useState("")
-  const [rpMonthOptions, setRpMonthOptions] = useState<string[]>([])
-  const [rpSelectedMonth, setRpSelectedMonth] = useState("")
   const [rpPlanSource, setRpPlanSource] = useState<RpPlanSource>("update")
   const [rpAppliedBuildSignature, setRpAppliedBuildSignature] = useState("")
 
   // Downtime state
-  const [_downtimeMonthOptions, setDowntimeMonthOptions] = useState<string[]>([])
-  const [_downtimeSelectedMonth, setDowntimeSelectedMonth] = useState("")
   const [downtimeSheetOptions, setDowntimeSheetOptions] = useState<DowntimeSheetName[]>([])
   const [downtimeSelectedSheet, setDowntimeSelectedSheet] = useState<DowntimeSheetName | "">("")
-  const [_downtimeFileName, setDowntimeFileName] = useState("")
   const [downtimeSheetsData, setDowntimeSheetsData] = useState<DowntimeSheetData[]>([])
 
   const active = previews[sheet]
@@ -290,19 +297,27 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const globalCustomEndDays = useMemo(() => {
     return weekGroupingDraftMode === "custom" ? parseCustomEndDaysInput(weekGroupingDraftInput) : []
   }, [weekGroupingDraftInput, weekGroupingDraftMode])
-  const resolveMonthSelection = useCallback((monthOptionsInput: string[], autoMonth: string, previousMonth: string) => {
-    const monthOptions = monthOptionsInput.length > 0 ? monthOptionsInput : [autoMonth]
-    const selectedMonth = monthOptions.includes(previousMonth)
-      ? previousMonth
-      : monthOptions.includes(autoMonth)
-        ? autoMonth
-        : monthOptions[0] ?? autoMonth
-
-    return {
-      monthOptions,
-      selectedMonth,
+  const resolveVerifiedMonth = useCallback((detectedMonthsInput: string[], presetLabel: string) => {
+    if (!reportMonth) {
+      throw new Error("Pilih bulan verifikasi terlebih dahulu")
     }
-  }, [])
+
+    const detectedMonths = Array.from(new Set(detectedMonthsInput.filter(Boolean))).sort()
+    if (detectedMonths.length === 0) {
+      throw new Error(`Month ${presetLabel} tidak ditemukan`)
+    }
+
+    if (detectedMonths.length > 1) {
+      throw new Error(`${presetLabel} harus hanya berisi satu bulan. Terdeteksi: ${detectedMonths.join(", ")}`)
+    }
+
+    const [detectedMonth] = detectedMonths
+    if (detectedMonth !== reportMonth) {
+      throw new Error(`${presetLabel} terdeteksi untuk bulan ${detectedMonth}, tidak cocok dengan bulan verifikasi ${reportMonth}`)
+    }
+
+    return reportMonth
+  }, [reportMonth])
   const bundleFilledSlotIds = useMemo(
     () => DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.filter((slot) => bundleSlots[slot.id].files.length > 0).map((slot) => slot.id),
     [bundleSlots],
@@ -326,8 +341,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }, [])
   const rpBuildSignature = useMemo(() => {
     const customEndDays = weekGroupingDraftMode === "custom" ? globalCustomEndDays.join(",") : ""
-    return `${rpPlanSource}::${rpSelectedMonth}::${weekGroupingDraftMode}::${customEndDays}`
-  }, [globalCustomEndDays, rpPlanSource, rpSelectedMonth, weekGroupingDraftMode])
+    return `${rpPlanSource}::${reportMonth}::${weekGroupingDraftMode}::${customEndDays}`
+  }, [globalCustomEndDays, reportMonth, rpPlanSource, weekGroupingDraftMode])
   const rpNeedsResanitize = useMemo(() => {
     if (activePreset !== "rp-wafer") return false
     if (!workbook || status !== "ready") return false
@@ -338,7 +353,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return {
         mode: "custom",
         customEndDays: globalCustomEndDays,
-        monthKey: rpSelectedMonth || undefined,
+        monthKey: reportMonth || undefined,
         allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
       }
     }
@@ -346,10 +361,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     return {
       mode: "auto",
       customEndDays: [],
-      monthKey: rpSelectedMonth || undefined,
+      monthKey: reportMonth || undefined,
       allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
     }
-  }, [activeLineNumbers, globalCustomEndDays, rpSelectedMonth, weekGroupingDraftMode])
+  }, [activeLineNumbers, globalCustomEndDays, reportMonth, weekGroupingDraftMode])
   const lhpWeeklyOptions = useMemo<LhpWeeklyOptions>(() => {
     if (weekGroupingDraftMode === "custom") {
       return {
@@ -451,16 +466,16 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }, [lhpWeeklyOptions])
 
   const lhpPershiftTableData = useMemo(() => {
-    if (lhpPershiftRows.length === 0 || !lhpSelectedMonth) {
+    if (lhpPershiftRows.length === 0 || !reportMonth) {
       return null
     }
 
-    const preview = buildLhpPershiftPreview(lhpPershiftRows, lhpSelectedMonth)
+    const preview = buildLhpPershiftPreview(lhpPershiftRows, reportMonth)
     return {
       preview,
       aoa: buildAoAFromPreview(preview).aoa,
     }
-  }, [buildLhpPershiftPreview, lhpPershiftRows, lhpSelectedMonth])
+  }, [buildLhpPershiftPreview, lhpPershiftRows, reportMonth])
 
   const runLhpExtraction = async (wb: XLSX.WorkBook) => {
     setIsExtractingLhp(true)
@@ -476,22 +491,20 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
         }),
       ])
-      const detectedMonthOptions = listMonthOptions(rows)
-      const dominantMonth = pickDominantMonth(rows)
-      const autoMonth = dominantMonth || detectedMonthOptions[0] || toMonthKey(new Date())
-      const { monthOptions, selectedMonth } = resolveMonthSelection(detectedMonthOptions, autoMonth, lhpSelectedMonth)
+
+      if (rows.length === 0) {
+        throw new Error(`Gagal extract Input FG.\n${formatLhpInputFgDebugInfo(inspectLhpInputFgWorkbook(wb))}`)
+      }
+
+      const monthKey = resolveVerifiedMonth(listMonthOptions(rows), "LHP Input FG")
 
       setLhpRows(rows)
       setLhpPershiftRows(pershiftRows)
-      setLhpMonthOptions(monthOptions)
-      setLhpSelectedMonth(selectedMonth)
-      setBpMonthOptions([])
-      setBpSelectedMonth("")
       setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")
 
-      applyLhpPreview(rows, selectedMonth)
+      applyLhpPreview(rows, monthKey)
       setDetectedPreset("lhp-input-fg")
       setRpAppliedBuildSignature("")
     } catch (extractError) {
@@ -587,25 +600,25 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }, [eepeManualWeeklyOptions])
 
   const eepeManualPershiftTableData = useMemo(() => {
-    if (eepeManualPershiftRecords.length === 0 || !eepeManualSelectedMonth) {
+    if (eepeManualPershiftRecords.length === 0 || !reportMonth) {
       return null
     }
 
-    const preview = buildEepeManualPershiftPreview(eepeManualPershiftRecords, eepeManualSelectedMonth)
+    const preview = buildEepeManualPershiftPreview(eepeManualPershiftRecords, reportMonth)
     return {
       preview,
       aoa: buildAoAFromPreview(preview).aoa,
     }
-  }, [buildEepeManualPershiftPreview, eepeManualPershiftRecords, eepeManualSelectedMonth])
+  }, [buildEepeManualPershiftPreview, eepeManualPershiftRecords, reportMonth])
 
   const eepeManualPpicPershiftTableData = useMemo(() => {
-    if (eepeManualPpicPershiftRecords.length === 0 || !eepeManualSelectedMonth) {
+    if (eepeManualPpicPershiftRecords.length === 0 || !reportMonth) {
       return null
     }
 
     const preview = buildEepeManualPpicPershiftPreview(
       eepeManualPpicPershiftRecords,
-      eepeManualSelectedMonth,
+      reportMonth,
       eepeManualWeeklyOptions,
     )
 
@@ -613,7 +626,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       preview,
       aoa: buildAoAFromPreview(preview).aoa,
     }
-  }, [eepeManualPpicPershiftRecords, eepeManualSelectedMonth, eepeManualWeeklyOptions])
+  }, [eepeManualPpicPershiftRecords, eepeManualWeeklyOptions, reportMonth])
 
   const runEepeExtraction = async (
     payloads: Array<{ file: File; workbook?: XLSX.WorkBook }>
@@ -623,25 +636,15 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeFiles(payloads.map((payload) => payload.file))
     setEepeManualFiles([])
     setEepePerGramasiRecords([])
-    setEepePerGramasiMonthOptions([])
-    setEepePerGramasiSelectedMonth("")
     setEepePerGramasiSheetNames([])
     setEepePerGramasiFileSummaries([])
     setWorkbook(null)
     setLhpRows([])
     setLhpPershiftRows([])
-    setLhpMonthOptions([])
-    setLhpSelectedMonth("")
-    setBpMonthOptions([])
-    setBpSelectedMonth("")
-    setRpMonthOptions([])
-    setRpSelectedMonth("")
     setEepeManualFileSummaries([])
     setEepeManualRecords([])
     setEepeManualPershiftRecords([])
     setEepeManualPpicPershiftRecords([])
-    setEepeManualMonthOptions([])
-    setEepeManualSelectedMonth("")
     setEepeManualDisplayMode("detail")
 
     const summaries: EepeFileSummary[] = []
@@ -685,15 +688,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     const records = Array.from(recordsByDate.values()).sort((a, b) => a.dateKey.localeCompare(b.dateKey))
-    const detectedMonthOptions = Array.from(new Set(records.map((record) => record.dateKey.slice(0, 7)))).sort()
-    const autoMonth = detectedMonthOptions.includes(eepeSelectedMonth)
-      ? eepeSelectedMonth
-      : detectedMonthOptions[0] ?? toMonthKey(new Date())
-    const { monthOptions, selectedMonth } = resolveMonthSelection(detectedMonthOptions, autoMonth, eepeSelectedMonth)
+    const monthKey = resolveVerifiedMonth(
+      Array.from(new Set(records.map((record) => record.dateKey.slice(0, 7)))).sort(),
+      "EEPE",
+    )
 
     setEepeRecords(records)
-    setEepeMonthOptions(monthOptions)
-    setEepeSelectedMonth(selectedMonth)
     setEepeFileSummaries(summaries)
     setDetectedPreset("eepe")
     setColumnWidthsByKey({})
@@ -706,7 +706,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return
     }
 
-    applyEepePreview(records, selectedMonth)
+    applyEepePreview(records, monthKey)
     setRpAppliedBuildSignature("")
   }
 
@@ -716,11 +716,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeFiles([])
     setEepeFileSummaries([])
     setEepeRecords([])
-    setEepeMonthOptions([])
-    setEepeSelectedMonth("")
     setEepePerGramasiRecords([])
-    setEepePerGramasiMonthOptions([])
-    setEepePerGramasiSelectedMonth("")
     setEepePerGramasiSheetNames([])
     setEepePerGramasiFileSummaries([])
     setEepeManualFiles([])
@@ -728,8 +724,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeManualRecords([])
     setEepeManualPershiftRecords([])
     setEepeManualPpicPershiftRecords([])
-    setEepeManualMonthOptions([])
-    setEepeManualSelectedMonth("")
 
     try {
       const extracted: EepePerGramasiExtractionResult = extractEepePerGramasiWorkbook(wb)
@@ -737,37 +731,26 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         throw new Error("Data EEPE Per Gramasi tidak ditemukan di sheet Gramasi Pershift")
       }
 
-      const autoMonth = extracted.monthOptions.includes(eepePerGramasiSelectedMonth)
-        ? eepePerGramasiSelectedMonth
-        : extracted.monthOptions[0] ?? toMonthKey(new Date())
-      const { monthOptions, selectedMonth } = resolveMonthSelection(
-        extracted.monthOptions,
-        autoMonth,
-        eepePerGramasiSelectedMonth,
-      )
+      const monthKey = resolveVerifiedMonth(extracted.monthOptions, "EEPE Per Gramasi")
 
       setWorkbook(wb)
       setEepePerGramasiRecords(extracted.records)
-      setEepePerGramasiMonthOptions(monthOptions)
-      setEepePerGramasiSelectedMonth(selectedMonth)
       setEepePerGramasiSheetNames(extracted.sheetNames)
       setEepePerGramasiFileSummaries([
         {
           fileName: sourceFileName,
-          monthKey: selectedMonth,
+          monthKey,
           status: "ok",
         },
       ])
       setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")
-      applyEepePerGramasiPreview(extracted.records, selectedMonth)
+      applyEepePerGramasiPreview(extracted.records, monthKey)
       setDetectedPreset("eepe-per-gramasi")
       setRpAppliedBuildSignature("")
     } catch (extractError) {
       setEepePerGramasiRecords([])
-      setEepePerGramasiMonthOptions([])
-      setEepePerGramasiSelectedMonth("")
       setEepePerGramasiSheetNames([])
       setEepePerGramasiFileSummaries([
         {
@@ -791,12 +774,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setWorkbook(null)
     setLhpRows([])
     setLhpPershiftRows([])
-    setLhpMonthOptions([])
-    setLhpSelectedMonth("")
-    setBpMonthOptions([])
-    setBpSelectedMonth("")
-    setRpMonthOptions([])
-    setRpSelectedMonth("")
 
     const summaries: EepeManualFileSummary[] = []
     const entries: Array<{
@@ -933,16 +910,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     const pershiftBuilt = buildEepeManualPershiftRecords({ entries: pershiftEntries })
     const ppicBuilt = buildEepeManualPpicPershiftRecords({ entries: ppicEntries })
     const records = built.records
-    const autoMonth = built.monthOptions.includes(eepeManualSelectedMonth)
-      ? eepeManualSelectedMonth
-      : built.monthOptions[0] ?? toMonthKey(new Date())
-    const { monthOptions, selectedMonth } = resolveMonthSelection(built.monthOptions, autoMonth, eepeManualSelectedMonth)
+    const monthKey = resolveVerifiedMonth(built.monthOptions, "EEPE Manual")
 
     setEepeManualRecords(records)
     setEepeManualPershiftRecords(pershiftBuilt.records)
     setEepeManualPpicPershiftRecords(ppicBuilt.records)
-    setEepeManualMonthOptions(monthOptions)
-    setEepeManualSelectedMonth(selectedMonth)
     setEepeManualFileSummaries(summaries)
     setDetectedPreset("eepe-manual")
     setColumnWidthsByKey({})
@@ -955,25 +927,21 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return
     }
 
-    applyEepeManualPreview(records, selectedMonth)
+    applyEepeManualPreview(records, monthKey)
     setRpAppliedBuildSignature("")
   }
 
-  const runBpRekapBsExtraction = async (wb: XLSX.WorkBook, preferredMonth?: string) => {
+  const runBpRekapBsExtraction = async (wb: XLSX.WorkBook) => {
     setStatus("reading")
     setError(null)
 
     try {
-      const autoMonth = parseMonthKeyFromFilename(fileName) ?? toMonthKey(new Date())
-      const { monthOptions, selectedMonth } = resolveMonthSelection([autoMonth], autoMonth, preferredMonth ?? bpSelectedMonth)
-
-      setBpMonthOptions(monthOptions)
-      setBpSelectedMonth(selectedMonth)
+      const monthKey = resolveVerifiedMonth([parseMonthKeyFromFilename(fileName) ?? ""], "BP REKAP_BS")
       setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")
 
-      applyBpPreview(wb, selectedMonth)
+      applyBpPreview(wb, monthKey)
       setDetectedPreset("bp-rekap-bs")
       setRpAppliedBuildSignature("")
     } catch (extractError) {
@@ -1153,7 +1121,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       const workbookForRun = await readWorkbookFile(file)
       const detected = detectPreset(workbookForRun)
       if (detected !== "lhp-input-fg") {
-        throw new Error(`Preset terdeteksi ${detected}, bukan LHP Input FG`)
+        throw new Error(buildLhpPresetMismatchMessage(workbookForRun, detected))
       }
       const [rows, pershiftRows] = await Promise.all([
         extractInputFgRows(workbookForRun, {
@@ -1164,7 +1132,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         }),
       ])
       const monthOptions = listMonthOptions(rows)
-      const monthKey = pickDominantMonth(rows) || monthOptions[0] || toMonthKey(new Date())
+      const monthKey = resolveVerifiedMonth(monthOptions, "LHP Input FG")
       const preview = buildPivotPreviewFromInputFgRows(rows, monthKey, lhpWeeklyOptions)
       const aoa = buildRoundedAoAWithDateSum(preview).aoa
       const pershiftPreview = buildLhpPershiftPreview(pershiftRows, monthKey)
@@ -1264,7 +1232,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       }
 
       const records = Array.from(recordsByDate.values()).sort((left, right) => left.dateKey.localeCompare(right.dateKey))
-      const monthKey = Array.from(new Set(records.map((record) => record.dateKey.slice(0, 7)))).sort()[0] ?? toMonthKey(new Date())
+      const monthKey = resolveVerifiedMonth(
+        Array.from(new Set(records.map((record) => record.dateKey.slice(0, 7)))).sort(),
+        "EEPE",
+      )
       const preview = buildEepeMonthlyPivotPreview(records, monthKey, eepeWeeklyOptions)
       const aoa = buildAoAFromPreview(preview).aoa
       if (!hasMonthlyDataRows("eepe", aoa)) {
@@ -1377,7 +1348,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       const built = buildEepeManualRecords({ entries })
       const pershiftBuilt = buildEepeManualPershiftRecords({ entries: pershiftEntries })
       const ppicBuilt = buildEepeManualPpicPershiftRecords({ entries: ppicEntries })
-      const monthKey = built.monthOptions[0] ?? toMonthKey(new Date())
+      const monthKey = resolveVerifiedMonth(built.monthOptions, "EEPE Manual")
       const effectiveRecords =
         eepeManualDisplayMode === "total"
           ? built.records.map((record) => ({
@@ -1479,7 +1450,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       if (detected !== "bp-rekap-bs") {
         throw new Error(`Preset terdeteksi ${detected}, bukan BP Rekap BS`)
       }
-      const monthKey = parseMonthKeyFromFilename(file.name) ?? toMonthKey(new Date())
+      const monthKey = resolveVerifiedMonth([parseMonthKeyFromFilename(file.name) ?? ""], "BP REKAP_BS")
       const preview = buildPivotPreviewFromBpRekapBs(workbookForRun, monthKey, bpWeeklyOptions)
       if (!preview) {
         throw new Error("Preview BP Rekap BS tidak ditemukan")
@@ -1528,10 +1499,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         throw new Error("Data EEPE Per Gramasi tidak ditemukan")
       }
 
-      const monthKey = extracted.monthOptions[0]
-      if (!monthKey) {
-        throw new Error("Month EEPE Per Gramasi tidak ditemukan")
-      }
+      const monthKey = resolveVerifiedMonth(extracted.monthOptions, "EEPE Per Gramasi")
 
       const preview = buildEepeMonthlyPivotPreview(extracted.records, monthKey, eepeWeeklyOptions, {
         sheetName: "EEPE_PER_GRAMASI_MONTHLY",
@@ -1605,17 +1573,15 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         expectedPreset === "oee-entry"
           ? parseMonthKeyFromFilename(file.name)
           : deriveSingleMonthKeyFromOeeReportAoA(aoa).monthKey
-      if (!monthKey) {
-        throw new Error(`Month ${slotConfig.label} tidak ditemukan`)
-      }
+      const verifiedMonth = resolveVerifiedMonth([monthKey ?? ""], slotConfig.label)
       const saveResult =
         expectedPreset === "oee-entry"
-          ? await saveOeeEntryByMonth(projectId, monthKey, {
+          ? await saveOeeEntryByMonth(projectId, verifiedMonth, {
               aoa: serializeAoa(aoa as unknown[][]),
               metadata: {
                 fileName: file.name,
                 presetId: expectedPreset,
-                monthKey,
+                monthKey: verifiedMonth,
                 weekMode: "auto",
                 customEndDays: [],
                 sheetName,
@@ -1624,12 +1590,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
               },
               savedBy,
             })
-          : await saveOeeReportByMonth(projectId, monthKey, {
+          : await saveOeeReportByMonth(projectId, verifiedMonth, {
               aoa: serializeAoa(aoa as unknown[][]),
               metadata: {
                 fileName: file.name,
                 presetId: expectedPreset,
-                monthKey,
+                monthKey: verifiedMonth,
                 weekMode: "auto",
                 customEndDays: [],
                 sheetName,
@@ -1643,7 +1609,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       }
       return {
         detectedPreset: expectedPreset,
-        monthKey,
+        monthKey: verifiedMonth,
         rowCount: aoa.length,
         colCount: aoa[0]?.length ?? 0,
         savedCount: 1,
@@ -1658,10 +1624,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       if (detected !== "downtime") {
         throw new Error(`Preset terdeteksi ${detected}, bukan downtime`)
       }
-      const monthKey = parseMonthFromFilename(file.name)
-      if (!monthKey) {
-        throw new Error("Month downtime tidak ditemukan dari nama file")
-      }
+      const monthKey = resolveVerifiedMonth([parseMonthFromFilename(file.name) ?? ""], "Downtime")
       const downtimeData = extractAllDowntimeData(workbookForRun, file.name)
       const sheetsWithData = downtimeData
         .map((sheetData) => ({
@@ -1717,6 +1680,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     options,
     projectId,
     readWorkbookFile,
+    resolveVerifiedMonth,
     rpWaferWeeklyOptions,
     user,
     userProfile?.fullName,
@@ -1811,17 +1775,9 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setJumpColInput("1")
     setLhpRows([])
     setLhpPershiftRows([])
-    setLhpMonthOptions([])
-    setLhpSelectedMonth("")
-    setBpMonthOptions([])
-    setBpSelectedMonth("")
     setEepeFileSummaries([])
     setEepeRecords([])
-    setEepeMonthOptions([])
-    setEepeSelectedMonth("")
     setEepePerGramasiRecords([])
-    setEepePerGramasiMonthOptions([])
-    setEepePerGramasiSelectedMonth("")
     setEepePerGramasiSheetNames([])
     setEepePerGramasiFileSummaries([])
     setEepeManualFiles([])
@@ -1829,8 +1785,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeManualRecords([])
     setEepeManualPershiftRecords([])
     setEepeManualPpicPershiftRecords([])
-    setEepeManualMonthOptions([])
-    setEepeManualSelectedMonth("")
     setEepeManualDisplayMode("detail")
     setRpAppliedBuildSignature("")
 
@@ -1857,8 +1811,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeFiles([])
     setEepeManualFiles([])
     setEepePerGramasiRecords([])
-    setEepePerGramasiMonthOptions([])
-    setEepePerGramasiSelectedMonth("")
     setEepePerGramasiSheetNames([])
     setEepePerGramasiFileSummaries([])
 
@@ -1878,7 +1830,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
   const resanitize = () => {
     if (activePreset === "eepe" && eepeRecords.length > 0) {
-      applyEepePreview(eepeRecords, eepeSelectedMonth)
+      const monthKey = resolveVerifiedMonth(eepeRecords.map((record) => record.dateKey.slice(0, 7)), "EEPE")
+      applyEepePreview(eepeRecords, monthKey)
       return
     }
 
@@ -1888,7 +1841,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     if (activePreset === "eepe-per-gramasi" && eepePerGramasiRecords.length > 0 && workbook) {
-      applyEepePerGramasiPreview(eepePerGramasiRecords, eepePerGramasiSelectedMonth)
+      const monthKey = resolveVerifiedMonth(eepePerGramasiRecords.map((record) => record.dateKey.slice(0, 7)), "EEPE Per Gramasi")
+      applyEepePerGramasiPreview(eepePerGramasiRecords, monthKey)
       return
     }
 
@@ -1898,7 +1852,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     if (activePreset === "eepe-manual" && eepeManualRecords.length > 0) {
-      applyEepeManualPreview(eepeManualRecords, eepeManualSelectedMonth)
+      const monthKey = resolveVerifiedMonth(eepeManualRecords.map((record) => record.dateKey.slice(0, 7)), "EEPE Manual")
+      applyEepeManualPreview(eepeManualRecords, monthKey)
       return
     }
 
@@ -1918,6 +1873,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       }
 
       const autoPresetFromSource = detectPreset(sourceWorkbook)
+      if (presetMode === "auto" && autoPresetFromSource === "none") {
+        const lhpDebug = inspectLhpInputFgWorkbook(sourceWorkbook)
+        if (lhpDebug.sheetName) {
+          throw new Error(formatLhpInputFgDebugInfo(lhpDebug))
+        }
+      }
+
     const resolvedPreset: MonthlyPlanPresetId =
       presetMode === "auto"
         ? autoPresetFromSource
@@ -1956,7 +1918,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       }
 
       if (resolvedPreset === "bp-rekap-bs") {
-        await runBpRekapBsExtraction(workbookForRun, bpSelectedMonth)
+        await runBpRekapBsExtraction(workbookForRun)
         return
       }
 
@@ -1967,12 +1929,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         sanitized.previewsBySheet,
         sanitized.defaultSheetName
       )
-      const autoRpMonth = rpMonthSelection.dominantMonth ?? rpMonthSelection.monthOptions[0] ?? toMonthKey(new Date())
-      const { monthOptions: nextRpMonthOptions, selectedMonth: nextRpSelectedMonth } =
-        resolveMonthSelection(rpMonthSelection.monthOptions, autoRpMonth, rpSelectedMonth)
-
-      setRpMonthOptions(nextRpMonthOptions)
-      setRpSelectedMonth(nextRpSelectedMonth)
+      const verifiedRpMonth = resolveVerifiedMonth(rpMonthSelection.monthOptions, "RP Wafer")
 
       const postFiltered = applyPresetPostFilter({
         workbook: workbookForRun,
@@ -1981,7 +1938,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         mode: presetMode,
         rpWaferWeeklyOptions: {
           ...rpWaferWeeklyOptions,
-          monthKey: nextRpSelectedMonth || undefined,
+          monthKey: verifiedRpMonth,
         },
       })
       setWorkbook(workbookForRun)
@@ -1998,7 +1955,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       setTab("preview")
       if (postFiltered.detectedPreset === "rp-wafer") {
         const appliedCustomEndDays = weekGroupingDraftMode === "custom" ? globalCustomEndDays.join(",") : ""
-        setRpAppliedBuildSignature(`${rpPlanSource}::${nextRpSelectedMonth}::${weekGroupingDraftMode}::${appliedCustomEndDays}`)
+        setRpAppliedBuildSignature(`${rpPlanSource}::${verifiedRpMonth}::${weekGroupingDraftMode}::${appliedCustomEndDays}`)
       } else {
         setRpAppliedBuildSignature("")
       }
@@ -2006,13 +1963,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         const availableSheets = getAvailableDowntimeSheets(workbookForRun)
         const downtimeData = extractAllDowntimeData(workbookForRun, fileName)
         if (downtimeData.length > 0) {
-          const monthOptions = [...new Set(downtimeData.map(d => d.monthKey))].sort()
-          setDowntimeMonthOptions(monthOptions)
-          setDowntimeSelectedMonth(monthOptions[0] ?? "")
+          resolveVerifiedMonth(downtimeData.map((data) => data.monthKey), "Downtime")
           setDowntimeSelectedSheet(downtimeData[0].sheetName)
           setDowntimeSheetOptions(availableSheets)
           setDowntimeSheetsData(downtimeData)
-          setDowntimeFileName(fileName)
         } else {
           setDowntimeSheetsData([])
         }
@@ -2029,29 +1983,37 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setWorkbook(null); setOrder([]); setPreviews({}); setSheet(""); setStatus("idle"); setError(null); setFileName(""); setTab("upload")
     setPendingFiles([])
     setColumnWidthsByKey({}); setIsAutoFitting(false); setAutoFitProgress(null)
-    setLhpRows([]); setLhpPershiftRows([]); setLhpMonthOptions([]); setLhpSelectedMonth("")
-    setEepeFiles([]); setEepeFileSummaries([]); setEepeRecords([]); setEepeMonthOptions([]); setEepeSelectedMonth("")
-    setEepePerGramasiRecords([]); setEepePerGramasiMonthOptions([]); setEepePerGramasiSelectedMonth(""); setEepePerGramasiSheetNames([]); setEepePerGramasiFileSummaries([])
-    setEepeManualFiles([]); setEepeManualFileSummaries([]); setEepeManualRecords([]); setEepeManualPershiftRecords([]); setEepeManualPpicPershiftRecords([]); setEepeManualMonthOptions([]); setEepeManualSelectedMonth("")
+    setLhpRows([]); setLhpPershiftRows([])
+    setEepeFiles([]); setEepeFileSummaries([]); setEepeRecords([])
+    setEepePerGramasiRecords([]); setEepePerGramasiSheetNames([]); setEepePerGramasiFileSummaries([])
+    setEepeManualFiles([]); setEepeManualFileSummaries([]); setEepeManualRecords([]); setEepeManualPershiftRecords([]); setEepeManualPpicPershiftRecords([])
     setEepeManualPpicPershiftRecords([])
     setEepeManualDisplayMode("detail")
-    setBpMonthOptions([]); setBpSelectedMonth("")
-    setRpMonthOptions([]); setRpSelectedMonth("")
     setRpPlanSource("update")
     setRpAppliedBuildSignature("")
-    setDowntimeMonthOptions([])
-    setDowntimeSelectedMonth("")
     setDowntimeSheetOptions([])
     setDowntimeSelectedSheet("")
-    setDowntimeFileName("")
     setDowntimeSheetsData([])
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
 
   useEffect(() => {
+    const months = buildReportMonthOptions(new Date())
+    setReportMonthOptions(months)
+
+    if (!reportMonth) {
+      setReportMonth(toMonthKey(new Date()))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!reportMonth) return
+
     const unsubscribe = subscribeProductionFlowWeekGroupingConfig(
       projectId,
+      reportMonth,
       (config) => {
         setWeekGroupingConfig(config)
         setWeekGroupingDraftMode(config.mode)
@@ -2063,7 +2025,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     )
 
     return unsubscribe
-  }, [projectId])
+  }, [projectId, reportMonth])
 
   const handleResetWeekGroupingDraft = useCallback(() => {
     setWeekGroupingDraftMode(weekGroupingConfig.mode)
@@ -2080,8 +2042,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return
     }
 
+    if (!reportMonth) {
+      toast.error("Pilih bulan terlebih dahulu")
+      return
+    }
+
     setIsSavingWeekGroupingConfig(true)
-    const result = await saveProductionFlowWeekGroupingConfig(projectId, {
+    const result = await saveProductionFlowWeekGroupingConfig(projectId, reportMonth, {
       mode: weekGroupingDraftMode,
       customEndDays: globalCustomEndDays,
       updatedBy: {
@@ -2097,7 +2064,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     toast.success("Konfigurasi week grouping berhasil disimpan")
-  }, [globalCustomEndDays, projectId, user, userProfile?.fullName, weekGroupingDraftMode])
+  }, [globalCustomEndDays, projectId, user, userProfile?.fullName, weekGroupingDraftMode, reportMonth])
 
   useEffect(() => {
     if (uploadMode === "bundle" && tab !== "upload") {
@@ -2120,40 +2087,45 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return
     }
 
-    applyLhpPreview(lhpRows, lhpSelectedMonth)
-  }, [activePreset, applyLhpPreview, lhpRows, lhpSelectedMonth])
+    const monthKey = resolveVerifiedMonth(listMonthOptions(lhpRows), "LHP Input FG")
+    applyLhpPreview(lhpRows, monthKey)
+  }, [activePreset, applyLhpPreview, lhpRows, resolveVerifiedMonth])
 
   useEffect(() => {
-    if (activePreset !== "bp-rekap-bs" || !workbook || !bpSelectedMonth) {
+    if (activePreset !== "bp-rekap-bs" || !workbook) {
       return
     }
 
-    applyBpPreview(workbook, bpSelectedMonth)
-  }, [activePreset, applyBpPreview, workbook, bpSelectedMonth])
+    const monthKey = resolveVerifiedMonth([parseMonthKeyFromFilename(fileName) ?? ""], "BP REKAP_BS")
+    applyBpPreview(workbook, monthKey)
+  }, [activePreset, applyBpPreview, fileName, resolveVerifiedMonth, workbook])
 
   useEffect(() => {
-    if (activePreset !== "eepe" || eepeRecords.length === 0 || !eepeSelectedMonth) {
+    if (activePreset !== "eepe" || eepeRecords.length === 0) {
       return
     }
 
-    applyEepePreview(eepeRecords, eepeSelectedMonth)
-  }, [activePreset, applyEepePreview, eepeRecords, eepeSelectedMonth])
+    const monthKey = resolveVerifiedMonth(eepeRecords.map((record) => record.dateKey.slice(0, 7)), "EEPE")
+    applyEepePreview(eepeRecords, monthKey)
+  }, [activePreset, applyEepePreview, eepeRecords, resolveVerifiedMonth])
 
   useEffect(() => {
-    if (activePreset !== "eepe-manual" || eepeManualRecords.length === 0 || !eepeManualSelectedMonth) {
+    if (activePreset !== "eepe-manual" || eepeManualRecords.length === 0) {
       return
     }
 
-    applyEepeManualPreview(eepeManualRecords, eepeManualSelectedMonth)
-  }, [activePreset, applyEepeManualPreview, eepeManualDisplayMode, eepeManualRecords, eepeManualSelectedMonth])
+    const monthKey = resolveVerifiedMonth(eepeManualRecords.map((record) => record.dateKey.slice(0, 7)), "EEPE Manual")
+    applyEepeManualPreview(eepeManualRecords, monthKey)
+  }, [activePreset, applyEepeManualPreview, eepeManualDisplayMode, eepeManualRecords, resolveVerifiedMonth])
 
   useEffect(() => {
-    if (activePreset !== "eepe-per-gramasi" || eepePerGramasiRecords.length === 0 || !eepePerGramasiSelectedMonth) {
+    if (activePreset !== "eepe-per-gramasi" || eepePerGramasiRecords.length === 0) {
       return
     }
 
-    applyEepePerGramasiPreview(eepePerGramasiRecords, eepePerGramasiSelectedMonth)
-  }, [activePreset, applyEepePerGramasiPreview, eepePerGramasiRecords, eepePerGramasiSelectedMonth])
+    const monthKey = resolveVerifiedMonth(eepePerGramasiRecords.map((record) => record.dateKey.slice(0, 7)), "EEPE Per Gramasi")
+    applyEepePerGramasiPreview(eepePerGramasiRecords, monthKey)
+  }, [activePreset, applyEepePerGramasiPreview, eepePerGramasiRecords, resolveVerifiedMonth])
 
   const handleAutoFitColumns = useCallback(async () => {
     if (!active || !sheet || isAutoFitting) {
@@ -2275,10 +2247,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         fileName={fileName}
         error={error}
         activePreset={activePreset}
-        lhpSelectedMonth={lhpSelectedMonth}
-        setLhpSelectedMonth={setLhpSelectedMonth}
-        lhpMonthOptions={lhpMonthOptions}
         isExtractingLhp={isExtractingLhp}
+        reportMonth={reportMonth}
+        setReportMonth={setReportMonth}
+        reportMonthOptions={reportMonthOptions}
         weekGroupingMode={weekGroupingDraftMode}
         setWeekGroupingMode={setWeekGroupingDraftMode}
         weekGroupingCustomEndDaysInput={weekGroupingDraftInput}
@@ -2289,29 +2261,14 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         isWeekGroupingDirty={isWeekGroupingDirty}
         saveWeekGroupingConfig={handleSaveWeekGroupingConfig}
         resetWeekGroupingConfig={handleResetWeekGroupingDraft}
-          eepeFiles={eepeFiles}
-          eepeFileSummaries={eepeFileSummaries}
-          eepeSelectedMonth={eepeSelectedMonth}
-          setEepeSelectedMonth={setEepeSelectedMonth}
-          eepeMonthOptions={eepeMonthOptions}
-          eepePerGramasiSelectedMonth={eepePerGramasiSelectedMonth}
-          setEepePerGramasiSelectedMonth={setEepePerGramasiSelectedMonth}
-          eepePerGramasiMonthOptions={eepePerGramasiMonthOptions}
-          eepePerGramasiSheetNames={eepePerGramasiSheetNames}
-          eepePerGramasiFileSummaries={eepePerGramasiFileSummaries}
-          eepeManualFiles={eepeManualFiles}
-          eepeManualFileSummaries={eepeManualFileSummaries}
-          eepeManualSelectedMonth={eepeManualSelectedMonth}
-          setEepeManualSelectedMonth={setEepeManualSelectedMonth}
-          eepeManualMonthOptions={eepeManualMonthOptions}
-          eepeManualDisplayMode={eepeManualDisplayMode}
-          setEepeManualDisplayMode={setEepeManualDisplayMode}
-          bpSelectedMonth={bpSelectedMonth}
-          setBpSelectedMonth={setBpSelectedMonth}
-          bpMonthOptions={bpMonthOptions}
-        rpSelectedMonth={rpSelectedMonth}
-        setRpSelectedMonth={setRpSelectedMonth}
-        rpMonthOptions={rpMonthOptions}
+        eepeFiles={eepeFiles}
+        eepeFileSummaries={eepeFileSummaries}
+        eepePerGramasiSheetNames={eepePerGramasiSheetNames}
+        eepePerGramasiFileSummaries={eepePerGramasiFileSummaries}
+        eepeManualFiles={eepeManualFiles}
+        eepeManualFileSummaries={eepeManualFileSummaries}
+        eepeManualDisplayMode={eepeManualDisplayMode}
+        setEepeManualDisplayMode={setEepeManualDisplayMode}
         rpPlanSource={rpPlanSource}
         setRpPlanSource={setRpPlanSource}
         options={options}
@@ -2357,29 +2314,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           weekGroupingUpdatedAt={weekGroupingConfig.updatedAt}
           weekGroupingUpdatedByName={weekGroupingConfig.updatedBy?.fullName ?? null}
           isWeekGroupingDirty={isWeekGroupingDirty}
-          lhpSelectedMonth={lhpSelectedMonth}
-          setLhpSelectedMonth={setLhpSelectedMonth}
-          lhpMonthOptions={lhpMonthOptions}
+          reportMonth={reportMonth}
           lhpPershiftTableData={lhpPershiftTableData}
-          bpSelectedMonth={bpSelectedMonth}
-          setBpSelectedMonth={setBpSelectedMonth}
-          bpMonthOptions={bpMonthOptions}
-          eepeSelectedMonth={eepeSelectedMonth}
-          setEepeSelectedMonth={setEepeSelectedMonth}
-          eepeMonthOptions={eepeMonthOptions}
-          eepePerGramasiSelectedMonth={eepePerGramasiSelectedMonth}
-          setEepePerGramasiSelectedMonth={setEepePerGramasiSelectedMonth}
-          eepePerGramasiMonthOptions={eepePerGramasiMonthOptions}
-          eepeManualSelectedMonth={eepeManualSelectedMonth}
-          setEepeManualSelectedMonth={setEepeManualSelectedMonth}
-          eepeManualMonthOptions={eepeManualMonthOptions}
           eepeManualDisplayMode={eepeManualDisplayMode}
           eepeManualPershiftTableData={eepeManualPershiftTableData}
           eepeManualPpicPershiftTableData={eepeManualPpicPershiftTableData}
           setEepeManualDisplayMode={setEepeManualDisplayMode}
-          rpSelectedMonth={rpSelectedMonth}
-          setRpSelectedMonth={setRpSelectedMonth}
-          rpMonthOptions={rpMonthOptions}
           rpPlanSource={rpPlanSource}
           rpNeedsResanitize={rpNeedsResanitize}
           downtimeSheetsData={downtimeSheetsData}

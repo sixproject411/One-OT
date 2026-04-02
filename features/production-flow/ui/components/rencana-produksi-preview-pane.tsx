@@ -89,25 +89,11 @@ interface RencanaProduksiPreviewPaneProps {
   weekGroupingUpdatedAt: Date | null
   weekGroupingUpdatedByName: string | null
   isWeekGroupingDirty: boolean
-  lhpSelectedMonth: string
-  setLhpSelectedMonth: (value: string) => void
-  lhpMonthOptions: string[]
+  reportMonth: string
   lhpPershiftTableData: {
     preview: SanitizedSheetPreview
     aoa: CellValue[][]
   } | null
-  bpSelectedMonth: string
-  setBpSelectedMonth: (value: string) => void
-  bpMonthOptions: string[]
-  eepeSelectedMonth: string
-  setEepeSelectedMonth: (value: string) => void
-  eepeMonthOptions: string[]
-  eepePerGramasiSelectedMonth: string
-  setEepePerGramasiSelectedMonth: (value: string) => void
-  eepePerGramasiMonthOptions: string[]
-  eepeManualSelectedMonth: string
-  setEepeManualSelectedMonth: (value: string) => void
-  eepeManualMonthOptions: string[]
   eepeManualDisplayMode: "detail" | "total"
   eepeManualPershiftTableData: {
     preview: SanitizedSheetPreview
@@ -118,9 +104,6 @@ interface RencanaProduksiPreviewPaneProps {
     aoa: CellValue[][]
   } | null
   setEepeManualDisplayMode: (value: "detail" | "total") => void
-  rpSelectedMonth: string
-  setRpSelectedMonth: (value: string) => void
-  rpMonthOptions: string[]
   rpPlanSource: "update" | "awal"
   rpNeedsResanitize: boolean
   downtimeSheetsData: DowntimeSheetData[]
@@ -169,29 +152,12 @@ export function RencanaProduksiPreviewPane({
   weekGroupingUpdatedAt,
   weekGroupingUpdatedByName,
   isWeekGroupingDirty,
-  lhpSelectedMonth,
-  setLhpSelectedMonth,
-  lhpMonthOptions,
+  reportMonth,
   lhpPershiftTableData,
-  bpSelectedMonth,
-  setBpSelectedMonth,
-  bpMonthOptions,
-  eepeSelectedMonth,
-  setEepeSelectedMonth,
-  eepeMonthOptions,
-  eepePerGramasiSelectedMonth,
-  setEepePerGramasiSelectedMonth,
-  eepePerGramasiMonthOptions,
-  eepeManualSelectedMonth,
-  setEepeManualSelectedMonth,
-  eepeManualMonthOptions,
   eepeManualDisplayMode,
   eepeManualPershiftTableData,
   eepeManualPpicPershiftTableData,
   setEepeManualDisplayMode,
-  rpSelectedMonth,
-  setRpSelectedMonth,
-  rpMonthOptions,
   rpPlanSource,
   rpNeedsResanitize,
   downtimeSheetsData,
@@ -212,6 +178,7 @@ export function RencanaProduksiPreviewPane({
   const hasColoring = activePreset !== "none" && !!aoa
   const hasDataRows = Boolean(tablePreviewModel && hasMonthlyDataRows(activePreset, tablePreviewModel.aoa))
   const supportsGlobalWeekGrouping = ["rp-wafer", "lhp-input-fg", "eepe", "eepe-per-gramasi", "eepe-manual", "bp-rekap-bs"].includes(activePreset)
+  const verifiedMonthLabel = reportMonth || "Belum dipilih"
   const weekGroupingUpdatedText = weekGroupingUpdatedAt
     ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(weekGroupingUpdatedAt)
     : "Belum pernah disimpan"
@@ -372,18 +339,13 @@ export function RencanaProduksiPreviewPane({
                 <div className="space-y-1"><Label>Sheet</Label><Select value={sheet} onValueChange={(value) => { setSheet(value); setJumpRowInput("1"); setJumpColInput("1") }}><SelectTrigger><SelectValue placeholder="Pilih sheet" /></SelectTrigger><SelectContent>{order.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></div>
                 <div className="space-y-1"><Label>Density</Label><Select value={density} onValueChange={(v) => setDensity(v as Density)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="compact">Compact</SelectItem><SelectItem value="comfortable">Comfortable</SelectItem></SelectContent></Select></div>
                 <div className="space-y-1"><Label>Format Tanggal</Label><Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{DATE_DISPLAY_MODE_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent></Select></div>
-                {activePreset === "lhp-input-fg" ? (
-                  <div className="space-y-1"><Label>Month</Label><Select value={lhpSelectedMonth || undefined} onValueChange={setLhpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{lhpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
-                ) : activePreset === "bp-rekap-bs" ? (
-                  <div className="space-y-1"><Label>Month</Label><Select value={bpSelectedMonth || undefined} onValueChange={setBpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{bpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
-                ) : activePreset === "eepe" ? (
-                  <div className="space-y-1"><Label>Month</Label><Select value={eepeSelectedMonth || undefined} onValueChange={setEepeSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{eepeMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
-                ) : activePreset === "eepe-per-gramasi" ? (
-                  <div className="space-y-1"><Label>Month</Label><Select value={eepePerGramasiSelectedMonth || undefined} onValueChange={setEepePerGramasiSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{eepePerGramasiMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
-                ) : activePreset === "eepe-manual" ? (
-                  <div className="space-y-1"><Label>Month</Label><Select value={eepeManualSelectedMonth || undefined} onValueChange={setEepeManualSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{eepeManualMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
-                ) : activePreset === "rp-wafer" ? (
-                  <div className="space-y-1"><Label>Month</Label><Select value={rpSelectedMonth || undefined} onValueChange={setRpSelectedMonth}><SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger><SelectContent>{rpMonthOptions.map((month) => <SelectItem key={month} value={month}>{month}</SelectItem>)}</SelectContent></Select></div>
+                {supportsGlobalWeekGrouping ? (
+                  <div className="space-y-1">
+                    <Label>Bulan Verifikasi</Label>
+                    <div className="flex min-h-9 items-center rounded-md border bg-muted/30 px-3 text-sm text-foreground">
+                      {verifiedMonthLabel}
+                    </div>
+                  </div>
                 ) : (
                   <div className="space-y-1"><Label>Header Mode</Label><Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="sequential">Sequential</SelectItem><SelectItem value="excel">Excel</SelectItem></SelectContent></Select></div>
                 )}
@@ -602,8 +564,8 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                      if (!rpSelectedMonth) {
-                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
                         setIsSavingToDb(false)
                         return
                       }
@@ -623,7 +585,7 @@ export function RencanaProduksiPreviewPane({
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,
-                          monthKey: rpSelectedMonth,
+                          monthKey: reportMonth,
                           weekMode: weekGroupingMode,
                           customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: sheet,
@@ -637,8 +599,8 @@ export function RencanaProduksiPreviewPane({
                       }
                       const { error } =
                         rpPlanSource === "awal"
-                          ? await saveRpWaferAwalByMonth(projectId, rpSelectedMonth, payload)
-                          : await saveRpWaferByMonth(projectId, rpSelectedMonth, payload)
+                          ? await saveRpWaferAwalByMonth(projectId, reportMonth, payload)
+                          : await saveRpWaferByMonth(projectId, reportMonth, payload)
                       setIsSavingToDb(false)
                       if (error) {
                         toast.error("Gagal menyimpan ke database", { description: error })
@@ -649,7 +611,7 @@ export function RencanaProduksiPreviewPane({
                         const saveItems = rpPlanSource === "awal" ? saveRpWaferAwalItems : saveRpWaferItems
                         saveItems(projectId, {
                           items,
-                          metadata: { presetId: activePreset, fileName, monthKey: rpSelectedMonth, itemCount: items.length },
+                          metadata: { presetId: activePreset, fileName, monthKey: reportMonth, itemCount: items.length },
                           savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
                         }).catch(() => toast.error("Gagal menyimpan item database"))
                       }
@@ -675,8 +637,8 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel || !lhpPershiftTableData) return
                       setIsSavingToDb(true)
-                      if (!lhpSelectedMonth) {
-                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
                         setIsSavingToDb(false)
                         return
                       }
@@ -686,12 +648,12 @@ export function RencanaProduksiPreviewPane({
                         return
                       }
                       const [{ error }, pershiftResult] = await Promise.all([
-                        saveLhpInputFgByMonth(projectId, lhpSelectedMonth, {
+                        saveLhpInputFgByMonth(projectId, reportMonth, {
                           aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                           metadata: {
                             fileName: fileName,
                             presetId: activePreset,
-                            monthKey: lhpSelectedMonth,
+                            monthKey: reportMonth,
                             weekMode: weekGroupingMode,
                             customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                             sheetName: sheet,
@@ -703,12 +665,12 @@ export function RencanaProduksiPreviewPane({
                             fullName: userProfile?.fullName ?? undefined,
                           },
                         }),
-                        saveLhpInputFgPershiftByMonth(projectId, lhpSelectedMonth, {
+                        saveLhpInputFgPershiftByMonth(projectId, reportMonth, {
                           aoa: serializeAoa(lhpPershiftTableData.aoa as unknown[][]),
                           metadata: {
                             fileName: fileName,
                             presetId: activePreset,
-                            monthKey: lhpSelectedMonth,
+                            monthKey: reportMonth,
                             weekMode: weekGroupingMode,
                             customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                             sheetName: lhpPershiftTableData.preview.sheetName,
@@ -730,7 +692,7 @@ export function RencanaProduksiPreviewPane({
                         const items = extractUniqueItems(serializedAoaData)
                         saveLhpInputFgItems(projectId, {
                           items,
-                           metadata: { presetId: activePreset, fileName, monthKey: lhpSelectedMonth, itemCount: items.length },
+                            metadata: { presetId: activePreset, fileName, monthKey: reportMonth, itemCount: items.length },
                           savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
                         }).catch(() => toast.error("Gagal menyimpan item database"))
                       }
@@ -756,8 +718,8 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                      if (!eepeSelectedMonth) {
-                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
                         setIsSavingToDb(false)
                         return
                       }
@@ -766,12 +728,12 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
-                      const { error } = await saveEepePershiftMonthlyByMonth(projectId, eepeSelectedMonth, {
+                      const { error } = await saveEepePershiftMonthlyByMonth(projectId, reportMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,
-                          monthKey: eepeSelectedMonth,
+                          monthKey: reportMonth,
                           weekMode: weekGroupingMode,
                           customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: sheet,
@@ -811,8 +773,8 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                      if (!eepePerGramasiSelectedMonth) {
-                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
                         setIsSavingToDb(false)
                         return
                       }
@@ -821,12 +783,12 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
-                      const { error } = await saveEepePerGramasiMonthlyByMonth(projectId, eepePerGramasiSelectedMonth, {
+                      const { error } = await saveEepePerGramasiMonthlyByMonth(projectId, reportMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName,
                           presetId: activePreset,
-                          monthKey: eepePerGramasiSelectedMonth,
+                          monthKey: reportMonth,
                           weekMode: weekGroupingMode,
                           customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: sheet,
@@ -866,8 +828,8 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel || !eepeManualPershiftTableData || !eepeManualPpicPershiftTableData) return
                       setIsSavingToDb(true)
-                      if (!eepeManualSelectedMonth) {
-                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
                         setIsSavingToDb(false)
                         return
                       }
@@ -877,12 +839,12 @@ export function RencanaProduksiPreviewPane({
                         return
                       }
                       const [manualResult, pershiftResult, ppicResult] = await Promise.all([
-                        saveEepeManualMonthlyByMonth(projectId, eepeManualSelectedMonth, {
+                        saveEepeManualMonthlyByMonth(projectId, reportMonth, {
                           aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                           metadata: {
                             fileName: fileName,
                             presetId: activePreset,
-                            monthKey: eepeManualSelectedMonth,
+                            monthKey: reportMonth,
                             weekMode: weekGroupingMode,
                             customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                             sheetName: sheet,
@@ -894,12 +856,12 @@ export function RencanaProduksiPreviewPane({
                             fullName: userProfile?.fullName ?? undefined,
                           },
                         }),
-                        saveEepeManualPershiftMonthlyByMonth(projectId, eepeManualSelectedMonth, {
+                        saveEepeManualPershiftMonthlyByMonth(projectId, reportMonth, {
                           aoa: serializeAoa(eepeManualPershiftTableData.aoa as unknown[][]),
                           metadata: {
                             fileName: fileName,
                             presetId: activePreset,
-                            monthKey: eepeManualSelectedMonth,
+                            monthKey: reportMonth,
                             weekMode: weekGroupingMode,
                             customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                             sheetName: eepeManualPershiftTableData.preview.sheetName,
@@ -911,12 +873,12 @@ export function RencanaProduksiPreviewPane({
                             fullName: userProfile?.fullName ?? undefined,
                           },
                         }),
-                        saveEepeManualPpicPershiftMonthlyByMonth(projectId, eepeManualSelectedMonth, {
+                        saveEepeManualPpicPershiftMonthlyByMonth(projectId, reportMonth, {
                           aoa: serializeAoa(eepeManualPpicPershiftTableData.aoa as unknown[][]),
                           metadata: {
                             fileName: fileName,
                             presetId: activePreset,
-                            monthKey: eepeManualSelectedMonth,
+                            monthKey: reportMonth,
                             weekMode: weekGroupingMode,
                             customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                             sheetName: eepeManualPpicPershiftTableData.preview.sheetName,
@@ -959,8 +921,8 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                      if (!bpSelectedMonth) {
-                        toast.error("Pilih month terlebih dahulu sebelum menyimpan")
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
                         setIsSavingToDb(false)
                         return
                       }
@@ -969,12 +931,12 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
-                      const { error } = await saveBpRekapBsByMonth(projectId, bpSelectedMonth, {
+                      const { error } = await saveBpRekapBsByMonth(projectId, reportMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,
-                          monthKey: bpSelectedMonth,
+                          monthKey: reportMonth,
                           weekMode: weekGroupingMode,
                           customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: sheet,
@@ -1014,9 +976,8 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
-                      const selectedMonth = parseMonthKeyFromFilename(fileName)
-                      if (!selectedMonth) {
-                        toast.error("Month OEE tidak ditemukan dari nama file")
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
                         setIsSavingToDb(false)
                         return
                       }
@@ -1025,12 +986,18 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
-                      const { error } = await saveOeeEntryByMonth(projectId, selectedMonth, {
+                      const detectedMonth = parseMonthKeyFromFilename(fileName)
+                      if (detectedMonth !== reportMonth) {
+                        toast.error("Month OEE Entry tidak sinkron dengan bulan verifikasi")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const { error } = await saveOeeEntryByMonth(projectId, reportMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,
-                          monthKey: selectedMonth,
+                          monthKey: reportMonth,
                           weekMode: "auto",
                           customEndDays: [],
                           sheetName: sheet,
@@ -1070,6 +1037,11 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
+                        setIsSavingToDb(false)
+                        return
+                      }
                       const { monthKey: selectedMonth, error: monthError } = deriveSingleMonthKeyFromOeeReportAoA(
                         tablePreviewModel.aoa,
                       )
@@ -1078,17 +1050,22 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
+                      if (selectedMonth !== reportMonth) {
+                        toast.error("Month OEE Report tidak sinkron dengan bulan verifikasi")
+                        setIsSavingToDb(false)
+                        return
+                      }
                       if (!hasDataRows) {
                         toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
                         setIsSavingToDb(false)
                         return
                       }
-                      const { error } = await saveOeeReportByMonth(projectId, selectedMonth, {
+                      const { error } = await saveOeeReportByMonth(projectId, reportMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
                           fileName: fileName,
                           presetId: activePreset,
-                          monthKey: selectedMonth,
+                          monthKey: reportMonth,
                           weekMode: "auto",
                           customEndDays: [],
                           sheetName: sheet,
@@ -1128,9 +1105,19 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !tablePreviewModel) return
                       setIsSavingToDb(true)
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
+                        setIsSavingToDb(false)
+                        return
+                      }
                       const monthKey = parseMonthFromFilename(fileName)
                       if (!monthKey) {
                         toast.error("Month downtime tidak ditemukan dari nama file")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (monthKey !== reportMonth) {
+                        toast.error("Month downtime tidak sinkron dengan bulan verifikasi")
                         setIsSavingToDb(false)
                         return
                       }
@@ -1230,12 +1217,12 @@ export function RencanaProduksiPreviewPane({
               ) : null}
 
               {!hasDataRows ? (
-                <Alert>
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertTitle>Data bulan kosong</AlertTitle>
-                  <AlertDescription>Tidak ada baris data untuk bulan terpilih. Tombol simpan dinonaktifkan.</AlertDescription>
-                </Alert>
-              ) : null}
+                  <Alert>
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Data bulan kosong</AlertTitle>
+                    <AlertDescription>Tidak ada baris data untuk bulan verifikasi. Tombol simpan dinonaktifkan.</AlertDescription>
+                  </Alert>
+                ) : null}
 
               {report && report.formulaCellsWithoutCachedValue > 0 ? (
                 <Alert><AlertCircle className="h-4 w-4" /><AlertTitle>Formula cached value missing</AlertTitle><AlertDescription>Ditemukan {report.formulaCellsWithoutCachedValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} formula cells tanpa cached value.</AlertDescription></Alert>

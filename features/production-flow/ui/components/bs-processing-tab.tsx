@@ -91,6 +91,14 @@ import {
   type EepeManualPershiftSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore";
 import {
+  subscribeEepeManualPpicPershiftMonthlyByMonth,
+  type EepeManualPpicPershiftSavedDocument,
+} from "@/features/production-flow/data/eepe-manual-ppic-pershift-monthly-firestore";
+import {
+  subscribeEepePerGramasiMonthlyByMonth,
+  type EepePerGramasiSavedDocument,
+} from "@/features/production-flow/data/eepe-per-gramasi-monthly-firestore";
+import {
   subscribeOeeEntryByMonth,
   type OeeEntrySavedDocument,
 } from "@/features/production-flow/data/oee-entry-firestore";
@@ -153,6 +161,10 @@ import {
   buildBpProcessingDerivedResult,
   buildEepeProcessingDerivedResult,
 } from "@/features/production-flow/ui/lib/bs-processing-derived";
+import {
+  EEPE_MANUAL_PER_GRAMASI_DATA_START_COL,
+  buildEepeManualPerGramasiDerivedResult,
+} from "@/features/production-flow/ui/lib/eepe-manual-per-gramasi-bs-processing";
 import {
   buildBsRejectComparison,
   filterBsRejectComparisonRows,
@@ -1061,6 +1073,12 @@ export function BsProcessingTab({
     useState<EepeManualPershiftSavedDocument | null>(null);
   const [eepeManualPershiftSnapshotKey, setEepeManualPershiftSnapshotKey] =
     useState("");
+  const [eepeManualPpicData, setEepeManualPpicData] =
+    useState<EepeManualPpicPershiftSavedDocument | null>(null);
+  const [eepeManualPpicSnapshotKey, setEepeManualPpicSnapshotKey] = useState("");
+  const [eepePerGramasiData, setEepePerGramasiData] =
+    useState<EepePerGramasiSavedDocument | null>(null);
+  const [eepePerGramasiSnapshotKey, setEepePerGramasiSnapshotKey] = useState("");
   const [oeeData, setOeeData] = useState<OeeEntrySavedDocument | null>(null);
   const [oeeSnapshotKey, setOeeSnapshotKey] = useState("");
   const [styleConfig, setStyleConfig] = useState<BsProcessingStyleConfig>(
@@ -1088,6 +1106,46 @@ export function BsProcessingTab({
       () => {
         setBpData(null);
         setBpSnapshotKey(snapshotKey);
+      },
+    );
+
+    return unsub;
+  }, [projectId, reportMonthKey]);
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {};
+    const snapshotKey = `${projectId}:${reportMonthKey}`;
+
+    const unsub = subscribeEepeManualPpicPershiftMonthlyByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => {
+        setEepeManualPpicData(data);
+        setEepeManualPpicSnapshotKey(snapshotKey);
+      },
+      () => {
+        setEepeManualPpicData(null);
+        setEepeManualPpicSnapshotKey(snapshotKey);
+      },
+    );
+
+    return unsub;
+  }, [projectId, reportMonthKey]);
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {};
+    const snapshotKey = `${projectId}:${reportMonthKey}`;
+
+    const unsub = subscribeEepePerGramasiMonthlyByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => {
+        setEepePerGramasiData(data);
+        setEepePerGramasiSnapshotKey(snapshotKey);
+      },
+      () => {
+        setEepePerGramasiData(null);
+        setEepePerGramasiSnapshotKey(snapshotKey);
       },
     );
 
@@ -1165,6 +1223,14 @@ export function BsProcessingTab({
     eepeManualPershiftSnapshotKey === activeMonthSnapshotKey
       ? eepeManualPershiftData
       : null;
+  const scopedEepeManualPpicData =
+    eepeManualPpicSnapshotKey === activeMonthSnapshotKey
+      ? eepeManualPpicData
+      : null;
+  const scopedEepePerGramasiData =
+    eepePerGramasiSnapshotKey === activeMonthSnapshotKey
+      ? eepePerGramasiData
+      : null;
   const scopedOeeData =
     oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null;
   const scopedStyleConfig =
@@ -1180,6 +1246,12 @@ export function BsProcessingTab({
   const eepeManualPershiftLoading =
     Boolean(activeMonthSnapshotKey) &&
     eepeManualPershiftSnapshotKey !== activeMonthSnapshotKey;
+  const eepeManualPpicLoading =
+    Boolean(activeMonthSnapshotKey) &&
+    eepeManualPpicSnapshotKey !== activeMonthSnapshotKey;
+  const eepePerGramasiLoading =
+    Boolean(activeMonthSnapshotKey) &&
+    eepePerGramasiSnapshotKey !== activeMonthSnapshotKey;
   const oeeLoading =
     Boolean(activeMonthSnapshotKey) &&
     oeeSnapshotKey !== activeMonthSnapshotKey;
@@ -1213,7 +1285,637 @@ export function BsProcessingTab({
         reportMonthKey={reportMonthKey}
         styleConfig={scopedStyleConfig}
       />
+      <BsProcessingPerGramasiPanel
+        manualData={scopedEepeManualPershiftData}
+        ppicData={scopedEepeManualPpicData}
+        gramasiData={scopedEepePerGramasiData}
+        loading={
+          eepeManualPershiftLoading || eepeManualPpicLoading || eepePerGramasiLoading
+        }
+        projectId={projectId}
+        reportMonthKey={reportMonthKey}
+        styleConfig={scopedStyleConfig}
+      />
     </div>
+  );
+}
+
+type PerGramasiCoverageFilter =
+  | "all"
+  | "matched"
+  | "needs-detail"
+  | "low-confidence"
+  | "tandem";
+
+interface BsProcessingPerGramasiPanelProps {
+  manualData: EepeManualPershiftSavedDocument | null;
+  ppicData: EepeManualPpicPershiftSavedDocument | null;
+  gramasiData: EepePerGramasiSavedDocument | null;
+  loading: boolean;
+  projectId: string;
+  reportMonthKey: string;
+  styleConfig: BsProcessingStyleConfig;
+}
+
+function BsProcessingPerGramasiPanel({
+  manualData,
+  ppicData,
+  gramasiData,
+  loading,
+  projectId,
+  reportMonthKey,
+  styleConfig,
+}: BsProcessingPerGramasiPanelProps) {
+  const activeTableStyle = styleConfig.eepeManual;
+  const [density, setDensity] = useState<Density>("compact");
+  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel");
+  const [dateDisplayMode, setDateDisplayMode] =
+    useState<DateDisplayMode>("full");
+  const [jumpRowInput, setJumpRowInput] = useState("");
+  const [jumpColInput, setJumpColInput] = useState("");
+  const [columnWidths, setColumnWidths] = useState<number[]>([]);
+  const [columnVisibility, setColumnVisibility] =
+    useState<BsColumnVisibility>(DEFAULT_BS_COLUMN_VISIBILITY);
+  const [cutoffDay, setCutoffDay] = useState<number | null>(null);
+  const [hideEmptyRows, setHideEmptyRows] = useState(true);
+  const [coverageFilter, setCoverageFilter] =
+    useState<PerGramasiCoverageFilter>("all");
+  const [isAutoFitting, setIsAutoFitting] = useState(false);
+  const [isExportingCsv, setIsExportingCsv] = useState(false);
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const preferredMonth = Number.parseInt(reportMonthKey.split("-")[1] ?? "", 10);
+  const hasAnyData = Boolean(manualData || ppicData || gramasiData);
+
+  const bsStyleCssVars = useMemo<CSSProperties>(
+    () =>
+      ({
+        "--bs-row-header-light-bg": hexToRgba(
+          activeTableStyle.row.headerLight.bg,
+          1,
+        ),
+        "--bs-row-header-light-text": activeTableStyle.row.headerLight.text,
+        "--bs-row-header-medium-bg": hexToRgba(
+          activeTableStyle.row.headerMedium.bg,
+          1,
+        ),
+        "--bs-row-header-medium-text": activeTableStyle.row.headerMedium.text,
+        "--bs-row-subtotal-bg": hexToRgba(activeTableStyle.row.subtotal.bg, 1),
+        "--bs-row-subtotal-text": activeTableStyle.row.subtotal.text,
+        "--bs-row-total-bg": hexToRgba(activeTableStyle.row.total.bg, 1),
+        "--bs-row-total-text": activeTableStyle.row.total.text,
+        "--bs-cell-period-bg": hexToRgba(activeTableStyle.cell.period.bg, 1),
+        "--bs-cell-period-text": activeTableStyle.cell.period.text,
+        "--bs-cell-ytd-bg": hexToRgba(activeTableStyle.cell.ytd.bg, 1),
+        "--bs-cell-ytd-text": activeTableStyle.cell.ytd.text,
+        "--bs-cell-grand-bg": hexToRgba(activeTableStyle.cell.grand.bg, 1),
+        "--bs-cell-grand-text": activeTableStyle.cell.grand.text,
+        "--bs-cell-pct-good-bg": hexToRgba(activeTableStyle.cell.pctGood.bg, 1),
+        "--bs-cell-pct-good-text": activeTableStyle.cell.pctGood.text,
+        "--bs-cell-pct-equal-bg": hexToRgba(activeTableStyle.cell.pctEqual.bg, 1),
+        "--bs-cell-pct-equal-text": activeTableStyle.cell.pctEqual.text,
+        "--bs-cell-pct-bad-bg": hexToRgba(activeTableStyle.cell.pctBad.bg, 1),
+        "--bs-cell-pct-bad-text": activeTableStyle.cell.pctBad.text,
+      }) as CSSProperties,
+    [activeTableStyle],
+  );
+
+  const derived = useMemo(
+    () =>
+      buildEepeManualPerGramasiDerivedResult({
+        manualAoa: manualData?.aoa ?? [],
+        ppicAoa: ppicData?.aoa ?? [],
+        gramasiAoa: gramasiData?.aoa ?? [],
+        cutoffDay,
+        preferredMonth: Number.isFinite(preferredMonth) ? preferredMonth : undefined,
+        columnVisibility,
+        hideEmptyRows,
+      }),
+    [
+      columnVisibility,
+      cutoffDay,
+      gramasiData?.aoa,
+      hideEmptyRows,
+      manualData?.aoa,
+      ppicData?.aoa,
+      preferredMonth,
+    ],
+  );
+
+  const filteredAoa = useMemo(() => {
+    const headers = derived.filteredAoa.slice(0, 3);
+    const body = derived.filteredAoa.slice(3).filter((row) => {
+      const runMode = String(row[4] ?? "").trim();
+      const status = String(row[5] ?? "").trim();
+      const confidence = String(row[6] ?? "").trim();
+      if (coverageFilter === "matched") return status === "Gramasi Matched";
+      if (coverageFilter === "needs-detail") {
+        return status === "Detail Missing" || status === "PPIC Missing" || status === "Manual Only";
+      }
+      if (coverageFilter === "low-confidence") {
+        return status === "Low Confidence" || confidence === "Low Confidence";
+      }
+      if (coverageFilter === "tandem") return runMode === "Tandem";
+      return true;
+    });
+
+    return [...headers, ...body];
+  }, [coverageFilter, derived.filteredAoa]);
+
+  const hiddenRowCount = Math.max(0, derived.visibleAoa.length - filteredAoa.length);
+  const gridViewModel = useMemo(
+    () =>
+      buildLightweightSheetPreviewModel(
+        filteredAoa,
+        gramasiData?.metadata.sheetName || "EEPE_MANUAL_PER_GRAMASI_BS",
+      ),
+    [filteredAoa, gramasiData?.metadata.sheetName],
+  );
+  const preview = gridViewModel.preview;
+  const tableModel = gridViewModel.tableModel;
+
+  const getRowClassName = useCallback(
+    (rowIndex: number) => {
+      if (rowIndex < 2) return getBsRowTintClass("header-light");
+      if (rowIndex === 2) return getBsRowTintClass("header-medium");
+
+      const status = String(filteredAoa[rowIndex]?.[5] ?? "").trim();
+      const confidence = String(filteredAoa[rowIndex]?.[6] ?? "").trim();
+      if (status === "Detail Missing" || status === "PPIC Missing" || status === "Manual Only") {
+        return getBsRowTintClass("subtotal");
+      }
+      if (status === "Low Confidence" || confidence === "Low Confidence") {
+        return getBsRowTintClass("total");
+      }
+      return "";
+    },
+    [filteredAoa],
+  );
+
+  const getCellClassName = useCallback(
+    (rowIndex: number, colIndex: number) => {
+      if (colIndex < EEPE_MANUAL_PER_GRAMASI_DATA_START_COL) return "";
+      const headerVal = String(filteredAoa[2]?.[colIndex] ?? "").trim();
+      if (rowIndex < 3) {
+        if (isPeriodLabel(headerVal)) return getBsCellTintClass("period");
+        if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd");
+        if (headerVal === "GRAND") return getBsCellTintClass("grand");
+        return "";
+      }
+
+      if (isPeriodLabel(headerVal)) return getBsCellTintClass("period");
+      if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd");
+      if (headerVal === "GRAND") return getBsCellTintClass("grand");
+      return "";
+    },
+    [filteredAoa],
+  );
+
+  async function handleAutoFit() {
+    if (!preview || !tableModel) return;
+    setIsAutoFitting(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const widths = await computeAutoFitColumnWidths(
+      preview,
+      tableModel,
+      density,
+      () => {},
+      headerMode,
+      dateDisplayMode,
+    );
+    setColumnWidths(widths);
+    setIsAutoFitting(false);
+  }
+
+  async function handleExportCsv() {
+    if (filteredAoa.length === 0) return;
+    setIsExportingCsv(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const csv = buildSanitizedCsv(filteredAoa, dateDisplayMode);
+    const baseFileName = buildExportBaseFilename(
+      gramasiData?.metadata.fileName || manualData?.metadata.fileName || "EEPE Manual Per Gramasi",
+      "EEPE Manual Per Gramasi - Pengolahan BS",
+    );
+    downloadTextFile(
+      `${baseFileName}.csv`,
+      `\uFEFF${csv}`,
+      "text/csv;charset=utf-8",
+    );
+    setIsExportingCsv(false);
+    toast.success("CSV berhasil di-export");
+  }
+
+  async function handleExportExcel() {
+    if (filteredAoa.length === 0) return;
+    setIsExportingExcel(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const exportAoa = buildDateFormattedAoA(filteredAoa, dateDisplayMode);
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(exportAoa);
+    const rows = exportAoa.length;
+    const cols = exportAoa[0]?.length ?? 0;
+    const colInfos: XLSX.ColInfo[] = [];
+
+    for (let c = 0; c < cols; c += 1) {
+      let max = 10;
+      for (let r = 0; r < rows; r += 1) {
+        const len = String(exportAoa[r]?.[c] ?? "").length;
+        if (len + 2 > max) max = len + 2;
+      }
+      colInfos.push({ wch: Math.min(max, 44) });
+    }
+
+    ws["!cols"] = colInfos;
+    ws["!freeze"] = { xSplit: 0, ySplit: 3 };
+    XLSX.utils.book_append_sheet(
+      wb,
+      ws,
+      sanitizeSheetNameForExcel("EEPE Manual Per Gramasi"),
+    );
+
+    const baseFileName = buildExportBaseFilename(
+      gramasiData?.metadata.fileName || manualData?.metadata.fileName || "EEPE Manual Per Gramasi",
+      "EEPE Manual Per Gramasi - Pengolahan BS",
+    );
+    XLSX.writeFile(wb, `${baseFileName}.xlsx`);
+    setIsExportingExcel(false);
+    toast.success("Excel berhasil di-export");
+  }
+
+  if (loading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-3">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">
+              Memuat data EEPE Manual Per Gramasi...
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!hasAnyData) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-16 sm:py-20">
+          <div className="flex flex-col items-center gap-4 text-center">
+            <Database className="h-12 w-12 text-muted-foreground/50" />
+            <div className="space-y-1.5">
+              <p className="text-base font-medium text-muted-foreground">
+                Data EEPE Manual Per Gramasi belum tersedia
+              </p>
+              <p className="max-w-sm text-sm text-muted-foreground/70">
+                Simpan data EEPE Manual Pershift sebagai backbone, siapkan PPIC
+                sebagai acuan gramasi/tandem, lalu gunakan EEPE Per Gramasi untuk
+                detail breakdown di tab Input - Preview.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const sourceBadges = [
+    {
+      label: "Manual Pershift",
+      ready: Boolean(manualData),
+    },
+    {
+      label: "PPIC Pershift",
+      ready: Boolean(ppicData),
+    },
+    {
+      label: "Per Gramasi",
+      ready: Boolean(gramasiData),
+    },
+  ];
+
+  return (
+    <Card>
+      <CardHeader className="space-y-3 pb-4">
+        <div className="space-y-1">
+          <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">
+            Pengolahan BS - EEPE Manual Per Gramasi
+          </CardTitle>
+          <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
+            Backbone nilai BS diambil dari EEPE Manual Pershift. PPIC hanya dipakai
+            sebagai acuan gramasi terdekat dan penanda tandem, lalu detail gramasi
+            diambil dari Rekap Data EEPE Per Gramasi.
+          </CardDescription>
+        </div>
+
+        <div className="flex flex-wrap gap-1 sm:gap-1.5">
+          <Badge variant="secondary" className="text-[10px] sm:text-xs">
+            {reportMonthKey || "-"}
+          </Badge>
+          {sourceBadges.map((badge) => (
+            <Badge
+              key={badge.label}
+              variant={badge.ready ? "secondary" : "outline"}
+              className="text-[10px] sm:text-xs"
+            >
+              {badge.label}: {badge.ready ? "Siap" : "Kosong"}
+            </Badge>
+          ))}
+          <Badge variant="outline" className="text-[10px] sm:text-xs">
+            Project {projectId}
+          </Badge>
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <Card className="border bg-muted/20">
+            <CardContent className="space-y-1 p-3">
+              <p className="text-[11px] text-muted-foreground">Lengkap</p>
+              <p className="text-lg font-semibold">{derived.summary.gramasiMatched}</p>
+            </CardContent>
+          </Card>
+          <Card className="border bg-muted/20">
+            <CardContent className="space-y-1 p-3">
+              <p className="text-[11px] text-muted-foreground">PPIC Referenced</p>
+              <p className="text-lg font-semibold">{derived.summary.ppicReferenced}</p>
+            </CardContent>
+          </Card>
+          <Card className="border bg-muted/20">
+            <CardContent className="space-y-1 p-3">
+              <p className="text-[11px] text-muted-foreground">Tandem</p>
+              <p className="text-lg font-semibold">{derived.summary.tandem}</p>
+            </CardContent>
+          </Card>
+          <Card className="border bg-muted/20">
+            <CardContent className="space-y-1 p-3">
+              <p className="text-[11px] text-muted-foreground">Low Confidence</p>
+              <p className="text-lg font-semibold">{derived.summary.lowConfidence}</p>
+            </CardContent>
+          </Card>
+          <Card className="border bg-muted/20 sm:col-span-2 xl:col-span-4">
+            <CardContent className="space-y-1 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[11px] text-muted-foreground">Manual Keys / Hari Terlihat</p>
+                <p className="text-sm font-semibold">
+                  {derived.summary.manualKeys} keys · {derived.visibleCutoffDayCount} hari
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <Accordion type="single" collapsible className="w-full">
+          <AccordionItem
+            value="config-eepe-manual-per-gramasi"
+            className="rounded-lg border bg-muted/20 px-4"
+          >
+            <AccordionTrigger className="py-3 hover:no-underline">
+              <div className="min-w-0 space-y-1 text-left">
+                <div className="text-sm font-medium">Konfigurasi Tampilan & Filter</div>
+                <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                  <span>{density === "compact" ? "Compact" : "Comfortable"}</span>
+                  <span>{headerMode === "excel" ? "Excel" : "Sequential"}</span>
+                  <span>
+                    {DATE_DISPLAY_MODE_OPTIONS.find(
+                      (option) => option.value === dateDisplayMode,
+                    )?.label ?? "Tanggal"}
+                  </span>
+                  <span>{cutoffDay ? `Cutoff ${cutoffDay}` : "Cutoff Semua"}</span>
+                  <span>{hideEmptyRows ? "Hide Empty On" : "Hide Empty Off"}</span>
+                </div>
+              </div>
+            </AccordionTrigger>
+            <AccordionContent className="space-y-4 pt-1">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5">
+                <div className="space-y-1">
+                  <Label className="text-xs">Density</Label>
+                  <Select value={density} onValueChange={(value) => setDensity(value as Density)}>
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="compact">Compact</SelectItem>
+                      <SelectItem value="comfortable">Comfortable</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Header</Label>
+                  <Select value={headerMode} onValueChange={(value) => setHeaderMode(value as HeaderMode)}>
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="excel">Excel</SelectItem>
+                      <SelectItem value="sequential">Sequential</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Format Tanggal</Label>
+                  <Select
+                    value={dateDisplayMode}
+                    onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Jump Row</Label>
+                  <Input
+                    className="h-8 min-w-0 text-xs"
+                    value={jumpRowInput}
+                    onChange={(event) => setJumpRowInput(event.target.value)}
+                    placeholder="e.g. 10"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Jump Col</Label>
+                  <Input
+                    className="h-8 min-w-0 text-xs"
+                    value={jumpColInput}
+                    onChange={(event) => setJumpColInput(event.target.value)}
+                    placeholder="e.g. 15"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Filter Konteks</Label>
+                  <Select
+                    value={coverageFilter}
+                    onValueChange={(value) =>
+                      setCoverageFilter(value as PerGramasiCoverageFilter)
+                    }
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      <SelectItem value="matched">Gramasi Matched</SelectItem>
+                      <SelectItem value="needs-detail">Butuh Detail</SelectItem>
+                      <SelectItem value="low-confidence">Low Confidence</SelectItem>
+                      <SelectItem value="tandem">Tandem</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="cutoff-day-bs-per-gramasi" className="text-xs">
+                    Cut-Off s/d tgl
+                  </Label>
+                  <Input
+                    id="cutoff-day-bs-per-gramasi"
+                    type="number"
+                    min={1}
+                    max={31}
+                    placeholder="Semua"
+                    value={cutoffDay ?? ""}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (value === "") {
+                        setCutoffDay(null);
+                        return;
+                      }
+                      const parsed = Number.parseInt(value, 10);
+                      if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 31) {
+                        setCutoffDay(parsed);
+                      }
+                    }}
+                    className="h-8 min-w-0 text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  />
+                  <p className="text-[10px] text-muted-foreground">
+                    {cutoffDay
+                      ? `Menampilkan ${derived.visibleCutoffDayCount} kolom harian hingga tanggal ${cutoffDay}.`
+                      : "Tampilkan seluruh hari pada bulan aktif."}
+                  </p>
+                </div>
+
+                <div className="space-y-2 sm:col-span-2 lg:col-span-4 xl:col-span-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-xs">Kolom Data</Label>
+                    <Badge variant="outline" className="text-[10px] sm:text-xs">
+                      {Object.values(columnVisibility).filter(Boolean).length}/4 aktif
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-2">
+                    {[
+                      { key: "daily", label: "Tanggal" },
+                      { key: "period", label: "P" },
+                      { key: "ytd", label: "YTD" },
+                      { key: "grand", label: "GRAND" },
+                    ].map((item) => (
+                      <label
+                        key={`column-visibility-per-gramasi-${item.key}`}
+                        className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs"
+                      >
+                        <Checkbox
+                          checked={columnVisibility[item.key as keyof BsColumnVisibility]}
+                          onCheckedChange={(value) =>
+                            setColumnVisibility((prev) => ({
+                              ...prev,
+                              [item.key]: value === true,
+                            }))
+                          }
+                        />
+                        <span className="font-medium">{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 self-end pb-1">
+                  <Switch
+                    id="hide-empty-rows-bs-per-gramasi"
+                    checked={hideEmptyRows}
+                    onCheckedChange={setHideEmptyRows}
+                  />
+                  <Label
+                    htmlFor="hide-empty-rows-bs-per-gramasi"
+                    className="cursor-pointer text-xs leading-tight"
+                  >
+                    Sembunyikan baris kosong{hiddenRowCount > 0 ? ` (${hiddenRowCount})` : ""}
+                  </Label>
+                </div>
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+
+        <div className="flex flex-wrap gap-1.5 sm:gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleAutoFit}
+            disabled={isAutoFitting}
+            className="h-8 gap-1.5 px-2 sm:px-3"
+          >
+            {isAutoFitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+            <span className="text-xs">Auto-fit</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setColumnWidths([])}
+            className="h-8 gap-1.5 px-2 sm:px-3"
+          >
+            <span className="text-xs">Reset</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportCsv}
+            disabled={isExportingCsv}
+            className="h-8 gap-1.5 px-2 sm:px-3"
+          >
+            {isExportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+            <span className="text-xs">Export CSV</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportExcel}
+            disabled={isExportingExcel}
+            className="h-8 gap-1.5 px-2 sm:px-3"
+          >
+            {isExportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span className="text-xs">Export Excel</span>
+          </Button>
+        </div>
+
+        <BsProcessingGridPreview
+          preview={preview}
+          tableModel={tableModel}
+          bsStyleCssVars={bsStyleCssVars}
+          density={density}
+          jumpRowInput={jumpRowInput}
+          jumpColInput={jumpColInput}
+          headerMode={headerMode}
+          dateDisplayMode={dateDisplayMode}
+          columnWidths={columnWidths}
+          getRowClassName={getRowClassName}
+          getCellClassName={getCellClassName}
+        />
+      </CardContent>
+    </Card>
   );
 }
 

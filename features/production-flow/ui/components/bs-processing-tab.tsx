@@ -1410,9 +1410,11 @@ function BsProcessingPerGramasiPanel({
   const filteredAoa = useMemo(() => {
     const headers = derived.filteredAoa.slice(0, 3);
     const body = derived.filteredAoa.slice(3).filter((row) => {
-      const runMode = String(row[4] ?? "").trim();
-      const status = String(row[5] ?? "").trim();
-      const confidence = String(row[6] ?? "").trim();
+      const line = String(row[0] ?? "").trim().toUpperCase();
+      const rasa = String(row[1] ?? "").trim().toUpperCase();
+      const status = String(row[2] ?? "").trim();
+      const confidence = String(row[3] ?? "").trim();
+      const metric = String(row[8] ?? "").trim().toUpperCase();
       if (coverageFilter === "matched") return status === "Gramasi Matched";
       if (coverageFilter === "needs-detail") {
         return status === "Detail Missing" || status === "PPIC Missing" || status === "Manual Only";
@@ -1420,12 +1422,21 @@ function BsProcessingPerGramasiPanel({
       if (coverageFilter === "low-confidence") {
         return status === "Low Confidence" || confidence === "Low Confidence";
       }
-      if (coverageFilter === "tandem") return runMode === "Tandem";
+      if (coverageFilter === "tandem") {
+        const rowKey = [line, rasa, metric].join("|");
+        for (let colIndex = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL; colIndex < row.length; colIndex += 1) {
+          const primaryHeader = String(headers[0]?.[colIndex] ?? "").trim();
+          const secondaryHeader = String(headers[1]?.[colIndex] ?? "").trim();
+          const signature = secondaryHeader ? `${primaryHeader}|${secondaryHeader}` : `${primaryHeader}|TOTAL`;
+          if (derived.tandemCellKeys.has(`${rowKey}::${signature}`)) return true;
+        }
+        return false;
+      }
       return true;
     });
 
     return [...headers, ...body];
-  }, [coverageFilter, derived.filteredAoa]);
+  }, [coverageFilter, derived.filteredAoa, derived.tandemCellKeys]);
 
   const hiddenRowCount = Math.max(0, derived.visibleAoa.length - filteredAoa.length);
   const gridViewModel = useMemo(
@@ -1449,24 +1460,18 @@ function BsProcessingPerGramasiPanel({
         case 1:
           return 96;
         case 2:
-          return 120;
-        case 3:
-          return 80;
-        case 4:
-          return 120;
-        case 5:
           return 180;
+        case 3:
+          return 150;
+        case 4:
+          return 420;
+        case 5:
+          return 150;
         case 6:
           return 150;
         case 7:
-          return 420;
-        case 8:
-          return 150;
-        case 9:
-          return 150;
-        case 10:
           return 110;
-        case 11:
+        case 8:
           return 220;
         default:
           return density === "compact" ? 128 : 160;
@@ -1482,8 +1487,8 @@ function BsProcessingPerGramasiPanel({
       if (rowIndex < 2) return getBsRowTintClass("header-light");
       if (rowIndex === 2) return getBsRowTintClass("header-medium");
 
-      const status = String(filteredAoa[rowIndex]?.[5] ?? "").trim();
-      const confidence = String(filteredAoa[rowIndex]?.[6] ?? "").trim();
+      const status = String(filteredAoa[rowIndex]?.[2] ?? "").trim();
+      const confidence = String(filteredAoa[rowIndex]?.[3] ?? "").trim();
       if (status === "Detail Missing" || status === "PPIC Missing" || status === "Manual Only") {
         return getBsRowTintClass("subtotal");
       }
@@ -1498,20 +1503,33 @@ function BsProcessingPerGramasiPanel({
   const getCellClassName = useCallback(
     (rowIndex: number, colIndex: number) => {
       if (colIndex < EEPE_MANUAL_PER_GRAMASI_DATA_START_COL) return "";
-      const headerVal = String(filteredAoa[2]?.[colIndex] ?? "").trim();
+      const primaryHeader = String(filteredAoa[0]?.[colIndex] ?? "").trim();
+      const secondaryHeader = String(filteredAoa[1]?.[colIndex] ?? "").trim();
+      const signature = secondaryHeader ? `${primaryHeader}|${secondaryHeader}` : `${primaryHeader}|TOTAL`;
       if (rowIndex < 3) {
-        if (isPeriodLabel(headerVal)) return getBsCellTintClass("period");
-        if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd");
-        if (headerVal === "GRAND") return getBsCellTintClass("grand");
+        if (isPeriodLabel(primaryHeader)) return getBsCellTintClass("period");
+        if (primaryHeader.startsWith("YTD")) return getBsCellTintClass("ytd");
+        if (primaryHeader === "GRAND") return getBsCellTintClass("grand");
         return "";
       }
 
-      if (isPeriodLabel(headerVal)) return getBsCellTintClass("period");
-      if (headerVal.startsWith("YTD")) return getBsCellTintClass("ytd");
-      if (headerVal === "GRAND") return getBsCellTintClass("grand");
+      const row = filteredAoa[rowIndex] ?? [];
+      const rowKey = [
+        String(row[0] ?? "").trim().toUpperCase(),
+        String(row[1] ?? "").trim().toUpperCase(),
+        String(row[8] ?? "").trim().toUpperCase(),
+      ].join("|");
+
+      if (derived.tandemCellKeys.has(`${rowKey}::${signature}`)) {
+        return "text-blue-600 dark:text-blue-400 font-medium";
+      }
+
+      if (isPeriodLabel(primaryHeader)) return getBsCellTintClass("period");
+      if (primaryHeader.startsWith("YTD")) return getBsCellTintClass("ytd");
+      if (primaryHeader === "GRAND") return getBsCellTintClass("grand");
       return "";
     },
-    [filteredAoa],
+    [derived.tandemCellKeys, filteredAoa],
   );
 
   async function handleAutoFit() {
@@ -1686,7 +1704,7 @@ function BsProcessingPerGramasiPanel({
           </Card>
           <Card className="border bg-muted/20">
             <CardContent className="space-y-1 p-3">
-              <p className="text-[11px] text-muted-foreground">Tandem</p>
+              <p className="text-[11px] text-muted-foreground">Shift Bertandem</p>
               <p className="text-lg font-semibold">{derived.summary.tandem}</p>
             </CardContent>
           </Card>

@@ -8,12 +8,19 @@ import {
 const GRAMASI_SHEET_PATTERN = /^GRAMASI\s+PERSHIFT\s+L(\d{1,2})$/i
 const IGNORED_TOTAL_METRICS = new Set(["BS Proses", "TOTAL BS", "INPUT", "OUTPUT"])
 const METRIC_LOOKUP = new Map(EEPE_ACTUAL_METRICS.map((metric) => [normalizeText(metric), metric]))
+const TANDEM_IMPUTATION_METRICS = EEPE_ACTUAL_METRICS.slice(0, 12)
+const TANDEM_IMPUTATION_RATIO = 0.3
 
 interface GramasiBlock {
   lineLabel: string
   rasa: string
   gramasi: string
   valuesByDateAndShift: Map<string, Map<string, Map<string, number>>>
+}
+
+interface TandemGroupEntry {
+  block: GramasiBlock
+  metricMap: Map<string, number>
 }
 
 export interface EepePerGramasiExtractionResult {
@@ -46,6 +53,8 @@ export function extractEepePerGramasiWorkbook(workbook: XLSX.WorkBook): EepePerG
 
     allBlocks.push(...extractSheetBlocks(aoa, lineLabel))
   }
+
+  applyTandemMetricImputation(allBlocks)
 
   const recordByDate = new Map<string, { lineOrder: string[]; lineSet: Set<string>; values: Map<string, Map<string, number>> }>()
 
@@ -216,6 +225,8 @@ function resolveMetricLabel(row: Array<unknown>): string | null {
 function finalizeBlockMetrics(valuesByDateAndShift: Map<string, Map<string, Map<string, number>>>) {
   for (const shiftMap of valuesByDateAndShift.values()) {
     for (const metricMap of shiftMap.values()) {
+      metricMap.delete("TOTAL BS")
+
       let totalBs = 0
       let hasMetric = false
 
@@ -227,13 +238,65 @@ function finalizeBlockMetrics(valuesByDateAndShift: Map<string, Map<string, Map<
         hasMetric = true
       }
 
-      if (hasMetric && !metricMap.has("TOTAL BS")) {
+      if (hasMetric) {
         metricMap.set("TOTAL BS", totalBs)
       }
     }
   }
 
   return valuesByDateAndShift
+}
+
+function applyTandemMetricImputation(blocks: GramasiBlock[]): void {
+  const groups = new Map<string, TandemGroupEntry[]>()
+
+  for (const block of blocks) {
+    for (const [dateKey, shiftMap] of block.valuesByDateAndShift.entries()) {
+      for (const [shift, metricMap] of shiftMap.entries()) {
+        if (!metricMapHasAnyNumericValue(metricMap)) {
+          continue
+        }
+
+        const groupKey = `${block.lineLabel}|${block.rasa}|${dateKey}|${shift}`
+        const group = groups.get(groupKey) ?? []
+        group.push({ block, metricMap })
+        groups.set(groupKey, group)
+      }
+    }
+  }
+
+  for (const group of groups.values()) {
+    if (group.length < 2) {
+      continue
+    }
+
+    for (const entry of group) {
+      for (const metric of TANDEM_IMPUTATION_METRICS) {
+        if (entry.metricMap.has(metric)) {
+          continue
+        }
+
+        const peerValues = group
+          .filter((candidate) => candidate.block !== entry.block)
+          .map((candidate) => candidate.metricMap.get(metric))
+          .filter((value): value is number => typeof value === "number" && Number.isFinite(value) && Math.abs(value) > 1e-9)
+
+        if (peerValues.length === 0) {
+          continue
+        }
+
+        const referenceValue = Math.max(...peerValues)
+        const imputedValue = referenceValue * TANDEM_IMPUTATION_RATIO
+        if (Math.abs(imputedValue) > 1e-9) {
+          entry.metricMap.set(metric, imputedValue)
+        }
+      }
+    }
+  }
+
+  for (const block of blocks) {
+    finalizeBlockMetrics(block.valuesByDateAndShift)
+  }
 }
 
 function blockHasAnyNumericValue(valuesByDateAndShift: Map<string, Map<string, Map<string, number>>>) {
@@ -244,6 +307,16 @@ function blockHasAnyNumericValue(valuesByDateAndShift: Map<string, Map<string, M
           return true
         }
       }
+    }
+  }
+
+  return false
+}
+
+function metricMapHasAnyNumericValue(metricMap: Map<string, number>): boolean {
+  for (const value of metricMap.values()) {
+    if (Number.isFinite(value) && Math.abs(value) > 1e-9) {
+      return true
     }
   }
 

@@ -632,26 +632,30 @@ export function buildEepeManualPerGramasiDerivedResult({
               ? "detail-missing"
               : "manual-only"
 
-        bodyRows.push(
-          buildOutputRow(
-            {
-              line: manual.line,
-              rasa: manual.rasa,
-              gramasi: reference?.mappedGramasis.join(", ") || "-",
-              shift: manual.shift,
-              runMode: reference?.runMode ?? "unknown",
-              matchStatus,
-              confidence: reference?.confidence ?? "none",
-              ppicReference: referenceLabel,
-              manualGrand,
-              gramasiGrand: null,
-              ratio: null,
-              metric: "TOTAL BS (MANUAL)",
-              valueMap: manual.valueMap,
-            },
-            signatures,
-          ),
-        )
+        const fallbackGramasis = reference?.mappedGramasis.length ? reference.mappedGramasis : ["-"]
+
+        fallbackGramasis.forEach((gramasi) => {
+          bodyRows.push(
+            buildOutputRow(
+              {
+                line: manual.line,
+                rasa: manual.rasa,
+                gramasi,
+                shift: manual.shift,
+                runMode: reference?.runMode ?? "unknown",
+                matchStatus,
+                confidence: reference?.confidence ?? "none",
+                ppicReference: referenceLabel,
+                manualGrand,
+                gramasiGrand: null,
+                ratio: null,
+                metric: "TOTAL BS (MANUAL)",
+                valueMap: manual.valueMap,
+              },
+              signatures,
+            ),
+          )
+        })
         return
       }
 

@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime-firestore"
+import { saveEepePerGramasiMonthlyByMonth } from "@/features/production-flow/data/eepe-per-gramasi-monthly-firestore"
 import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import { saveEepeManualPpicPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-ppic-pershift-monthly-firestore"
 import { saveEepeManualPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
@@ -1506,6 +1507,66 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         rowCount: aoa.length,
         colCount: aoa[0]?.length ?? 0,
         savedCount: 1,
+        message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
+    if (slotId === "eepe-per-gramasi") {
+      const file = slotState.files[0]
+      const workbookForRun = await readWorkbookFile(file)
+      const detected = detectPreset(workbookForRun)
+      if (detected !== "eepe-per-gramasi") {
+        throw new Error(`Preset terdeteksi ${detected}, bukan EEPE Per Gramasi`)
+      }
+
+      const extracted = extractEepePerGramasiWorkbook(workbookForRun)
+      if (extracted.records.length === 0 || extracted.monthOptions.length === 0) {
+        throw new Error("Data EEPE Per Gramasi tidak ditemukan")
+      }
+
+      const monthKey = extracted.monthOptions[0]
+      if (!monthKey) {
+        throw new Error("Month EEPE Per Gramasi tidak ditemukan")
+      }
+
+      const preview = buildEepeMonthlyPivotPreview(extracted.records, monthKey, eepeWeeklyOptions, {
+        sheetName: "EEPE_PER_GRAMASI_MONTHLY",
+        rowHeaderLabels: ["LINE", "RASA", "GRAMASI", "SHIFT", "METRIC"],
+        buildRowHeaderCells: (lineLabel) => {
+          const [line = "", rasa = "", gramasi = "", shift = ""] = lineLabel.split("|")
+          return [line, rasa, gramasi, shift]
+        },
+      })
+      const aoa = buildAoAFromPreview(preview).aoa
+      if (!hasMonthlyDataRows("eepe-per-gramasi", aoa)) {
+        throw new Error("Tidak ada data EEPE Per Gramasi untuk bulan terdeteksi")
+      }
+
+      const saveResult = await saveEepePerGramasiMonthlyByMonth(projectId, monthKey, {
+        aoa: serializeAoa(aoa as unknown[][]),
+        metadata: {
+          fileName: file.name,
+          presetId: "eepe-per-gramasi",
+          monthKey,
+          weekMode,
+          customEndDays: weekCustomEndDays,
+          sheetName: preview.sheetName,
+          rowCount: aoa.length,
+          colCount: aoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+
+      return {
+        detectedPreset: "eepe-per-gramasi",
+        monthKey,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: 1,
+        sheetCount: extracted.sheetNames.length,
         message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
       }
     }

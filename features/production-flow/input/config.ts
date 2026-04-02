@@ -17,6 +17,7 @@ export type ProductionFlowBundleSlotId =
   | "rp-wafer-update"
   | "lhp-oracle"
   | "eepe"
+  | "eepe-per-gramasi"
   | "eepe-manual"
   | "bp-rekap-bs"
   | "oee-entry"
@@ -133,6 +134,14 @@ const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfi
     expectedPreset: "eepe",
     uploadModeKey: "eepe",
     saveTargetLabel: "Rekap Data > EEPE Monthly",
+  },
+  {
+    id: "eepe-per-gramasi",
+    label: "EEPE Per Gramasi",
+    description: "Upload file workbook gramasi untuk dibangun jadi pivot bulanan per gramasi.",
+    expectedPreset: "eepe-per-gramasi",
+    uploadModeKey: "eepe-per-gramasi",
+    saveTargetLabel: "Rekap Data > EEPE Per Gramasi",
   },
   {
     id: "eepe-manual",

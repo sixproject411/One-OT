@@ -100,7 +100,14 @@ function extractSheetBlocks(aoa: Array<Array<unknown>>, lineLabel: string): Gram
 
     const itemRow = aoa[rowIndex + 1] ?? []
     const shiftRow = aoa[rowIndex + 2] ?? []
-    if (normalizeText(itemRow[0]) !== "ITEM" || normalizeText(shiftRow[0]) !== "SHIFT") {
+    const itemLabelIndex = findRowLabelIndex(itemRow, "ITEM")
+    const shiftLabelIndex = findRowLabelIndex(shiftRow, "SHIFT")
+    if (itemLabelIndex < 0 || shiftLabelIndex < 0) {
+      continue
+    }
+
+    const validColumnIndexes = collectValidColumnIndexes(itemRow, shiftRow, Math.max(itemLabelIndex, shiftLabelIndex) + 1)
+    if (validColumnIndexes.length === 0) {
       continue
     }
 
@@ -112,7 +119,7 @@ function extractSheetBlocks(aoa: Array<Array<unknown>>, lineLabel: string): Gram
       const metric = resolveMetricLabel(row)
       if (!metric) continue
 
-      for (let colIndex = 2; colIndex < Math.max(itemRow.length, shiftRow.length, row.length); colIndex += 1) {
+      for (const colIndex of validColumnIndexes) {
         const dateKey = parseExcelDateKey(itemRow[colIndex])
         const shift = normalizeShift(shiftRow[colIndex])
         const value = parseNumericValue(row[colIndex])
@@ -140,6 +147,26 @@ function extractSheetBlocks(aoa: Array<Array<unknown>>, lineLabel: string): Gram
   }
 
   return blocks
+}
+
+function findRowLabelIndex(row: Array<unknown>, label: string): number {
+  return row.findIndex((cell) => normalizeText(cell) === label)
+}
+
+function collectValidColumnIndexes(itemRow: Array<unknown>, shiftRow: Array<unknown>, startCol: number): number[] {
+  const validIndexes: number[] = []
+
+  for (let colIndex = startCol; colIndex < Math.max(itemRow.length, shiftRow.length); colIndex += 1) {
+    const dateKey = parseExcelDateKey(itemRow[colIndex])
+    const shift = normalizeShift(shiftRow[colIndex])
+    if (!dateKey || !shift) {
+      continue
+    }
+
+    validIndexes.push(colIndex)
+  }
+
+  return validIndexes
 }
 
 function parseBlockMeta(row: Array<unknown>): { rasa: string; gramasi: string } | null {
@@ -264,16 +291,23 @@ function parseExcelDateKey(value: unknown): string {
 
 function toDate(value: unknown): Date | null {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return new Date(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()))
+    const normalized = new Date(Date.UTC(value.getFullYear(), value.getMonth(), value.getDate()))
+    return isReasonableWorkbookDate(normalized) ? normalized : null
   }
 
   if (typeof value === "number" && Number.isFinite(value)) {
     const parsed = XLSX.SSF.parse_date_code(value)
     if (!parsed) return null
-    return new Date(Date.UTC(parsed.y, parsed.m - 1, parsed.d))
+    const normalized = new Date(Date.UTC(parsed.y, parsed.m - 1, parsed.d))
+    return isReasonableWorkbookDate(normalized) ? normalized : null
   }
 
   return null
+}
+
+function isReasonableWorkbookDate(value: Date): boolean {
+  const year = value.getUTCFullYear()
+  return year >= 2000 && year <= 2100
 }
 
 function parseNumericValue(value: unknown): number | null {

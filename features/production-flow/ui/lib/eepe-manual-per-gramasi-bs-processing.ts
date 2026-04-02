@@ -754,7 +754,7 @@ interface OutputRowAccumulator {
 function buildOutputSignatureForSourceSlot(
   signature: string,
   shift: string,
-  slotIndex: number | null,
+  slotIndex: number | undefined,
   outputSignatures: string[],
 ): string {
   const primary = getSignaturePrimaryLabel(signature)
@@ -817,7 +817,12 @@ function projectValueMapToOutput(
   sourceSignatures.forEach((signature) => {
     const value = sourceValueMap.get(signature)
     if (value === undefined || value === null || value === "") return
-    const slotIndex = resolveSlotIndex ? resolveSlotIndex(signature) : null
+    let slotIndex: number | undefined
+    if (resolveSlotIndex) {
+      const resolvedSlotIndex = resolveSlotIndex(signature)
+      if (resolvedSlotIndex === null && isDetailColumnSignature(signature)) return
+      slotIndex = resolvedSlotIndex ?? undefined
+    }
     out.set(buildOutputSignatureForSourceSlot(signature, shift, slotIndex, outputSignatures), value)
   })
 
@@ -934,13 +939,14 @@ function resolveSlotIndexForSignature(
   signature: string,
   gramasi: string,
 ): number | null {
-  if (!reference) return 1
+  if (!isDetailColumnSignature(signature)) return 1
+  if (!reference) return null
   const bySignature = reference.perSignature.get(signature)
-  if (!bySignature) return 1
+  if (!bySignature) return null
 
   const index = bySignature.mappedGramasis.findIndex((value) => value === gramasi)
   if (index >= 0) return index + 1
-  return 1
+  return null
 }
 
 function collectTandemOutputSignaturesForValueMap(
@@ -958,6 +964,7 @@ function collectTandemOutputSignaturesForValueMap(
     const bySignature = reference.perSignature.get(signature)
     if (!bySignature || bySignature.runMode !== "tandem") return []
     const slotIndex = resolveSlotIndexForSignature(reference, signature, gramasi)
+    if (slotIndex === null) return []
     return [buildOutputSignatureForSourceSlot(signature, shift, slotIndex, outputSignatures)]
   })
 
@@ -1000,7 +1007,7 @@ function subtractValueMaps(
     if (left === null) return
 
     const nextValue = left - right
-    if (Math.abs(nextValue) > 1e-9) {
+    if (nextValue > 1e-9) {
       residual.set(signature, nextValue)
     }
   })

@@ -40,6 +40,24 @@ type RpPlanSource = "update" | "awal"
 type UploadMode = "single" | "bundle"
 type BundleSlotStatus = "idle" | "ready" | "saving" | "success" | "error"
 
+const WEEK_GROUPING_SUPPORTED_PRESETS = [
+  "rp-wafer",
+  "lhp-input-fg",
+  "eepe",
+  "eepe-per-gramasi",
+  "eepe-manual",
+  "bp-rekap-bs",
+] as const
+
+const WEEK_GROUPING_SUPPORTED_LABELS = [
+  "RP",
+  "LHP",
+  "EEPE",
+  "EEPE Per Gramasi",
+  "EEPE Manual",
+  "BP",
+]
+
 interface BundleSlotSummary {
   monthKey?: string
   rowCount?: number
@@ -231,8 +249,7 @@ export function RencanaProduksiUploadPane({
   const isAutoMode = presetMode === "auto"
   const uploadPolicy = resolveUploadPolicy(isAutoMode ? "auto" : activePreset)
   const isEepeLike = uploadPolicy.multiple
-  const supportsGlobalWeekGrouping = ["rp-wafer", "lhp-input-fg", "eepe", "eepe-per-gramasi", "eepe-manual", "bp-rekap-bs"].includes(activePreset)
-  const globalWeekGroupingPresetLabels = ["RP", "LHP", "EEPE", "EEPE Per Gramasi", "EEPE Manual", "BP"]
+  const isWeekGroupingSupported = WEEK_GROUPING_SUPPORTED_PRESETS.includes(activePreset as typeof WEEK_GROUPING_SUPPORTED_PRESETS[number])
   const weekGroupingUpdatedText = weekGroupingUpdatedAt
     ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(weekGroupingUpdatedAt)
     : "Belum pernah disimpan"
@@ -581,70 +598,89 @@ export function RencanaProduksiUploadPane({
               </Alert>
             ) : null}
 
-            {supportsGlobalWeekGrouping ? (
-              <Card className="border-dashed bg-muted/20">
-                <CardHeader className="pb-3">
-                  <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
-                    <div className="space-y-1">
-                      <CardTitle className="text-sm sm:text-base">Konfigurasi Week Grouping Global</CardTitle>
-                      <CardDescription>
-                        Satu konfigurasi dipakai bersama untuk {globalWeekGroupingPresetLabels.join(", ")}.
-                      </CardDescription>
-                    </div>
-                    <div className="text-xs text-muted-foreground md:text-right">
-                      <p>Terakhir simpan: {weekGroupingUpdatedText}</p>
-                      <p>{weekGroupingUpdatedByName ? `Oleh ${weekGroupingUpdatedByName}` : "Belum ada penyimpan"}</p>
-                    </div>
+            <Card className={cn("border-dashed bg-muted/20", !isWeekGroupingSupported && "opacity-60")}>
+              <CardHeader className="pb-3">
+                <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+                  <div className="space-y-1">
+                    <CardTitle className="text-sm sm:text-base">Konfigurasi Week Grouping Global</CardTitle>
+                    <CardDescription>
+                      {isWeekGroupingSupported
+                        ? `Satu konfigurasi dipakai bersama untuk ${WEEK_GROUPING_SUPPORTED_LABELS.join(", ")}.`
+                        : `Week grouping tidak tersedia untuk preset "${getPresetLabel(activePreset)}".`}
+                    </CardDescription>
                   </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
-                    <div className="min-w-0 space-y-1">
-                      <Label>Week Grouping</Label>
-                      <Select value={weekGroupingMode} onValueChange={(value) => setWeekGroupingMode(value as GlobalWeekGroupingMode)}>
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
-                          <SelectItem value="custom">Custom (End Days)</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <Label htmlFor="global-custom-end-days">Custom End Days</Label>
-                      <Input
-                        id="global-custom-end-days"
-                        value={weekGroupingCustomEndDaysInput}
-                        onChange={(event) => setWeekGroupingCustomEndDaysInput(event.target.value)}
-                        placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
-                        disabled={weekGroupingMode !== "custom"}
-                      />
-                      <p className="text-[11px] text-muted-foreground">
-                        {DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}
-                      </p>
-                    </div>
+                  <div className="text-xs text-muted-foreground md:text-right">
+                    <p>Terakhir simpan: {weekGroupingUpdatedText}</p>
+                    <p>{weekGroupingUpdatedByName ? `Oleh ${weekGroupingUpdatedByName}` : "Belum ada penyimpan"}</p>
                   </div>
-                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-                    <Button type="button" onClick={() => void saveWeekGroupingConfig()} disabled={isSavingWeekGroupingConfig || !isWeekGroupingDirty} className="w-full sm:w-auto">
-                      {isSavingWeekGroupingConfig ? (
-                        <span className="inline-flex items-center gap-2">
-                          <Loader2 className="h-4 w-4 animate-spin" />Menyimpan...
-                        </span>
-                      ) : (
-                        "Simpan Config"
-                      )}
-                    </Button>
-                    <Button type="button" variant="outline" onClick={resetWeekGroupingConfig} disabled={isSavingWeekGroupingConfig || !isWeekGroupingDirty} className="w-full sm:w-auto">
-                      Reset Draft
-                    </Button>
-                    <p className="text-xs text-muted-foreground">
-                      {isWeekGroupingDirty ? "Ada perubahan draft yang belum disimpan ke Firestore." : "Draft sinkron dengan konfigurasi Firestore."}
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
+                  <div className="min-w-0 space-y-1">
+                    <Label>Week Grouping</Label>
+                    <Select
+                      value={weekGroupingMode}
+                      onValueChange={(value) => setWeekGroupingMode(value as GlobalWeekGroupingMode)}
+                      disabled={!isWeekGroupingSupported}
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="auto">Auto (Mon-Sun)</SelectItem>
+                        <SelectItem value="custom">Custom (End Days)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="min-w-0 space-y-1">
+                    <Label htmlFor="global-custom-end-days">Custom End Days</Label>
+                    <Input
+                      id="global-custom-end-days"
+                      value={weekGroupingCustomEndDaysInput}
+                      onChange={(event) => setWeekGroupingCustomEndDaysInput(event.target.value)}
+                      placeholder={DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputPlaceholder}
+                      disabled={!isWeekGroupingSupported || weekGroupingMode !== "custom"}
+                    />
+                    <p className="text-[11px] text-muted-foreground">
+                      {DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputHelpText}
                     </p>
                   </div>
-                </CardContent>
-              </Card>
-            ) : null}
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                  <Button
+                    type="button"
+                    onClick={() => void saveWeekGroupingConfig()}
+                    disabled={isSavingWeekGroupingConfig || !isWeekGroupingDirty || !isWeekGroupingSupported}
+                    className="w-full sm:w-auto"
+                  >
+                    {isSavingWeekGroupingConfig ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" />Menyimpan...
+                      </span>
+                    ) : (
+                      "Simpan Config"
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={resetWeekGroupingConfig}
+                    disabled={isSavingWeekGroupingConfig || !isWeekGroupingDirty || !isWeekGroupingSupported}
+                    className="w-full sm:w-auto"
+                  >
+                    Reset Draft
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    {!isWeekGroupingSupported
+                      ? "Week grouping dikunci karena preset tidak mendukung fitur ini."
+                      : isWeekGroupingDirty
+                        ? "Ada perubahan draft yang belum disimpan ke Firestore."
+                        : "Draft sinkron dengan konfigurasi Firestore."}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
 
             {activePreset === "lhp-input-fg" ? (
               <div className="space-y-3 rounded-lg border p-3">

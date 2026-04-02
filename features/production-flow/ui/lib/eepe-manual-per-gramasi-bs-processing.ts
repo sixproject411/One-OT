@@ -53,6 +53,16 @@ interface ParsedPpicReference {
   satuan: string[]
   mappedGramasis: string[]
   mappingDetails: PpicItemMapping[]
+  perSignature: Map<string, SignaturePpicReference>
+  runMode: PerGramasiRunMode
+  confidence: PerGramasiConfidence
+}
+
+interface SignaturePpicReference {
+  rawItems: string[]
+  satuan: string[]
+  mappedGramasis: string[]
+  mappingDetails: PpicItemMapping[]
   runMode: PerGramasiRunMode
   confidence: PerGramasiConfidence
 }
@@ -304,30 +314,92 @@ function parsePpicReferences(
       satuan: [],
       mappedGramasis: [],
       mappingDetails: [],
+      perSignature: new Map<string, SignaturePpicReference>(),
       runMode: "unknown" as PerGramasiRunMode,
       confidence: "none" as PerGramasiConfidence,
     }
 
-    if (!existing.rawItems.includes(item)) {
-      existing.rawItems.push(item)
-      existing.mappingDetails.push(mapping)
-    }
-    if (satuan && !existing.satuan.includes(satuan)) {
-      existing.satuan.push(satuan)
-    }
-    if (mapping.mappedGramasi && !existing.mappedGramasis.includes(mapping.mappedGramasi)) {
-      existing.mappedGramasis.push(mapping.mappedGramasi)
-    }
+    valueMap.forEach((value, signature) => {
+      const numeric = toNumber(value)
+      if (numeric === null || Math.abs(numeric) === 0) return
 
-    const distinctGramasiCount = existing.mappedGramasis.length
-    existing.runMode =
-      distinctGramasiCount > 1 ? "tandem" : distinctGramasiCount === 1 ? "single" : "unknown"
+      const bySignature = existing.perSignature.get(signature) ?? {
+        rawItems: [],
+        satuan: [],
+        mappedGramasis: [],
+        mappingDetails: [],
+        runMode: "unknown" as PerGramasiRunMode,
+        confidence: "none" as PerGramasiConfidence,
+      }
 
-    if (existing.mappingDetails.some((detail) => detail.confidence === "low")) {
+      if (!bySignature.rawItems.includes(item)) {
+        bySignature.rawItems.push(item)
+      }
+      if (satuan && !bySignature.satuan.includes(satuan)) {
+        bySignature.satuan.push(satuan)
+      }
+      if (!bySignature.mappingDetails.some((detail) => detail.rawItem === mapping.rawItem)) {
+        bySignature.mappingDetails.push(mapping)
+      }
+      if (mapping.mappedGramasi && !bySignature.mappedGramasis.includes(mapping.mappedGramasi)) {
+        bySignature.mappedGramasis.push(mapping.mappedGramasi)
+      }
+
+      const signatureDistinctGramasiCount = bySignature.mappedGramasis.length
+      bySignature.runMode =
+        signatureDistinctGramasiCount > 1
+          ? "tandem"
+          : signatureDistinctGramasiCount === 1
+            ? "single"
+            : "unknown"
+
+      if (bySignature.mappingDetails.some((detail) => detail.confidence === "low")) {
+        bySignature.confidence = "low"
+      } else if (bySignature.mappingDetails.some((detail) => detail.confidence === "near")) {
+        bySignature.confidence = "near"
+      } else if (bySignature.mappingDetails.some((detail) => detail.confidence === "exact")) {
+        bySignature.confidence = "exact"
+      } else {
+        bySignature.confidence = "none"
+      }
+
+      existing.perSignature.set(signature, bySignature)
+    })
+
+    const aggregateRawItems = new Set<string>()
+    const aggregateSatuan = new Set<string>()
+    const aggregateMappedGramasis = new Set<string>()
+    const aggregateMappings = new Map<string, PpicItemMapping>()
+    let hasTandemSignature = false
+    let hasSingleSignature = false
+
+    existing.perSignature.forEach((bySignature) => {
+      bySignature.rawItems.forEach((rawItem) => aggregateRawItems.add(rawItem))
+      bySignature.satuan.forEach((unit) => aggregateSatuan.add(unit))
+      bySignature.mappedGramasis.forEach((gramasi) => aggregateMappedGramasis.add(gramasi))
+      bySignature.mappingDetails.forEach((detail) => {
+        if (!aggregateMappings.has(detail.rawItem)) {
+          aggregateMappings.set(detail.rawItem, detail)
+        }
+      })
+      if (bySignature.runMode === "tandem") hasTandemSignature = true
+      if (bySignature.runMode === "single") hasSingleSignature = true
+    })
+
+    existing.rawItems = Array.from(aggregateRawItems)
+    existing.satuan = Array.from(aggregateSatuan)
+    existing.mappedGramasis = Array.from(aggregateMappedGramasis)
+    existing.mappingDetails = Array.from(aggregateMappings.values())
+    existing.runMode = hasTandemSignature ? "tandem" : hasSingleSignature ? "single" : "unknown"
+
+    const allMappingDetails = Array.from(existing.perSignature.values()).flatMap(
+      (bySignature) => bySignature.mappingDetails,
+    )
+    if (allMappingDetails.some((detail) => detail.confidence === "low")) {
       existing.confidence = "low"
-    } else if (existing.mappingDetails.some((detail) => detail.confidence === "near")) {
+    } else if (allMappingDetails.some((detail) => detail.confidence === "near")) {
       existing.confidence = "near"
-    } else if (existing.mappingDetails.some((detail) => detail.confidence === "exact")) {
+    } else if (allMappingDetails.some((detail) => detail.confidence === "exact")) {
       existing.confidence = "exact"
     } else {
       existing.confidence = "none"
@@ -452,6 +524,54 @@ function buildOutputRow(payload: RowPayload, signatures: string[]): CellValue[] 
     payload.metric,
     ...signatures.map((signature) => payload.valueMap.get(signature) ?? ""),
   ]
+}
+
+function buildEmptyValueMap(signatures: string[]): Map<string, CellValue> {
+  return new Map(signatures.map((signature) => [signature, ""]))
+}
+
+function sumValueMaps(
+  rows: ParsedGramasiEntry[],
+  signatures: string[],
+  metricFilter?: string,
+): Map<string, CellValue> {
+  const totals = buildEmptyValueMap(signatures)
+
+  rows.forEach((row) => {
+    if (metricFilter && normalizeText(row.metric) !== normalizeText(metricFilter)) return
+
+    signatures.forEach((signature) => {
+      const nextValue = toNumber(row.valueMap.get(signature) ?? null)
+      if (nextValue === null) return
+
+      const currentValue = toNumber(totals.get(signature) ?? null) ?? 0
+      totals.set(signature, currentValue + nextValue)
+    })
+  })
+
+  return totals
+}
+
+function subtractValueMaps(
+  minuend: Map<string, CellValue>,
+  subtrahend: Map<string, CellValue>,
+  signatures: string[],
+): Map<string, CellValue> {
+  const residual = buildEmptyValueMap(signatures)
+
+  signatures.forEach((signature) => {
+    const left = toNumber(minuend.get(signature) ?? null)
+    const right = toNumber(subtrahend.get(signature) ?? null) ?? 0
+
+    if (left === null) return
+
+    const nextValue = left - right
+    if (Math.abs(nextValue) > 1e-9) {
+      residual.set(signature, nextValue)
+    }
+  })
+
+  return residual
 }
 
 function filterEmptyRows(aoa: CellValue[][]): CellValue[][] {
@@ -623,6 +743,18 @@ export function buildEepeManualPerGramasiDerivedResult({
           ? detailRows.filter((row) => mappedGramasis.has(row.gramasi))
           : detailRows
 
+      const detailTotalsBySignature = sumValueMaps(matchedDetailRows, signatures, "TOTAL BS")
+      const residualManualValueMap = subtractValueMaps(
+        manual.valueMap,
+        detailTotalsBySignature,
+        signatures,
+      )
+      const hasResidualManualValue = hasMeaningfulNumericValue(residualManualValueMap)
+      const detailGramasis = new Set(matchedDetailRows.map((row) => row.gramasi))
+      const unresolvedMappedGramasis = (reference?.mappedGramasis ?? []).filter(
+        (gramasi) => !detailGramasis.has(gramasi),
+      )
+
       if (matchedDetailRows.length === 0) {
         const matchStatus: PerGramasiMatchStatus = !reference
           ? "ppic-missing"
@@ -633,6 +765,7 @@ export function buildEepeManualPerGramasiDerivedResult({
               : "manual-only"
 
         const fallbackGramasis = reference?.mappedGramasis.length ? reference.mappedGramasis : ["-"]
+        const additiveGramasi = fallbackGramasis[0] ?? "-"
 
         fallbackGramasis.forEach((gramasi) => {
           bodyRows.push(
@@ -650,7 +783,10 @@ export function buildEepeManualPerGramasiDerivedResult({
                 gramasiGrand: null,
                 ratio: null,
                 metric: "TOTAL BS (MANUAL)",
-                valueMap: manual.valueMap,
+                valueMap:
+                  gramasi === additiveGramasi
+                    ? manual.valueMap
+                    : buildEmptyValueMap(signatures),
               },
               signatures,
             ),
@@ -689,6 +825,42 @@ export function buildEepeManualPerGramasiDerivedResult({
           ),
         )
       })
+
+      if (hasResidualManualValue) {
+        const fallbackGramasis =
+          unresolvedMappedGramasis.length > 0
+            ? unresolvedMappedGramasis
+            : reference?.mappedGramasis.length
+              ? [reference.mappedGramasis[0]]
+              : ["-"]
+        const additiveGramasi = fallbackGramasis[0] ?? "-"
+
+        fallbackGramasis.forEach((gramasi) => {
+          bodyRows.push(
+            buildOutputRow(
+              {
+                line: manual.line,
+                rasa: manual.rasa,
+                gramasi,
+                shift: manual.shift,
+                runMode: reference?.runMode ?? "unknown",
+                matchStatus: reference?.confidence === "low" ? "low-confidence" : "detail-missing",
+                confidence: reference?.confidence ?? "none",
+                ppicReference: referenceLabel,
+                manualGrand,
+                gramasiGrand: null,
+                ratio: null,
+                metric: "TOTAL BS (MANUAL)",
+                valueMap:
+                  gramasi === additiveGramasi
+                    ? residualManualValueMap
+                    : buildEmptyValueMap(signatures),
+              },
+              signatures,
+            ),
+          )
+        })
+      }
     })
 
   const sourceAoa = [...headers, ...bodyRows]

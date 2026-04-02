@@ -29,6 +29,7 @@ import {
   type EepePerGramasiExtractionResult,
 } from "@/features/production-flow/model/presets/eepe-per-gramasi-extractor"
 import {
+  EEPE_ACTUAL_METRICS,
   extractEepePershiftActualTotals,
   parseEepeDateKeyFromFilename,
   type EepeDayRecord,
@@ -179,6 +180,8 @@ interface EepePerGramasiFileSummary {
   status: "ok" | "skipped"
   reason?: string
 }
+
+const EEPE_PER_GRAMASI_FIXED_METRICS = [...EEPE_ACTUAL_METRICS.slice(0, 12), "TOTAL BS"] as const
 
 interface RencanaProduksiTabProps {
   projectId: string
@@ -526,6 +529,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     const preview = buildEepeMonthlyPivotPreview(records, monthKey, eepeWeeklyOptions, {
       sheetName: "EEPE_PER_GRAMASI_MONTHLY",
       rowHeaderLabels: ["LINE", "RASA", "GRAMASI", "SHIFT", "METRIC"],
+      includeMetricsWithoutValues: EEPE_PER_GRAMASI_FIXED_METRICS,
       buildRowHeaderCells: (lineLabel) => {
         const [line = "", rasa = "", gramasi = "", shift = ""] = lineLabel.split("|")
         return [line, rasa, gramasi, shift]
@@ -1532,6 +1536,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       const preview = buildEepeMonthlyPivotPreview(extracted.records, monthKey, eepeWeeklyOptions, {
         sheetName: "EEPE_PER_GRAMASI_MONTHLY",
         rowHeaderLabels: ["LINE", "RASA", "GRAMASI", "SHIFT", "METRIC"],
+        includeMetricsWithoutValues: EEPE_PER_GRAMASI_FIXED_METRICS,
         buildRowHeaderCells: (lineLabel) => {
           const [line = "", rasa = "", gramasi = "", shift = ""] = lineLabel.split("|")
           return [line, rasa, gramasi, shift]

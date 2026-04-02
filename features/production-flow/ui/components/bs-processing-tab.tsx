@@ -607,6 +607,8 @@ const BsProcessingGridPreview = memo(function BsProcessingGridPreview({
   columnWidths,
   getRowClassName,
   getCellClassName,
+  wrapCellContent = false,
+  rowHeightMultiplier = 1,
 }: {
   preview: SanitizedSheetPreview | null;
   tableModel: PreviewTableModel | null;
@@ -619,6 +621,8 @@ const BsProcessingGridPreview = memo(function BsProcessingGridPreview({
   columnWidths: number[];
   getRowClassName: (rowIndex: number) => string;
   getCellClassName: (rowIndex: number, colIndex: number) => string;
+  wrapCellContent?: boolean;
+  rowHeightMultiplier?: number;
 }) {
   if (!preview || !tableModel) {
     return (
@@ -641,6 +645,8 @@ const BsProcessingGridPreview = memo(function BsProcessingGridPreview({
         tableModel={tableModel}
         getRowClassName={getRowClassName}
         getCellClassName={getCellClassName}
+        wrapCellContent={wrapCellContent}
+        rowHeightMultiplier={rowHeightMultiplier}
       />
     </div>
   );
@@ -1432,6 +1438,44 @@ function BsProcessingPerGramasiPanel({
   );
   const preview = gridViewModel.preview;
   const tableModel = gridViewModel.tableModel;
+  const defaultPerGramasiColumnWidths = useMemo(() => {
+    const columnCount = preview?.visibleCols.length ?? filteredAoa[2]?.length ?? 0;
+    if (columnCount === 0) return [] as number[];
+
+    return Array.from({ length: columnCount }, (_, index) => {
+      switch (index) {
+        case 0:
+          return 88;
+        case 1:
+          return 96;
+        case 2:
+          return 120;
+        case 3:
+          return 80;
+        case 4:
+          return 120;
+        case 5:
+          return 180;
+        case 6:
+          return 150;
+        case 7:
+          return 420;
+        case 8:
+          return 150;
+        case 9:
+          return 150;
+        case 10:
+          return 110;
+        case 11:
+          return 220;
+        default:
+          return density === "compact" ? 128 : 160;
+      }
+    });
+  }, [density, filteredAoa, preview?.visibleCols.length]);
+
+  const effectiveColumnWidths =
+    columnWidths.length > 0 ? columnWidths : defaultPerGramasiColumnWidths;
 
   const getRowClassName = useCallback(
     (rowIndex: number) => {
@@ -1910,7 +1954,7 @@ function BsProcessingPerGramasiPanel({
           jumpColInput={jumpColInput}
           headerMode={headerMode}
           dateDisplayMode={dateDisplayMode}
-          columnWidths={columnWidths}
+          columnWidths={effectiveColumnWidths}
           getRowClassName={getRowClassName}
           getCellClassName={getCellClassName}
         />

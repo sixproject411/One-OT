@@ -16,6 +16,7 @@ export interface EepeMonthlyPivotLayoutOptions {
   sheetName?: string
   rowHeaderLabels?: [string, ...string[]]
   buildRowHeaderCells?: (lineLabel: string) => string[]
+  includeMetricsWithoutValues?: readonly string[]
 }
 
 export const DEFAULT_EEPE_WEEKLY_OPTIONS: EepeWeeklyOptions = {
@@ -44,6 +45,7 @@ export function buildEepeMonthlyPivotPreview(
       return out
     })
   const rowHeaderPrefixSize = Math.max(0, rowHeaderLabels.length - 1)
+  const includeMetricsWithoutValues = new Set(layoutOptions.includeMetricsWithoutValues ?? [])
 
   const { year, monthOneBased } = parseMonthKey(monthKey)
   const monthIndex = monthOneBased - 1
@@ -125,7 +127,7 @@ export function buildEepeMonthlyPivotPreview(
       })
 
       const hasAnyValue = valuesByDate.some((value) => typeof value === "number")
-      if (!hasAnyValue) {
+      if (!hasAnyValue && !includeMetricsWithoutValues.has(metric)) {
         continue
       }
 

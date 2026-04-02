@@ -40,6 +40,8 @@ export function VirtualizedGrid({
   onCopyCell,
   onCopyRow,
   centerAlignAllContent = false,
+  wrapCellContent = false,
+  rowHeightMultiplier = 1,
 }: {
   preview: SanitizedSheetPreview
   density: Density
@@ -54,11 +56,14 @@ export function VirtualizedGrid({
   onCopyCell?: (rowIndex: number, colIndex: number) => void
   onCopyRow?: (rowIndex: number) => void
   centerAlignAllContent?: boolean
+  wrapCellContent?: boolean
+  rowHeightMultiplier?: number
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const jumpRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const jumpColTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const dims = DIM[density]
+  const effectiveRowHeight = Math.max(dims.row, Math.round(dims.row * rowHeightMultiplier))
   const hasRowActions = Boolean(onCopyRow)
   const hasCellActions = Boolean(onCopyCell || onCopyRow)
 
@@ -66,7 +71,8 @@ export function VirtualizedGrid({
   const rowVirtualizer = useVirtualizer({
     count: preview.visibleRows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => dims.row,
+    estimateSize: () => effectiveRowHeight,
+    getItemKey: (index) => preview.visibleRows[index] ?? index,
     overscan: 8,
   })
   const colVirtualizer = useVirtualizer({
@@ -160,7 +166,13 @@ export function VirtualizedGrid({
               const actualRow = preview.visibleRows[row.index]
               const rowClassName = cn(
                 "absolute left-0 border-b border-r bg-muted/50 px-2 text-left text-xs font-medium text-muted-foreground",
-                centerAlignAllContent ? "flex items-center justify-center text-center" : "",
+                wrapCellContent
+                  ? centerAlignAllContent
+                    ? "flex items-start justify-center py-1.5 text-center"
+                    : "flex items-start py-1.5"
+                  : centerAlignAllContent
+                    ? "flex items-center justify-center text-center"
+                    : "",
                 hasRowActions ? "cursor-pointer transition-colors hover:bg-accent/60 active:bg-accent" : "",
                 getRowClassName?.(actualRow),
               )
@@ -168,7 +180,7 @@ export function VirtualizedGrid({
                 top: row.start,
                 width: dims.rowHeader,
                 height: row.size,
-                lineHeight: `${row.size}px`,
+                lineHeight: wrapCellContent ? undefined : `${row.size}px`,
               }
 
               if (!hasRowActions) {
@@ -200,24 +212,125 @@ export function VirtualizedGrid({
           </div>
 
           <div style={{ position: "absolute", left: dims.rowHeader, top: dims.header }}>
-            {virtualRows.map((row) => {
-                const actualRow = preview.visibleRows[row.index]
-                return virtualCols.map((col) => {
-                  const actualCol = preview.visibleCols[col.index]
-                  const value = getDisplayValue(preview, tableModel, actualRow, actualCol, dateDisplayMode)
-                  const cellClassName = cn(
-                    "absolute border-b border-r px-2 text-left text-xs sm:text-sm",
-                    centerAlignAllContent ? "flex items-center justify-center text-center" : "",
-                    hasCellActions ? "cursor-pointer transition-colors hover:bg-accent/50 active:bg-accent" : "",
-                    getRowClassName?.(actualRow),
-                    getCellClassName?.(actualRow, actualCol),
+            {wrapCellContent
+              ? virtualRows.map((row) => {
+                  const actualRow = preview.visibleRows[row.index]
+                  const rowClassName = cn(getRowClassName?.(actualRow))
+
+                  return (
+                    <div
+                      key={`row-wrap-${row.key}`}
+                      data-index={row.index}
+                      ref={(node) => {
+                        if (node) {
+                          rowVirtualizer.measureElement(node)
+                        }
+                      }}
+                      className={rowClassName}
+                      style={{
+                        position: "absolute",
+                        left: 0,
+                        top: row.start,
+                        width: colVirtualizer.getTotalSize(),
+                        minHeight: row.size,
+                      }}
+                    >
+                      {virtualCols.map((col) => {
+                        const actualCol = preview.visibleCols[col.index]
+                        const value = getDisplayValue(
+                          preview,
+                          tableModel,
+                          actualRow,
+                          actualCol,
+                          dateDisplayMode,
+                        )
+                        const cellClassName = cn(
+                          "absolute border-b border-r px-2 py-1.5 text-left text-xs sm:text-sm",
+                          centerAlignAllContent
+                            ? "flex items-start justify-center text-center"
+                            : "flex items-start",
+                          hasCellActions
+                            ? "cursor-pointer transition-colors hover:bg-accent/50 active:bg-accent"
+                            : "",
+                          getCellClassName?.(actualRow, actualCol),
+                        )
+                        const cellStyle = {
+                          left: col.start,
+                          top: 0,
+                          width: col.size,
+                          minHeight: row.size,
+                          height: "100%",
+                        } as const
+
+                        if (!hasCellActions) {
+                          return (
+                            <div key={`c-${row.key}-${col.key}`} className={cellClassName} style={cellStyle}>
+                              <span
+                                className={cn(
+                                  "block w-full whitespace-normal break-words leading-snug",
+                                  centerAlignAllContent ? "text-center" : "",
+                                )}
+                              >
+                                {value}
+                              </span>
+                            </div>
+                          )
+                        }
+
+                        return (
+                          <DropdownMenu key={`c-${row.key}-${col.key}`}>
+                            <DropdownMenuTrigger asChild>
+                              <button type="button" className={cellClassName} style={cellStyle}>
+                                <span
+                                  className={cn(
+                                    "block w-full whitespace-normal break-words leading-snug",
+                                    centerAlignAllContent ? "text-center" : "",
+                                  )}
+                                >
+                                  {value}
+                                </span>
+                              </button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="start" className="w-52 max-w-[calc(100vw-2rem)]">
+                              <DropdownMenuLabel className="text-xs">Aksi Copy</DropdownMenuLabel>
+                              <DropdownMenuSeparator />
+                              {onCopyCell ? (
+                                <DropdownMenuItem onClick={() => onCopyCell(actualRow, actualCol)}>
+                                  <Copy className="h-4 w-4" />
+                                  Copy isi cell
+                                </DropdownMenuItem>
+                              ) : null}
+                              {onCopyRow ? (
+                                <DropdownMenuItem onClick={() => onCopyRow(actualRow)}>
+                                  <Rows3 className="h-4 w-4" />
+                                  Copy seluruh row
+                                </DropdownMenuItem>
+                              ) : null}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )
+                      })}
+                    </div>
                   )
-                  const cellStyle = {
-                    transform: `translate(${col.start}px, ${row.start}px)`,
-                    width: col.size,
-                    height: row.size,
-                    lineHeight: `${row.size}px`,
-                  }
+                })
+              : virtualRows.map((row) => {
+                  const actualRow = preview.visibleRows[row.index]
+                  return virtualCols.map((col) => {
+                    const actualCol = preview.visibleCols[col.index]
+                    const value = getDisplayValue(preview, tableModel, actualRow, actualCol, dateDisplayMode)
+                    const cellClassName = cn(
+                      "absolute border-b border-r px-2 text-left text-xs sm:text-sm",
+                      centerAlignAllContent ? "flex items-center justify-center text-center" : "",
+                      hasCellActions ? "cursor-pointer transition-colors hover:bg-accent/50 active:bg-accent" : "",
+                      getRowClassName?.(actualRow),
+                      getCellClassName?.(actualRow, actualCol),
+                    )
+                    const cellStyle = {
+                      transform: `translate(${col.start}px, ${row.start}px)`,
+                      width: col.size,
+                      height: row.size,
+                      lineHeight: `${row.size}px`,
+                    }
 
                     if (!hasCellActions) {
                       return (
@@ -234,26 +347,26 @@ export function VirtualizedGrid({
                             <span className={cn("block truncate", centerAlignAllContent ? "w-full text-center" : "")}>{value}</span>
                           </button>
                         </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-52 max-w-[calc(100vw-2rem)]">
-                        <DropdownMenuLabel className="text-xs">Aksi Copy</DropdownMenuLabel>
-                        <DropdownMenuSeparator />
-                        {onCopyCell ? (
-                          <DropdownMenuItem onClick={() => onCopyCell(actualRow, actualCol)}>
-                            <Copy className="h-4 w-4" />
-                            Copy isi cell
-                          </DropdownMenuItem>
-                        ) : null}
-                        {onCopyRow ? (
-                          <DropdownMenuItem onClick={() => onCopyRow(actualRow)}>
-                            <Rows3 className="h-4 w-4" />
-                            Copy seluruh row
-                          </DropdownMenuItem>
-                        ) : null}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )
-              })
-            })}
+                        <DropdownMenuContent align="start" className="w-52 max-w-[calc(100vw-2rem)]">
+                          <DropdownMenuLabel className="text-xs">Aksi Copy</DropdownMenuLabel>
+                          <DropdownMenuSeparator />
+                          {onCopyCell ? (
+                            <DropdownMenuItem onClick={() => onCopyCell(actualRow, actualCol)}>
+                              <Copy className="h-4 w-4" />
+                              Copy isi cell
+                            </DropdownMenuItem>
+                          ) : null}
+                          {onCopyRow ? (
+                            <DropdownMenuItem onClick={() => onCopyRow(actualRow)}>
+                              <Rows3 className="h-4 w-4" />
+                              Copy seluruh row
+                            </DropdownMenuItem>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )
+                  })
+                })}
           </div>
         </div>
       </div>

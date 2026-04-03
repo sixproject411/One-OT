@@ -856,10 +856,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             cell.font = { ...(cell.font ?? {}), color: { argb: fontPctGoodArgb } }
           }
 
-          const headerLabel = String(exportAoa[2]?.[c] ?? "").trim()
-          if (typeof value === "number" && (headerLabel === "% Awal" || headerLabel === "% Update")) {
-            cell.numFmt = "0.00%"
-          }
+            const headerLabel = String(exportAoa[2]?.[c] ?? "").trim()
+            if (typeof value === "number") {
+              cell.numFmt = (headerLabel === "% Awal" || headerLabel === "% Update") ? "[$-en-US]0.00%" : "[$-en-US]#,##0.00";
+            }
         }
       }
 

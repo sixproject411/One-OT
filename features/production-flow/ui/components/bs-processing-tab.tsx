@@ -540,29 +540,45 @@ function shouldBlankBpExportNumber(value: number): boolean {
   return Object.is(value, 0) || Object.is(value, -0);
 }
 
+function buildNumericBsExcelExportAoa(
+  rawAoa: CellValue[][],
+  dateDisplayMode: DateDisplayMode | null,
+  unitCol: number,
+  options: {
+    blankZeroFn?: (v: number) => boolean;
+    headerRowKeep?: number;
+    leftColKeep?: number;
+  } = {},
+): CellValue[][] {
+  const formattedAoa = dateDisplayMode ? buildDateFormattedAoA(rawAoa, dateDisplayMode) : rawAoa.map(r => r.slice());
+  const { blankZeroFn = () => false, headerRowKeep = 0, leftColKeep = 0 } = options;
+
+  return formattedAoa.map((row, r) =>
+    row.map((cell, c) => {
+      if (r <= headerRowKeep || c < leftColKeep) return cell;
+      const unit = String(row[unitCol] ?? "").trim();
+      const parsed = parseNumericExcelExportCell(cell);
+      if (parsed === null) return cell;
+      if (blankZeroFn(parsed)) return "";
+      return unit === "%" ? parsed / 100 : parsed;
+    }),
+  );
+}
+
 function buildNumericBpExcelExportAoa(
   aoa: CellValue[][],
   dateDisplayMode: DateDisplayMode,
   metricHeaderRowIndex: number,
 ): CellValue[][] {
-  const formattedAoa = buildDateFormattedAoA(aoa, dateDisplayMode);
-
-  return formattedAoa.map((row, rowIndex) =>
-    row.map((cell, colIndex) => {
-      if (rowIndex <= metricHeaderRowIndex || colIndex < 4) {
-        return cell;
-      }
-
-      const isPercentRow = String(row[1] ?? "").trim() === "%";
-      const parsedNumber = parseNumericExcelExportCell(cell);
-      if (parsedNumber === null) return cell;
-      if (shouldBlankBpExportNumber(parsedNumber)) return "";
-      return isPercentRow ? parsedNumber / 100 : parsedNumber;
-    }),
-  );
+  return buildNumericBsExcelExportAoa(aoa, dateDisplayMode, 1, {
+    blankZeroFn: shouldBlankBpExportNumber,
+    headerRowKeep: metricHeaderRowIndex,
+    leftColKeep: 4,
+  });
 }
 
 interface StyledBsExcelExportOptions {
+  unitCol?: number;
   exportAoa: CellValue[][];
   activeTableStyle: BsProcessingTableStyleConfig;
   sheetName: string;
@@ -579,6 +595,7 @@ interface StyledBsExcelExportOptions {
 }
 
 async function exportStyledBsExcel({
+  unitCol,
   exportAoa,
   activeTableStyle,
   sheetName,
@@ -739,6 +756,19 @@ async function exportStyledBsExcel({
       if (alignDataCells && isDataCell) {
         cell.alignment = centerAlign;
       }
+
+      // Numeric formatting for data cells
+      if (unitCol !== undefined && r >= headerRows && c >= (dataStartCol ?? 0)) {
+        const unit = String(exportAoa[r]?.[unitCol] ?? "").trim();
+        if (unit === "%") {
+          cell.numFmt = "[$-en-US]0.00%";
+        } else if (typeof cell.value === "number") {
+          cell.numFmt = "[$-en-US]#,##0.00";
+        }
+      }
+      }
+
+
     }
   }
 
@@ -2168,11 +2198,21 @@ function BsProcessingPerGramasiPanel({
     setIsExportingExcel(true);
     await new Promise((resolve) => setTimeout(resolve, 50));
     try {
-      const exportAoa = buildDateFormattedAoA(filteredAoa, dateDisplayMode);
-      const baseFileName = buildEepeExportFileName("eepe-manual-per-gramasi");
+  const unitCol = 4;
+  const metricHeaderRowIndex = 5;
+  const leftColKeep = displayDataStartCol ?? 5;
+  const exportAoa = buildNumericBsExcelExportAoa(filteredAoa, dateDisplayMode, unitCol, {
+    headerRowKeep: metricHeaderRowIndex,
+    leftColKeep,
+  });
+  const baseFileName = buildEepeExportFileName("eepe-manual-per-gramasi");
+  const sheetName = sanitizeSheetNameForExcel(
+    `${data.metadata.sheetName || defaultSheetName}_Olah`
+  );
 
-      await exportStyledBsExcel({
-        exportAoa,
+  await exportStyledBsExcel({
+    exportAoa,
+    unitCol,
         activeTableStyle,
         sheetName: "EEPE Manual Per Gramasi",
         baseFileName,
@@ -4592,14 +4632,21 @@ function BsProcessingPanel({
     }
 
     try {
-      const exportAoa = buildDateFormattedAoA(filteredAoa, dateDisplayMode);
-      const sheetLabel = data.metadata.sheetName || defaultSheetName;
-      const baseFileName = buildEepeExportFileName(
-        source === "eepe-manual-pershift" ? "eepe-manual-pershift" : "eepe-manual",
-      );
+  const unitCol = eepeSchema.unitCol!;
+  const metricHeaderRowIndex = eepeSchema.headerRows - 1;
+  const leftColKeep = eepeSchema.dataStartCol;
+  const exportAoa = buildNumericBsExcelExportAoa(filteredAoa, dateDisplayMode, unitCol, {
+    headerRowKeep: metricHeaderRowIndex,
+    leftColKeep,
+  });
+  const sheetLabel = data.metadata.sheetName || defaultSheetName;
+  const baseFileName = buildEepeExportFileName(
+    source === "eepe-manual-pershift" ? "eepe-manual-pershift" : "eepe-manual",
+  );
 
-      await exportStyledBsExcel({
-        exportAoa,
+  await exportStyledBsExcel({
+    exportAoa,
+    unitCol,
         activeTableStyle,
         sheetName: `${sheetLabel}_Olah`,
         baseFileName,

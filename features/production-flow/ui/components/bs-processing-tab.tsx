@@ -407,6 +407,109 @@ function stripBsPercentMetricSuffix(metric: string): string {
   return metric.trim().endsWith("(%)") ? metric.slice(0, -4).trim() : metric.trim();
 }
 
+function isBsPercentMetric(metric: string): boolean {
+  return metric.trim().endsWith("(%)");
+}
+
+function isPerGramasiTotalMetric(metric: string): boolean {
+  const baseMetric = stripBsPercentMetricSuffix(metric).trim().toUpperCase();
+  return baseMetric === "TOTAL BS" || baseMetric === "TOTAL BS (MANUAL)";
+}
+
+function reorderPerGramasiTotalRows(
+  aoa: CellValue[][],
+  placement: EepeManualTotalPlacement,
+): CellValue[][] {
+  if (aoa.length === 0) return [];
+
+  const headerRows = aoa.slice(0, 6).map((row) => row.slice());
+  const bodyRows = aoa.slice(6);
+  if (bodyRows.length === 0) return headerRows;
+
+  const reordered: CellValue[][] = [];
+  let groupKey: string | null = null;
+  let groupRows: CellValue[][] = [];
+
+  const flushGroup = () => {
+    if (groupRows.length === 0) return;
+
+    const unitBuckets = new Map<string, { totals: CellValue[][]; regular: CellValue[][] }>();
+    const unitOrder: string[] = [];
+
+    groupRows.forEach((row) => {
+      const unitLabel = String(row[4] ?? "").trim().toUpperCase() || "(EMPTY)";
+      if (!unitBuckets.has(unitLabel)) {
+        unitBuckets.set(unitLabel, { totals: [], regular: [] });
+        unitOrder.push(unitLabel);
+      }
+
+      const bucket = unitBuckets.get(unitLabel);
+      if (!bucket) return;
+
+      if (isPerGramasiTotalMetric(String(row[3] ?? ""))) {
+        bucket.totals.push(row);
+      } else {
+        bucket.regular.push(row);
+      }
+    });
+
+    unitOrder.forEach((unitLabel) => {
+      const bucket = unitBuckets.get(unitLabel);
+      if (!bucket) return;
+      reordered.push(
+        ...(placement === "top"
+          ? [...bucket.totals, ...bucket.regular]
+          : [...bucket.regular, ...bucket.totals]),
+      );
+    });
+  };
+
+  bodyRows.forEach((row) => {
+    const nextGroupKey = [row[0] ?? "", row[1] ?? "", row[2] ?? ""]
+      .map((value) => String(value).trim().toUpperCase())
+      .join("|");
+
+    if (groupKey === null) {
+      groupKey = nextGroupKey;
+    }
+
+    if (nextGroupKey !== groupKey) {
+      flushGroup();
+      groupRows = [];
+      groupKey = nextGroupKey;
+    }
+
+    groupRows.push(row.slice());
+  });
+
+  flushGroup();
+  return [...headerRows, ...reordered];
+}
+
+function insertBlankRowBetweenPerGramasiLines(aoa: CellValue[][]): CellValue[][] {
+  if (aoa.length === 0) return [];
+
+  const headerRows = aoa.slice(0, 6).map((row) => row.slice());
+  const bodyRows = aoa.slice(6);
+  if (bodyRows.length === 0) return headerRows;
+
+  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0);
+  const blankRow: CellValue[] = Array.from({ length: columnCount }, () => "");
+  const output: CellValue[][] = [...headerRows];
+  let previousLine: string | null = null;
+
+  bodyRows.forEach((row, index) => {
+    const currentLine = String(row[0] ?? "").trim().toUpperCase();
+    if (index > 0 && previousLine !== null && currentLine !== previousLine) {
+      output.push(blankRow.slice());
+    }
+    output.push(row.slice());
+    previousLine = currentLine;
+  });
+
+  return output;
+}
+
 function parseNumericExcelExportCell(raw: CellValue): number | null {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
   if (typeof raw !== "string") return null;
@@ -1622,6 +1725,14 @@ function BsProcessingPerGramasiPanel({
     useState<BsColumnVisibility>(DEFAULT_BS_COLUMN_VISIBILITY);
   const [cutoffDay, setCutoffDay] = useState<number | null>(null);
   const [hideEmptyRows, setHideEmptyRows] = useState(true);
+  const [eepeDisplayMode, setEepeDisplayMode] =
+    useState<EepeManualProcessingDisplayMode>("all");
+  const [eepeRasaMode, setEepeRasaMode] =
+    useState<EepeManualRasaMode>("detail");
+  const [showEepeInputOutput, setShowEepeInputOutput] = useState(true);
+  const [showEepeLineSeparator, setShowEepeLineSeparator] = useState(true);
+  const [eepeTotalPlacement, setEepeTotalPlacement] =
+    useState<EepeManualTotalPlacement>(styleConfig.eepeManualTotalPlacement);
   const [coverageFilter, setCoverageFilter] =
     useState<PerGramasiCoverageFilter>("all");
   const [isAutoFitting, setIsAutoFitting] = useState(false);
@@ -1687,15 +1798,23 @@ function BsProcessingPerGramasiPanel({
 
   const baseFilteredAoa = useMemo(() => {
     const headers = derived.filteredAoa.slice(0, 6);
-      const body = derived.filteredAoa.slice(6).filter((row) => {
-        const line = String(row[0] ?? "").trim().toUpperCase();
-        const rasa = String(row[1] ?? "").trim().toUpperCase();
-        const gramasi = String(row[2] ?? "").trim().toUpperCase();
-        const metric = stripBsPercentMetricSuffix(
-          String(row[3] ?? ""),
-        ).toUpperCase();
-        if (coverageFilter === "tandem") {
-          const rowKey = [line, rasa, gramasi, metric].join("|");
+    const body = derived.filteredAoa.slice(6).filter((row) => {
+      const line = String(row[0] ?? "").trim().toUpperCase();
+      const rasa = String(row[1] ?? "").trim().toUpperCase();
+      const gramasi = String(row[2] ?? "").trim().toUpperCase();
+      const rawMetric = String(row[3] ?? "").trim();
+      const metric = stripBsPercentMetricSuffix(rawMetric).toUpperCase();
+      const isPercentRow = isBsPercentMetric(rawMetric);
+
+      if (eepeRasaMode === "total" && rasa !== "TOTAL") return false;
+      if (!showEepeInputOutput && (metric === "INPUT" || metric === "OUTPUT")) {
+        return false;
+      }
+      if (eepeDisplayMode === "values" && isPercentRow) return false;
+      if (eepeDisplayMode === "percent" && !isPercentRow) return false;
+
+      if (coverageFilter === "tandem") {
+        const rowKey = [line, rasa, gramasi, metric].join("|");
         for (let colIndex = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL; colIndex < row.length; colIndex += 1) {
           const primaryHeader = String(headers[0]?.[colIndex] ?? "").trim();
           const secondaryHeader = String(headers[2]?.[colIndex] ?? "").trim();
@@ -1704,13 +1823,32 @@ function BsProcessingPerGramasiPanel({
         }
         return false;
       }
+
       return true;
     });
 
-    return [...headers, ...body];
-  }, [coverageFilter, derived.filteredAoa, derived.tandemCellKeys]);
+    const filtered = [...headers, ...body];
+    const reordered = reorderPerGramasiTotalRows(filtered, eepeTotalPlacement);
+    return showEepeLineSeparator
+      ? insertBlankRowBetweenPerGramasiLines(reordered)
+      : reordered;
+  }, [
+    coverageFilter,
+    derived.filteredAoa,
+    derived.tandemCellKeys,
+    eepeDisplayMode,
+    eepeRasaMode,
+    eepeTotalPlacement,
+    showEepeInputOutput,
+    showEepeLineSeparator,
+  ]);
 
   const filteredAoa = baseFilteredAoa;
+
+  const activeColumnVisibilityCount = useMemo(
+    () => Object.values(columnVisibility).filter(Boolean).length,
+    [columnVisibility],
+  );
 
   const hiddenRowCount = Math.max(0, derived.visibleAoa.length - baseFilteredAoa.length);
   const gridViewModel = useMemo(
@@ -2042,7 +2180,19 @@ function BsProcessingPerGramasiPanel({
                       (option) => option.value === dateDisplayMode,
                     )?.label ?? "Tanggal"}
                   </span>
+                  <span>
+                    {eepeDisplayMode === "all"
+                      ? "Nilai + Persentase"
+                      : eepeDisplayMode === "values"
+                        ? "Nilai saja"
+                        : "Persentase saja"}
+                  </span>
                   <span>{cutoffDay ? `Cutoff ${cutoffDay}` : "Cutoff Semua"}</span>
+                  <span>{eepeRasaMode === "detail" ? "Rasa + Total" : "Total saja"}</span>
+                  <span>{eepeTotalPlacement === "top" ? "Total di Atas" : "Total di Bawah"}</span>
+                  <span>{showEepeInputOutput ? "Input/Output On" : "Input/Output Off"}</span>
+                  <span>{showEepeLineSeparator ? "Pisah Line On" : "Pisah Line Off"}</span>
+                  <span>{coverageFilter === "all" ? "Semua Konteks" : "Konteks Tandem"}</span>
                   <span>{hideEmptyRows ? "Hide Empty On" : "Hide Empty Off"}</span>
                 </div>
               </div>
@@ -2115,6 +2265,61 @@ function BsProcessingPerGramasiPanel({
                 </div>
 
                 <div className="space-y-1">
+                  <Label className="text-xs">Tampilan</Label>
+                  <Select
+                    value={eepeDisplayMode}
+                    onValueChange={(value) =>
+                      setEepeDisplayMode(value as EepeManualProcessingDisplayMode)
+                    }
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Nilai + Persentase</SelectItem>
+                      <SelectItem value="values">Nilai saja</SelectItem>
+                      <SelectItem value="percent">Persentase saja</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Mode Rasa</Label>
+                  <Select
+                    value={eepeRasaMode}
+                    onValueChange={(value) =>
+                      setEepeRasaMode(value as EepeManualRasaMode)
+                    }
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="detail">Rasa + Total</SelectItem>
+                      <SelectItem value="total">Total saja</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs">Posisi Total BS</Label>
+                  <Select
+                    value={eepeTotalPlacement}
+                    onValueChange={(value) =>
+                      setEepeTotalPlacement(value as EepeManualTotalPlacement)
+                    }
+                  >
+                    <SelectTrigger className="h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="bottom">Bawah per satuan</SelectItem>
+                      <SelectItem value="top">Atas per satuan</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1">
                   <Label className="text-xs">Filter Konteks</Label>
                   <Select
                     value={coverageFilter}
@@ -2183,17 +2388,63 @@ function BsProcessingPerGramasiPanel({
                       >
                         <Checkbox
                           checked={columnVisibility[item.key as keyof BsColumnVisibility]}
+                          disabled={
+                            columnVisibility[item.key as keyof BsColumnVisibility] &&
+                            activeColumnVisibilityCount <= 1
+                          }
                           onCheckedChange={(value) =>
-                            setColumnVisibility((prev) => ({
-                              ...prev,
-                              [item.key]: value === true,
-                            }))
+                            setColumnVisibility((prev) => {
+                              const checked = value === true;
+                              if (
+                                !checked &&
+                                prev[item.key as keyof BsColumnVisibility] &&
+                                activeColumnVisibilityCount <= 1
+                              ) {
+                                return prev;
+                              }
+                              return {
+                                ...prev,
+                                [item.key]: checked,
+                              };
+                            })
                           }
                         />
                         <span className="font-medium">{item.label}</span>
                       </label>
                     ))}
+                    </div>
+                    <p className="text-[10px] text-muted-foreground sm:text-[11px]">
+                      Minimal 1 grup kolom tetap aktif. Cut-Off memengaruhi hari aktif
+                      dan agregat P/YTD/GRAND yang dihitung dari hari tersebut.
+                    </p>
                   </div>
+
+                <div className="flex items-center gap-2 self-end pb-1">
+                  <Switch
+                    id="show-eepe-input-output-per-gramasi"
+                    checked={showEepeInputOutput}
+                    onCheckedChange={setShowEepeInputOutput}
+                  />
+                  <Label
+                    htmlFor="show-eepe-input-output-per-gramasi"
+                    className="cursor-pointer text-xs leading-tight"
+                  >
+                    Tampilkan INPUT/OUTPUT
+                  </Label>
+                </div>
+
+                <div className="flex items-center gap-2 self-end pb-1">
+                  <Switch
+                    id="show-eepe-line-separator-per-gramasi"
+                    checked={showEepeLineSeparator}
+                    onCheckedChange={setShowEepeLineSeparator}
+                  />
+                  <Label
+                    htmlFor="show-eepe-line-separator-per-gramasi"
+                    className="cursor-pointer text-xs leading-tight"
+                  >
+                    Pisah antar line (1 baris kosong)
+                  </Label>
                 </div>
 
                 <div className="flex items-center gap-2 self-end pb-1">

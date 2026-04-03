@@ -1,0 +1,194 @@
+import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { resolveEepeManualSchema } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
+
+type ShiftLabel = "I" | "II" | "III"
+
+interface SourceColumnDef {
+  label: string
+  weekday: string
+}
+
+const SHIFT_ORDER: ShiftLabel[] = ["I", "II", "III"]
+
+function normalizeText(value: CellValue): string {
+  return String(value ?? "").trim().toUpperCase()
+}
+
+function normalizeShift(value: CellValue): ShiftLabel | null {
+  const normalized = normalizeText(value)
+  return SHIFT_ORDER.includes(normalized as ShiftLabel)
+    ? (normalized as ShiftLabel)
+    : null
+}
+
+function isSourceDataLabel(value: string): boolean {
+  return value.length > 0
+}
+
+function buildSourceColumns(
+  aoa: CellValue[][],
+  dataStartCol: number,
+): SourceColumnDef[] {
+  const topRow = aoa[0] ?? []
+  const weekdayRow = aoa[1] ?? []
+  const columns: SourceColumnDef[] = []
+
+  for (let colIndex = dataStartCol; colIndex < topRow.length; colIndex += 1) {
+    const label = String(topRow[colIndex] ?? "").trim()
+    if (!isSourceDataLabel(label)) continue
+    columns.push({
+      label,
+      weekday: String(weekdayRow[colIndex] ?? "").trim(),
+    })
+  }
+
+  return columns
+}
+
+function buildHeaders(
+  sourceColumns: SourceColumnDef[],
+  metricCol: number,
+  unitCol: number,
+): CellValue[][] {
+  const leftCols = unitCol + 1
+  const rowCount = 6
+  const outputColCount = leftCols + sourceColumns.length * SHIFT_ORDER.length
+  const headers = Array.from({ length: rowCount }, () =>
+    Array.from<CellValue>({ length: outputColCount }).fill(""),
+  )
+
+  headers[0][0] = "TGL"
+  headers[1][0] = "HARI"
+  headers[3][metricCol] = "UPA WAFER"
+  headers[4][metricCol] = "SITE: PANDAAN"
+  headers[5][0] = "LINE"
+  headers[5][1] = "RASA"
+  headers[5][metricCol] = "METRIC"
+  headers[5][unitCol] = "SATUAN"
+
+  sourceColumns.forEach((column, sourceIndex) => {
+    SHIFT_ORDER.forEach((shift, shiftIndex) => {
+      const outputColIndex = leftCols + sourceIndex * SHIFT_ORDER.length + shiftIndex
+      headers[0][outputColIndex] = column.label
+      headers[1][outputColIndex] = column.weekday
+      headers[2][outputColIndex] = shift
+    })
+  })
+
+  return headers
+}
+
+function buildRowKey(
+  row: CellValue[],
+  lineCol: number,
+  rasaCol: number | null,
+  metricCol: number,
+  unitCol: number | null,
+): string {
+  const line = String(row[lineCol] ?? "").trim()
+  const rasa = rasaCol === null ? "TOTAL" : String(row[rasaCol] ?? "").trim()
+  const metric = String(row[metricCol] ?? "").trim()
+  const unit = unitCol === null ? "" : String(row[unitCol] ?? "").trim()
+  return [line, rasa, metric, unit].join("|")
+}
+
+function createBaseRow(
+  row: CellValue[],
+  outputColCount: number,
+  lineCol: number,
+  rasaCol: number | null,
+  sourceMetricCol: number,
+  sourceUnitCol: number | null,
+  outputMetricCol: number,
+  outputUnitCol: number | null,
+): CellValue[] {
+  const next = Array.from<CellValue>({ length: outputColCount }).fill("")
+  next[0] = row[lineCol] ?? ""
+  next[1] = rasaCol === null ? "TOTAL" : (row[rasaCol] ?? "")
+  next[outputMetricCol] = row[sourceMetricCol] ?? ""
+  if (sourceUnitCol !== null && outputUnitCol !== null) {
+    next[outputUnitCol] = row[sourceUnitCol] ?? ""
+  }
+  return next
+}
+
+export function pivotEepeManualPershiftDisplayAoa(
+  aoa: CellValue[][],
+): CellValue[][] {
+  if (aoa.length === 0) return []
+
+  const sourceSchema = resolveEepeManualSchema(aoa)
+  if (sourceSchema.shiftCol === null) {
+    return aoa.map((row) => row.slice())
+  }
+
+  const sourceColumns = buildSourceColumns(aoa, sourceSchema.dataStartCol)
+  if (sourceColumns.length === 0) {
+    return aoa.map((row) => row.slice())
+  }
+
+  const outputMetricCol = 2
+  const outputUnitCol = 3
+  const leftCols = outputUnitCol + 1
+  const headers = buildHeaders(sourceColumns, outputMetricCol, outputUnitCol)
+  const outputColCount = headers[0]?.length ?? leftCols
+  const rowsByKey = new Map<string, CellValue[]>()
+  const rowOrder: string[] = []
+
+  for (let rowIndex = sourceSchema.headerRows; rowIndex < aoa.length; rowIndex += 1) {
+    const row = aoa[rowIndex] ?? []
+    const line = String(row[sourceSchema.lineCol] ?? "").trim()
+    const metric = String(row[sourceSchema.metricCol] ?? "").trim()
+    const hasAnyLabel = line || metric
+    if (!hasAnyLabel) continue
+
+    const shift = normalizeShift(row[sourceSchema.shiftCol])
+    if (!shift) continue
+
+    const key = buildRowKey(
+      row,
+      sourceSchema.lineCol,
+      sourceSchema.rasaCol,
+      sourceSchema.metricCol,
+      sourceSchema.unitCol,
+    )
+
+    let target = rowsByKey.get(key)
+    if (!target) {
+      target = createBaseRow(
+        row,
+        outputColCount,
+        sourceSchema.lineCol,
+        sourceSchema.rasaCol,
+        sourceSchema.metricCol,
+        sourceSchema.unitCol,
+        outputMetricCol,
+        outputUnitCol,
+      )
+      rowsByKey.set(key, target)
+      rowOrder.push(key)
+    }
+
+    sourceColumns.forEach((_column, sourceIndex) => {
+      const sourceColIndex = sourceSchema.dataStartCol + sourceIndex
+      const outputColIndex = leftCols + sourceIndex * SHIFT_ORDER.length + SHIFT_ORDER.indexOf(shift)
+      target[outputColIndex] = row[sourceColIndex] ?? ""
+    })
+  }
+
+  const bodyRows: CellValue[][] = []
+  let previousLine = ""
+
+  rowOrder.forEach((key) => {
+    const row = rowsByKey.get(key)
+    if (!row) return
+    const currentLine = String(row[0] ?? "").trim().toUpperCase()
+    if (bodyRows.length > 0 && previousLine && currentLine !== previousLine) {
+      bodyRows.push(Array.from<CellValue>({ length: outputColCount }).fill(""))
+    }
+    bodyRows.push(row)
+    previousLine = currentLine
+  })
+
+  return [...headers, ...bodyRows]
+}

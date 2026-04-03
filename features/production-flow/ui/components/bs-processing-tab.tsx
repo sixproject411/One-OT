@@ -165,6 +165,7 @@ import {
   EEPE_MANUAL_PER_GRAMASI_DATA_START_COL,
   buildEepeManualPerGramasiDerivedResult,
 } from "@/features/production-flow/ui/lib/eepe-manual-per-gramasi-bs-processing";
+import { pivotEepeManualPershiftDisplayAoa } from "@/features/production-flow/ui/lib/eepe-manual-pershift-bs-processing";
 import {
   buildBsRejectComparison,
   filterBsRejectComparisonRows,
@@ -2994,13 +2995,16 @@ function BsProcessingPanel({
     const perMetricCount = manualLineOrder.length - totalCount;
     return { totalCount, perMetricCount };
   }, [lineEstimationModes, manualLineOrder]);
-  const filteredAoa = useMemo(
-    () =>
-    source === "bp"
-      ? (bpDerived?.filteredAoa ?? [])
-      : (eepeDerived?.filteredAoa ?? []),
-    [bpDerived?.filteredAoa, eepeDerived?.filteredAoa, source],
-  );
+  const filteredAoa = useMemo(() => {
+    if (source === "bp") {
+      return bpDerived?.filteredAoa ?? [];
+    }
+
+    const nextAoa = eepeDerived?.filteredAoa ?? [];
+    return source === "eepe-manual-pershift"
+      ? pivotEepeManualPershiftDisplayAoa(nextAoa)
+      : nextAoa;
+  }, [bpDerived?.filteredAoa, eepeDerived?.filteredAoa, source]);
 
   const hiddenRowCount = Math.max(
     0,

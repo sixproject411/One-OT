@@ -908,7 +908,9 @@ function upsertOutputRow(
   existing.matchStatus = mergeMatchStatus(existing.matchStatus, payload.matchStatus)
   existing.confidence = mergeConfidence(existing.confidence, payload.confidence)
   if (payload.ppicReference) existing.ppicReferences.add(payload.ppicReference)
-  if (payload.manualGrand !== null) existing.manualGrandTotal += payload.manualGrand
+  if (payload.manualGrand !== null) {
+    existing.manualGrandTotal = Math.max(existing.manualGrandTotal, payload.manualGrand)
+  }
   if (payload.gramasiGrand !== null) existing.gramasiGrandTotal += payload.gramasiGrand
   addProjectedValues(existing.valueMap, payload.valueMap, outputSignatures)
 }
@@ -929,7 +931,9 @@ function ensureFixedMetricRows(
       existing.matchStatus = mergeMatchStatus(existing.matchStatus, payload.matchStatus)
       existing.confidence = mergeConfidence(existing.confidence, payload.confidence)
       if (payload.ppicReference) existing.ppicReferences.add(payload.ppicReference)
-      if (payload.manualGrand !== null) existing.manualGrandTotal += payload.manualGrand
+      if (payload.manualGrand !== null) {
+        existing.manualGrandTotal = Math.max(existing.manualGrandTotal, payload.manualGrand)
+      }
       if (payload.gramasiGrand !== null) existing.gramasiGrandTotal += payload.gramasiGrand
       addProjectedValues(existing.valueMap, fallbackValueMap, outputSignatures)
       return
@@ -1244,7 +1248,7 @@ export function buildEepeManualPerGramasiDerivedResult({
       )
       const hasResidualManualValue = hasMeaningfulNumericValue(residualManualValueMap)
       const detailGramasis = new Set(matchedDetailRows.map((row) => row.gramasi))
-      const unresolvedMappedGramasis = (reference?.mappedGramasis ?? []).filter(
+      const unresolvedMappedGramasis = resolvedManualReference.mappedGramasis.filter(
         (gramasi) => !detailGramasis.has(gramasi),
       )
 
@@ -1260,11 +1264,9 @@ export function buildEepeManualPerGramasiDerivedResult({
         const fallbackGramasis = resolvedManualReference.mappedGramasis.length
           ? resolvedManualReference.mappedGramasis
           : ["-"]
-        const additiveGramasi = fallbackGramasis[0] ?? "-"
-
         fallbackGramasis.forEach((gramasi) => {
           const projectedManualValueMap = projectValueMapToOutput(
-            gramasi === additiveGramasi ? manual.valueMap : buildEmptyValueMap(sourceSignatures),
+            manual.valueMap,
             sourceSignatures,
             manual.shift,
             outputSignatures,
@@ -1435,13 +1437,9 @@ export function buildEepeManualPerGramasiDerivedResult({
             : resolvedManualReference.mappedGramasis.length
               ? [resolvedManualReference.mappedGramasis[0]]
               : ["-"]
-        const additiveGramasi = fallbackGramasis[0] ?? "-"
-
         fallbackGramasis.forEach((gramasi) => {
           const projectedResidualValueMap = projectValueMapToOutput(
-            gramasi === additiveGramasi
-              ? residualManualValueMap
-              : buildEmptyValueMap(sourceSignatures),
+            residualManualValueMap,
             sourceSignatures,
             manual.shift,
             outputSignatures,

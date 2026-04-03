@@ -1,24 +1,42 @@
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 import { resolveEepeManualSchema } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
 
-type ShiftLabel = "I" | "II" | "III"
+type SourceShiftLabel = "I" | "II" | "III"
+type OutputShiftLabel = SourceShiftLabel | "TOTAL"
 
 interface SourceColumnDef {
   label: string
   weekday: string
 }
 
-const SHIFT_ORDER: ShiftLabel[] = ["I", "II", "III"]
+const SOURCE_SHIFT_ORDER: SourceShiftLabel[] = ["I", "II", "III"]
+const OUTPUT_SHIFT_ORDER: OutputShiftLabel[] = ["I", "II", "III", "TOTAL"]
 
 function normalizeText(value: CellValue): string {
   return String(value ?? "").trim().toUpperCase()
 }
 
-function normalizeShift(value: CellValue): ShiftLabel | null {
+function normalizeShift(value: CellValue): SourceShiftLabel | null {
   const normalized = normalizeText(value)
-  return SHIFT_ORDER.includes(normalized as ShiftLabel)
-    ? (normalized as ShiftLabel)
+  return SOURCE_SHIFT_ORDER.includes(normalized as SourceShiftLabel)
+    ? (normalized as SourceShiftLabel)
     : null
+}
+
+function toNumber(value: CellValue): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null
+  }
+
+  if (typeof value !== "string") return null
+  const trimmed = value.trim()
+  if (!trimmed || trimmed === "-") return null
+  const normalized = trimmed
+    .replaceAll("%", "")
+    .replace(/\.(?=\d{3}(?:\D|$))/g, "")
+    .replace(",", ".")
+  const parsed = Number(normalized)
+  return Number.isFinite(parsed) ? parsed : null
 }
 
 function isSourceDataLabel(value: string): boolean {
@@ -52,7 +70,7 @@ function buildHeaders(
 ): CellValue[][] {
   const leftCols = unitCol + 1
   const rowCount = 6
-  const outputColCount = leftCols + sourceColumns.length * SHIFT_ORDER.length
+  const outputColCount = leftCols + sourceColumns.length * OUTPUT_SHIFT_ORDER.length
   const headers = Array.from({ length: rowCount }, () =>
     Array.from<CellValue>({ length: outputColCount }).fill(""),
   )
@@ -67,8 +85,8 @@ function buildHeaders(
   headers[5][unitCol] = "SATUAN"
 
   sourceColumns.forEach((column, sourceIndex) => {
-    SHIFT_ORDER.forEach((shift, shiftIndex) => {
-      const outputColIndex = leftCols + sourceIndex * SHIFT_ORDER.length + shiftIndex
+    OUTPUT_SHIFT_ORDER.forEach((shift, shiftIndex) => {
+      const outputColIndex = leftCols + sourceIndex * OUTPUT_SHIFT_ORDER.length + shiftIndex
       headers[0][outputColIndex] = column.label
       headers[1][outputColIndex] = column.weekday
       headers[2][outputColIndex] = shift
@@ -110,6 +128,23 @@ function createBaseRow(
     next[outputUnitCol] = row[sourceUnitCol] ?? ""
   }
   return next
+}
+
+function fillDailyTotalColumns(
+  row: CellValue[],
+  sourceColumns: SourceColumnDef[],
+  leftCols: number,
+): void {
+  sourceColumns.forEach((_column, sourceIndex) => {
+    const baseColIndex = leftCols + sourceIndex * OUTPUT_SHIFT_ORDER.length
+    const totalColIndex = baseColIndex + OUTPUT_SHIFT_ORDER.indexOf("TOTAL")
+    const totalValue = SOURCE_SHIFT_ORDER.reduce((sum, _shift, shiftIndex) => {
+      const numeric = toNumber(row[baseColIndex + shiftIndex] ?? null)
+      return numeric === null ? sum : sum + numeric
+    }, 0)
+
+    row[totalColIndex] = Math.abs(totalValue) > 1e-9 ? totalValue : ""
+  })
 }
 
 export function pivotEepeManualPershiftDisplayAoa(
@@ -171,10 +206,16 @@ export function pivotEepeManualPershiftDisplayAoa(
 
     sourceColumns.forEach((_column, sourceIndex) => {
       const sourceColIndex = sourceSchema.dataStartCol + sourceIndex
-      const outputColIndex = leftCols + sourceIndex * SHIFT_ORDER.length + SHIFT_ORDER.indexOf(shift)
+      const outputColIndex = leftCols + sourceIndex * OUTPUT_SHIFT_ORDER.length + OUTPUT_SHIFT_ORDER.indexOf(shift)
       target[outputColIndex] = row[sourceColIndex] ?? ""
     })
   }
+
+  rowOrder.forEach((key) => {
+    const row = rowsByKey.get(key)
+    if (!row) return
+    fillDailyTotalColumns(row, sourceColumns, leftCols)
+  })
 
   const bodyRows: CellValue[][] = []
   let previousLine = ""

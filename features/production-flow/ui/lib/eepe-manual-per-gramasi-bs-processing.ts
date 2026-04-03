@@ -603,6 +603,13 @@ function buildDynamicOutputColumnDefs(
           kind,
         })
       })
+      out.push({
+        signature: `${primary}|TOTAL`,
+        headerTop: primary,
+        headerDay: getDayLabelFromPrimary(primary),
+        headerMiddle: "TOTAL",
+        kind,
+      })
       return
     }
 
@@ -837,6 +844,10 @@ function buildOutputSignatureForSourceShift(
   return `${primary}|${shift}`
 }
 
+function buildOutputSignatureForPrimaryTotal(primary: string): string {
+  return `${primary}|TOTAL`
+}
+
 function mergeMatchStatus(
   current: PerGramasiMatchStatus,
   next: PerGramasiMatchStatus,
@@ -890,6 +901,34 @@ function projectValueMapToOutput(
   return out
 }
 
+function fillDailyTotalValues(
+  valueMap: Map<string, CellValue>,
+  outputSignatures: string[],
+): Map<string, CellValue> {
+  const next = new Map(valueMap)
+  const processedPrimaries = new Set<string>()
+
+  outputSignatures.forEach((signature) => {
+    if (!isDetailColumnSignature(signature)) return
+
+    const primary = getSignaturePrimaryLabel(signature)
+    if (!primary || processedPrimaries.has(primary)) return
+    processedPrimaries.add(primary)
+
+    const totalValue = (["I", "II", "III"] as const).reduce((sum, shift) => {
+      const numeric = toNumber(next.get(`${primary}|${shift}`) ?? null)
+      return numeric === null ? sum : sum + numeric
+    }, 0)
+
+    next.set(
+      buildOutputSignatureForPrimaryTotal(primary),
+      Math.abs(totalValue) > 1e-9 ? totalValue : "",
+    )
+  })
+
+  return next
+}
+
 function addProjectedValues(
   target: Map<string, CellValue>,
   projected: Map<string, CellValue>,
@@ -900,6 +939,15 @@ function addProjectedValues(
     if (nextValue === null) return
     const currentValue = toNumber(target.get(signature) ?? null) ?? 0
     target.set(signature, currentValue + nextValue)
+  })
+}
+
+function recomputeAllDailyTotalValues(
+  rows: Map<string, OutputRowAccumulator>,
+  outputSignatures: string[],
+): void {
+  rows.forEach((row) => {
+    row.valueMap = fillDailyTotalValues(row.valueMap, outputSignatures)
   })
 }
 
@@ -1166,9 +1214,40 @@ function buildPerGramasiPercentRow(
   return percentRow
 }
 
+function recomputeDailyTotalPercentCells(
+  percentRow: CellValue[],
+  sourceRow: CellValue[],
+  inputRow: CellValue[] | undefined,
+  headers: CellValue[][],
+): void {
+  const row0 = headers[0] ?? []
+  const row2 = headers[2] ?? []
+  const processedPrimaries = new Set<string>()
+
+  for (
+    let colIndex = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL;
+    colIndex < percentRow.length;
+    colIndex += 1
+  ) {
+    const primary = String(row0[colIndex] ?? "").trim()
+    const secondary = String(row2[colIndex] ?? "").trim().toUpperCase()
+    if (!primary || secondary !== "TOTAL") continue
+    if (processedPrimaries.has(primary)) continue
+    processedPrimaries.add(primary)
+
+    percentRow[colIndex] = formatCalculatedPercent(
+      calculatePercent(
+        toNumber(sourceRow[colIndex] ?? null),
+        toNumber(inputRow?.[colIndex] ?? null),
+      ),
+    )
+  }
+}
+
 function flushPerGramasiGroupWithPercent(
   out: CellValue[][],
   groupRows: CellValue[][],
+  headers: CellValue[][],
 ): void {
   if (groupRows.length === 0) return
 
@@ -1205,11 +1284,16 @@ function flushPerGramasiGroupWithPercent(
   PER_GRAMASI_PERCENT_METRIC_ORDER.forEach((metric) => {
     const sourceRow = metricRowMap.get(normalizeText(metric))
     if (!sourceRow) return
-    out.push(buildPerGramasiPercentRow(sourceRow, inputRow, metric))
+    const percentRow = buildPerGramasiPercentRow(sourceRow, inputRow, metric)
+    recomputeDailyTotalPercentCells(percentRow, sourceRow, inputRow, headers)
+    out.push(percentRow)
   })
 }
 
-function injectPerGramasiPercentRows(bodyRows: CellValue[][]): CellValue[][] {
+function injectPerGramasiPercentRows(
+  bodyRows: CellValue[][],
+  headers: CellValue[][],
+): CellValue[][] {
   if (bodyRows.length === 0) return []
 
   const out: CellValue[][] = []
@@ -1226,7 +1310,7 @@ function injectPerGramasiPercentRows(bodyRows: CellValue[][]): CellValue[][] {
     }
 
     if (groupKey !== currentGroupKey) {
-      flushPerGramasiGroupWithPercent(out, currentGroupRows)
+      flushPerGramasiGroupWithPercent(out, currentGroupRows, headers)
       currentGroupRows = []
       currentGroupKey = groupKey
     }
@@ -1234,7 +1318,7 @@ function injectPerGramasiPercentRows(bodyRows: CellValue[][]): CellValue[][] {
     currentGroupRows.push(row)
   })
 
-  flushPerGramasiGroupWithPercent(out, currentGroupRows)
+  flushPerGramasiGroupWithPercent(out, currentGroupRows, headers)
   return out
 }
 
@@ -1685,35 +1769,38 @@ export function buildEepeManualPerGramasiDerivedResult({
       }
     })
 
+  recomputeAllDailyTotalValues(outputRows, outputSignatures)
+
   const bodyRows = injectPerGramasiPercentRows(
     Array.from(outputRows.values())
-    .sort((left, right) =>
-      [left.line, left.rasa, left.gramasi]
-        .join("|")
-        .localeCompare([right.line, right.rasa, right.gramasi].join("|")) ||
-      left.metric.localeCompare(right.metric),
-    )
-    .map((row) =>
-      buildOutputRow(
-        {
-          line: row.line,
-          rasa: row.rasa,
-          gramasi: row.gramasi,
-          matchStatus: row.matchStatus,
-          confidence: row.confidence,
-          ppicReference: summarizeRowLevelPpicReferences(row.ppicReferences),
-          manualGrand: row.manualGrandTotal || null,
-          gramasiGrand: row.gramasiGrandTotal || null,
-          ratio:
-            row.manualGrandTotal !== 0 && row.gramasiGrandTotal !== 0
-              ? row.gramasiGrandTotal / row.manualGrandTotal
-              : null,
-          metric: row.metric,
-          valueMap: row.valueMap,
-        },
-        outputSignatures,
+      .sort((left, right) =>
+        [left.line, left.rasa, left.gramasi]
+          .join("|")
+          .localeCompare([right.line, right.rasa, right.gramasi].join("|")) ||
+        left.metric.localeCompare(right.metric),
+      )
+      .map((row) =>
+        buildOutputRow(
+          {
+            line: row.line,
+            rasa: row.rasa,
+            gramasi: row.gramasi,
+            matchStatus: row.matchStatus,
+            confidence: row.confidence,
+            ppicReference: summarizeRowLevelPpicReferences(row.ppicReferences),
+            manualGrand: row.manualGrandTotal || null,
+            gramasiGrand: row.gramasiGrandTotal || null,
+            ratio:
+              row.manualGrandTotal !== 0 && row.gramasiGrandTotal !== 0
+                ? row.gramasiGrandTotal / row.manualGrandTotal
+                : null,
+            metric: row.metric,
+            valueMap: row.valueMap,
+          },
+          outputSignatures,
+        ),
       ),
-    ),
+    headers,
   )
 
   const sourceAoa = [...headers, ...bodyRows]

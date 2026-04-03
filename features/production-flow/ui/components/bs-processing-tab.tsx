@@ -1314,6 +1314,45 @@ type PerGramasiCoverageFilter =
   | "low-confidence"
   | "tandem";
 
+type PerGramasiInfoColumnKey =
+  | "matchStatus"
+  | "confidence"
+  | "acuanPpic"
+  | "totalBsManual"
+  | "totalBsGramasi"
+  | "rasio"
+
+interface PerGramasiInfoColumnVisibility {
+  matchStatus: boolean;
+  confidence: boolean;
+  acuanPpic: boolean;
+  totalBsManual: boolean;
+  totalBsGramasi: boolean;
+  rasio: boolean;
+}
+
+const DEFAULT_PER_GRAMASI_INFO_COLUMN_VISIBILITY: PerGramasiInfoColumnVisibility = {
+  matchStatus: false,
+  confidence: false,
+  acuanPpic: false,
+  totalBsManual: false,
+  totalBsGramasi: false,
+  rasio: false,
+}
+
+const PER_GRAMASI_INFO_COLUMN_CONFIG: Array<{
+  key: PerGramasiInfoColumnKey;
+  label: string;
+  header: string;
+}> = [
+  { key: "matchStatus", label: "Match Status", header: "MATCH STATUS" },
+  { key: "confidence", label: "Confidence", header: "CONFIDENCE" },
+  { key: "acuanPpic", label: "Acuan PPIC", header: "ACUAN PPIC" },
+  { key: "totalBsManual", label: "Total BS Manual", header: "TOTAL BS MANUAL" },
+  { key: "totalBsGramasi", label: "Total BS Gramasi", header: "TOTAL BS GRAMASI" },
+  { key: "rasio", label: "Rasio", header: "RASIO" },
+]
+
 interface BsProcessingPerGramasiPanelProps {
   manualData: EepeManualPershiftSavedDocument | null;
   ppicData: EepeManualPpicPershiftSavedDocument | null;
@@ -1343,6 +1382,10 @@ function BsProcessingPerGramasiPanel({
   const [columnWidths, setColumnWidths] = useState<number[]>([]);
   const [columnVisibility, setColumnVisibility] =
     useState<BsColumnVisibility>(DEFAULT_BS_COLUMN_VISIBILITY);
+  const [infoColumnVisibility, setInfoColumnVisibility] =
+    useState<PerGramasiInfoColumnVisibility>(
+      DEFAULT_PER_GRAMASI_INFO_COLUMN_VISIBILITY,
+    );
   const [cutoffDay, setCutoffDay] = useState<number | null>(null);
   const [hideEmptyRows, setHideEmptyRows] = useState(true);
   const [coverageFilter, setCoverageFilter] =
@@ -1408,7 +1451,7 @@ function BsProcessingPerGramasiPanel({
     ],
   );
 
-  const filteredAoa = useMemo(() => {
+  const baseFilteredAoa = useMemo(() => {
     const headers = derived.filteredAoa.slice(0, 3);
     const body = derived.filteredAoa.slice(3).filter((row) => {
       const line = String(row[0] ?? "").trim().toUpperCase();
@@ -1439,7 +1482,31 @@ function BsProcessingPerGramasiPanel({
     return [...headers, ...body];
   }, [coverageFilter, derived.filteredAoa, derived.tandemCellKeys]);
 
-  const hiddenRowCount = Math.max(0, derived.visibleAoa.length - filteredAoa.length);
+  const visiblePerGramasiColumnIndexes = useMemo(() => {
+    const headerRow = baseFilteredAoa[2] ?? [];
+    const hiddenHeaders = new Set(
+      PER_GRAMASI_INFO_COLUMN_CONFIG.filter(
+        (item) => !infoColumnVisibility[item.key],
+      ).map((item) => item.header),
+    );
+
+    return headerRow.reduce<number[]>((acc, cell, index) => {
+      const header = String(cell ?? "").trim().toUpperCase();
+      if (hiddenHeaders.has(header)) return acc;
+      acc.push(index);
+      return acc;
+    }, []);
+  }, [baseFilteredAoa, infoColumnVisibility]);
+
+  const filteredAoa = useMemo(
+    () =>
+      baseFilteredAoa.map((row) =>
+        visiblePerGramasiColumnIndexes.map((colIndex) => row[colIndex] ?? ""),
+      ),
+    [baseFilteredAoa, visiblePerGramasiColumnIndexes],
+  );
+
+  const hiddenRowCount = Math.max(0, derived.visibleAoa.length - baseFilteredAoa.length);
   const gridViewModel = useMemo(
     () =>
       buildLightweightSheetPreviewModel(
@@ -1450,46 +1517,75 @@ function BsProcessingPerGramasiPanel({
   );
   const preview = gridViewModel.preview;
   const tableModel = gridViewModel.tableModel;
+  const displayHeaderRow = useMemo(() => filteredAoa[2] ?? [], [filteredAoa]);
+  const displayColumnIndexByHeader = useMemo(() => {
+    const next = new Map<string, number>();
+    displayHeaderRow.forEach((cell, index) => {
+      const header = String(cell ?? "").trim().toUpperCase();
+      if (header) next.set(header, index);
+    });
+    return next;
+  }, [displayHeaderRow]);
+  const displayMetricCol = displayColumnIndexByHeader.get("METRIC") ?? 8;
+  const displayStatusCol = displayColumnIndexByHeader.get("MATCH STATUS");
+  const displayConfidenceCol = displayColumnIndexByHeader.get("CONFIDENCE");
+  const displayDataStartCol = useMemo(() => {
+    const row0 = filteredAoa[0] ?? [];
+    const row1 = filteredAoa[1] ?? [];
+    const row2 = filteredAoa[2] ?? [];
+    return row2.findIndex((cell, index) => {
+      if (String(cell ?? "").trim() !== "") return false;
+      return String(row0[index] ?? "").trim() !== "" || String(row1[index] ?? "").trim() !== "";
+    });
+  }, [filteredAoa]);
   const defaultPerGramasiColumnWidths = useMemo(() => {
     const columnCount = preview?.visibleCols.length ?? filteredAoa[2]?.length ?? 0;
     if (columnCount === 0) return [] as number[];
 
     return Array.from({ length: columnCount }, (_, index) => {
-      switch (index) {
-        case 0:
+      const header = String(displayHeaderRow[index] ?? "").trim().toUpperCase();
+      switch (header) {
+        case "LINE":
           return 88;
-        case 1:
+        case "RASA":
           return 96;
-        case 2:
+        case "MATCH STATUS":
           return 180;
-        case 3:
+        case "CONFIDENCE":
           return 150;
-        case 4:
+        case "ACUAN PPIC":
           return 420;
-        case 5:
+        case "TOTAL BS MANUAL":
+        case "TOTAL BS GRAMASI":
           return 150;
-        case 6:
-          return 150;
-        case 7:
+        case "RASIO":
           return 110;
-        case 8:
+        case "METRIC":
           return 220;
         default:
           return density === "compact" ? 128 : 160;
       }
     });
-  }, [density, filteredAoa, preview?.visibleCols.length]);
+  }, [density, displayHeaderRow, filteredAoa, preview?.visibleCols.length]);
 
   const effectiveColumnWidths =
-    columnWidths.length > 0 ? columnWidths : defaultPerGramasiColumnWidths;
+    columnWidths.length === defaultPerGramasiColumnWidths.length && columnWidths.length > 0
+      ? columnWidths
+      : defaultPerGramasiColumnWidths;
 
   const getRowClassName = useCallback(
     (rowIndex: number) => {
       if (rowIndex < 2) return getBsRowTintClass("header-light");
       if (rowIndex === 2) return getBsRowTintClass("header-medium");
 
-      const status = String(filteredAoa[rowIndex]?.[2] ?? "").trim();
-      const confidence = String(filteredAoa[rowIndex]?.[3] ?? "").trim();
+      const status =
+        displayStatusCol === undefined
+          ? ""
+          : String(filteredAoa[rowIndex]?.[displayStatusCol] ?? "").trim();
+      const confidence =
+        displayConfidenceCol === undefined
+          ? ""
+          : String(filteredAoa[rowIndex]?.[displayConfidenceCol] ?? "").trim();
       if (status === "Detail Missing" || status === "PPIC Missing" || status === "Manual Only") {
         return getBsRowTintClass("subtotal");
       }
@@ -1498,12 +1594,12 @@ function BsProcessingPerGramasiPanel({
       }
       return "";
     },
-    [filteredAoa],
+    [displayConfidenceCol, displayStatusCol, filteredAoa],
   );
 
   const getCellClassName = useCallback(
     (rowIndex: number, colIndex: number) => {
-      if (colIndex < EEPE_MANUAL_PER_GRAMASI_DATA_START_COL) return "";
+      if (displayDataStartCol < 0 || colIndex < displayDataStartCol) return "";
       const primaryHeader = String(filteredAoa[0]?.[colIndex] ?? "").trim();
       const secondaryHeader = String(filteredAoa[1]?.[colIndex] ?? "").trim();
       const signature = secondaryHeader ? `${primaryHeader}|${secondaryHeader}` : `${primaryHeader}|TOTAL`;
@@ -1518,7 +1614,7 @@ function BsProcessingPerGramasiPanel({
       const rowKey = [
         String(row[0] ?? "").trim().toUpperCase(),
         String(row[1] ?? "").trim().toUpperCase(),
-        String(row[8] ?? "").trim().toUpperCase(),
+        String(row[displayMetricCol] ?? "").trim().toUpperCase(),
       ].join("|");
 
       if (derived.tandemCellKeys.has(`${rowKey}::${signature}`)) {
@@ -1530,7 +1626,7 @@ function BsProcessingPerGramasiPanel({
       if (primaryHeader === "GRAND") return getBsCellTintClass("grand");
       return "";
     },
-    [derived.tandemCellKeys, filteredAoa],
+    [derived.tandemCellKeys, displayDataStartCol, displayMetricCol, filteredAoa],
   );
 
   async function handleAutoFit() {
@@ -1745,6 +1841,10 @@ function BsProcessingPerGramasiPanel({
                   </span>
                   <span>{cutoffDay ? `Cutoff ${cutoffDay}` : "Cutoff Semua"}</span>
                   <span>{hideEmptyRows ? "Hide Empty On" : "Hide Empty Off"}</span>
+                  <span>
+                    Info {Object.values(infoColumnVisibility).filter(Boolean).length}/
+                    {PER_GRAMASI_INFO_COLUMN_CONFIG.length}
+                  </span>
                 </div>
               </div>
             </AccordionTrigger>
@@ -1898,6 +1998,38 @@ function BsProcessingPerGramasiPanel({
                       </label>
                     ))}
                   </div>
+                </div>
+
+                <div className="space-y-2 sm:col-span-2 lg:col-span-4 xl:col-span-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-xs">Kolom Info</Label>
+                    <Badge variant="outline" className="text-[10px] sm:text-xs">
+                      {Object.values(infoColumnVisibility).filter(Boolean).length}/
+                      {PER_GRAMASI_INFO_COLUMN_CONFIG.length} aktif
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-3">
+                    {PER_GRAMASI_INFO_COLUMN_CONFIG.map((item) => (
+                      <label
+                        key={`info-column-visibility-per-gramasi-${item.key}`}
+                        className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs"
+                      >
+                        <Checkbox
+                          checked={infoColumnVisibility[item.key]}
+                          onCheckedChange={(value) =>
+                            setInfoColumnVisibility((prev) => ({
+                              ...prev,
+                              [item.key]: value === true,
+                            }))
+                          }
+                        />
+                        <span className="font-medium">{item.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">
+                    Default hidden. Preview, CSV, dan Excel mengikuti kolom info yang aktif.
+                  </p>
                 </div>
 
                 <div className="flex items-center gap-2 self-end pb-1">

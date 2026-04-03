@@ -117,6 +117,7 @@ import {
   buildSanitizedCsv,
   computeAutoFitColumnWidths,
   downloadTextFile,
+  sanitizeFileName,
   sanitizeSheetNameForExcel,
   type CellValue,
   type Density,
@@ -388,6 +389,20 @@ function downloadBlobFile(fileName: string, blob: Blob): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+function formatExportTimestamp(date: Date = new Date()): string {
+  const year = String(date.getFullYear());
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  const hours = String(date.getHours()).padStart(2, "0");
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const seconds = String(date.getSeconds()).padStart(2, "0");
+  return `${year}${month}${day}-${hours}${minutes}${seconds}`;
+}
+
+function buildEepeExportFileName(slug: string): string {
+  return sanitizeFileName(`${slug}-${formatExportTimestamp()}`);
+}
+
 function parseNumericExcelExportCell(raw: CellValue): number | null {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
   if (typeof raw !== "string") return null;
@@ -438,6 +453,9 @@ interface StyledBsExcelExportOptions {
   getRowTint: (rowIndex: number) => BsRowTint;
   getCellTint: (rowIndex: number, colIndex: number) => BsCellTint;
   getExtraFontColorArgb?: (rowIndex: number, colIndex: number) => string | null;
+  dataStartCol?: number;
+  fixedDataColumnWidth?: number;
+  alignDataCells?: boolean;
   maxWidth?: number;
 }
 
@@ -450,6 +468,9 @@ async function exportStyledBsExcel({
   getRowTint,
   getCellTint,
   getExtraFontColorArgb,
+  dataStartCol,
+  fixedDataColumnWidth,
+  alignDataCells = false,
   maxWidth = 40,
 }: StyledBsExcelExportOptions): Promise<void> {
   const ExcelJS = await import("exceljs");
@@ -549,6 +570,7 @@ async function exportStyledBsExcel({
       const cell = ws.getCell(r + 1, c + 1);
       const value = exportAoa[r]?.[c];
       const cellTint = getCellTint(r, c);
+      const isDataCell = r >= headerRows && dataStartCol !== undefined && c >= dataStartCol;
 
       cell.value =
         value === null || value === undefined ? "" : (value as string | number | boolean | Date);
@@ -594,10 +616,23 @@ async function exportStyledBsExcel({
       if (extraFontColorArgb) {
         cell.font = { ...(cell.font ?? {}), color: { argb: extraFontColorArgb } };
       }
+
+      if (alignDataCells && isDataCell) {
+        cell.alignment = centerAlign;
+      }
     }
   }
 
   for (let c = 0; c < cols; c += 1) {
+    if (
+      fixedDataColumnWidth !== undefined &&
+      dataStartCol !== undefined &&
+      c >= dataStartCol
+    ) {
+      ws.getColumn(c + 1).width = fixedDataColumnWidth;
+      continue;
+    }
+
     let max = 8;
     for (let r = 0; r < rows; r += 1) {
       const len = String(exportAoa[r]?.[c] ?? "").length;
@@ -1812,10 +1847,7 @@ function BsProcessingPerGramasiPanel({
     await new Promise((resolve) => setTimeout(resolve, 50));
     try {
       const exportAoa = buildDateFormattedAoA(filteredAoa, dateDisplayMode);
-      const baseFileName = buildExportBaseFilename(
-        gramasiData?.metadata.fileName || manualData?.metadata.fileName || "EEPE Manual Per Gramasi",
-        "EEPE Manual Per Gramasi - Pengolahan BS",
-      );
+      const baseFileName = buildEepeExportFileName("eepe-manual-per-gramasi");
 
       await exportStyledBsExcel({
         exportAoa,
@@ -1823,6 +1855,9 @@ function BsProcessingPerGramasiPanel({
         sheetName: "EEPE Manual Per Gramasi",
         baseFileName,
         headerRows: 6,
+        dataStartCol: displayDataStartCol < 0 ? undefined : displayDataStartCol,
+        fixedDataColumnWidth: 10,
+        alignDataCells: true,
         maxWidth: 44,
         getRowTint: (rowIndex) => {
           if (rowIndex < 5) return "header-light";
@@ -4130,10 +4165,7 @@ function BsProcessingPanel({
           ws.getColumn(c + 1).width = Math.min(max, 40);
         }
 
-        const baseFileName = buildExportBaseFilename(
-          data.metadata.fileName,
-          `${data.metadata.sheetName || defaultSheetName} - Pengolahan BS`,
-        );
+      const baseFileName = buildEepeExportFileName("bs-bp");
         const buffer = await wb.xlsx.writeBuffer();
         downloadBlobFile(
           `${baseFileName}.xlsx`,
@@ -4152,9 +4184,8 @@ function BsProcessingPanel({
     try {
       const exportAoa = buildDateFormattedAoA(filteredAoa, dateDisplayMode);
       const sheetLabel = data.metadata.sheetName || defaultSheetName;
-      const baseFileName = buildExportBaseFilename(
-        data.metadata.fileName,
-        `${sheetLabel} - Pengolahan BS`,
+      const baseFileName = buildEepeExportFileName(
+        source === "eepe-manual-pershift" ? "eepe-manual-pershift" : "eepe-manual",
       );
 
       await exportStyledBsExcel({
@@ -4163,6 +4194,9 @@ function BsProcessingPanel({
         sheetName: `${sheetLabel}_Olah`,
         baseFileName,
         headerRows: eepeSchema.headerRows,
+        dataStartCol: eepeSchema.dataStartCol,
+        fixedDataColumnWidth: 10,
+        alignDataCells: true,
         getRowTint: (rowIndex) => {
           if (rowIndex < eepeSchema.headerRows - 1) return "header-light";
           if (rowIndex === eepeSchema.headerRows - 1) return "header-medium";

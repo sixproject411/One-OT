@@ -28,6 +28,22 @@ const FIXED_PER_GRAMASI_METRICS = [
   "BS Uji Bocor",
   "BS Overweight",
 ] as const
+const PER_GRAMASI_MANUAL_SUPPORT_METRICS = ["INPUT", "OUTPUT"] as const
+const PINNED_PER_GRAMASI_METRICS = [
+  ...FIXED_PER_GRAMASI_METRICS,
+  ...PER_GRAMASI_MANUAL_SUPPORT_METRICS,
+] as const
+const PER_GRAMASI_VALUE_METRIC_ORDER = [
+  ...FIXED_PER_GRAMASI_METRICS,
+  "TOTAL BS",
+  "TOTAL BS (MANUAL)",
+  ...PER_GRAMASI_MANUAL_SUPPORT_METRICS,
+] as const
+const PER_GRAMASI_PERCENT_METRIC_ORDER = [
+  ...FIXED_PER_GRAMASI_METRICS,
+  "TOTAL BS",
+  "TOTAL BS (MANUAL)",
+] as const
 
 export type PerGramasiMatchStatus =
   | "matched"
@@ -156,7 +172,26 @@ function normalizeText(value: CellValue): string {
 
 function isFixedPerGramasiMetric(value: CellValue): boolean {
   const normalized = normalizeText(value)
-  return FIXED_PER_GRAMASI_METRICS.some((metric) => normalizeText(metric) === normalized)
+  return PINNED_PER_GRAMASI_METRICS.some((metric) => normalizeText(metric) === normalized)
+}
+
+function isPercentMetricLabel(metric: string): boolean {
+  return metric.trim().endsWith("(%)")
+}
+
+function formatCalculatedPercent(value: number | null): string {
+  if (value === null || !Number.isFinite(value)) return ""
+  return `${value}%`
+}
+
+function calculatePercent(
+  numerator: number | null,
+  denominator: number | null,
+): number | null {
+  if (numerator === null || denominator === null) return null
+  if (!Number.isFinite(numerator) || !Number.isFinite(denominator)) return null
+  if (Math.abs(denominator) < 1e-9) return null
+  return (numerator / denominator) * 100
 }
 
 function toNumber(value: CellValue): number | null {
@@ -767,7 +802,7 @@ function buildOutputRow(payload: RowPayload, signatures: string[]): CellValue[] 
     payload.rasa,
     payload.gramasi,
     payload.metric.toUpperCase(),
-    "KG",
+    isPercentMetricLabel(payload.metric) ? "%" : "KG",
     ...signatures.map((signature) => payload.valueMap.get(signature) ?? ""),
   ]
 }
@@ -913,7 +948,7 @@ function ensureFixedMetricRows(
   outputSignatures: string[],
   fallbackValueMaps?: Map<string, Map<string, CellValue>>,
 ): void {
-  FIXED_PER_GRAMASI_METRICS.forEach((metric) => {
+  PINNED_PER_GRAMASI_METRICS.forEach((metric) => {
     const rowKey = buildPerGramasiRowKey(
       payload.line,
       payload.rasa,
@@ -963,15 +998,21 @@ function buildManualMetricFallbackMaps(
   const result = new Map<string, Map<string, CellValue>>()
 
   rows.forEach((row) => {
+    const normalizedMetric = normalizeText(row.metric)
+    const shouldUsePrimaryProjection =
+      normalizedMetric === "INPUT" || normalizedMetric === "OUTPUT"
+
     result.set(
-      normalizeText(row.metric),
+      normalizedMetric,
       projectValueMapToOutput(
         row.valueMap,
         sourceSignatures,
         row.shift,
         _outputSignatures,
         (signature) =>
-          mode === "exact"
+          shouldUsePrimaryProjection
+            ? isPrimaryGramasiForSignature(reference, signature, gramasi, candidateGramasis)
+            : mode === "exact"
             ? isGramasiActiveForSignature(reference, signature, gramasi)
             : isPrimaryGramasiForSignature(reference, signature, gramasi, candidateGramasis),
       ),
@@ -1095,6 +1136,106 @@ function filterEmptyRows(aoa: CellValue[][]): CellValue[][] {
   })
 
   return [...headers, ...rows]
+}
+
+function buildPerGramasiPercentRow(
+  sourceRow: CellValue[],
+  inputRow: CellValue[] | undefined,
+  metric: string,
+): CellValue[] {
+  const rowLength = Math.max(sourceRow.length, inputRow?.length ?? 0)
+  const percentRow = Array.from<CellValue>({ length: rowLength }).fill("")
+  percentRow[0] = sourceRow[0] ?? ""
+  percentRow[1] = sourceRow[1] ?? ""
+  percentRow[2] = sourceRow[2] ?? ""
+  percentRow[3] = `${metric} (%)`
+  percentRow[4] = "%"
+
+  for (
+    let colIndex = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL;
+    colIndex < rowLength;
+    colIndex += 1
+  ) {
+    const numerator = toNumber(sourceRow[colIndex] ?? null)
+    const denominator = toNumber(inputRow?.[colIndex] ?? null)
+    percentRow[colIndex] = formatCalculatedPercent(
+      calculatePercent(numerator, denominator),
+    )
+  }
+
+  return percentRow
+}
+
+function flushPerGramasiGroupWithPercent(
+  out: CellValue[][],
+  groupRows: CellValue[][],
+): void {
+  if (groupRows.length === 0) return
+
+  const metricRowMap = new Map<string, CellValue[]>()
+  const fallbackRows: CellValue[][] = []
+
+  groupRows.forEach((row) => {
+    const metric = String(row[PER_GRAMASI_METRIC_COL] ?? "").trim()
+    if (!metric || isPercentMetricLabel(metric)) return
+
+    if (
+      PER_GRAMASI_VALUE_METRIC_ORDER.some(
+        (candidate) => normalizeText(candidate) === normalizeText(metric),
+      ) &&
+      !metricRowMap.has(normalizeText(metric))
+    ) {
+      metricRowMap.set(normalizeText(metric), row)
+      return
+    }
+
+    fallbackRows.push(row)
+  })
+
+  PER_GRAMASI_VALUE_METRIC_ORDER.forEach((metric) => {
+    const row = metricRowMap.get(normalizeText(metric))
+    if (row) out.push(row)
+  })
+
+  fallbackRows.forEach((row) => {
+    out.push(row)
+  })
+
+  const inputRow = metricRowMap.get("INPUT")
+  PER_GRAMASI_PERCENT_METRIC_ORDER.forEach((metric) => {
+    const sourceRow = metricRowMap.get(normalizeText(metric))
+    if (!sourceRow) return
+    out.push(buildPerGramasiPercentRow(sourceRow, inputRow, metric))
+  })
+}
+
+function injectPerGramasiPercentRows(bodyRows: CellValue[][]): CellValue[][] {
+  if (bodyRows.length === 0) return []
+
+  const out: CellValue[][] = []
+  let currentGroupKey: string | null = null
+  let currentGroupRows: CellValue[][] = []
+
+  bodyRows.forEach((row) => {
+    const groupKey = [row[0] ?? "", row[1] ?? "", row[2] ?? ""]
+      .map((value) => String(value).trim().toUpperCase())
+      .join("|")
+
+    if (currentGroupKey === null) {
+      currentGroupKey = groupKey
+    }
+
+    if (groupKey !== currentGroupKey) {
+      flushPerGramasiGroupWithPercent(out, currentGroupRows)
+      currentGroupRows = []
+      currentGroupKey = groupKey
+    }
+
+    currentGroupRows.push(row)
+  })
+
+  flushPerGramasiGroupWithPercent(out, currentGroupRows)
+  return out
 }
 
 function countVisibleCutoffDays(aoa: CellValue[][]): number {
@@ -1544,7 +1685,8 @@ export function buildEepeManualPerGramasiDerivedResult({
       }
     })
 
-  const bodyRows = Array.from(outputRows.values())
+  const bodyRows = injectPerGramasiPercentRows(
+    Array.from(outputRows.values())
     .sort((left, right) =>
       [left.line, left.rasa, left.gramasi]
         .join("|")
@@ -1571,7 +1713,8 @@ export function buildEepeManualPerGramasiDerivedResult({
         },
         outputSignatures,
       ),
-    )
+    ),
+  )
 
   const sourceAoa = [...headers, ...bodyRows]
   const visibleAoa = applyBsColumnVisibility(sourceAoa, {

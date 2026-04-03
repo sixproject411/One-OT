@@ -403,6 +403,10 @@ function buildEepeExportFileName(slug: string): string {
   return sanitizeFileName(`${slug}-${formatExportTimestamp()}`);
 }
 
+function stripBsPercentMetricSuffix(metric: string): string {
+  return metric.trim().endsWith("(%)") ? metric.slice(0, -4).trim() : metric.trim();
+}
+
 function parseNumericExcelExportCell(raw: CellValue): number | null {
   if (typeof raw === "number" && Number.isFinite(raw)) return raw;
   if (typeof raw !== "string") return null;
@@ -1683,13 +1687,15 @@ function BsProcessingPerGramasiPanel({
 
   const baseFilteredAoa = useMemo(() => {
     const headers = derived.filteredAoa.slice(0, 6);
-    const body = derived.filteredAoa.slice(6).filter((row) => {
-      const line = String(row[0] ?? "").trim().toUpperCase();
-      const rasa = String(row[1] ?? "").trim().toUpperCase();
-      const gramasi = String(row[2] ?? "").trim().toUpperCase();
-      const metric = String(row[3] ?? "").trim().toUpperCase();
-      if (coverageFilter === "tandem") {
-        const rowKey = [line, rasa, gramasi, metric].join("|");
+      const body = derived.filteredAoa.slice(6).filter((row) => {
+        const line = String(row[0] ?? "").trim().toUpperCase();
+        const rasa = String(row[1] ?? "").trim().toUpperCase();
+        const gramasi = String(row[2] ?? "").trim().toUpperCase();
+        const metric = stripBsPercentMetricSuffix(
+          String(row[3] ?? ""),
+        ).toUpperCase();
+        if (coverageFilter === "tandem") {
+          const rowKey = [line, rasa, gramasi, metric].join("|");
         for (let colIndex = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL; colIndex < row.length; colIndex += 1) {
           const primaryHeader = String(headers[0]?.[colIndex] ?? "").trim();
           const secondaryHeader = String(headers[2]?.[colIndex] ?? "").trim();
@@ -1792,7 +1798,7 @@ function BsProcessingPerGramasiPanel({
         String(row[0] ?? "").trim().toUpperCase(),
         String(row[1] ?? "").trim().toUpperCase(),
         String(row[2] ?? "").trim().toUpperCase(),
-        String(row[displayMetricCol] ?? "").trim().toUpperCase(),
+        stripBsPercentMetricSuffix(String(row[displayMetricCol] ?? "")).toUpperCase(),
       ].join("|");
 
       if (derived.tandemCellKeys.has(`${rowKey}::${signature}`)) {
@@ -1882,7 +1888,7 @@ function BsProcessingPerGramasiPanel({
             String(row[0] ?? "").trim().toUpperCase(),
             String(row[1] ?? "").trim().toUpperCase(),
             String(row[2] ?? "").trim().toUpperCase(),
-            String(row[displayMetricCol] ?? "").trim().toUpperCase(),
+            stripBsPercentMetricSuffix(String(row[displayMetricCol] ?? "")).toUpperCase(),
           ].join("|");
 
           return derived.tandemCellKeys.has(`${rowKey}::${signature}`)

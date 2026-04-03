@@ -1408,9 +1408,10 @@ function BsProcessingPerGramasiPanel({
     const body = derived.filteredAoa.slice(6).filter((row) => {
       const line = String(row[0] ?? "").trim().toUpperCase();
       const rasa = String(row[1] ?? "").trim().toUpperCase();
-      const metric = String(row[2] ?? "").trim().toUpperCase();
+      const gramasi = String(row[2] ?? "").trim().toUpperCase();
+      const metric = String(row[3] ?? "").trim().toUpperCase();
       if (coverageFilter === "tandem") {
-        const rowKey = [line, rasa, metric].join("|");
+        const rowKey = [line, rasa, gramasi, metric].join("|");
         for (let colIndex = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL; colIndex < row.length; colIndex += 1) {
           const primaryHeader = String(headers[0]?.[colIndex] ?? "").trim();
           const secondaryHeader = String(headers[2]?.[colIndex] ?? "").trim();
@@ -1447,7 +1448,7 @@ function BsProcessingPerGramasiPanel({
     });
     return next;
   }, [displayHeaderRow]);
-  const displayMetricCol = displayColumnIndexByHeader.get("METRIC") ?? 2;
+  const displayMetricCol = displayColumnIndexByHeader.get("METRIC") ?? 3;
   const displayDataStartCol = useMemo(() => {
     const row0 = filteredAoa[0] ?? [];
     const row2 = filteredAoa[2] ?? [];
@@ -1469,6 +1470,8 @@ function BsProcessingPerGramasiPanel({
           return 88;
         case "RASA":
           return 96;
+        case "GRAMASI":
+          return 120;
         case "METRIC":
           return 220;
         case "SATUAN":
@@ -1510,6 +1513,7 @@ function BsProcessingPerGramasiPanel({
       const rowKey = [
         String(row[0] ?? "").trim().toUpperCase(),
         String(row[1] ?? "").trim().toUpperCase(),
+        String(row[2] ?? "").trim().toUpperCase(),
         String(row[displayMetricCol] ?? "").trim().toUpperCase(),
       ].join("|");
 

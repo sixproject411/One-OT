@@ -8,8 +8,8 @@ import {
 const SOURCE_HEADER_ROW_COUNT = 3
 const OUTPUT_HEADER_ROW_COUNT = 6
 const PER_GRAMASI_LINE_COL = 0
-const PER_GRAMASI_METRIC_COL = 2
-export const EEPE_MANUAL_PER_GRAMASI_DATA_START_COL = 4
+const PER_GRAMASI_METRIC_COL = 3
+export const EEPE_MANUAL_PER_GRAMASI_DATA_START_COL = 5
 const MANUAL_DATA_START_COL = 4
 const PPIC_DATA_START_COL = 5
 const GRAMASI_DATA_START_COL = 5
@@ -138,9 +138,12 @@ interface OutputColumnDef {
 function buildPerGramasiRowKey(
   line: string,
   rasa: string,
+  gramasi: string,
   metric: string,
 ): string {
-  return [line, rasa, metric].map((value) => value.trim().toUpperCase()).join("|")
+  return [line, rasa, gramasi, metric]
+    .map((value) => value.trim().toUpperCase())
+    .join("|")
 }
 
 function buildPerGramasiTandemCellKey(rowKey: string, signature: string): string {
@@ -535,25 +538,8 @@ function getGrandValue(valueMap: Map<string, CellValue>): number | null {
 
 function buildDynamicOutputColumnDefs(
   sourceSignatures: string[],
-  ppicByKey: Map<string, ParsedPpicReference>,
 ): OutputColumnDef[] {
   const out: OutputColumnDef[] = []
-  const dailySlotCounts = new Map<string, number>()
-
-  ppicByKey.forEach((reference) => {
-    const shift = reference.key.split("|")[2]?.trim().toUpperCase() ?? ""
-    if (!shift) return
-
-    reference.perSignature.forEach((perSignature, signature) => {
-      if (!isDetailColumnSignature(signature)) return
-      const slotKey = `${getSignaturePrimaryLabel(signature)}|${shift}`
-      const slotCount = perSignature.runMode === "tandem" ? 2 : 1
-      const existingCount = dailySlotCounts.get(slotKey) ?? 1
-      if (slotCount > existingCount) {
-        dailySlotCounts.set(slotKey, slotCount)
-      }
-    })
-  })
 
   sourceSignatures.forEach((signature) => {
     const primary = getSignaturePrimaryLabel(signature)
@@ -562,27 +548,13 @@ function buildDynamicOutputColumnDefs(
 
     if (kind === "daily") {
       ;(["I", "II", "III"] as const).forEach((shift) => {
-        const slotCount = dailySlotCounts.get(`${primary}|${shift}`) ?? 1
-        if (slotCount === 1) {
-          out.push({
-            signature: `${primary}|${shift}`,
-            headerTop: primary,
-            headerDay: getDayLabelFromPrimary(primary),
-            headerMiddle: shift,
-            kind,
-          })
-          return
-        }
-
-        for (let slotIndex = 1; slotIndex <= slotCount; slotIndex += 1) {
-          out.push({
-            signature: `${primary}|${shift}|${slotIndex}`,
-            headerTop: primary,
-            headerDay: getDayLabelFromPrimary(primary),
-            headerMiddle: `${shift}-${slotIndex}`,
-            kind,
-          })
-        }
+        out.push({
+          signature: `${primary}|${shift}`,
+          headerTop: primary,
+          headerDay: getDayLabelFromPrimary(primary),
+          headerMiddle: shift,
+          kind,
+        })
       })
       return
     }
@@ -623,6 +595,7 @@ function buildHeaders(outputColumnDefs: OutputColumnDef[]): CellValue[][] {
     [
       "LINE",
       "RASA",
+      "GRAMASI",
       "METRIC",
       "SATUAN",
       ...outputColumnDefs.map(() => ""),
@@ -780,6 +753,7 @@ function buildOutputRow(payload: RowPayload, signatures: string[]): CellValue[] 
   return [
     payload.line,
     payload.rasa,
+    payload.gramasi,
     payload.metric.toUpperCase(),
     "KG",
     ...signatures.map((signature) => payload.valueMap.get(signature) ?? ""),
@@ -793,6 +767,7 @@ function buildEmptyValueMap(signatures: string[]): Map<string, CellValue> {
 interface OutputRowAccumulator {
   line: string
   rasa: string
+  gramasi: string
   matchStatus: PerGramasiMatchStatus
   confidence: PerGramasiConfidence
   ppicReferences: Set<string>
@@ -802,11 +777,9 @@ interface OutputRowAccumulator {
   valueMap: Map<string, CellValue>
 }
 
-function buildOutputSignatureForSourceSlot(
+function buildOutputSignatureForSourceShift(
   signature: string,
   shift: string,
-  slotIndex: number | undefined,
-  outputSignatures: string[],
 ): string {
   const primary = getSignaturePrimaryLabel(signature)
   const kind = classifySignatureKind(signature)
@@ -814,19 +787,7 @@ function buildOutputSignatureForSourceSlot(
     return `${primary}|TOTAL`
   }
 
-  if (slotIndex !== null) {
-    const slottedSignature = `${primary}|${shift}|${slotIndex}`
-    if (outputSignatures.includes(slottedSignature)) {
-      return slottedSignature
-    }
-  }
-
-  const defaultSignature = `${primary}|${shift}`
-  if (outputSignatures.includes(defaultSignature)) {
-    return defaultSignature
-  }
-
-  return `${primary}|${shift}|1`
+  return `${primary}|${shift}`
 }
 
 function mergeMatchStatus(
@@ -861,7 +822,7 @@ function projectValueMapToOutput(
   sourceSignatures: string[],
   shift: string,
   outputSignatures: string[],
-  resolveSlotIndex?: (signature: string) => number | null,
+  shouldProjectSignature?: (signature: string) => boolean,
 ): Map<string, CellValue> {
   const out = buildEmptyValueMap(outputSignatures)
 
@@ -870,14 +831,11 @@ function projectValueMapToOutput(
     if (value === undefined || value === null || value === "") return
     const numericValue = toNumber(value)
     if (numericValue !== null && numericValue < 0) return
-    let slotIndex: number | undefined
-    if (resolveSlotIndex) {
-      const resolvedSlotIndex = resolveSlotIndex(signature)
-      if (resolvedSlotIndex === null && isDetailColumnSignature(signature)) return
-      slotIndex = resolvedSlotIndex ?? undefined
+    if (shouldProjectSignature && isDetailColumnSignature(signature) && !shouldProjectSignature(signature)) {
+      return
     }
     out.set(
-      buildOutputSignatureForSourceSlot(signature, shift, slotIndex, outputSignatures),
+      buildOutputSignatureForSourceShift(signature, shift),
       numericValue ?? value,
     )
   })
@@ -903,13 +861,19 @@ function upsertOutputRow(
   payload: Omit<RowPayload, "valueMap"> & { valueMap: Map<string, CellValue> },
   outputSignatures: string[],
 ): void {
-  const rowKey = buildPerGramasiRowKey(payload.line, payload.rasa, payload.metric)
+  const rowKey = buildPerGramasiRowKey(
+    payload.line,
+    payload.rasa,
+    payload.gramasi,
+    payload.metric,
+  )
   const existing = rows.get(rowKey)
 
   if (!existing) {
     rows.set(rowKey, {
       line: payload.line,
       rasa: payload.rasa,
+      gramasi: payload.gramasi,
       matchStatus: payload.matchStatus,
       confidence: payload.confidence,
       ppicReferences: payload.ppicReference ? new Set([payload.ppicReference]) : new Set<string>(),
@@ -938,7 +902,12 @@ function ensureFixedMetricRows(
   fallbackValueMaps?: Map<string, Map<string, CellValue>>,
 ): void {
   FIXED_PER_GRAMASI_METRICS.forEach((metric) => {
-    const rowKey = buildPerGramasiRowKey(payload.line, payload.rasa, metric)
+    const rowKey = buildPerGramasiRowKey(
+      payload.line,
+      payload.rasa,
+      payload.gramasi,
+      metric,
+    )
     const normalizedMetric = normalizeText(metric)
     const fallbackValueMap = fallbackValueMaps?.get(normalizedMetric) ?? buildEmptyValueMap(outputSignatures)
 
@@ -958,6 +927,7 @@ function ensureFixedMetricRows(
     rows.set(rowKey, {
       line: payload.line,
       rasa: payload.rasa,
+      gramasi: payload.gramasi,
       matchStatus: payload.matchStatus,
       confidence: payload.confidence,
       ppicReferences: payload.ppicReference ? new Set([payload.ppicReference]) : new Set<string>(),
@@ -972,9 +942,11 @@ function ensureFixedMetricRows(
 function buildManualMetricFallbackMaps(
   rows: ParsedManualMetricEntry[],
   sourceSignatures: string[],
-  outputSignatures: string[],
+  _outputSignatures: string[],
   reference: ParsedPpicReference | undefined,
   gramasi: string,
+  mode: "exact" | "primary",
+  candidateGramasis: string[],
 ): Map<string, Map<string, CellValue>> {
   const result = new Map<string, Map<string, CellValue>>()
 
@@ -985,8 +957,11 @@ function buildManualMetricFallbackMaps(
         row.valueMap,
         sourceSignatures,
         row.shift,
-        outputSignatures,
-        (signature) => resolveSlotIndexForSignature(reference, signature, gramasi),
+        _outputSignatures,
+        (signature) =>
+          mode === "exact"
+            ? isGramasiActiveForSignature(reference, signature, gramasi)
+            : isPrimaryGramasiForSignature(reference, signature, gramasi, candidateGramasis),
       ),
     )
   })
@@ -994,19 +969,33 @@ function buildManualMetricFallbackMaps(
   return result
 }
 
-function resolveSlotIndexForSignature(
+function isGramasiActiveForSignature(
   reference: ParsedPpicReference | undefined,
   signature: string,
   gramasi: string,
-): number | null {
-  if (!isDetailColumnSignature(signature)) return 1
-  if (!reference) return null
+): boolean {
+  if (!isDetailColumnSignature(signature)) return true
+  if (gramasi === "-") return true
+  if (!reference) return false
   const bySignature = reference.perSignature.get(signature)
-  if (!bySignature) return null
+  if (!bySignature) return false
+  return bySignature.mappedGramasis.includes(gramasi)
+}
 
-  const index = bySignature.mappedGramasis.findIndex((value) => value === gramasi)
-  if (index >= 0) return index + 1
-  return null
+function isPrimaryGramasiForSignature(
+  reference: ParsedPpicReference | undefined,
+  signature: string,
+  gramasi: string,
+  candidateGramasis: string[],
+): boolean {
+  if (!isDetailColumnSignature(signature)) return true
+  if (gramasi === "-") return true
+  if (!reference) return false
+  const bySignature = reference.perSignature.get(signature)
+  if (!bySignature) return false
+  const allowed = bySignature.mappedGramasis.filter((value) => candidateGramasis.includes(value))
+  if (allowed.length === 0) return false
+  return allowed[0] === gramasi
 }
 
 function collectTandemOutputSignaturesForValueMap(
@@ -1015,7 +1004,6 @@ function collectTandemOutputSignaturesForValueMap(
   signatures: string[],
   shift: string,
   gramasi: string,
-  outputSignatures: string[],
 ): Set<string> {
   if (!reference) return new Set<string>()
 
@@ -1023,9 +1011,8 @@ function collectTandemOutputSignaturesForValueMap(
   const tandemOutputSignatures = activeSignatures.flatMap((signature) => {
     const bySignature = reference.perSignature.get(signature)
     if (!bySignature || bySignature.runMode !== "tandem") return []
-    const slotIndex = resolveSlotIndexForSignature(reference, signature, gramasi)
-    if (slotIndex === null) return []
-    return [buildOutputSignatureForSourceSlot(signature, shift, slotIndex, outputSignatures)]
+    if (!isGramasiActiveForSignature(reference, signature, gramasi)) return []
+    return [buildOutputSignatureForSourceShift(signature, shift)]
   })
 
   return new Set(tandemOutputSignatures)
@@ -1192,7 +1179,7 @@ export function buildEepeManualPerGramasiDerivedResult({
   const gramasiRows = parseGramasiRows(cutoffGramasiAoa)
   const knownGramasi = parseKnownGramasiValues(cutoffGramasiAoa)
   const ppicByKey = parsePpicReferences(cutoffPpicAoa, knownGramasi)
-  const outputColumnDefs = buildDynamicOutputColumnDefs(sourceSignatures, ppicByKey)
+  const outputColumnDefs = buildDynamicOutputColumnDefs(sourceSignatures)
   const outputSignatures = outputColumnDefs.map((column) => column.signature)
   const headers = buildHeaders(outputColumnDefs)
   const gramasiByKey = new Map<string, ParsedGramasiEntry[]>()
@@ -1286,7 +1273,8 @@ export function buildEepeManualPerGramasiDerivedResult({
             sourceSignatures,
             manual.shift,
             outputSignatures,
-            (signature) => resolveSlotIndexForSignature(reference, signature, gramasi),
+            (signature) =>
+              isPrimaryGramasiForSignature(reference, signature, gramasi, fallbackGramasis),
           )
           upsertOutputRow(
             outputRows,
@@ -1306,14 +1294,18 @@ export function buildEepeManualPerGramasiDerivedResult({
             outputSignatures,
           )
 
-          const rowKey = buildPerGramasiRowKey(manual.line, manual.rasa, "TOTAL BS (MANUAL)")
+          const rowKey = buildPerGramasiRowKey(
+            manual.line,
+            manual.rasa,
+            gramasi,
+            "TOTAL BS (MANUAL)",
+          )
           collectTandemOutputSignaturesForValueMap(
             reference,
             projectedManualValueMap,
             sourceSignatures,
             manual.shift,
             gramasi,
-            outputSignatures,
           ).forEach((signature) => {
             tandemCellKeys.add(
               buildPerGramasiTandemCellKey(rowKey, signature),
@@ -1340,6 +1332,8 @@ export function buildEepeManualPerGramasiDerivedResult({
               outputSignatures,
               reference,
               gramasi,
+              "primary",
+              fallbackGramasis,
             ),
           )
         })
@@ -1375,24 +1369,28 @@ export function buildEepeManualPerGramasiDerivedResult({
             ratio,
             metric: detail.metric,
             valueMap: projectValueMapToOutput(
-              detail.valueMap,
-              sourceSignatures,
-              detail.shift,
-              outputSignatures,
-              (signature) => resolveSlotIndexForSignature(reference, signature, detail.gramasi),
-            ),
+            detail.valueMap,
+            sourceSignatures,
+            detail.shift,
+            outputSignatures,
+            (signature) => isGramasiActiveForSignature(reference, signature, detail.gramasi),
+          ),
           },
           outputSignatures,
         )
 
-        const rowKey = buildPerGramasiRowKey(detail.line, detail.rasa, detail.metric)
+        const rowKey = buildPerGramasiRowKey(
+          detail.line,
+          detail.rasa,
+          detail.gramasi,
+          detail.metric,
+        )
         collectTandemOutputSignaturesForValueMap(
           reference,
           detail.valueMap,
           sourceSignatures,
           detail.shift,
           detail.gramasi,
-          outputSignatures,
         ).forEach((signature) => {
           tandemCellKeys.add(
             buildPerGramasiTandemCellKey(rowKey, signature),
@@ -1442,6 +1440,8 @@ export function buildEepeManualPerGramasiDerivedResult({
               outputSignatures,
               reference,
               gramasi,
+              "exact",
+              [gramasi],
             ),
           )
       })
@@ -1459,7 +1459,8 @@ export function buildEepeManualPerGramasiDerivedResult({
             sourceSignatures,
             manual.shift,
             outputSignatures,
-            (signature) => resolveSlotIndexForSignature(reference, signature, gramasi),
+            (signature) =>
+              isPrimaryGramasiForSignature(reference, signature, gramasi, fallbackGramasis),
           )
           upsertOutputRow(
             outputRows,
@@ -1482,14 +1483,18 @@ export function buildEepeManualPerGramasiDerivedResult({
             outputSignatures,
           )
 
-          const rowKey = buildPerGramasiRowKey(manual.line, manual.rasa, "TOTAL BS (MANUAL)")
+          const rowKey = buildPerGramasiRowKey(
+            manual.line,
+            manual.rasa,
+            gramasi,
+            "TOTAL BS (MANUAL)",
+          )
           collectTandemOutputSignaturesForValueMap(
             reference,
             projectedResidualValueMap,
             sourceSignatures,
             manual.shift,
             gramasi,
-            outputSignatures,
           ).forEach((signature) => {
             tandemCellKeys.add(
               buildPerGramasiTandemCellKey(rowKey, signature),
@@ -1519,6 +1524,8 @@ export function buildEepeManualPerGramasiDerivedResult({
               outputSignatures,
               reference,
               gramasi,
+              "primary",
+              fallbackGramasis,
             ),
           )
         })
@@ -1527,16 +1534,17 @@ export function buildEepeManualPerGramasiDerivedResult({
 
   const bodyRows = Array.from(outputRows.values())
     .sort((left, right) =>
-      [left.line, left.rasa, left.metric]
+      [left.line, left.rasa, left.gramasi]
         .join("|")
-        .localeCompare([right.line, right.rasa, right.metric].join("|")),
+        .localeCompare([right.line, right.rasa, right.gramasi].join("|")) ||
+      left.metric.localeCompare(right.metric),
     )
     .map((row) =>
       buildOutputRow(
         {
           line: row.line,
           rasa: row.rasa,
-          gramasi: "",
+          gramasi: row.gramasi,
           matchStatus: row.matchStatus,
           confidence: row.confidence,
           ppicReference: summarizeRowLevelPpicReferences(row.ppicReferences),

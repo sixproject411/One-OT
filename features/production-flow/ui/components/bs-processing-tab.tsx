@@ -1828,10 +1828,7 @@ function BsProcessingPerGramasiPanel({
     setIsExportingCsv(true);
     await new Promise((resolve) => setTimeout(resolve, 50));
     const csv = buildSanitizedCsv(filteredAoa, dateDisplayMode);
-    const baseFileName = buildExportBaseFilename(
-      gramasiData?.metadata.fileName || manualData?.metadata.fileName || "EEPE Manual Per Gramasi",
-      "EEPE Manual Per Gramasi - Pengolahan BS",
-    );
+    const baseFileName = buildEepeExportFileName("eepe-manual-per-gramasi");
     downloadTextFile(
       `${baseFileName}.csv`,
       `\uFEFF${csv}`,
@@ -3951,10 +3948,12 @@ function BsProcessingPanel({
     setIsExportingCsv(true);
     await new Promise((resolve) => setTimeout(resolve, 50));
     const csv = buildSanitizedCsv(filteredAoa, dateDisplayMode);
-    const sheetLabel = data.metadata.sheetName || defaultSheetName;
-    const baseFileName = buildExportBaseFilename(
-      data.metadata.fileName,
-      `${sheetLabel} - Pengolahan BS`,
+    const baseFileName = buildEepeExportFileName(
+      source === "bp"
+        ? "bs-bp"
+        : source === "eepe-manual-pershift"
+          ? "eepe-manual-pershift"
+          : "eepe-manual",
     );
     downloadTextFile(
       `${baseFileName}.csv`,

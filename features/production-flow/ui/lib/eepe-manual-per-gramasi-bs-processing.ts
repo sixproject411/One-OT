@@ -206,9 +206,21 @@ function isGrandColumnSignature(signature: string): boolean {
 }
 
 function getDayLabelFromPrimary(primary: string): string {
-  const match = primary.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
-  if (!match) return ""
-  const [, day, month, year] = match
+  const slashMatch = primary.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  const isoMatch = primary.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+
+  let day = ""
+  let month = ""
+  let year = ""
+
+  if (slashMatch) {
+    ;[, day, month, year] = slashMatch
+  } else if (isoMatch) {
+    ;[, year, month, day] = isoMatch
+  } else {
+    return ""
+  }
+
   const date = new Date(Number(year), Number(month) - 1, Number(day))
   const labels = ["MG", "SN", "SL", "RB", "KM", "JM", "SB"]
   return labels[date.getDay()] ?? ""

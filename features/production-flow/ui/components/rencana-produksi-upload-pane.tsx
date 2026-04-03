@@ -40,6 +40,21 @@ type RpPlanSource = "update" | "awal"
 type UploadMode = "single" | "bundle"
 type BundleSlotStatus = "idle" | "ready" | "saving" | "success" | "error"
 
+const MONTH_SELECT_OPTIONS = [
+  { value: "01", label: "Januari" },
+  { value: "02", label: "Februari" },
+  { value: "03", label: "Maret" },
+  { value: "04", label: "April" },
+  { value: "05", label: "Mei" },
+  { value: "06", label: "Juni" },
+  { value: "07", label: "Juli" },
+  { value: "08", label: "Agustus" },
+  { value: "09", label: "September" },
+  { value: "10", label: "Oktober" },
+  { value: "11", label: "November" },
+  { value: "12", label: "Desember" },
+] as const
+
 const WEEK_GROUPING_SUPPORTED_PRESETS = [
   "rp-wafer",
   "lhp-input-fg",
@@ -224,6 +239,20 @@ export function RencanaProduksiUploadPane({
     ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(weekGroupingUpdatedAt)
     : "Belum pernah disimpan"
   const verificationMonthLabel = reportMonth || "Belum dipilih"
+  const [selectedYear = "", selectedMonthNumber = ""] = reportMonth.split("-")
+  const reportYearOptions = Array.from(
+    new Set(
+      reportMonthOptions
+        .map((option) => option.split("-")[0])
+        .filter(Boolean),
+    ),
+  ).sort()
+  const handleReportYearChange = (year: string) => {
+    setReportMonth(year && selectedMonthNumber ? `${year}-${selectedMonthNumber}` : "")
+  }
+  const handleReportMonthNumberChange = (monthNumber: string) => {
+    setReportMonth(selectedYear && monthNumber ? `${selectedYear}-${monthNumber}` : "")
+  }
   const bundleProgressValue = bundleProgress && bundleProgress.total > 0
     ? (bundleProgress.processed / bundleProgress.total) * 100
     : 0
@@ -293,20 +322,39 @@ export function RencanaProduksiUploadPane({
             </Label>
           </RadioGroup>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,180px)_minmax(0,220px)]">
+            <div className="min-w-0 space-y-1">
+              <Label>Tahun</Label>
+              <Select
+                value={selectedYear}
+                onValueChange={handleReportYearChange}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Pilih tahun" />
+                </SelectTrigger>
+                <SelectContent>
+                  {reportYearOptions.map((year) => (
+                    <SelectItem key={year} value={year}>
+                      {year}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
             <div className="min-w-0 space-y-1">
               <Label>Bulan</Label>
               <Select
-                value={reportMonth}
-                onValueChange={setReportMonth}
+                value={selectedMonthNumber}
+                onValueChange={handleReportMonthNumberChange}
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue />
+                  <SelectValue placeholder="Pilih bulan" />
                 </SelectTrigger>
                 <SelectContent>
-                  {reportMonthOptions.map((month) => (
-                    <SelectItem key={month} value={month}>
-                      {month}
+                  {MONTH_SELECT_OPTIONS.map((month) => (
+                    <SelectItem key={month.value} value={month.value}>
+                      {month.label}
                     </SelectItem>
                   ))}
                 </SelectContent>

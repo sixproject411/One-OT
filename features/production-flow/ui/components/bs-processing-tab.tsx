@@ -767,10 +767,7 @@ async function exportStyledBsExcel({
         }
       }
       }
-
-
     }
-  }
 
   for (let c = 0; c < cols; c += 1) {
     if (
@@ -2206,10 +2203,6 @@ function BsProcessingPerGramasiPanel({
     leftColKeep,
   });
   const baseFileName = buildEepeExportFileName("eepe-manual-per-gramasi");
-  const sheetName = sanitizeSheetNameForExcel(
-    `${data.metadata.sheetName || defaultSheetName}_Olah`
-  );
-
   await exportStyledBsExcel({
     exportAoa,
     unitCol,
@@ -4594,10 +4587,7 @@ function BsProcessingPanel({
               cell.alignment = centerAlign;
             }
 
-            if (r > bpMetricHeaderRowIndex && c >= 4 && typeof value === "number") {
-              const isPercentRow = String(filteredAoa[r]?.[1] ?? "").trim() === "%";
-              cell.numFmt = isPercentRow ? "0.00%" : "#,##0.00";
-            }
+
           }
         }
 

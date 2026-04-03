@@ -402,6 +402,10 @@ function parseNumericExcelExportCell(raw: CellValue): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function shouldBlankBpExportNumber(value: number): boolean {
+  return Object.is(value, 0) || Object.is(value, -0);
+}
+
 function buildNumericBpExcelExportAoa(
   aoa: CellValue[][],
   dateDisplayMode: DateDisplayMode,
@@ -416,7 +420,8 @@ function buildNumericBpExcelExportAoa(
       }
 
       const parsedNumber = parseNumericExcelExportCell(cell);
-      return parsedNumber === null ? cell : parsedNumber;
+      if (parsedNumber === null) return cell;
+      return shouldBlankBpExportNumber(parsedNumber) ? "" : parsedNumber;
     }),
   );
 }
@@ -3834,6 +3839,8 @@ function BsProcessingPanel({
           for (let c = 0; c < cols; c += 1) {
             const cell = ws.getCell(r + 1, c + 1);
             const value = exportAoa[r]?.[c];
+            const isBodyCell = r > bpMetricHeaderRowIndex && c >= 4;
+            const isBlankBodyCell = isBodyCell && (value === "" || value === null || value === undefined);
 
             cell.value =
               value === null || value === undefined ? "" : (value as string | number | boolean | Date);
@@ -3847,10 +3854,10 @@ function BsProcessingPanel({
               cell.fill = fillHeaderM;
               cell.font = { ...headerFont, color: { argb: headerMediumTextArgb } };
               cell.alignment = centerAlign;
-            } else if (rowTint === "total") {
+            } else if (rowTint === "total" && !isBlankBodyCell) {
               cell.fill = fillTotal;
               cell.font = { bold: true, size: 10, color: { argb: totalTextArgb } };
-            } else if (rowTint === "subtotal") {
+            } else if (rowTint === "subtotal" && !isBlankBodyCell) {
               cell.fill = fillSubtotal;
               cell.font = { bold: true, size: 10, color: { argb: subtotalTextArgb } };
             }
@@ -3863,27 +3870,31 @@ function BsProcessingPanel({
               bpMetricHeaderRowIndex,
             );
 
-            if (cellTint === "period") {
+            if (!isBlankBodyCell && cellTint === "period") {
               cell.fill = fillPeriod;
               cell.font = { ...(cell.font ?? {}), color: { argb: periodTextArgb } };
-            } else if (cellTint === "ytd") {
+            } else if (!isBlankBodyCell && cellTint === "ytd") {
               cell.fill = fillYtd;
               cell.font = { ...(cell.font ?? {}), color: { argb: ytdTextArgb } };
-            } else if (cellTint === "grand") {
+            } else if (!isBlankBodyCell && cellTint === "grand") {
               cell.fill = fillGrand;
               cell.font = { ...(cell.font ?? {}), color: { argb: grandTextArgb } };
-            } else if (cellTint === "pct-bad") {
+            } else if (!isBlankBodyCell && cellTint === "pct-bad") {
               cell.fill = fillPctBad;
               cell.font = { ...(cell.font ?? {}), color: { argb: pctBadTextArgb } };
-            } else if (cellTint === "pct-equal") {
+            } else if (!isBlankBodyCell && cellTint === "pct-equal") {
               cell.fill = fillPctEqual;
               cell.font = { ...(cell.font ?? {}), color: { argb: pctEqualTextArgb } };
-            } else if (cellTint === "pct-good") {
+            } else if (!isBlankBodyCell && cellTint === "pct-good") {
               cell.fill = fillPctGood;
               cell.font = { ...(cell.font ?? {}), color: { argb: pctGoodTextArgb } };
             }
 
             if (r < bpHeaderRows) {
+              cell.alignment = centerAlign;
+            }
+
+            if (r > bpMetricHeaderRowIndex && c >= 5) {
               cell.alignment = centerAlign;
             }
 

@@ -230,6 +230,19 @@ function collectRowValues(
   return map
 }
 
+function stripNegativeNumericValues(valueMap: Map<string, CellValue>): Map<string, CellValue> {
+  const sanitized = new Map<string, CellValue>()
+  valueMap.forEach((value, signature) => {
+    const numeric = toNumber(value)
+    if (numeric !== null && numeric < 0) {
+      sanitized.set(signature, "")
+      return
+    }
+    sanitized.set(signature, value)
+  })
+  return sanitized
+}
+
 function normalizeKeyPart(value: CellValue): string {
   return String(value ?? "").trim().toUpperCase()
 }
@@ -246,7 +259,7 @@ function parseManualTotalRows(aoa: CellValue[][]): Map<string, ParsedManualEntry
     const shift = normalizeKeyPart(row[2])
     if (!line || !rasa || !shift) return
 
-    const valueMap = collectRowValues(row, byIndex)
+    const valueMap = stripNegativeNumericValues(collectRowValues(row, byIndex))
     if (!hasMeaningfulNumericValue(valueMap)) return
 
     const key = `${line}|${rasa}|${shift}`
@@ -267,7 +280,7 @@ function parseManualMetricRows(aoa: CellValue[][]): ParsedManualMetricEntry[] {
     const metric = String(row[3] ?? "").trim()
     if (!line || !rasa || !shift || !isFixedPerGramasiMetric(metric)) return
 
-    const valueMap = collectRowValues(row, byIndex)
+    const valueMap = stripNegativeNumericValues(collectRowValues(row, byIndex))
     if (!hasMeaningfulNumericValue(valueMap)) return
 
     result.push({
@@ -295,7 +308,7 @@ function parseGramasiRows(aoa: CellValue[][]): ParsedGramasiEntry[] {
     const metric = String(row[4] ?? "").trim()
     if (!line || !rasa || !gramasi || !shift || !metric) return
 
-    const valueMap = collectRowValues(row, byIndex)
+    const valueMap = stripNegativeNumericValues(collectRowValues(row, byIndex))
     if (!hasMeaningfulNumericValue(valueMap)) return
 
     result.push({
@@ -857,13 +870,18 @@ function projectValueMapToOutput(
   sourceSignatures.forEach((signature) => {
     const value = sourceValueMap.get(signature)
     if (value === undefined || value === null || value === "") return
+    const numericValue = toNumber(value)
+    if (numericValue !== null && numericValue < 0) return
     let slotIndex: number | undefined
     if (resolveSlotIndex) {
       const resolvedSlotIndex = resolveSlotIndex(signature)
       if (resolvedSlotIndex === null && isDetailColumnSignature(signature)) return
       slotIndex = resolvedSlotIndex ?? undefined
     }
-    out.set(buildOutputSignatureForSourceSlot(signature, shift, slotIndex, outputSignatures), value)
+    out.set(
+      buildOutputSignatureForSourceSlot(signature, shift, slotIndex, outputSignatures),
+      numericValue ?? value,
+    )
   })
 
   return out

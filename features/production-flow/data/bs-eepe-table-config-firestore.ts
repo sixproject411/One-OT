@@ -10,6 +10,7 @@ import {
 
 import { db } from "@/lib/firebase/config"
 import { sanitizeMonthKey } from "@/features/production-flow/data/month-key-utils"
+import type { EepeManualTotalPlacement } from "@/features/production-flow/data/bs-processing-style-firestore"
 import type { Density, HeaderMode } from "@/features/production-flow/ui/lib/dashboard-utils"
 import type { DateDisplayMode } from "@/features/production-flow/ui/lib/date-display"
 import type {
@@ -42,6 +43,7 @@ interface BsEepeTableConfig {
   eepeRasaMode: EepeManualRasaMode
   showEepeInputOutput: boolean
   showEepeLineSeparator: boolean
+  eepeTotalPlacement: EepeManualTotalPlacement
   cutoffDay: number | null
   columnVisibility: BsColumnVisibility
   rejectComparison: BsEepeRejectComparisonConfig
@@ -81,6 +83,7 @@ const DEFAULT_BS_EEPE_TABLE_CONFIG: BsEepeTableConfig = {
   eepeRasaMode: "detail",
   showEepeInputOutput: true,
   showEepeLineSeparator: true,
+  eepeTotalPlacement: "bottom",
   cutoffDay: null,
   columnVisibility: DEFAULT_BS_EEPE_COLUMN_VISIBILITY,
   rejectComparison: {
@@ -150,6 +153,10 @@ function parseEepeRasaMode(raw: unknown): EepeManualRasaMode {
   return raw === "total" ? "total" : "detail"
 }
 
+function parseEepeTotalPlacement(raw: unknown): EepeManualTotalPlacement {
+  return raw === "top" ? "top" : "bottom"
+}
+
 function parseComparisonStatusFilter(raw: unknown): BsEepeComparisonStatusFilter {
   return raw === "gap" || raw === "missing" || raw === "duplicate-note" || raw === "match"
     ? raw
@@ -205,6 +212,7 @@ function parseConfig(raw: unknown): BsEepeTableConfig {
       raw.showEepeLineSeparator,
       DEFAULT_BS_EEPE_TABLE_CONFIG.showEepeLineSeparator,
     ),
+    eepeTotalPlacement: parseEepeTotalPlacement(raw.eepeTotalPlacement),
     cutoffDay: parseCutoffDay(raw.cutoffDay),
     columnVisibility: parseColumnVisibility(raw.columnVisibility),
     rejectComparison: parseRejectComparisonConfig(raw.rejectComparison),

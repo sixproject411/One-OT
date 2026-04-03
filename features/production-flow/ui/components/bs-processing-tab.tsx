@@ -75,6 +75,13 @@ import {
   type BsEepeTableConfig,
 } from "@/features/production-flow/data/bs-eepe-table-config-firestore";
 import {
+  DEFAULT_BS_EEPE_PER_GRAMASI_TABLE_CONFIG,
+  saveBsEepePerGramasiTableConfig,
+  subscribeBsEepePerGramasiTableConfig,
+  type BsEepePerGramasiTableConfig,
+  type PerGramasiCoverageFilter,
+} from "@/features/production-flow/data/bs-eepe-per-gramasi-table-config-firestore";
+import {
   saveBpBsEstimations,
   subscribeBpBsEstimations,
   type BpBsEstimationDocument,
@@ -309,7 +316,12 @@ function getEepeNoticeLabel(
   }
 }
 
-function buildBsTableConfigSignature(config: BsBpTableConfig | BsEepeTableConfig): string {
+function buildBsTableConfigSignature(
+  config:
+    | BsBpTableConfig
+    | BsEepeTableConfig
+    | BsEepePerGramasiTableConfig,
+): string {
   return JSON.stringify(config);
 }
 
@@ -1692,8 +1704,6 @@ export function BsProcessingTab({
   );
 }
 
-type PerGramasiCoverageFilter = "all" | "tandem";
-
 interface BsProcessingPerGramasiPanelProps {
   manualData: EepeManualPershiftSavedDocument | null;
   ppicData: EepeManualPpicPershiftSavedDocument | null;
@@ -1714,6 +1724,7 @@ function BsProcessingPerGramasiPanel({
   styleConfig,
 }: BsProcessingPerGramasiPanelProps) {
   const activeTableStyle = styleConfig.eepeManual;
+  const { user, userProfile } = useAuth();
   const [density, setDensity] = useState<Density>("compact");
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel");
   const [dateDisplayMode, setDateDisplayMode] =
@@ -1732,14 +1743,184 @@ function BsProcessingPerGramasiPanel({
   const [showEepeInputOutput, setShowEepeInputOutput] = useState(true);
   const [showEepeLineSeparator, setShowEepeLineSeparator] = useState(true);
   const [eepeTotalPlacement, setEepeTotalPlacement] =
-    useState<EepeManualTotalPlacement>(styleConfig.eepeManualTotalPlacement);
+    useState<EepeManualTotalPlacement>("bottom");
   const [coverageFilter, setCoverageFilter] =
     useState<PerGramasiCoverageFilter>("all");
   const [isAutoFitting, setIsAutoFitting] = useState(false);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const tableConfigSkipSaveRef = useRef(false);
+  const tableConfigLastAppliedSignatureRef = useRef<string | null>(null);
+  const tableConfigLastSavedSignatureRef = useRef<string | null>(null);
+  const tableConfigSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const [tableConfigSnapshotKey, setTableConfigSnapshotKey] = useState("");
   const preferredMonth = Number.parseInt(reportMonthKey.split("-")[1] ?? "", 10);
   const hasAnyData = Boolean(manualData || ppicData || gramasiData);
+
+  const persistedTableConfig = useMemo<BsEepePerGramasiTableConfig>(
+    () => ({
+      density,
+      headerMode,
+      dateDisplayMode,
+      hideEmptyRows,
+      eepeDisplayMode,
+      eepeRasaMode,
+      showEepeInputOutput,
+      showEepeLineSeparator,
+      eepeTotalPlacement,
+      cutoffDay,
+      columnVisibility,
+      coverageFilter,
+    }),
+    [
+      columnVisibility,
+      coverageFilter,
+      cutoffDay,
+      dateDisplayMode,
+      density,
+      eepeDisplayMode,
+      eepeRasaMode,
+      eepeTotalPlacement,
+      headerMode,
+      hideEmptyRows,
+      showEepeInputOutput,
+      showEepeLineSeparator,
+    ],
+  );
+
+  useEffect(() => {
+    if (!reportMonthKey) {
+      setTableConfigSnapshotKey("");
+      tableConfigLastAppliedSignatureRef.current = buildBsTableConfigSignature(
+        DEFAULT_BS_EEPE_PER_GRAMASI_TABLE_CONFIG,
+      );
+      tableConfigLastSavedSignatureRef.current = null;
+      return () => {};
+    }
+
+    const snapshotKey = `${projectId}:eepe-manual-per-gramasi:${reportMonthKey}`;
+    const handleConfigDoc = (
+      config: BsEepePerGramasiTableConfig,
+      hasPendingWrites: boolean,
+    ) => {
+      const nextSignature = buildBsTableConfigSignature(config);
+      if (tableConfigLastAppliedSignatureRef.current === nextSignature) {
+        setTableConfigSnapshotKey(snapshotKey);
+        if (!hasPendingWrites) {
+          tableConfigLastSavedSignatureRef.current = nextSignature;
+        }
+        return;
+      }
+
+      tableConfigSkipSaveRef.current = true;
+      tableConfigLastAppliedSignatureRef.current = nextSignature;
+      if (!hasPendingWrites) {
+        tableConfigLastSavedSignatureRef.current = nextSignature;
+      }
+
+      setDensity(config.density);
+      setHeaderMode(config.headerMode);
+      setDateDisplayMode(config.dateDisplayMode);
+      setHideEmptyRows(config.hideEmptyRows);
+      setEepeDisplayMode(config.eepeDisplayMode);
+      setEepeRasaMode(config.eepeRasaMode);
+      setShowEepeInputOutput(config.showEepeInputOutput);
+      setShowEepeLineSeparator(config.showEepeLineSeparator);
+      setEepeTotalPlacement(config.eepeTotalPlacement);
+      setCutoffDay(config.cutoffDay);
+      setColumnVisibility(config.columnVisibility);
+      setCoverageFilter(config.coverageFilter);
+      setTableConfigSnapshotKey(snapshotKey);
+    };
+
+    const unsub = subscribeBsEepePerGramasiTableConfig(
+      projectId,
+      reportMonthKey,
+      (doc) => {
+        handleConfigDoc(
+          doc?.config ?? DEFAULT_BS_EEPE_PER_GRAMASI_TABLE_CONFIG,
+          doc?.metadata.hasPendingWrites ?? false,
+        );
+      },
+      () => {
+        handleConfigDoc(DEFAULT_BS_EEPE_PER_GRAMASI_TABLE_CONFIG, false);
+      },
+    );
+
+    return () => {
+      unsub();
+    };
+  }, [projectId, reportMonthKey]);
+
+  useEffect(() => {
+    const activeSnapshotKey = reportMonthKey
+      ? `${projectId}:eepe-manual-per-gramasi:${reportMonthKey}`
+      : "";
+    if (tableConfigSnapshotKey !== activeSnapshotKey) return;
+
+    const nextSignature = buildBsTableConfigSignature(persistedTableConfig);
+
+    if (tableConfigSkipSaveRef.current) {
+      tableConfigSkipSaveRef.current = false;
+      tableConfigLastAppliedSignatureRef.current = nextSignature;
+      return;
+    }
+
+    if (!user || !reportMonthKey) {
+      tableConfigLastAppliedSignatureRef.current = nextSignature;
+      return;
+    }
+
+    if (tableConfigLastSavedSignatureRef.current === nextSignature) {
+      tableConfigLastAppliedSignatureRef.current = nextSignature;
+      return;
+    }
+
+    if (tableConfigSaveTimerRef.current) {
+      clearTimeout(tableConfigSaveTimerRef.current);
+    }
+
+    tableConfigSaveTimerRef.current = setTimeout(() => {
+      const updatedBy = {
+        uid: user.uid,
+        fullName:
+          userProfile?.fullName ?? user.displayName ?? user.email ?? undefined,
+      };
+
+      void saveBsEepePerGramasiTableConfig(projectId, {
+        monthKey: reportMonthKey,
+        config: persistedTableConfig,
+        updatedBy,
+      }).then((result) => {
+        if (result.error) {
+          toast.error("Gagal menyimpan config table EEPE Manual Per Gramasi", {
+            description: result.error,
+          });
+          return;
+        }
+
+        tableConfigLastSavedSignatureRef.current = nextSignature;
+      });
+    }, 600);
+
+    tableConfigLastAppliedSignatureRef.current = nextSignature;
+
+    return () => {
+      if (tableConfigSaveTimerRef.current) {
+        clearTimeout(tableConfigSaveTimerRef.current);
+        tableConfigSaveTimerRef.current = null;
+      }
+    };
+  }, [
+    persistedTableConfig,
+    projectId,
+    reportMonthKey,
+    tableConfigSnapshotKey,
+    user,
+    userProfile?.fullName,
+  ]);
 
   const bsStyleCssVars = useMemo<CSSProperties>(
     () =>
@@ -2573,7 +2754,6 @@ function BsProcessingPanel({
     useState(false);
   const [isStyleOpen, setIsStyleOpen] = useState(false);
   const [isSavingStyle, setIsSavingStyle] = useState(false);
-  const [isSavingTotalPlacement, setIsSavingTotalPlacement] = useState(false);
 
   const [hideEmptyRows, setHideEmptyRows] = useState(false);
   const [showBpLineSeparator, setShowBpLineSeparator] = useState(true);
@@ -2595,7 +2775,7 @@ function BsProcessingPanel({
   const [showEepeInputOutput, setShowEepeInputOutput] = useState(true);
   const [showEepeLineSeparator, setShowEepeLineSeparator] = useState(true);
   const [eepeTotalPlacement, setEepeTotalPlacement] =
-    useState<EepeManualTotalPlacement>(styleConfig.eepeManualTotalPlacement);
+    useState<EepeManualTotalPlacement>(DEFAULT_BS_EEPE_TABLE_CONFIG.eepeTotalPlacement);
   const [lineEstimationModes, setLineEstimationModes] =
     useState<EepeManualModeByLine>({});
   const [eepeEstimationsDoc, setEepeEstimationsDoc] =
@@ -2678,6 +2858,7 @@ function BsProcessingPanel({
       eepeRasaMode,
       showEepeInputOutput,
       showEepeLineSeparator,
+      eepeTotalPlacement,
       cutoffDay,
       columnVisibility,
       rejectComparison: {
@@ -2694,6 +2875,7 @@ function BsProcessingPanel({
       density,
       eepeDisplayMode,
       eepeRasaMode,
+      eepeTotalPlacement,
       headerMode,
       hideEmptyRows,
       hideMatchedRows,
@@ -2716,11 +2898,6 @@ function BsProcessingPanel({
   useEffect(() => {
     setStyleDraft(cloneTableStyle(activeTableStyle));
   }, [activeTableStyle]);
-
-  useEffect(() => {
-    if (!isEepeSource(source)) return;
-    setEepeTotalPlacement(styleConfig.eepeManualTotalPlacement);
-  }, [source, styleConfig.eepeManualTotalPlacement]);
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -2774,6 +2951,7 @@ function BsProcessingPanel({
         setEepeRasaMode(eepeConfig.eepeRasaMode);
         setShowEepeInputOutput(eepeConfig.showEepeInputOutput);
         setShowEepeLineSeparator(eepeConfig.showEepeLineSeparator);
+        setEepeTotalPlacement(eepeConfig.eepeTotalPlacement);
         setComparisonStatusFilter(
           eepeConfig.rejectComparison.comparisonStatusFilter,
         );
@@ -4142,30 +4320,6 @@ function BsProcessingPanel({
     setStyleDraft(cloneTableStyle(defaultTableStyle));
   }
 
-  async function handleEepeTotalPlacementChange(
-    value: EepeManualTotalPlacement,
-  ) {
-    setEepeTotalPlacement(value);
-
-    if (!isEepePanel) return;
-
-    setIsSavingTotalPlacement(true);
-    const nextConfig: BsProcessingStyleConfig = {
-      ...styleConfig,
-      eepeManualTotalPlacement: value,
-    };
-
-    const { error } = await saveBsProcessingStyleConfig(projectId, nextConfig);
-    setIsSavingTotalPlacement(false);
-
-    if (error) {
-      toast.error(error);
-      return;
-    }
-
-    toast.success("Posisi total EEPE berhasil disimpan.");
-  }
-
   async function handleSaveStyle() {
     const normalized = normalizeTableStyleDraft(styleDraft);
     if (!normalized) {
@@ -5044,11 +5198,8 @@ function BsProcessingPanel({
                         <Select
                           value={eepeTotalPlacement}
                           onValueChange={(value) =>
-                            void handleEepeTotalPlacementChange(
-                              value as EepeManualTotalPlacement,
-                            )
+                            setEepeTotalPlacement(value as EepeManualTotalPlacement)
                           }
-                          disabled={isSavingTotalPlacement}
                         >
                           <SelectTrigger className="h-8 text-xs">
                             <SelectValue />

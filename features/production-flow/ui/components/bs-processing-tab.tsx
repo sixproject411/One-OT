@@ -757,6 +757,11 @@ async function exportStyledBsExcel({
         cell.alignment = centerAlign;
       }
 
+      // Center LINE (c=0) and SATUAN (unitCol)
+      if (unitCol !== undefined && r >= headerRows && (c === 0 || c === unitCol)) {
+        cell.alignment = centerAlign;
+      }
+
       // Numeric formatting for data cells
       if (unitCol !== undefined && r >= headerRows && c >= (dataStartCol ?? 0)) {
         const unit = String(exportAoa[r]?.[unitCol] ?? "").trim();

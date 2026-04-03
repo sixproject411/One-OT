@@ -10,6 +10,7 @@ import {
   useState,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import type { Alignment, Borders, Fill, Font } from "exceljs";
 import * as XLSX from "xlsx-js-style";
 import { Database, FileSpreadsheet, Loader2, Palette } from "lucide-react";
 import { toast } from "sonner";
@@ -370,6 +371,54 @@ function normalizeColorInputToHex(input: string): string | null {
 
 function hexToExcelRgb(hex: string): string {
   return hex.replace("#", "").toUpperCase();
+}
+
+function hexToExcelArgb(hex: string): string {
+  return `FF${hexToExcelRgb(hex)}`;
+}
+
+function downloadBlobFile(fileName: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function parseNumericExcelExportCell(raw: CellValue): number | null {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  if (typeof raw !== "string") return null;
+
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "—") return null;
+
+  const normalized = trimmed.endsWith("%")
+    ? trimmed.slice(0, -1).trim()
+    : trimmed;
+  const parsed = Number(normalized.replaceAll(",", ""));
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function buildNumericBpExcelExportAoa(
+  aoa: CellValue[][],
+  dateDisplayMode: DateDisplayMode,
+  metricHeaderRowIndex: number,
+): CellValue[][] {
+  const formattedAoa = buildDateFormattedAoA(aoa, dateDisplayMode);
+
+  return formattedAoa.map((row, rowIndex) =>
+    row.map((cell, colIndex) => {
+      if (rowIndex <= metricHeaderRowIndex || colIndex < 4) {
+        return cell;
+      }
+
+      const parsedNumber = parseNumericExcelExportCell(cell);
+      return parsedNumber === null ? cell : parsedNumber;
+    }),
+  );
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -3669,6 +3718,214 @@ function BsProcessingPanel({
     if (!data || filteredAoa.length === 0) return;
     setIsExportingExcel(true);
     await new Promise((resolve) => setTimeout(resolve, 50));
+
+    if (source === "bp") {
+      try {
+        const ExcelJS = await import("exceljs");
+        const exportAoa = buildNumericBpExcelExportAoa(
+          filteredAoa,
+          dateDisplayMode,
+          bpMetricHeaderRowIndex,
+        );
+        const wb = new ExcelJS.Workbook();
+        const rows = exportAoa.length;
+        const cols = exportAoa[0]?.length ?? 0;
+        const freezeColCount = Math.min(5, Math.max(cols - 1, 0));
+        const topLeftCellAddress = XLSX.utils.encode_cell({
+          r: Math.max(0, bpHeaderRows),
+          c: Math.max(0, freezeColCount),
+        });
+        const ws = wb.addWorksheet(
+          sanitizeSheetNameForExcel(`${data.metadata.sheetName || defaultSheetName}_Olah`),
+          {
+            views: [
+              {
+                state: "frozen",
+                xSplit: freezeColCount,
+                ySplit: bpHeaderRows,
+                topLeftCell: topLeftCellAddress,
+                activeCell: topLeftCellAddress,
+              },
+            ],
+          },
+        );
+
+        const border: Partial<Borders> = {
+          top: { style: "thin", color: { argb: "FFB0B0B0" } },
+          bottom: { style: "thin", color: { argb: "FFB0B0B0" } },
+          left: { style: "thin", color: { argb: "FFB0B0B0" } },
+          right: { style: "thin", color: { argb: "FFB0B0B0" } },
+        };
+        const centerAlign: Partial<Alignment> = {
+          horizontal: "center",
+          vertical: "middle",
+          wrapText: true,
+        };
+        const headerFont: Partial<Font> = { bold: true, size: 10 };
+        const fillHeaderL: Fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: hexToExcelArgb(activeTableStyle.row.headerLight.bg) },
+        };
+        const fillHeaderM: Fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: hexToExcelArgb(activeTableStyle.row.headerMedium.bg) },
+        };
+        const fillSubtotal: Fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: hexToExcelArgb(activeTableStyle.row.subtotal.bg) },
+        };
+        const fillTotal: Fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: hexToExcelArgb(activeTableStyle.row.total.bg) },
+        };
+        const fillPeriod: Fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: hexToExcelArgb(activeTableStyle.cell.period.bg) },
+        };
+        const fillYtd: Fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: hexToExcelArgb(activeTableStyle.cell.ytd.bg) },
+        };
+        const fillGrand: Fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: hexToExcelArgb(activeTableStyle.cell.grand.bg) },
+        };
+        const fillPctBad: Fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: hexToExcelArgb(activeTableStyle.cell.pctBad.bg) },
+        };
+        const fillPctEqual: Fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: hexToExcelArgb(activeTableStyle.cell.pctEqual.bg) },
+        };
+        const fillPctGood: Fill = {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: hexToExcelArgb(activeTableStyle.cell.pctGood.bg) },
+        };
+        const headerLightTextArgb = hexToExcelArgb(activeTableStyle.row.headerLight.text);
+        const headerMediumTextArgb = hexToExcelArgb(activeTableStyle.row.headerMedium.text);
+        const subtotalTextArgb = hexToExcelArgb(activeTableStyle.row.subtotal.text);
+        const totalTextArgb = hexToExcelArgb(activeTableStyle.row.total.text);
+        const periodTextArgb = hexToExcelArgb(activeTableStyle.cell.period.text);
+        const ytdTextArgb = hexToExcelArgb(activeTableStyle.cell.ytd.text);
+        const grandTextArgb = hexToExcelArgb(activeTableStyle.cell.grand.text);
+        const pctGoodTextArgb = hexToExcelArgb(activeTableStyle.cell.pctGood.text);
+        const pctEqualTextArgb = hexToExcelArgb(activeTableStyle.cell.pctEqual.text);
+        const pctBadTextArgb = hexToExcelArgb(activeTableStyle.cell.pctBad.text);
+
+        for (let r = 0; r < rows; r += 1) {
+          const rowTint =
+            r < bpMetricHeaderRowIndex
+              ? "header-light"
+              : r === bpMetricHeaderRowIndex
+                ? "header-medium"
+                : getBsDataRowTint(filteredAoa[r] ?? []);
+
+          for (let c = 0; c < cols; c += 1) {
+            const cell = ws.getCell(r + 1, c + 1);
+            const value = exportAoa[r]?.[c];
+
+            cell.value =
+              value === null || value === undefined ? "" : (value as string | number | boolean | Date);
+            cell.border = border;
+
+            if (rowTint === "header-light") {
+              cell.fill = fillHeaderL;
+              cell.font = { ...headerFont, color: { argb: headerLightTextArgb } };
+              cell.alignment = centerAlign;
+            } else if (rowTint === "header-medium") {
+              cell.fill = fillHeaderM;
+              cell.font = { ...headerFont, color: { argb: headerMediumTextArgb } };
+              cell.alignment = centerAlign;
+            } else if (rowTint === "total") {
+              cell.fill = fillTotal;
+              cell.font = { bold: true, size: 10, color: { argb: totalTextArgb } };
+            } else if (rowTint === "subtotal") {
+              cell.fill = fillSubtotal;
+              cell.font = { bold: true, size: 10, color: { argb: subtotalTextArgb } };
+            }
+
+            const cellTint = getBpCellTint(
+              filteredAoa,
+              r,
+              c,
+              grandColIndex,
+              bpMetricHeaderRowIndex,
+            );
+
+            if (cellTint === "period") {
+              cell.fill = fillPeriod;
+              cell.font = { ...(cell.font ?? {}), color: { argb: periodTextArgb } };
+            } else if (cellTint === "ytd") {
+              cell.fill = fillYtd;
+              cell.font = { ...(cell.font ?? {}), color: { argb: ytdTextArgb } };
+            } else if (cellTint === "grand") {
+              cell.fill = fillGrand;
+              cell.font = { ...(cell.font ?? {}), color: { argb: grandTextArgb } };
+            } else if (cellTint === "pct-bad") {
+              cell.fill = fillPctBad;
+              cell.font = { ...(cell.font ?? {}), color: { argb: pctBadTextArgb } };
+            } else if (cellTint === "pct-equal") {
+              cell.fill = fillPctEqual;
+              cell.font = { ...(cell.font ?? {}), color: { argb: pctEqualTextArgb } };
+            } else if (cellTint === "pct-good") {
+              cell.fill = fillPctGood;
+              cell.font = { ...(cell.font ?? {}), color: { argb: pctGoodTextArgb } };
+            }
+
+            if (r < bpHeaderRows) {
+              cell.alignment = centerAlign;
+            }
+
+            if (r > bpMetricHeaderRowIndex && c >= 4 && typeof value === "number") {
+              cell.numFmt = "#,##0.00";
+            }
+          }
+        }
+
+        for (let c = 0; c < cols; c += 1) {
+          if (c >= 5) {
+            ws.getColumn(c + 1).width = 10;
+            continue;
+          }
+
+          let max = 8;
+          for (let r = 0; r < rows; r += 1) {
+            const len = String(exportAoa[r]?.[c] ?? "").length;
+            if (len + 2 > max) max = len + 2;
+          }
+          ws.getColumn(c + 1).width = Math.min(max, 40);
+        }
+
+        const baseFileName = buildExportBaseFilename(
+          data.metadata.fileName,
+          `${data.metadata.sheetName || defaultSheetName} - Pengolahan BS`,
+        );
+        const buffer = await wb.xlsx.writeBuffer();
+        downloadBlobFile(
+          `${baseFileName}.xlsx`,
+          new Blob([buffer], {
+            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          }),
+        );
+        toast.success("Excel berhasil di-export");
+      } finally {
+        setIsExportingExcel(false);
+      }
+
+      return;
+    }
+
     const wb = XLSX.utils.book_new();
     const exportAoa = buildDateFormattedAoA(filteredAoa, dateDisplayMode);
     const ws = XLSX.utils.aoa_to_sheet(exportAoa);
@@ -3735,33 +3992,27 @@ function BsProcessingPanel({
 
     for (let r = 0; r < rows; r++) {
       const rowTint =
-        source === "bp"
-          ? r < bpMetricHeaderRowIndex
-            ? "header-light"
-            : r === bpMetricHeaderRowIndex
-              ? "header-medium"
-              : getBsDataRowTint(filteredAoa[r] ?? [])
-          : r < eepeSchema.headerRows - 1
-            ? "header-light"
-            : r === eepeSchema.headerRows - 1
-              ? "header-medium"
-              : eepeSchema.rasaCol !== null
-                ? (() => {
-                    const lineLabel = String(
-                      filteredAoa[r]?.[eepeSchema.lineCol] ?? "",
-                    )
-                      .trim()
-                      .toUpperCase();
-                    if (lineLabel === "TOTAL") return "total" as const;
-                    const rasaLabel = String(
-                      filteredAoa[r]?.[eepeSchema.rasaCol] ?? "",
-                    )
-                      .trim()
-                      .toUpperCase();
-                    if (rasaLabel === "TOTAL") return "subtotal" as const;
-                    return "none" as const;
-                  })()
-                : "none";
+        r < eepeSchema.headerRows - 1
+          ? "header-light"
+          : r === eepeSchema.headerRows - 1
+            ? "header-medium"
+            : eepeSchema.rasaCol !== null
+              ? (() => {
+                  const lineLabel = String(
+                    filteredAoa[r]?.[eepeSchema.lineCol] ?? "",
+                  )
+                    .trim()
+                    .toUpperCase();
+                  if (lineLabel === "TOTAL") return "total" as const;
+                  const rasaLabel = String(
+                    filteredAoa[r]?.[eepeSchema.rasaCol] ?? "",
+                  )
+                    .trim()
+                    .toUpperCase();
+                  if (rasaLabel === "TOTAL") return "subtotal" as const;
+                  return "none" as const;
+                })()
+              : "none";
 
       for (let c = 0; c < cols; c++) {
         const ref = XLSX.utils.encode_cell({ r, c });
@@ -3787,59 +4038,51 @@ function BsProcessingPanel({
         }
 
         const cellTint =
-          source === "bp"
-            ? getBpCellTint(
-                filteredAoa,
-                r,
-                c,
-                grandColIndex,
-                bpMetricHeaderRowIndex,
-              )
-            : c < eepeSchema.dataStartCol
-              ? "none"
-              : r < eepeSchema.headerRows
-                ? (() => {
-                    const metricHeaderRowIndex = Math.max(
-                      0,
-                      eepeSchema.headerRows - 1,
-                    );
-                    if (r < metricHeaderRowIndex) return "none" as const;
-                    const headerVal = String(
-                      filteredAoa[metricHeaderRowIndex]?.[c] ?? "",
-                    ).trim();
-                    if (isPeriodLabel(headerVal)) return "period" as const;
-                    if (headerVal.startsWith("YTD")) return "ytd" as const;
-                    if (headerVal === "GRAND") return "grand" as const;
+          c < eepeSchema.dataStartCol
+            ? "none"
+            : r < eepeSchema.headerRows
+              ? (() => {
+                  const metricHeaderRowIndex = Math.max(
+                    0,
+                    eepeSchema.headerRows - 1,
+                  );
+                  if (r < metricHeaderRowIndex) return "none" as const;
+                  const headerVal = String(
+                    filteredAoa[metricHeaderRowIndex]?.[c] ?? "",
+                  ).trim();
+                  if (isPeriodLabel(headerVal)) return "period" as const;
+                  if (headerVal.startsWith("YTD")) return "ytd" as const;
+                  if (headerVal === "GRAND") return "grand" as const;
+                  return "none" as const;
+                })()
+              : (() => {
+                  if (
+                    eepeSchema.rasaCol === null ||
+                    eepeSchema.estimasiCol === null
+                  )
                     return "none" as const;
-                  })()
-                : (() => {
-                    if (
-                      eepeSchema.rasaCol === null ||
-                      eepeSchema.estimasiCol === null
-                    )
-                      return "none" as const;
-                    const rasa = String(
-                      filteredAoa[r]?.[eepeSchema.rasaCol] ?? "",
-                    )
-                      .trim()
-                      .toUpperCase();
-                    const unit =
-                      eepeSchema.unitCol !== null
-                        ? String(filteredAoa[r]?.[eepeSchema.unitCol] ?? "")
-                            .trim()
-                            .toUpperCase()
-                        : "";
-                    if (rasa !== "TOTAL" || unit !== "%")
-                      return "none" as const;
+                  const rasa = String(
+                    filteredAoa[r]?.[eepeSchema.rasaCol] ?? "",
+                  )
+                    .trim()
+                    .toUpperCase();
+                  const unit =
+                    eepeSchema.unitCol !== null
+                      ? String(filteredAoa[r]?.[eepeSchema.unitCol] ?? "")
+                          .trim()
+                          .toUpperCase()
+                      : "";
+                  if (rasa !== "TOTAL" || unit !== "%")
+                    return "none" as const;
 
-                    const estimasi = parsePercentValue(
-                      filteredAoa[r]?.[eepeSchema.estimasiCol] ?? null,
-                    );
-                    const actual = parsePercentValue(
-                      filteredAoa[r]?.[c] ?? null,
-                    );
-                    return getEstimasiComparisonTint(actual, estimasi);
-                  })();
+                  const estimasi = parsePercentValue(
+                    filteredAoa[r]?.[eepeSchema.estimasiCol] ?? null,
+                  );
+                  const actual = parsePercentValue(
+                    filteredAoa[r]?.[c] ?? null,
+                  );
+                  return getEstimasiComparisonTint(actual, estimasi);
+                })();
 
         if (cellTint !== "none") {
           if (cellTint === "period") s.fill = fillPeriod;
@@ -3865,7 +4108,7 @@ function BsProcessingPanel({
           }
 
           const currentHeaderRows =
-            source === "bp" ? bpHeaderRows : eepeSchema.headerRows;
+            eepeSchema.headerRows;
           if (r < currentHeaderRows) {
             s.font =
               rowTint === "header-medium"
@@ -3891,7 +4134,7 @@ function BsProcessingPanel({
     ws["!cols"] = colInfos;
     ws["!freeze"] = {
       xSplit: 0,
-      ySplit: source === "bp" ? bpHeaderRows : eepeSchema.headerRows,
+      ySplit: eepeSchema.headerRows,
     };
 
     const sheetLabel = data.metadata.sheetName || defaultSheetName;

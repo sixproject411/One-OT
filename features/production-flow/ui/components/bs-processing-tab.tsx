@@ -419,9 +419,11 @@ function buildNumericBpExcelExportAoa(
         return cell;
       }
 
+      const isPercentRow = String(row[1] ?? "").trim() === "%";
       const parsedNumber = parseNumericExcelExportCell(cell);
       if (parsedNumber === null) return cell;
-      return shouldBlankBpExportNumber(parsedNumber) ? "" : parsedNumber;
+      if (shouldBlankBpExportNumber(parsedNumber)) return "";
+      return isPercentRow ? parsedNumber / 100 : parsedNumber;
     }),
   );
 }
@@ -3894,12 +3896,13 @@ function BsProcessingPanel({
               cell.alignment = centerAlign;
             }
 
-            if (r > bpMetricHeaderRowIndex && c >= 5) {
+            if (r > bpMetricHeaderRowIndex && (c === 0 || c === 1 || c === 4 || c >= 5)) {
               cell.alignment = centerAlign;
             }
 
             if (r > bpMetricHeaderRowIndex && c >= 4 && typeof value === "number") {
-              cell.numFmt = "#,##0.00";
+              const isPercentRow = String(filteredAoa[r]?.[1] ?? "").trim() === "%";
+              cell.numFmt = isPercentRow ? "0.00%" : "#,##0.00";
             }
           }
         }

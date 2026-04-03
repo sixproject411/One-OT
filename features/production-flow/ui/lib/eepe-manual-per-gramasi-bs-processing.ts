@@ -5,8 +5,11 @@ import {
   type BsColumnVisibility,
 } from "@/features/production-flow/ui/lib/monthly-cutoff"
 
-const HEADER_ROW_COUNT = 3
-export const EEPE_MANUAL_PER_GRAMASI_DATA_START_COL = 9
+const SOURCE_HEADER_ROW_COUNT = 3
+const OUTPUT_HEADER_ROW_COUNT = 6
+const PER_GRAMASI_LINE_COL = 0
+const PER_GRAMASI_METRIC_COL = 2
+export const EEPE_MANUAL_PER_GRAMASI_DATA_START_COL = 4
 const MANUAL_DATA_START_COL = 4
 const PPIC_DATA_START_COL = 5
 const GRAMASI_DATA_START_COL = 5
@@ -127,6 +130,7 @@ export interface EepeManualPerGramasiDerivedResult {
 interface OutputColumnDef {
   signature: string
   headerTop: string
+  headerDay: string
   headerMiddle: string
   kind: "daily" | "period" | "ytd" | "grand"
 }
@@ -198,6 +202,15 @@ function isGrandColumnSignature(signature: string): boolean {
   return classifySignatureKind(signature) === "grand"
 }
 
+function getDayLabelFromPrimary(primary: string): string {
+  const match = primary.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
+  if (!match) return ""
+  const [, day, month, year] = match
+  const date = new Date(Number(year), Number(month) - 1, Number(day))
+  const labels = ["MG", "SN", "SL", "RB", "KM", "JM", "SB"]
+  return labels[date.getDay()] ?? ""
+}
+
 function buildColumnSignatures(
   aoa: CellValue[][],
   dataStartCol: number,
@@ -251,7 +264,7 @@ function parseManualTotalRows(aoa: CellValue[][]): Map<string, ParsedManualEntry
   const { byIndex } = buildColumnSignatures(aoa, MANUAL_DATA_START_COL)
   const result = new Map<string, ParsedManualEntry>()
 
-  aoa.slice(HEADER_ROW_COUNT).forEach((row) => {
+  aoa.slice(SOURCE_HEADER_ROW_COUNT).forEach((row) => {
     if (normalizeText(row[3]) !== "TOTAL BS") return
 
     const line = normalizeKeyPart(row[0])
@@ -273,7 +286,7 @@ function parseManualMetricRows(aoa: CellValue[][]): ParsedManualMetricEntry[] {
   const { byIndex } = buildColumnSignatures(aoa, MANUAL_DATA_START_COL)
   const result: ParsedManualMetricEntry[] = []
 
-  aoa.slice(HEADER_ROW_COUNT).forEach((row) => {
+  aoa.slice(SOURCE_HEADER_ROW_COUNT).forEach((row) => {
     const line = normalizeKeyPart(row[0])
     const rasa = normalizeKeyPart(row[1])
     const shift = normalizeKeyPart(row[2])
@@ -300,7 +313,7 @@ function parseGramasiRows(aoa: CellValue[][]): ParsedGramasiEntry[] {
   const { byIndex } = buildColumnSignatures(aoa, GRAMASI_DATA_START_COL)
   const result: ParsedGramasiEntry[] = []
 
-  aoa.slice(HEADER_ROW_COUNT).forEach((row) => {
+  aoa.slice(SOURCE_HEADER_ROW_COUNT).forEach((row) => {
     const line = normalizeKeyPart(row[0])
     const rasa = normalizeKeyPart(row[1])
     const gramasi = normalizeKeyPart(row[2])
@@ -327,7 +340,7 @@ function parseGramasiRows(aoa: CellValue[][]): ParsedGramasiEntry[] {
 
 function parseKnownGramasiValues(gramasiAoa: CellValue[][]): number[] {
   const values = new Set<number>(DEFAULT_KNOWN_GRAMASI)
-  gramasiAoa.slice(HEADER_ROW_COUNT).forEach((row) => {
+  gramasiAoa.slice(SOURCE_HEADER_ROW_COUNT).forEach((row) => {
     const raw = String(row[2] ?? "").trim().toUpperCase()
     const match = raw.match(/\d+(?:\.\d+)?/)
     if (!match) return
@@ -396,7 +409,7 @@ function parsePpicReferences(
   const { byIndex } = buildColumnSignatures(aoa, PPIC_DATA_START_COL)
   const result = new Map<string, ParsedPpicReference>()
 
-  aoa.slice(HEADER_ROW_COUNT).forEach((row) => {
+  aoa.slice(SOURCE_HEADER_ROW_COUNT).forEach((row) => {
     const line = normalizeKeyPart(row[0])
     const rasa = normalizeKeyPart(row[1])
     const shift = normalizeKeyPart(row[2])
@@ -554,6 +567,7 @@ function buildDynamicOutputColumnDefs(
           out.push({
             signature: `${primary}|${shift}`,
             headerTop: primary,
+            headerDay: getDayLabelFromPrimary(primary),
             headerMiddle: shift,
             kind,
           })
@@ -564,6 +578,7 @@ function buildDynamicOutputColumnDefs(
           out.push({
             signature: `${primary}|${shift}|${slotIndex}`,
             headerTop: primary,
+            headerDay: getDayLabelFromPrimary(primary),
             headerMiddle: `${shift}-${slotIndex}`,
             kind,
           })
@@ -575,6 +590,7 @@ function buildDynamicOutputColumnDefs(
     out.push({
       signature: `${primary}|TOTAL`,
       headerTop: primary,
+      headerDay: primary === "GRAND" ? "TOTAL" : "",
       headerMiddle: "",
       kind,
     })
@@ -584,41 +600,34 @@ function buildDynamicOutputColumnDefs(
 }
 
 function buildHeaders(outputColumnDefs: OutputColumnDef[]): CellValue[][] {
+  const topRow = Array.from<CellValue>({ length: EEPE_MANUAL_PER_GRAMASI_DATA_START_COL }).fill("")
+  topRow[PER_GRAMASI_LINE_COL] = "TGL"
+
+  const dayRow = Array.from<CellValue>({ length: EEPE_MANUAL_PER_GRAMASI_DATA_START_COL }).fill("")
+  dayRow[PER_GRAMASI_LINE_COL] = "HARI"
+
+  const shiftRow = Array.from<CellValue>({ length: EEPE_MANUAL_PER_GRAMASI_DATA_START_COL }).fill("")
+
+  const titleRow = Array.from<CellValue>({ length: EEPE_MANUAL_PER_GRAMASI_DATA_START_COL }).fill("")
+  titleRow[PER_GRAMASI_METRIC_COL] = "UPA WAFER"
+
+  const siteRow = Array.from<CellValue>({ length: EEPE_MANUAL_PER_GRAMASI_DATA_START_COL }).fill("")
+  siteRow[PER_GRAMASI_METRIC_COL] = "SITE: PANDAAN"
+
   return [
-    Array.from<CellValue>({ length: EEPE_MANUAL_PER_GRAMASI_DATA_START_COL })
-      .fill("")
-      .concat(outputColumnDefs.map((column) => column.headerTop)),
-    Array.from<CellValue>({ length: EEPE_MANUAL_PER_GRAMASI_DATA_START_COL })
-      .fill("")
-      .concat(outputColumnDefs.map((column) => column.headerMiddle)),
+    topRow.concat(outputColumnDefs.map((column) => column.headerTop)),
+    dayRow.concat(outputColumnDefs.map((column) => column.headerDay)),
+    shiftRow.concat(outputColumnDefs.map((column) => column.headerMiddle)),
+    titleRow.concat(outputColumnDefs.map(() => "")),
+    siteRow.concat(outputColumnDefs.map(() => "")),
     [
       "LINE",
       "RASA",
-      "MATCH STATUS",
-      "CONFIDENCE",
-      "ACUAN PPIC",
-      "TOTAL BS MANUAL",
-      "TOTAL BS GRAMASI",
-      "RASIO",
       "METRIC",
+      "SATUAN",
       ...outputColumnDefs.map(() => ""),
     ],
   ]
-}
-
-function formatMatchStatus(value: PerGramasiMatchStatus): string {
-  switch (value) {
-    case "matched":
-      return "Gramasi Matched"
-    case "detail-missing":
-      return "Detail Missing"
-    case "ppic-missing":
-      return "PPIC Missing"
-    case "manual-only":
-      return "Manual Only"
-    case "low-confidence":
-      return "Low Confidence"
-  }
 }
 
 function formatConfidence(value: PerGramasiConfidence): string {
@@ -632,12 +641,6 @@ function formatConfidence(value: PerGramasiConfidence): string {
     default:
       return "None"
   }
-}
-
-function formatRatio(ratio: number | null): string {
-  if (ratio === null) return ""
-  const rounded = Math.round(ratio * 10000) / 100
-  return `${rounded}%`
 }
 
 function normalizeCombinedPpicReferences(values: Iterable<string>): string {
@@ -777,13 +780,8 @@ function buildOutputRow(payload: RowPayload, signatures: string[]): CellValue[] 
   return [
     payload.line,
     payload.rasa,
-    formatMatchStatus(payload.matchStatus),
-    formatConfidence(payload.confidence),
-    payload.ppicReference,
-    payload.manualGrand ?? "",
-    payload.gramasiGrand ?? "",
-    formatRatio(payload.ratio),
-    payload.metric,
+    payload.metric.toUpperCase(),
+    "KG",
     ...signatures.map((signature) => payload.valueMap.get(signature) ?? ""),
   ]
 }
@@ -1078,8 +1076,8 @@ function subtractValueMaps(
 }
 
 function filterEmptyRows(aoa: CellValue[][]): CellValue[][] {
-  const headers = aoa.slice(0, HEADER_ROW_COUNT)
-  const rows = aoa.slice(HEADER_ROW_COUNT).filter((row) => {
+  const headers = aoa.slice(0, OUTPUT_HEADER_ROW_COUNT)
+  const rows = aoa.slice(OUTPUT_HEADER_ROW_COUNT).filter((row) => {
     const hasMeta = row
       .slice(0, EEPE_MANUAL_PER_GRAMASI_DATA_START_COL)
       .some((cell) => String(cell ?? "").trim() !== "")
@@ -1094,7 +1092,7 @@ function filterEmptyRows(aoa: CellValue[][]): CellValue[][] {
       if (numeric !== null && Math.abs(numeric) > 0) return true
     }
 
-    return isFixedPerGramasiMetric(row[EEPE_MANUAL_PER_GRAMASI_DATA_START_COL - 1])
+    return isFixedPerGramasiMetric(row[PER_GRAMASI_METRIC_COL])
   })
 
   return [...headers, ...rows]
@@ -1137,7 +1135,7 @@ export function buildEepeManualPerGramasiDerivedResult({
     manualAoa.length > 0
       ? applyMonthlyCutoffToAoa(manualAoa, {
           cutoffDay,
-          headerRowCount: HEADER_ROW_COUNT,
+          headerRowCount: SOURCE_HEADER_ROW_COUNT,
           dataStartCol: MANUAL_DATA_START_COL,
           preferredMonth,
         })
@@ -1146,7 +1144,7 @@ export function buildEepeManualPerGramasiDerivedResult({
     ppicAoa.length > 0
       ? applyMonthlyCutoffToAoa(ppicAoa, {
           cutoffDay,
-          headerRowCount: HEADER_ROW_COUNT,
+          headerRowCount: SOURCE_HEADER_ROW_COUNT,
           dataStartCol: PPIC_DATA_START_COL,
           preferredMonth,
         })
@@ -1155,7 +1153,7 @@ export function buildEepeManualPerGramasiDerivedResult({
     gramasiAoa.length > 0
       ? applyMonthlyCutoffToAoa(gramasiAoa, {
           cutoffDay,
-          headerRowCount: HEADER_ROW_COUNT,
+          headerRowCount: SOURCE_HEADER_ROW_COUNT,
           dataStartCol: GRAMASI_DATA_START_COL,
           preferredMonth,
         })
@@ -1557,7 +1555,7 @@ export function buildEepeManualPerGramasiDerivedResult({
 
   const sourceAoa = [...headers, ...bodyRows]
   const visibleAoa = applyBsColumnVisibility(sourceAoa, {
-    headerRowCount: HEADER_ROW_COUNT,
+    headerRowCount: OUTPUT_HEADER_ROW_COUNT,
     dataStartCol: EEPE_MANUAL_PER_GRAMASI_DATA_START_COL,
     visibility: columnVisibility,
     preferredMonth,

@@ -1307,51 +1307,7 @@ export function BsProcessingTab({
   );
 }
 
-type PerGramasiCoverageFilter =
-  | "all"
-  | "matched"
-  | "needs-detail"
-  | "low-confidence"
-  | "tandem";
-
-type PerGramasiInfoColumnKey =
-  | "matchStatus"
-  | "confidence"
-  | "acuanPpic"
-  | "totalBsManual"
-  | "totalBsGramasi"
-  | "rasio"
-
-interface PerGramasiInfoColumnVisibility {
-  matchStatus: boolean;
-  confidence: boolean;
-  acuanPpic: boolean;
-  totalBsManual: boolean;
-  totalBsGramasi: boolean;
-  rasio: boolean;
-}
-
-const DEFAULT_PER_GRAMASI_INFO_COLUMN_VISIBILITY: PerGramasiInfoColumnVisibility = {
-  matchStatus: false,
-  confidence: false,
-  acuanPpic: false,
-  totalBsManual: false,
-  totalBsGramasi: false,
-  rasio: false,
-}
-
-const PER_GRAMASI_INFO_COLUMN_CONFIG: Array<{
-  key: PerGramasiInfoColumnKey;
-  label: string;
-  header: string;
-}> = [
-  { key: "matchStatus", label: "Match Status", header: "MATCH STATUS" },
-  { key: "confidence", label: "Confidence", header: "CONFIDENCE" },
-  { key: "acuanPpic", label: "Acuan PPIC", header: "ACUAN PPIC" },
-  { key: "totalBsManual", label: "Total BS Manual", header: "TOTAL BS MANUAL" },
-  { key: "totalBsGramasi", label: "Total BS Gramasi", header: "TOTAL BS GRAMASI" },
-  { key: "rasio", label: "Rasio", header: "RASIO" },
-]
+type PerGramasiCoverageFilter = "all" | "tandem";
 
 interface BsProcessingPerGramasiPanelProps {
   manualData: EepeManualPershiftSavedDocument | null;
@@ -1382,10 +1338,6 @@ function BsProcessingPerGramasiPanel({
   const [columnWidths, setColumnWidths] = useState<number[]>([]);
   const [columnVisibility, setColumnVisibility] =
     useState<BsColumnVisibility>(DEFAULT_BS_COLUMN_VISIBILITY);
-  const [infoColumnVisibility, setInfoColumnVisibility] =
-    useState<PerGramasiInfoColumnVisibility>(
-      DEFAULT_PER_GRAMASI_INFO_COLUMN_VISIBILITY,
-    );
   const [cutoffDay, setCutoffDay] = useState<number | null>(null);
   const [hideEmptyRows, setHideEmptyRows] = useState(true);
   const [coverageFilter, setCoverageFilter] =
@@ -1452,25 +1404,16 @@ function BsProcessingPerGramasiPanel({
   );
 
   const baseFilteredAoa = useMemo(() => {
-    const headers = derived.filteredAoa.slice(0, 3);
-    const body = derived.filteredAoa.slice(3).filter((row) => {
+    const headers = derived.filteredAoa.slice(0, 6);
+    const body = derived.filteredAoa.slice(6).filter((row) => {
       const line = String(row[0] ?? "").trim().toUpperCase();
       const rasa = String(row[1] ?? "").trim().toUpperCase();
-      const status = String(row[2] ?? "").trim();
-      const confidence = String(row[3] ?? "").trim();
-      const metric = String(row[8] ?? "").trim().toUpperCase();
-      if (coverageFilter === "matched") return status === "Gramasi Matched";
-      if (coverageFilter === "needs-detail") {
-        return status === "Detail Missing" || status === "PPIC Missing" || status === "Manual Only";
-      }
-      if (coverageFilter === "low-confidence") {
-        return status === "Low Confidence" || confidence === "Low Confidence";
-      }
+      const metric = String(row[2] ?? "").trim().toUpperCase();
       if (coverageFilter === "tandem") {
         const rowKey = [line, rasa, metric].join("|");
         for (let colIndex = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL; colIndex < row.length; colIndex += 1) {
           const primaryHeader = String(headers[0]?.[colIndex] ?? "").trim();
-          const secondaryHeader = String(headers[1]?.[colIndex] ?? "").trim();
+          const secondaryHeader = String(headers[2]?.[colIndex] ?? "").trim();
           const signature = secondaryHeader ? `${primaryHeader}|${secondaryHeader}` : `${primaryHeader}|TOTAL`;
           if (derived.tandemCellKeys.has(`${rowKey}::${signature}`)) return true;
         }
@@ -1482,29 +1425,7 @@ function BsProcessingPerGramasiPanel({
     return [...headers, ...body];
   }, [coverageFilter, derived.filteredAoa, derived.tandemCellKeys]);
 
-  const visiblePerGramasiColumnIndexes = useMemo(() => {
-    const headerRow = baseFilteredAoa[2] ?? [];
-    const hiddenHeaders = new Set(
-      PER_GRAMASI_INFO_COLUMN_CONFIG.filter(
-        (item) => !infoColumnVisibility[item.key],
-      ).map((item) => item.header),
-    );
-
-    return headerRow.reduce<number[]>((acc, cell, index) => {
-      const header = String(cell ?? "").trim().toUpperCase();
-      if (hiddenHeaders.has(header)) return acc;
-      acc.push(index);
-      return acc;
-    }, []);
-  }, [baseFilteredAoa, infoColumnVisibility]);
-
-  const filteredAoa = useMemo(
-    () =>
-      baseFilteredAoa.map((row) =>
-        visiblePerGramasiColumnIndexes.map((colIndex) => row[colIndex] ?? ""),
-      ),
-    [baseFilteredAoa, visiblePerGramasiColumnIndexes],
-  );
+  const filteredAoa = baseFilteredAoa;
 
   const hiddenRowCount = Math.max(0, derived.visibleAoa.length - baseFilteredAoa.length);
   const gridViewModel = useMemo(
@@ -1517,7 +1438,7 @@ function BsProcessingPerGramasiPanel({
   );
   const preview = gridViewModel.preview;
   const tableModel = gridViewModel.tableModel;
-  const displayHeaderRow = useMemo(() => filteredAoa[2] ?? [], [filteredAoa]);
+  const displayHeaderRow = useMemo(() => filteredAoa[5] ?? [], [filteredAoa]);
   const displayColumnIndexByHeader = useMemo(() => {
     const next = new Map<string, number>();
     displayHeaderRow.forEach((cell, index) => {
@@ -1526,18 +1447,17 @@ function BsProcessingPerGramasiPanel({
     });
     return next;
   }, [displayHeaderRow]);
-  const displayMetricCol = displayColumnIndexByHeader.get("METRIC") ?? 8;
-  const displayStatusCol = displayColumnIndexByHeader.get("MATCH STATUS");
-  const displayConfidenceCol = displayColumnIndexByHeader.get("CONFIDENCE");
+  const displayMetricCol = displayColumnIndexByHeader.get("METRIC") ?? 2;
   const displayDataStartCol = useMemo(() => {
     const row0 = filteredAoa[0] ?? [];
-    const row1 = filteredAoa[1] ?? [];
     const row2 = filteredAoa[2] ?? [];
-    return row2.findIndex((cell, index) => {
+    const row5 = filteredAoa[5] ?? [];
+    return row5.findIndex((cell, index) => {
+      if (index <= displayMetricCol) return false;
       if (String(cell ?? "").trim() !== "") return false;
-      return String(row0[index] ?? "").trim() !== "" || String(row1[index] ?? "").trim() !== "";
+      return String(row0[index] ?? "").trim() !== "" || String(row2[index] ?? "").trim() !== "";
     });
-  }, [filteredAoa]);
+  }, [displayMetricCol, filteredAoa]);
   const defaultPerGramasiColumnWidths = useMemo(() => {
     const columnCount = preview?.visibleCols.length ?? filteredAoa[2]?.length ?? 0;
     if (columnCount === 0) return [] as number[];
@@ -1549,19 +1469,10 @@ function BsProcessingPerGramasiPanel({
           return 88;
         case "RASA":
           return 96;
-        case "MATCH STATUS":
-          return 180;
-        case "CONFIDENCE":
-          return 150;
-        case "ACUAN PPIC":
-          return 420;
-        case "TOTAL BS MANUAL":
-        case "TOTAL BS GRAMASI":
-          return 150;
-        case "RASIO":
-          return 110;
         case "METRIC":
           return 220;
+        case "SATUAN":
+          return 84;
         default:
           return density === "compact" ? 128 : 160;
       }
@@ -1575,35 +1486,20 @@ function BsProcessingPerGramasiPanel({
 
   const getRowClassName = useCallback(
     (rowIndex: number) => {
-      if (rowIndex < 2) return getBsRowTintClass("header-light");
-      if (rowIndex === 2) return getBsRowTintClass("header-medium");
-
-      const status =
-        displayStatusCol === undefined
-          ? ""
-          : String(filteredAoa[rowIndex]?.[displayStatusCol] ?? "").trim();
-      const confidence =
-        displayConfidenceCol === undefined
-          ? ""
-          : String(filteredAoa[rowIndex]?.[displayConfidenceCol] ?? "").trim();
-      if (status === "Detail Missing" || status === "PPIC Missing" || status === "Manual Only") {
-        return getBsRowTintClass("subtotal");
-      }
-      if (status === "Low Confidence" || confidence === "Low Confidence") {
-        return getBsRowTintClass("total");
-      }
+      if (rowIndex < 5) return getBsRowTintClass("header-light");
+      if (rowIndex === 5) return getBsRowTintClass("header-medium");
       return "";
     },
-    [displayConfidenceCol, displayStatusCol, filteredAoa],
+    [],
   );
 
   const getCellClassName = useCallback(
     (rowIndex: number, colIndex: number) => {
       if (displayDataStartCol < 0 || colIndex < displayDataStartCol) return "";
       const primaryHeader = String(filteredAoa[0]?.[colIndex] ?? "").trim();
-      const secondaryHeader = String(filteredAoa[1]?.[colIndex] ?? "").trim();
+      const secondaryHeader = String(filteredAoa[2]?.[colIndex] ?? "").trim();
       const signature = secondaryHeader ? `${primaryHeader}|${secondaryHeader}` : `${primaryHeader}|TOTAL`;
-      if (rowIndex < 3) {
+      if (rowIndex < 6) {
         if (isPeriodLabel(primaryHeader)) return getBsCellTintClass("period");
         if (primaryHeader.startsWith("YTD")) return getBsCellTintClass("ytd");
         if (primaryHeader === "GRAND") return getBsCellTintClass("grand");
@@ -1841,10 +1737,6 @@ function BsProcessingPerGramasiPanel({
                   </span>
                   <span>{cutoffDay ? `Cutoff ${cutoffDay}` : "Cutoff Semua"}</span>
                   <span>{hideEmptyRows ? "Hide Empty On" : "Hide Empty Off"}</span>
-                  <span>
-                    Info {Object.values(infoColumnVisibility).filter(Boolean).length}/
-                    {PER_GRAMASI_INFO_COLUMN_CONFIG.length}
-                  </span>
                 </div>
               </div>
             </AccordionTrigger>
@@ -1928,9 +1820,6 @@ function BsProcessingPerGramasiPanel({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">Semua</SelectItem>
-                      <SelectItem value="matched">Gramasi Matched</SelectItem>
-                      <SelectItem value="needs-detail">Butuh Detail</SelectItem>
-                      <SelectItem value="low-confidence">Low Confidence</SelectItem>
                       <SelectItem value="tandem">Tandem</SelectItem>
                     </SelectContent>
                   </Select>
@@ -1998,38 +1887,6 @@ function BsProcessingPerGramasiPanel({
                       </label>
                     ))}
                   </div>
-                </div>
-
-                <div className="space-y-2 sm:col-span-2 lg:col-span-4 xl:col-span-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="text-xs">Kolom Info</Label>
-                    <Badge variant="outline" className="text-[10px] sm:text-xs">
-                      {Object.values(infoColumnVisibility).filter(Boolean).length}/
-                      {PER_GRAMASI_INFO_COLUMN_CONFIG.length} aktif
-                    </Badge>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-3">
-                    {PER_GRAMASI_INFO_COLUMN_CONFIG.map((item) => (
-                      <label
-                        key={`info-column-visibility-per-gramasi-${item.key}`}
-                        className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs"
-                      >
-                        <Checkbox
-                          checked={infoColumnVisibility[item.key]}
-                          onCheckedChange={(value) =>
-                            setInfoColumnVisibility((prev) => ({
-                              ...prev,
-                              [item.key]: value === true,
-                            }))
-                          }
-                        />
-                        <span className="font-medium">{item.label}</span>
-                      </label>
-                    ))}
-                  </div>
-                  <p className="text-[10px] text-muted-foreground">
-                    Default hidden. Preview, CSV, dan Excel mengikuti kolom info yang aktif.
-                  </p>
                 </div>
 
                 <div className="flex items-center gap-2 self-end pb-1">

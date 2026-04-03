@@ -1803,7 +1803,14 @@ export function buildEepeManualPerGramasiDerivedResult({
     headers,
   )
 
-  const sourceAoa = [...headers, ...bodyRows]
+  const sourceAoa = applyMonthlyCutoffToAoa([...headers, ...bodyRows], {
+    cutoffDay,
+    headerRowCount: OUTPUT_HEADER_ROW_COUNT,
+    dataStartCol: EEPE_MANUAL_PER_GRAMASI_DATA_START_COL,
+    percentUnitCol: 4,
+    percentAggregateMode: "average",
+    preferredMonth,
+  })
   const visibleAoa = applyBsColumnVisibility(sourceAoa, {
     headerRowCount: OUTPUT_HEADER_ROW_COUNT,
     dataStartCol: EEPE_MANUAL_PER_GRAMASI_DATA_START_COL,

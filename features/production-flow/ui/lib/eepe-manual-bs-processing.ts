@@ -532,12 +532,16 @@ export function injectEepeManualRasaTotalRows(
     return aoa.map((row) => row.slice());
   }
 
-  // Aggregate: key = "LINE|SHIFT|METRIC", value = numeric array indexed by col
+  // Aggregate: key = "LINE|SHIFT|METRIC_UPPER", value = numeric array indexed by col.
+  // We use uppercase metric keys so source data casing doesn't matter.
   const totals = new Map<string, number[]>();
   const rowMeta = new Map<
     string,
-    { line: string; shift: string; metric: string; unit: string }
+    { line: string; shift: string; metricUpper: string; unit: string }
   >();
+  // Track the order lines appear in the source AoA for correct interleaving.
+  const lineOrder: string[] = [];
+  const linesSeen = new Set<string>();
   let maxCols = 0;
 
   for (let ri = schema.headerRows; ri < aoa.length; ri += 1) {
@@ -548,20 +552,26 @@ export function injectEepeManualRasaTotalRows(
       schema.shiftCol === null
         ? "TOTAL"
         : String(row[schema.shiftCol] ?? "").trim().toUpperCase() || "TOTAL";
-    const metric = String(row[schema.metricCol] ?? "").trim();
+    const metricRaw = String(row[schema.metricCol] ?? "").trim();
+    const metricUpper = metricRaw.toUpperCase();
     const unit =
       schema.unitCol === null
         ? ""
         : String(row[schema.unitCol] ?? "").trim();
 
-    if (!line || !metric || isPercentMetric(metric) || rasa === "TOTAL") {
+    if (!line || !metricRaw || isPercentMetric(metricRaw) || rasa === "TOTAL") {
       continue;
     }
 
-    const key = [line, shift, metric].join("|");
+    if (!linesSeen.has(line)) {
+      lineOrder.push(line);
+      linesSeen.add(line);
+    }
+
+    const key = [line, shift, metricUpper].join("|");
     if (!totals.has(key)) {
       totals.set(key, []);
-      rowMeta.set(key, { line, shift, metric, unit });
+      rowMeta.set(key, { line, shift, metricUpper, unit });
     }
 
     const acc = totals.get(key)!;
@@ -578,42 +588,42 @@ export function injectEepeManualRasaTotalRows(
     return aoa.map((row) => row.slice());
   }
 
-  const out = aoa.map((row) => row.slice());
-
-  // Now build a RASA="TOTAL" row for each aggregation key.
-  // Also compute INPUT totals for the corresponding percent rows.
+  // Compute INPUT totals per (LINE, SHIFT) for percent denominator.
   const inputTotalsByLineShift = new Map<string, number[]>();
   totals.forEach((acc, key) => {
     const meta = rowMeta.get(key)!;
-    if (meta.metric === "INPUT") {
+    if (meta.metricUpper === "INPUT") {
       const lsKey = [meta.line, meta.shift].join("|");
       inputTotalsByLineShift.set(lsKey, acc);
     }
   });
 
-  // Emit VALUE metric rows first, then PERCENT rows – grouped per (LINE, SHIFT)
-  // so we mirror the same ordering that injectEepeManualPercentRows uses.
-  const lineShiftKeys = new Set<string>();
-  rowMeta.forEach((meta) => {
-    lineShiftKeys.add([meta.line, meta.shift].join("|"));
-  });
-
-  lineShiftKeys.forEach((lsKey) => {
-    const [line, shift] = lsKey.split("|");
+  // Helper: build the RASA='TOTAL' value + percent rows for a (LINE, SHIFT) pair.
+  function buildRasaTotalRowsForLineShift(
+    line: string,
+    shift: string,
+  ): CellValue[][] {
+    const lsKey = [line, shift].join("|");
     const inputTotals = inputTotalsByLineShift.get(lsKey) ?? [];
+    const rowLen = Math.max(maxCols, schema.dataStartCol + 1);
+    const result: CellValue[][] = [];
 
+    // Collect which uppercase metric keys are covered by VALUE_METRIC_ORDER so
+    // we can emit fallback metrics afterward.
+    const coveredUpper = new Set(VALUE_METRIC_ORDER.map((m) => m.toUpperCase()));
+
+    // 1. Emit VALUE rows in canonical order (uppercase label).
     VALUE_METRIC_ORDER.forEach((metric) => {
-      const key = [line, shift, metric].join("|");
+      const key = [line, shift, metric.toUpperCase()].join("|");
       const acc = totals.get(key);
       if (!acc) return;
 
       const meta = rowMeta.get(key)!;
-      const rowLen = Math.max(maxCols, schema.dataStartCol + 1);
       const newRow = Array.from<CellValue>({ length: rowLen }).fill("");
       newRow[schema.lineCol] = line;
       newRow[schema.rasaCol!] = "TOTAL";
       if (schema.shiftCol !== null) newRow[schema.shiftCol] = shift;
-      newRow[schema.metricCol] = metric;
+      newRow[schema.metricCol] = metric.toUpperCase();
       if (schema.unitCol !== null) newRow[schema.unitCol] = meta.unit || "KG";
 
       for (let ci = schema.dataStartCol; ci < rowLen; ci += 1) {
@@ -621,20 +631,44 @@ export function injectEepeManualRasaTotalRows(
         newRow[ci] = typeof v === "number" && Number.isFinite(v) ? v : "";
       }
 
-      out.push(newRow);
+      result.push(newRow);
     });
 
-    PERCENT_METRIC_ORDER.forEach((metric) => {
-      const key = [line, shift, metric].join("|");
-      const acc = totals.get(key);
-      if (!acc || !BS_METRICS.has(metric)) return;
-
-      const rowLen = Math.max(maxCols, schema.dataStartCol + 1);
+    // 2. Emit fallback VALUE rows for metrics not in VALUE_METRIC_ORDER.
+    rowMeta.forEach((meta, key) => {
+      if (
+        meta.line !== line ||
+        meta.shift !== shift ||
+        coveredUpper.has(meta.metricUpper)
+      )
+        return;
+      const acc = totals.get(key)!;
       const newRow = Array.from<CellValue>({ length: rowLen }).fill("");
       newRow[schema.lineCol] = line;
       newRow[schema.rasaCol!] = "TOTAL";
       if (schema.shiftCol !== null) newRow[schema.shiftCol] = shift;
-      newRow[schema.metricCol] = `${metric} (%)`;
+      newRow[schema.metricCol] = meta.metricUpper;
+      if (schema.unitCol !== null) newRow[schema.unitCol] = meta.unit || "KG";
+
+      for (let ci = schema.dataStartCol; ci < rowLen; ci += 1) {
+        const v = acc[ci];
+        newRow[ci] = typeof v === "number" && Number.isFinite(v) ? v : "";
+      }
+
+      result.push(newRow);
+    });
+
+    // 3. Emit PERCENT rows in canonical order (uppercase label).
+    PERCENT_METRIC_ORDER.forEach((metric) => {
+      const key = [line, shift, metric.toUpperCase()].join("|");
+      const acc = totals.get(key);
+      if (!acc) return;
+
+      const newRow = Array.from<CellValue>({ length: rowLen }).fill("");
+      newRow[schema.lineCol] = line;
+      newRow[schema.rasaCol!] = "TOTAL";
+      if (schema.shiftCol !== null) newRow[schema.shiftCol] = shift;
+      newRow[schema.metricCol] = `${metric.toUpperCase()} (%)`;
       if (schema.unitCol !== null) newRow[schema.unitCol] = "%";
 
       for (let ci = schema.dataStartCol; ci < rowLen; ci += 1) {
@@ -648,9 +682,59 @@ export function injectEepeManualRasaTotalRows(
         );
       }
 
-      out.push(newRow);
+      result.push(newRow);
     });
+
+    return result;
+  }
+
+  // Build output: for each LINE group, append source rows first, then
+  // RASA='TOTAL' rows for each SHIFT in that line – so totals sit directly
+  // below the per-rasa rows of the same LINE.
+  const out: CellValue[][] = aoa.slice(0, schema.headerRows).map((r) => r.slice());
+
+  // Group source body rows by LINE, preserving original order within each group.
+  const lineGroups = new Map<string, CellValue[][]>();
+  for (const line of lineOrder) lineGroups.set(line, []);
+  const otherRows: CellValue[][] = []; // rows with no line (blank separators, etc.)
+
+  for (let ri = schema.headerRows; ri < aoa.length; ri += 1) {
+    const row = aoa[ri] ?? [];
+    const line = String(row[schema.lineCol] ?? "").trim().toUpperCase();
+    if (lineGroups.has(line)) {
+      lineGroups.get(line)!.push(row.slice());
+    } else {
+      otherRows.push(row.slice());
+    }
+  }
+
+  // Collect unique (LINE, SHIFT) pairs per line to know which shifts to emit.
+  const shiftsByLine = new Map<string, string[]>();
+  const shiftSeenByLine = new Map<string, Set<string>>();
+  rowMeta.forEach((meta) => {
+    if (!shiftsByLine.has(meta.line)) {
+      shiftsByLine.set(meta.line, []);
+      shiftSeenByLine.set(meta.line, new Set());
+    }
+    const seen = shiftSeenByLine.get(meta.line)!;
+    if (!seen.has(meta.shift)) {
+      seen.add(meta.shift);
+      shiftsByLine.get(meta.line)!.push(meta.shift);
+    }
   });
+
+  for (const line of lineOrder) {
+    const group = lineGroups.get(line) ?? [];
+    out.push(...group);
+
+    const shifts = shiftsByLine.get(line) ?? [];
+    for (const shift of shifts) {
+      out.push(...buildRasaTotalRowsForLineShift(line, shift));
+    }
+  }
+
+  // Append any rows that didn't belong to a known line (shouldn't happen normally).
+  out.push(...otherRows);
 
   return out;
 }

@@ -1196,7 +1196,7 @@ function buildPerGramasiPercentRow(
   percentRow[0] = sourceRow[0] ?? ""
   percentRow[1] = sourceRow[1] ?? ""
   percentRow[2] = sourceRow[2] ?? ""
-  percentRow[3] = `${metric} (%)`
+  percentRow[3] = `${metric.toUpperCase()} (%)`
   percentRow[4] = "%"
 
   for (

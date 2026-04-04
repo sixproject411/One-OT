@@ -462,7 +462,7 @@ export function injectEepeManualPercentRows(aoa: CellValue[][]): CellValue[][] {
       if (schema.rasaCol !== null) {
         percentRow[schema.rasaCol] = sourceRow[schema.rasaCol] ?? "";
       }
-      percentRow[schema.metricCol] = `${metric} (%)`;
+      percentRow[schema.metricCol] = `${metric.toUpperCase()} (%)`;
 
       for (
         let colIndex = schema.dataStartCol;
@@ -849,7 +849,7 @@ export function injectEepeManualAllLinesTotalRows(
       if (schema.shiftCol !== null) {
         row[schema.shiftCol] = shift;
       }
-      row[schema.metricCol] = `${metric} (%)`;
+      row[schema.metricCol] = `${metric.toUpperCase()} (%)`;
 
       for (
         let colIndex = schema.dataStartCol;

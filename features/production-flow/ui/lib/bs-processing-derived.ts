@@ -14,6 +14,7 @@ import {
   injectEepeManualAllLinesTotalRows,
   injectEepeManualEstimasiColumn,
   injectEepeManualPercentRows,
+  injectEepeManualRasaTotalRows,
   resolveEepeManualSchema,
   type EepeManualMetricsByLine,
   type EepeManualModeByLine,
@@ -222,7 +223,8 @@ export function buildEepeProcessingDerivedResult({
         })();
 
   const aoaWithPercent = injectEepeManualPercentRows(cutoffSourceAoa);
-  const aoaWithTotalGroup = injectEepeManualAllLinesTotalRows(aoaWithPercent);
+  const aoaWithRasaTotal = injectEepeManualRasaTotalRows(aoaWithPercent);
+  const aoaWithTotalGroup = injectEepeManualAllLinesTotalRows(aoaWithRasaTotal);
   const estimasiResult = includeEstimasi
     ? injectEepeManualEstimasiColumn(
         aoaWithTotalGroup,

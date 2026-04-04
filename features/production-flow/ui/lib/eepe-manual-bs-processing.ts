@@ -505,6 +505,156 @@ export function injectEepeManualPercentRows(aoa: CellValue[][]): CellValue[][] {
   return nextAoa;
 }
 
+// Injects RASA="TOTAL" rows by summing numeric values across all non-TOTAL rasa
+// values per (LINE, SHIFT, METRIC). Skips injection when RASA="TOTAL" rows
+// already exist (e.g. EEPE Manual source already has them from the uploaded Excel).
+export function injectEepeManualRasaTotalRows(
+  aoa: CellValue[][],
+): CellValue[][] {
+  if (aoa.length <= HEADER_ROWS) {
+    return aoa.map((row) => row.slice());
+  }
+
+  const schema = resolveEepeManualSchema(aoa);
+  if (schema.rasaCol === null) {
+    return aoa.map((row) => row.slice());
+  }
+
+  // Check whether RASA="TOTAL" rows already exist – if so, skip injection to
+  // avoid duplicates (EEPE Manual source data already contains them).
+  const hasExistingRasaTotal = aoa
+    .slice(schema.headerRows)
+    .some(
+      (row) =>
+        String(row[schema.rasaCol!] ?? "").trim().toUpperCase() === "TOTAL",
+    );
+  if (hasExistingRasaTotal) {
+    return aoa.map((row) => row.slice());
+  }
+
+  // Aggregate: key = "LINE|SHIFT|METRIC", value = numeric array indexed by col
+  const totals = new Map<string, number[]>();
+  const rowMeta = new Map<
+    string,
+    { line: string; shift: string; metric: string; unit: string }
+  >();
+  let maxCols = 0;
+
+  for (let ri = schema.headerRows; ri < aoa.length; ri += 1) {
+    const row = aoa[ri] ?? [];
+    const line = String(row[schema.lineCol] ?? "").trim().toUpperCase();
+    const rasa = String(row[schema.rasaCol] ?? "").trim().toUpperCase();
+    const shift =
+      schema.shiftCol === null
+        ? "TOTAL"
+        : String(row[schema.shiftCol] ?? "").trim().toUpperCase() || "TOTAL";
+    const metric = String(row[schema.metricCol] ?? "").trim();
+    const unit =
+      schema.unitCol === null
+        ? ""
+        : String(row[schema.unitCol] ?? "").trim();
+
+    if (!line || !metric || isPercentMetric(metric) || rasa === "TOTAL") {
+      continue;
+    }
+
+    const key = [line, shift, metric].join("|");
+    if (!totals.has(key)) {
+      totals.set(key, []);
+      rowMeta.set(key, { line, shift, metric, unit });
+    }
+
+    const acc = totals.get(key)!;
+    maxCols = Math.max(maxCols, row.length);
+    for (let ci = schema.dataStartCol; ci < row.length; ci += 1) {
+      const parsed = parseNumericValue(row[ci]);
+      if (parsed !== null) {
+        acc[ci] = (acc[ci] ?? 0) + parsed;
+      }
+    }
+  }
+
+  if (totals.size === 0) {
+    return aoa.map((row) => row.slice());
+  }
+
+  const out = aoa.map((row) => row.slice());
+
+  // Now build a RASA="TOTAL" row for each aggregation key.
+  // Also compute INPUT totals for the corresponding percent rows.
+  const inputTotalsByLineShift = new Map<string, number[]>();
+  totals.forEach((acc, key) => {
+    const meta = rowMeta.get(key)!;
+    if (meta.metric === "INPUT") {
+      const lsKey = [meta.line, meta.shift].join("|");
+      inputTotalsByLineShift.set(lsKey, acc);
+    }
+  });
+
+  // Emit VALUE metric rows first, then PERCENT rows – grouped per (LINE, SHIFT)
+  // so we mirror the same ordering that injectEepeManualPercentRows uses.
+  const lineShiftKeys = new Set<string>();
+  rowMeta.forEach((meta) => {
+    lineShiftKeys.add([meta.line, meta.shift].join("|"));
+  });
+
+  lineShiftKeys.forEach((lsKey) => {
+    const [line, shift] = lsKey.split("|");
+    const inputTotals = inputTotalsByLineShift.get(lsKey) ?? [];
+
+    VALUE_METRIC_ORDER.forEach((metric) => {
+      const key = [line, shift, metric].join("|");
+      const acc = totals.get(key);
+      if (!acc) return;
+
+      const meta = rowMeta.get(key)!;
+      const rowLen = Math.max(maxCols, schema.dataStartCol + 1);
+      const newRow = Array.from<CellValue>({ length: rowLen }).fill("");
+      newRow[schema.lineCol] = line;
+      newRow[schema.rasaCol!] = "TOTAL";
+      if (schema.shiftCol !== null) newRow[schema.shiftCol] = shift;
+      newRow[schema.metricCol] = metric;
+      if (schema.unitCol !== null) newRow[schema.unitCol] = meta.unit || "KG";
+
+      for (let ci = schema.dataStartCol; ci < rowLen; ci += 1) {
+        const v = acc[ci];
+        newRow[ci] = typeof v === "number" && Number.isFinite(v) ? v : "";
+      }
+
+      out.push(newRow);
+    });
+
+    PERCENT_METRIC_ORDER.forEach((metric) => {
+      const key = [line, shift, metric].join("|");
+      const acc = totals.get(key);
+      if (!acc || !BS_METRICS.has(metric)) return;
+
+      const rowLen = Math.max(maxCols, schema.dataStartCol + 1);
+      const newRow = Array.from<CellValue>({ length: rowLen }).fill("");
+      newRow[schema.lineCol] = line;
+      newRow[schema.rasaCol!] = "TOTAL";
+      if (schema.shiftCol !== null) newRow[schema.shiftCol] = shift;
+      newRow[schema.metricCol] = `${metric} (%)`;
+      if (schema.unitCol !== null) newRow[schema.unitCol] = "%";
+
+      for (let ci = schema.dataStartCol; ci < rowLen; ci += 1) {
+        const numerator = acc[ci] ?? null;
+        const denominator = inputTotals[ci] ?? null;
+        newRow[ci] = formatCalculatedPercent(
+          calculatePercent(
+            typeof numerator === "number" ? numerator : null,
+            typeof denominator === "number" ? denominator : null,
+          ),
+        );
+      }
+
+      out.push(newRow);
+    });
+  });
+
+  return out;
+}
+
 export function injectEepeManualAllLinesTotalRows(
   aoa: CellValue[][],
 ): CellValue[][] {

@@ -260,7 +260,7 @@ const EEPE_MANUAL_BASELINE_BY_LINE: Record<string, EepeManualBaselineLine> = {
 
 const EEPE_MANUAL_LINE_ORDER = Object.keys(EEPE_MANUAL_BASELINE_BY_LINE);
 
-function parseNumericValue(raw: CellValue): number | null {
+export function parseNumericValue(raw: CellValue): number | null {
   if (typeof raw === "number") {
     return Number.isFinite(raw) ? raw : null;
   }

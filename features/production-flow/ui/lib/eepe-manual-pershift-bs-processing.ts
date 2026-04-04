@@ -134,7 +134,11 @@ function fillDailyTotalColumns(
   row: CellValue[],
   sourceColumns: SourceColumnDef[],
   leftCols: number,
+  unitCol: number | null,
 ): void {
+  const isPercent =
+    unitCol !== null && String(row[unitCol] ?? "").trim() === "%"
+
   sourceColumns.forEach((_column, sourceIndex) => {
     const baseColIndex = leftCols + sourceIndex * OUTPUT_SHIFT_ORDER.length
     const totalColIndex = baseColIndex + OUTPUT_SHIFT_ORDER.indexOf("TOTAL")
@@ -143,7 +147,13 @@ function fillDailyTotalColumns(
       return numeric === null ? sum : sum + numeric
     }, 0)
 
-    row[totalColIndex] = Math.abs(totalValue) > 1e-9 ? totalValue : ""
+    if (Math.abs(totalValue) <= 1e-9) {
+      row[totalColIndex] = ""
+    } else if (isPercent) {
+      row[totalColIndex] = `${totalValue}%`
+    } else {
+      row[totalColIndex] = totalValue
+    }
   })
 }
 
@@ -214,7 +224,7 @@ export function pivotEepeManualPershiftDisplayAoa(
   rowOrder.forEach((key) => {
     const row = rowsByKey.get(key)
     if (!row) return
-    fillDailyTotalColumns(row, sourceColumns, leftCols)
+    fillDailyTotalColumns(row, sourceColumns, leftCols, outputUnitCol)
   })
 
   const bodyRows: CellValue[][] = []

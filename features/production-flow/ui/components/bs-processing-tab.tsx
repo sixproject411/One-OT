@@ -2129,9 +2129,16 @@ function BsProcessingPerGramasiPanel({
     (rowIndex: number) => {
       if (rowIndex < 5) return getBsRowTintClass("header-light");
       if (rowIndex === 5) return getBsRowTintClass("header-medium");
+      const row = baseFilteredAoa[rowIndex];
+      if (row) {
+        const lineLabel = String(row[0] ?? "").trim().toUpperCase();
+        if (lineLabel === "TOTAL") return getBsRowTintClass("total");
+        const rasa = String(row[1] ?? "").trim().toUpperCase();
+        if (rasa === "TOTAL") return getBsRowTintClass("subtotal");
+      }
       return "";
     },
-    [],
+    [baseFilteredAoa],
   );
 
   const getCellClassName = useCallback(
@@ -2226,6 +2233,13 @@ function BsProcessingPerGramasiPanel({
         getRowTint: (rowIndex) => {
           if (rowIndex < 5) return "header-light";
           if (rowIndex === 5) return "header-medium";
+          const row = baseFilteredAoa[rowIndex];
+          if (row) {
+            const lineLabel = String(row[0] ?? "").trim().toUpperCase();
+            if (lineLabel === "TOTAL") return "total";
+            const rasa = String(row[1] ?? "").trim().toUpperCase();
+            if (rasa === "TOTAL") return "subtotal";
+          }
           return "none";
         },
         getCellTint: (_rowIndex, colIndex) => {

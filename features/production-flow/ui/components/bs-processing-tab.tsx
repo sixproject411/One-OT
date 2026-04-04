@@ -579,6 +579,7 @@ function buildNumericBpExcelExportAoa(
 
 interface StyledBsExcelExportOptions {
   unitCol?: number;
+  freezeCols?: number;
   exportAoa: CellValue[][];
   activeTableStyle: BsProcessingTableStyleConfig;
   sheetName: string;
@@ -596,6 +597,7 @@ interface StyledBsExcelExportOptions {
 
 async function exportStyledBsExcel({
   unitCol,
+  freezeCols = 0,
   exportAoa,
   activeTableStyle,
   sheetName,
@@ -613,12 +615,13 @@ async function exportStyledBsExcel({
   const wb = new ExcelJS.Workbook();
   const rows = exportAoa.length;
   const cols = exportAoa[0]?.length ?? 0;
-  const topLeftCellAddress = `A${Math.max(1, headerRows + 1)}`;
+  const xSplit = freezeCols ?? 0;
+  const topLeftCellAddress = XLSX.utils.encode_cell({ r: headerRows, c: xSplit });
   const ws = wb.addWorksheet(sanitizeSheetNameForExcel(sheetName), {
     views: [
       {
         state: "frozen",
-        xSplit: 0,
+        xSplit,
         ySplit: headerRows,
         topLeftCell: topLeftCellAddress,
         activeCell: topLeftCellAddress,
@@ -2211,6 +2214,7 @@ function BsProcessingPerGramasiPanel({
   await exportStyledBsExcel({
     exportAoa,
     unitCol,
+    freezeCols: 5,
         activeTableStyle,
         sheetName: "EEPE Manual Per Gramasi",
         baseFileName,
@@ -4642,6 +4646,7 @@ function BsProcessingPanel({
   await exportStyledBsExcel({
     exportAoa,
     unitCol,
+    freezeCols: 5,
         activeTableStyle,
         sheetName: `${sheetLabel}_Olah`,
         baseFileName,

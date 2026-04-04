@@ -1290,71 +1290,90 @@ function flushPerGramasiGroupWithPercent(
   })
 }
 
-// Injects synthetic RASA='TOTAL' rows for Per Gramasi:
-//   1. Per-gramasi total: RASA='TOTAL', GRAMASI=specific  (sum across all rasa for that gramasi)
-//   2. Cross-gramasi total: RASA='TOTAL', GRAMASI='TOTAL' (sum across all rasa + all gramasi)
+// Injects synthetic RASA='TOTAL' rows for Per Gramasi, interleaved by LINE:
+//   For each LINE:
+//     - After all rows of (LINE, GRAMASI=A): insert RASA='TOTAL', GRAMASI=A  (sum all rasa for gramasi A)
+//     - After all rows of (LINE, GRAMASI=B): insert RASA='TOTAL', GRAMASI=B  (sum all rasa for gramasi B)
+//     - After all gramasi groups in the LINE: insert RASA='TOTAL', GRAMASI='TOTAL' (sum all rasa + all gramasi)
 // Only VALUE metric rows are injected here; percent rows will be added by injectPerGramasiPercentRows.
 // Idempotent: skips injection if any RASA='TOTAL' row already exists.
 function injectPerGramasiRasaTotalRows(bodyRows: CellValue[][]): CellValue[][] {
   if (bodyRows.length === 0) return []
 
-  const rasa_col = 1
-  const gramasi_col = 2
+  const RASA_COL = 1
+  const GRAMASI_COL = 2
 
   // Idempotent guard: skip if RASA='TOTAL' rows already exist
   const alreadyHasTotal = bodyRows.some(
-    (row) => String(row[rasa_col] ?? "").trim().toUpperCase() === "TOTAL",
+    (row) => String(row[RASA_COL] ?? "").trim().toUpperCase() === "TOTAL",
   )
   if (alreadyHasTotal) return bodyRows
 
-  // Only sum VALUE metric rows (exclude percent rows)
+  // Separate value rows from percent rows — only aggregate value rows
   const valueRows = bodyRows.filter(
     (row) => !isPercentMetricLabel(String(row[PER_GRAMASI_METRIC_COL] ?? "").trim()),
   )
-
   if (valueRows.length === 0) return bodyRows
 
   const rowLength = bodyRows[0]?.length ?? 0
 
-  // Helper: aggregate numeric values across a set of rows, keyed by metric
-  // Returns Map<metric, CellValue[]> where each value is a row of summed data values
-  function aggregateRows(
+  // Aggregate a set of rows into synthetic TOTAL rows (one per metric in PER_GRAMASI_VALUE_METRIC_ORDER,
+  // plus any fallback metrics not in the order list such as "BS PROSES").
+  // Uses normalizeText() for case-insensitive keying so that uppercased data rows (from buildOutputRow)
+  // correctly match mixed-case entries in PER_GRAMASI_VALUE_METRIC_ORDER.
+  function buildTotalRows(
     rows: CellValue[][],
     fixedLine: string,
-    fixedRasa: string,
     fixedGramasi: string,
   ): CellValue[][] {
-    const metricSums = new Map<string, number[]>()
+    // Key: normalizeText(metric) → { sums, originalMetric }
+    const metricSums = new Map<string, { sums: number[]; originalMetric: string }>()
 
     rows.forEach((row) => {
       const metric = String(row[PER_GRAMASI_METRIC_COL] ?? "").trim()
       if (!metric) return
-
-      if (!metricSums.has(metric)) {
-        metricSums.set(metric, Array.from({ length: rowLength }, () => 0))
+      const key = normalizeText(metric)
+      if (!metricSums.has(key)) {
+        metricSums.set(key, { sums: Array.from({ length: rowLength }, () => 0), originalMetric: metric })
       }
-      const sums = metricSums.get(metric)!
+      const entry = metricSums.get(key)!
       for (let c = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL; c < rowLength; c++) {
         const val = toNumber(row[c] ?? null)
-        if (val !== null) {
-          sums[c] += val
-        }
+        if (val !== null) entry.sums[c] += val
       }
     })
 
     const result: CellValue[][] = []
+    const orderedKeys = new Set(PER_GRAMASI_VALUE_METRIC_ORDER.map((m) => normalizeText(m)))
 
+    // 1. Emit ordered metrics from PER_GRAMASI_VALUE_METRIC_ORDER (case-insensitive lookup)
     PER_GRAMASI_VALUE_METRIC_ORDER.forEach((metric) => {
-      const sums = metricSums.get(metric)
-      if (!sums) return
+      const entry = metricSums.get(normalizeText(metric))
+      if (!entry) return
       const newRow: CellValue[] = Array.from({ length: rowLength }, () => "")
       newRow[PER_GRAMASI_LINE_COL] = fixedLine
-      newRow[rasa_col] = fixedRasa
-      newRow[gramasi_col] = fixedGramasi
+      newRow[RASA_COL] = "TOTAL"
+      newRow[GRAMASI_COL] = fixedGramasi
       newRow[PER_GRAMASI_METRIC_COL] = metric.toUpperCase()
       newRow[4] = isPercentMetricLabel(metric) ? "%" : "KG"
       for (let c = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL; c < rowLength; c++) {
-        const s = sums[c]
+        const s = entry.sums[c]
+        newRow[c] = s !== 0 ? s : ""
+      }
+      result.push(newRow)
+    })
+
+    // 2. Emit fallback metrics not in PER_GRAMASI_VALUE_METRIC_ORDER (e.g. "BS PROSES")
+    metricSums.forEach((entry, key) => {
+      if (orderedKeys.has(key)) return
+      const newRow: CellValue[] = Array.from({ length: rowLength }, () => "")
+      newRow[PER_GRAMASI_LINE_COL] = fixedLine
+      newRow[RASA_COL] = "TOTAL"
+      newRow[GRAMASI_COL] = fixedGramasi
+      newRow[PER_GRAMASI_METRIC_COL] = entry.originalMetric // already uppercase from data
+      newRow[4] = isPercentMetricLabel(entry.originalMetric) ? "%" : "KG"
+      for (let c = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL; c < rowLength; c++) {
+        const s = entry.sums[c]
         newRow[c] = s !== 0 ? s : ""
       }
       result.push(newRow)
@@ -1363,102 +1382,64 @@ function injectPerGramasiRasaTotalRows(bodyRows: CellValue[][]): CellValue[][] {
     return result
   }
 
-  // Collect unique lines in original order
-  const lineOrder: string[] = []
-  const seenLines = new Set<string>()
-  valueRows.forEach((row) => {
-    const line = String(row[PER_GRAMASI_LINE_COL] ?? "").trim()
-    if (line && !seenLines.has(line)) {
-      seenLines.add(line)
-      lineOrder.push(line)
-    }
-  })
+  // Build output by iterating bodyRows in original order, grouped by (LINE, GRAMASI).
+  // After each (LINE, GRAMASI) group ends, insert per-gramasi TOTAL rows.
+  // After each LINE group ends, insert cross-gramasi TOTAL rows.
+  const out: CellValue[][] = []
+  let currentLine: string | null = null
+  let currentGramasi: string | null = null
+  let currentLineGramasiBuffer: CellValue[][] = []
+  let currentLineBuffer: CellValue[][] = []
 
-  // Collect unique gramasi per line in original order
-  const gramasiOrderPerLine = new Map<string, string[]>()
-  const seenGramasiPerLine = new Map<string, Set<string>>()
-  valueRows.forEach((row) => {
-    const line = String(row[PER_GRAMASI_LINE_COL] ?? "").trim()
-    const gramasi = String(row[gramasi_col] ?? "").trim()
-    if (!line || !gramasi) return
-    if (!gramasiOrderPerLine.has(line)) {
-      gramasiOrderPerLine.set(line, [])
-      seenGramasiPerLine.set(line, new Set())
-    }
-    if (!seenGramasiPerLine.get(line)!.has(gramasi)) {
-      seenGramasiPerLine.get(line)!.add(gramasi)
-      gramasiOrderPerLine.get(line)!.push(gramasi)
-    }
-  })
-
-  // Build result: original rows interleaved with TOTAL rows
-  // Group bodyRows by (line, gramasi) preserving original order, then append RASA=TOTAL groups at end
-  const totalRowsByLineGramasi = new Map<string, CellValue[][]>()
-  const totalRowsByLine = new Map<string, CellValue[]>()
-
-  lineOrder.forEach((line) => {
-    const gramasis = gramasiOrderPerLine.get(line) ?? []
-    gramasis.forEach((gramasi) => {
-      const key = `${line}|${gramasi}`
-      const gramasiRows = valueRows.filter(
-        (row) =>
-          String(row[PER_GRAMASI_LINE_COL] ?? "").trim() === line &&
-          String(row[gramasi_col] ?? "").trim() === gramasi,
-      )
-      const aggregated = aggregateRows(gramasiRows, line, "TOTAL", gramasi)
-      totalRowsByLineGramasi.set(key, aggregated)
-    })
-
-    const allLineRows = valueRows.filter(
-      (row) => String(row[PER_GRAMASI_LINE_COL] ?? "").trim() === line,
+  const flushGramasi = () => {
+    if (currentLineGramasiBuffer.length === 0 || currentLine === null || currentGramasi === null) return
+    // Emit original rows for this (LINE, GRAMASI) group
+    out.push(...currentLineGramasiBuffer)
+    // Emit per-gramasi TOTAL rows
+    const valueRowsForGroup = currentLineGramasiBuffer.filter(
+      (row) => !isPercentMetricLabel(String(row[PER_GRAMASI_METRIC_COL] ?? "").trim()),
     )
-    const aggregated = aggregateRows(allLineRows, line, "TOTAL", "TOTAL")
-    // Only keep first occurrence of each metric in cross-gramasi total
-    const metricSeen = new Set<string>()
-    const deduped = aggregated.filter((row) => {
-      const metric = String(row[PER_GRAMASI_METRIC_COL] ?? "").trim()
-      if (metricSeen.has(metric)) return false
-      metricSeen.add(metric)
-      return true
-    })
-    if (deduped.length > 0) {
-      // For cross-gramasi total, merge all gramasi aggregates into a single TOTAL
-      // Use a fresh aggregation directly across all value rows for this line
-      const freshRows = aggregateRows(allLineRows, line, "TOTAL", "TOTAL")
-      totalRowsByLine.set(line, freshRows[0] ?? deduped[0]!) // will be replaced below
-      // Store all metric rows
-      totalRowsByLine.set(line, freshRows[0]!)
-    }
-  })
+    out.push(...buildTotalRows(valueRowsForGroup, currentLine, currentGramasi))
+    currentLineGramasiBuffer = []
+  }
 
-  // Re-aggregate cross-gramasi total properly (single pass)
-  const crossGramasiTotals = new Map<string, CellValue[][]>()
-  lineOrder.forEach((line) => {
-    const allLineRows = valueRows.filter(
-      (row) => String(row[PER_GRAMASI_LINE_COL] ?? "").trim() === line,
+  const flushLine = () => {
+    if (currentLine === null) return
+    // Emit cross-gramasi TOTAL rows after all gramasi of this LINE
+    const lineValueRows = currentLineBuffer.filter(
+      (row) => !isPercentMetricLabel(String(row[PER_GRAMASI_METRIC_COL] ?? "").trim()),
     )
-    crossGramasiTotals.set(line, aggregateRows(allLineRows, line, "TOTAL", "TOTAL"))
+    if (lineValueRows.length > 0) {
+      out.push(...buildTotalRows(lineValueRows, currentLine, "TOTAL"))
+    }
+    currentLineBuffer = []
+  }
+
+  bodyRows.forEach((row) => {
+    const line = String(row[PER_GRAMASI_LINE_COL] ?? "").trim()
+    const gramasi = String(row[GRAMASI_COL] ?? "").trim()
+
+    const lineChanged = line !== currentLine
+    const gramasiChanged = gramasi !== currentGramasi || lineChanged
+
+    if (gramasiChanged) {
+      flushGramasi()
+    }
+    if (lineChanged) {
+      flushLine()
+      currentLine = line
+    }
+    currentGramasi = gramasi
+
+    currentLineGramasiBuffer.push(row)
+    currentLineBuffer.push(row)
   })
 
-  // Build output: original rows + per-gramasi TOTAL rows + cross-gramasi TOTAL rows
-  const totalAppended: CellValue[][] = []
+  // Flush last group
+  flushGramasi()
+  flushLine()
 
-  lineOrder.forEach((line) => {
-    const gramasis = gramasiOrderPerLine.get(line) ?? []
-
-    // Per-gramasi TOTAL rows
-    gramasis.forEach((gramasi) => {
-      const key = `${line}|${gramasi}`
-      const rows = totalRowsByLineGramasi.get(key) ?? []
-      totalAppended.push(...rows)
-    })
-
-    // Cross-gramasi TOTAL rows
-    const crossRows = crossGramasiTotals.get(line) ?? []
-    totalAppended.push(...crossRows)
-  })
-
-  return [...bodyRows, ...totalAppended]
+  return out
 }
 
 function injectPerGramasiPercentRows(

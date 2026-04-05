@@ -10,6 +10,8 @@ export type ProductionFlowPresetKey =
   | "oee-report"
   | "downtime"
 
+export type ProductionFlowPresetId = Exclude<ProductionFlowPresetKey, "none">
+
 export type ProductionFlowPresetModeKey = ProductionFlowPresetKey | "auto"
 
 export type ProductionFlowBundleSlotId =
@@ -185,6 +187,62 @@ const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfi
   },
 ]
 
+interface PresetDisplayInfo {
+  label: string
+  description: string
+}
+
+const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> = {
+  "rp-wafer": {
+    label: "RP Wafer",
+    description: "Rencana Produksi Wafer — upload file RP Awal & Update untuk rekap monthly plan.",
+  },
+  "lhp-input-fg": {
+    label: "LHP Oracle - Input FG",
+    description: "Laporan Hasil Produksi Oracle — upload file LHP untuk data aktual per shift.",
+  },
+  eepe: {
+    label: "EEPE",
+    description: "EEPE per shift — upload banyak file EEPE untuk dibangun menjadi pivot bulanan.",
+  },
+  "eepe-per-gramasi": {
+    label: "EEPE Per Gramasi",
+    description: "EEPE Per Gramasi — upload file workbook gramasi untuk pivot bulanan per gramasi.",
+  },
+  "eepe-manual": {
+    label: "EEPE Manual",
+    description: "EEPE Manual REKAP — upload banyak file EEPE Manual untuk rekap bulanan.",
+  },
+  "bp-rekap-bs": {
+    label: "BP Packing - REKAP_BS",
+    description: "BP Rekap Bad Stock — upload file BP Packing untuk analisa BS bulanan.",
+  },
+  "oee-entry": {
+    label: "OEE Entry",
+    description: "OEE Entry — upload file data entry OEE untuk perhitungan bulanan.",
+  },
+  "oee-report": {
+    label: "OEE Report",
+    description: "OEE Report — upload file laporan OEE untuk analisa performa mesin.",
+  },
+  downtime: {
+    label: "Downtime",
+    description: "Downtime — upload file downtime per bulan untuk analisa stop mesin.",
+  },
+}
+
+const ORDERED_PRESET_IDS: ProductionFlowPresetId[] = [
+  "rp-wafer",
+  "lhp-input-fg",
+  "eepe",
+  "eepe-per-gramasi",
+  "eepe-manual",
+  "bp-rekap-bs",
+  "oee-entry",
+  "oee-report",
+  "downtime",
+]
+
 const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIG_BY_ID = Object.fromEntries(
   DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.map((config) => [config.id, config]),
 ) as Record<ProductionFlowBundleSlotId, ProductionFlowBundleSlotConfig>
@@ -258,6 +316,8 @@ export {
   DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIG_BY_ID,
   DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS,
   DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG,
+  ORDERED_PRESET_IDS,
+  PRESET_DISPLAY_CONFIG,
   markerMatches,
   normalizeMarkerValue,
   resolveUploadPolicy,
@@ -265,6 +325,7 @@ export {
 }
 export type {
   MarkerConfig,
+  PresetDisplayInfo,
   ProductionFlowBundleSlotConfig,
   PivotSchema,
   ProductionFlowInputConfig,

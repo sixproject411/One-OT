@@ -106,12 +106,21 @@ import {
   type ProductionFlowWeekGroupingConfig,
 } from "@/features/production-flow/data/week-grouping-config-firestore"
 import {
+  DEFAULT_PRESET_VISIBILITY_CONFIG,
+  savePresetVisibilityConfig,
+  subscribePresetVisibilityConfig,
+  type PresetVisibilityConfig,
+} from "@/features/production-flow/data/preset-visibility-config-firestore"
+import {
   DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS,
   DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG,
+  ORDERED_PRESET_IDS,
   hasMonthlyDataRows,
   resolveUploadPolicy,
   type ProductionFlowBundleSlotId,
+  type ProductionFlowPresetId,
 } from "@/features/production-flow/input/config"
+import { PresetVisibilitySettings } from "@/features/production-flow/ui/components/preset-visibility-settings"
 import {
   buildExportBaseFilename,
   buildAoAFromPreview,
@@ -135,7 +144,7 @@ import type { DateDisplayMode } from "@/features/production-flow/ui/lib/date-dis
 import { useAuth } from "@/lib/firebase/auth-context"
 
 type LoadStatus = "idle" | "reading" | "ready" | "error"
-type SubTab = "upload" | "preview"
+type SubTab = "upload" | "preview" | "settings"
 type Density = "compact" | "comfortable"
 type HeaderMode = "excel" | "sequential"
 type RpPlanSource = "update" | "awal"
@@ -262,6 +271,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [weekGroupingDraftMode, setWeekGroupingDraftMode] = useState<GlobalWeekGroupingMode>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG.mode)
   const [weekGroupingDraftInput, setWeekGroupingDraftInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [isSavingWeekGroupingConfig, setIsSavingWeekGroupingConfig] = useState(false)
+  const [presetVisibilityConfig, setPresetVisibilityConfig] = useState<PresetVisibilityConfig>(DEFAULT_PRESET_VISIBILITY_CONFIG)
+  const [presetVisibilityDraft, setPresetVisibilityDraft] = useState<Set<ProductionFlowPresetId>>(
+    () => new Set(DEFAULT_PRESET_VISIBILITY_CONFIG.enabledPresets),
+  )
+  const [isSavingPresetVisibility, setIsSavingPresetVisibility] = useState(false)
   const [eepeFiles, setEepeFiles] = useState<File[]>([])
   const [eepeFileSummaries, setEepeFileSummaries] = useState<EepeFileSummary[]>([])
   const [eepeRecords, setEepeRecords] = useState<EepeDayRecord[]>([])
@@ -294,6 +308,14 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     return `${weekGroupingConfig.mode}::${customEndDays}`
   }, [weekGroupingConfig.customEndDays, weekGroupingConfig.mode])
   const isWeekGroupingDirty = normalizedWeekGroupingSignature !== savedWeekGroupingSignature
+  const isPresetVisibilityDirty = useMemo(() => {
+    const saved = new Set(presetVisibilityConfig.enabledPresets)
+    if (saved.size !== presetVisibilityDraft.size) return true
+    for (const id of presetVisibilityDraft) {
+      if (!saved.has(id)) return true
+    }
+    return false
+  }, [presetVisibilityConfig.enabledPresets, presetVisibilityDraft])
   const globalCustomEndDays = useMemo(() => {
     return weekGroupingDraftMode === "custom" ? parseCustomEndDaysInput(weekGroupingDraftInput) : []
   }, [weekGroupingDraftInput, weekGroupingDraftMode])
@@ -2067,6 +2089,68 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }, [globalCustomEndDays, projectId, user, userProfile?.fullName, weekGroupingDraftMode, reportMonth])
 
   useEffect(() => {
+    const unsubscribe = subscribePresetVisibilityConfig(
+      projectId,
+      (config) => {
+        setPresetVisibilityConfig(config)
+        setPresetVisibilityDraft(new Set(config.enabledPresets))
+      },
+      () => {
+        toast.error("Gagal memuat konfigurasi preset visibility")
+      },
+    )
+    return unsubscribe
+  }, [projectId])
+
+  const handleTogglePreset = useCallback((presetId: ProductionFlowPresetId) => {
+    setPresetVisibilityDraft((prev) => {
+      const next = new Set(prev)
+      if (next.has(presetId)) {
+        next.delete(presetId)
+      } else {
+        next.add(presetId)
+      }
+      return next
+    })
+  }, [])
+
+  const handleSelectAllPresets = useCallback(() => {
+    setPresetVisibilityDraft(new Set(ORDERED_PRESET_IDS))
+  }, [])
+
+  const handleDeselectAllPresets = useCallback(() => {
+    setPresetVisibilityDraft(new Set())
+  }, [])
+
+  const handleResetPresetVisibility = useCallback(() => {
+    setPresetVisibilityDraft(new Set(presetVisibilityConfig.enabledPresets))
+  }, [presetVisibilityConfig.enabledPresets])
+
+  const handleSavePresetVisibility = useCallback(async () => {
+    if (!user) {
+      toast.error("Login diperlukan untuk menyimpan konfigurasi preset visibility")
+      return
+    }
+
+    setIsSavingPresetVisibility(true)
+    const result = await savePresetVisibilityConfig(projectId, {
+      enabledPresets: Array.from(presetVisibilityDraft),
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? undefined,
+      },
+    })
+    setIsSavingPresetVisibility(false)
+
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+
+    toast.success("Konfigurasi preset berhasil disimpan")
+  }, [projectId, presetVisibilityDraft, user, userProfile?.fullName])
+
+  useEffect(() => {
     if (uploadMode === "bundle" && tab !== "upload") {
       setTab("upload")
     }
@@ -2219,6 +2303,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
         <TabsTrigger value="upload">Input</TabsTrigger>
         {uploadMode === "single" ? <TabsTrigger value="preview">Preview</TabsTrigger> : null}
+        <TabsTrigger value="settings">Settings</TabsTrigger>
       </TabsList>
 
       <RencanaProduksiUploadPane
@@ -2279,6 +2364,21 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         downtimeSelectedSheet={downtimeSelectedSheet}
         setDowntimeSelectedSheet={setDowntimeSelectedSheet}
         downtimeSheetOptions={downtimeSheetOptions}
+        enabledPresets={presetVisibilityDraft}
+      />
+
+      <PresetVisibilitySettings
+        draftEnabledPresets={presetVisibilityDraft}
+        onToggle={handleTogglePreset}
+        onSelectAll={handleSelectAllPresets}
+        onDeselectAll={handleDeselectAllPresets}
+        onSave={handleSavePresetVisibility}
+        onReset={handleResetPresetVisibility}
+        isSaving={isSavingPresetVisibility}
+        isDirty={isPresetVisibilityDirty}
+        updatedAt={presetVisibilityConfig.updatedAt}
+        updatedBy={presetVisibilityConfig.updatedBy}
+        user={user}
       />
 
       {uploadMode === "single" ? (

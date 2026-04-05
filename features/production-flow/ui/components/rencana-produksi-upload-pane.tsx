@@ -27,6 +27,7 @@ import {
   DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG,
   resolveUploadPolicy,
   type ProductionFlowBundleSlotId,
+  type ProductionFlowPresetId,
 } from "@/features/production-flow/input/config"
 import { type MonthlyPlanPresetId, type MonthlyPlanPresetMode } from "@/features/production-flow/model/presets/preset-registry"
 import type { DowntimeSheetName } from "@/features/production-flow/model/presets/downtime-utils"
@@ -35,7 +36,7 @@ import { getPresetLabel, toSafeNumber } from "@/features/production-flow/ui/lib/
 import { cn } from "@/lib/utils"
 
 type LoadStatus = "idle" | "reading" | "ready" | "error"
-type SubTab = "upload" | "preview"
+type SubTab = "upload" | "preview" | "settings"
 type RpPlanSource = "update" | "awal"
 type UploadMode = "single" | "bundle"
 type BundleSlotStatus = "idle" | "ready" | "saving" | "success" | "error"
@@ -168,6 +169,7 @@ interface RencanaProduksiUploadPaneProps {
   downtimeSelectedSheet: DowntimeSheetName | ""
   setDowntimeSelectedSheet: Dispatch<SetStateAction<DowntimeSheetName | "">>
   downtimeSheetOptions: DowntimeSheetName[]
+  enabledPresets: Set<ProductionFlowPresetId>
 }
 
 export function RencanaProduksiUploadPane({
@@ -228,6 +230,7 @@ export function RencanaProduksiUploadPane({
   downtimeSelectedSheet,
   setDowntimeSelectedSheet,
   downtimeSheetOptions,
+  enabledPresets,
 }: RencanaProduksiUploadPaneProps) {
   const isEepeManual = activePreset === "eepe-manual"
   const isEepePerGramasi = activePreset === "eepe-per-gramasi"
@@ -422,7 +425,9 @@ export function RencanaProduksiUploadPane({
               </div>
 
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-                {DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.map((slot) => {
+                {DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.filter((slot) =>
+                  enabledPresets.has(slot.expectedPreset as ProductionFlowPresetId),
+                ).map((slot) => {
                   const slotState = bundleSlots[slot.id]
                   const slotPolicy = resolveUploadPolicy(slot.uploadModeKey)
                   const statusTone =
@@ -605,16 +610,16 @@ export function RencanaProduksiUploadPane({
                   </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="auto">Auto (Recommended)</SelectItem>
-                      <SelectItem value="rp-wafer">RP Wafer</SelectItem>
-                      <SelectItem value="lhp-input-fg">LHP Oracle - Input FG</SelectItem>
-                      <SelectItem value="eepe">EEPE</SelectItem>
-                      <SelectItem value="eepe-per-gramasi">EEPE Per Gramasi</SelectItem>
-                      <SelectItem value="eepe-manual">EEPE Manual</SelectItem>
-                    <SelectItem value="bp-rekap-bs">BP Packing - REKAP_BS</SelectItem>
-                    <SelectItem value="oee-entry">OEE Entry</SelectItem>
-                    <SelectItem value="oee-report">OEE Report</SelectItem>
-                    <SelectItem value="downtime">Downtime</SelectItem>
-                    <SelectItem value="none">None (Raw Sanitized)</SelectItem>
+                      {enabledPresets.has("rp-wafer") ? <SelectItem value="rp-wafer">RP Wafer</SelectItem> : null}
+                      {enabledPresets.has("lhp-input-fg") ? <SelectItem value="lhp-input-fg">LHP Oracle - Input FG</SelectItem> : null}
+                      {enabledPresets.has("eepe") ? <SelectItem value="eepe">EEPE</SelectItem> : null}
+                      {enabledPresets.has("eepe-per-gramasi") ? <SelectItem value="eepe-per-gramasi">EEPE Per Gramasi</SelectItem> : null}
+                      {enabledPresets.has("eepe-manual") ? <SelectItem value="eepe-manual">EEPE Manual</SelectItem> : null}
+                      {enabledPresets.has("bp-rekap-bs") ? <SelectItem value="bp-rekap-bs">BP Packing - REKAP_BS</SelectItem> : null}
+                      {enabledPresets.has("oee-entry") ? <SelectItem value="oee-entry">OEE Entry</SelectItem> : null}
+                      {enabledPresets.has("oee-report") ? <SelectItem value="oee-report">OEE Report</SelectItem> : null}
+                      {enabledPresets.has("downtime") ? <SelectItem value="downtime">Downtime</SelectItem> : null}
+                      <SelectItem value="none">None (Raw Sanitized)</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -635,6 +640,17 @@ export function RencanaProduksiUploadPane({
                 <AlertCircle className="h-4 w-4" />
                 <AlertTitle>Sanitizer Error</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            ) : null}
+
+            {detectedPreset !== "none" && !enabledPresets.has(detectedPreset as ProductionFlowPresetId) ? (
+              <Alert>
+                <AlertCircle className="h-4 w-4" />
+                <AlertTitle>Preset dinonaktifkan</AlertTitle>
+                <AlertDescription>
+                  File ini terdeteksi sebagai <span className="font-medium">{getPresetLabel(detectedPreset)}</span>, namun preset tersebut sedang dinonaktifkan.
+                  Aktifkan preset di tab <span className="font-medium">Settings</span> untuk menggunakan preset ini.
+                </AlertDescription>
               </Alert>
             ) : null}
 

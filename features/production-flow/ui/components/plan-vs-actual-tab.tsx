@@ -324,7 +324,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [tableConfigSnapshotKey, setTableConfigSnapshotKey] = useState("")
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
-  const activeMappingsSnapshotKey = projectId
+  const activeMappingsSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const activePvaStyleSnapshotKey = projectId
   const activeTableConfigSnapshotKey = activeMonthSnapshotKey
 
@@ -378,12 +378,14 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeItemMappingsByLine(projectId, (data) => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+    const unsub = subscribeItemMappingsByLine(projectId, reportMonthKey, (data) => {
       setMappings(data)
-      setMappingsSnapshotKey(projectId)
+      setMappingsSnapshotKey(snapshotKey)
     })
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
     const unsub = subscribePvaStyleConfig(projectId, (config) => {

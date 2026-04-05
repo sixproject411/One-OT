@@ -115,7 +115,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
 
   const normalizedReportMonthKey = useMemo(() => sanitizeMonthKey(reportMonthKey), [reportMonthKey])
   const activeMonthSnapshotKey = normalizedReportMonthKey ? `${projectId}:${normalizedReportMonthKey}` : ""
-  const activeMappingsSnapshotKey = projectId
+  const activeMappingsSnapshotKey = normalizedReportMonthKey ? `${projectId}:${normalizedReportMonthKey}` : ""
   const reportMonthDateRange = useMemo(() => getMonthDateRange(normalizedReportMonthKey ?? ""), [normalizedReportMonthKey])
   const reportMonthDateKeyRange = useMemo(() => getMonthDateKeyRange(normalizedReportMonthKey ?? ""), [normalizedReportMonthKey])
 
@@ -361,13 +361,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
 
   useEffect(() => {
     if (!normalizedReportMonthKey) {
-      const unsubMappings = subscribeItemMappingsByLine(projectId, (data) => {
-        setMappings(data)
-        setMappingsSnapshotKey(projectId)
-      })
-      return () => {
-        unsubMappings()
-      }
+      return () => {}
     }
 
     const monthSnapshotKey = `${projectId}:${normalizedReportMonthKey}`
@@ -411,9 +405,9 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       },
     )
 
-    const unsubMappings = subscribeItemMappingsByLine(projectId, (data) => {
+    const unsubMappings = subscribeItemMappingsByLine(projectId, normalizedReportMonthKey, (data) => {
       setMappings(data)
-      setMappingsSnapshotKey(projectId)
+      setMappingsSnapshotKey(monthSnapshotKey)
     })
 
     const unsubBp = subscribeBpRekapBsByMonth(

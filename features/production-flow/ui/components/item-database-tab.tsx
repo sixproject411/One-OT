@@ -62,7 +62,7 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
   const [isDeletingItems, setIsDeletingItems] = useState(false)
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
-  const activeMappingsSnapshotKey = projectId
+  const activeMappingsSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -104,12 +104,14 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    const unsub = subscribeItemMappingsByLine(projectId, (data) => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+    const unsub = subscribeItemMappingsByLine(projectId, reportMonthKey, (data) => {
       setMappings(data)
-      setMappingsSnapshotKey(projectId)
+      setMappingsSnapshotKey(snapshotKey)
     })
     return unsub
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   const scopedRpUpdateItems = rpUpdateSnapshotKey === activeMonthSnapshotKey ? rpUpdateItems : null
   const scopedRpAwalItems = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalItems : null

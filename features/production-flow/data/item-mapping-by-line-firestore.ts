@@ -10,6 +10,7 @@ import {
   serverTimestamp,
   Unsubscribe,
   updateDoc,
+  where,
   writeBatch,
 } from "firebase/firestore"
 
@@ -28,6 +29,7 @@ export interface ItemMappingByLine {
   lhpItemNo: string
   lhpItemName: string
   lhpLines: string[]
+  monthKey: string
   createdAt: Date | null
 }
 
@@ -39,6 +41,7 @@ interface ItemMappingByLineFirestore {
   rpAwalItemName: string
   lhpItemNo: string
   lhpItemName: string
+  monthKey: string
   createdAt?: unknown
 }
 
@@ -76,13 +79,15 @@ function fromFirestore(id: string, data: ItemMappingByLineFirestore): ItemMappin
     lhpItemNo: data.lhpItemNo ?? "",
     lhpItemName: data.lhpItemName ?? "",
     lhpLines: lineCode ? [lineCode] : [],
+    monthKey: data.monthKey ?? "",
     createdAt: parseFirestoreDate(data.createdAt),
   }
 }
 
 export async function addItemMappingByLine(
   projectId: string,
-  mapping: Omit<ItemMappingByLine, "id" | "createdAt" | "rpLines" | "rpAwalLines" | "lhpLines">,
+  monthKey: string,
+  mapping: Omit<ItemMappingByLine, "id" | "createdAt" | "rpLines" | "rpAwalLines" | "lhpLines" | "monthKey">,
 ): Promise<string> {
   const payload: ItemMappingByLineFirestore = {
     lineCode: normalizeLineCode(mapping.lineCode),
@@ -92,18 +97,20 @@ export async function addItemMappingByLine(
     rpAwalItemName: mapping.rpAwalItemName,
     lhpItemNo: mapping.lhpItemNo,
     lhpItemName: mapping.lhpItemName,
+    monthKey,
     createdAt: serverTimestamp(),
   }
   const ref = await addDoc(collectionRef(projectId), payload)
   return ref.id
 }
 
-export async function deleteItemMappingByLine(projectId: string, id: string): Promise<void> {
+export async function deleteItemMappingByLine(projectId: string, _monthKey: string, id: string): Promise<void> {
   await deleteDoc(doc(collectionRef(projectId), id))
 }
 
 export async function updateItemMappingByLine(
   projectId: string,
+  _monthKey: string,
   id: string,
   patch: ItemMappingByLinePatch,
 ): Promise<void> {
@@ -115,6 +122,7 @@ export async function updateItemMappingByLine(
 
 export async function updateItemMappingsByLineBatch(
   projectId: string,
+  _monthKey: string,
   updates: Array<{ id: string; patch: ItemMappingByLinePatch }>,
 ): Promise<void> {
   if (updates.length === 0) return
@@ -130,23 +138,33 @@ export async function updateItemMappingsByLineBatch(
 
 export function subscribeItemMappingsByLine(
   projectId: string,
+  monthKey: string,
   callback: (mappings: ItemMappingByLine[]) => void,
 ): Unsubscribe {
-  const q = query(collectionRef(projectId), orderBy("createdAt", "asc"))
+  const q = query(
+    collectionRef(projectId),
+    where("monthKey", "==", monthKey),
+    orderBy("createdAt", "asc"),
+  )
   return onSnapshot(q, (snap) => {
     const mappings = snap.docs.map((d) => fromFirestore(d.id, d.data() as ItemMappingByLineFirestore))
     callback(mappings)
   })
 }
 
-export async function getItemMappingsByLine(projectId: string): Promise<ItemMappingByLine[]> {
-  const q = query(collectionRef(projectId), orderBy("createdAt", "asc"))
+export async function getItemMappingsByLine(projectId: string, monthKey: string): Promise<ItemMappingByLine[]> {
+  const q = query(
+    collectionRef(projectId),
+    where("monthKey", "==", monthKey),
+    orderBy("createdAt", "asc"),
+  )
   const snap = await getDocs(q)
   return snap.docs.map((d) => fromFirestore(d.id, d.data() as ItemMappingByLineFirestore))
 }
 
-export async function deleteAllItemMappingsByLine(projectId: string): Promise<{ deletedCount: number }> {
-  const snap = await getDocs(collectionRef(projectId))
+export async function deleteAllItemMappingsByLine(projectId: string, monthKey: string): Promise<{ deletedCount: number }> {
+  const q = query(collectionRef(projectId), where("monthKey", "==", monthKey))
+  const snap = await getDocs(q)
   if (snap.empty) {
     return { deletedCount: 0 }
   }

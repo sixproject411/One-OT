@@ -727,7 +727,7 @@ export function MappingEditor({
     setIsSavingMappingDnD(true)
     try {
       if (targetPair.itemNo) {
-        await updateItemMappingsByLineBatch(projectId, [
+        await updateItemMappingsByLineBatch(projectId, reportMonthKey, [
           {
             id: sourceMapping.id,
             patch: toSlotPatch(activeData.slot, targetPair),
@@ -739,7 +739,7 @@ export function MappingEditor({
         ])
         toast.success("Pasangan mapping ditukar")
       } else {
-        await updateItemMappingsByLineBatch(projectId, [
+        await updateItemMappingsByLineBatch(projectId, reportMonthKey, [
           {
             id: sourceMapping.id,
             patch: toSlotPatch(activeData.slot, { itemNo: "", itemName: "" }),
@@ -791,7 +791,7 @@ export function MappingEditor({
     let added = 0
     try {
       for (const suggestion of selectedAutoSuggestions) {
-        await addItemMappingByLine(projectId, {
+        await addItemMappingByLine(projectId, reportMonthKey, {
           lineCode: suggestion.line,
           rpItemNo: suggestion.rpUpdate?.itemNo ?? "",
           rpItemName: suggestion.rpUpdate?.item ?? "",
@@ -836,7 +836,7 @@ export function MappingEditor({
         setIsAdding(false)
         return
       }
-      await addItemMappingByLine(projectId, {
+      await addItemMappingByLine(projectId, reportMonthKey, {
         lineCode,
         rpItemNo: rpUpdateItem?.itemNo ?? "",
         rpItemName: rpUpdateItem?.item ?? "",
@@ -859,7 +859,7 @@ export function MappingEditor({
   async function handleDelete(id: string) {
     setDeletingId(id)
     try {
-      await deleteItemMappingByLine(projectId, id)
+      await deleteItemMappingByLine(projectId, reportMonthKey, id)
       toast.success("Mapping dihapus")
     } catch {
       toast.error("Gagal menghapus mapping")
@@ -877,7 +877,7 @@ export function MappingEditor({
 
     setIsDeletingAllMappings(true)
     try {
-      const result = await deleteAllItemMappingsByLine(projectId)
+      const result = await deleteAllItemMappingsByLine(projectId, reportMonthKey)
       toast.success("Semua mapping dihapus", {
         description: `${result.deletedCount} pasangan berhasil dihapus`,
       })
@@ -896,6 +896,7 @@ export function MappingEditor({
       const result = await runBulkMapping({
         bulkInput,
         projectId,
+        monthKey: reportMonthKey,
         mappedRpUpdateLineKeys,
         mappedRpAwalLineKeys,
         mappedLhpLineKeys,

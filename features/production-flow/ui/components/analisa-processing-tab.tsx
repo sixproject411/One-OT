@@ -604,7 +604,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const [hidePvaUpdate, setHidePvaUpdate] = useState(true)
   const [hidePvaLhp, setHidePvaLhp] = useState(false)
   const [itemMappings, setItemMappings] = useState<ItemMappingByLine[]>([])
-  const [itemMappingsSnapshotProjectId, setItemMappingsSnapshotProjectId] = useState("")
+  const [itemMappingsSnapshotKey, setItemMappingsSnapshotKey] = useState("")
   const [pvaTableConfig, setPvaTableConfig] = useState<PlanVsActualTableConfigDocument | null>(null)
   const [pvaTableConfigSnapshotKey, setPvaTableConfigSnapshotKey] = useState("")
 
@@ -628,11 +628,13 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const [downtimeSnapshotKey, setDowntimeSnapshotKey] = useState("")
 
   useEffect(() => {
-    return subscribeItemMappingsByLine(projectId, (mappings) => {
+    if (!reportMonthKey) return () => {}
+    const mappingsSnapshotKey = `${projectId}:${reportMonthKey}`
+    return subscribeItemMappingsByLine(projectId, reportMonthKey, (mappings) => {
       setItemMappings(mappings)
-      setItemMappingsSnapshotProjectId(projectId)
+      setItemMappingsSnapshotKey(mappingsSnapshotKey)
     })
-  }, [projectId])
+  }, [projectId, reportMonthKey])
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -766,7 +768,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
       downtimeSnapshotKey,
       pvaTableConfigSnapshotKey,
     ].some((key) => key !== snapshotKey)
-    || (Boolean(snapshotKey) && itemMappingsSnapshotProjectId !== projectId)
+    || (Boolean(snapshotKey) && itemMappingsSnapshotKey !== snapshotKey)
 
   const monthDateKeys = useMemo(() => getMonthDateKeys(reportMonthKey), [reportMonthKey])
   const monthDateKeySet = useMemo(() => new Set(monthDateKeys), [monthDateKeys])
@@ -782,8 +784,8 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   const scopedPvaTableConfig = pvaTableConfigSnapshotKey === snapshotKey ? pvaTableConfig : null
   const scopedDowntime = useMemo(() => (downtimeSnapshotKey === snapshotKey ? downtimeDocuments : []), [downtimeDocuments, downtimeSnapshotKey, snapshotKey])
   const scopedItemMappings = useMemo(
-    () => (itemMappingsSnapshotProjectId === projectId ? itemMappings : []),
-    [itemMappings, itemMappingsSnapshotProjectId, projectId],
+    () => (itemMappingsSnapshotKey === snapshotKey ? itemMappings : []),
+    [itemMappings, itemMappingsSnapshotKey, snapshotKey],
   )
   const pvaCutoffDay = scopedPvaTableConfig?.config.cutoffDay ?? null
   const effectiveSelectedDateKey = useMemo(() => {

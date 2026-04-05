@@ -8,6 +8,7 @@ import { makeLineItemKey, normalizeLineCode } from "./shared"
 interface RunBulkMappingParams {
   bulkInput: string
   projectId: string
+  monthKey: string
   mappedRpUpdateLineKeys: Set<string>
   mappedRpAwalLineKeys: Set<string>
   mappedLhpLineKeys: Set<string>
@@ -24,6 +25,7 @@ interface RunBulkMappingResult {
 export async function runBulkMapping({
   bulkInput,
   projectId,
+  monthKey,
   mappedRpUpdateLineKeys,
   mappedRpAwalLineKeys,
   mappedLhpLineKeys,
@@ -97,7 +99,7 @@ export async function runBulkMapping({
       continue
     }
 
-    await addItemMappingByLine(projectId, {
+    await addItemMappingByLine(projectId, monthKey, {
       lineCode,
       rpItemNo: rpUpdateItem?.itemNo ?? "",
       rpItemName: rpUpdateItem?.item ?? "",

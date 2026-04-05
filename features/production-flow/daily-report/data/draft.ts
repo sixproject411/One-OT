@@ -8,7 +8,6 @@ import {
 import { db } from "@/lib/firebase/config"
 
 const DRAFT_COLLECTION = "productionFlowDailyReportDraft"
-const DRAFT_DOC_ID = "latest"
 
 export interface ProductionFlowDailyReportDraft {
   values: DailyReportValues
@@ -25,6 +24,7 @@ export interface ProductionFlowDailyReportDraft {
 
 interface SaveDraftInput {
   projectId: string
+  monthKey: string
   values: DailyReportValues
   updatedBy: {
     uid: string
@@ -32,16 +32,17 @@ interface SaveDraftInput {
   }
 }
 
-function draftRef(projectId: string) {
-  return doc(db, "projects", projectId, DRAFT_COLLECTION, DRAFT_DOC_ID)
+function draftRef(projectId: string, monthKey: string) {
+  return doc(db, "projects", projectId, DRAFT_COLLECTION, monthKey)
 }
 
-export function subscribeProductionFlowDailyReportDraftLatest(
+export function subscribeProductionFlowDailyReportDraft(
   projectId: string,
+  monthKey: string,
   onData: (draft: ProductionFlowDailyReportDraft | null) => void,
   onError?: (error: Error) => void,
 ): Unsubscribe {
-  return onSnapshot(draftRef(projectId), {
+  return onSnapshot(draftRef(projectId, monthKey), {
     next: (snap) => {
       if (!snap.exists()) {
         onData(null)
@@ -76,17 +77,17 @@ export function subscribeProductionFlowDailyReportDraftLatest(
       })
     },
     error: (error) => {
-      console.error("subscribeProductionFlowDailyReportDraftLatest error:", error)
+      console.error("subscribeProductionFlowDailyReportDraft error:", error)
       onData(null)
       onError?.(error)
     },
   })
 }
 
-export async function saveProductionFlowDailyReportDraftLatest(input: SaveDraftInput): Promise<{ error: string | null }> {
+export async function saveProductionFlowDailyReportDraft(input: SaveDraftInput): Promise<{ error: string | null }> {
   try {
     await setDoc(
-      draftRef(input.projectId),
+      draftRef(input.projectId, input.monthKey),
         {
           values: serializeDailyReportValues(input.values),
           updatedAt: serverTimestamp(),
@@ -96,7 +97,7 @@ export async function saveProductionFlowDailyReportDraftLatest(input: SaveDraftI
     )
     return { error: null }
   } catch (error) {
-    console.error("saveProductionFlowDailyReportDraftLatest error:", error)
+    console.error("saveProductionFlowDailyReportDraft error:", error)
     return { error: "Gagal menyimpan draft Daily Report." }
   }
 }

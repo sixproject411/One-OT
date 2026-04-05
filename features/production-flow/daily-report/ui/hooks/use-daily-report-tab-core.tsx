@@ -13,8 +13,8 @@ import {
   subscribeProductionFlowDailyReportConfigLatest,
 } from "@/features/production-flow/daily-report/data/config"
 import {
-  saveProductionFlowDailyReportDraftLatest,
-  subscribeProductionFlowDailyReportDraftLatest,
+  saveProductionFlowDailyReportDraft,
+  subscribeProductionFlowDailyReportDraft,
 } from "@/features/production-flow/daily-report/data/draft"
 import {
   saveProductionFlowDailyReportByDate,
@@ -325,14 +325,16 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       setLineMpCodesByLineNumber(config.lineMpCodesByLineNumber)
     })
 
-    const unsubDraft = subscribeProductionFlowDailyReportDraftLatest(projectId, (_draft) => {
-      if (hasHydratedDraftRef.current) {
-        setIsLoading(false)
-        return
-      }
-      hasHydratedDraftRef.current = true
-      setIsLoading(false)
-    })
+    const unsubDraft = normalizedReportMonthKey
+      ? subscribeProductionFlowDailyReportDraft(projectId, normalizedReportMonthKey, (_draft) => {
+          if (hasHydratedDraftRef.current) {
+            setIsLoading(false)
+            return
+          }
+          hasHydratedDraftRef.current = true
+          setIsLoading(false)
+        })
+      : (() => { setIsLoading(false); return () => {} })()
 
     const unsubReports = reportMonthDateKeyRange
       ? subscribeProductionFlowDailyReportsInRange(
@@ -357,7 +359,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       if (debounceRef.current) clearTimeout(debounceRef.current)
       if (undoTimerRef.current) clearTimeout(undoTimerRef.current)
     }
-  }, [projectId, reportMonthDateKeyRange])
+  }, [projectId, normalizedReportMonthKey, reportMonthDateKeyRange])
 
   useEffect(() => {
     if (!normalizedReportMonthKey) {
@@ -488,8 +490,10 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
 
     debounceRef.current = setTimeout(async () => {
       setIsSavingDraft(true)
-      const result = await saveProductionFlowDailyReportDraftLatest({
+      if (!normalizedReportMonthKey) return
+      const result = await saveProductionFlowDailyReportDraft({
         projectId,
+        monthKey: normalizedReportMonthKey,
         values,
         updatedBy: {
           uid: user.uid,
@@ -499,7 +503,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       setIsSavingDraft(false)
       if (result.error) toast.error(result.error)
     }, AUTOSAVE_MS)
-  }, [projectId, user, userProfile?.fullName, values])
+  }, [projectId, normalizedReportMonthKey, user, userProfile?.fullName, values])
 
   useEffect(() => {
     if (!pendingBaselineResetRef.current) return

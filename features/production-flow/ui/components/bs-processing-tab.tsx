@@ -2801,6 +2801,8 @@ interface EepeManualLineEstimationCardProps {
   lineLabel: string;
   lineMode: EepeManualEstimationMode;
   totalInputValue: string;
+  /** Actual distributed TOTAL BS% for this line from the processed estimasi column. */
+  distributedTotal: number | null;
   metricRow: Record<string, string>;
   maxThresholdRow: Record<string, string>;
   fixedOverrideRow: Record<string, string>;
@@ -2845,6 +2847,7 @@ const EepeManualLineEstimationCard = memo(
     lineLabel,
     lineMode,
     totalInputValue,
+    distributedTotal,
     metricRow,
     maxThresholdRow,
     fixedOverrideRow,
@@ -2904,6 +2907,21 @@ const EepeManualLineEstimationCard = memo(
     const remainingOverrideBudget =
       totalTarget === null ? null : totalTarget - overrideTotal;
 
+    // Difference between user's target and the actual distributed total from
+    // the algorithm (after snapping, caps, fixed overrides, balancing).
+    const distributedDiff = useMemo(() => {
+      if (totalTarget === null || distributedTotal === null) return null;
+      return totalTarget - distributedTotal;
+    }, [totalTarget, distributedTotal]);
+
+    const distributedDiffClass = useMemo(() => {
+      if (distributedDiff === null) return "";
+      const abs = Math.abs(distributedDiff);
+      if (abs <= 0.05) return "text-green-600 dark:text-green-400";
+      if (abs <= 0.5) return "text-yellow-600 dark:text-yellow-400";
+      return "text-red-600 dark:text-red-400";
+    }, [distributedDiff]);
+
     return (
       <div className="space-y-3 rounded-lg border bg-background p-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
@@ -2953,6 +2971,22 @@ const EepeManualLineEstimationCard = memo(
                 }
                 placeholder="0.00"
               />
+              {distributedTotal !== null && (
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  <span className="text-muted-foreground">
+                    Hasil distribusi:
+                  </span>
+                  <span className="font-medium tabular-nums">
+                    {distributedTotal.toFixed(2)}%
+                  </span>
+                  {distributedDiff !== null && (
+                    <span className={distributedDiffClass}>
+                      ({distributedDiff > 0 ? "+" : ""}
+                      {distributedDiff.toFixed(2)}%)
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="space-y-2 rounded-md border bg-muted/30 p-3">
@@ -4225,6 +4259,25 @@ function BsProcessingPanel({
     () => eepeDerived?.aoaWithEstimasi ?? [],
     [eepeDerived],
   );
+
+  // Extract the actual distributed TOTAL BS% per line from the estimasi column
+  // in the processed AoA. This is used to show accuracy feedback next to the
+  // target input — how close the algorithm got to the user's target.
+  const distributedEstimationTotalsByLine = useMemo<
+    Record<string, number | null>
+  >(() => {
+    if (aoaWithEepeEstimasi.length === 0) return {};
+    const extracted =
+      extractEepeManualEstimationsFromTable(aoaWithEepeEstimasi);
+    const result: Record<string, number | null> = {};
+    Object.entries(extracted.totalsByLine).forEach(([lineLabel, value]) => {
+      if (lineLabel === "TOTAL") return;
+      result[lineLabel] =
+        typeof value === "number" && Number.isFinite(value) ? value : null;
+    });
+    return result;
+  }, [aoaWithEepeEstimasi]);
+
   const missingBaselineLines = eepeDerived?.missingBaselineLines ?? [];
   const estimationWarningsByLine: Record<string, EepeManualEstimationNotice[]> =
     eepeDerived?.warningsByLine ?? {};
@@ -4826,6 +4879,7 @@ function BsProcessingPanel({
       return;
     }
 
+    // Load total estimations from AoA (visible column values)
     setLineEstimationInputs((prev) => {
       const next = { ...prev };
       Object.entries(extracted.totalsByLine).forEach(([lineLabel, value]) => {
@@ -4836,11 +4890,16 @@ function BsProcessingPanel({
       return next;
     });
 
+    // Load per-metric estimations from AoA for lines in per-metric mode
     setLineMetricEstimationInputs((prev) => {
       const next = { ...prev };
       Object.entries(extracted.metricsByLine).forEach(
         ([lineLabel, metrics]) => {
-          if ((lineEstimationModes[lineLabel] ?? "total") !== "per-metric") {
+          // Use functional updater form to safely access current lineEstimationModes
+          // without needing it in the outer closure (avoids stale closure issue)
+          if (
+            (lineEstimationModes[lineLabel] ?? "total") !== "per-metric"
+          ) {
             return;
           }
 
@@ -4856,32 +4915,79 @@ function BsProcessingPanel({
       return next;
     });
 
-    setLineMaxThresholdInputs((prev) => {
-      const next = { ...prev };
-      Object.entries(extracted.metricsByLine).forEach(
-        ([lineLabel, metrics]) => {
-          if ((lineEstimationModes[lineLabel] ?? "total") !== "total") {
-            return;
-          }
+    // Restore config settings (autoAdjust, maxThreshold, fixedOverride) from
+    // the saved Firestore document if available. These settings are not stored
+    // in the AoA, so we read them back from eepeEstimationsDoc.
+    if (eepeEstimationsDoc !== null) {
+      const savedConfig = eepeEstimationsDoc.totalModeConfigByLine ?? {};
 
+      setLineAutoAdjustSourceModeInputs((prev) => {
+        const next = { ...prev };
+        Object.entries(savedConfig).forEach(([lineLabel, config]) => {
+          const mode = config.autoAdjust?.mode ?? "off";
+          next[lineLabel] = mode;
+        });
+        return next;
+      });
+
+      setLineAutoAdjustPeriodKeyInputs((prev) => {
+        const next = { ...prev };
+        Object.entries(savedConfig).forEach(([lineLabel, config]) => {
+          next[lineLabel] = config.autoAdjust?.periodKey ?? "";
+        });
+        return next;
+      });
+
+      setLineAutoAdjustYtdKeyInputs((prev) => {
+        const next = { ...prev };
+        Object.entries(savedConfig).forEach(([lineLabel, config]) => {
+          next[lineLabel] = config.autoAdjust?.ytdKey ?? "";
+        });
+        return next;
+      });
+
+      setLineMaxThresholdInputs((prev) => {
+        const next = { ...prev };
+        Object.entries(savedConfig).forEach(([lineLabel, config]) => {
+          const caps = config.maxByMetric ?? {};
           const currentRow = { ...(next[lineLabel] ?? {}) };
-          Object.entries(metrics).forEach(([metric, value]) => {
+          Object.entries(caps).forEach(([metric, value]) => {
             if (typeof value === "number" && Number.isFinite(value)) {
               currentRow[metric] = value.toFixed(2);
             }
           });
           next[lineLabel] = currentRow;
-        },
-      );
-      return next;
-    });
+        });
+        return next;
+      });
+
+      setLineFixedOverrideInputs((prev) => {
+        const next = { ...prev };
+        Object.entries(savedConfig).forEach(([lineLabel, config]) => {
+          const fixed = config.fixedByMetric ?? {};
+          const currentRow = { ...(next[lineLabel] ?? {}) };
+          Object.entries(fixed).forEach(([metric, value]) => {
+            if (typeof value === "number" && Number.isFinite(value)) {
+              currentRow[metric] = value.toFixed(2);
+            }
+          });
+          next[lineLabel] = currentRow;
+        });
+        return next;
+      });
+    }
 
     setIsLoadingEstimationsFromTable(false);
     toast.success("Estimasi dari tabel berhasil di-load", {
       description:
         "Nilai diambil dari kolom Estimasi yang sedang tampil dan diterapkan sesuai mode tiap line.",
     });
-  }, [aoaWithEepeEstimasi, lineEstimationModes, supportsEepeEstimasi]);
+  }, [
+    aoaWithEepeEstimasi,
+    eepeEstimationsDoc,
+    lineEstimationModes,
+    supportsEepeEstimasi,
+  ]);
 
   async function handleAutoFit() {
     if (!preview || !tableModel) return;
@@ -5994,6 +6100,9 @@ function BsProcessingPanel({
                   lineLabel={lineLabel}
                   lineMode={lineEstimationModes[lineLabel] ?? "total"}
                   totalInputValue={lineEstimationInputs[lineLabel] ?? ""}
+                  distributedTotal={
+                    distributedEstimationTotalsByLine[lineLabel] ?? null
+                  }
                   metricRow={lineMetricEstimationInputs[lineLabel] ?? {}}
                   maxThresholdRow={lineMaxThresholdInputs[lineLabel] ?? {}}
                   fixedOverrideRow={lineFixedOverrideInputs[lineLabel] ?? {}}

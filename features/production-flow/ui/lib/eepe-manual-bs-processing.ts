@@ -899,6 +899,7 @@ function snapToStepInt(value: number, step: number) {
 function buildSnappedBalancedComponentEstimates(
   targetTotal: number,
   rawByMetric: Partial<Record<string, number>>,
+  capsByMetric: Partial<Record<string, number>> = {},
 ): Partial<Record<string, number>> {
   if (!Number.isFinite(targetTotal) || targetTotal < 0) {
     return {};
@@ -906,6 +907,14 @@ function buildSnappedBalancedComponentEstimates(
 
   const targetInt = toPercentInt(targetTotal);
   const snappedByMetric = new Map<string, number>();
+  // Convert caps to integer space for consistent comparison
+  const capsIntByMetric = new Map<string, number>();
+  PERCENT_COMPONENT_METRICS.forEach((metric) => {
+    const cap = capsByMetric[metric];
+    if (typeof cap === "number" && Number.isFinite(cap) && cap >= 0) {
+      capsIntByMetric.set(metric, toPercentInt(cap));
+    }
+  });
 
   PERCENT_COMPONENT_METRICS.forEach((metric) => {
     const raw = rawByMetric[metric];
@@ -913,9 +922,12 @@ function buildSnappedBalancedComponentEstimates(
       return;
     }
 
+    // Use dynamic snap step: finer granularity for very small values
     const rawInt = toPercentInt(raw);
-    const snappedInt = snapToStepInt(rawInt, ESTIMASI_SNAP_STEP_INT);
-    snappedByMetric.set(metric, Math.max(0, snappedInt));
+    const snapStep = rawInt > 0 && rawInt < ESTIMASI_SNAP_STEP_INT ? 1 : ESTIMASI_SNAP_STEP_INT;
+    const snappedInt = snapToStepInt(rawInt, snapStep);
+    const capInt = capsIntByMetric.get(metric) ?? Number.POSITIVE_INFINITY;
+    snappedByMetric.set(metric, Math.max(0, Math.min(snappedInt, capInt)));
   });
 
   if (snappedByMetric.size === 0) {
@@ -943,15 +955,20 @@ function buildSnappedBalancedComponentEstimates(
       const current = snappedByMetric.get(metric);
       if (current === undefined) continue;
 
+      const capInt = capsIntByMetric.get(metric) ?? Number.POSITIVE_INFINITY;
       const next = current + deltaInt;
-      if (next >= 0) {
+      // Only apply delta if result stays >= 0 and within cap (Issue 1 fix)
+      if (next >= 0 && next <= capInt) {
         snappedByMetric.set(metric, next);
         deltaInt = 0;
         break;
       }
 
-      snappedByMetric.set(metric, 0);
-      deltaInt = next;
+      if (next < 0) {
+        snappedByMetric.set(metric, 0);
+        deltaInt = next;
+      }
+      // If next > capInt: skip this metric, try the next one
     }
   }
 
@@ -960,11 +977,16 @@ function buildSnappedBalancedComponentEstimates(
     0,
   );
   if (sumInt !== targetInt) {
-    const fallbackMetric = orderedBalancingMetrics[0];
-    if (fallbackMetric) {
+    // Fallback: apply remaining delta to the first metric that can absorb it
+    // respecting cap (may still leave a tiny residual, which is acceptable)
+    for (const fallbackMetric of orderedBalancingMetrics) {
       const current = snappedByMetric.get(fallbackMetric) ?? 0;
-      const adjusted = Math.max(0, current + (targetInt - sumInt));
-      snappedByMetric.set(fallbackMetric, adjusted);
+      const capInt = capsIntByMetric.get(fallbackMetric) ?? Number.POSITIVE_INFINITY;
+      const adjusted = current + (targetInt - sumInt);
+      if (adjusted >= 0 && adjusted <= capInt) {
+        snappedByMetric.set(fallbackMetric, adjusted);
+        break;
+      }
     }
   }
 
@@ -1373,21 +1395,31 @@ function transferBudgetToMetric(
   amount: number,
   donors: string[],
   donorFloorByMetric: Partial<Record<string, number>>,
+  capsByMetric: Partial<Record<string, number>> = {},
 ) {
   let remaining = amount;
   if (remaining <= 0) return 0;
 
+  // Issue 3 fix: limit transfer by receiver's remaining cap room so we never
+  // push the receiver above its max threshold.
+  const receiverCap = capsByMetric[receiver] ?? Number.POSITIVE_INFINITY;
+
   donors.forEach((metric) => {
     if (metric === receiver || remaining <= 1e-9) return;
+
+    // Recalculate receiver room each iteration since it grows as we transfer
+    const receiverCurrent = allocations[receiver] ?? 0;
+    const receiverRoom = Math.max(0, receiverCap - receiverCurrent);
+    if (receiverRoom <= 1e-9) return;
 
     const current = allocations[metric] ?? 0;
     const donorFloor = Math.max(0, donorFloorByMetric[metric] ?? 0);
     const available = Math.max(0, current - donorFloor);
     if (available <= 0) return;
 
-    const applied = Math.min(available, remaining);
+    const applied = Math.min(available, remaining, receiverRoom);
     allocations[metric] = current - applied;
-    allocations[receiver] = (allocations[receiver] ?? 0) + applied;
+    allocations[receiver] = receiverCurrent + applied;
     remaining -= applied;
   });
 
@@ -1578,9 +1610,12 @@ function buildTotalModeLineEstimates(
               remainingTarget
             : 0;
         const donorReference = referenceMetrics[donorMetric];
+        // Issue 2 fix: use the HIGHER of baseline and reference as the donor floor.
+        // This prevents a donor metric from being drained below its own reference value
+        // while trying to satisfy another metric's shortage.
         primaryDonorFloor[donorMetric] =
           typeof donorReference === "number" && Number.isFinite(donorReference)
-            ? Math.min(baselineValue, donorReference)
+            ? Math.max(baselineValue, donorReference)
             : baselineValue;
       });
 
@@ -1593,6 +1628,7 @@ function buildTotalModeLineEstimates(
         desiredIncrease,
         donorOrder,
         primaryDonorFloor,
+        capsByMetric,
       );
 
       if (remaining > 1e-9) {
@@ -1606,6 +1642,7 @@ function buildTotalModeLineEstimates(
           remaining,
           donorOrder,
           softFloor,
+          capsByMetric,
         );
       }
 
@@ -1624,7 +1661,7 @@ function buildTotalModeLineEstimates(
 
   const snappedUnlocked =
     unlockedMetrics.length > 0
-      ? buildSnappedBalancedComponentEstimates(remainingTarget, allocations)
+      ? buildSnappedBalancedComponentEstimates(remainingTarget, allocations, capsByMetric)
       : {};
   const snapped: Partial<Record<string, number>> = { ...snappedUnlocked };
   Object.entries(fixedByMetric).forEach(([metric, value]) => {
@@ -1653,7 +1690,7 @@ function buildTotalModeLineEstimates(
       Number.isFinite(cap) &&
       typeof value === "number" &&
       Number.isFinite(value) &&
-      value > cap + 0.051
+      value > cap + 0.005
     ) {
       warnings.push({
         level: "critical",

@@ -14,75 +14,74 @@ const BP_ALWAYS_VISIBLE = new Set([
   "persentase bs total non-allu",
 ])
 
+// Known metric type prefixes to strip when extracting material name
+const METRIC_PREFIXES = ["persentase", "bs", "pakai"] as const
+
 // Title/separator row patterns — rows that are titles, not data rows
 function isBpTitleOrBlankRow(row: CellValue[]): boolean {
   const line = String(row[LINE_COL] ?? "").trim()
   const info = String(row[INFO_COL] ?? "").trim()
   const item = String(row[ITEM_COL] ?? "").trim()
-  // Blank separator row
   if (!line && !info && !item) return true
-  // Title rows injected by filterBpTitleRows (e.g. "UPA WAFER", "SITE: PANDAAN")
   if (line && !info && !item) return true
   return false
 }
 
 /**
- * Removes category weight suffix to get the parent category name.
- * "Persentase allu 240g" → "persentase allu"
- * "Persentase karton 22.5g" → "persentase karton"
- * "Persentase kotak" → "persentase kotak"
+ * Extracts the material name from a metric label by stripping the metric
+ * type prefix ("pakai", "bs", "persentase") AND the weight suffix.
+ *
+ * Examples:
+ *   "Pakai Allu"           → "allu"
+ *   "BS Allu"              → "allu"
+ *   "Persentase Allu"      → "allu"
+ *   "Persentase Allu 240g" → "allu"
+ *   "Pakai Kotak"          → "kotak"
+ *   "Persentase Karton 100g" → "karton"
  */
-export function extractBpMetricCategory(metricName: string): string {
-  return metricName
-    .toLowerCase()
-    .trim()
-    .replace(/\s*\d+(\.\d+)?\s*g\s*$/i, "")
-    .trim()
-}
+export function extractBpMaterialKey(metricName: string): string {
+  let normalized = metricName.toLowerCase().trim()
 
-/**
- * Returns true if metricName has a weight suffix (is a per-gramasi variant).
- * "Persentase allu 240g" → true
- * "Persentase allu" → false
- */
-export function isBpPerGramasiMetric(metricName: string): boolean {
-  return /\d+(\.\d+)?\s*g\s*$/i.test(metricName.trim())
+  // Strip metric type prefix
+  for (const prefix of METRIC_PREFIXES) {
+    if (normalized.startsWith(`${prefix} `)) {
+      normalized = normalized.slice(prefix.length).trim()
+      break
+    }
+  }
+
+  // Strip weight suffix (e.g. "240g", "22.5g")
+  normalized = normalized.replace(/\s*\d+(\.\d+)?\s*g\s*$/i, "").trim()
+
+  return normalized
 }
 
 export interface BpMetricGroup {
-  /** e.g. "Persentase allu" — display name */
+  /** Display name for the material, e.g. "Allu" */
   displayName: string
-  /** lowercase category key, e.g. "persentase allu" */
-  categoryKey: string
-  /** child metric names (per-gramasi variants) */
-  children: Array<{
+  /** Lowercase material key, e.g. "allu" */
+  materialKey: string
+  /** All metrics belonging to this material (Pakai, BS, Persentase variants) */
+  metrics: Array<{
     displayName: string
     metricKey: string
   }>
-  /** true if this category also has a "total" (non-gramasi) row */
-  hasParentRow: boolean
 }
 
 /**
- * Extracts unique metric names from BP AoA (col 3) after the header rows,
- * groups them by category, and builds a structured group list.
+ * Extracts unique metric names from BP AoA (col 3) and groups them by
+ * material name so that "Pakai Allu", "BS Allu", and "Persentase Allu 240g"
+ * all fall under the same "Allu" group.
  *
- * Excludes BP_ALWAYS_VISIBLE summary metrics since those are not toggleable.
+ * Excludes BP_ALWAYS_VISIBLE summary metrics.
  */
 export function buildBpMetricGroups(
   aoa: CellValue[][],
   headerRowCount: number,
 ): BpMetricGroup[] {
   const seenKeys = new Set<string>()
-  // category key → { displayName, children: Map<metricKey, displayName>, hasParentRow }
-  const categoryMap = new Map<
-    string,
-    {
-      displayName: string
-      children: Map<string, string>
-      hasParentRow: boolean
-    }
-  >()
+  // materialKey → { displayName, metrics in insertion order }
+  const materialMap = new Map<string, { displayName: string; metrics: Map<string, string> }>()
 
   for (let r = headerRowCount; r < aoa.length; r++) {
     const row = aoa[r] ?? []
@@ -96,53 +95,38 @@ export function buildBpMetricGroups(
     if (seenKeys.has(metricKey)) continue
     seenKeys.add(metricKey)
 
-    const categoryKey = extractBpMetricCategory(rawItem)
-    const isPerGramasi = isBpPerGramasiMetric(rawItem)
+    const materialKey = extractBpMaterialKey(rawItem)
+    if (!materialKey) continue
 
-    if (!categoryMap.has(categoryKey)) {
-      // Display name: capitalize first letter
-      const displayName = categoryKey.charAt(0).toUpperCase() + categoryKey.slice(1)
-      categoryMap.set(categoryKey, {
-        displayName,
-        children: new Map(),
-        hasParentRow: false,
-      })
+    if (!materialMap.has(materialKey)) {
+      const displayName = materialKey.charAt(0).toUpperCase() + materialKey.slice(1)
+      materialMap.set(materialKey, { displayName, metrics: new Map() })
     }
 
-    const entry = categoryMap.get(categoryKey)!
-
-    if (isPerGramasi) {
-      // Extract variant suffix for display: "Persentase allu 240g" → "240g"
-      const variant = rawItem.replace(new RegExp(`^${rawItem.slice(0, categoryKey.length)}\\s*`, "i"), "").trim()
-      entry.children.set(metricKey, variant || rawItem)
-    } else {
-      // This is the "total" row for this category (no weight suffix)
-      entry.hasParentRow = true
-    }
+    materialMap.get(materialKey)!.metrics.set(metricKey, rawItem)
   }
 
-  // Build final structure, preserving insertion order
-  const groups: BpMetricGroup[] = []
-  for (const [categoryKey, entry] of categoryMap) {
-    groups.push({
-      displayName: entry.displayName,
-      categoryKey,
-      hasParentRow: entry.hasParentRow,
-      children: Array.from(entry.children.entries()).map(([metricKey, variantDisplay]) => ({
-        displayName: variantDisplay,
-        metricKey,
-      })),
-    })
-  }
+  return Array.from(materialMap.entries()).map(([materialKey, entry]) => ({
+    materialKey,
+    displayName: entry.displayName,
+    metrics: Array.from(entry.metrics.entries()).map(([metricKey, rawItem]) => ({
+      metricKey,
+      displayName: rawItem,
+    })),
+  }))
+}
 
-  return groups
+/**
+ * Get all unique metric keys across all groups (for Select All / Deselect All).
+ */
+export function getAllBpMetricKeys(groups: BpMetricGroup[]): string[] {
+  return groups.flatMap((g) => g.metrics.map((m) => m.metricKey))
 }
 
 /**
  * Filters BP AoA rows by metric visibility settings.
- * Only applied to data rows (after headerRowCount).
  * Rows in BP_ALWAYS_VISIBLE are never filtered out.
- * Title/blank rows are kept as long as there are visible data rows in their group.
+ * Title/blank rows are kept only when their group has at least one visible row.
  */
 export function filterBpRowsByMetricVisibility(
   aoa: CellValue[][],
@@ -167,7 +151,6 @@ export function filterBpRowsByMetricVisibility(
     }
   }
 
-  // Pass 2: for each title/blank row, keep it if its group (same LINE + INFO) has visible rows
   const result: CellValue[][] = []
 
   // Keep all header rows
@@ -175,14 +158,12 @@ export function filterBpRowsByMetricVisibility(
     result.push(aoa[r]!)
   }
 
-  // Process data rows
+  // Process data rows — keep title/blank row only when group has visible rows
   let r = headerRowCount
   while (r < aoa.length) {
     const row = aoa[r] ?? []
 
     if (isBpTitleOrBlankRow(row)) {
-      // Check if any following row in this group is visible
-      // A group ends when LINE or INFO changes
       const lineLabel = String(row[LINE_COL] ?? "").trim()
       const infoLabel = String(row[INFO_COL] ?? "").trim()
 
@@ -199,34 +180,14 @@ export function filterBpRowsByMetricVisibility(
         }
       }
 
-      if (groupHasVisible) {
-        result.push(row)
-      }
+      if (groupHasVisible) result.push(row)
       r++
       continue
     }
 
-    if (visibleRowIndexes.has(r)) {
-      result.push(row)
-    }
+    if (visibleRowIndexes.has(r)) result.push(row)
     r++
   }
 
   return result
-}
-
-/**
- * Get all unique metric keys from groups (flattened, for Select All / Deselect All).
- */
-export function getAllBpMetricKeys(groups: BpMetricGroup[]): string[] {
-  const keys: string[] = []
-  for (const group of groups) {
-    if (group.hasParentRow) {
-      keys.push(group.categoryKey)
-    }
-    for (const child of group.children) {
-      keys.push(child.metricKey)
-    }
-  }
-  return keys
 }

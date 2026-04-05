@@ -3262,6 +3262,8 @@ const EepeManualLineEstimationCard = memo(
 // ---------------------------------------------------------------------------
 // BpMetricSettingsPanel component
 // ---------------------------------------------------------------------------
+// BpMetricSettingsPanel
+// ---------------------------------------------------------------------------
 interface BpMetricSettingsPanelProps {
   groups: BpMetricGroup[];
   allMetricKeys: string[];
@@ -3318,7 +3320,7 @@ function BpMetricSettingsPanel({
         </p>
       </div>
 
-      {/* Summary + actions */}
+      {/* Summary + quick actions */}
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="secondary" className="text-[10px]">
           {enabledCount} / {totalCount} aktif
@@ -3345,25 +3347,25 @@ function BpMetricSettingsPanel({
         </Button>
       </div>
 
-      {/* Metric groups — scrollable on all screen sizes */}
+      {/* Metric groups — grouped by material (Allu, Kotak, Karton, …) */}
       <ScrollArea className="h-[50vh] min-h-[200px] rounded-md border">
-        <div className="space-y-1 p-3">
+        <div className="space-y-2 p-3">
           {groups.map((group) => {
-            const groupKeys = [
-              ...(group.hasParentRow ? [group.categoryKey] : []),
-              ...group.children.map((c) => c.metricKey),
-            ];
+            const groupKeys = group.metrics.map((m) => m.metricKey);
             const enabledInGroup = groupKeys.filter((k) => !disabledMetrics.has(k)).length;
             const allEnabled = enabledInGroup === groupKeys.length;
             const noneEnabled = enabledInGroup === 0;
             const isIndeterminate = !allEnabled && !noneEnabled;
 
             return (
-              <div key={group.categoryKey} className="space-y-0.5">
-                {/* Group header / parent checkbox */}
-                <div className="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/50">
+              <div
+                key={group.materialKey}
+                className="rounded-lg border bg-muted/20 px-3 py-2"
+              >
+                {/* Group header — material name with parent checkbox */}
+                <div className="flex items-center gap-2">
                   <Checkbox
-                    id={`bp-metric-group-${group.categoryKey}`}
+                    id={`bp-group-${group.materialKey}`}
                     checked={isIndeterminate ? "indeterminate" : allEnabled}
                     onCheckedChange={(checked) =>
                       onToggleGroup(group, Boolean(checked))
@@ -3371,53 +3373,50 @@ function BpMetricSettingsPanel({
                     className="h-4 w-4 shrink-0"
                   />
                   <label
-                    htmlFor={`bp-metric-group-${group.categoryKey}`}
-                    className="cursor-pointer select-none text-sm font-medium leading-none"
+                    htmlFor={`bp-group-${group.materialKey}`}
+                    className="cursor-pointer select-none text-sm font-semibold leading-none"
                   >
                     {group.displayName}
-                    {group.children.length > 0 ? (
-                      <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
-                        ({enabledInGroup}/{groupKeys.length})
-                      </span>
-                    ) : null}
+                    <span className="ml-1.5 text-[10px] font-normal text-muted-foreground">
+                      {enabledInGroup}/{groupKeys.length}
+                    </span>
                   </label>
                 </div>
 
-                {/* Child checkboxes (per-gramasi variants) */}
-                {group.children.length > 0 ? (
-                  <div className="ml-6 grid grid-cols-1 gap-0.5 sm:grid-cols-2 lg:grid-cols-3">
-                    {group.children.map((child) => {
-                      const isEnabled = !disabledMetrics.has(child.metricKey);
-                      return (
-                        <div
-                          key={child.metricKey}
-                          className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-muted/50"
+                {/* All metrics for this material — flat list, responsive grid */}
+                <div className="mt-2 grid grid-cols-1 gap-0.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {group.metrics.map((metric) => {
+                    const isEnabled = !disabledMetrics.has(metric.metricKey);
+                    return (
+                      <div
+                        key={metric.metricKey}
+                        className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-background"
+                      >
+                        <Checkbox
+                          id={`bp-metric-${metric.metricKey}`}
+                          checked={isEnabled}
+                          onCheckedChange={() => onToggleMetric(metric.metricKey)}
+                          className="h-3.5 w-3.5 shrink-0"
+                        />
+                        <label
+                          htmlFor={`bp-metric-${metric.metricKey}`}
+                          className="cursor-pointer select-none truncate text-[11px] leading-none text-muted-foreground"
+                          title={metric.displayName}
                         >
-                          <Checkbox
-                            id={`bp-metric-child-${child.metricKey}`}
-                            checked={isEnabled}
-                            onCheckedChange={() => onToggleMetric(child.metricKey)}
-                            className="h-3.5 w-3.5 shrink-0"
-                          />
-                          <label
-                            htmlFor={`bp-metric-child-${child.metricKey}`}
-                            className="cursor-pointer select-none text-[11px] leading-none text-muted-foreground"
-                          >
-                            {child.displayName}
-                          </label>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : null}
+                          {metric.displayName}
+                        </label>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}
         </div>
       </ScrollArea>
 
-      {/* Save button */}
-      <div className="flex items-center gap-3">
+      {/* Save */}
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
           size="sm"
@@ -3428,15 +3427,11 @@ function BpMetricSettingsPanel({
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           {saving ? "Menyimpan..." : "Simpan Pengaturan"}
         </Button>
-        {disabledMetrics.size > 0 ? (
-          <p className="text-[11px] text-muted-foreground">
-            {disabledMetrics.size} metric disembunyikan dari preview &amp; export.
-          </p>
-        ) : (
-          <p className="text-[11px] text-muted-foreground">
-            Semua metric ditampilkan.
-          </p>
-        )}
+        <p className="text-[11px] text-muted-foreground">
+          {disabledMetrics.size > 0
+            ? `${disabledMetrics.size} metric disembunyikan dari preview & export.`
+            : "Semua metric ditampilkan."}
+        </p>
       </div>
     </div>
   );
@@ -5888,7 +5883,56 @@ function BsProcessingPanel({
           </Tabs>
         ) : null}
 
-        {(source === "bp" && bpSubTab === "processing") || eepeSubTab === "processing" ? (
+        {/* BP Settings Metric tab — shown above everything else when active */}
+        {source === "bp" && bpSubTab === "settings" ? (
+          <BpMetricSettingsPanel
+            groups={bpMetricGroups}
+            allMetricKeys={bpAllMetricKeys}
+            disabledMetrics={bpDisabledMetrics}
+            loading={bpMetricVisibilityLoading}
+            saving={bpMetricVisibilitySaving}
+            onToggleMetric={(metricKey: string) => {
+              setBpDisabledMetrics((prev) => {
+                const next = new Set(prev);
+                if (next.has(metricKey)) next.delete(metricKey);
+                else next.add(metricKey);
+                return next;
+              });
+            }}
+            onToggleGroup={(group: BpMetricGroup, checked: boolean) => {
+              setBpDisabledMetrics((prev) => {
+                const next = new Set(prev);
+                const keys = group.metrics.map((m) => m.metricKey);
+                if (checked) {
+                  keys.forEach((k) => next.delete(k));
+                } else {
+                  keys.forEach((k) => next.add(k));
+                }
+                return next;
+              });
+            }}
+            onSelectAll={() => setBpDisabledMetrics(new Set())}
+            onDeselectAll={() => setBpDisabledMetrics(new Set(bpAllMetricKeys))}
+            onSave={async () => {
+              if (!user || !bpMonthKey) return;
+              setBpMetricVisibilitySaving(true);
+              const { error } = await saveBpMetricVisibility(
+                projectId,
+                bpMonthKey,
+                [...bpDisabledMetrics],
+                { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
+              );
+              setBpMetricVisibilitySaving(false);
+              if (error) {
+                toast.error("Gagal menyimpan pengaturan metric", { description: error });
+              } else {
+                toast.success("Pengaturan metric berhasil disimpan");
+              }
+            }}
+          />
+        ) : null}
+
+        {(source === "bp" ? bpSubTab === "processing" : eepeSubTab === "processing") ? (
           <Accordion type="single" collapsible className="w-full">
             <AccordionItem value={`config-${source}`} className="rounded-lg border bg-muted/20 px-4">
               <AccordionTrigger className="py-3 hover:no-underline">
@@ -6676,7 +6720,7 @@ function BsProcessingPanel({
           </div>
         ) : null}
 
-        {(source === "bp" && bpSubTab === "processing") || eepeSubTab === "processing" ? (
+        {(source === "bp" ? bpSubTab === "processing" : eepeSubTab === "processing") ? (
           <div className="flex flex-wrap gap-1.5 sm:gap-2">
             <Button
               type="button"
@@ -6957,7 +7001,7 @@ function BsProcessingPanel({
           </div>
         ) : null}
 
-        {(source === "bp" && bpSubTab === "processing") || eepeSubTab === "processing" ? (
+        {(source === "bp" ? bpSubTab === "processing" : eepeSubTab === "processing") ? (
           <BsProcessingGridPreview
             preview={preview}
             tableModel={tableModel}
@@ -6973,57 +7017,6 @@ function BsProcessingPanel({
           />
         ) : null}
 
-        {/* BP Settings Metric tab */}
-        {source === "bp" && bpSubTab === "settings" ? (
-          <BpMetricSettingsPanel
-            groups={bpMetricGroups}
-            allMetricKeys={bpAllMetricKeys}
-            disabledMetrics={bpDisabledMetrics}
-            loading={bpMetricVisibilityLoading}
-            saving={bpMetricVisibilitySaving}
-            onToggleMetric={(metricKey: string) => {
-              setBpDisabledMetrics((prev) => {
-                const next = new Set(prev);
-                if (next.has(metricKey)) next.delete(metricKey);
-                else next.add(metricKey);
-                return next;
-              });
-            }}
-            onToggleGroup={(group: BpMetricGroup, checked: boolean) => {
-              setBpDisabledMetrics((prev) => {
-                const next = new Set(prev);
-                const keys = [
-                  ...(group.hasParentRow ? [group.categoryKey] : []),
-                  ...group.children.map((c: { metricKey: string }) => c.metricKey),
-                ];
-                if (checked) {
-                  keys.forEach((k) => next.delete(k));
-                } else {
-                  keys.forEach((k) => next.add(k));
-                }
-                return next;
-              });
-            }}
-            onSelectAll={() => setBpDisabledMetrics(new Set())}
-            onDeselectAll={() => setBpDisabledMetrics(new Set(bpAllMetricKeys))}
-            onSave={async () => {
-              if (!user || !bpMonthKey) return;
-              setBpMetricVisibilitySaving(true);
-              const { error } = await saveBpMetricVisibility(
-                projectId,
-                bpMonthKey,
-                [...bpDisabledMetrics],
-                { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
-              );
-              setBpMetricVisibilitySaving(false);
-              if (error) {
-                toast.error("Gagal menyimpan pengaturan metric", { description: error });
-              } else {
-                toast.success("Pengaturan metric berhasil disimpan");
-              }
-            }}
-          />
-        ) : null}
       </CardContent>
     </Card>
   );

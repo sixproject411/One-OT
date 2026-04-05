@@ -5277,6 +5277,16 @@ function BsProcessingPanel({
               cell.alignment = centerAlign;
             }
 
+            // Numeric formatting for data cells — US format with thousands
+            // separator and 2 decimal places. Unit is at col index 1.
+            if (r > bpMetricHeaderRowIndex && c >= 4) {
+              const unit = String(exportAoa[r]?.[1] ?? "").trim();
+              if (unit === "%") {
+                cell.numFmt = "0.00%";
+              } else if (typeof cell.value === "number") {
+                cell.numFmt = "#,##0.00";
+              }
+            }
 
           }
         }

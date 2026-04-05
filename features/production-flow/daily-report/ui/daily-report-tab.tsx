@@ -188,7 +188,7 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
                 values={core.values}
                 setValues={core.setValues}
                 isDirty={core.isDirty}
-                dirtyChangesCount={core.dirtyChanges.length}
+                dirtyChangesCount={core.dirtyChangesCount}
                 changedInputsPanelContent={core.changedInputsPanelContent}
                 changesOpen={core.changesOpen}
                 setChangesOpen={core.setChangesOpen}

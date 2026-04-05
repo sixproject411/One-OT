@@ -1,6 +1,6 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { memo, type ReactNode } from "react"
 import {
   closestCenter,
   DndContext,
@@ -41,6 +41,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea"
 import type {
   DailyReportLine,
+  DailyReportProductRow,
   DailyReportValues,
 } from "@/features/production-flow/daily-report/model/schema"
 import {
@@ -50,6 +51,85 @@ import {
   padLineNumber,
 } from "@/features/production-flow/daily-report/ui/daily-report-utils"
 import { cn } from "@/lib/utils"
+
+interface ProductRowProps {
+  product: DailyReportProductRow
+  lineId: string
+  lineDatalistId: string
+  isOnlyProduct: boolean
+  isDirtyPath: (path: string) => boolean
+  parseNumber: (value: string) => number
+  setLine: (lineId: string, updater: (line: DailyReportLine) => DailyReportLine) => void
+}
+
+const ProductRow = memo(function ProductRow({
+  product,
+  lineId,
+  lineDatalistId,
+  isOnlyProduct,
+  isDirtyPath,
+  parseNumber,
+  setLine,
+}: ProductRowProps) {
+  return (
+    <TableRow>
+      <TableCell>
+        <Input
+          className={cn(isDirtyPath(`lines.${lineId}.products.${product.id}.name`) && DIRTY_FIELD_CLASS)}
+          list={lineDatalistId}
+          value={product.name}
+          onChange={(event) => {
+            const name = event.target.value
+            setLine(lineId, (item) => ({
+              ...item,
+              products: item.products.map((row) => (row.id === product.id ? { ...row, name } : row)),
+            }))
+          }}
+          placeholder="Nama produk"
+        />
+      </TableCell>
+      <TableCell>
+        <Input
+          type="number"
+          className={cn("text-right tabular-nums", isDirtyPath(`lines.${lineId}.products.${product.id}.plan`) && DIRTY_FIELD_CLASS)}
+          value={product.plan}
+          onChange={(event) => {
+            const plan = parseNumber(event.target.value)
+            setLine(lineId, (item) => ({
+              ...item,
+              products: item.products.map((row) => (row.id === product.id ? { ...row, plan } : row)),
+            }))
+          }}
+        />
+      </TableCell>
+      <TableCell>
+        <Input
+          type="number"
+          className={cn("text-right tabular-nums", isDirtyPath(`lines.${lineId}.products.${product.id}.actual`) && DIRTY_FIELD_CLASS)}
+          value={product.actual}
+          onChange={(event) => {
+            const actual = parseNumber(event.target.value)
+            setLine(lineId, (item) => ({
+              ...item,
+              products: item.products.map((row) => (row.id === product.id ? { ...row, actual } : row)),
+            }))
+          }}
+        />
+      </TableCell>
+      <TableCell>
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          disabled={isOnlyProduct}
+          onClick={() => setLine(lineId, (item) => ({ ...item, products: item.products.filter((row) => row.id !== product.id) }))}
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      </TableCell>
+    </TableRow>
+  )
+})
 
 interface DailyReportFormContentProps {
   values: DailyReportValues
@@ -109,7 +189,7 @@ interface DailyReportFormContentProps {
   handleDeleteIssue: (issueId: string) => void
 }
 
-export function DailyReportFormContent({
+export const DailyReportFormContent = memo(function DailyReportFormContent({
   values,
   setValues,
   isDirty,
@@ -525,59 +605,16 @@ export function DailyReportFormContent({
                           </TableHeader>
                           <TableBody>
                             {activeLine.products.map((product) => (
-                              <TableRow key={product.id}>
-                                <TableCell>
-                                  <Input
-                                    className={cn(isDirtyPath(`lines.${activeLine.id}.products.${product.id}.name`) && DIRTY_FIELD_CLASS)}
-                                    list={`product-list-${activeLine.id}`}
-                                    value={product.name}
-                                    onChange={(event) =>
-                                      setLine(activeLine.id, (item) => ({
-                                        ...item,
-                                        products: item.products.map((row) => (row.id === product.id ? { ...row, name: event.target.value } : row)),
-                                      }))
-                                    }
-                                    placeholder="Nama produk"
-                                  />
-                                </TableCell>
-                                <TableCell>
-                                  <Input
-                                    type="number"
-                                    className={cn("text-right tabular-nums", isDirtyPath(`lines.${activeLine.id}.products.${product.id}.plan`) && DIRTY_FIELD_CLASS)}
-                                    value={product.plan}
-                                    onChange={(event) =>
-                                      setLine(activeLine.id, (item) => ({
-                                        ...item,
-                                        products: item.products.map((row) => (row.id === product.id ? { ...row, plan: parseNumber(event.target.value) } : row)),
-                                      }))
-                                    }
-                                  />
-                                </TableCell>
-                                <TableCell>
-                                  <Input
-                                    type="number"
-                                    className={cn("text-right tabular-nums", isDirtyPath(`lines.${activeLine.id}.products.${product.id}.actual`) && DIRTY_FIELD_CLASS)}
-                                    value={product.actual}
-                                    onChange={(event) =>
-                                      setLine(activeLine.id, (item) => ({
-                                        ...item,
-                                        products: item.products.map((row) => (row.id === product.id ? { ...row, actual: parseNumber(event.target.value) } : row)),
-                                      }))
-                                    }
-                                  />
-                                </TableCell>
-                                <TableCell>
-                                  <Button
-                                    type="button"
-                                    size="icon"
-                                    variant="ghost"
-                                    disabled={activeLine.products.length <= 1}
-                                    onClick={() => setLine(activeLine.id, (item) => ({ ...item, products: item.products.filter((row) => row.id !== product.id) }))}
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </Button>
-                                </TableCell>
-                              </TableRow>
+                              <ProductRow
+                                key={product.id}
+                                product={product}
+                                lineId={activeLine.id}
+                                lineDatalistId={`product-list-${activeLine.id}`}
+                                isOnlyProduct={activeLine.products.length <= 1}
+                                isDirtyPath={isDirtyPath}
+                                parseNumber={parseNumber}
+                                setLine={setLine}
+                              />
                             ))}
                           </TableBody>
                         </Table>
@@ -729,4 +766,4 @@ export function DailyReportFormContent({
       </CardContent>
     </Card>
   )
-}
+})

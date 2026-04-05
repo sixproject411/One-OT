@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable"
 
@@ -75,81 +75,93 @@ export function useDailyReportLineIssueState({
     })
   }, [lineNameMap, lineSearch, values.lines])
 
-  const setLine = (lineId: string, updater: (line: DailyReportLine) => DailyReportLine) => {
+  const setLine = useCallback((lineId: string, updater: (line: DailyReportLine) => DailyReportLine) => {
     setValues((prev) => ({
       ...prev,
       lines: prev.lines.map((line) => (line.id === lineId ? updater(line) : line)),
     }))
-  }
+  }, [setValues])
 
-  const updateActiveIssue = (updater: (issue: DailyReportIssue) => DailyReportIssue) => {
+  const updateActiveIssue = useCallback((updater: (issue: DailyReportIssue) => DailyReportIssue) => {
     if (!activeLine || !activeIssue) return
-    setLine(activeLine.id, (line) => ({
-      ...line,
-      issues: line.issues.map((issue) => (issue.id === activeIssue.id ? updater(issue) : issue)),
+    setValues((prev) => ({
+      ...prev,
+      lines: prev.lines.map((line) =>
+        line.id === activeLine.id
+          ? { ...line, issues: line.issues.map((issue) => (issue.id === activeIssue.id ? updater(issue) : issue)) }
+          : line,
+      ),
     }))
-  }
+  }, [activeLine, activeIssue, setValues])
+
+  // Track last-applied MP codes config to avoid re-running sync when only values.lines changes
+  // (i.e. prevent the effect from triggering itself in a cycle)
+  const appliedMpCodesRef = useRef<Record<string, string[]> | null>(null)
 
   useEffect(() => {
-    if (values.lines.length === 0) return
+    // Only sync when the MP codes config itself has changed — not on every values.lines update
+    if (appliedMpCodesRef.current === lineActiveMpCodesByLineNumber) return
+    appliedMpCodesRef.current = lineActiveMpCodesByLineNumber
 
-    const nextLines = values.lines.map((line) => {
-      const allowedMpCodes = lineActiveMpCodesByLineNumber[String(line.lineNumber)] ?? []
-      const allowedSet = new Set(allowedMpCodes)
+    setValues((prev) => {
+      if (prev.lines.length === 0) return prev
 
-      const normalizedCurrentMpCodes = normalizeMpCodeList(line.mpCodes)
-      const hasMpCodesChanged =
-        normalizedCurrentMpCodes.length !== allowedMpCodes.length ||
-        normalizedCurrentMpCodes.some((code, index) => code !== allowedMpCodes[index])
+      const nextLines = prev.lines.map((line) => {
+        const allowedMpCodes = lineActiveMpCodesByLineNumber[String(line.lineNumber)] ?? []
+        const allowedSet = new Set(allowedMpCodes)
 
-      let issuesChanged = false
-      const nextIssues = line.issues.map((issue) => {
-        if (issue.category !== "MP") return issue
-        if (!issue.mpCode || allowedSet.has(issue.mpCode)) return issue
-        issuesChanged = true
-        return { ...issue, mpCode: "" }
+        const normalizedCurrentMpCodes = normalizeMpCodeList(line.mpCodes)
+        const hasMpCodesChanged =
+          normalizedCurrentMpCodes.length !== allowedMpCodes.length ||
+          normalizedCurrentMpCodes.some((code, index) => code !== allowedMpCodes[index])
+
+        let issuesChanged = false
+        const nextIssues = line.issues.map((issue) => {
+          if (issue.category !== "MP") return issue
+          if (!issue.mpCode || allowedSet.has(issue.mpCode)) return issue
+          issuesChanged = true
+          return { ...issue, mpCode: "" }
+        })
+
+        if (!hasMpCodesChanged && !issuesChanged) return line
+        return { ...line, mpCodes: allowedMpCodes, issues: nextIssues }
       })
 
-      if (!hasMpCodesChanged && !issuesChanged) return line
-      return { ...line, mpCodes: allowedMpCodes, issues: nextIssues }
+      const hasAnyLineChanged = nextLines.some((line, index) => line !== prev.lines[index])
+      if (!hasAnyLineChanged) return prev
+
+      return { ...prev, lines: nextLines }
     })
+  }, [lineActiveMpCodesByLineNumber, setValues])
 
-    const hasAnyLineChanged = nextLines.some((line, index) => line !== values.lines[index])
-    if (!hasAnyLineChanged) return
-
-    setValues((prev) => ({ ...prev, lines: nextLines }))
-  }, [lineActiveMpCodesByLineNumber, setValues, values.lines])
-
-  const handleAddIssue = () => {
+  const handleAddIssue = useCallback(() => {
     if (!activeLine) return
     const nextIssue = createIssueEntry()
     setLine(activeLine.id, (line) => ({ ...line, issues: [...line.issues, nextIssue] }))
     setEditingIssueId(nextIssue.id)
-  }
+  }, [activeLine, setLine])
 
-  const handleDeleteIssue = (issueId: string) => {
+  const handleDeleteIssue = useCallback((issueId: string) => {
     if (!activeLine) return
     setLine(activeLine.id, (line) => ({ ...line, issues: line.issues.filter((issue) => issue.id !== issueId) }))
-    if (editingIssueId === issueId) {
-      setEditingIssueId(null)
-    }
-  }
+    setEditingIssueId((prev) => (prev === issueId ? null : prev))
+  }, [activeLine, setLine])
 
-  const handleEditIssue = (issueId: string) => {
+  const handleEditIssue = useCallback((issueId: string) => {
     setEditingIssueId(issueId)
-  }
+  }, [])
 
-  const setIssueEditorOpen = (open: boolean) => {
+  const setIssueEditorOpen = useCallback((open: boolean) => {
     if (!open) {
       setEditingIssueId(null)
     }
-  }
+  }, [])
 
-  const setActiveLineNumber = (lineNumber: number | null) => {
+  const setActiveLineNumber = useCallback((lineNumber: number | null) => {
     setActiveLineNumberPref(lineNumber)
-  }
+  }, [])
 
-  const handleIssueDragEnd = (event: DragEndEvent) => {
+  const handleIssueDragEnd = useCallback((event: DragEndEvent) => {
     if (!activeLine) return
     const { active, over } = event
     if (!over || active.id === over.id) return
@@ -160,9 +172,9 @@ export function useDailyReportLineIssueState({
       if (oldIndex < 0 || newIndex < 0) return line
       return { ...line, issues: arrayMove(line.issues, oldIndex, newIndex) }
     })
-  }
+  }, [activeLine, setLine])
 
-  const handleIssueCategoryChange = (nextCategory: IssueCategory) => {
+  const handleIssueCategoryChange = useCallback((nextCategory: IssueCategory) => {
     updateActiveIssue((issue) => {
       if (nextCategory === issue.category) return issue
       if (nextCategory === "Oven") {
@@ -186,48 +198,49 @@ export function useDailyReportLineIssueState({
         text: issue.text || issue.ovenTextEnd,
       }
     })
-  }
+  }, [updateActiveIssue])
 
-  const handleAddOvenStop = () => {
+  const handleAddOvenStop = useCallback(() => {
     updateActiveIssue((issue) => {
       if (issue.category !== "Oven") return issue
       return { ...issue, ovenStops: [...issue.ovenStops, createOvenStopEntry()] }
     })
-  }
+  }, [updateActiveIssue])
 
-  const handleRemoveOvenStop = (stopId: string) => {
+  const handleRemoveOvenStop = useCallback((stopId: string) => {
     updateActiveIssue((issue) => {
       if (issue.category !== "Oven") return issue
       return { ...issue, ovenStops: issue.ovenStops.filter((stop) => stop.id !== stopId) }
     })
-  }
+  }, [updateActiveIssue])
 
-  const handleUpdateOvenStop = (stopId: string, updater: (stop: DailyReportOvenStop) => DailyReportOvenStop) => {
+  const handleUpdateOvenStop = useCallback((stopId: string, updater: (stop: DailyReportOvenStop) => DailyReportOvenStop) => {
     updateActiveIssue((issue) => {
       if (issue.category !== "Oven") return issue
       return { ...issue, ovenStops: issue.ovenStops.map((stop) => (stop.id === stopId ? updater(stop) : stop)) }
     })
-  }
+  }, [updateActiveIssue])
 
-  const handleLineSwitcherOpenChange = (open: boolean) => {
+  const handleLineSwitcherOpenChange = useCallback((open: boolean) => {
     setLineSwitcherOpen(open)
     if (!open) setLineSearch("")
-  }
+  }, [setLineSearch])
 
-  const handleSelectLine = (lineNumber: number) => {
+  const handleSelectLine = useCallback((lineNumber: number) => {
     setActiveLineNumberPref(lineNumber)
-    handleLineSwitcherOpenChange(false)
-  }
+    setLineSwitcherOpen(false)
+    setLineSearch("")
+  }, [setLineSearch])
 
-  const handlePrevLine = () => {
+  const handlePrevLine = useCallback(() => {
     if (activeLineIndex <= 0) return
     setActiveLineNumberPref(values.lines[activeLineIndex - 1].lineNumber)
-  }
+  }, [activeLineIndex, values.lines])
 
-  const handleNextLine = () => {
+  const handleNextLine = useCallback(() => {
     if (activeLineIndex < 0 || activeLineIndex >= values.lines.length - 1) return
     setActiveLineNumberPref(values.lines[activeLineIndex + 1].lineNumber)
-  }
+  }, [activeLineIndex, values.lines])
 
   return {
     activeLineNumber,

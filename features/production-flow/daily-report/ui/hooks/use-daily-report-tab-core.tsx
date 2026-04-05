@@ -217,17 +217,31 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     setBaselineSignature(createValuesHistorySignature(cloned))
   }, [])
 
-  const dirtyChanges = useMemo(() => {
-    void baselineSignature
-    return buildDirtyChanges(baselineValues, values)
-  }, [baselineSignature, baselineValues, values])
+  // isDirty via cheap O(1) signature comparison — no full diff on every keystroke
+  const currentValuesSignature = useMemo(() => createValuesHistorySignature(values), [values])
+  const isDirty = currentValuesSignature !== baselineSignature
 
-  const isDirty = dirtyChanges.length > 0
-  const dirtyPathSet = useMemo(() => new Set(dirtyChanges.map((change) => change.rawPath)), [dirtyChanges])
+  // Full diff is computed only once and shared between dirtyChanges (dialog) and dirtyPathSet (field highlights)
+  // isDirty=false → skip entirely; isDirty=true → compute once
+  const fullDirtyChanges = useMemo(() => {
+    if (!isDirty) return []
+    return buildDirtyChanges(baselineValues, values)
+  }, [isDirty, baselineValues, values])
+
+  // Only expose the changes array when the dialog is actually open
+  const dirtyChanges = useMemo(() => (changesOpen ? fullDirtyChanges : []), [changesOpen, fullDirtyChanges])
+
+  const dirtyPathSet = useMemo(() => new Set(fullDirtyChanges.map((change) => change.rawPath)), [fullDirtyChanges])
+
   const isDirtyPath = useCallback((path: string) => dirtyPathSet.has(path), [dirtyPathSet])
   const hasDirtyPrefix = useCallback(
-    (prefix: string) => dirtyChanges.some((change) => change.rawPath === prefix || change.rawPath.startsWith(`${prefix}.`)),
-    [dirtyChanges],
+    (prefix: string) => {
+      for (const rawPath of dirtyPathSet) {
+        if (rawPath === prefix || rawPath.startsWith(`${prefix}.`)) return true
+      }
+      return false
+    },
+    [dirtyPathSet],
   )
   const hasDirtyLine = useCallback((lineId: string) => hasDirtyPrefix(`lines.${lineId}`), [hasDirtyPrefix])
 
@@ -283,39 +297,42 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     setChangesOpen(false)
   }, [])
 
-  const changedInputsPanelContent = (
-    <div className="space-y-3 py-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">{dirtyChanges.length} perubahan sejak terakhir simpan report.</p>
-        <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyChanges()} disabled={dirtyChanges.length === 0}>
-          <Copy className="mr-2 h-4 w-4" /> Salin Perubahan
-        </Button>
-      </div>
+  const changedInputsPanelContent = useMemo(
+    () => (
+      <div className="space-y-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground">{dirtyChanges.length} perubahan sejak terakhir simpan report.</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void handleCopyChanges()} disabled={dirtyChanges.length === 0}>
+            <Copy className="mr-2 h-4 w-4" /> Salin Perubahan
+          </Button>
+        </div>
 
-      <ScrollArea className="h-[60vh] pr-3 sm:h-[65vh]">
-        {dirtyChanges.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Belum ada perubahan.</p>
-        ) : (
-          <div className="space-y-2">
-            {dirtyChanges.map((change, index) => (
-              <div key={change.id} className="rounded-md border p-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="space-y-1">
-                    <p className="text-sm font-medium">
-                      {index + 1}. {change.label}
-                    </p>
-                    <p className="font-mono text-xs text-muted-foreground">{change.rawPath}</p>
+        <ScrollArea className="h-[60vh] pr-3 sm:h-[65vh]">
+          {dirtyChanges.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Belum ada perubahan.</p>
+          ) : (
+            <div className="space-y-2">
+              {dirtyChanges.map((change, index) => (
+                <div key={change.id} className="rounded-md border p-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium">
+                        {index + 1}. {change.label}
+                      </p>
+                      <p className="font-mono text-xs text-muted-foreground">{change.rawPath}</p>
+                    </div>
+                    <Button type="button" size="sm" variant="outline" onClick={() => handleGoToChange(change.lineNumber)}>
+                      Buka
+                    </Button>
                   </div>
-                  <Button type="button" size="sm" variant="outline" onClick={() => handleGoToChange(change.lineNumber)}>
-                    Buka
-                  </Button>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </ScrollArea>
-    </div>
+              ))}
+            </div>
+          )}
+        </ScrollArea>
+      </div>
+    ),
+    [dirtyChanges, handleCopyChanges, handleGoToChange],
   )
 
   useEffect(() => {
@@ -622,6 +639,8 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     [scopedEepeData],
   )
   const accumulation = useMemo(() => {
+    // Only compute expensive accumulation when the preview tab is actually visible
+    if (activeTab !== "preview") return null
     if (!mergedAoa) return null
     const pairs = listDailyColumnPairsUpToDate(mergedAoa, values.meta.date)
     if (pairs.length === 0) return null
@@ -740,7 +759,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
         karton: hasKartonAccumulation ? computeRatioPercent(kartonNumerator, kartonDenominator) : null,
       },
     } satisfies DailyReportAccumulationSummary
-  }, [bpAoa, mergedAoa, productNameSource, reportMonthDateRange, transformedEepeAoa, values.lines, values.meta.date])
+  }, [activeTab, bpAoa, mergedAoa, productNameSource, reportMonthDateRange, transformedEepeAoa, values.lines, values.meta.date])
 
   const accumulationText = useMemo(() => buildAccumulationText(accumulation, values.meta.date), [accumulation, values.meta.date])
   const masterMpCodes = useMemo(() => normalizeMpCodeList(activeMesins.map((mesin) => mesin.mesinCode)), [activeMesins])
@@ -950,6 +969,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
     changesOpen,
     setChangesOpen,
     dirtyChanges,
+    dirtyChangesCount: fullDirtyChanges.length,
     isDirty,
     isDirtyPath,
     hasDirtyPrefix,

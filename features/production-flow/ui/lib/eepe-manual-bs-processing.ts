@@ -82,6 +82,10 @@ const PERCENT_METRIC_ORDER = [
 
 const VALUE_METRIC_ORDER = [...PERCENT_METRIC_ORDER, "INPUT", "OUTPUT"];
 const BS_METRICS = new Set(PERCENT_METRIC_ORDER);
+const BS_METRICS_UPPER = new Set(PERCENT_METRIC_ORDER.map((m) => m.toUpperCase()));
+const METRIC_UPPER_TO_TITLE = new Map(
+  PERCENT_METRIC_ORDER.map((m) => [m.toUpperCase(), m]),
+);
 const VALUE_METRIC_SET = new Set(VALUE_METRIC_ORDER);
 const PERCENT_COMPONENT_METRICS = PERCENT_METRIC_ORDER.filter(
   (metric) => metric !== "TOTAL BS",
@@ -1150,7 +1154,7 @@ function buildMetricsByLineForHeader(
             .trim()
             .toUpperCase() || "TOTAL";
 
-    if (!isPercentRow || rasa !== "TOTAL" || !BS_METRICS.has(baseMetric)) {
+    if (!isPercentRow || rasa !== "TOTAL" || !BS_METRICS_UPPER.has(baseMetric.toUpperCase())) {
       continue;
     }
 
@@ -1255,7 +1259,7 @@ export function extractEepeManualEstimationsFromTable(
             .trim()
             .toUpperCase() || "TOTAL";
 
-    if (!isPercentRow || rasa !== "TOTAL" || !BS_METRICS.has(baseMetric)) {
+    if (!isPercentRow || rasa !== "TOTAL" || !BS_METRICS_UPPER.has(baseMetric.toUpperCase())) {
       continue;
     }
 
@@ -1932,13 +1936,17 @@ export function injectEepeManualEstimasiColumn(
       ? metric.slice(0, -4).trim()
       : metric;
     const isPercentRow = metric.endsWith(" (%)");
+    // Normalise to title case so lookups into estimates maps (keyed by PERCENT_METRIC_ORDER) succeed
+    // even when baseMetric comes in as uppercase (e.g. "BS ADONAN" vs "BS Adonan")
+    const titleMetric =
+      METRIC_UPPER_TO_TITLE.get(baseMetric.toUpperCase()) ?? baseMetric;
 
-    if (!isPercentRow || rasa !== "TOTAL" || !BS_METRICS.has(baseMetric)) {
+    if (!isPercentRow || rasa !== "TOTAL" || !BS_METRICS_UPPER.has(baseMetric.toUpperCase())) {
       return row;
     }
 
     if (lineLabel.toUpperCase() === "TOTAL") {
-      row[insertCol] = formatEstimation(totalLineMetricEstimate(baseMetric));
+      row[insertCol] = formatEstimation(totalLineMetricEstimate(titleMetric));
       return row;
     }
 
@@ -1946,12 +1954,12 @@ export function injectEepeManualEstimasiColumn(
 
     if (lineMode === "per-metric") {
       row[insertCol] = formatEstimation(
-        getLineMetricEstimate(lineLabel, baseMetric),
+        getLineMetricEstimate(lineLabel, titleMetric),
       );
       return row;
     }
 
-    const estimated = getLineMetricEstimate(lineLabel, baseMetric);
+    const estimated = getLineMetricEstimate(lineLabel, titleMetric);
     if (estimated === null) {
       if (!EEPE_MANUAL_BASELINE_BY_LINE[lineLabel]) {
         missingBaseline.add(lineLabel);

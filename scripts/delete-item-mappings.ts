@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import path from "node:path"
 import { getApp, getApps, initializeApp } from "firebase/app"
-import { collection, deleteDoc, getDocs, writeBatch } from "firebase/firestore"
+import { collection, getDocs, writeBatch } from "firebase/firestore"
 import { getFirestore } from "firebase/firestore"
 
 // ---------------------------------------------------------------------------

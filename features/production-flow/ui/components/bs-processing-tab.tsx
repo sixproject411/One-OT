@@ -2782,6 +2782,438 @@ interface BsProcessingPanelProps {
   activeLineNumbers?: Set<number>;
 }
 
+function parseMetricInput(raw: string) {
+  const normalized = raw.trim();
+  if (!normalized) {
+    return null;
+  }
+
+  const parsed = Number.parseFloat(normalized.replace(/,/g, "."));
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return null;
+  }
+
+  return parsed;
+}
+
+interface EepeManualLineEstimationCardProps {
+  source: BsDataSource;
+  lineLabel: string;
+  lineMode: EepeManualEstimationMode;
+  totalInputValue: string;
+  metricRow: Record<string, string>;
+  maxThresholdRow: Record<string, string>;
+  fixedOverrideRow: Record<string, string>;
+  autoAdjustMode: EepeManualAutoAdjustSourceMode;
+  selectedPeriodKey: string;
+  selectedYtdKey: string;
+  referenceMetricRow: Partial<Record<string, number>>;
+  lineWarnings: EepeManualEstimationNotice[];
+  referenceHeaderOptions: EepeManualReferenceHeaderOptions;
+  manualMetricOrder: string[];
+  autoAdjustConfig: EepeManualAutoAdjustConfig | undefined;
+  onModeChange: (lineLabel: string, mode: EepeManualEstimationMode) => void;
+  onTotalChange: (lineLabel: string, value: string) => void;
+  onAutoAdjustSourceModeChange: (
+    lineLabel: string,
+    mode: EepeManualAutoAdjustSourceMode,
+    firstPeriodKey: string,
+    firstYtdKey: string,
+  ) => void;
+  onAutoAdjustPeriodKeyChange: (lineLabel: string, value: string) => void;
+  onAutoAdjustYtdKeyChange: (lineLabel: string, value: string) => void;
+  onFixedOverrideChange: (
+    lineLabel: string,
+    metric: string,
+    value: string,
+  ) => void;
+  onMaxThresholdChange: (
+    lineLabel: string,
+    metric: string,
+    value: string,
+  ) => void;
+  onMetricEstimationChange: (
+    lineLabel: string,
+    metric: string,
+    value: string,
+  ) => void;
+}
+
+const EepeManualLineEstimationCard = memo(
+  function EepeManualLineEstimationCard({
+    source,
+    lineLabel,
+    lineMode,
+    totalInputValue,
+    metricRow,
+    maxThresholdRow,
+    fixedOverrideRow,
+    autoAdjustMode,
+    selectedPeriodKey,
+    selectedYtdKey,
+    referenceMetricRow,
+    lineWarnings,
+    referenceHeaderOptions,
+    manualMetricOrder,
+    autoAdjustConfig,
+    onModeChange,
+    onTotalChange,
+    onAutoAdjustSourceModeChange,
+    onAutoAdjustPeriodKeyChange,
+    onAutoAdjustYtdKeyChange,
+    onFixedOverrideChange,
+    onMaxThresholdChange,
+    onMetricEstimationChange,
+  }: EepeManualLineEstimationCardProps) {
+    const referenceLabel = useMemo(
+      () => formatEepeAutoAdjustSourceLabel(autoAdjustConfig),
+      [autoAdjustConfig],
+    );
+
+    const autoTotal = useMemo(
+      () =>
+        manualMetricOrder.reduce((sum, metric) => {
+          const parsed = parseMetricInput(metricRow[metric] ?? "");
+          return parsed === null ? sum : sum + parsed;
+        }, 0),
+      [manualMetricOrder, metricRow],
+    );
+
+    const overrideTotal = useMemo(
+      () =>
+        manualMetricOrder.reduce((sum, metric) => {
+          const parsed = parseMetricInput(fixedOverrideRow[metric] ?? "");
+          return parsed === null ? sum : sum + parsed;
+        }, 0),
+      [fixedOverrideRow, manualMetricOrder],
+    );
+
+    const lineWarningSummary = useMemo(
+      () =>
+        lineWarnings.reduce(
+          (acc, notice) => {
+            acc[notice.level] += 1;
+            return acc;
+          },
+          { info: 0, warning: 0, critical: 0 },
+        ),
+      [lineWarnings],
+    );
+
+    const totalTarget = parseMetricInput(totalInputValue);
+    const remainingOverrideBudget =
+      totalTarget === null ? null : totalTarget - overrideTotal;
+
+    return (
+      <div className="space-y-3 rounded-lg border bg-background p-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <p className="text-sm font-medium">Line {lineLabel}</p>
+            <p className="text-[11px] text-muted-foreground">
+              {lineMode === "total"
+                ? "1 input total, dibagi otomatis dari baseline dan bisa diarahkan P/YTD/GRAND + threshold."
+                : "Input metric manual per line."}
+            </p>
+          </div>
+          <div className="w-full sm:w-[170px]">
+            <Label className="text-[11px]">Mode Line</Label>
+            <Select
+              value={lineMode}
+              onValueChange={(value) =>
+                onModeChange(lineLabel, value as EepeManualEstimationMode)
+              }
+            >
+              <SelectTrigger className="mt-1 h-8 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="total">Total saja</SelectItem>
+                <SelectItem value="per-metric">Isi per-metric</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {lineMode === "total" ? (
+          <div className="space-y-3">
+            <div className="space-y-1">
+              <Label
+                htmlFor={`estimasi-line-${source}-${lineLabel}`}
+                className="text-xs"
+              >
+                Target Total BS Line {lineLabel}
+              </Label>
+              <Input
+                id={`estimasi-line-${source}-${lineLabel}`}
+                inputMode="decimal"
+                className="h-9 text-xs"
+                value={totalInputValue}
+                onChange={(event) =>
+                  onTotalChange(lineLabel, event.target.value)
+                }
+                placeholder="0.00"
+              />
+            </div>
+
+            <div className="space-y-2 rounded-md border bg-muted/30 p-3">
+              <div className="space-y-0.5">
+                <Label className="text-xs">Acuan auto-adjust</Label>
+                <p className="text-[11px] text-muted-foreground">
+                  Pilih satu acuan: Off, P tertentu, YTD tertentu, atau GRAND.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Sumber acuan</Label>
+                  <Select
+                    value={autoAdjustMode}
+                    onValueChange={(value) =>
+                      onAutoAdjustSourceModeChange(
+                        lineLabel,
+                        value as EepeManualAutoAdjustSourceMode,
+                        referenceHeaderOptions.periodKeys[0] ?? "",
+                        referenceHeaderOptions.ytdKeys[0] ?? "",
+                      )
+                    }
+                  >
+                    <SelectTrigger className="h-9 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="off">Off</SelectItem>
+                      <SelectItem value="period">P</SelectItem>
+                      <SelectItem value="ytd">YTD</SelectItem>
+                      <SelectItem value="grand">GRAND</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {autoAdjustMode === "period" ? (
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">P acuan</Label>
+                    <Select
+                      value={selectedPeriodKey || undefined}
+                      onValueChange={(value) =>
+                        onAutoAdjustPeriodKeyChange(lineLabel, value)
+                      }
+                    >
+                      <SelectTrigger className="h-9 text-xs">
+                        <SelectValue placeholder="Pilih P" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {referenceHeaderOptions.periodKeys.length > 0 ? (
+                          referenceHeaderOptions.periodKeys.map((periodKey) => (
+                            <SelectItem
+                              key={`${lineLabel}-${periodKey}`}
+                              value={periodKey}
+                            >
+                              {periodKey}
+                            </SelectItem>
+                          ))
+                        ) : (
+                          <SelectItem value="__no-period" disabled>
+                            Tidak ada P
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
+
+                {autoAdjustMode === "ytd" ? (
+                  <div className="space-y-1">
+                    <Label className="text-[11px]">YTD acuan</Label>
+                    <Select
+                      value={selectedYtdKey || undefined}
+                      onValueChange={(value) =>
+                        onAutoAdjustYtdKeyChange(lineLabel, value)
+                      }
+                    >
+                      <SelectTrigger className="h-9 text-xs">
+                        <SelectValue placeholder="Pilih YTD" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {referenceHeaderOptions.ytdKeys.length > 0 ? (
+                          referenceHeaderOptions.ytdKeys.map((ytdKey) => (
+                            <SelectItem
+                              key={`${lineLabel}-${ytdKey}`}
+                              value={ytdKey}
+                            >
+                              {ytdKey}
+                            </SelectItem>
+                          ))
+                        ) : (
+                          <SelectItem value="__no-ytd" disabled>
+                            Tidak ada YTD
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : null}
+              </div>
+
+              <div className="rounded-md border border-dashed bg-background/70 px-3 py-2">
+                <p className="text-[11px] text-muted-foreground">
+                  {autoAdjustMode === "off"
+                    ? "Off = distribusi baseline historis + threshold max saja."
+                    : `Best effort agar nilai ${referenceLabel} per metric tidak jauh di atas estimasi.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-md border border-dashed p-3">
+              <div>
+                <p className="text-xs font-medium">Target/Override per Metric</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Kosong = tidak dikunci. Jika diisi, metric dipaksa mengikuti
+                  nilai ini dan override jadi prioritas tertinggi.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {manualMetricOrder.map((metric) => (
+                  <div
+                    key={`metric-override-${lineLabel}-${metric}`}
+                    className="space-y-1"
+                  >
+                    <Label className="text-[11px] leading-tight">{metric}</Label>
+                    <Input
+                      inputMode="decimal"
+                      className="h-9 text-xs"
+                      value={fixedOverrideRow[metric] ?? ""}
+                      onChange={(event) =>
+                        onFixedOverrideChange(
+                          lineLabel,
+                          metric,
+                          event.target.value,
+                        )
+                      }
+                      placeholder="Override %"
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="rounded-md border border-dashed bg-background/70 px-3 py-2">
+                <p className="text-[11px] text-muted-foreground">
+                  Total override: {overrideTotal.toFixed(2)}%
+                  {remainingOverrideBudget !== null
+                    ? ` · Sisa untuk metric lain: ${remainingOverrideBudget.toFixed(2)}%`
+                    : " · Isi target total untuk lihat sisa budget."}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2 rounded-md border border-dashed p-3">
+              <div>
+                <p className="text-xs font-medium">Threshold Max per Metric</p>
+                <p className="text-[11px] text-muted-foreground">
+                  Kosong = tanpa limit max. Saat satu metric mentok, sisa
+                  dialihkan ke metric lain.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {manualMetricOrder.map((metric) => (
+                  <div
+                    key={`metric-threshold-${lineLabel}-${metric}`}
+                    className="space-y-1"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <Label className="text-[11px] leading-tight">{metric}</Label>
+                      <span className="text-[10px] text-muted-foreground">
+                        {referenceLabel}{" "}
+                        {(() => {
+                          const referenceValue = referenceMetricRow[metric];
+                          return typeof referenceValue === "number" &&
+                            Number.isFinite(referenceValue)
+                            ? `${referenceValue.toFixed(2)}%`
+                            : "-";
+                        })()}
+                      </span>
+                    </div>
+                    <Input
+                      inputMode="decimal"
+                      className="h-9 text-xs"
+                      value={maxThresholdRow[metric] ?? ""}
+                      onChange={(event) =>
+                        onMaxThresholdChange(
+                          lineLabel,
+                          metric,
+                          event.target.value,
+                        )
+                      }
+                      placeholder="Max %"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {lineWarnings.length > 0 ? (
+              <div className="space-y-2 rounded-md border p-3 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium">Status estimasi</p>
+                  <Badge variant="outline" className="text-[10px]">
+                    {lineWarningSummary.critical} critical
+                  </Badge>
+                  <Badge variant="outline" className="text-[10px]">
+                    {lineWarningSummary.warning} warning
+                  </Badge>
+                  <Badge variant="outline" className="text-[10px]">
+                    {lineWarningSummary.info} info
+                  </Badge>
+                </div>
+                <div className="space-y-2">
+                  {lineWarnings.map((warning, warningIndex) => (
+                    <div
+                      key={`warning-${lineLabel}-${warningIndex}`}
+                      className={`rounded-md border px-3 py-2 ${getEepeNoticeTone(warning.level)}`}
+                    >
+                      <p className="font-medium">
+                        {getEepeNoticeLabel(warning.level)}
+                      </p>
+                      <p>{warning.message}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {manualMetricOrder.map((metric) => (
+                <div
+                  key={`metric-input-${lineLabel}-${metric}`}
+                  className="space-y-1"
+                >
+                  <Label className="text-[11px] leading-tight">{metric}</Label>
+                  <Input
+                    inputMode="decimal"
+                    className="h-9 text-xs"
+                    value={metricRow[metric] ?? ""}
+                    onChange={(event) =>
+                      onMetricEstimationChange(
+                        lineLabel,
+                        metric,
+                        event.target.value,
+                      )
+                    }
+                    placeholder="0.00"
+                  />
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              TOTAL BS (auto): {autoTotal > 0 ? `${autoTotal.toFixed(2)}%` : "-"}
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  },
+);
+
 function BsProcessingPanel({
   source,
   data,
@@ -3669,6 +4101,47 @@ function BsProcessingPanel({
     ],
   );
 
+  // Debounced estimation inputs — prevents eepeDerived from recalculating on every keystroke.
+  // The live inputs are still used for UI display; only the derived computation is delayed.
+  const [debouncedPreviewLineTotals, setDebouncedPreviewLineTotals] =
+    useState<EepeManualLineTotals>(previewLineTotals);
+  const [debouncedPreviewMetricsByLine, setDebouncedPreviewMetricsByLine] =
+    useState<EepeManualMetricsByLine>(previewMetricsByLine);
+  const [
+    debouncedPreviewTotalModeConfigByLine,
+    setDebouncedPreviewTotalModeConfigByLine,
+  ] = useState<EepeManualTotalModeConfigByLine>(previewTotalModeConfigByLine);
+  const [debouncedLineEstimationModes, setDebouncedLineEstimationModes] =
+    useState<EepeManualModeByLine>(lineEstimationModes);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedPreviewLineTotals(previewLineTotals);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [previewLineTotals]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedPreviewMetricsByLine(previewMetricsByLine);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [previewMetricsByLine]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedPreviewTotalModeConfigByLine(previewTotalModeConfigByLine);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [previewTotalModeConfigByLine]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedLineEstimationModes(lineEstimationModes);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [lineEstimationModes]);
+
   const eepeDerived = useMemo(
     () =>
       isEepePanel
@@ -3676,10 +4149,10 @@ function BsProcessingPanel({
             sourceAoa,
             cutoffDay,
             preferredMonth,
-            previewLineTotals,
-            lineEstimationModes,
-            previewMetricsByLine,
-            previewTotalModeConfigByLine,
+            previewLineTotals: debouncedPreviewLineTotals,
+            lineEstimationModes: debouncedLineEstimationModes,
+            previewMetricsByLine: debouncedPreviewMetricsByLine,
+            previewTotalModeConfigByLine: debouncedPreviewTotalModeConfigByLine,
             columnVisibility,
             hideEmptyRows,
             eepeDisplayMode,
@@ -3697,15 +4170,15 @@ function BsProcessingPanel({
     [
       columnVisibility,
       cutoffDay,
+      debouncedLineEstimationModes,
+      debouncedPreviewLineTotals,
+      debouncedPreviewMetricsByLine,
+      debouncedPreviewTotalModeConfigByLine,
       eepeDisplayMode,
       eepeRasaMode,
       eepeTotalPlacement,
       hideEmptyRows,
-      lineEstimationModes,
       preferredMonth,
-      previewLineTotals,
-      previewMetricsByLine,
-      previewTotalModeConfigByLine,
       showEepeInputOutput,
       showEepeLineSeparator,
       isEepePanel,
@@ -3748,12 +4221,96 @@ function BsProcessingPanel({
     supportsEepeEstimasi,
   ]);
   const aoaWithAggregates = bpDerived?.aoaWithAggregates ?? [];
-  const aoaWithEepeEstimasi = eepeDerived?.aoaWithEstimasi ?? [];
+  const aoaWithEepeEstimasi = useMemo(
+    () => eepeDerived?.aoaWithEstimasi ?? [],
+    [eepeDerived],
+  );
   const missingBaselineLines = eepeDerived?.missingBaselineLines ?? [];
   const estimationWarningsByLine: Record<string, EepeManualEstimationNotice[]> =
     eepeDerived?.warningsByLine ?? {};
   const referenceHeaderOptions: EepeManualReferenceHeaderOptions =
     eepeDerived?.referenceHeaderOptions ?? { periodKeys: [], ytdKeys: [] };
+
+  // Stable per-field setters for estimation card — prevents memoized cards from
+  // re-rendering due to inline arrow functions in the render loop.
+  const handleLineEstimationTotalChange = useCallback(
+    (lineLabel: string, value: string) => {
+      setLineEstimationInputs((prev) => ({ ...prev, [lineLabel]: value }));
+    },
+    [],
+  );
+  const handleAutoAdjustSourceModeChange = useCallback(
+    (
+      lineLabel: string,
+      nextMode: EepeManualAutoAdjustSourceMode,
+      firstPeriodKey: string,
+      firstYtdKey: string,
+    ) => {
+      setLineAutoAdjustSourceModeInputs((prev) => ({
+        ...prev,
+        [lineLabel]: nextMode,
+      }));
+      if (nextMode === "period") {
+        setLineAutoAdjustPeriodKeyInputs((prev) => ({
+          ...prev,
+          [lineLabel]: prev[lineLabel] || firstPeriodKey,
+        }));
+      }
+      if (nextMode === "ytd") {
+        setLineAutoAdjustYtdKeyInputs((prev) => ({
+          ...prev,
+          [lineLabel]: prev[lineLabel] || firstYtdKey,
+        }));
+      }
+    },
+    [],
+  );
+  const handleAutoAdjustPeriodKeyChange = useCallback(
+    (lineLabel: string, value: string) => {
+      setLineAutoAdjustPeriodKeyInputs((prev) => ({
+        ...prev,
+        [lineLabel]: value,
+      }));
+    },
+    [],
+  );
+  const handleAutoAdjustYtdKeyChange = useCallback(
+    (lineLabel: string, value: string) => {
+      setLineAutoAdjustYtdKeyInputs((prev) => ({
+        ...prev,
+        [lineLabel]: value,
+      }));
+    },
+    [],
+  );
+  const handleFixedOverrideChange = useCallback(
+    (lineLabel: string, metric: string, value: string) => {
+      setLineFixedOverrideInputs((prev) => ({
+        ...prev,
+        [lineLabel]: { ...(prev[lineLabel] ?? {}), [metric]: value },
+      }));
+    },
+    [],
+  );
+  const handleMaxThresholdChange = useCallback(
+    (lineLabel: string, metric: string, value: string) => {
+      setLineMaxThresholdInputs((prev) => ({
+        ...prev,
+        [lineLabel]: { ...(prev[lineLabel] ?? {}), [metric]: value },
+      }));
+    },
+    [],
+  );
+  const handleMetricEstimationChange = useCallback(
+    (lineLabel: string, metric: string, value: string) => {
+      setLineMetricEstimationInputs((prev) => ({
+        ...prev,
+        [lineLabel]: { ...(prev[lineLabel] ?? {}), [metric]: value },
+      }));
+    },
+    [],
+  );
+
   const activeColumnVisibilityCount = useMemo(
     () => Object.values(columnVisibility).filter(Boolean).length,
     [columnVisibility],
@@ -3995,20 +4552,6 @@ function BsProcessingPanel({
     return parsed;
   }
 
-  function parseMetricInput(raw: string) {
-    const normalized = raw.trim();
-    if (!normalized) {
-      return null;
-    }
-
-    const parsed = Number.parseFloat(normalized.replace(/,/g, "."));
-    if (!Number.isFinite(parsed) || parsed < 0) {
-      return null;
-    }
-
-    return parsed;
-  }
-
   function parseBpThresholdInput(raw: string, fallback: number) {
     const normalized = raw.trim();
     if (!normalized) {
@@ -4023,57 +4566,57 @@ function BsProcessingPanel({
     return parsed;
   }
 
-  function handleLineEstimationModeChange(
-    lineLabel: string,
-    nextMode: EepeManualEstimationMode,
-  ) {
-    const currentMode = lineEstimationModes[lineLabel] ?? "total";
-    if (currentMode === nextMode) {
-      return;
-    }
-
-    if (
-      supportsEepeEstimasi &&
-      currentMode === "total" &&
-      nextMode === "per-metric"
-    ) {
-      const extracted =
-        extractEepeManualEstimationsFromTable(aoaWithEepeEstimasi);
-      const extractedMetrics = extracted.metricsByLine[lineLabel] ?? {};
-      const extractedTotal = extracted.totalsByLine[lineLabel];
+  const handleLineEstimationModeChange = useCallback(
+    (lineLabel: string, nextMode: EepeManualEstimationMode) => {
+      const currentMode = lineEstimationModes[lineLabel] ?? "total";
+      if (currentMode === nextMode) {
+        return;
+      }
 
       if (
-        typeof extractedTotal === "number" &&
-        Number.isFinite(extractedTotal)
+        supportsEepeEstimasi &&
+        currentMode === "total" &&
+        nextMode === "per-metric"
       ) {
-        setLineEstimationInputs((prev) => ({
-          ...prev,
-          [lineLabel]: extractedTotal.toFixed(2),
-        }));
-      }
+        const extracted =
+          extractEepeManualEstimationsFromTable(aoaWithEepeEstimasi);
+        const extractedMetrics = extracted.metricsByLine[lineLabel] ?? {};
+        const extractedTotal = extracted.totalsByLine[lineLabel];
 
-      if (Object.keys(extractedMetrics).length > 0) {
-        setLineMetricEstimationInputs((prev) => {
-          const nextRow = { ...(prev[lineLabel] ?? {}) };
-          Object.entries(extractedMetrics).forEach(([metric, value]) => {
-            if (typeof value === "number" && Number.isFinite(value)) {
-              nextRow[metric] = value.toFixed(2);
-            }
-          });
-
-          return {
+        if (
+          typeof extractedTotal === "number" &&
+          Number.isFinite(extractedTotal)
+        ) {
+          setLineEstimationInputs((prev) => ({
             ...prev,
-            [lineLabel]: nextRow,
-          };
-        });
-      }
-    }
+            [lineLabel]: extractedTotal.toFixed(2),
+          }));
+        }
 
-    setLineEstimationModes((prev) => ({
-      ...prev,
-      [lineLabel]: nextMode,
-    }));
-  }
+        if (Object.keys(extractedMetrics).length > 0) {
+          setLineMetricEstimationInputs((prev) => {
+            const nextRow = { ...(prev[lineLabel] ?? {}) };
+            Object.entries(extractedMetrics).forEach(([metric, value]) => {
+              if (typeof value === "number" && Number.isFinite(value)) {
+                nextRow[metric] = value.toFixed(2);
+              }
+            });
+
+            return {
+              ...prev,
+              [lineLabel]: nextRow,
+            };
+          });
+        }
+      }
+
+      setLineEstimationModes((prev) => ({
+        ...prev,
+        [lineLabel]: nextMode,
+      }));
+    },
+    [aoaWithEepeEstimasi, lineEstimationModes, supportsEepeEstimasi],
+  );
 
   async function handleSaveBpEstimations() {
     if (source !== "bp" || !bpMonthKey || !user) {
@@ -4113,7 +4656,7 @@ function BsProcessingPanel({
     setBpNonAlluInput("0.50");
   }
 
-  async function handleSaveEstimations() {
+  const handleSaveEstimations = useCallback(async () => {
     if (!supportsEepeEstimasi || !manualMonthKey || !user) {
       return;
     }
@@ -4188,9 +4731,21 @@ function BsProcessingPanel({
     }
 
     toast.success("Estimasi EEPE Manual berhasil disimpan");
-  }
+  }, [
+    defaultModeByLine,
+    lineEstimationModes,
+    manualLineOrder,
+    manualMonthKey,
+    previewLineTotals,
+    previewMetricsByLine,
+    previewTotalModeConfigByLine,
+    projectId,
+    supportsEepeEstimasi,
+    user,
+    userProfile?.fullName,
+  ]);
 
-  function handleResetEstimationsToDefault() {
+  const handleResetEstimationsToDefault = useCallback(() => {
     const nextInputs: Record<string, string> = {};
     const nextMetricInputs: Record<string, Record<string, string>> = {};
     const nextAutoAdjustModes: Record<string, EepeManualAutoAdjustSourceMode> =
@@ -4239,9 +4794,15 @@ function BsProcessingPanel({
     setLineAutoAdjustYtdKeyInputs(nextAutoAdjustYtdKeys);
     setLineMaxThresholdInputs(nextMaxThresholdInputs);
     setLineFixedOverrideInputs(nextFixedOverrideInputs);
-  }
+  }, [
+    defaultLineTotals,
+    defaultMetricsByLine,
+    lineEstimationModes,
+    manualLineOrder,
+    manualMetricOrder,
+  ]);
 
-  async function handleLoadEstimationsFromTable() {
+  const handleLoadEstimationsFromTable = useCallback(async () => {
     if (!supportsEepeEstimasi) return;
 
     setIsLoadingEstimationsFromTable(true);
@@ -4320,7 +4881,7 @@ function BsProcessingPanel({
       description:
         "Nilai diambil dari kolom Estimasi yang sedang tampil dan diterapkan sesuai mode tiap line.",
     });
-  }
+  }, [aoaWithEepeEstimasi, lineEstimationModes, supportsEepeEstimasi]);
 
   async function handleAutoFit() {
     if (!preview || !tableModel) return;
@@ -5426,429 +5987,42 @@ function BsProcessingPanel({
             </div>
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {manualLineOrder.map((lineLabel) => {
-                const lineMode = lineEstimationModes[lineLabel] ?? "total";
-                const metricRow = lineMetricEstimationInputs[lineLabel] ?? {};
-                const maxThresholdRow = lineMaxThresholdInputs[lineLabel] ?? {};
-                const fixedOverrideRow =
-                  lineFixedOverrideInputs[lineLabel] ?? {};
-                const autoAdjustMode =
-                  lineAutoAdjustSourceModeInputs[lineLabel] ?? "off";
-                const selectedPeriodKey =
-                  lineAutoAdjustPeriodKeyInputs[lineLabel] ?? "";
-                const selectedYtdKey =
-                  lineAutoAdjustYtdKeyInputs[lineLabel] ?? "";
-                const referenceMetricRow =
-                  selectedReferenceMetricsByLine[lineLabel] ?? {};
-                const lineWarnings = estimationWarningsByLine[lineLabel] ?? [];
-                const lineWarningSummary = lineWarnings.reduce(
-                  (acc, notice) => {
-                    acc[notice.level] += 1;
-                    return acc;
-                  },
-                  { info: 0, warning: 0, critical: 0 },
-                );
-                const referenceLabel = formatEepeAutoAdjustSourceLabel(
-                  previewTotalModeConfigByLine[lineLabel]?.autoAdjust,
-                );
-                const autoTotal = manualMetricOrder.reduce((sum, metric) => {
-                  const parsed = parseMetricInput(metricRow[metric] ?? "");
-                  return parsed === null ? sum : sum + parsed;
-                }, 0);
-                const overrideTotal = manualMetricOrder.reduce(
-                  (sum, metric) => {
-                    const parsed = parseMetricInput(
-                      fixedOverrideRow[metric] ?? "",
-                    );
-                    return parsed === null ? sum : sum + parsed;
-                  },
-                  0,
-                );
-                const totalTarget = parseMetricInput(
-                  lineEstimationInputs[lineLabel] ?? "",
-                );
-                const remainingOverrideBudget =
-                  totalTarget === null ? null : totalTarget - overrideTotal;
-
-                return (
-                  <div
-                    key={`line-estimation-${lineLabel}`}
-                    className="space-y-3 rounded-lg border bg-background p-3"
-                  >
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <div>
-                        <p className="text-sm font-medium">Line {lineLabel}</p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {lineMode === "total"
-                            ? "1 input total, dibagi otomatis dari baseline dan bisa diarahkan P/YTD/GRAND + threshold."
-                            : "Input metric manual per line."}
-                        </p>
-                      </div>
-                      <div className="w-full sm:w-[170px]">
-                        <Label className="text-[11px]">Mode Line</Label>
-                        <Select
-                          value={lineMode}
-                          onValueChange={(value) =>
-                            handleLineEstimationModeChange(
-                              lineLabel,
-                              value as EepeManualEstimationMode,
-                            )
-                          }
-                        >
-                          <SelectTrigger className="mt-1 h-8 text-xs">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="total">Total saja</SelectItem>
-                            <SelectItem value="per-metric">
-                              Isi per-metric
-                            </SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </div>
-
-                    {lineMode === "total" ? (
-                      <div className="space-y-3">
-                        <div className="space-y-1">
-                          <Label
-                            htmlFor={`estimasi-line-${source}-${lineLabel}`}
-                            className="text-xs"
-                          >
-                            Target Total BS Line {lineLabel}
-                          </Label>
-                          <Input
-                            id={`estimasi-line-${source}-${lineLabel}`}
-                            inputMode="decimal"
-                            className="h-9 text-xs"
-                            value={lineEstimationInputs[lineLabel] ?? ""}
-                            onChange={(event) =>
-                              setLineEstimationInputs((prev) => ({
-                                ...prev,
-                                [lineLabel]: event.target.value,
-                              }))
-                            }
-                            placeholder="0.00"
-                          />
-                        </div>
-
-                        <div className="space-y-2 rounded-md border bg-muted/30 p-3">
-                          <div className="space-y-0.5">
-                            <Label className="text-xs">Acuan auto-adjust</Label>
-                            <p className="text-[11px] text-muted-foreground">
-                              Pilih satu acuan: Off, P tertentu, YTD tertentu,
-                              atau GRAND.
-                            </p>
-                          </div>
-
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            <div className="space-y-1">
-                              <Label className="text-[11px]">
-                                Sumber acuan
-                              </Label>
-                              <Select
-                                value={autoAdjustMode}
-                                onValueChange={(value) => {
-                                  const nextMode =
-                                    value as EepeManualAutoAdjustSourceMode;
-                                  setLineAutoAdjustSourceModeInputs((prev) => ({
-                                    ...prev,
-                                    [lineLabel]: nextMode,
-                                  }));
-
-                                  if (nextMode === "period") {
-                                    setLineAutoAdjustPeriodKeyInputs(
-                                      (prev) => ({
-                                        ...prev,
-                                        [lineLabel]:
-                                          selectedPeriodKey ||
-                                          referenceHeaderOptions
-                                            .periodKeys[0] ||
-                                          "",
-                                      }),
-                                    );
-                                  }
-
-                                  if (nextMode === "ytd") {
-                                    setLineAutoAdjustYtdKeyInputs((prev) => ({
-                                      ...prev,
-                                      [lineLabel]:
-                                        selectedYtdKey ||
-                                        referenceHeaderOptions.ytdKeys[0] ||
-                                        "",
-                                    }));
-                                  }
-                                }}
-                              >
-                                <SelectTrigger className="h-9 text-xs">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="off">Off</SelectItem>
-                                  <SelectItem value="period">P</SelectItem>
-                                  <SelectItem value="ytd">YTD</SelectItem>
-                                  <SelectItem value="grand">GRAND</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            </div>
-
-                            {autoAdjustMode === "period" ? (
-                              <div className="space-y-1">
-                                <Label className="text-[11px]">P acuan</Label>
-                                <Select
-                                  value={selectedPeriodKey || undefined}
-                                  onValueChange={(value) =>
-                                    setLineAutoAdjustPeriodKeyInputs(
-                                      (prev) => ({
-                                        ...prev,
-                                        [lineLabel]: value,
-                                      }),
-                                    )
-                                  }
-                                >
-                                  <SelectTrigger className="h-9 text-xs">
-                                    <SelectValue placeholder="Pilih P" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {referenceHeaderOptions.periodKeys.length >
-                                    0 ? (
-                                      referenceHeaderOptions.periodKeys.map(
-                                        (periodKey) => (
-                                          <SelectItem
-                                            key={`${lineLabel}-${periodKey}`}
-                                            value={periodKey}
-                                          >
-                                            {periodKey}
-                                          </SelectItem>
-                                        ),
-                                      )
-                                    ) : (
-                                      <SelectItem value="__no-period" disabled>
-                                        Tidak ada P
-                                      </SelectItem>
-                                    )}
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                            ) : null}
-
-                            {autoAdjustMode === "ytd" ? (
-                              <div className="space-y-1">
-                                <Label className="text-[11px]">YTD acuan</Label>
-                                <Select
-                                  value={selectedYtdKey || undefined}
-                                  onValueChange={(value) =>
-                                    setLineAutoAdjustYtdKeyInputs((prev) => ({
-                                      ...prev,
-                                      [lineLabel]: value,
-                                    }))
-                                  }
-                                >
-                                  <SelectTrigger className="h-9 text-xs">
-                                    <SelectValue placeholder="Pilih YTD" />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {referenceHeaderOptions.ytdKeys.length >
-                                    0 ? (
-                                      referenceHeaderOptions.ytdKeys.map(
-                                        (ytdKey) => (
-                                          <SelectItem
-                                            key={`${lineLabel}-${ytdKey}`}
-                                            value={ytdKey}
-                                          >
-                                            {ytdKey}
-                                          </SelectItem>
-                                        ),
-                                      )
-                                    ) : (
-                                      <SelectItem value="__no-ytd" disabled>
-                                        Tidak ada YTD
-                                      </SelectItem>
-                                    )}
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                            ) : null}
-                          </div>
-
-                          <div className="rounded-md border border-dashed bg-background/70 px-3 py-2">
-                            <p className="text-[11px] text-muted-foreground">
-                              {autoAdjustMode === "off"
-                                ? "Off = distribusi baseline historis + threshold max saja."
-                                : `Best effort agar nilai ${referenceLabel} per metric tidak jauh di atas estimasi.`}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="space-y-2 rounded-md border border-dashed p-3">
-                          <div>
-                            <p className="text-xs font-medium">
-                              Target/Override per Metric
-                            </p>
-                            <p className="text-[11px] text-muted-foreground">
-                              Kosong = tidak dikunci. Jika diisi, metric dipaksa
-                              mengikuti nilai ini dan override jadi prioritas
-                              tertinggi.
-                            </p>
-                          </div>
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                            {manualMetricOrder.map((metric) => (
-                              <div
-                                key={`metric-override-${lineLabel}-${metric}`}
-                                className="space-y-1"
-                              >
-                                <Label className="text-[11px] leading-tight">
-                                  {metric}
-                                </Label>
-                                <Input
-                                  inputMode="decimal"
-                                  className="h-9 text-xs"
-                                  value={fixedOverrideRow[metric] ?? ""}
-                                  onChange={(event) =>
-                                    setLineFixedOverrideInputs((prev) => ({
-                                      ...prev,
-                                      [lineLabel]: {
-                                        ...(prev[lineLabel] ?? {}),
-                                        [metric]: event.target.value,
-                                      },
-                                    }))
-                                  }
-                                  placeholder="Override %"
-                                />
-                              </div>
-                            ))}
-                          </div>
-                          <div className="rounded-md border border-dashed bg-background/70 px-3 py-2">
-                            <p className="text-[11px] text-muted-foreground">
-                              Total override: {overrideTotal.toFixed(2)}%
-                              {remainingOverrideBudget !== null
-                                ? ` · Sisa untuk metric lain: ${remainingOverrideBudget.toFixed(2)}%`
-                                : " · Isi target total untuk lihat sisa budget."}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="space-y-2 rounded-md border border-dashed p-3">
-                          <div>
-                            <p className="text-xs font-medium">
-                              Threshold Max per Metric
-                            </p>
-                            <p className="text-[11px] text-muted-foreground">
-                              Kosong = tanpa limit max. Saat satu metric mentok,
-                              sisa dialihkan ke metric lain.
-                            </p>
-                          </div>
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            {manualMetricOrder.map((metric) => (
-                              <div
-                                key={`metric-threshold-${lineLabel}-${metric}`}
-                                className="space-y-1"
-                              >
-                                <div className="flex items-center justify-between gap-2">
-                                  <Label className="text-[11px] leading-tight">
-                                    {metric}
-                                  </Label>
-                                  <span className="text-[10px] text-muted-foreground">
-                                    {referenceLabel}{" "}
-                                    {(() => {
-                                      const referenceValue =
-                                        referenceMetricRow[metric];
-                                      return typeof referenceValue ===
-                                        "number" &&
-                                        Number.isFinite(referenceValue)
-                                        ? `${referenceValue.toFixed(2)}%`
-                                        : "-";
-                                    })()}
-                                  </span>
-                                </div>
-                                <Input
-                                  inputMode="decimal"
-                                  className="h-9 text-xs"
-                                  value={maxThresholdRow[metric] ?? ""}
-                                  onChange={(event) =>
-                                    setLineMaxThresholdInputs((prev) => ({
-                                      ...prev,
-                                      [lineLabel]: {
-                                        ...(prev[lineLabel] ?? {}),
-                                        [metric]: event.target.value,
-                                      },
-                                    }))
-                                  }
-                                  placeholder="Max %"
-                                />
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        {lineWarnings.length > 0 ? (
-                          <div className="space-y-2 rounded-md border p-3 text-[11px]">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <p className="font-medium">Status estimasi</p>
-                              <Badge variant="outline" className="text-[10px]">
-                                {lineWarningSummary.critical} critical
-                              </Badge>
-                              <Badge variant="outline" className="text-[10px]">
-                                {lineWarningSummary.warning} warning
-                              </Badge>
-                              <Badge variant="outline" className="text-[10px]">
-                                {lineWarningSummary.info} info
-                              </Badge>
-                            </div>
-                            <div className="space-y-2">
-                              {lineWarnings.map((warning, warningIndex) => (
-                                <div
-                                  key={`warning-${lineLabel}-${warningIndex}`}
-                                  className={`rounded-md border px-3 py-2 ${getEepeNoticeTone(warning.level)}`}
-                                >
-                                  <p className="font-medium">
-                                    {getEepeNoticeLabel(warning.level)}
-                                  </p>
-                                  <p>{warning.message}</p>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <div className="space-y-2">
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          {manualMetricOrder.map((metric) => (
-                            <div
-                              key={`metric-input-${lineLabel}-${metric}`}
-                              className="space-y-1"
-                            >
-                              <Label className="text-[11px] leading-tight">
-                                {metric}
-                              </Label>
-                              <Input
-                                inputMode="decimal"
-                                className="h-9 text-xs"
-                                value={metricRow[metric] ?? ""}
-                                onChange={(event) =>
-                                  setLineMetricEstimationInputs((prev) => ({
-                                    ...prev,
-                                    [lineLabel]: {
-                                      ...(prev[lineLabel] ?? {}),
-                                      [metric]: event.target.value,
-                                    },
-                                  }))
-                                }
-                                placeholder="0.00"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                        <p className="text-[11px] text-muted-foreground">
-                          TOTAL BS (auto):{" "}
-                          {autoTotal > 0 ? `${autoTotal.toFixed(2)}%` : "-"}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+              {manualLineOrder.map((lineLabel) => (
+                <EepeManualLineEstimationCard
+                  key={`line-estimation-${lineLabel}`}
+                  source={source}
+                  lineLabel={lineLabel}
+                  lineMode={lineEstimationModes[lineLabel] ?? "total"}
+                  totalInputValue={lineEstimationInputs[lineLabel] ?? ""}
+                  metricRow={lineMetricEstimationInputs[lineLabel] ?? {}}
+                  maxThresholdRow={lineMaxThresholdInputs[lineLabel] ?? {}}
+                  fixedOverrideRow={lineFixedOverrideInputs[lineLabel] ?? {}}
+                  autoAdjustMode={
+                    lineAutoAdjustSourceModeInputs[lineLabel] ?? "off"
+                  }
+                  selectedPeriodKey={
+                    lineAutoAdjustPeriodKeyInputs[lineLabel] ?? ""
+                  }
+                  selectedYtdKey={lineAutoAdjustYtdKeyInputs[lineLabel] ?? ""}
+                  referenceMetricRow={
+                    selectedReferenceMetricsByLine[lineLabel] ?? {}
+                  }
+                  lineWarnings={estimationWarningsByLine[lineLabel] ?? []}
+                  referenceHeaderOptions={referenceHeaderOptions}
+                  manualMetricOrder={manualMetricOrder}
+                  autoAdjustConfig={
+                    previewTotalModeConfigByLine[lineLabel]?.autoAdjust
+                  }
+                  onModeChange={handleLineEstimationModeChange}
+                  onTotalChange={handleLineEstimationTotalChange}
+                  onAutoAdjustSourceModeChange={handleAutoAdjustSourceModeChange}
+                  onAutoAdjustPeriodKeyChange={handleAutoAdjustPeriodKeyChange}
+                  onAutoAdjustYtdKeyChange={handleAutoAdjustYtdKeyChange}
+                  onFixedOverrideChange={handleFixedOverrideChange}
+                  onMaxThresholdChange={handleMaxThresholdChange}
+                  onMetricEstimationChange={handleMetricEstimationChange}
+                />
+              ))}
             </div>
 
             <div className="rounded-lg border border-dashed p-3 sm:p-4">

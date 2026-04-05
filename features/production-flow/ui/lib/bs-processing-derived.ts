@@ -7,6 +7,7 @@ import {
   type BpDisplayMode,
   type BpSectionMode,
 } from "@/features/production-flow/ui/lib/bp-bs-processing";
+import { filterBpRowsByMetricVisibility } from "@/features/production-flow/ui/lib/bp-metric-filter";
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils";
 import {
   filterEepeManualRows,
@@ -92,6 +93,7 @@ export function buildBpProcessingDerivedResult({
   showBpLineSeparator,
   filterBpTitleRows,
   insertBlankRowBetweenBpLines,
+  disabledMetrics,
 }: {
   sourceAoa: CellValue[][];
   cutoffDay: number | null;
@@ -106,6 +108,8 @@ export function buildBpProcessingDerivedResult({
   showBpLineSeparator: boolean;
   filterBpTitleRows: (aoa: CellValue[][]) => CellValue[][];
   insertBlankRowBetweenBpLines: (aoa: CellValue[][]) => CellValue[][];
+  /** Optional set of metric keys (lowercase) to hide from display and export. */
+  disabledMetrics?: Set<string>;
 }): BpProcessingDerivedResult {
   const cutoffSourceAoa =
     sourceAoa.length === 0
@@ -145,7 +149,12 @@ export function buildBpProcessingDerivedResult({
     sectionModeTotal,
     showBpSummaryMetrics,
   );
-  const withTitles = filterBpTitleRows(filtered);
+  // Apply metric visibility filter (pure display — does not affect calculations)
+  const filteredByMetrics =
+    disabledMetrics && disabledMetrics.size > 0
+      ? filterBpRowsByMetricVisibility(filtered, 3, disabledMetrics)
+      : filtered;
+  const withTitles = filterBpTitleRows(filteredByMetrics);
   const filteredAoa = showBpLineSeparator
     ? insertBlankRowBetweenBpLines(withTitles)
     : withTitles;

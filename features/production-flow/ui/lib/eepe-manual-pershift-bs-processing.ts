@@ -135,24 +135,60 @@ function fillDailyTotalColumns(
   sourceColumns: SourceColumnDef[],
   leftCols: number,
   unitCol: number | null,
+  rowsByKey: Map<string, CellValue[]>,
+  rowKey: string,
 ): void {
   const isPercent =
     unitCol !== null && String(row[unitCol] ?? "").trim() === "%"
 
+  let kgRow: CellValue[] | undefined
+  let inputRow: CellValue[] | undefined
+
+  if (isPercent) {
+    const parts = rowKey.split("|")
+    if (parts.length >= 3) {
+      const metricRaw = parts[2] ?? ""
+      const baseMetric = metricRaw.replace(/ \(%\)$/, "")
+      const [line, rasa] = parts
+      const kgKey = [line, rasa, baseMetric, "KG"].join("|")
+      const inputKey = [line, rasa, "INPUT", "KG"].join("|")
+      kgRow = rowsByKey.get(kgKey)
+      inputRow = rowsByKey.get(inputKey)
+    }
+  }
+
   sourceColumns.forEach((_column, sourceIndex) => {
     const baseColIndex = leftCols + sourceIndex * OUTPUT_SHIFT_ORDER.length
     const totalColIndex = baseColIndex + OUTPUT_SHIFT_ORDER.indexOf("TOTAL")
-    const totalValue = SOURCE_SHIFT_ORDER.reduce((sum, _shift, shiftIndex) => {
-      const numeric = toNumber(row[baseColIndex + shiftIndex] ?? null)
-      return numeric === null ? sum : sum + numeric
-    }, 0)
 
-    if (Math.abs(totalValue) <= 1e-9) {
-      row[totalColIndex] = ""
-    } else if (isPercent) {
-      row[totalColIndex] = `${totalValue}%`
+    if (isPercent && kgRow && inputRow) {
+      let totalNum = 0
+      let totalDen = 0
+      SOURCE_SHIFT_ORDER.forEach((_, shiftIndex) => {
+        const n = toNumber(kgRow[baseColIndex + shiftIndex] ?? null)
+        const d = toNumber(inputRow[baseColIndex + shiftIndex] ?? null)
+        if (n !== null) totalNum += n
+        if (d !== null) totalDen += d
+      })
+
+      if (totalDen === 0 || Math.abs(totalNum) <= 1e-9) {
+        row[totalColIndex] = ""
+      } else {
+        row[totalColIndex] = `${(totalNum / totalDen) * 100}%`
+      }
     } else {
-      row[totalColIndex] = totalValue
+      const totalValue = SOURCE_SHIFT_ORDER.reduce((sum, _shift, shiftIndex) => {
+        const numeric = toNumber(row[baseColIndex + shiftIndex] ?? null)
+        return numeric === null ? sum : sum + numeric
+      }, 0)
+
+      if (Math.abs(totalValue) <= 1e-9) {
+        row[totalColIndex] = ""
+      } else if (isPercent) {
+        row[totalColIndex] = `${totalValue}%`
+      } else {
+        row[totalColIndex] = totalValue
+      }
     }
   })
 }
@@ -224,7 +260,7 @@ export function pivotEepeManualPershiftDisplayAoa(
   rowOrder.forEach((key) => {
     const row = rowsByKey.get(key)
     if (!row) return
-    fillDailyTotalColumns(row, sourceColumns, leftCols, outputUnitCol)
+    fillDailyTotalColumns(row, sourceColumns, leftCols, outputUnitCol, rowsByKey, key)
   })
 
   const bodyRows: CellValue[][] = []

@@ -1456,7 +1456,7 @@ function insertBpTitleRows(aoa: CellValue[][]): CellValue[][] {
   if (aoa.length === 0) return [];
 
   const metricHeaderRowIndex = Math.max(0, findBpMetricHeaderRowIndex(aoa));
-  const columnCount = aoa.reduce((max, row) => Math.max(max, row.length), 0);
+  const columnCount = aoa.reduce((max, row) => Math.max(max, row?.length ?? 0), 0);
   const title1: CellValue[] = Array.from({ length: columnCount }, () => "");
   const title2: CellValue[] = Array.from({ length: columnCount }, () => "");
 

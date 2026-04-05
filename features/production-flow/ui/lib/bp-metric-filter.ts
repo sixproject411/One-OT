@@ -153,15 +153,17 @@ export function filterBpRowsByMetricVisibility(
 
   const result: CellValue[][] = []
 
-  // Keep all header rows
-  for (let r = 0; r < headerRowCount; r++) {
-    result.push(aoa[r]!)
+  // Keep all header rows — guard against headerRowCount > aoa.length
+  for (let r = 0; r < headerRowCount && r < aoa.length; r++) {
+    const headerRow = aoa[r]
+    if (headerRow) result.push(headerRow)
   }
 
   // Process data rows — keep title/blank row only when group has visible rows
   let r = headerRowCount
   while (r < aoa.length) {
-    const row = aoa[r] ?? []
+    const row = aoa[r]
+    if (!row) { r++; continue }
 
     if (isBpTitleOrBlankRow(row)) {
       const lineLabel = String(row[LINE_COL] ?? "").trim()

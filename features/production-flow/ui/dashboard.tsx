@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { useSharedMonth } from "@/hooks/use-shared-month"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { subscribeBpRekapBsMonthKeys } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { subscribeEepePerGramasiMonthKeys } from "@/features/production-flow/data/eepe-per-gramasi-monthly-firestore"
@@ -56,7 +57,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const [reportView, setReportView] = useState<"database" | "item-database" | "data-processing" | "sic" | "daily-report">("database")
   const [processingView, setProcessingView] = useState<"plan-vs-actual" | "bs-processing" | "oee-processing" | "downtime-processing" | "analysis">("plan-vs-actual")
   const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
-  const [reportMonthKey, setReportMonthKey] = useState<string>("")
+  const { month: reportMonthKey, setMonth: setReportMonthKey } = useSharedMonth(projectId)
   const [reportMonthsLoading, setReportMonthsLoading] = useState(true)
   const [mountedMasterViews, setMountedMasterViews] = useState({ line: true, item: false, mesin: false })
   const [mountedReportViews, setMountedReportViews] = useState({
@@ -148,10 +149,9 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
         ]),
       ).sort((left, right) => right.localeCompare(left))
       setReportMonthOptions(merged)
-      setReportMonthKey((previous) => {
-        if (previous && merged.includes(previous)) return previous
-        return merged[0] ?? ""
-      })
+      if (!merged.includes(reportMonthKey)) {
+        setReportMonthKey(merged[0] ?? "")
+      }
       setReportMonthsLoading(false)
     }
 
@@ -223,6 +223,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       unsubOeeReport()
       unsubDowntime()
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
 
   return (
@@ -344,6 +345,8 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
             projectId={projectId}
             activeLineNumbers={activeLineNumbers}
             activeLineLabels={activeLineLabels}
+            reportMonth={reportMonthKey}
+            setReportMonth={setReportMonthKey}
           />
         </TabsContent>
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx-js-style"
 import { toast } from "sonner"
 
@@ -199,6 +199,8 @@ interface RencanaProduksiTabProps {
   projectId: string
   activeLineNumbers: Set<number>
   activeLineLabels: string[]
+  reportMonth: string
+  setReportMonth: Dispatch<SetStateAction<string>>
 }
 
 const initialBundleSlotsState = (): Record<ProductionFlowBundleSlotId, BundleSlotState> =>
@@ -231,7 +233,7 @@ function buildLhpPresetMismatchMessage(workbook: XLSX.WorkBook, detected: Monthl
   return [`Preset terdeteksi ${detected}, bukan LHP Input FG`, formatLhpInputFgDebugInfo(inspectLhpInputFgWorkbook(workbook))].join("\n")
 }
 
-export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLabels }: RencanaProduksiTabProps) {
+export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLabels, reportMonth, setReportMonth }: RencanaProduksiTabProps) {
   const { user, userProfile } = useAuth()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [uploadMode, setUploadMode] = useState<UploadMode>("single")
@@ -265,8 +267,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [isExtractingLhp, setIsExtractingLhp] = useState(false)
   const [lhpRows, setLhpRows] = useState<LhpInputFgRow[]>([])
   const [lhpPershiftRows, setLhpPershiftRows] = useState<LhpInputFgPershiftRow[]>([])
-  const [reportMonth, setReportMonth] = useState("")
-  const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
+  const reportMonthOptions = useMemo(() => buildReportMonthOptions(new Date()), [])
   const [weekGroupingConfig, setWeekGroupingConfig] = useState<ProductionFlowWeekGroupingConfig>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG)
   const [weekGroupingDraftMode, setWeekGroupingDraftMode] = useState<GlobalWeekGroupingMode>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG.mode)
   const [weekGroupingDraftInput, setWeekGroupingDraftInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
@@ -2019,16 +2020,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setDetectedPreset("none")
     if (inputRef.current) inputRef.current.value = ""
   }
-
-  useEffect(() => {
-    const months = buildReportMonthOptions(new Date())
-    setReportMonthOptions(months)
-
-    if (!reportMonth) {
-      setReportMonth(toMonthKey(new Date()))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   useEffect(() => {
     if (!reportMonth) return

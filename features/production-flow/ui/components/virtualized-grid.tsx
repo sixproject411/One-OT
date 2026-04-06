@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { Copy, Filter, Rows3, X } from "lucide-react"
+import { Copy, Filter, Rows3, X, ArrowUp, ArrowDown } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -50,6 +50,8 @@ export function VirtualizedGrid({
   columnFilters,
   columnUniqueValues,
   onColumnFilterChange,
+  columnSorts,
+  onColumnSortChange,
 }: {
   preview: SanitizedSheetPreview
   density: Density
@@ -70,6 +72,8 @@ export function VirtualizedGrid({
   columnFilters?: Record<number, Set<string>>
   columnUniqueValues?: Record<number, string[]>
   onColumnFilterChange?: (columnIndex: number, filter: Set<string>) => void
+  columnSorts?: Record<number, "asc" | "desc" | null>
+  onColumnSortChange?: (columnIndex: number, sort: "asc" | "desc" | null) => void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const jumpRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -158,10 +162,12 @@ export function VirtualizedGrid({
             </div>
             {virtualCols.map((col) => {
               const actualCol = preview.visibleCols[col.index]
-              const hasFilter = columnFilters !== undefined && columnUniqueValues !== undefined && onColumnFilterChange
-              const options = hasFilter ? (columnUniqueValues?.[col.index] ?? []) : []
-              const activeFilter = hasFilter ? (columnFilters?.[col.index] ?? new Set<string>()) : new Set<string>()
+              const hasFilterAndSort = columnFilters !== undefined && columnUniqueValues !== undefined && onColumnFilterChange && columnSorts !== undefined && onColumnSortChange
+              const options = hasFilterAndSort ? (columnUniqueValues?.[col.index] ?? []) : []
+              const activeFilter = hasFilterAndSort ? (columnFilters?.[col.index] ?? new Set<string>()) : new Set<string>()
+              const currentSort = hasFilterAndSort ? (columnSorts?.[col.index] ?? null) : null
               const isFilterActive = activeFilter.size > 0
+              const isSortActive = currentSort !== null
               const allSelected = activeFilter.size === options.length && options.length > 0
 
               function toggleOption(value: string) {
@@ -183,9 +189,21 @@ export function VirtualizedGrid({
                 onColumnFilterChange?.(col.index, new Set())
               }
 
+              function handleSortAsc() {
+                onColumnSortChange?.(col.index, currentSort === "asc" ? null : "asc")
+              }
+
+              function handleSortDesc() {
+                onColumnSortChange?.(col.index, currentSort === "desc" ? null : "desc")
+              }
+
+              function clearSort() {
+                onColumnSortChange?.(col.index, null)
+              }
+
               const headerLabel = columnHeaderValues?.[col.index] ?? formatColumnHeader(col.index, actualCol, headerMode)
 
-              if (hasFilter && options.length > 0) {
+              if (hasFilterAndSort && options.length > 0) {
                 return (
                   <Popover key={`h-${col.key}`}>
                     <PopoverTrigger asChild>
@@ -193,20 +211,63 @@ export function VirtualizedGrid({
                         className={cn(
                           "absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground overflow-hidden cursor-pointer hover:bg-accent/50",
                           centerAlignAllContent ? "flex items-center justify-center text-center" : "",
-                          isFilterActive && "text-primary bg-primary/5",
+                          isSortActive && "text-primary bg-primary/5",
+                          isFilterActive && !isSortActive && "text-primary/70",
                         )}
                         style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header }}
                       >
                         <span className="flex w-full items-center justify-between gap-1 truncate">
                           <span className="truncate">{headerLabel}</span>
-                          <Filter className={cn("h-3 w-3 shrink-0", isFilterActive && "text-primary")} />
+                          {isSortActive ? (
+                            currentSort === "asc" ? (
+                              <ArrowUp className="h-3 w-3 shrink-0 text-primary" />
+                            ) : (
+                              <ArrowDown className="h-3 w-3 shrink-0 text-primary" />
+                            )
+                          ) : (
+                            <Filter className={cn("h-3 w-3 shrink-0", isFilterActive && "text-primary/70")} />
+                          )}
                         </span>
                       </div>
                     </PopoverTrigger>
                     <PopoverContent className="w-[min(90vw,240px)] p-0" align="start">
                       <div className="p-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs font-medium">Filter {headerLabel}</span>
+                        <div className="text-xs font-medium mb-1.5">Sort</div>
+                        <div className="flex flex-col gap-1">
+                          <Button
+                            variant={currentSort === "asc" ? "secondary" : "ghost"}
+                            size="sm"
+                            className={cn("h-7 w-full justify-start px-2 text-xs", currentSort === "asc" && "bg-primary/10 text-primary")}
+                            onClick={handleSortAsc}
+                          >
+                            <ArrowUp className="mr-2 h-3 w-3" />
+                            Sort A to Z
+                          </Button>
+                          <Button
+                            variant={currentSort === "desc" ? "secondary" : "ghost"}
+                            size="sm"
+                            className={cn("h-7 w-full justify-start px-2 text-xs", currentSort === "desc" && "bg-primary/10 text-primary")}
+                            onClick={handleSortDesc}
+                          >
+                            <ArrowDown className="mr-2 h-3 w-3" />
+                            Sort Z to A
+                          </Button>
+                          {isSortActive && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 w-full justify-start px-2 text-xs text-muted-foreground"
+                              onClick={clearSort}
+                            >
+                              <X className="mr-2 h-3 w-3" />
+                              Clear Sort
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="border-t p-2.5">
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                          <span className="text-xs font-medium">Filter</span>
                           {isFilterActive && (
                             <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" onClick={clearFilter}>
                               <X className="mr-1 h-3 w-3" />
@@ -217,7 +278,7 @@ export function VirtualizedGrid({
                         {options.length > 15 && (
                           <Input
                             placeholder="Cari..."
-                            className="mt-2 h-7 text-xs"
+                            className="mb-2 h-7 text-xs"
                             onChange={(e) => {
                               const search = e.target.value.toLowerCase()
                               const filtered = options.filter((opt) => opt.toLowerCase().includes(search))
@@ -229,12 +290,12 @@ export function VirtualizedGrid({
                             }}
                           />
                         )}
-                        <div className="mt-2 flex gap-1.5">
+                        <div className="flex gap-1.5 mb-2">
                           <Button variant="outline" size="sm" className="h-6 flex-1 px-1.5 text-[10px]" onClick={toggleAll}>
                             {allSelected ? "Unselect All" : "Select All"}
                           </Button>
                         </div>
-                        <div className="mt-2 max-h-[180px] overflow-y-auto space-y-0.5">
+                        <div className="max-h-[160px] overflow-y-auto space-y-0.5">
                           {options.map((option) => (
                             <label
                               key={option}

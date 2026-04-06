@@ -2,7 +2,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx-js-style"
-import { ArrowLeftRight, Calendar as CalendarIcon, CalendarRange, Columns3, Database, FileSpreadsheet, Loader2 } from "lucide-react"
+import { ArrowLeftRight, Calendar as CalendarIcon, CalendarRange, Columns3, Database, FileSpreadsheet, Loader2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -96,6 +96,8 @@ interface DowntimeGridPreviewProps {
   columnFilters: Record<number, Set<string>>
   columnUniqueValues: Record<number, string[]>
   onColumnFilterChange: (columnIndex: number, filter: Set<string>) => void
+  columnSorts: Record<number, "asc" | "desc" | null>
+  onColumnSortChange: (columnIndex: number, sort: "asc" | "desc" | null) => void
   getRowClassName: (rowIndex: number) => string
   onCopyCell: (rowIndex: number, colIndex: number) => Promise<void>
   onCopyRow: (rowIndex: number) => Promise<void>
@@ -114,6 +116,8 @@ const DowntimeGridPreview = memo(function DowntimeGridPreview({
   columnFilters,
   columnUniqueValues,
   onColumnFilterChange,
+  columnSorts,
+  onColumnSortChange,
   getRowClassName,
   onCopyCell,
   onCopyRow,
@@ -135,6 +139,8 @@ const DowntimeGridPreview = memo(function DowntimeGridPreview({
       columnFilters={columnFilters}
       columnUniqueValues={columnUniqueValues}
       onColumnFilterChange={onColumnFilterChange}
+      columnSorts={columnSorts}
+      onColumnSortChange={onColumnSortChange}
       tableModel={tableModel}
       getRowClassName={getRowClassName}
       onCopyCell={onCopyCell}
@@ -169,6 +175,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const [savedVisibilityKeys, setSavedVisibilityKeys] = useState<string[] | null>(null)
   const visibilityLoadedRef = useRef(false)
   const [columnFilters, setColumnFilters] = useState<Record<number, Set<string>>>({})
+  const [columnSorts, setColumnSorts] = useState<Record<number, "asc" | "desc" | null>>({})
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -288,15 +295,38 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   }, [resultAoa, visibleColumns])
   const filteredDisplayAoa = useMemo(() => {
     const activeFilters = Object.entries(columnFilters).filter(([, set]) => set.size > 0)
-    if (activeFilters.length === 0) return displayAoa
-    return displayAoa.filter((row, rowIndex) => {
-      if (rowIndex === 0) return true
-      return activeFilters.every(([colIdx, allowedValues]) => {
-        const cellValue = String(row[Number(colIdx)] ?? "")
-        return allowedValues.has(cellValue)
+    const activeSorts = Object.entries(columnSorts).filter(([, sort]) => sort !== null) as [string, "asc" | "desc"][]
+    let result = displayAoa
+
+    if (activeFilters.length > 0) {
+      result = result.filter((row, rowIndex) => {
+        if (rowIndex === 0) return true
+        return activeFilters.every(([colIdx, allowedValues]) => {
+          const cellValue = String(row[Number(colIdx)] ?? "")
+          return allowedValues.has(cellValue)
+        })
       })
-    })
-  }, [displayAoa, columnFilters])
+    }
+
+    if (activeSorts.length > 0) {
+      result = [...result].sort((a, b) => {
+        for (const [colIdx, sortDir] of activeSorts) {
+          const idx = Number(colIdx)
+          const valA = a[idx] ?? ""
+          const valB = b[idx] ?? ""
+          const strA = String(valA)
+          const strB = String(valB)
+          const cmp = strA.localeCompare(strB, "id", { numeric: true })
+          if (cmp !== 0) {
+            return sortDir === "asc" ? cmp : -cmp
+          }
+        }
+        return 0
+      })
+    }
+
+    return result
+  }, [displayAoa, columnFilters, columnSorts])
   const gridData = useMemo(
     () => buildLightweightSheetPreviewModel(filteredDisplayAoa, "Downtime Processing"),
     [filteredDisplayAoa],
@@ -842,6 +872,23 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 <Button type="button" variant="outline" size="sm" onClick={() => setColumnWidths([])} className="h-8 gap-1.5 px-3 text-xs">
                   Reset Width
                 </Button>
+                {(Object.keys(columnFilters).length > 0 || Object.keys(columnSorts).length > 0) && (
+                  (Object.values(columnFilters).some((s) => s.size > 0) || Object.values(columnSorts).some((s) => s !== null)) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setColumnFilters({})
+                        setColumnSorts({})
+                      }}
+                      className="h-8 gap-1.5 px-2 text-xs text-muted-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Clear All
+                    </Button>
+                  )
+                )}
               </div>
 
               <DowntimeGridPreview
@@ -857,6 +904,8 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 columnFilters={columnFilters}
                 columnUniqueValues={columnUniqueValues}
                 onColumnFilterChange={(colIndex, filter) => setColumnFilters((prev) => ({ ...prev, [colIndex]: filter }))}
+                columnSorts={columnSorts}
+                onColumnSortChange={(colIndex, sort) => setColumnSorts((prev) => ({ ...prev, [colIndex]: sort }))}
                 getRowClassName={getCopyableRowClassName}
                 onCopyCell={handleCopyCell}
                 onCopyRow={handleCopyRow}

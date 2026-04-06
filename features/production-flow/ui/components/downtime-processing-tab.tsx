@@ -96,7 +96,7 @@ interface DowntimeGridPreviewProps {
   columnFilters: Record<number, Set<string>>
   columnUniqueValues: Record<number, string[]>
   onColumnFilterChange: (columnIndex: number, filter: Set<string>) => void
-  columnSorts: Record<number, "asc" | "desc" | null>
+  columnSorts: { colIndex: number; sort: "asc" | "desc" }[]
   onColumnSortChange: (columnIndex: number, sort: "asc" | "desc" | null) => void
   getRowClassName: (rowIndex: number) => string
   onCopyCell: (rowIndex: number, colIndex: number) => Promise<void>
@@ -175,7 +175,8 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const [savedVisibilityKeys, setSavedVisibilityKeys] = useState<string[] | null>(null)
   const visibilityLoadedRef = useRef(false)
   const [columnFilters, setColumnFilters] = useState<Record<number, Set<string>>>({})
-  const [columnSorts, setColumnSorts] = useState<Record<number, "asc" | "desc" | null>>({})
+  type SortEntry = { colIndex: number; sort: "asc" | "desc" }
+  const [columnSorts, setColumnSorts] = useState<SortEntry[]>([])
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -295,7 +296,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   }, [resultAoa, visibleColumns])
   const filteredDisplayAoa = useMemo(() => {
     const activeFilters = Object.entries(columnFilters).filter(([, set]) => set.size > 0)
-    const activeSorts = Object.entries(columnSorts).filter(([, sort]) => sort !== null) as [string, "asc" | "desc"][]
+    const activeSorts = columnSorts
     let result = displayAoa
 
     if (activeFilters.length > 0) {
@@ -309,8 +310,9 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
 
     if (activeSorts.length > 0) {
       result = [...result].sort((a, b) => {
-        for (const [colIdx, sortDir] of activeSorts) {
-          const idx = Number(colIdx)
+        for (const entry of activeSorts) {
+          const idx = entry.colIndex
+          const sortDir = entry.sort
           const valA = a[idx] ?? ""
           const valB = b[idx] ?? ""
           const strA = String(valA)
@@ -879,7 +881,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                       size="sm"
                       onClick={() => {
                         setColumnFilters({})
-                        setColumnSorts({})
+                        setColumnSorts([])
                       }}
                       className="h-8 gap-1.5 px-2 text-xs text-muted-foreground"
                     >
@@ -904,7 +906,20 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 columnUniqueValues={columnUniqueValues}
                 onColumnFilterChange={(colIndex, filter) => setColumnFilters((prev) => ({ ...prev, [colIndex]: filter }))}
                 columnSorts={columnSorts}
-                onColumnSortChange={(colIndex, sort) => setColumnSorts((prev) => ({ ...prev, [colIndex]: sort }))}
+                onColumnSortChange={(colIndex, sort) =>
+                  setColumnSorts((prev) => {
+                    if (sort === null) {
+                      return prev.filter((entry) => entry.colIndex !== colIndex)
+                    }
+                    const existingIndex = prev.findIndex((entry) => entry.colIndex === colIndex)
+                    if (existingIndex >= 0) {
+                      const next = [...prev]
+                      next[existingIndex] = { colIndex, sort }
+                      return next
+                    }
+                    return [...prev, { colIndex, sort }]
+                  })
+                }
                 getRowClassName={getCopyableRowClassName}
                 onCopyCell={handleCopyCell}
                 onCopyRow={handleCopyRow}

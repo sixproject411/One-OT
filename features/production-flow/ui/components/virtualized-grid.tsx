@@ -72,7 +72,7 @@ export function VirtualizedGrid({
   columnFilters?: Record<number, Set<string>>
   columnUniqueValues?: Record<number, string[]>
   onColumnFilterChange?: (columnIndex: number, filter: Set<string>) => void
-  columnSorts?: Record<number, "asc" | "desc" | null>
+  columnSorts?: { colIndex: number; sort: "asc" | "desc" }[]
   onColumnSortChange?: (columnIndex: number, sort: "asc" | "desc" | null) => void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -165,7 +165,8 @@ export function VirtualizedGrid({
               const hasFilterAndSort = columnFilters !== undefined && columnUniqueValues !== undefined && onColumnFilterChange && columnSorts !== undefined && onColumnSortChange
               const options = hasFilterAndSort ? (columnUniqueValues?.[col.index] ?? []) : []
               const activeFilter = hasFilterAndSort ? (columnFilters?.[col.index] ?? new Set<string>()) : new Set<string>()
-              const currentSort = hasFilterAndSort ? (columnSorts?.[col.index] ?? null) : null
+              const currentSortEntry = hasFilterAndSort ? (columnSorts?.find((entry) => entry.colIndex === col.index) ?? null) : null
+              const currentSort = currentSortEntry?.sort ?? null
               const isFilterActive = activeFilter.size > 0
               const isSortActive = currentSort !== null
               const allSelected = activeFilter.size === options.length && options.length > 0

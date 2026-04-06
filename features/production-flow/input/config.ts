@@ -164,10 +164,10 @@ const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfi
   {
     id: "oee-entry",
     label: "OEE Entry",
-    description: "Upload file OEE Entry.",
+    description: "Upload file OEE Entry. Data Capacity akan otomatis tersimpan jika sheet Capacity tersedia.",
     expectedPreset: "oee-entry",
     uploadModeKey: "oee-entry",
-    saveTargetLabel: "Rekap Data > OEE Entry",
+    saveTargetLabel: "Rekap Data > OEE Entry / Capacity",
   },
   {
     id: "oee-report",

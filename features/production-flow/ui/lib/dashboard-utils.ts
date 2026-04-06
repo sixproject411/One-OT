@@ -423,6 +423,11 @@ export function buildOeeReportAoAFromPreview(preview: SanitizedSheetPreview): Pr
   return base
 }
 
+export function buildOeeCapacityAoAFromPreview(preview: SanitizedSheetPreview): PreviewTableModel {
+  // Capacity sheet has no date columns — just return the sanitized AoA as-is
+  return buildAoAFromPreview(preview)
+}
+
 export function getDisplayValue(
   preview: SanitizedSheetPreview,
   tableModel: PreviewTableModel | null,

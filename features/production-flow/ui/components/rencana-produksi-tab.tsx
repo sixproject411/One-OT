@@ -15,6 +15,7 @@ import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
+import { saveOeeCapacityByMonth } from "@/features/production-flow/data/oee-capacity-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
 import {
   extractUniqueItems,
@@ -78,6 +79,7 @@ import {
   type MonthlyPlanPresetId,
   type MonthlyPlanPresetMode,
 } from "@/features/production-flow/model/presets/preset-registry"
+import { findCapacitySheetName } from "@/features/production-flow/model/presets/oee-entry-preset"
 import {
   getRpWaferMonthSelection,
   type RpWaferWeeklyOptions,
@@ -126,6 +128,7 @@ import {
   buildAoAFromPreview,
   buildDateFormattedAoA,
   buildOeeEntryAoAFromPreview,
+  buildOeeCapacityAoAFromPreview,
   buildOeeReportAoAFromPreview,
   buildRoundedAoAWithDateSum,
   buildSanitizedCsv,
@@ -300,6 +303,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const active = previews[sheet]
   const canPreview = status === "ready" && Boolean(active)
   const activePreset = presetMode === "auto" ? detectedPreset : presetMode
+  const capacityPreview = useMemo(() => {
+    const capKey = Object.keys(previews).find((k) => k.trim().toUpperCase() === "CAPACITY")
+    return capKey ? previews[capKey] : undefined
+  }, [previews])
   const normalizedWeekGroupingSignature = useMemo(() => {
     const customEndDays = weekGroupingDraftMode === "custom" ? parseCustomEndDaysInput(weekGroupingDraftInput).join(",") : ""
     return `${weekGroupingDraftMode}::${customEndDays}`
@@ -1630,6 +1637,31 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       if (saveResult.error) {
         throw new Error(saveResult.error)
       }
+      // For oee-entry: also save Capacity sheet if present — non-blocking
+      if (expectedPreset === "oee-entry") {
+        const capacitySheetName = findCapacitySheetName(workbookForRun)
+        if (capacitySheetName) {
+          const capPreview = postFiltered.previewsBySheet[capacitySheetName]
+          if (capPreview) {
+            const capAoa = buildOeeCapacityAoAFromPreview(capPreview).aoa
+            const capResult = await saveOeeCapacityByMonth(projectId, verifiedMonth, {
+              aoa: serializeAoa(capAoa as unknown[][]),
+              metadata: {
+                fileName: file.name,
+                presetId: "oee-entry",
+                monthKey: verifiedMonth,
+                sheetName: capacitySheetName,
+                rowCount: capAoa.length,
+                colCount: capAoa[0]?.length ?? 0,
+              },
+              savedBy,
+            })
+            if (capResult.error) {
+              console.error("saveOeeCapacityByMonth bundle error:", capResult.error)
+            }
+          }
+        }
+      }
       return {
         detectedPreset: expectedPreset,
         monthKey: verifiedMonth,
@@ -2425,6 +2457,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           isExportingExcel={isExportingExcel}
           isSavingToDb={isSavingToDb}
           setIsSavingToDb={setIsSavingToDb}
+          capacityPreview={capacityPreview}
         />
       ) : null}
     </Tabs>

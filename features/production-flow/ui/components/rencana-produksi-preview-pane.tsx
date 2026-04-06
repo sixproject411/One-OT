@@ -33,6 +33,7 @@ import { saveRpWaferByMonth, serializeAoa } from "@/features/production-flow/dat
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
+import { saveOeeCapacityByMonth } from "@/features/production-flow/data/oee-capacity-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
 import { parseMonthFromFilename } from "@/features/production-flow/model/presets/downtime-utils"
 import { buildDowntimeAoA, type DowntimeSheetData } from "@/features/production-flow/model/presets/downtime-utils"
@@ -44,6 +45,7 @@ import {
   buildDateFormattedAoA,
   buildExportBaseFilename,
   buildSanitizedCsv,
+  buildOeeCapacityAoAFromPreview,
   downloadTextFile,
   deriveSingleMonthKeyFromOeeReportAoA,
   parseMonthKeyFromFilename,
@@ -118,6 +120,7 @@ interface RencanaProduksiPreviewPaneProps {
   isExportingExcel: boolean
   isSavingToDb: boolean
   setIsSavingToDb: (value: boolean) => void
+  capacityPreview?: SanitizedSheetPreview
 }
 
 export function RencanaProduksiPreviewPane({
@@ -172,6 +175,7 @@ export function RencanaProduksiPreviewPane({
   isExportingExcel,
   isSavingToDb,
   setIsSavingToDb,
+  capacityPreview,
 }: RencanaProduksiPreviewPaneProps) {
   const report = active?.report
   const aoa = tablePreviewModel?.aoa
@@ -992,6 +996,10 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
+                      const savedBy = {
+                        uid: user.uid,
+                        fullName: userProfile?.fullName ?? undefined,
+                      }
                       const { error } = await saveOeeEntryByMonth(projectId, reportMonth, {
                         aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                         metadata: {
@@ -1004,17 +1012,42 @@ export function RencanaProduksiPreviewPane({
                           rowCount: tablePreviewModel.aoa.length,
                           colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
                         },
-                        savedBy: {
-                          uid: user.uid,
-                          fullName: userProfile?.fullName ?? undefined,
-                        },
+                        savedBy,
                       })
-                      setIsSavingToDb(false)
                       if (error) {
+                        setIsSavingToDb(false)
                         toast.error("Gagal menyimpan ke database", { description: error })
-                      } else {
-                        toast.success("Data OEE Entry berhasil disimpan ke database")
+                        return
                       }
+                      // Save Capacity sheet if available — non-blocking (Entry already saved)
+                      if (capacityPreview) {
+                        const capacityAoa = buildOeeCapacityAoAFromPreview(capacityPreview).aoa
+                        const { error: capacityError } = await saveOeeCapacityByMonth(projectId, reportMonth, {
+                          aoa: serializeAoa(capacityAoa as unknown[][]),
+                          metadata: {
+                            fileName,
+                            presetId: activePreset,
+                            monthKey: reportMonth,
+                            sheetName: capacityPreview.sheetName,
+                            rowCount: capacityAoa.length,
+                            colCount: capacityAoa.length > 0 ? capacityAoa[0].length : 0,
+                          },
+                          savedBy,
+                        })
+                        if (capacityError) {
+                          console.error("saveOeeCapacityByMonth error:", capacityError)
+                          toast.success("Data OEE Entry berhasil disimpan", {
+                            description: "Capacity gagal disimpan: " + capacityError,
+                          })
+                          setIsSavingToDb(false)
+                          return
+                        }
+                        setIsSavingToDb(false)
+                        toast.success("Data OEE Entry & Capacity berhasil disimpan ke database")
+                        return
+                      }
+                      setIsSavingToDb(false)
+                      toast.success("Data OEE Entry berhasil disimpan ke database")
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows}
                     className="w-full justify-center sm:w-auto"

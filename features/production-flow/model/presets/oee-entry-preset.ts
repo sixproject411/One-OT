@@ -3,6 +3,7 @@ import * as XLSX from "xlsx-js-style"
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 
 const ENTRY_SHEET_NAME = "ENTRY"
+const CAPACITY_SHEET_NAME = "CAPACITY"
 
 const REQUIRED_HEADER_TOKENS = [
   "TANGGAL",
@@ -46,18 +47,38 @@ export function applyOeeEntryPreset(
     }
   }
 
-  const preview = previewsBySheet[entrySheetName]
-  if (!preview) {
+  const entryPreview = previewsBySheet[entrySheetName]
+  if (!entryPreview) {
     return {
       previewsBySheet,
       defaultSheetName,
     }
   }
 
+  const filteredPreviews: Record<string, SanitizedSheetPreview> = {
+    [entrySheetName]: entryPreview,
+  }
+
+  // Also include Capacity sheet if present in the same workbook
+  const capacitySheetName = findCapacitySheetName(workbook)
+  if (capacitySheetName) {
+    const capacityPreview = previewsBySheet[capacitySheetName]
+    if (capacityPreview) {
+      filteredPreviews[capacitySheetName] = capacityPreview
+    }
+  }
+
   return {
-    previewsBySheet: { [entrySheetName]: preview },
+    previewsBySheet: filteredPreviews,
     defaultSheetName: entrySheetName,
   }
+}
+
+export function findCapacitySheetName(workbook: XLSX.WorkBook): string | null {
+  const exact = workbook.SheetNames.find(
+    (sheetName) => sheetName.trim().toUpperCase() === CAPACITY_SHEET_NAME,
+  )
+  return exact ?? null
 }
 
 function findEntrySheetName(workbook: XLSX.WorkBook): string | null {

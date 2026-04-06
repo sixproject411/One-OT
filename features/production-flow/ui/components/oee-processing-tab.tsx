@@ -615,6 +615,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [hideMatchedRows, setHideMatchedRows] = useState(false)
   const [hideZeroRows, setHideZeroRows] = useState(false)
   const [mismatchMetricFilter, setMismatchMetricFilter] = useState<Set<string>>(new Set())
+  const [selisihItemPopoverOpen, setSelisihItemPopoverOpen] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [selectedDetailRowKey, setSelectedDetailRowKey] = useState<string | null>(null)
@@ -772,6 +773,17 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   }, [appliedCalendarTimeRuleEnabled, appliedThresholds, comparisonBaseResult])
 
   const comparisonRows = useMemo<OeeComparisonTableRow[]>(() => comparisonResult?.rows ?? [], [comparisonResult?.rows])
+
+  const selisihLineItemPairs = useMemo(() => {
+    const pairs = new Set<string>()
+    for (const row of comparisonRows) {
+      if (row.status === "mismatch") {
+        const item = row.entryItemDescription !== "-" ? row.entryItemDescription : "(none)"
+        pairs.add(`${row.lineLabel} - ${item}`)
+      }
+    }
+    return Array.from(pairs).sort()
+  }, [comparisonRows])
 
   const uniqueValues = useMemo<Record<ColumnFilterKey, string[]>>(() => {
     const sets: Record<ColumnFilterKey, Set<string>> = {} as Record<ColumnFilterKey, Set<string>>
@@ -1288,10 +1300,38 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                 <p className="text-[11px] text-muted-foreground">OK</p>
                 <p className="text-sm font-semibold">{comparisonResult.summary.okCount}</p>
               </div>
-              <div className="rounded-md border p-2">
-                <p className="text-[11px] text-muted-foreground">Selisih</p>
-                <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.mismatchCount}</p>
-              </div>
+              <Popover open={selisihItemPopoverOpen} onOpenChange={setSelisihItemPopoverOpen}>
+                <PopoverTrigger asChild>
+                  <div className="rounded-md border p-2 cursor-pointer select-none transition-colors hover:bg-accent/50">
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="text-[11px] text-muted-foreground">Selisih</p>
+                      {selisihLineItemPairs.length > 0 && (
+                        <span className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+                          {selisihLineItemPairs.length}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.mismatchCount}</p>
+                  </div>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-[min(92vw,400px)] max-h-[60vh] overflow-y-auto p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <p className="text-xs font-semibold">Line - Item</p>
+                    <p className="text-[11px] text-muted-foreground">{selisihLineItemPairs.length} item</p>
+                  </div>
+                  {selisihLineItemPairs.length === 0 ? (
+                    <p className="py-2 text-center text-xs text-muted-foreground">Tidak ada line-item selisih</p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {selisihLineItemPairs.map((pair, index) => (
+                        <li key={index} className="rounded-sm px-1 py-0.5 text-xs hover:bg-accent">
+                          {pair}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </PopoverContent>
+              </Popover>
               <div className="rounded-md border p-2">
                 <p className="text-[11px] text-muted-foreground">Missing Entry</p>
                 <p className="text-sm font-semibold text-destructive">{comparisonResult.summary.missingEntryCount}</p>

@@ -22,7 +22,6 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 import {
   subscribeOeeCapacityByMonth,
@@ -197,16 +196,12 @@ function VirtualTable({ rows, thresholds }: VirtualTableProps) {
         style={{ gridTemplateColumns: GRID_COLS }}
       >
         {colHeaders.map((col) => (
-          <TooltipProvider key={col.label}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <div className="px-2 py-2 border-r last:border-r-0 cursor-default select-none">
-                  {col.label}
-                </div>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">{col.title}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
+          <div
+            key={col.label}
+            className="px-2 py-2 border-r last:border-r-0 cursor-default select-none"
+          >
+            {col.label}
+          </div>
         ))}
       </div>
 

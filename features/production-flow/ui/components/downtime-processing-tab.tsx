@@ -299,8 +299,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     let result = displayAoa
 
     if (activeFilters.length > 0) {
-      result = result.filter((row, rowIndex) => {
-        if (rowIndex === 0) return true
+      result = result.filter((row) => {
         return activeFilters.every(([colIdx, allowedValues]) => {
           const cellValue = String(row[Number(colIdx)] ?? "")
           return allowedValues.has(cellValue)

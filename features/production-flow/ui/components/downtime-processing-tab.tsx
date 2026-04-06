@@ -494,7 +494,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
       return
     }
 
-    const cell = displayAoa[rowIndex]?.[colIndex]
+    const cell = filteredDisplayAoa[rowIndex]?.[colIndex]
     if (cell === undefined) {
       return
     }
@@ -508,14 +508,14 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     } catch {
       toast.error("Gagal menyalin isi cell")
     }
-  }, [displayAoa, columnHeaderValues])
+  }, [filteredDisplayAoa, columnHeaderValues])
 
   const handleCopyRow = useCallback(async (rowIndex: number) => {
     if (rowIndex < 0) {
       return
     }
 
-    const row = displayAoa[rowIndex]
+    const row = filteredDisplayAoa[rowIndex]
     if (!row || row.length === 0) {
       return
     }
@@ -528,7 +528,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     } catch {
       toast.error("Gagal menyalin baris ke clipboard")
     }
-  }, [displayAoa])
+  }, [filteredDisplayAoa])
 
   const getCopyableRowClassName = useCallback(
     (rowIndex: number) =>

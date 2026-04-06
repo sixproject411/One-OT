@@ -152,12 +152,14 @@ export function VirtualizedGrid({
                 <div
                   key={`h-${col.key}`}
                   className={cn(
-                    "absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground",
+                    "absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground overflow-hidden",
                     centerAlignAllContent ? "flex items-center justify-center text-center" : "",
                   )}
-                  style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header, lineHeight: `${dims.header}px` }}
+                  style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header }}
                 >
-                  {columnHeaderValues?.[col.index] ?? formatColumnHeader(col.index, actualCol, headerMode)}
+                  <span className="block truncate">
+                    {columnHeaderValues?.[col.index] ?? formatColumnHeader(col.index, actualCol, headerMode)}
+                  </span>
                 </div>
               )
             })}

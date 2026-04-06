@@ -42,6 +42,7 @@ export function VirtualizedGrid({
   centerAlignAllContent = false,
   wrapCellContent = false,
   rowHeightMultiplier = 1,
+  columnHeaderValues,
 }: {
   preview: SanitizedSheetPreview
   density: Density
@@ -58,6 +59,7 @@ export function VirtualizedGrid({
   centerAlignAllContent?: boolean
   wrapCellContent?: boolean
   rowHeightMultiplier?: number
+  columnHeaderValues?: string[]
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const jumpRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -155,7 +157,7 @@ export function VirtualizedGrid({
                   )}
                   style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header, lineHeight: `${dims.header}px` }}
                 >
-                  {formatColumnHeader(col.index, actualCol, headerMode)}
+                  {columnHeaderValues?.[col.index] ?? formatColumnHeader(col.index, actualCol, headerMode)}
                 </div>
               )
             })}

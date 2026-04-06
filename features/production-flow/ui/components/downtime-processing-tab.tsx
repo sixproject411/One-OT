@@ -92,6 +92,7 @@ interface DowntimeGridPreviewProps {
   headerMode: HeaderMode
   dateDisplayMode: DateDisplayMode
   columnWidths: number[]
+  columnHeaderValues: string[]
   getRowClassName: (rowIndex: number) => string
   onCopyCell: (rowIndex: number, colIndex: number) => Promise<void>
   onCopyRow: (rowIndex: number) => Promise<void>
@@ -106,6 +107,7 @@ const DowntimeGridPreview = memo(function DowntimeGridPreview({
   headerMode,
   dateDisplayMode,
   columnWidths,
+  columnHeaderValues,
   getRowClassName,
   onCopyCell,
   onCopyRow,
@@ -123,6 +125,7 @@ const DowntimeGridPreview = memo(function DowntimeGridPreview({
       headerMode={headerMode}
       dateDisplayMode={dateDisplayMode}
       columnWidths={columnWidths}
+      columnHeaderValues={columnHeaderValues}
       tableModel={tableModel}
       getRowClassName={getRowClassName}
       onCopyCell={onCopyCell}
@@ -251,7 +254,14 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     const keySet = new Set(visibleColumnKeys)
     return columnOptions.filter((column) => keySet.has(column.key))
   }, [columnOptions, visibleColumnKeys])
-  const displayAoa = useMemo(() => buildFilteredAoa(resultAoa, visibleColumns.map((column) => column.index)), [resultAoa, visibleColumns])
+  const columnHeaderValues = useMemo(
+    () => visibleColumns.map((column) => column.label),
+    [visibleColumns],
+  )
+  const displayAoa = useMemo(
+    () => buildFilteredAoa(resultAoa.slice(1), visibleColumns.map((column) => column.index)),
+    [resultAoa, visibleColumns],
+  )
   const gridData = useMemo(
     () => buildLightweightSheetPreviewModel(displayAoa, "Downtime Processing"),
     [displayAoa],
@@ -415,7 +425,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   }, [columnOptions])
 
   const handleCopyCell = useCallback(async (rowIndex: number, colIndex: number) => {
-    if (rowIndex <= 0) {
+    if (rowIndex < 0) {
       return
     }
 
@@ -424,7 +434,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
       return
     }
 
-    const headerLabel = String(displayAoa[0]?.[colIndex] ?? `Kolom ${colIndex + 1}`)
+    const headerLabel = columnHeaderValues[colIndex] ?? `Kolom ${colIndex + 1}`
     const clipboardText = cell === null ? "" : String(cell)
 
     try {
@@ -433,10 +443,10 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     } catch {
       toast.error("Gagal menyalin isi cell")
     }
-  }, [displayAoa])
+  }, [displayAoa, columnHeaderValues])
 
   const handleCopyRow = useCallback(async (rowIndex: number) => {
-    if (rowIndex <= 0) {
+    if (rowIndex < 0) {
       return
     }
 
@@ -449,7 +459,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
 
     try {
       await navigator.clipboard.writeText(clipboardText)
-      toast.success(`Baris ${rowIndex} berhasil disalin ke clipboard`)
+      toast.success(`Baris ${rowIndex + 1} berhasil disalin ke clipboard`)
     } catch {
       toast.error("Gagal menyalin baris ke clipboard")
     }
@@ -457,7 +467,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
 
   const getCopyableRowClassName = useCallback(
     (rowIndex: number) =>
-      rowIndex > 0
+      rowIndex >= 0
         ? "cursor-copy transition-colors hover:bg-emerald-50 active:bg-emerald-100"
         : "",
     [],
@@ -808,6 +818,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 headerMode={headerMode}
                 dateDisplayMode={dateDisplayMode}
                 columnWidths={columnWidths}
+                columnHeaderValues={columnHeaderValues}
                 getRowClassName={getCopyableRowClassName}
                 onCopyCell={handleCopyCell}
                 onCopyRow={handleCopyRow}

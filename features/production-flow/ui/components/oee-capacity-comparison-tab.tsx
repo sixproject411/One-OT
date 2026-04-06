@@ -4,9 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import {
   AlertCircle,
-  CheckCircle2,
-  ChevronDown,
-  Download,
+  FileSpreadsheet,
   Loader2,
   Settings,
 } from "lucide-react"
@@ -19,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
+import { Switch } from "@/components/ui/switch"
 
 import {
   subscribeOeeCapacityByMonth,
@@ -739,106 +738,95 @@ export function OeeCapacityComparisonTab({
           {/* Status filter */}
           <Popover>
             <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="gap-2">
-                <span className="text-xs">Filter Status</span>
+              <Button variant="outline" size="sm" className="h-8 text-xs font-normal">
+                Filter Status
                 {statusFilter.size > 0 && (
-                  <Badge variant="secondary" className="text-xs h-4 px-1">{statusFilter.size}</Badge>
+                  <Badge variant="secondary" className="ml-1 h-4 px-1 text-[10px]">{statusFilter.size}</Badge>
                 )}
-                <ChevronDown className="h-3 w-3" />
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-48" align="start">
-              <div className="space-y-2">
-                {(Object.keys(STATUS_CONFIG) as OeeCapacityComparisonStatus[]).map((status) => (
-                  <label key={status} className="flex items-center gap-2 cursor-pointer text-sm">
-                    <input
-                      type="checkbox"
-                      checked={statusFilter.has(status)}
-                      onChange={(e) => {
-                        setStatusFilter((prev) => {
-                          const next = new Set(prev)
-                          if (e.target.checked) next.add(status)
-                          else next.delete(status)
-                          return next
-                        })
-                      }}
-                      className="accent-primary"
-                    />
-                    <StatusBadge status={status} />
-                  </label>
-                ))}
+            <PopoverContent align="start" className="w-[min(92vw,320px)] p-0">
+              <div className="p-3">
+                <div className="space-y-2">
+                  {(Object.keys(STATUS_CONFIG) as OeeCapacityComparisonStatus[]).map((status) => (
+                    <label key={status} className="flex items-center gap-2 cursor-pointer text-sm">
+                      <input
+                        type="checkbox"
+                        checked={statusFilter.has(status)}
+                        onChange={(e) => {
+                          setStatusFilter((prev) => {
+                            const next = new Set(prev)
+                            if (e.target.checked) next.add(status)
+                            else next.delete(status)
+                            return next
+                          })
+                        }}
+                        className="accent-primary"
+                      />
+                      <StatusBadge status={status} />
+                    </label>
+                  ))}
+                </div>
                 {statusFilter.size > 0 && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-full text-xs mt-1"
-                    onClick={() => setStatusFilter(new Set())}
-                  >
-                    Reset filter
-                  </Button>
+                  <>
+                    <Separator className="my-2" />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-full text-xs"
+                      onClick={() => setStatusFilter(new Set())}
+                    >
+                      Reset filter
+                    </Button>
+                  </>
                 )}
               </div>
             </PopoverContent>
           </Popover>
 
-          {/* Hide OK toggle */}
+          {/* Hide OK */}
+          <div className="flex items-center gap-2">
+            <Switch id="hide-ok-capacity" checked={hideOk} onCheckedChange={setHideOk} />
+            <Label htmlFor="hide-ok-capacity" className="cursor-pointer text-xs leading-tight whitespace-nowrap">
+              Sembunyikan OK
+            </Label>
+          </div>
+
+          {/* Export CSV */}
           <Button
-            variant={hideOk ? "secondary" : "outline"}
+            variant="outline"
             size="sm"
-            className="text-xs gap-2"
-            onClick={() => setHideOk((v) => !v)}
+            onClick={handleExportCsv}
+            disabled={filteredRows.length === 0 || isExporting}
+            className="h-8 w-full justify-center gap-1.5 sm:w-auto"
           >
-            {hideOk ? <CheckCircle2 className="h-3 w-3 text-green-600" /> : null}
-            {hideOk ? "Tampilkan OK" : "Sembunyikan OK"}
+            {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+            <span className="text-xs">Export CSV</span>
           </Button>
 
-          <div className="ml-auto flex gap-2">
-            {/* Export */}
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-2" disabled={isExporting}>
-                  {isExporting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Download className="h-4 w-4" />
-                  )}
-                  <span className="hidden sm:inline">Export</span>
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-36 p-2" align="end">
-                <div className="space-y-1">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-full justify-start text-xs"
-                    onClick={handleExportCsv}
-                  >
-                    Export CSV
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="w-full justify-start text-xs"
-                    onClick={handleExportExcel}
-                  >
-                    Export Excel
-                  </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
+          {/* Export Excel */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportExcel}
+            disabled={filteredRows.length === 0 || isExporting}
+            className="h-8 w-full justify-center gap-1.5 sm:w-auto"
+          >
+            {isExporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+            <span className="text-xs">Export Excel</span>
+          </Button>
 
-            {/* Settings */}
-            <SettingsPopover
-              thresholds={appliedThresholds}
-              thresholdInputs={thresholdInputs}
-              setThresholdInputs={setThresholdInputs}
-              onApply={handleApplyThresholds}
-              onSave={handleSaveThresholds}
-              onReset={handleResetThresholds}
-              isSaving={isSavingThresholds}
-              hasPendingChanges={hasPendingChanges}
-            />
-          </div>
+          {/* Settings */}
+          <SettingsPopover
+            thresholds={appliedThresholds}
+            thresholdInputs={thresholdInputs}
+            setThresholdInputs={setThresholdInputs}
+            onApply={handleApplyThresholds}
+            onSave={handleSaveThresholds}
+            onReset={handleResetThresholds}
+            isSaving={isSavingThresholds}
+            hasPendingChanges={hasPendingChanges}
+          />
         </div>
       )}
 

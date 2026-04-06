@@ -565,7 +565,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
             </div>
             <div className="flex flex-wrap gap-2">
               <Badge variant="secondary">{rows.length} data sumber</Badge>
-              <Badge variant="outline">{filteredRows.length} hasil filter</Badge>
+              <Badge variant="outline">{filteredDisplayAoa.length} hasil filter</Badge>
               <Badge variant="outline">{totalSheets} sheet</Badge>
               <Badge variant="outline">{totalLineStopMinutes} menit stop</Badge>
               <Badge variant="outline">{visibleColumns.length} kolom tampil</Badge>
@@ -846,7 +846,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                   <Select value={jumpRowInput} onValueChange={setJumpRowInput}>
                     <SelectTrigger className="h-9 text-xs sm:text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {Array.from({ length: Math.min(resultAoa.length, 50) }, (_, index) => String(index + 1)).map((value) => (
+                      {Array.from({ length: Math.min(filteredDisplayAoa.length, 50) }, (_, index) => String(index + 1)).map((value) => (
                         <SelectItem key={value} value={value}>{value}</SelectItem>
                       ))}
                     </SelectContent>

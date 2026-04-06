@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useRef, useState } from "react"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import * as XLSX from "xlsx-js-style"
 import { Database, FileSpreadsheet, Filter, Loader2, RotateCcw, Settings2, X } from "lucide-react"
@@ -35,6 +36,7 @@ import {
   subscribeOeeReportByMonth,
   type OeeReportSavedDocument,
 } from "@/features/production-flow/data/oee-report-firestore"
+import { OeeCapacityComparisonTab } from "@/features/production-flow/ui/components/oee-capacity-comparison-tab"
 import {
   buildDateFormattedAoA,
   buildExportBaseFilename,
@@ -1289,6 +1291,17 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       </CardHeader>
 
       <CardContent className="space-y-4">
+        <Tabs defaultValue="group-compare" className="w-full">
+          <TabsList className="grid w-full grid-cols-2 max-w-sm">
+            <TabsTrigger value="group-compare" className="text-xs">
+              Group Compare
+            </TabsTrigger>
+            <TabsTrigger value="capacity" className="text-xs">
+              Capacity
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="group-compare" className="mt-4 space-y-4">
         {comparisonResult ? (
           <>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
@@ -1595,6 +1608,15 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           isRowDone={selectedDetailRowKey ? doneKeys.has(selectedDetailRowKey) : false}
           onToggleDoneAndClose={() => selectedDetailRowKey && handleToggleDoneAndClose(selectedDetailRowKey)}
         />
+          </TabsContent>
+
+          <TabsContent value="capacity" className="mt-4">
+            <OeeCapacityComparisonTab
+              projectId={projectId}
+              reportMonthKey={reportMonthKey}
+            />
+          </TabsContent>
+        </Tabs>
       </CardContent>
     </Card>
   )

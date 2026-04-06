@@ -9,7 +9,8 @@ export type OeeCapacityComparisonStatus =
   | "ok"
   | "mismatch"
   | "missing-master"
-  | "missing-monthly"
+  | "missing-capacity"
+  | "missing-both"
 
 export type OeeCapacityComparisonThresholdKey =
   | "speed"
@@ -114,6 +115,7 @@ export interface OeeCapacityComparisonSummary {
   mismatchCount: number
   missingMasterCount: number
   missingMonthlyCount: number
+  missingBothCount: number
   lhpFilteredCount: number
 }
 
@@ -335,8 +337,9 @@ function determineStatus(
   master: ParsedCapacityEntry | undefined,
   metricDetails: OeeCapacityMetricDetail[],
 ): OeeCapacityComparisonStatus {
-  if (!capacity) return "missing-monthly"
+  if (!capacity && !master) return "missing-both"
   if (!master) return "missing-master"
+  if (!capacity) return "missing-capacity"
   const hasMismatch = metricDetails.some(
     (d) => d.outcome === "mismatch" || d.outcome === "missing-capacity" || d.outcome === "missing-master",
   )
@@ -363,59 +366,96 @@ export function buildOeeCapacityComparison({
     ...thresholdsInput,
   }
 
-  // Build LHP item normalized set
-  const lhpItemNormSet = new Set<string>(lhpItems.map((it) => normalizeItemName(it.item)))
+  // Parse both AOAs into maps (no LHP filter here — filter happens during row build)
+  const capacityMap = parseCapacityAoa(capacityAoa, new Set<string>(lhpItems.map((it) => normalizeItemName(it.item))))
+  const masterMap = parseCapacityAoa(masterCapacityAoa, new Set<string>(lhpItems.map((it) => normalizeItemName(it.item))))
 
-  // Parse both AOAs into maps
-  const capacityMap = parseCapacityAoa(capacityAoa, lhpItemNormSet)
-  const masterMap = parseCapacityAoa(masterCapacityAoa, lhpItemNormSet)
-
-  // Union of all keys
-  const allKeys = new Set<string>([...capacityMap.keys(), ...masterMap.keys()])
-
+  // Build rows by iterating LHP items as the universe
   const rows: OeeCapacityComparisonRow[] = []
 
-  allKeys.forEach((key) => {
-    const cap = capacityMap.get(key)
-    const mst = masterMap.get(key)
+  lhpItems.forEach((lhpItem) => {
+    const itemNorm = normalizeItemName(lhpItem.item)
 
-    const entry = cap ?? mst
-    if (!entry) return
+    // Check each line associated with this LHP item
+    lhpItem.lines.forEach((lineRaw) => {
+      const lineNorm = normalizeLineLabelToNumber(lineRaw)
+      if (lineNorm === null) return
 
-    const metricDetails = buildMetricDetails(cap, mst, thresholds)
-    const status = determineStatus(cap, mst, metricDetails)
-    const notes: string[] = []
+      const matchKey = buildMatchKey(lineNorm, itemNorm)
+      const cap = capacityMap.get(matchKey)
+      const mst = masterMap.get(matchKey)
 
-    if (status === "missing-master") notes.push("Item tidak ditemukan di OEE Master Capacity")
-    if (status === "missing-monthly") notes.push("Item tidak ditemukan di OEE Capacity bulanan")
+      // Skip if neither Capacity nor Master has this item on this line
+      if (!cap && !mst) {
+        // Still add row: item exists in LHP but in neither Capacity nor Master
+        rows.push({
+          key: matchKey,
+          lineLabel: `Line ${lineNorm}`,
+          lineNormalized: lineNorm,
+          item: lhpItem.item,
+          itemNormalized: itemNorm,
+          capacitySpeed: null,
+          capacitySheet: null,
+          capacityBeratBook: null,
+          capacityGramasi: null,
+          capacityKonstanta: null,
+          capacityKapasitas: null,
+          masterSpeed: null,
+          masterSheet: null,
+          masterBeratBook: null,
+          masterGramasi: null,
+          masterKonstanta: null,
+          masterKapasitas: null,
+          gapSpeed: null,
+          gapSheet: null,
+          gapBeratBook: null,
+          gapGramasi: null,
+          gapKonstanta: null,
+          gapKapasitas: null,
+          status: "missing-both",
+          metricDetails: [],
+          notes: ["Item tidak ditemukan di OEE Capacity dan OEE Master Capacity"],
+        })
+        return
+      }
 
-    rows.push({
-      key,
-      lineLabel: entry.lineLabel,
-      lineNormalized: entry.lineNormalized ?? 0,
-      item: entry.item,
-      itemNormalized: entry.itemNormalized,
-      capacitySpeed: cap?.speed ?? null,
-      capacitySheet: cap?.sheet ?? null,
-      capacityBeratBook: cap?.beratBook ?? null,
-      capacityGramasi: cap?.gramasi ?? null,
-      capacityKonstanta: cap?.konstanta ?? null,
-      capacityKapasitas: cap?.kapasitas ?? null,
-      masterSpeed: mst?.speed ?? null,
-      masterSheet: mst?.sheet ?? null,
-      masterBeratBook: mst?.beratBook ?? null,
-      masterGramasi: mst?.gramasi ?? null,
-      masterKonstanta: mst?.konstanta ?? null,
-      masterKapasitas: mst?.kapasitas ?? null,
-      gapSpeed: computeGap(cap?.speed ?? null, mst?.speed ?? null),
-      gapSheet: computeGap(cap?.sheet ?? null, mst?.sheet ?? null),
-      gapBeratBook: computeGap(cap?.beratBook ?? null, mst?.beratBook ?? null),
-      gapGramasi: computeGap(cap?.gramasi ?? null, mst?.gramasi ?? null),
-      gapKonstanta: computeGap(cap?.konstanta ?? null, mst?.konstanta ?? null),
-      gapKapasitas: computeGap(cap?.kapasitas ?? null, mst?.kapasitas ?? null),
-      status,
-      metricDetails,
-      notes,
+      const entry = cap ?? mst
+      const metricDetails = buildMetricDetails(cap, mst, thresholds)
+      const status = determineStatus(cap, mst, metricDetails)
+      const notes: string[] = []
+
+      if (status === "missing-master") notes.push("Item tidak ditemukan di OEE Master Capacity")
+      if (status === "missing-capacity") notes.push("Item tidak ditemukan di OEE Capacity bulanan")
+      if (status === "missing-both") notes.push("Item tidak ditemukan di OEE Capacity dan OEE Master Capacity")
+
+      rows.push({
+        key: matchKey,
+        lineLabel: entry?.lineLabel ?? `Line ${lineNorm}`,
+        lineNormalized: entry?.lineNormalized ?? lineNorm,
+        item: entry?.item ?? lhpItem.item,
+        itemNormalized: itemNorm,
+        capacitySpeed: cap?.speed ?? null,
+        capacitySheet: cap?.sheet ?? null,
+        capacityBeratBook: cap?.beratBook ?? null,
+        capacityGramasi: cap?.gramasi ?? null,
+        capacityKonstanta: cap?.konstanta ?? null,
+        capacityKapasitas: cap?.kapasitas ?? null,
+        masterSpeed: mst?.speed ?? null,
+        masterSheet: mst?.sheet ?? null,
+        masterBeratBook: mst?.beratBook ?? null,
+        masterGramasi: mst?.gramasi ?? null,
+        masterKonstanta: mst?.konstanta ?? null,
+        masterKapasitas: mst?.kapasitas ?? null,
+        gapSpeed: computeGap(cap?.speed ?? null, mst?.speed ?? null),
+        gapSheet: computeGap(cap?.sheet ?? null, mst?.sheet ?? null),
+        gapBeratBook: computeGap(cap?.beratBook ?? null, mst?.beratBook ?? null),
+        gapGramasi: computeGap(cap?.gramasi ?? null, mst?.gramasi ?? null),
+        gapKonstanta: computeGap(cap?.konstanta ?? null, mst?.konstanta ?? null),
+        gapKapasitas: computeGap(cap?.kapasitas ?? null, mst?.kapasitas ?? null),
+        status,
+        metricDetails,
+        notes,
+      })
     })
   })
 
@@ -430,8 +470,9 @@ export function buildOeeCapacityComparison({
     okCount: rows.filter((r) => r.status === "ok").length,
     mismatchCount: rows.filter((r) => r.status === "mismatch").length,
     missingMasterCount: rows.filter((r) => r.status === "missing-master").length,
-    missingMonthlyCount: rows.filter((r) => r.status === "missing-monthly").length,
-    lhpFilteredCount: lhpItemNormSet.size,
+    missingMonthlyCount: rows.filter((r) => r.status === "missing-capacity").length,
+    missingBothCount: rows.filter((r) => r.status === "missing-both").length,
+    lhpFilteredCount: lhpItems.length,
   }
 
   return { rows, summary }

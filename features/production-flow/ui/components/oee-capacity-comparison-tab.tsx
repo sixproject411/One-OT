@@ -6,18 +6,15 @@ import {
   AlertCircle,
   CheckCircle2,
   ChevronDown,
-  Database,
   Download,
   Loader2,
   Settings,
-  XCircle,
 } from "lucide-react"
 import { toast } from "sonner"
 import * as XLSX from "xlsx-js-style"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -69,7 +66,8 @@ const STATUS_CONFIG: Record<
   ok: { label: "OK", color: "text-green-600", badgeVariant: "default" },
   mismatch: { label: "Selisih", color: "text-amber-600", badgeVariant: "secondary" },
   "missing-master": { label: "Missing Master", color: "text-red-600", badgeVariant: "destructive" },
-  "missing-monthly": { label: "Missing Bulanan", color: "text-blue-600", badgeVariant: "outline" },
+  "missing-capacity": { label: "Missing Capacity", color: "text-orange-600", badgeVariant: "outline" },
+  "missing-both": { label: "Missing Both", color: "text-gray-600", badgeVariant: "outline" },
 }
 
 // ---------------------------------------------------------------------------
@@ -672,68 +670,66 @@ export function OeeCapacityComparisonTab({
 
       {/* Summary cards */}
       {(isLoading || hasAllData) && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-          {/* LHP Items */}
-          <Card className="p-3">
-            <div className="text-xs text-muted-foreground mb-1 truncate">Item LHP</div>
+        <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          {/* Total */}
+          <div className="rounded-md border p-2">
+            <p className="text-[11px] text-muted-foreground">Total</p>
             {isLoading ? (
-              <div className="h-7 w-12 bg-muted animate-pulse rounded" />
+              <div className="h-5 w-8 bg-muted animate-pulse rounded mt-1" />
             ) : (
-              <div className="text-2xl font-bold text-foreground">{summary?.lhpFilteredCount ?? 0}</div>
+              <p className="text-sm font-semibold">{summary?.totalCount ?? 0}</p>
             )}
-          </Card>
+          </div>
 
           {/* OK */}
-          <Card className="p-3 border-green-200 dark:border-green-800">
-            <div className="flex items-center gap-1.5 mb-1">
-              <CheckCircle2 className="h-3 w-3 text-green-600" />
-              <span className="text-xs text-muted-foreground">OK</span>
-            </div>
+          <div className="rounded-md border border-green-200 dark:border-green-800 p-2">
+            <p className="text-[11px] text-muted-foreground">OK</p>
             {isLoading ? (
-              <div className="h-7 w-12 bg-muted animate-pulse rounded" />
+              <div className="h-5 w-8 bg-muted animate-pulse rounded mt-1" />
             ) : (
-              <div className="text-2xl font-bold text-green-600">{summary?.okCount ?? 0}</div>
+              <p className="text-sm font-semibold text-green-600">{summary?.okCount ?? 0}</p>
             )}
-          </Card>
+          </div>
 
           {/* Selisih */}
-          <Card className="p-3 border-amber-200 dark:border-amber-800">
-            <div className="flex items-center gap-1.5 mb-1">
-              <AlertCircle className="h-3 w-3 text-amber-600" />
-              <span className="text-xs text-muted-foreground">Selisih</span>
-            </div>
+          <div className="rounded-md border border-amber-200 dark:border-amber-800 p-2">
+            <p className="text-[11px] text-muted-foreground">Selisih</p>
             {isLoading ? (
-              <div className="h-7 w-12 bg-muted animate-pulse rounded" />
+              <div className="h-5 w-8 bg-muted animate-pulse rounded mt-1" />
             ) : (
-              <div className="text-2xl font-bold text-amber-600">{summary?.mismatchCount ?? 0}</div>
+              <p className="text-sm font-semibold text-amber-600">{summary?.mismatchCount ?? 0}</p>
             )}
-          </Card>
+          </div>
 
           {/* Missing Master */}
-          <Card className="p-3 border-red-200 dark:border-red-800">
-            <div className="flex items-center gap-1.5 mb-1">
-              <XCircle className="h-3 w-3 text-red-600" />
-              <span className="text-xs text-muted-foreground truncate">Miss. Master</span>
-            </div>
+          <div className="rounded-md border border-red-200 dark:border-red-800 p-2">
+            <p className="text-[11px] text-muted-foreground truncate">Miss. Master</p>
             {isLoading ? (
-              <div className="h-7 w-12 bg-muted animate-pulse rounded" />
+              <div className="h-5 w-8 bg-muted animate-pulse rounded mt-1" />
             ) : (
-              <div className="text-2xl font-bold text-red-600">{summary?.missingMasterCount ?? 0}</div>
+              <p className="text-sm font-semibold text-red-600">{summary?.missingMasterCount ?? 0}</p>
             )}
-          </Card>
+          </div>
 
-          {/* Missing Monthly */}
-          <Card className="p-3 border-blue-200 dark:border-blue-800">
-            <div className="flex items-center gap-1.5 mb-1">
-              <Database className="h-3 w-3 text-blue-600" />
-              <span className="text-xs text-muted-foreground truncate">Miss. Bulanan</span>
-            </div>
+          {/* Missing Capacity */}
+          <div className="rounded-md border border-orange-200 dark:border-orange-800 p-2">
+            <p className="text-[11px] text-muted-foreground truncate">Miss. Capacity</p>
             {isLoading ? (
-              <div className="h-7 w-12 bg-muted animate-pulse rounded" />
+              <div className="h-5 w-8 bg-muted animate-pulse rounded mt-1" />
             ) : (
-              <div className="text-2xl font-bold text-blue-600">{summary?.missingMonthlyCount ?? 0}</div>
+              <p className="text-sm font-semibold text-orange-600">{summary?.missingMonthlyCount ?? 0}</p>
             )}
-          </Card>
+          </div>
+
+          {/* Missing Both */}
+          <div className="rounded-md border border-gray-200 dark:border-gray-800 p-2">
+            <p className="text-[11px] text-muted-foreground truncate">Miss. Both</p>
+            {isLoading ? (
+              <div className="h-5 w-8 bg-muted animate-pulse rounded mt-1" />
+            ) : (
+              <p className="text-sm font-semibold text-gray-600">{summary?.missingBothCount ?? 0}</p>
+            )}
+          </div>
         </div>
       )}
 

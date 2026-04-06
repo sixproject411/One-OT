@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useCallback, useEffect, useMemo, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import * as XLSX from "xlsx-js-style"
 import { ArrowLeftRight, Calendar as CalendarIcon, CalendarRange, Columns3, Database, FileSpreadsheet, Loader2 } from "lucide-react"
 import { toast } from "sonner"
@@ -13,7 +13,12 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useAuth } from "@/lib/firebase/auth-context"
 import { subscribeDowntimeByMonth, type DowntimeSavedDocument } from "@/features/production-flow/data/downtime-firestore"
+import {
+  saveDowntimeColumnVisibility,
+  subscribeDowntimeColumnVisibility,
+} from "@/features/production-flow/data/downtime-column-visibility-firestore"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
   buildDateFormattedAoA,
@@ -127,6 +132,7 @@ const DowntimeGridPreview = memo(function DowntimeGridPreview({
 })
 
 export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNumbers }: DowntimeProcessingTabProps) {
+  const { user, userProfile } = useAuth()
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const [documents, setDocuments] = useState<DowntimeSavedDocument[]>([])
   const [documentsSnapshotKey, setDocumentsSnapshotKey] = useState("")
@@ -139,14 +145,17 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const [isEndDateOpen, setIsEndDateOpen] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const isAutoFittingRef = useRef(false)
+  const [isAutoFitting, setIsAutoFitting] = useState(false)
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
   const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("full")
   const [jumpRowInput, setJumpRowInput] = useState("1")
   const [jumpColInput, setJumpColInput] = useState("1")
   const [columnWidths, setColumnWidths] = useState<number[]>([])
-  const [isAutoFitting, setIsAutoFitting] = useState(false)
   const [visibleColumnKeys, setVisibleColumnKeys] = useState<string[]>([])
+  const [savedVisibilityKeys, setSavedVisibilityKeys] = useState<string[] | null>(null)
+  const visibilityLoadedRef = useRef(false)
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -177,6 +186,25 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     setStartDate(nextRange.startDate)
     setEndDate(nextRange.endDate)
   }, [reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) {
+      setSavedVisibilityKeys(null)
+      visibilityLoadedRef.current = false
+      return () => {}
+    }
+
+    visibilityLoadedRef.current = false
+    setSavedVisibilityKeys(null)
+    setVisibleColumnKeys([])
+
+    const unsub = subscribeDowntimeColumnVisibility(projectId, reportMonthKey, (doc) => {
+      setSavedVisibilityKeys(doc?.visibleColumnKeys ?? null)
+      visibilityLoadedRef.current = true
+    })
+
+    return unsub
+  }, [projectId, reportMonthKey])
 
   const scopedDocuments = useMemo(
     () => (documentsSnapshotKey === snapshotKey ? documents : []),
@@ -235,34 +263,57 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const maxFilterDate = useMemo(() => parseDateInput(filterRange.endDate), [filterRange.endDate])
 
   useEffect(() => {
+    if (!visibilityLoadedRef.current) return
+
     if (columnOptions.length === 0) {
-      if (visibleColumnKeys.length > 0) {
-        setVisibleColumnKeys([])
-      }
+      setVisibleColumnKeys((current) => (current.length > 0 ? [] : current))
       return
     }
 
     const validKeys = new Set(columnOptions.map((column) => column.key))
-    const nextKeys = visibleColumnKeys.filter((key) => validKeys.has(key))
+    setVisibleColumnKeys((current) => {
+      if (current.length > 0) {
+        const nextKeys = current.filter((key) => validKeys.has(key))
+        if (nextKeys.length === 0) return columnOptions.map((column) => column.key)
+        return nextKeys.length !== current.length ? nextKeys : current
+      }
 
-    if (nextKeys.length === 0) {
-      setVisibleColumnKeys(columnOptions.map((column) => column.key))
-      return
-    }
+      if (savedVisibilityKeys !== null && savedVisibilityKeys.length > 0) {
+        const restored = savedVisibilityKeys.filter((key) => validKeys.has(key))
+        if (restored.length > 0) return restored
+      }
 
-    if (nextKeys.length !== visibleColumnKeys.length) {
-      setVisibleColumnKeys(nextKeys)
-    }
-  }, [columnOptions, visibleColumnKeys])
+      return columnOptions.map((column) => column.key)
+    })
+  }, [columnOptions, savedVisibilityKeys])
 
   useEffect(() => {
     setColumnWidths([])
-  }, [reportMonthKey, visibleColumnKeys])
+  }, [reportMonthKey])
 
   useEffect(() => {
     setJumpRowInput("1")
     setJumpColInput("1")
-  }, [reportMonthKey, selectedLine, lineStopFilter, startDate, endDate, visibleColumnKeys])
+  }, [reportMonthKey])
+
+  useEffect(() => {
+    if (!user || !reportMonthKey || visibleColumnKeys.length === 0 || !visibilityLoadedRef.current) {
+      return
+    }
+
+    const timer = setTimeout(() => {
+      saveDowntimeColumnVisibility(
+        projectId,
+        reportMonthKey,
+        visibleColumnKeys,
+        { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
+      ).catch((err: unknown) => {
+        console.error("saveDowntimeColumnVisibility failed:", err)
+      })
+    }, 500)
+
+    return () => clearTimeout(timer)
+  }, [visibleColumnKeys, projectId, reportMonthKey, user, userProfile])
 
   const handleResetFilters = useCallback(() => {
     setSelectedLine("all")
@@ -273,21 +324,26 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   }, [filterRange.endDate, filterRange.startDate])
 
   const handleAutoFit = useCallback(async () => {
-    if (!gridData.preview || !gridData.tableModel) {
+    if (!gridData.preview || !gridData.tableModel || isAutoFittingRef.current) {
       return
     }
 
+    isAutoFittingRef.current = true
     setIsAutoFitting(true)
-    const widths = await computeAutoFitColumnWidths(
-      gridData.preview,
-      gridData.tableModel,
-      density,
-      () => {},
-      headerMode,
-      dateDisplayMode,
-    )
-    setColumnWidths(widths)
-    setIsAutoFitting(false)
+    try {
+      const widths = await computeAutoFitColumnWidths(
+        gridData.preview,
+        gridData.tableModel,
+        density,
+        () => {},
+        headerMode,
+        dateDisplayMode,
+      )
+      setColumnWidths(widths)
+    } finally {
+      isAutoFittingRef.current = false
+      setIsAutoFitting(false)
+    }
   }, [dateDisplayMode, density, gridData, headerMode])
 
   const handleExportCsv = useCallback(async () => {

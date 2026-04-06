@@ -93,6 +93,9 @@ interface DowntimeGridPreviewProps {
   dateDisplayMode: DateDisplayMode
   columnWidths: number[]
   columnHeaderValues: string[]
+  columnFilters: Record<number, Set<string>>
+  columnUniqueValues: Record<number, string[]>
+  onColumnFilterChange: (columnIndex: number, filter: Set<string>) => void
   getRowClassName: (rowIndex: number) => string
   onCopyCell: (rowIndex: number, colIndex: number) => Promise<void>
   onCopyRow: (rowIndex: number) => Promise<void>
@@ -108,6 +111,9 @@ const DowntimeGridPreview = memo(function DowntimeGridPreview({
   dateDisplayMode,
   columnWidths,
   columnHeaderValues,
+  columnFilters,
+  columnUniqueValues,
+  onColumnFilterChange,
   getRowClassName,
   onCopyCell,
   onCopyRow,
@@ -126,6 +132,9 @@ const DowntimeGridPreview = memo(function DowntimeGridPreview({
       dateDisplayMode={dateDisplayMode}
       columnWidths={columnWidths}
       columnHeaderValues={columnHeaderValues}
+      columnFilters={columnFilters}
+      columnUniqueValues={columnUniqueValues}
+      onColumnFilterChange={onColumnFilterChange}
       tableModel={tableModel}
       getRowClassName={getRowClassName}
       onCopyCell={onCopyCell}
@@ -159,6 +168,7 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const [visibleColumnKeys, setVisibleColumnKeys] = useState<string[]>([])
   const [savedVisibilityKeys, setSavedVisibilityKeys] = useState<string[] | null>(null)
   const visibilityLoadedRef = useRef(false)
+  const [columnFilters, setColumnFilters] = useState<Record<number, Set<string>>>({})
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -262,9 +272,34 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     () => buildFilteredAoa(resultAoa.slice(1), visibleColumns.map((column) => column.index)),
     [resultAoa, visibleColumns],
   )
+  const columnUniqueValues = useMemo(() => {
+    const allDataRows = resultAoa.slice(1)
+    const result: Record<number, string[]> = {}
+    
+    visibleColumns.forEach((col, visibleIdx) => {
+      const values = new Set<string>()
+      allDataRows.forEach((row) => {
+        values.add(String(row[col.index] ?? ""))
+      })
+      result[visibleIdx] = Array.from(values).sort((a, b) => a.localeCompare(b, "id"))
+    })
+    
+    return result
+  }, [resultAoa, visibleColumns])
+  const filteredDisplayAoa = useMemo(() => {
+    const activeFilters = Object.entries(columnFilters).filter(([, set]) => set.size > 0)
+    if (activeFilters.length === 0) return displayAoa
+    return displayAoa.filter((row, rowIndex) => {
+      if (rowIndex === 0) return true
+      return activeFilters.every(([colIdx, allowedValues]) => {
+        const cellValue = String(row[Number(colIdx)] ?? "")
+        return allowedValues.has(cellValue)
+      })
+    })
+  }, [displayAoa, columnFilters])
   const gridData = useMemo(
-    () => buildLightweightSheetPreviewModel(displayAoa, "Downtime Processing"),
-    [displayAoa],
+    () => buildLightweightSheetPreviewModel(filteredDisplayAoa, "Downtime Processing"),
+    [filteredDisplayAoa],
   )
   const filterRange = useMemo(() => buildDowntimeFilterRange(reportMonthKey), [reportMonthKey])
   const startDateValue = useMemo(() => parseDateInput(startDate), [startDate])
@@ -819,6 +854,9 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
                 dateDisplayMode={dateDisplayMode}
                 columnWidths={columnWidths}
                 columnHeaderValues={columnHeaderValues}
+                columnFilters={columnFilters}
+                columnUniqueValues={columnUniqueValues}
+                onColumnFilterChange={(colIndex, filter) => setColumnFilters((prev) => ({ ...prev, [colIndex]: filter }))}
                 getRowClassName={getCopyableRowClassName}
                 onCopyCell={handleCopyCell}
                 onCopyRow={handleCopyRow}

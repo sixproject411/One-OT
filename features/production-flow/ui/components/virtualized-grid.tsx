@@ -2,8 +2,10 @@
 
 import { useEffect, useRef } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { Copy, Rows3 } from "lucide-react"
+import { Copy, Filter, Rows3, X } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,6 +14,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import {
   DIM,
@@ -43,6 +47,9 @@ export function VirtualizedGrid({
   wrapCellContent = false,
   rowHeightMultiplier = 1,
   columnHeaderValues,
+  columnFilters,
+  columnUniqueValues,
+  onColumnFilterChange,
 }: {
   preview: SanitizedSheetPreview
   density: Density
@@ -60,6 +67,9 @@ export function VirtualizedGrid({
   wrapCellContent?: boolean
   rowHeightMultiplier?: number
   columnHeaderValues?: string[]
+  columnFilters?: Record<number, Set<string>>
+  columnUniqueValues?: Record<number, string[]>
+  onColumnFilterChange?: (columnIndex: number, filter: Set<string>) => void
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const jumpRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -148,6 +158,108 @@ export function VirtualizedGrid({
             </div>
             {virtualCols.map((col) => {
               const actualCol = preview.visibleCols[col.index]
+              const hasFilter = columnFilters !== undefined && columnUniqueValues !== undefined && onColumnFilterChange
+              const options = hasFilter ? (columnUniqueValues?.[col.index] ?? []) : []
+              const activeFilter = hasFilter ? (columnFilters?.[col.index] ?? new Set<string>()) : new Set<string>()
+              const isFilterActive = activeFilter.size > 0
+              const allSelected = activeFilter.size === options.length && options.length > 0
+
+              function toggleOption(value: string) {
+                const next = new Set(activeFilter)
+                if (next.has(value)) next.delete(value)
+                else next.add(value)
+                onColumnFilterChange?.(col.index, next)
+              }
+
+              function toggleAll() {
+                if (allSelected) {
+                  onColumnFilterChange?.(col.index, new Set())
+                } else {
+                  onColumnFilterChange?.(col.index, new Set(options))
+                }
+              }
+
+              function clearFilter() {
+                onColumnFilterChange?.(col.index, new Set())
+              }
+
+              const headerLabel = columnHeaderValues?.[col.index] ?? formatColumnHeader(col.index, actualCol, headerMode)
+
+              if (hasFilter && options.length > 0) {
+                return (
+                  <Popover key={`h-${col.key}`}>
+                    <PopoverTrigger asChild>
+                      <div
+                        className={cn(
+                          "absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground overflow-hidden cursor-pointer hover:bg-accent/50",
+                          centerAlignAllContent ? "flex items-center justify-center text-center" : "",
+                          isFilterActive && "text-primary bg-primary/5",
+                        )}
+                        style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header }}
+                      >
+                        <span className="flex w-full items-center justify-between gap-1 truncate">
+                          <span className="truncate">{headerLabel}</span>
+                          <Filter className={cn("h-3 w-3 shrink-0", isFilterActive && "text-primary")} />
+                        </span>
+                      </div>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[min(90vw,240px)] p-0" align="start">
+                      <div className="p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-medium">Filter {headerLabel}</span>
+                          {isFilterActive && (
+                            <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" onClick={clearFilter}>
+                              <X className="mr-1 h-3 w-3" />
+                              Clear
+                            </Button>
+                          )}
+                        </div>
+                        {options.length > 15 && (
+                          <Input
+                            placeholder="Cari..."
+                            className="mt-2 h-7 text-xs"
+                            onChange={(e) => {
+                              const search = e.target.value.toLowerCase()
+                              const filtered = options.filter((opt) => opt.toLowerCase().includes(search))
+                              if (filtered.length === 0) {
+                                e.target.setCustomValidity("Tidak ada hasil")
+                              } else {
+                                e.target.setCustomValidity("")
+                              }
+                            }}
+                          />
+                        )}
+                        <div className="mt-2 flex gap-1.5">
+                          <Button variant="outline" size="sm" className="h-6 flex-1 px-1.5 text-[10px]" onClick={toggleAll}>
+                            {allSelected ? "Unselect All" : "Select All"}
+                          </Button>
+                        </div>
+                        <div className="mt-2 max-h-[180px] overflow-y-auto space-y-0.5">
+                          {options.map((option) => (
+                            <label
+                              key={option}
+                              className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-accent"
+                            >
+                              <Checkbox
+                                checked={activeFilter.has(option)}
+                                onCheckedChange={() => toggleOption(option)}
+                                className="h-3.5 w-3.5"
+                              />
+                              <span className="truncate text-xs">{option || "(Kosong)"}</span>
+                            </label>
+                          ))}
+                        </div>
+                        {isFilterActive && (
+                          <div className="mt-2 border-t pt-2 text-[10px] text-muted-foreground">
+                            {activeFilter.size} / {options.length} selected
+                          </div>
+                        )}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                )
+              }
+
               return (
                 <div
                   key={`h-${col.key}`}
@@ -158,7 +270,7 @@ export function VirtualizedGrid({
                   style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header }}
                 >
                   <span className="block truncate">
-                    {columnHeaderValues?.[col.index] ?? formatColumnHeader(col.index, actualCol, headerMode)}
+                    {headerLabel}
                   </span>
                 </div>
               )

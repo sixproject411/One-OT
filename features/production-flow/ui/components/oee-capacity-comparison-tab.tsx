@@ -145,7 +145,7 @@ function StatusBadge({ status }: { status: OeeCapacityComparisonStatus }) {
 // Virtual table
 // ---------------------------------------------------------------------------
 
-const GRID_COLS = "100px 400px repeat(6, 140px) 140px"
+const GRID_COLS = "100px 120px 300px repeat(6, 140px) 140px"
 
 interface VirtualTableProps {
   rows: OeeCapacityComparisonRow[]
@@ -174,6 +174,7 @@ function VirtualTable({ rows, thresholds }: VirtualTableProps) {
 
   const colHeaders = [
     { label: "Line", title: "Line / Mesin" },
+    { label: "Item No", title: "Kode Item" },
     { label: "Item", title: "Nama Item" },
     { label: "Speed", title: "Speed (C/M/Δ)" },
     { label: "Sheet/Book", title: "Sheet/Book (C/M/Δ)" },
@@ -230,6 +231,10 @@ function VirtualTable({ rows, thresholds }: VirtualTableProps) {
                 {/* Line */}
                 <div className="px-2 py-2 border-r flex items-center font-mono text-xs whitespace-nowrap">
                   {row.lineLabel}
+                </div>
+                {/* Item No */}
+                <div className="px-2 py-2 border-r flex items-center font-mono text-xs whitespace-nowrap truncate">
+                  {row.itemNo || "—"}
                 </div>
                 {/* Item */}
                 <div className="px-2 py-2 border-r flex items-center text-xs whitespace-nowrap">

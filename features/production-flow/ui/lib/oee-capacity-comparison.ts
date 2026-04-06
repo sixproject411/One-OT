@@ -80,6 +80,7 @@ export interface OeeCapacityComparisonRow {
   key: string
   lineLabel: string
   lineNormalized: number
+  itemNo: string
   item: string
   itemNormalized: string
   // Capacity (bulanan)
@@ -392,6 +393,7 @@ export function buildOeeCapacityComparison({
           key: matchKey,
           lineLabel: `Line ${lineNorm}`,
           lineNormalized: lineNorm,
+          itemNo: lhpItem.itemNo,
           item: lhpItem.item,
           itemNormalized: itemNorm,
           capacitySpeed: null,
@@ -432,6 +434,7 @@ export function buildOeeCapacityComparison({
         key: matchKey,
         lineLabel: entry?.lineLabel ?? `Line ${lineNorm}`,
         lineNormalized: entry?.lineNormalized ?? lineNorm,
+        itemNo: lhpItem.itemNo,
         item: entry?.item ?? lhpItem.item,
         itemNormalized: itemNorm,
         capacitySpeed: cap?.speed ?? null,
@@ -529,6 +532,7 @@ export function sanitizeOeeCapacityThresholds(
 export function buildOeeCapacityComparisonCsvRows(rows: OeeCapacityComparisonRow[]): string[][] {
   const header = [
     "Line",
+    "Item No",
     "Item",
     "Speed (C)",
     "Speed (M)",
@@ -553,6 +557,7 @@ export function buildOeeCapacityComparisonCsvRows(rows: OeeCapacityComparisonRow
 
   const dataRows = rows.map((r) => [
     r.lineLabel,
+    r.itemNo || "",
     r.item,
     r.capacitySpeed !== null ? String(r.capacitySpeed) : "",
     r.masterSpeed !== null ? String(r.masterSpeed) : "",

@@ -21,7 +21,6 @@ import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
@@ -150,7 +149,7 @@ function StatusBadge({ status }: { status: OeeCapacityComparisonStatus }) {
 // Virtual table
 // ---------------------------------------------------------------------------
 
-const GRID_COLS = "minmax(70px,0.5fr) minmax(160px,2fr) repeat(6, minmax(80px,1fr)) minmax(110px,0.8fr)"
+const GRID_COLS = "100px 400px repeat(6, 140px) 140px"
 
 interface VirtualTableProps {
   rows: OeeCapacityComparisonRow[]
@@ -158,12 +157,19 @@ interface VirtualTableProps {
 }
 
 function VirtualTable({ rows, thresholds }: VirtualTableProps) {
-  const parentRef = useRef<HTMLDivElement>(null)
+  const headerScrollRef = useRef<HTMLDivElement>(null)
+  const bodyScrollRef = useRef<HTMLDivElement>(null)
+
+  const handleBodyScroll = useCallback(() => {
+    const el = bodyScrollRef.current
+    if (!el) return
+    if (headerScrollRef.current) headerScrollRef.current.scrollLeft = el.scrollLeft
+  }, [])
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: rows.length,
-    getScrollElement: () => parentRef.current,
+    getScrollElement: () => bodyScrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: OVERSCAN,
   })
@@ -184,155 +190,125 @@ function VirtualTable({ rows, thresholds }: VirtualTableProps) {
 
   return (
     <div className="rounded-md border overflow-hidden">
-      <div className="overflow-x-auto w-full">
-        <div className="min-w-[960px]">
-          {/* Header */}
-          <div
-            className="grid bg-muted/50 border-b text-xs font-semibold text-muted-foreground sticky top-0 z-10"
-            style={{ gridTemplateColumns: GRID_COLS }}
-          >
-            {colHeaders.map((col) => (
-              <TooltipProvider key={col.label}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <div className="px-2 py-2 truncate border-r last:border-r-0 cursor-default select-none">
-                      {col.label}
-                    </div>
-                  </TooltipTrigger>
-                  <TooltipContent side="bottom">{col.title}</TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            ))}
-          </div>
-
-          {/* Sub-header: C = Capacity, M = Master */}
-          <div
-            className="grid bg-muted/30 border-b text-xs text-muted-foreground"
-            style={{ gridTemplateColumns: GRID_COLS }}
-          >
-            <div className="px-2 py-1 border-r" />
-            <div className="px-2 py-1 border-r" />
-            {["Speed", "Sheet/Book", "Berat Book", "Gramasi", "Konstanta", "Kapasitas"].map((m) => (
-              <div key={m} className="px-2 py-1 border-r last:border-r-0 text-center">
-                <span className="text-blue-600">C</span>
-                <span className="mx-1 text-muted-foreground">/</span>
-                <span className="text-orange-600">M</span>
-                <span className="mx-1 text-muted-foreground">/</span>
-                <span>Δ</span>
-              </div>
-            ))}
-            <div className="px-2 py-1" />
-          </div>
-
-          {/* Body */}
-          <div
-            ref={parentRef}
-            className="overflow-auto"
-            style={{ height: "55vh" }}
-          >
-            <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
-              {items.map((virtualRow) => {
-                const row = rows[virtualRow.index]
-                const isEven = virtualRow.index % 2 === 0
-                return (
-                  <div
-                    key={virtualRow.key}
-                    data-index={virtualRow.index}
-                    ref={virtualizer.measureElement}
-                    className={`grid border-b last:border-b-0 text-sm absolute top-0 left-0 w-full ${
-                      isEven ? "bg-background" : "bg-muted/20"
-                    } hover:bg-accent/30 transition-colors`}
-                    style={{
-                      gridTemplateColumns: GRID_COLS,
-                      transform: `translateY(${virtualRow.start}px)`,
-                      minHeight: ROW_HEIGHT,
-                    }}
-                  >
-                    {/* Line */}
-                    <div className="px-2 py-2 border-r flex items-center font-mono text-xs truncate">
-                      {row.lineLabel}
-                    </div>
-                    {/* Item */}
-                    <div className="px-2 py-2 border-r flex items-center text-xs">
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="truncate cursor-help block w-full">{row.item}</span>
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="max-w-xs text-xs">
-                            {row.item}
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </div>
-                    {/* Speed */}
-                    <div className="px-1 py-1 border-r flex items-center justify-center">
-                      <MetricCellPair
-                        capacityVal={row.capacitySpeed}
-                        masterVal={row.masterSpeed}
-                        gapVal={row.gapSpeed}
-                        threshold={thresholds.speed}
-                      />
-                    </div>
-                    {/* Sheet */}
-                    <div className="px-1 py-1 border-r flex items-center justify-center">
-                      <MetricCellPair
-                        capacityVal={row.capacitySheet}
-                        masterVal={row.masterSheet}
-                        gapVal={row.gapSheet}
-                        threshold={thresholds.sheet}
-                      />
-                    </div>
-                    {/* Berat Book */}
-                    <div className="px-1 py-1 border-r flex items-center justify-center">
-                      <MetricCellPair
-                        capacityVal={row.capacityBeratBook}
-                        masterVal={row.masterBeratBook}
-                        gapVal={row.gapBeratBook}
-                        threshold={thresholds.beratBook}
-                      />
-                    </div>
-                    {/* Gramasi */}
-                    <div className="px-1 py-1 border-r flex items-center justify-center">
-                      <MetricCellPair
-                        capacityVal={row.capacityGramasi}
-                        masterVal={row.masterGramasi}
-                        gapVal={row.gapGramasi}
-                        threshold={thresholds.gramasi}
-                      />
-                    </div>
-                    {/* Konstanta */}
-                    <div className="px-1 py-1 border-r flex items-center justify-center">
-                      <MetricCellPair
-                        capacityVal={row.capacityKonstanta}
-                        masterVal={row.masterKonstanta}
-                        gapVal={row.gapKonstanta}
-                        threshold={thresholds.konstanta}
-                      />
-                    </div>
-                    {/* Kapasitas */}
-                    <div className="px-1 py-1 border-r flex items-center justify-center">
-                      <MetricCellPair
-                        capacityVal={row.capacityKapasitas}
-                        masterVal={row.masterKapasitas}
-                        gapVal={row.gapKapasitas}
-                        threshold={thresholds.kapasitas}
-                      />
-                    </div>
-                    {/* Status */}
-                    <div className="px-2 py-2 flex items-center justify-center">
-                      <StatusBadge status={row.status} />
-                    </div>
-                  </div>
-                )
-              })}
-              {rows.length === 0 && (
-                <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
-                  Tidak ada data
+      {/* Header */}
+      <div
+        ref={headerScrollRef}
+        className="grid bg-muted/50 border-b text-xs font-semibold text-muted-foreground overflow-hidden"
+        style={{ gridTemplateColumns: GRID_COLS }}
+      >
+        {colHeaders.map((col) => (
+          <TooltipProvider key={col.label}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <div className="px-2 py-2 border-r last:border-r-0 cursor-default select-none">
+                  {col.label}
                 </div>
-              )}
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{col.title}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        ))}
+      </div>
+
+      {/* Body */}
+      <div
+        ref={bodyScrollRef}
+        className="overflow-auto"
+        style={{ height: "55vh" }}
+        onScroll={handleBodyScroll}
+      >
+        <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+          {items.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            const isEven = virtualRow.index % 2 === 0
+            return (
+              <div
+                key={virtualRow.key}
+                data-index={virtualRow.index}
+                ref={virtualizer.measureElement}
+                className={`grid border-b last:border-b-0 text-sm absolute top-0 left-0 ${
+                  isEven ? "bg-background" : "bg-muted/20"
+                } hover:bg-accent/30 transition-colors`}
+                style={{
+                  gridTemplateColumns: GRID_COLS,
+                  transform: `translateY(${virtualRow.start}px)`,
+                  minHeight: ROW_HEIGHT,
+                }}
+              >
+                {/* Line */}
+                <div className="px-2 py-2 border-r flex items-center font-mono text-xs whitespace-nowrap">
+                  {row.lineLabel}
+                </div>
+                {/* Item */}
+                <div className="px-2 py-2 border-r flex items-center text-xs whitespace-nowrap">
+                  {row.item}
+                </div>
+                {/* Speed */}
+                <div className="px-1 py-1 border-r flex items-center justify-center whitespace-nowrap">
+                  <MetricCellPair
+                    capacityVal={row.capacitySpeed}
+                    masterVal={row.masterSpeed}
+                    gapVal={row.gapSpeed}
+                    threshold={thresholds.speed}
+                  />
+                </div>
+                {/* Sheet */}
+                <div className="px-1 py-1 border-r flex items-center justify-center whitespace-nowrap">
+                  <MetricCellPair
+                    capacityVal={row.capacitySheet}
+                    masterVal={row.masterSheet}
+                    gapVal={row.gapSheet}
+                    threshold={thresholds.sheet}
+                  />
+                </div>
+                {/* Berat Book */}
+                <div className="px-1 py-1 border-r flex items-center justify-center whitespace-nowrap">
+                  <MetricCellPair
+                    capacityVal={row.capacityBeratBook}
+                    masterVal={row.masterBeratBook}
+                    gapVal={row.gapBeratBook}
+                    threshold={thresholds.beratBook}
+                  />
+                </div>
+                {/* Gramasi */}
+                <div className="px-1 py-1 border-r flex items-center justify-center whitespace-nowrap">
+                  <MetricCellPair
+                    capacityVal={row.capacityGramasi}
+                    masterVal={row.masterGramasi}
+                    gapVal={row.gapGramasi}
+                    threshold={thresholds.gramasi}
+                  />
+                </div>
+                {/* Konstanta */}
+                <div className="px-1 py-1 border-r flex items-center justify-center whitespace-nowrap">
+                  <MetricCellPair
+                    capacityVal={row.capacityKonstanta}
+                    masterVal={row.masterKonstanta}
+                    gapVal={row.gapKonstanta}
+                    threshold={thresholds.konstanta}
+                  />
+                </div>
+                {/* Kapasitas */}
+                <div className="px-1 py-1 border-r flex items-center justify-center whitespace-nowrap">
+                  <MetricCellPair
+                    capacityVal={row.capacityKapasitas}
+                    masterVal={row.masterKapasitas}
+                    gapVal={row.gapKapasitas}
+                    threshold={thresholds.kapasitas}
+                  />
+                </div>
+                {/* Status */}
+                <div className="px-2 py-2 flex items-center justify-center whitespace-nowrap">
+                  <StatusBadge status={row.status} />
+                </div>
+              </div>
+            )
+          })}
+          {rows.length === 0 && (
+            <div className="flex items-center justify-center h-32 text-muted-foreground text-sm">
+              Tidak ada data
             </div>
-          </div>
+          )}
         </div>
       </div>
     </div>
@@ -901,9 +877,7 @@ export function OeeCapacityComparisonTab({
 
       {/* Virtual Table */}
       {hasAllData && !isLoading && (
-        <ScrollArea className="w-full">
-          <VirtualTable rows={filteredRows} thresholds={appliedThresholds} />
-        </ScrollArea>
+        <VirtualTable rows={filteredRows} thresholds={appliedThresholds} />
       )}
 
       {/* Empty state */}

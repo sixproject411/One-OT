@@ -22,6 +22,10 @@ import {
   isOeeReportWorkbook,
 } from "@/features/production-flow/model/presets/oee-report-preset"
 import {
+  applyOeeMasterCapacityPreset,
+  isOeeMasterCapacityWorkbook,
+} from "@/features/production-flow/model/presets/oee-master-capacity-preset"
+import {
   applyRpWaferPreset,
   DEFAULT_RP_WAFER_WEEKLY_OPTIONS,
   isRpWaferWorkbook,
@@ -39,6 +43,7 @@ export type MonthlyPlanPresetMode =
   | "bp-rekap-bs"
   | "oee-entry"
   | "oee-report"
+  | "oee-master-capacity"
   | "downtime"
 export type MonthlyPlanPresetId =
   | "none"
@@ -50,6 +55,7 @@ export type MonthlyPlanPresetId =
   | "bp-rekap-bs"
   | "oee-entry"
   | "oee-report"
+  | "oee-master-capacity"
   | "downtime"
 
 interface ApplyPresetParams {
@@ -116,6 +122,15 @@ export function applyPresetPostFilter({
     }
   }
 
+  if (detectedPreset === "oee-master-capacity") {
+    const masterCapResult = applyOeeMasterCapacityPreset(workbook, previewsBySheet, defaultSheetName)
+    return {
+      previewsBySheet: masterCapResult.previewsBySheet,
+      defaultSheetName: masterCapResult.defaultSheetName,
+      detectedPreset,
+    }
+  }
+
   if (detectedPreset === "downtime") {
     const downtimeResult = applyDowntimePreset(workbook, previewsBySheet, defaultSheetName)
     return {
@@ -151,6 +166,10 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
 
   if (isOeeReportWorkbook(workbook)) {
     return "oee-report"
+  }
+
+  if (isOeeMasterCapacityWorkbook(workbook)) {
+    return "oee-master-capacity"
   }
 
   if (isEepeManualWorkbook(workbook)) {

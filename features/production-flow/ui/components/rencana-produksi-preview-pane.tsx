@@ -35,6 +35,7 @@ import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime-fi
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeCapacityByMonth } from "@/features/production-flow/data/oee-capacity-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
+import { saveOeeMasterCapacityByMonth } from "@/features/production-flow/data/oee-master-capacity-firestore"
 import { parseMonthFromFilename } from "@/features/production-flow/model/presets/downtime-utils"
 import { buildDowntimeAoA, type DowntimeSheetData } from "@/features/production-flow/model/presets/downtime-utils"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
@@ -1115,6 +1116,59 @@ export function RencanaProduksiPreviewPane({
                         toast.error("Gagal menyimpan ke database", { description: error })
                       } else {
                         toast.success("Data OEE Report berhasil disimpan ke database")
+                      }
+                    }}
+                    disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "oee-master-capacity" && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (!hasDataRows) {
+                        toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const { error } = await saveOeeMasterCapacityByMonth(projectId, reportMonth, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName: fileName,
+                          presetId: activePreset,
+                          monthKey: reportMonth,
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy: {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        },
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data OEE Master Capacity berhasil disimpan ke database")
                       }
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows}

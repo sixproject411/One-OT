@@ -8,6 +8,7 @@ export type ProductionFlowPresetKey =
   | "bp-rekap-bs"
   | "oee-entry"
   | "oee-report"
+  | "oee-master-capacity"
   | "downtime"
 
 export type ProductionFlowPresetId = Exclude<ProductionFlowPresetKey, "none">
@@ -24,6 +25,7 @@ export type ProductionFlowBundleSlotId =
   | "bp-rekap-bs"
   | "oee-entry"
   | "oee-report"
+  | "oee-master-capacity"
   | "downtime"
 
 interface MarkerConfig {
@@ -88,6 +90,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "bp-rekap-bs": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "oee-entry": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "oee-report": { accept: ".xls,.xlsx", multiple: false, browseLabel: "Browse .xls/.xlsx" },
+    "oee-master-capacity": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "downtime": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
   },
   pivotSchemas: {
@@ -100,6 +103,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "bp-rekap-bs": { headerRowCount: 3, metaColCount: 4 },
     "oee-entry": { headerRowCount: 1, metaColCount: 8 },
     "oee-report": { headerRowCount: 1, metaColCount: 10 },
+    "oee-master-capacity": { headerRowCount: 1, metaColCount: 2 },
     "downtime": { headerRowCount: 1, metaColCount: 0 },
   },
 }
@@ -178,6 +182,14 @@ const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfi
     saveTargetLabel: "Rekap Data > OEE Report",
   },
   {
+    id: "oee-master-capacity",
+    label: "Master OEE Capacity",
+    description: "Upload file Master Data OEE UPA (sheet Kapasitas WF).",
+    expectedPreset: "oee-master-capacity",
+    uploadModeKey: "oee-master-capacity",
+    saveTargetLabel: "Rekap Data > OEE Master Capacity",
+  },
+  {
     id: "downtime",
     label: "Downtime",
     description: "Upload file downtime per bulan.",
@@ -225,6 +237,10 @@ const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> =
     label: "OEE Report",
     description: "OEE Report — upload file laporan OEE untuk analisa performa mesin.",
   },
+  "oee-master-capacity": {
+    label: "OEE Master Capacity",
+    description: "OEE Master Capacity — upload file Master Data OEE UPA (sheet Kapasitas WF).",
+  },
   downtime: {
     label: "Downtime",
     description: "Downtime — upload file downtime per bulan untuk analisa stop mesin.",
@@ -240,6 +256,7 @@ const ORDERED_PRESET_IDS: ProductionFlowPresetId[] = [
   "bp-rekap-bs",
   "oee-entry",
   "oee-report",
+  "oee-master-capacity",
   "downtime",
 ]
 

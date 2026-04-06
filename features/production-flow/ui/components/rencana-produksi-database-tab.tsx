@@ -85,6 +85,11 @@ import {
   type OeeCapacitySavedDocument,
 } from "@/features/production-flow/data/oee-capacity-firestore"
 import {
+  deleteOeeMasterCapacityByMonth,
+  subscribeOeeMasterCapacityByMonth,
+  type OeeMasterCapacitySavedDocument,
+} from "@/features/production-flow/data/oee-master-capacity-firestore"
+import {
   deleteOeeReportByMonth,
   subscribeOeeReportByMonth,
   type OeeReportSavedDocument,
@@ -150,6 +155,10 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   // OEE Capacity subscription
   const [oeeCapacityData, setOeeCapacityData] = useState<OeeCapacitySavedDocument | null>(null)
   const [oeeCapacitySnapshotKey, setOeeCapacitySnapshotKey] = useState("")
+
+  // OEE Master Capacity subscription
+  const [oeeMasterCapacityData, setOeeMasterCapacityData] = useState<OeeMasterCapacitySavedDocument | null>(null)
+  const [oeeMasterCapacitySnapshotKey, setOeeMasterCapacitySnapshotKey] = useState("")
 
   // OEE Report subscription
   const [oeeReportData, setOeeReportData] = useState<OeeReportSavedDocument | null>(null)
@@ -267,6 +276,18 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     if (!reportMonthKey) return () => {}
     const snapshotKey = `${projectId}:${reportMonthKey}`
 
+    const unsub = subscribeOeeMasterCapacityByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setOeeMasterCapacityData(data); setOeeMasterCapacitySnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
     const unsub = subscribeRpWaferAwalByMonth(
       projectId,
       reportMonthKey,
@@ -352,6 +373,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
   const scopedOeeData = oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null
   const scopedOeeCapacityData = oeeCapacitySnapshotKey === activeMonthSnapshotKey ? oeeCapacityData : null
+  const scopedOeeMasterCapacityData = oeeMasterCapacitySnapshotKey === activeMonthSnapshotKey ? oeeMasterCapacityData : null
   const scopedOeeReportData = oeeReportSnapshotKey === activeMonthSnapshotKey ? oeeReportData : null
   const scopedDowntimeData = useMemo(
     () => (downtimeSnapshotKey === activeMonthSnapshotKey ? downtimeData : []),
@@ -429,10 +451,11 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const bpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
   const oeeLoading = Boolean(activeMonthSnapshotKey) && oeeSnapshotKey !== activeMonthSnapshotKey
   const oeeCapacityLoading = Boolean(activeMonthSnapshotKey) && oeeCapacitySnapshotKey !== activeMonthSnapshotKey
+  const oeeMasterCapacityLoading = Boolean(activeMonthSnapshotKey) && oeeMasterCapacitySnapshotKey !== activeMonthSnapshotKey
   const oeeReportLoading = Boolean(activeMonthSnapshotKey) && oeeReportSnapshotKey !== activeMonthSnapshotKey
   const downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeReportLoading || downtimeLoading
+  const isLoading = rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading
 
   const scopedLhpPershiftData = lhpPershiftSnapshotKey === activeMonthSnapshotKey ? lhpPershiftData : null
 
@@ -554,6 +577,15 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           savedData: scopedOeeCapacityData,
           onDelete: () => deleteOeeCapacityByMonth(projectId, reportMonthKey),
           deleteTitle: "Hapus Data OEE Capacity?",
+        }
+      : null,
+    scopedOeeMasterCapacityData
+      ? {
+          key: "oee-master-capacity",
+          label: "OEE Master Capacity",
+          savedData: scopedOeeMasterCapacityData,
+          onDelete: () => deleteOeeMasterCapacityByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data OEE Master Capacity?",
         }
       : null,
     scopedOeeReportData

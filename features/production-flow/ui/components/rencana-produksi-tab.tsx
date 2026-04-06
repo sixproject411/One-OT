@@ -17,6 +17,7 @@ import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/l
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeCapacityByMonth } from "@/features/production-flow/data/oee-capacity-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
+import { saveOeeMasterCapacityByMonth } from "@/features/production-flow/data/oee-master-capacity-firestore"
 import {
   extractUniqueItems,
   saveLhpInputFgItems,
@@ -130,6 +131,7 @@ import {
   buildOeeEntryAoAFromPreview,
   buildOeeCapacityAoAFromPreview,
   buildOeeReportAoAFromPreview,
+  buildOeeMasterCapacityAoAFromPreview,
   buildRoundedAoAWithDateSum,
   buildSanitizedCsv,
   buildSheetWidthKey,
@@ -1720,6 +1722,59 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       }
     }
 
+    if (slotId === "oee-master-capacity") {
+      const file = slotState.files[0]
+      const workbookForRun = await readWorkbookFile(file)
+      const expectedPreset = "oee-master-capacity"
+      const detected = detectPreset(workbookForRun)
+      if (detected !== expectedPreset) {
+        throw new Error(`Preset terdeteksi ${detected}, bukan ${expectedPreset}`)
+      }
+      const options = { sanitizerOptions: DEFAULT_SANITIZER_OPTIONS }
+      const sanitized = sanitizeWorkbookForPreview(workbookForRun, options.sanitizerOptions)
+      const postFiltered = applyPresetPostFilter({
+        workbook: workbookForRun,
+        previewsBySheet: sanitized.previewsBySheet,
+        defaultSheetName: sanitized.defaultSheetName,
+        mode: expectedPreset,
+      })
+      const sheetName = postFiltered.defaultSheetName || workbookForRun.SheetNames[0] || "KAPASITAS WF"
+      const preview = postFiltered.previewsBySheet[sheetName]
+      if (!preview) {
+        throw new Error(`Preview ${expectedPreset} tidak ditemukan`)
+      }
+      const aoa = buildOeeMasterCapacityAoAFromPreview(preview).aoa
+      if (!hasMonthlyDataRows(expectedPreset, aoa)) {
+        throw new Error(`Tidak ada data ${slotConfig.label} untuk disimpan`)
+      }
+      if (!reportMonth) {
+        throw new Error("Pilih bulan terlebih dahulu")
+      }
+      const saveResult = await saveOeeMasterCapacityByMonth(projectId, reportMonth, {
+        aoa: serializeAoa(aoa as unknown[][]),
+        metadata: {
+          fileName: file.name,
+          presetId: expectedPreset,
+          monthKey: reportMonth,
+          sheetName,
+          rowCount: aoa.length,
+          colCount: aoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+      return {
+        detectedPreset: expectedPreset,
+        monthKey: reportMonth,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: 1,
+        message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
     throw new Error("Slot bundle belum didukung")
   }, [
     activeLineNumbers,
@@ -1735,6 +1790,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     options,
     projectId,
     readWorkbookFile,
+    reportMonth,
     resolveVerifiedMonth,
     rpWaferWeeklyOptions,
     user,

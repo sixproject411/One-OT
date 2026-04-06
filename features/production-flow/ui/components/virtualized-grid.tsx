@@ -209,8 +209,8 @@ export function VirtualizedGrid({
                     <PopoverTrigger asChild>
                       <div
                         className={cn(
-                          "absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground overflow-hidden cursor-pointer hover:bg-accent/50",
-                          centerAlignAllContent ? "flex items-center justify-center text-center" : "",
+                          "absolute top-0 flex border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground overflow-hidden cursor-pointer hover:bg-accent/50",
+                          centerAlignAllContent ? "items-center justify-center text-center" : "items-center",
                           isSortActive && "text-primary bg-primary/5",
                           isFilterActive && !isSortActive && "text-primary/70",
                         )}
@@ -325,8 +325,8 @@ export function VirtualizedGrid({
                 <div
                   key={`h-${col.key}`}
                   className={cn(
-                    "absolute top-0 border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground overflow-hidden",
-                    centerAlignAllContent ? "flex items-center justify-center text-center" : "",
+                    "absolute top-0 flex border-b border-r bg-background px-2 text-xs font-medium text-muted-foreground overflow-hidden",
+                    centerAlignAllContent ? "items-center justify-center text-center" : "items-center",
                   )}
                   style={{ left: dims.rowHeader + col.start, width: col.size, height: dims.header }}
                 >

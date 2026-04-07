@@ -1845,19 +1845,25 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
         {/* Adjustment Distribution Sheet */}
         <Sheet open={adjSheetOpen} onOpenChange={setAdjSheetOpen}>
-          <SheetContent className="h-[80svh] sm:h-[70svh] overflow-auto" side="bottom">
+          <SheetContent className="h-[80svh] sm:h-[70svh] overflow-auto px-6 py-4" side="bottom">
             {(() => {
               const currentPage = summaryPages[safeSummaryPage]
               if (!currentPage) return null
 
               const adjTotal = summaryTotals.find((s) => s.key === "adjRequired")?.reportTotal ?? 0
-              const availableShifts = currentPage.rows.length
+              // Only count shifts where line actually has items (not empty/None)
+              const hasValidItem = (codes: string[] | undefined) =>
+                codes?.some((code) => code !== "(NONE)" && code !== "0" && code !== "") ?? false
+              const activeRows = currentPage.rows.filter(
+                (row) => hasValidItem(row.entryItemCodes) || hasValidItem(row.reportItemCodes),
+              )
+              const availableShifts = activeRows.length
               const clampedShiftCount = Math.min(Math.max(adjShiftCount, 1), Math.max(availableShifts, 1))
               const perShift = clampedShiftCount > 0 && adjTotal !== 0 ? adjTotal / clampedShiftCount : 0
               const roundedTotal = clampedShiftCount > 0 ? perShift * clampedShiftCount : 0
               const roundingDiff = adjTotal - roundedTotal
 
-              const selectedRows = currentPage.rows.slice(0, clampedShiftCount)
+              const selectedRows = activeRows.slice(0, clampedShiftCount)
 
               return (
                 <>

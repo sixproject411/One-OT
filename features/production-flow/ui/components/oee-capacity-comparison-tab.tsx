@@ -13,11 +13,20 @@ import * as XLSX from "xlsx-js-style"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
+
+import { cn } from "@/lib/utils"
 
 import {
   subscribeOeeCapacityByMonth,
@@ -132,10 +141,17 @@ function MetricCellPair({
 // Status badge
 // ---------------------------------------------------------------------------
 
-function StatusBadge({ status }: { status: OeeCapacityComparisonStatus }) {
+function StatusBadge({ status, onClick }: { status: OeeCapacityComparisonStatus; onClick?: () => void }) {
   const cfg = STATUS_CONFIG[status]
   return (
-    <Badge variant={cfg.badgeVariant} className="text-xs whitespace-nowrap">
+    <Badge
+      variant={cfg.badgeVariant}
+      className={cn(
+        "text-xs whitespace-nowrap",
+        onClick && "cursor-pointer hover:opacity-80 transition-opacity",
+      )}
+      onClick={onClick}
+    >
       {cfg.label}
     </Badge>
   )
@@ -155,6 +171,7 @@ interface VirtualTableProps {
 function VirtualTable({ rows, thresholds }: VirtualTableProps) {
   const headerScrollRef = useRef<HTMLDivElement>(null)
   const bodyScrollRef = useRef<HTMLDivElement>(null)
+  const [selectedRow, setSelectedRow] = useState<OeeCapacityComparisonRow | null>(null)
 
   const handleBodyScroll = useCallback(() => {
     const el = bodyScrollRef.current
@@ -301,7 +318,10 @@ function VirtualTable({ rows, thresholds }: VirtualTableProps) {
                 </div>
                 {/* Status */}
                 <div className="px-2 py-2 flex items-center justify-center whitespace-nowrap">
-                  <StatusBadge status={row.status} />
+                  <StatusBadge
+                    status={row.status}
+                    onClick={() => setSelectedRow(row)}
+                  />
                 </div>
               </div>
             )
@@ -313,6 +333,88 @@ function VirtualTable({ rows, thresholds }: VirtualTableProps) {
           )}
         </div>
       </div>
+
+      {/* Detail Dialog */}
+      <Dialog open={Boolean(selectedRow)} onOpenChange={(open) => !open && setSelectedRow(null)}>
+        <DialogContent className="max-w-lg sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Detail Perbandingan</DialogTitle>
+            <DialogDescription>
+              {selectedRow ? `${selectedRow.lineLabel} — ${selectedRow.itemNo || "—"}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedRow && (
+            <div className="space-y-4">
+              {/* Item Name */}
+              <div className="text-sm font-medium leading-relaxed">
+                {selectedRow.item}
+              </div>
+
+              <Separator />
+
+              {/* Metric Detail Table */}
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left py-2 pr-2 font-semibold text-muted-foreground">Metric</th>
+                      <th className="text-right py-2 px-2 text-muted-foreground">
+                        <span className="text-blue-600">Capacity</span>
+                      </th>
+                      <th className="text-right py-2 px-2 text-muted-foreground">
+                        <span className="text-orange-600">Master</span>
+                      </th>
+                      <th className="text-right py-2 pl-2 text-muted-foreground">Selisih</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedRow.metricDetails.length > 0 ? (
+                      selectedRow.metricDetails.map((m) => (
+                        <tr key={m.key} className="border-b last:border-b-0">
+                          <td className="py-1.5 pr-2 font-medium">{m.label}</td>
+                          <td className="py-1.5 px-2 text-right font-mono tabular-nums">
+                            {m.capacityValue !== null ? String(m.capacityValue) : "—"}
+                          </td>
+                          <td className="py-1.5 px-2 text-right font-mono tabular-nums">
+                            {m.masterValue !== null ? String(m.masterValue) : "—"}
+                          </td>
+                          <td
+                            className={cn(
+                              "py-1.5 pl-2 text-right font-mono tabular-nums",
+                              m.outcome === "match" ? "text-green-600" :
+                              m.outcome === "mismatch" ? "text-amber-600 font-semibold" :
+                              "text-muted-foreground",
+                            )}
+                          >
+                            {m.gapValue !== null ? String(m.gapValue) : "—"}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4} className="py-4 text-center text-muted-foreground">
+                          Tidak ada data untuk dibandingkan
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <Separator />
+
+              {/* Status */}
+              <div className="flex items-center gap-2">
+                <StatusBadge status={selectedRow.status} />
+                {selectedRow.notes.length > 0 && (
+                  <span className="text-xs text-muted-foreground">{selectedRow.notes[0]}</span>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

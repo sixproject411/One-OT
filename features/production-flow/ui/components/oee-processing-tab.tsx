@@ -634,6 +634,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [selisihItemPopoverOpen, setSelisihItemPopoverOpen] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [summaryPage, setSummaryPage] = useState(0)
   const [selectedDetailRowKey, setSelectedDetailRowKey] = useState<string | null>(null)
   const [detailNavigation, setDetailNavigation] = useState<{
     allRowsForLine: OeeComparisonTableRow[]
@@ -885,11 +886,48 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     [comparisonRows, hideMatchedRows, hideZeroRows, mismatchMetricFilter, appliedThresholds, columnFilters, doneKeys],
   )
 
+  // Summary pages: page 0 = all lines, page 1+ = per line
+  const summaryPages = useMemo(() => {
+    const lineGroups = new Map<number, OeeComparisonTableRow[]>()
+    filteredComparisonRows.forEach((row) => {
+      const ln = row.lineNumber
+      if (!lineGroups.has(ln)) lineGroups.set(ln, [])
+      lineGroups.get(ln)!.push(row)
+    })
+
+    const pages: { label: string; rowCount: number; rows: OeeComparisonTableRow[] }[] = [
+      {
+        label: `Semua Line (${lineGroups.size} lines, ${filteredComparisonRows.length} rows)`,
+        rowCount: filteredComparisonRows.length,
+        rows: filteredComparisonRows,
+      },
+    ]
+
+    Array.from(lineGroups.entries())
+      .sort(([a], [b]) => a - b)
+      .forEach(([lineNum, rows]) => {
+        const lineLabel = `LINE${String(lineNum).padStart(2, "0")}`
+        pages.push({
+          label: `${lineLabel} (${rows.length} rows)`,
+          rowCount: rows.length,
+          rows,
+        })
+      })
+
+    return pages
+  }, [filteredComparisonRows])
+
+  const summaryPageCount = summaryPages.length
+  const safeSummaryPage = Math.min(summaryPage, Math.max(summaryPageCount - 1, 0))
+
   const summaryTotals = useMemo(() => {
+    const page = summaryPages[safeSummaryPage]
+    if (!page) return []
+
     return SUMMARY_TOTAL_METRICS.map((m) => {
       let entryTotal = 0
       let reportTotal = 0
-      filteredComparisonRows.forEach((row) => {
+      page.rows.forEach((row) => {
         const e = row[m.entryKey as keyof OeeComparisonTableRow] as number | null | undefined
         const r = row[m.reportKey as keyof OeeComparisonTableRow] as number | null | undefined
         if (e != null) entryTotal += e
@@ -903,7 +941,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
         gap: entryTotal - reportTotal,
       }
     })
-  }, [filteredComparisonRows])
+  }, [summaryPages, safeSummaryPage])
 
   const selectedDetailRow = useMemo(
     () =>
@@ -1471,7 +1509,38 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                 </PopoverTrigger>
                 <PopoverContent align="start" className="w-[min(92vw,520px)] p-0">
                   <div className="p-3">
-                    <p className="text-sm font-semibold mb-2">Total dari Data yang Terfilter</p>
+                    {/* Navigation bar */}
+                    <div className="flex items-center justify-between mb-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs px-2"
+                        disabled={safeSummaryPage <= 0}
+                        onClick={() => setSummaryPage((p) => Math.max(0, p - 1))}
+                      >
+                        ‹ Prev
+                      </Button>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        Page {safeSummaryPage + 1} of {summaryPageCount}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs px-2"
+                        disabled={safeSummaryPage >= summaryPageCount - 1}
+                        onClick={() => setSummaryPage((p) => Math.min(summaryPageCount - 1, p + 1))}
+                      >
+                        Next ›
+                      </Button>
+                    </div>
+
+                    {/* Page label */}
+                    <p className="text-sm font-semibold mb-2">
+                      {safeSummaryPage === 0 ? "📊 " : "📍 "}
+                      {summaryPages[safeSummaryPage]?.label}
+                    </p>
+
+                    {/* Table */}
                     <div className="max-h-[60vh] overflow-auto rounded-md border">
                       <table className="w-full text-xs">
                         <thead className="sticky top-0 bg-muted/80 backdrop-blur-sm">
@@ -1504,7 +1573,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                       </table>
                     </div>
                     <p className="text-[10px] text-muted-foreground mt-2">
-                      Berdasarkan {filteredComparisonRows.length} baris yang terfilter
+                      Berdasarkan {summaryPages[safeSummaryPage]?.rowCount ?? 0} baris
                     </p>
                   </div>
                 </PopoverContent>

@@ -641,6 +641,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [adjSheetOpen, setAdjSheetOpen] = useState(false)
   const [adjShiftCount, setAdjShiftCount] = useState(1)
   const [selectedItem, setSelectedItem] = useState("all")
+  const [selectedParam, setSelectedParam] = useState<"availabilityRate" | "performanceRate" | "qualityRate">("performanceRate")
   const [selectedDetailRowKey, setSelectedDetailRowKey] = useState<string | null>(null)
   const [detailNavigation, setDetailNavigation] = useState<{
     allRowsForLine: OeeComparisonTableRow[]
@@ -1079,6 +1080,54 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
         row.reportItemDescription === selectedItem,
     )
   }, [summaryPages, safeSummaryPage, selectedItem])
+
+  // Compute adjustment info for any adjustable parameter (AR, PR, QR)
+  function computeAdjustmentInfo(param: "availabilityRate" | "performanceRate" | "qualityRate") {
+    const page = summaryPages[safeSummaryPage]
+    if (!page) return { entryValue: null, reportValue: null, targetNeeded: null, adjRequired: null, unitLabel: "", label: "" }
+
+    const calEntry = page.rows.reduce((sum, r) => sum + (r.entryCalendarTime ?? 0), 0)
+    const calReport = page.rows.reduce((sum, r) => sum + (r.reportCalendarTime ?? 0), 0)
+    const schedLossEntry = page.rows.reduce((sum, r) => sum + (r.entryScheduleLoss ?? 0), 0)
+    const schedLossReport = page.rows.reduce((sum, r) => sum + (r.reportScheduleLoss ?? 0), 0)
+    const plannedDtEntry = page.rows.reduce((sum, r) => sum + (r.entryPlannedDt ?? 0), 0)
+    const plannedDtReport = page.rows.reduce((sum, r) => sum + (r.reportPlannedDt ?? 0), 0)
+    const unplannedDtEntry = page.rows.reduce((sum, r) => sum + (r.entryUnplannedDt ?? 0), 0)
+    const unplannedDtReport = page.rows.reduce((sum, r) => sum + (r.reportUnplannedDt ?? 0), 0)
+    const stdEntry = page.rows.reduce((sum, r) => sum + (r.entryStandardOutput ?? 0), 0)
+    const stdReport = page.rows.reduce((sum, r) => sum + (r.reportStandardOutput ?? 0), 0)
+    const actualEntry = page.rows.reduce((sum, r) => sum + (r.entryActualOutput ?? 0), 0)
+    const actualReport = page.rows.reduce((sum, r) => sum + (r.reportActualOutput ?? 0), 0)
+    const goodEntry = page.rows.reduce((sum, r) => sum + (r.entryGoodOutputKg ?? 0), 0)
+    const goodReport = page.rows.reduce((sum, r) => sum + (r.reportGoodOutputKg ?? 0), 0)
+
+    const mptEntry = calEntry - schedLossEntry
+    const mptReport = calReport - schedLossReport
+    const availTimeEntry = mptEntry - plannedDtEntry - unplannedDtEntry
+    const availTimeReport = mptReport - plannedDtReport - unplannedDtReport
+
+    const arEntry = mptEntry !== 0 ? (availTimeEntry / mptEntry) * 100 : null
+    const arReport = mptReport !== 0 ? (availTimeReport / mptReport) * 100 : null
+    const prEntry = stdEntry !== 0 ? (actualEntry / stdEntry) * 100 : null
+    const prReport = stdReport !== 0 ? (actualReport / stdReport) * 100 : null
+    const qrEntry = actualEntry !== 0 ? (goodEntry / actualEntry) * 100 : null
+    const qrReport = actualReport !== 0 ? (goodReport / actualReport) * 100 : null
+
+    if (param === "availabilityRate") {
+      const targetNeeded = arEntry !== null && mptReport !== 0 ? (arEntry / 100) * mptReport : null
+      const adjRequired = targetNeeded !== null ? targetNeeded - availTimeReport : null
+      return { entryValue: arEntry, reportValue: arReport, targetNeeded, adjRequired, unitLabel: "menit", label: "Availability Rate" }
+    }
+    if (param === "performanceRate") {
+      const targetNeeded = prEntry !== null && stdReport !== 0 ? (prEntry / 100) * stdReport : null
+      const adjRequired = targetNeeded !== null ? targetNeeded - actualReport : null
+      return { entryValue: prEntry, reportValue: prReport, targetNeeded, adjRequired, unitLabel: "", label: "Performance Rate" }
+    }
+    // qualityRate
+    const targetNeeded = qrEntry !== null && actualReport !== 0 ? (qrEntry / 100) * actualReport : null
+    const adjRequired = targetNeeded !== null ? targetNeeded - goodReport : null
+    return { entryValue: qrEntry, reportValue: qrReport, targetNeeded, adjRequired, unitLabel: "kg", label: "Quality Rate" }
+  }
 
   function handleOpenDetail(rowKey: string) {
     setSelectedDetailRowKey(rowKey)
@@ -1694,18 +1743,23 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                             }
                             const hasNoValue = (s.entryTotal === null || s.entryTotal === 0) && (s.reportTotal === null || s.reportTotal === 0)
 
-                            // Only PR row is clickable (for Adjustment Distribution)
-                            const isPRRow = s.key === "performanceRate"
-                            const isPRClickable = isPRRow && s.reportTotal !== null && s.reportTotal !== 0 && s.gap !== null && s.gap !== 0
+                            // AR, PR, QR rows are clickable for Adjustment Distribution
+                            const isAdjustableRow = s.key === "availabilityRate" || s.key === "performanceRate" || s.key === "qualityRate"
+                            const isClickable = isAdjustableRow && s.reportTotal !== null && Math.abs(s.gap ?? 0) > 0.001
 
                             return (
                               <tr
                                 key={s.key}
                                 className={cn(
                                   "border-b last:border-b-0",
-                                  isPRClickable && "cursor-pointer hover:bg-accent/50",
+                                  isClickable && "cursor-pointer hover:bg-accent/50",
                                 )}
-                                onClick={() => isPRClickable && setAdjSheetOpen(true)}
+                                onClick={() => {
+                                  if (isClickable) {
+                                    setSelectedParam(s.key as typeof selectedParam)
+                                    setAdjSheetOpen(true)
+                                  }
+                                }}
                               >
                                 <td className="py-1.5 px-3 font-medium">
                                   {s.label}
@@ -1918,42 +1972,14 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
         />
 
         {/* Adjustment Distribution Sheet */}
-        <Sheet open={adjSheetOpen} onOpenChange={setAdjSheetOpen}>
+        <Sheet open={adjSheetOpen} onOpenChange={(open) => { setAdjSheetOpen(open); if (!open) setAdjShiftCount(1) }}>
           <SheetContent className="h-[80svh] sm:h-[70svh] overflow-auto px-6 py-4" side="bottom">
             {(() => {
               const currentPage = summaryPages[safeSummaryPage]
               if (!currentPage) return null
 
-              // Compute PR and adjustment values locally
-              const stdEntry = summaryTotals.find((s) => s.key === "standardOutput")?.entryTotal ?? 0
-              const stdReport = summaryTotals.find((s) => s.key === "standardOutput")?.reportTotal ?? 0
-              const actualEntry = summaryTotals.find((s) => s.key === "actualOutput")?.entryTotal ?? 0
-              const actualReport = summaryTotals.find((s) => s.key === "actualOutput")?.reportTotal ?? 0
-              const _goodEntry = summaryTotals.find((s) => s.key === "goodOutputKg")?.entryTotal ?? 0
-              const _goodReport = summaryTotals.find((s) => s.key === "goodOutputKg")?.reportTotal ?? 0
-              const calEntry = summaryTotals.find((s) => s.key === "calendarTime")?.entryTotal ?? 0
-              const calReport = summaryTotals.find((s) => s.key === "calendarTime")?.reportTotal ?? 0
-              const schedLossEntry = summaryTotals.find((s) => s.key === "scheduleLoss")?.entryTotal ?? 0
-              const schedLossReport = summaryTotals.find((s) => s.key === "scheduleLoss")?.reportTotal ?? 0
-              const plannedDtEntry = summaryTotals.find((s) => s.key === "plannedDt")?.entryTotal ?? 0
-              const plannedDtReport = summaryTotals.find((s) => s.key === "plannedDt")?.reportTotal ?? 0
-              const unplannedDtEntry = summaryTotals.find((s) => s.key === "unplannedDt")?.entryTotal ?? 0
-              const unplannedDtReport = summaryTotals.find((s) => s.key === "unplannedDt")?.reportTotal ?? 0
-
-              const mptEntry = calEntry - schedLossEntry
-              const mptReport = calReport - schedLossReport
-              const availTimeEntry = mptEntry - plannedDtEntry - unplannedDtEntry
-              const availTimeReport = mptReport - plannedDtReport - unplannedDtReport
-              const _arEntry = mptEntry !== 0 ? (availTimeEntry / mptEntry) * 100 : null
-              const _arReport = mptReport !== 0 ? (availTimeReport / mptReport) * 100 : null
-
-              const prEntry = stdEntry !== 0 ? (actualEntry / stdEntry) * 100 : null
-              const prReport = stdReport !== 0 ? (actualReport / stdReport) * 100 : null
-
-              const actualNeeded = (prEntry !== null && stdReport !== 0) ? (prEntry / 100) * stdReport : null
-              const adjRequired = (actualNeeded !== null && actualReport !== null && actualReport !== 0) ? actualNeeded - actualReport : null
-
-              const adjTotal = adjRequired ?? 0
+              const adjInfo = computeAdjustmentInfo(selectedParam)
+              const adjTotal = adjInfo.adjRequired ?? 0
               const availableShifts = adjItemFilteredRows.length
               const clampedShiftCount = Math.min(Math.max(adjShiftCount, 1), Math.max(availableShifts, 1))
               const perShift = clampedShiftCount > 0 && adjTotal !== 0 ? adjTotal / clampedShiftCount : 0
@@ -1967,7 +1993,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                   <SheetHeader>
                     <SheetTitle>
                       <List className="h-4 w-4 inline-block mr-1 -mt-0.5" />
-                      Adjustment Distribution — {currentPage.label}
+                      Adjustment Distribution — {adjInfo.label} — {currentPage.label}
                     </SheetTitle>
                     <SheetDescription>
                       Sebarkan adjustment ke shift-shift yang tersedia
@@ -1975,37 +2001,37 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                   </SheetHeader>
 
                   <div className="space-y-4 py-4">
-                    {/* PR Comparison Info */}
+                    {/* Parameter Comparison Info */}
                     <div className="rounded-lg border p-4 space-y-3 bg-muted/20">
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <p className="text-xs text-muted-foreground mb-1">PR Entry</p>
+                          <p className="text-xs text-muted-foreground mb-1">{adjInfo.label} Entry</p>
                           <p className="text-xl font-bold font-mono text-blue-600">
-                            {prEntry !== null ? `${prEntry.toFixed(2)}%` : "—"}
+                            {adjInfo.entryValue !== null ? `${adjInfo.entryValue.toFixed(2)}%` : "—"}
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-muted-foreground mb-1">PR Report</p>
+                          <p className="text-xs text-muted-foreground mb-1">{adjInfo.label} Report</p>
                           <p className="text-xl font-bold font-mono text-orange-600">
-                            {prReport !== null ? `${prReport.toFixed(2)}%` : "—"}
+                            {adjInfo.reportValue !== null ? `${adjInfo.reportValue.toFixed(2)}%` : "—"}
                           </p>
                         </div>
                       </div>
                       <Separator />
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <p className="text-xs text-muted-foreground mb-1">Actual Needed</p>
+                          <p className="text-xs text-muted-foreground mb-1">Target Needed{adjInfo.unitLabel ? ` (${adjInfo.unitLabel})` : ""}</p>
                           <p className="text-lg font-bold font-mono">
-                            {actualNeeded !== null ? formatOutputNumber(actualNeeded) : "—"}
+                            {adjInfo.targetNeeded !== null ? formatOutputNumber(adjInfo.targetNeeded) : "—"}
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs text-muted-foreground mb-1">Adj. Required</p>
+                          <p className="text-xs text-muted-foreground mb-1">Adj. Required{adjInfo.unitLabel ? ` (${adjInfo.unitLabel})` : ""}</p>
                           <p className={cn(
                             "text-lg font-bold font-mono",
-                            adjRequired !== null && adjRequired > 0 ? "text-green-600" : adjRequired !== null && adjRequired < 0 ? "text-red-600" : "",
+                            adjInfo.adjRequired !== null && adjInfo.adjRequired > 0 ? "text-green-600" : adjInfo.adjRequired !== null && adjInfo.adjRequired < 0 ? "text-red-600" : "",
                           )}>
-                            {adjRequired !== null ? `${adjRequired >= 0 ? "+" : ""}${formatOutputNumber(adjRequired)}` : "—"}
+                            {adjInfo.adjRequired !== null ? `${adjInfo.adjRequired >= 0 ? "+" : ""}${formatOutputNumber(adjInfo.adjRequired)}` : "—"}
                           </p>
                         </div>
                       </div>

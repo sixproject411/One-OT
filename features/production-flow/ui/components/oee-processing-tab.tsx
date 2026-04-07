@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import * as XLSX from "xlsx-js-style"
-import { Database, FileSpreadsheet, BarChart3, Filter, Layers, List, Loader2, RotateCcw, Settings2, X } from "lucide-react"
+import { CheckCircle2, Database, FileSpreadsheet, BarChart3, Filter, Layers, List, Loader2, RotateCcw, Settings2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -1146,11 +1146,55 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       return true
     }
 
-    // Filter rows by item selection
+    // Filter rows by active shift + item selection
     const activeRows = page.rows.filter(isActiveShift)
     const planRows = completePlanSelectedItem === "all" ? activeRows : activeRows.filter(
       (row) => row.entryItemDescription === completePlanSelectedItem || row.reportItemDescription === completePlanSelectedItem,
     )
+
+    // Compute unique shift key (Date + Shift + Regu)
+    const shiftKey = (r: OeeComparisonTableRow) => `${r.dateKey}|${r.shiftNumber}|${r.reguKey}`
+
+    // Aggregate by unique shifts (group rows by shift, then aggregate)
+    const shiftMap = new Map<string, OeeComparisonTableRow[]>()
+    planRows.forEach(row => {
+      const key = shiftKey(row)
+      if (!shiftMap.has(key)) shiftMap.set(key, [])
+      shiftMap.get(key)!.push(row)
+    })
+
+    // Compute per-shift aggregated values
+    const shiftAggregates: {
+      key: string
+      dateKey: string
+      shiftNumber: number
+      reguKey: string
+      item: string
+      calReport: number
+      schedLossReport: number
+      plannedDtReport: number
+      unplannedDtReport: number
+      stdReport: number
+      actualReport: number
+      goodReport: number
+    }[] = []
+
+    shiftMap.forEach((rows, key) => {
+      shiftAggregates.push({
+        key,
+        dateKey: rows[0].dateKey,
+        shiftNumber: rows[0].shiftNumber,
+        reguKey: rows[0].reguKey,
+        item: rows[0].entryItemDescription || rows[0].reportItemDescription || "—",
+        calReport: rows.reduce((s, r) => s + (r.reportCalendarTime ?? 0), 0),
+        schedLossReport: rows.reduce((s, r) => s + (r.reportScheduleLoss ?? 0), 0),
+        plannedDtReport: rows.reduce((s, r) => s + (r.reportPlannedDt ?? 0), 0),
+        unplannedDtReport: rows.reduce((s, r) => s + (r.reportUnplannedDt ?? 0), 0),
+        stdReport: rows.reduce((s, r) => s + (r.reportStandardOutput ?? 0), 0),
+        actualReport: rows.reduce((s, r) => s + (r.reportActualOutput ?? 0), 0),
+        goodReport: rows.reduce((s, r) => s + (r.reportGoodOutputKg ?? 0), 0),
+      })
+    })
 
     // Aggregate all values from filtered rows
     const calEntry = planRows.reduce((s, r) => s + (r.entryCalendarTime ?? 0), 0)
@@ -1197,16 +1241,53 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     const qrAdj = qrTargetGood !== null ? qrTargetGood - goodReport : null
 
     // New OEE after adjustment
-    const newAR = arEntry // AR is now matching entry
-    const newPR = prEntry // PR is now matching entry
-    const newQR = qrEntry // QR is now matching entry
+    const newAR = arEntry
+    const newPR = prEntry
+    const newQR = qrEntry
     const newOEE = (newAR !== null && newPR !== null && newQR !== null) ? (newAR / 100) * (newPR / 100) * (newQR / 100) * 100 : null
 
-    // Distribution per shift
-    const shiftCount = Math.min(Math.max(completePlanShiftCount, 1), Math.max(planRows.length, 1))
-    const perShiftDowntime = shiftCount > 0 && arAdj !== null ? arAdj / shiftCount : 0
-    const perShiftActual = shiftCount > 0 && prAdj !== null ? prAdj / shiftCount : 0
-    const perShiftGood = shiftCount > 0 && qrAdj !== null ? qrAdj / shiftCount : 0
+    // Downtime breakdown (proportional to current Planned DT / Unplanned DT)
+    const totalDtReport = plannedDtReport + unplannedDtReport
+    const plannedDtRatio = totalDtReport > 0 ? plannedDtReport / totalDtReport : 0.5
+    const unplannedDtRatio = 1 - plannedDtRatio
+    const plannedDtAdj = arAdj !== null ? arAdj * plannedDtRatio : null
+    const unplannedDtAdj = arAdj !== null ? arAdj * unplannedDtRatio : null
+
+    // Unique shifts count and sorted list
+    const uniqueShiftKeys = Array.from(shiftMap.keys())
+    const availableShifts = uniqueShiftKeys.length
+
+    // Distribution per unique shift (equal distribution)
+    const shiftCount = Math.min(Math.max(completePlanShiftCount, 1), Math.max(availableShifts, 1))
+    const perShiftBase = {
+      downtime: shiftCount > 0 && arAdj !== null ? arAdj / shiftCount : 0,
+      plannedDt: shiftCount > 0 && plannedDtAdj !== null ? plannedDtAdj / shiftCount : 0,
+      unplannedDt: shiftCount > 0 && unplannedDtAdj !== null ? unplannedDtAdj / shiftCount : 0,
+      actual: shiftCount > 0 && prAdj !== null ? prAdj / shiftCount : 0,
+      good: shiftCount > 0 && qrAdj !== null ? qrAdj / shiftCount : 0,
+    }
+
+    // Last shift gets rounding compensation
+    const lastShift = {
+      downtime: arAdj !== null ? arAdj - perShiftBase.downtime * (shiftCount - 1) : 0,
+      plannedDt: plannedDtAdj !== null ? plannedDtAdj - perShiftBase.plannedDt * (shiftCount - 1) : 0,
+      unplannedDt: unplannedDtAdj !== null ? unplannedDtAdj - perShiftBase.unplannedDt * (shiftCount - 1) : 0,
+      actual: prAdj !== null ? prAdj - perShiftBase.actual * (shiftCount - 1) : 0,
+      good: qrAdj !== null ? qrAdj - perShiftBase.good * (shiftCount - 1) : 0,
+    }
+
+    // Preview rows: one per unique shift (first N shifts)
+    const previewShifts = shiftAggregates.slice(0, shiftCount).map((shift, i) => {
+      const isLast = i === shiftCount - 1
+      return {
+        ...shift,
+        downtimeAdj: isLast ? lastShift.downtime : perShiftBase.downtime,
+        plannedDtAdj: isLast ? lastShift.plannedDt : perShiftBase.plannedDt,
+        unplannedDtAdj: isLast ? lastShift.unplannedDt : perShiftBase.unplannedDt,
+        actualAdj: isLast ? lastShift.actual : perShiftBase.actual,
+        goodAdj: isLast ? lastShift.good : perShiftBase.good,
+      }
+    })
 
     // Unique items for dropdown
     const uniqueItemsSet = new Set<string>()
@@ -1216,16 +1297,24 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     })
     const uniqueItems = Array.from(uniqueItemsSet).sort()
 
+    // "Before" values from planRows (consistent with adjustment calculation)
+    const beforeValues = {
+      availTime: availTimeReport,
+      actualOutput: actualReport,
+      goodOutput: goodReport,
+    }
+
     return {
       ar: { entry: arEntry, report: arReport, target: arTargetAvailTime, adjustment: arAdj, unit: "menit" },
       pr: { entry: prEntry, report: prReport, target: prTargetActual, adjustment: prAdj, unit: "" },
       qr: { entry: qrEntry, report: qrReport, target: qrTargetGood, adjustment: qrAdj, unit: "kg" },
       oee: { entry: oeeEntry, report: oeeReport, newOEE: newOEE },
-      perShift: { downtime: perShiftDowntime, actual: perShiftActual, good: perShiftGood },
+      downtimeBreakdown: { plannedDt: plannedDtAdj, unplannedDt: unplannedDtAdj, unit: "menit" },
+      beforeValues,
       shiftCount,
-      availableShifts: planRows.length,
+      availableShifts,
       uniqueItems,
-      rows: planRows.slice(0, shiftCount),
+      previewShifts,
     }
   }
 
@@ -2314,14 +2403,17 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                         <p className="font-semibold text-sm">Availability Rate: {plan.ar.report?.toFixed(2) ?? "—"}% → {plan.ar.entry?.toFixed(2) ?? "—"}%</p>
                       </div>
                       <p className="text-sm text-muted-foreground ml-8">
-                        Adj. to Downtime: <span className={cn("font-mono font-semibold", plan.ar.adjustment !== null && plan.ar.adjustment < 0 ? "text-green-600" : "text-red-600")}>
-                          {plan.ar.adjustment !== null ? `${plan.ar.adjustment >= 0 ? "+" : ""}${formatOutputNumber(plan.ar.adjustment)} ${plan.ar.unit}` : "—"}
+                        Adj. to Planned DT: <span className="font-mono font-semibold text-green-600">
+                          {plan.downtimeBreakdown.plannedDt !== null ? `${plan.downtimeBreakdown.plannedDt >= 0 ? "+" : ""}${formatOutputNumber(plan.downtimeBreakdown.plannedDt)} ${plan.ar.unit}` : "—"}
+                        </span>
+                      </p>
+                      <p className="text-sm text-muted-foreground ml-8">
+                        Adj. to Unplanned DT: <span className="font-mono font-semibold text-green-600">
+                          {plan.downtimeBreakdown.unplannedDt !== null ? `${plan.downtimeBreakdown.unplannedDt >= 0 ? "+" : ""}${formatOutputNumber(plan.downtimeBreakdown.unplannedDt)} ${plan.ar.unit}` : "—"}
                         </span>
                       </p>
                       <p className="text-xs text-muted-foreground ml-8">
-                        → Available Time: {formatOutputNumber(
-                          (summaryPages[safeSummaryPage]?.rows ?? []).reduce((s: number, r: OeeComparisonTableRow) => s + (r.reportCalendarTime ?? 0) - (r.reportScheduleLoss ?? 0) - (r.reportPlannedDt ?? 0) - (r.reportUnplannedDt ?? 0), 0)
-                        )} → {plan.ar.target !== null ? formatOutputNumber(plan.ar.target) : "—"} {plan.ar.unit}
+                        → Available Time: {formatOutputNumber(plan.beforeValues.availTime)} → {plan.ar.target !== null ? formatOutputNumber(plan.ar.target) : "—"} {plan.ar.unit}
                       </p>
                     </div>
 
@@ -2337,7 +2429,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                         </span>
                       </p>
                       <p className="text-xs text-muted-foreground ml-8">
-                        → Actual Output: {formatOutputNumber((summaryPages[safeSummaryPage]?.rows ?? []).reduce((s: number, r: OeeComparisonTableRow) => s + (r.reportActualOutput ?? 0), 0))} → {plan.pr.target !== null ? formatOutputNumber(plan.pr.target) : "—"}
+                        → Actual Output: {formatOutputNumber(plan.beforeValues.actualOutput)} → {plan.pr.target !== null ? formatOutputNumber(plan.pr.target) : "—"}
                       </p>
                     </div>
 
@@ -2356,14 +2448,15 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                         </span>
                       </p>
                       <p className="text-xs text-muted-foreground ml-8">
-                        → Good Output: {formatOutputNumber((summaryPages[safeSummaryPage]?.rows ?? []).reduce((s: number, r: OeeComparisonTableRow) => s + (r.reportGoodOutputKg ?? 0), 0))} → {plan.qr.target !== null ? formatOutputNumber(plan.qr.target) : "—"} {plan.qr.unit}
+                        → Good Output: {formatOutputNumber(plan.beforeValues.goodOutput)} → {plan.qr.target !== null ? formatOutputNumber(plan.qr.target) : "—"} {plan.qr.unit}
                       </p>
                     </div>
 
                     {/* Summary */}
                     <div className="rounded-lg border p-4 bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800">
-                      <p className="text-sm font-semibold text-green-800 dark:text-green-200 mb-2">
-                        ✅ Setelah adjustment:
+                      <p className="text-sm font-semibold text-green-800 dark:text-green-200 mb-2 flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4" />
+                        Setelah adjustment:
                       </p>
                       <div className="grid grid-cols-4 gap-3 text-center">
                         <div>
@@ -2432,7 +2525,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                     </div>
 
                     {/* Preview Table */}
-                    {plan.rows.length > 0 && (
+                    {plan.previewShifts.length > 0 && (
                       <div className="overflow-x-auto rounded-md border">
                         <table className="w-full text-xs">
                           <thead className="bg-muted/50">
@@ -2441,28 +2534,32 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                               <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Shift</th>
                               <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Regu</th>
                               <th className="text-left py-1.5 px-2 font-semibold text-muted-foreground">Item</th>
-                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Downtime</th>
+                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. P-DT</th>
+                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. U-DT</th>
                               <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Actual</th>
                               <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Good</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {plan.rows.map((row: OeeComparisonTableRow) => (
-                              <tr key={row.key} className="border-b last:border-b-0">
-                                <td className="py-1 px-2 font-mono">{row.dateKey}</td>
-                                <td className="py-1 px-2 text-center font-mono">{row.shiftNumber}</td>
-                                <td className="py-1 px-2 text-center font-mono">{row.reguKey}</td>
-                                <td className="py-1 px-2 text-xs truncate max-w-[140px]" title={row.entryItemDescription || row.reportItemDescription}>
-                                  {row.entryItemDescription || row.reportItemDescription || "—"}
-                                </td>
-                                <td className="py-1 px-2 text-right font-mono tabular-nums text-red-600">
-                                  {plan.perShift.downtime >= 0 ? "+" : ""}{formatOutputNumber(plan.perShift.downtime)}
+                            {plan.previewShifts.map((shift) => (
+                              <tr key={shift.key} className="border-b last:border-b-0">
+                                <td className="py-1 px-2 font-mono">{shift.dateKey}</td>
+                                <td className="py-1 px-2 text-center font-mono">{shift.shiftNumber}</td>
+                                <td className="py-1 px-2 text-center font-mono">{shift.reguKey}</td>
+                                <td className="py-1 px-2 text-xs truncate max-w-[120px]" title={shift.item}>
+                                  {shift.item}
                                 </td>
                                 <td className="py-1 px-2 text-right font-mono tabular-nums text-green-600">
-                                  {plan.perShift.actual >= 0 ? "+" : ""}{formatOutputNumber(plan.perShift.actual)}
+                                  {shift.plannedDtAdj >= 0 ? "+" : ""}{formatOutputNumber(shift.plannedDtAdj)}
+                                </td>
+                                <td className="py-1 px-2 text-right font-mono tabular-nums text-green-600">
+                                  {shift.unplannedDtAdj >= 0 ? "+" : ""}{formatOutputNumber(shift.unplannedDtAdj)}
                                 </td>
                                 <td className="py-1 px-2 text-right font-mono tabular-nums text-blue-600">
-                                  {plan.perShift.good >= 0 ? "+" : ""}{formatOutputNumber(plan.perShift.good)}
+                                  {shift.actualAdj >= 0 ? "+" : ""}{formatOutputNumber(shift.actualAdj)}
+                                </td>
+                                <td className="py-1 px-2 text-right font-mono tabular-nums text-purple-600">
+                                  {shift.goodAdj >= 0 ? "+" : ""}{formatOutputNumber(shift.goodAdj)}
                                 </td>
                               </tr>
                             ))}

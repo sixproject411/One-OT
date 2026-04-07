@@ -55,7 +55,7 @@ import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-util
 // Constants
 // ---------------------------------------------------------------------------
 
-const ROW_HEIGHT = 44
+const ROW_HEIGHT = 60
 const OVERSCAN = 8
 
 const STATUS_CONFIG: Record<
@@ -145,7 +145,7 @@ function StatusBadge({ status }: { status: OeeCapacityComparisonStatus }) {
 // Virtual table
 // ---------------------------------------------------------------------------
 
-const GRID_COLS = "100px 120px 300px repeat(6, 140px) 140px"
+const GRID_COLS = "50px 100px 120px 350px repeat(6, 140px) 140px"
 
 interface VirtualTableProps {
   rows: OeeCapacityComparisonRow[]
@@ -173,6 +173,7 @@ function VirtualTable({ rows, thresholds }: VirtualTableProps) {
   const items = virtualizer.getVirtualItems()
 
   const colHeaders = [
+    { label: "No", title: "Nomor" },
     { label: "Line", title: "Line / Mesin" },
     { label: "Item No", title: "Kode Item" },
     { label: "Item", title: "Nama Item" },
@@ -196,7 +197,7 @@ function VirtualTable({ rows, thresholds }: VirtualTableProps) {
         {colHeaders.map((col) => (
           <div
             key={col.label}
-            className="px-2 py-2 border-r last:border-r-0 cursor-default select-none"
+            className="px-2 py-2 border-r last:border-r-0 flex items-center justify-center text-center cursor-default select-none"
           >
             {col.label}
           </div>
@@ -228,17 +229,21 @@ function VirtualTable({ rows, thresholds }: VirtualTableProps) {
                   minHeight: ROW_HEIGHT,
                 }}
               >
+                {/* No */}
+                <div className="px-2 py-2 border-r flex items-center justify-center text-xs text-muted-foreground font-mono">
+                  {virtualRow.index + 1}
+                </div>
                 {/* Line */}
-                <div className="px-2 py-2 border-r flex items-center font-mono text-xs whitespace-nowrap">
+                <div className="px-2 py-2 border-r flex items-center justify-center font-mono text-xs whitespace-nowrap text-center">
                   {row.lineLabel}
                 </div>
                 {/* Item No */}
-                <div className="px-2 py-2 border-r flex items-center font-mono text-xs whitespace-nowrap truncate">
+                <div className="px-2 py-2 border-r flex items-center justify-center font-mono text-xs whitespace-nowrap text-center">
                   {row.itemNo || "—"}
                 </div>
                 {/* Item */}
-                <div className="px-2 py-2 border-r flex items-center text-xs whitespace-nowrap">
-                  {row.item}
+                <div className="px-2 py-1 border-r flex items-center text-xs leading-relaxed">
+                  <span className="line-clamp-2">{row.item}</span>
                 </div>
                 {/* Speed */}
                 <div className="px-1 py-1 border-r flex items-center justify-center whitespace-nowrap">

@@ -531,6 +531,7 @@ export function sanitizeOeeCapacityThresholds(
 
 export function buildOeeCapacityComparisonCsvRows(rows: OeeCapacityComparisonRow[]): string[][] {
   const header = [
+    "No",
     "Line",
     "Item No",
     "Item",
@@ -555,7 +556,8 @@ export function buildOeeCapacityComparisonCsvRows(rows: OeeCapacityComparisonRow
     "Status",
   ]
 
-  const dataRows = rows.map((r) => [
+  const dataRows = rows.map((r, i) => [
+    String(i + 1),
     r.lineLabel,
     r.itemNo || "",
     r.item,

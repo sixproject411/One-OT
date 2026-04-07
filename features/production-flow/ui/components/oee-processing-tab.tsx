@@ -10,10 +10,11 @@ import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
-import { Input } from "@/components/ui/input"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn } from "@/lib/utils"
 import {
@@ -635,6 +636,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [summaryPage, setSummaryPage] = useState(0)
+  const [adjSheetOpen, setAdjSheetOpen] = useState(false)
+  const [adjShiftCount, setAdjShiftCount] = useState(1)
   const [selectedDetailRowKey, setSelectedDetailRowKey] = useState<string | null>(null)
   const [detailNavigation, setDetailNavigation] = useState<{
     allRowsForLine: OeeComparisonTableRow[]
@@ -924,7 +927,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     const page = summaryPages[safeSummaryPage]
     if (!page) return []
 
-    return SUMMARY_TOTAL_METRICS.map((m) => {
+    const totals: Array<{ key: string; label: string; entryTotal: number | null; reportTotal: number | null; gap: number | null; isPercent: boolean }> = SUMMARY_TOTAL_METRICS.map((m) => {
       let entryTotal = 0
       let reportTotal = 0
       page.rows.forEach((row) => {
@@ -939,8 +942,52 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
         entryTotal,
         reportTotal,
         gap: entryTotal - reportTotal,
+        isPercent: false,
       }
     })
+
+    // Calculate Performance Rate
+    const stdEntry = totals.find((m) => m.key === "standardOutput")?.entryTotal ?? 0
+    const stdReport = totals.find((m) => m.key === "standardOutput")?.reportTotal ?? 0
+    const actualEntry = totals.find((m) => m.key === "actualOutput")?.entryTotal ?? 0
+    const actualReport = totals.find((m) => m.key === "actualOutput")?.reportTotal ?? 0
+
+    const prEntry = stdEntry !== 0 ? (actualEntry / stdEntry) * 100 : null
+    const prReport = stdReport !== 0 ? (actualReport / stdReport) * 100 : null
+    const prGap = (prEntry !== null && prReport !== null) ? prEntry - prReport : null
+
+    totals.push({
+      key: "performanceRate",
+      label: "Performance Rate",
+      entryTotal: prEntry,
+      reportTotal: prReport,
+      gap: prGap,
+      isPercent: true,
+    })
+
+    // Calculate Actual Report needed to match PR Entry
+    const actualNeeded = (prEntry !== null && stdReport !== 0) ? (prEntry / 100) * stdReport : null
+    const adjRequired = (actualNeeded !== null && actualReport !== null && actualReport !== 0) ? actualNeeded - actualReport : null
+
+    totals.push({
+      key: "actualNeeded",
+      label: "Actual Needed",
+      entryTotal: null,
+      reportTotal: actualNeeded,
+      gap: null,
+      isPercent: false,
+    })
+
+    totals.push({
+      key: "adjRequired",
+      label: "Adj. Required",
+      entryTotal: null,
+      reportTotal: adjRequired,
+      gap: null,
+      isPercent: false,
+    })
+
+    return totals
   }, [summaryPages, safeSummaryPage])
 
   const selectedDetailRow = useMemo(
@@ -1556,23 +1603,54 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                           </tr>
                         </thead>
                         <tbody>
-                          {summaryTotals.map((s) => (
-                            <tr key={s.key} className="border-b last:border-b-0">
-                              <td className="py-1.5 px-3 font-medium">{s.label}</td>
-                              <td className="py-1.5 px-2 text-right font-mono tabular-nums">
-                                {s.entryTotal !== 0 ? formatOutputNumber(s.entryTotal) : "—"}
-                              </td>
-                              <td className="py-1.5 px-2 text-right font-mono tabular-nums">
-                                {s.reportTotal !== 0 ? formatOutputNumber(s.reportTotal) : "—"}
-                              </td>
-                              <td className={cn(
-                                "py-1.5 px-3 text-right font-mono tabular-nums",
-                                s.gap === 0 ? "text-green-600" : "text-red-600 font-semibold",
-                              )}>
-                                {s.entryTotal === 0 && s.reportTotal === 0 ? "—" : `${s.gap >= 0 ? "+" : ""}${formatOutputNumber(s.gap)}`}
-                              </td>
-                            </tr>
-                          ))}
+                          {summaryTotals.map((s) => {
+                            const fmtVal = (v: number | null) => {
+                              if (v === null || v === 0) return "—"
+                              return s.isPercent ? `${v.toFixed(2)}%` : formatOutputNumber(v)
+                            }
+                            const fmtGap = (g: number | null) => {
+                              if (g === null) return "—"
+                              return s.isPercent ? `${g >= 0 ? "+" : ""}${g.toFixed(2)}%` : `${g >= 0 ? "+" : ""}${formatOutputNumber(g)}`
+                            }
+                            const hasNoValue = (s.entryTotal === null || s.entryTotal === 0) && (s.reportTotal === null || s.reportTotal === 0)
+
+                            // Special styling for adjustment rows
+                            const isAdjustment = s.key === "actualNeeded" || s.key === "adjRequired"
+                            const isAdjRequired = s.key === "adjRequired"
+                            const isPerLinePage = safeSummaryPage > 0
+                            const isAdjClickable = isAdjRequired && isPerLinePage && s.reportTotal !== null && s.reportTotal !== 0
+
+                            return (
+                              <tr
+                                key={s.key}
+                                className={cn(
+                                  "border-b last:border-b-0",
+                                  isAdjustment && "bg-muted/30",
+                                  isAdjClickable && "cursor-pointer hover:bg-accent/50",
+                                )}
+                                onClick={() => isAdjClickable && setAdjSheetOpen(true)}
+                              >
+                                <td className="py-1.5 px-3 font-medium">
+                                  {s.label}
+                                  {isAdjustment && (
+                                    <span className="ml-1 text-[10px] text-muted-foreground">(Report)</span>
+                                  )}
+                                </td>
+                                <td className="py-1.5 px-2 text-right font-mono tabular-nums">
+                                  {s.entryTotal === null ? "—" : (s.isPercent ? `${s.entryTotal.toFixed(2)}%` : formatOutputNumber(s.entryTotal))}
+                                </td>
+                                <td className="py-1.5 px-2 text-right font-mono tabular-nums">
+                                  {fmtVal(s.reportTotal)}
+                                </td>
+                                <td className={cn(
+                                  "py-1.5 px-3 text-right font-mono tabular-nums",
+                                  s.gap === 0 ? "text-green-600" : "text-red-600 font-semibold",
+                                )}>
+                                  {hasNoValue ? "—" : fmtGap(s.gap)}
+                                </td>
+                              </tr>
+                            )
+                          })}
                         </tbody>
                       </table>
                     </div>
@@ -1764,6 +1842,148 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           isRowDone={selectedDetailRowKey ? doneKeys.has(selectedDetailRowKey) : false}
           onToggleDoneAndClose={() => selectedDetailRowKey && handleToggleDoneAndClose(selectedDetailRowKey)}
         />
+
+        {/* Adjustment Distribution Sheet */}
+        <Sheet open={adjSheetOpen} onOpenChange={setAdjSheetOpen}>
+          <SheetContent className="h-[80svh] sm:h-[70svh] overflow-auto" side="bottom">
+            {(() => {
+              const currentPage = summaryPages[safeSummaryPage]
+              if (!currentPage) return null
+
+              const adjTotal = summaryTotals.find((s) => s.key === "adjRequired")?.reportTotal ?? 0
+              const availableShifts = currentPage.rows.length
+              const clampedShiftCount = Math.min(Math.max(adjShiftCount, 1), Math.max(availableShifts, 1))
+              const perShift = clampedShiftCount > 0 && adjTotal !== 0 ? adjTotal / clampedShiftCount : 0
+              const roundedTotal = clampedShiftCount > 0 ? perShift * clampedShiftCount : 0
+              const roundingDiff = adjTotal - roundedTotal
+
+              const selectedRows = currentPage.rows.slice(0, clampedShiftCount)
+
+              return (
+                <>
+                  <SheetHeader>
+                    <SheetTitle>
+                      <List className="h-4 w-4 inline-block mr-1 -mt-0.5" />
+                      Adjustment Distribution — {currentPage.label}
+                    </SheetTitle>
+                    <SheetDescription>
+                      Sebarkan adjustment ke shift-shift yang tersedia
+                    </SheetDescription>
+                  </SheetHeader>
+
+                  <div className="space-y-4 py-4">
+                    {/* Target Adjustment */}
+                    <div className="rounded-lg border p-4">
+                      <p className="text-sm text-muted-foreground mb-1">Target Adjustment (Report)</p>
+                      <p className={cn(
+                        "text-2xl font-bold font-mono",
+                        adjTotal > 0 ? "text-green-600" : adjTotal < 0 ? "text-red-600" : "text-foreground",
+                      )}>
+                        {adjTotal >= 0 ? "+" : ""}{formatOutputNumber(adjTotal)}
+                      </p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        Tersedia di {availableShifts} shift
+                      </p>
+                    </div>
+
+                    {/* Input */}
+                    <div className="space-y-2">
+                      <Label htmlFor="adj-shift-count" className="text-sm">
+                        Sebarkan ke berapa shift?
+                      </Label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          id="adj-shift-count"
+                          type="number"
+                          min={1}
+                          max={availableShifts}
+                          value={clampedShiftCount}
+                          onChange={(e) => {
+                            const v = parseInt(e.target.value, 10)
+                            if (!Number.isNaN(v) && v >= 1) {
+                              setAdjShiftCount(Math.min(v, availableShifts))
+                            }
+                          }}
+                          className="w-24 h-9 text-sm"
+                        />
+                        <span className="text-sm text-muted-foreground">
+                          dari {availableShifts} shift tersedia
+                        </span>
+                      </div>
+                      {clampedShiftCount === availableShifts && availableShifts > 0 && (
+                        <p className="text-xs text-amber-600">
+                          Semua shift akan terpengaruh
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Result */}
+                    {adjTotal !== 0 && clampedShiftCount > 0 && (
+                      <div className="rounded-lg border p-4 space-y-3">
+                        <div>
+                          <p className="text-sm text-muted-foreground mb-1">Hasil per shift</p>
+                          <p className="text-xl font-bold font-mono text-blue-600">
+                            {perShift >= 0 ? "+" : ""}{formatOutputNumber(perShift)}
+                          </p>
+                        </div>
+
+                        {/* Preview Table */}
+                        <div className="overflow-x-auto rounded-md border">
+                          <table className="w-full text-xs">
+                            <thead className="bg-muted/50">
+                              <tr className="border-b">
+                                <th className="text-left py-1.5 px-2 font-semibold text-muted-foreground">Tanggal</th>
+                                <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Shift</th>
+                                <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Regu</th>
+                                <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Per Shift</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {selectedRows.map((row, i) => (
+                                <tr key={row.key} className="border-b last:border-b-0">
+                                  <td className="py-1 px-2 font-mono">{row.dateKey}</td>
+                                  <td className="py-1 px-2 text-center font-mono">{row.shiftNumber}</td>
+                                  <td className="py-1 px-2 text-center font-mono">{row.reguKey}</td>
+                                  <td className={cn(
+                                    "py-1 px-2 text-right font-mono tabular-nums",
+                                    i < selectedRows.length - 1 || Math.abs(roundingDiff) > 0.001
+                                      ? "text-red-600"
+                                      : "text-green-600",
+                                  )}>
+                                    {i === selectedRows.length - 1 && Math.abs(roundingDiff) > 0.001
+                                      ? `${(perShift - roundingDiff) >= 0 ? "+" : ""}${formatOutputNumber(perShift - roundingDiff)}`
+                                      : `${perShift >= 0 ? "+" : ""}${formatOutputNumber(perShift)}`
+                                    }
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        {/* Total check */}
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-muted-foreground">Total ({clampedShiftCount} shifts)</span>
+                          <span className={cn(
+                            "font-mono font-semibold",
+                            Math.abs(roundingDiff) > 0.001 ? "text-amber-600" : "text-green-600",
+                          )}>
+                            {formatOutputNumber(roundedTotal)}
+                            {Math.abs(roundingDiff) > 0.001 && (
+                              <span className="ml-1 text-[10px] text-muted-foreground">
+                                (Δ {formatOutputNumber(Math.abs(roundingDiff))} rounding)
+                              </span>
+                            )}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )
+            })()}
+          </SheetContent>
+        </Sheet>
           </TabsContent>
 
           <TabsContent value="capacity" className="mt-4">

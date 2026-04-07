@@ -953,7 +953,36 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     const stdReport = totals.find((m) => m.key === "standardOutput")?.reportTotal ?? 0
     const actualEntry = totals.find((m) => m.key === "actualOutput")?.entryTotal ?? 0
     const actualReport = totals.find((m) => m.key === "actualOutput")?.reportTotal ?? 0
+    const goodEntry = totals.find((m) => m.key === "goodOutputKg")?.entryTotal ?? 0
+    const goodReport = totals.find((m) => m.key === "goodOutputKg")?.reportTotal ?? 0
+    const calEntry = totals.find((m) => m.key === "calendarTime")?.entryTotal ?? 0
+    const calReport = totals.find((m) => m.key === "calendarTime")?.reportTotal ?? 0
+    const schedLossEntry = totals.find((m) => m.key === "scheduleLoss")?.entryTotal ?? 0
+    const schedLossReport = totals.find((m) => m.key === "scheduleLoss")?.reportTotal ?? 0
+    const plannedDtEntry = totals.find((m) => m.key === "plannedDt")?.entryTotal ?? 0
+    const plannedDtReport = totals.find((m) => m.key === "plannedDt")?.reportTotal ?? 0
+    const unplannedDtEntry = totals.find((m) => m.key === "unplannedDt")?.entryTotal ?? 0
+    const unplannedDtReport = totals.find((m) => m.key === "unplannedDt")?.reportTotal ?? 0
 
+    // Availability Rate: Available Time / MPT * 100
+    const mptEntry = calEntry - schedLossEntry
+    const mptReport = calReport - schedLossReport
+    const availTimeEntry = mptEntry - plannedDtEntry - unplannedDtEntry
+    const availTimeReport = mptReport - plannedDtReport - unplannedDtReport
+    const arEntry = mptEntry !== 0 ? (availTimeEntry / mptEntry) * 100 : null
+    const arReport = mptReport !== 0 ? (availTimeReport / mptReport) * 100 : null
+    const arGap = (arEntry !== null && arReport !== null) ? arEntry - arReport : null
+
+    totals.push({
+      key: "availabilityRate",
+      label: "Availability Rate",
+      entryTotal: arEntry,
+      reportTotal: arReport,
+      gap: arGap,
+      isPercent: true,
+    })
+
+    // Performance Rate
     const prEntry = stdEntry !== 0 ? (actualEntry / stdEntry) * 100 : null
     const prReport = stdReport !== 0 ? (actualReport / stdReport) * 100 : null
     const prGap = (prEntry !== null && prReport !== null) ? prEntry - prReport : null
@@ -964,6 +993,38 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       entryTotal: prEntry,
       reportTotal: prReport,
       gap: prGap,
+      isPercent: true,
+    })
+
+    // Quality Rate: Good Output / Actual Output * 100
+    const qrEntry = actualEntry !== 0 ? (goodEntry / actualEntry) * 100 : null
+    const qrReport = actualReport !== 0 ? (goodReport / actualReport) * 100 : null
+    const qrGap = (qrEntry !== null && qrReport !== null) ? qrEntry - qrReport : null
+
+    totals.push({
+      key: "qualityRate",
+      label: "Quality Rate",
+      entryTotal: qrEntry,
+      reportTotal: qrReport,
+      gap: qrGap,
+      isPercent: true,
+    })
+
+    // OEE: AR * PR * QR / 10000
+    const oeeEntry = (arEntry !== null && prEntry !== null && qrEntry !== null)
+      ? (arEntry / 100) * (prEntry / 100) * (qrEntry / 100) * 100
+      : null
+    const oeeReport = (arReport !== null && prReport !== null && qrReport !== null)
+      ? (arReport / 100) * (prReport / 100) * (qrReport / 100) * 100
+      : null
+    const oeeGap = (oeeEntry !== null && oeeReport !== null) ? oeeEntry - oeeReport : null
+
+    totals.push({
+      key: "oee",
+      label: "OEE",
+      entryTotal: oeeEntry,
+      reportTotal: oeeReport,
+      gap: oeeGap,
       isPercent: true,
     })
 

@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -638,6 +639,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [summaryPage, setSummaryPage] = useState(0)
   const [adjSheetOpen, setAdjSheetOpen] = useState(false)
   const [adjShiftCount, setAdjShiftCount] = useState(1)
+  const [selectedItem, setSelectedItem] = useState("all")
   const [selectedDetailRowKey, setSelectedDetailRowKey] = useState<string | null>(null)
   const [detailNavigation, setDetailNavigation] = useState<{
     allRowsForLine: OeeComparisonTableRow[]
@@ -999,6 +1001,44 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
         : null,
     [appliedCalendarTimeRuleEnabled, appliedThresholds, comparisonBaseResult, selectedDetailRowKey]
   )
+
+  // Adjustment Distribution Sheet helpers (component-level useMemo to avoid setState during render)
+  const hasValidItemCode = (codes: string[] | undefined) =>
+    codes?.some((code) => code !== "(NONE)" && code !== "0" && code !== "") ?? false
+
+  const adjUniqueItems = useMemo(() => {
+    const page = summaryPages[safeSummaryPage]
+    if (!page) return []
+    const activeRows = page.rows.filter((row: OeeComparisonTableRow) => {
+      if (!hasValidItemCode(row.entryItemCodes) && !hasValidItemCode(row.reportItemCodes)) return false
+      if ((row.entryActualOutput ?? 0) <= 0 && (row.reportActualOutput ?? 0) <= 0) return false
+      if ((row.entryGoodOutputKg ?? 0) <= 0 && (row.reportGoodOutputKg ?? 0) <= 0) return false
+      return true
+    })
+    const items = new Set<string>()
+    activeRows.forEach((row) => {
+      const item = row.entryItemDescription || row.reportItemDescription
+      if (item && item !== "—") items.add(item)
+    })
+    return Array.from(items).sort()
+  }, [summaryPages, safeSummaryPage])
+
+  const adjItemFilteredRows = useMemo(() => {
+    const page = summaryPages[safeSummaryPage]
+    if (!page) return []
+    const activeRows = page.rows.filter((row: OeeComparisonTableRow) => {
+      if (!hasValidItemCode(row.entryItemCodes) && !hasValidItemCode(row.reportItemCodes)) return false
+      if ((row.entryActualOutput ?? 0) <= 0 && (row.reportActualOutput ?? 0) <= 0) return false
+      if ((row.entryGoodOutputKg ?? 0) <= 0 && (row.reportGoodOutputKg ?? 0) <= 0) return false
+      return true
+    })
+    if (selectedItem === "all") return activeRows
+    return activeRows.filter(
+      (row) =>
+        row.entryItemDescription === selectedItem ||
+        row.reportItemDescription === selectedItem,
+    )
+  }, [summaryPages, safeSummaryPage, selectedItem])
 
   function handleOpenDetail(rowKey: string) {
     setSelectedDetailRowKey(rowKey)
@@ -1851,26 +1891,13 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               if (!currentPage) return null
 
               const adjTotal = summaryTotals.find((s) => s.key === "adjRequired")?.reportTotal ?? 0
-              // Only count shifts that are truly active:
-              // 1. Has valid item (not "(NONE)" / "0" / "")
-              // 2. Actual Output > 0
-              // 3. Good Output Kg > 0
-              const hasValidItem = (codes: string[] | undefined) =>
-                codes?.some((code) => code !== "(NONE)" && code !== "0" && code !== "") ?? false
-              const isActiveShift = (row: typeof currentPage.rows[number]): boolean => {
-                if (!hasValidItem(row.entryItemCodes) && !hasValidItem(row.reportItemCodes)) return false
-                if ((row.entryActualOutput ?? 0) <= 0 && (row.reportActualOutput ?? 0) <= 0) return false
-                if ((row.entryGoodOutputKg ?? 0) <= 0 && (row.reportGoodOutputKg ?? 0) <= 0) return false
-                return true
-              }
-              const activeRows = currentPage.rows.filter(isActiveShift)
-              const availableShifts = activeRows.length
+              const availableShifts = adjItemFilteredRows.length
               const clampedShiftCount = Math.min(Math.max(adjShiftCount, 1), Math.max(availableShifts, 1))
               const perShift = clampedShiftCount > 0 && adjTotal !== 0 ? adjTotal / clampedShiftCount : 0
               const roundedTotal = clampedShiftCount > 0 ? perShift * clampedShiftCount : 0
               const roundingDiff = adjTotal - roundedTotal
 
-              const selectedRows = activeRows.slice(0, clampedShiftCount)
+              const selectedRows = adjItemFilteredRows.slice(0, clampedShiftCount)
 
               return (
                 <>
@@ -1900,6 +1927,28 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                     </div>
 
                     {/* Input */}
+                    <div className="space-y-2">
+                      <Label htmlFor="adj-item-select" className="text-sm">
+                        Pilih Item
+                      </Label>
+                      <Select
+                        value={selectedItem}
+                        onValueChange={(v) => { setSelectedItem(v); setAdjShiftCount(1) }}
+                      >
+                        <SelectTrigger id="adj-item-select" className="h-9 text-sm">
+                          <SelectValue placeholder="Pilih item" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="all">Semua Item ({adjUniqueItems.length})</SelectItem>
+                          {adjUniqueItems.map((item) => (
+                            <SelectItem key={item} value={item}>
+                              {item}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
                     <div className="space-y-2">
                       <Label htmlFor="adj-shift-count" className="text-sm">
                         Sebarkan ke berapa shift?
@@ -1953,7 +2002,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                               </tr>
                             </thead>
                             <tbody>
-                              {selectedRows.map((row, i) => (
+                              {selectedRows.map((row: OeeComparisonTableRow, i: number) => (
                                 <tr key={row.key} className="border-b last:border-b-0">
                                   <td className="py-1 px-2 font-mono">{row.dateKey}</td>
                                   <td className="py-1 px-2 text-center font-mono">{row.shiftNumber}</td>

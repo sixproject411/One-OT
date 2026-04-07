@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import * as XLSX from "xlsx-js-style"
-import { Database, FileSpreadsheet, BarChart3, Filter, Loader2, RotateCcw, Settings2, X } from "lucide-react"
+import { Database, FileSpreadsheet, BarChart3, Filter, Layers, List, Loader2, RotateCcw, Settings2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -1536,7 +1536,11 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
                     {/* Page label */}
                     <p className="text-sm font-semibold mb-2">
-                      {safeSummaryPage === 0 ? "📊 " : "📍 "}
+                      {safeSummaryPage === 0 ? (
+                        <Layers className="h-4 w-4 inline-block mr-1 -mt-0.5" />
+                      ) : (
+                        <List className="h-4 w-4 inline-block mr-1 -mt-0.5" />
+                      )}
                       {summaryPages[safeSummaryPage]?.label}
                     </p>
 

@@ -67,15 +67,12 @@ import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-util
 const ROW_HEIGHT = 60
 const OVERSCAN = 8
 
-const STATUS_CONFIG: Record<
-  OeeCapacityComparisonStatus,
-  { label: string; color: string; badgeVariant: "default" | "secondary" | "destructive" | "outline" }
-> = {
-  ok: { label: "OK", color: "text-green-600", badgeVariant: "default" },
-  mismatch: { label: "Selisih", color: "text-amber-600", badgeVariant: "secondary" },
-  "missing-master": { label: "Missing Master", color: "text-red-600", badgeVariant: "destructive" },
-  "missing-capacity": { label: "Missing Capacity", color: "text-orange-600", badgeVariant: "outline" },
-  "missing-both": { label: "Missing Both", color: "text-gray-600", badgeVariant: "outline" },
+const STATUS_CONFIG: Record<OeeCapacityComparisonStatus, { label: string }> = {
+  ok: { label: "OK" },
+  mismatch: { label: "Selisih" },
+  "missing-master": { label: "Missing Master" },
+  "missing-capacity": { label: "Missing Capacity" },
+  "missing-both": { label: "Missing Both" },
 }
 
 // ---------------------------------------------------------------------------
@@ -142,17 +139,17 @@ function MetricCellPair({
 // ---------------------------------------------------------------------------
 
 function StatusBadge({ status, onClick }: { status: OeeCapacityComparisonStatus; onClick?: () => void }) {
-  const cfg = STATUS_CONFIG[status]
+  const variant = status === "ok" ? "secondary" : "destructive"
   return (
     <Badge
-      variant={cfg.badgeVariant}
+      variant={variant}
       className={cn(
-        "text-xs whitespace-nowrap",
+        "text-xs font-medium",
         onClick && "cursor-pointer hover:opacity-80 transition-opacity",
       )}
       onClick={onClick}
     >
-      {cfg.label}
+      {STATUS_CONFIG[status].label}
     </Badge>
   )
 }
@@ -383,7 +380,7 @@ function VirtualTable({ rows, thresholds }: VirtualTableProps) {
                             className={cn(
                               "py-1.5 pl-2 text-right font-mono tabular-nums",
                               m.outcome === "match" ? "text-green-600" :
-                              m.outcome === "mismatch" ? "text-amber-600 font-semibold" :
+                              m.outcome === "mismatch" ? "text-red-600 font-semibold" :
                               "text-muted-foreground",
                             )}
                           >
@@ -813,12 +810,12 @@ export function OeeCapacityComparisonTab({
           </div>
 
           {/* Missing Master */}
-          <div className="rounded-md border border-red-200 dark:border-red-800 p-2">
+          <div className="rounded-md border border-orange-200 dark:border-orange-800 p-2">
             <p className="text-[11px] text-muted-foreground truncate">Miss. Master</p>
             {isLoading ? (
               <div className="h-5 w-8 bg-muted animate-pulse rounded mt-1" />
             ) : (
-              <p className="text-sm font-semibold text-red-600">{summary?.missingMasterCount ?? 0}</p>
+              <p className="text-sm font-semibold text-orange-600">{summary?.missingMasterCount ?? 0}</p>
             )}
           </div>
 

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -1028,28 +1029,6 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       isPercent: true,
     })
 
-    // Calculate Actual Report needed to match PR Entry
-    const actualNeeded = (prEntry !== null && stdReport !== 0) ? (prEntry / 100) * stdReport : null
-    const adjRequired = (actualNeeded !== null && actualReport !== null && actualReport !== 0) ? actualNeeded - actualReport : null
-
-    totals.push({
-      key: "actualNeeded",
-      label: "Actual Needed",
-      entryTotal: null,
-      reportTotal: actualNeeded,
-      gap: null,
-      isPercent: false,
-    })
-
-    totals.push({
-      key: "adjRequired",
-      label: "Adj. Required",
-      entryTotal: null,
-      reportTotal: adjRequired,
-      gap: null,
-      isPercent: false,
-    })
-
     return totals
   }, [summaryPages, safeSummaryPage])
 
@@ -1715,27 +1694,21 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                             }
                             const hasNoValue = (s.entryTotal === null || s.entryTotal === 0) && (s.reportTotal === null || s.reportTotal === 0)
 
-                            // Special styling for adjustment rows
-                            const isAdjustment = s.key === "actualNeeded" || s.key === "adjRequired"
-                            const isAdjRequired = s.key === "adjRequired"
-                            const isPerLinePage = safeSummaryPage > 0
-                            const isAdjClickable = isAdjRequired && isPerLinePage && s.reportTotal !== null && s.reportTotal !== 0
+                            // Only PR row is clickable (for Adjustment Distribution)
+                            const isPRRow = s.key === "performanceRate"
+                            const isPRClickable = isPRRow && s.reportTotal !== null && s.reportTotal !== 0 && s.gap !== null && s.gap !== 0
 
                             return (
                               <tr
                                 key={s.key}
                                 className={cn(
                                   "border-b last:border-b-0",
-                                  isAdjustment && "bg-muted/30",
-                                  isAdjClickable && "cursor-pointer hover:bg-accent/50",
+                                  isPRClickable && "cursor-pointer hover:bg-accent/50",
                                 )}
-                                onClick={() => isAdjClickable && setAdjSheetOpen(true)}
+                                onClick={() => isPRClickable && setAdjSheetOpen(true)}
                               >
                                 <td className="py-1.5 px-3 font-medium">
                                   {s.label}
-                                  {isAdjustment && (
-                                    <span className="ml-1 text-[10px] text-muted-foreground">(Report)</span>
-                                  )}
                                 </td>
                                 <td className="py-1.5 px-2 text-right font-mono tabular-nums">
                                   {s.entryTotal === null ? "—" : (s.isPercent ? `${s.entryTotal.toFixed(2)}%` : formatOutputNumber(s.entryTotal))}
@@ -1951,7 +1924,36 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               const currentPage = summaryPages[safeSummaryPage]
               if (!currentPage) return null
 
-              const adjTotal = summaryTotals.find((s) => s.key === "adjRequired")?.reportTotal ?? 0
+              // Compute PR and adjustment values locally
+              const stdEntry = summaryTotals.find((s) => s.key === "standardOutput")?.entryTotal ?? 0
+              const stdReport = summaryTotals.find((s) => s.key === "standardOutput")?.reportTotal ?? 0
+              const actualEntry = summaryTotals.find((s) => s.key === "actualOutput")?.entryTotal ?? 0
+              const actualReport = summaryTotals.find((s) => s.key === "actualOutput")?.reportTotal ?? 0
+              const _goodEntry = summaryTotals.find((s) => s.key === "goodOutputKg")?.entryTotal ?? 0
+              const _goodReport = summaryTotals.find((s) => s.key === "goodOutputKg")?.reportTotal ?? 0
+              const calEntry = summaryTotals.find((s) => s.key === "calendarTime")?.entryTotal ?? 0
+              const calReport = summaryTotals.find((s) => s.key === "calendarTime")?.reportTotal ?? 0
+              const schedLossEntry = summaryTotals.find((s) => s.key === "scheduleLoss")?.entryTotal ?? 0
+              const schedLossReport = summaryTotals.find((s) => s.key === "scheduleLoss")?.reportTotal ?? 0
+              const plannedDtEntry = summaryTotals.find((s) => s.key === "plannedDt")?.entryTotal ?? 0
+              const plannedDtReport = summaryTotals.find((s) => s.key === "plannedDt")?.reportTotal ?? 0
+              const unplannedDtEntry = summaryTotals.find((s) => s.key === "unplannedDt")?.entryTotal ?? 0
+              const unplannedDtReport = summaryTotals.find((s) => s.key === "unplannedDt")?.reportTotal ?? 0
+
+              const mptEntry = calEntry - schedLossEntry
+              const mptReport = calReport - schedLossReport
+              const availTimeEntry = mptEntry - plannedDtEntry - unplannedDtEntry
+              const availTimeReport = mptReport - plannedDtReport - unplannedDtReport
+              const _arEntry = mptEntry !== 0 ? (availTimeEntry / mptEntry) * 100 : null
+              const _arReport = mptReport !== 0 ? (availTimeReport / mptReport) * 100 : null
+
+              const prEntry = stdEntry !== 0 ? (actualEntry / stdEntry) * 100 : null
+              const prReport = stdReport !== 0 ? (actualReport / stdReport) * 100 : null
+
+              const actualNeeded = (prEntry !== null && stdReport !== 0) ? (prEntry / 100) * stdReport : null
+              const adjRequired = (actualNeeded !== null && actualReport !== null && actualReport !== 0) ? actualNeeded - actualReport : null
+
+              const adjTotal = adjRequired ?? 0
               const availableShifts = adjItemFilteredRows.length
               const clampedShiftCount = Math.min(Math.max(adjShiftCount, 1), Math.max(availableShifts, 1))
               const perShift = clampedShiftCount > 0 && adjTotal !== 0 ? adjTotal / clampedShiftCount : 0
@@ -1973,18 +1975,40 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                   </SheetHeader>
 
                   <div className="space-y-4 py-4">
-                    {/* Target Adjustment */}
-                    <div className="rounded-lg border p-4">
-                      <p className="text-sm text-muted-foreground mb-1">Target Adjustment (Report)</p>
-                      <p className={cn(
-                        "text-2xl font-bold font-mono",
-                        adjTotal > 0 ? "text-green-600" : adjTotal < 0 ? "text-red-600" : "text-foreground",
-                      )}>
-                        {adjTotal >= 0 ? "+" : ""}{formatOutputNumber(adjTotal)}
-                      </p>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Tersedia di {availableShifts} shift
-                      </p>
+                    {/* PR Comparison Info */}
+                    <div className="rounded-lg border p-4 space-y-3 bg-muted/20">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-1">PR Entry</p>
+                          <p className="text-xl font-bold font-mono text-blue-600">
+                            {prEntry !== null ? `${prEntry.toFixed(2)}%` : "—"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-1">PR Report</p>
+                          <p className="text-xl font-bold font-mono text-orange-600">
+                            {prReport !== null ? `${prReport.toFixed(2)}%` : "—"}
+                          </p>
+                        </div>
+                      </div>
+                      <Separator />
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-1">Actual Needed</p>
+                          <p className="text-lg font-bold font-mono">
+                            {actualNeeded !== null ? formatOutputNumber(actualNeeded) : "—"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-1">Adj. Required</p>
+                          <p className={cn(
+                            "text-lg font-bold font-mono",
+                            adjRequired !== null && adjRequired > 0 ? "text-green-600" : adjRequired !== null && adjRequired < 0 ? "text-red-600" : "",
+                          )}>
+                            {adjRequired !== null ? `${adjRequired >= 0 ? "+" : ""}${formatOutputNumber(adjRequired)}` : "—"}
+                          </p>
+                        </div>
+                      </div>
                     </div>
 
                     {/* Input */}

@@ -642,6 +642,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [adjShiftCount, setAdjShiftCount] = useState(1)
   const [selectedItem, setSelectedItem] = useState("all")
   const [selectedParam, setSelectedParam] = useState<"availabilityRate" | "performanceRate" | "qualityRate">("performanceRate")
+  const [showCompletePlan, setShowCompletePlan] = useState(false)
+  const [completePlanShiftCount, setCompletePlanShiftCount] = useState(1)
+  const [completePlanSelectedItem, setCompletePlanSelectedItem] = useState("all")
   const [selectedDetailRowKey, setSelectedDetailRowKey] = useState<string | null>(null)
   const [detailNavigation, setDetailNavigation] = useState<{
     allRowsForLine: OeeComparisonTableRow[]
@@ -1127,6 +1130,103 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     const targetNeeded = qrEntry !== null && actualReport !== 0 ? (qrEntry / 100) * actualReport : null
     const adjRequired = targetNeeded !== null ? targetNeeded - goodReport : null
     return { entryValue: qrEntry, reportValue: qrReport, targetNeeded, adjRequired, unitLabel: "kg", label: "Quality Rate" }
+  }
+
+  // Compute complete sequential adjustment plan to match ALL metrics (AR, PR, QR, OEE)
+  function computeCompleteAdjustmentPlan() {
+    const page = summaryPages[safeSummaryPage]
+    if (!page) return null
+
+    const hasValidItemCode = (codes: string[] | undefined) =>
+      codes?.some((code) => code !== "(NONE)" && code !== "0" && code !== "") ?? false
+    const isActiveShift = (row: OeeComparisonTableRow): boolean => {
+      if (!hasValidItemCode(row.entryItemCodes) && !hasValidItemCode(row.reportItemCodes)) return false
+      if ((row.entryActualOutput ?? 0) <= 0 && (row.reportActualOutput ?? 0) <= 0) return false
+      if ((row.entryGoodOutputKg ?? 0) <= 0 && (row.reportGoodOutputKg ?? 0) <= 0) return false
+      return true
+    }
+
+    // Filter rows by item selection
+    const activeRows = page.rows.filter(isActiveShift)
+    const planRows = completePlanSelectedItem === "all" ? activeRows : activeRows.filter(
+      (row) => row.entryItemDescription === completePlanSelectedItem || row.reportItemDescription === completePlanSelectedItem,
+    )
+
+    // Aggregate all values from filtered rows
+    const calEntry = planRows.reduce((s, r) => s + (r.entryCalendarTime ?? 0), 0)
+    const calReport = planRows.reduce((s, r) => s + (r.reportCalendarTime ?? 0), 0)
+    const schedLossEntry = planRows.reduce((s, r) => s + (r.entryScheduleLoss ?? 0), 0)
+    const schedLossReport = planRows.reduce((s, r) => s + (r.reportScheduleLoss ?? 0), 0)
+    const plannedDtEntry = planRows.reduce((s, r) => s + (r.entryPlannedDt ?? 0), 0)
+    const plannedDtReport = planRows.reduce((s, r) => s + (r.reportPlannedDt ?? 0), 0)
+    const unplannedDtEntry = planRows.reduce((s, r) => s + (r.entryUnplannedDt ?? 0), 0)
+    const unplannedDtReport = planRows.reduce((s, r) => s + (r.reportUnplannedDt ?? 0), 0)
+    const stdEntry = planRows.reduce((s, r) => s + (r.entryStandardOutput ?? 0), 0)
+    const stdReport = planRows.reduce((s, r) => s + (r.reportStandardOutput ?? 0), 0)
+    const actualEntry = planRows.reduce((s, r) => s + (r.entryActualOutput ?? 0), 0)
+    const actualReport = planRows.reduce((s, r) => s + (r.reportActualOutput ?? 0), 0)
+    const goodEntry = planRows.reduce((s, r) => s + (r.entryGoodOutputKg ?? 0), 0)
+    const goodReport = planRows.reduce((s, r) => s + (r.reportGoodOutputKg ?? 0), 0)
+
+    const mptEntry = calEntry - schedLossEntry
+    const mptReport = calReport - schedLossReport
+    const availTimeEntry = mptEntry - plannedDtEntry - unplannedDtEntry
+    const availTimeReport = mptReport - plannedDtReport - unplannedDtReport
+
+    const arEntry = mptEntry !== 0 ? (availTimeEntry / mptEntry) * 100 : null
+    const arReport = mptReport !== 0 ? (availTimeReport / mptReport) * 100 : null
+    const prEntry = stdEntry !== 0 ? (actualEntry / stdEntry) * 100 : null
+    const prReport = stdReport !== 0 ? (actualReport / stdReport) * 100 : null
+    const qrEntry = actualEntry !== 0 ? (goodEntry / actualEntry) * 100 : null
+    const qrReport = actualReport !== 0 ? (goodReport / actualReport) * 100 : null
+
+    const oeeEntry = (arEntry !== null && prEntry !== null && qrEntry !== null) ? (arEntry / 100) * (prEntry / 100) * (qrEntry / 100) * 100 : null
+    const oeeReport = (arReport !== null && prReport !== null && qrReport !== null) ? (arReport / 100) * (prReport / 100) * (qrReport / 100) * 100 : null
+
+    // Step 1: Fix AR
+    const arTargetAvailTime = arEntry !== null && mptReport !== 0 ? (arEntry / 100) * mptReport : null
+    const arAdj = arTargetAvailTime !== null ? arTargetAvailTime - availTimeReport : null
+
+    // Step 2: Fix PR
+    const prTargetActual = prEntry !== null && stdReport !== 0 ? (prEntry / 100) * stdReport : null
+    const prAdj = prTargetActual !== null ? prTargetActual - actualReport : null
+
+    // Step 3: Fix QR (use NEW Actual Output from Step 2)
+    const newActual = prTargetActual !== null ? prTargetActual : actualReport
+    const qrTargetGood = qrEntry !== null && newActual !== 0 ? (qrEntry / 100) * newActual : null
+    const qrAdj = qrTargetGood !== null ? qrTargetGood - goodReport : null
+
+    // New OEE after adjustment
+    const newAR = arEntry // AR is now matching entry
+    const newPR = prEntry // PR is now matching entry
+    const newQR = qrEntry // QR is now matching entry
+    const newOEE = (newAR !== null && newPR !== null && newQR !== null) ? (newAR / 100) * (newPR / 100) * (newQR / 100) * 100 : null
+
+    // Distribution per shift
+    const shiftCount = Math.min(Math.max(completePlanShiftCount, 1), Math.max(planRows.length, 1))
+    const perShiftDowntime = shiftCount > 0 && arAdj !== null ? arAdj / shiftCount : 0
+    const perShiftActual = shiftCount > 0 && prAdj !== null ? prAdj / shiftCount : 0
+    const perShiftGood = shiftCount > 0 && qrAdj !== null ? qrAdj / shiftCount : 0
+
+    // Unique items for dropdown
+    const uniqueItemsSet = new Set<string>()
+    activeRows.forEach(row => {
+      const item = row.entryItemDescription || row.reportItemDescription
+      if (item && item !== "—") uniqueItemsSet.add(item)
+    })
+    const uniqueItems = Array.from(uniqueItemsSet).sort()
+
+    return {
+      ar: { entry: arEntry, report: arReport, target: arTargetAvailTime, adjustment: arAdj, unit: "menit" },
+      pr: { entry: prEntry, report: prReport, target: prTargetActual, adjustment: prAdj, unit: "" },
+      qr: { entry: qrEntry, report: qrReport, target: qrTargetGood, adjustment: qrAdj, unit: "kg" },
+      oee: { entry: oeeEntry, report: oeeReport, newOEE: newOEE },
+      perShift: { downtime: perShiftDowntime, actual: perShiftActual, good: perShiftGood },
+      shiftCount,
+      availableShifts: planRows.length,
+      uniqueItems,
+      rows: planRows.slice(0, shiftCount),
+    }
   }
 
   function handleOpenDetail(rowKey: string) {
@@ -1743,9 +1843,12 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                             }
                             const hasNoValue = (s.entryTotal === null || s.entryTotal === 0) && (s.reportTotal === null || s.reportTotal === 0)
 
-                            // AR, PR, QR rows are clickable for Adjustment Distribution
+                            // AR, PR, QR rows are clickable for per-parameter Adjustment Distribution
                             const isAdjustableRow = s.key === "availabilityRate" || s.key === "performanceRate" || s.key === "qualityRate"
                             const isClickable = isAdjustableRow && s.reportTotal !== null && Math.abs(s.gap ?? 0) > 0.001
+                            // OEE row is clickable for Complete Adjustment Plan
+                            const isOEERow = s.key === "oee"
+                            const isOEERowClickable = isOEERow && Math.abs(s.gap ?? 0) > 0.001
 
                             return (
                               <tr
@@ -1753,11 +1856,14 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                                 className={cn(
                                   "border-b last:border-b-0",
                                   isClickable && "cursor-pointer hover:bg-accent/50",
+                                  isOEERowClickable && "cursor-pointer hover:bg-accent/50 font-semibold",
                                 )}
                                 onClick={() => {
                                   if (isClickable) {
                                     setSelectedParam(s.key as typeof selectedParam)
                                     setAdjSheetOpen(true)
+                                  } else if (isOEERowClickable) {
+                                    setShowCompletePlan(true)
                                   }
                                 }}
                               >
@@ -2172,6 +2278,196 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                             )}
                           </span>
                         </div>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )
+            })()}
+          </SheetContent>
+        </Sheet>
+
+        {/* Complete Adjustment Plan Sheet */}
+        <Sheet open={showCompletePlan} onOpenChange={(open) => { setShowCompletePlan(open); if (!open) { setCompletePlanShiftCount(1); setCompletePlanSelectedItem("all") } }}>
+          <SheetContent className="h-[85svh] sm:h-[80svh] overflow-auto px-6 py-4" side="bottom">
+            {(() => {
+              const plan = computeCompleteAdjustmentPlan()
+              if (!plan) return null
+
+              return (
+                <>
+                  <SheetHeader>
+                    <SheetTitle>
+                      <List className="h-4 w-4 inline-block mr-1 -mt-0.5" />
+                      Complete Adjustment Plan — {summaryPages[safeSummaryPage]?.label}
+                    </SheetTitle>
+                    <SheetDescription>
+                      Sequential adjustment to match AR, PR, QR, OEE with Entry
+                    </SheetDescription>
+                  </SheetHeader>
+
+                  <div className="space-y-4 py-4">
+                    {/* Step 1: AR */}
+                    <div className="rounded-lg border p-4 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <div className="h-6 w-6 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">1</div>
+                        <p className="font-semibold text-sm">Availability Rate: {plan.ar.report?.toFixed(2) ?? "—"}% → {plan.ar.entry?.toFixed(2) ?? "—"}%</p>
+                      </div>
+                      <p className="text-sm text-muted-foreground ml-8">
+                        Adj. to Downtime: <span className={cn("font-mono font-semibold", plan.ar.adjustment !== null && plan.ar.adjustment < 0 ? "text-green-600" : "text-red-600")}>
+                          {plan.ar.adjustment !== null ? `${plan.ar.adjustment >= 0 ? "+" : ""}${formatOutputNumber(plan.ar.adjustment)} ${plan.ar.unit}` : "—"}
+                        </span>
+                      </p>
+                      <p className="text-xs text-muted-foreground ml-8">
+                        → Available Time: {formatOutputNumber(
+                          (summaryPages[safeSummaryPage]?.rows ?? []).reduce((s: number, r: OeeComparisonTableRow) => s + (r.reportCalendarTime ?? 0) - (r.reportScheduleLoss ?? 0) - (r.reportPlannedDt ?? 0) - (r.reportUnplannedDt ?? 0), 0)
+                        )} → {plan.ar.target !== null ? formatOutputNumber(plan.ar.target) : "—"} {plan.ar.unit}
+                      </p>
+                    </div>
+
+                    {/* Step 2: PR */}
+                    <div className="rounded-lg border p-4 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <div className="h-6 w-6 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">2</div>
+                        <p className="font-semibold text-sm">Performance Rate: {plan.pr.report?.toFixed(2) ?? "—"}% → {plan.pr.entry?.toFixed(2) ?? "—"}%</p>
+                      </div>
+                      <p className="text-sm text-muted-foreground ml-8">
+                        Adj. to Actual Output: <span className={cn("font-mono font-semibold", plan.pr.adjustment !== null && plan.pr.adjustment > 0 ? "text-green-600" : "text-red-600")}>
+                          {plan.pr.adjustment !== null ? `${plan.pr.adjustment >= 0 ? "+" : ""}${formatOutputNumber(plan.pr.adjustment)}${plan.pr.unit ? ` ${plan.pr.unit}` : ""}` : "—"}
+                        </span>
+                      </p>
+                      <p className="text-xs text-muted-foreground ml-8">
+                        → Actual Output: {formatOutputNumber((summaryPages[safeSummaryPage]?.rows ?? []).reduce((s: number, r: OeeComparisonTableRow) => s + (r.reportActualOutput ?? 0), 0))} → {plan.pr.target !== null ? formatOutputNumber(plan.pr.target) : "—"}
+                      </p>
+                    </div>
+
+                    {/* Step 3: QR */}
+                    <div className="rounded-lg border p-4 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <div className="h-6 w-6 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center text-xs font-bold">3</div>
+                        <p className="font-semibold text-sm">Quality Rate: {plan.qr.report?.toFixed(2) ?? "—"}% → {plan.qr.entry?.toFixed(2) ?? "—"}%</p>
+                      </div>
+                      <p className="text-xs text-muted-foreground ml-8">
+                        (dengan Actual Output baru: {plan.pr.target !== null ? formatOutputNumber(plan.pr.target) : "—"})
+                      </p>
+                      <p className="text-sm text-muted-foreground ml-8">
+                        Adj. to Good Output: <span className={cn("font-mono font-semibold", plan.qr.adjustment !== null && plan.qr.adjustment > 0 ? "text-green-600" : "text-red-600")}>
+                          {plan.qr.adjustment !== null ? `${plan.qr.adjustment >= 0 ? "+" : ""}${formatOutputNumber(plan.qr.adjustment)} ${plan.qr.unit}` : "—"}
+                        </span>
+                      </p>
+                      <p className="text-xs text-muted-foreground ml-8">
+                        → Good Output: {formatOutputNumber((summaryPages[safeSummaryPage]?.rows ?? []).reduce((s: number, r: OeeComparisonTableRow) => s + (r.reportGoodOutputKg ?? 0), 0))} → {plan.qr.target !== null ? formatOutputNumber(plan.qr.target) : "—"} {plan.qr.unit}
+                      </p>
+                    </div>
+
+                    {/* Summary */}
+                    <div className="rounded-lg border p-4 bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800">
+                      <p className="text-sm font-semibold text-green-800 dark:text-green-200 mb-2">
+                        ✅ Setelah adjustment:
+                      </p>
+                      <div className="grid grid-cols-4 gap-3 text-center">
+                        <div>
+                          <p className="text-xs text-muted-foreground">AR</p>
+                          <p className="text-lg font-bold font-mono text-green-700">{plan.ar.entry?.toFixed(2) ?? "—"}%</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">PR</p>
+                          <p className="text-lg font-bold font-mono text-green-700">{plan.pr.entry?.toFixed(2) ?? "—"}%</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">QR</p>
+                          <p className="text-lg font-bold font-mono text-green-700">{plan.qr.entry?.toFixed(2) ?? "—"}%</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">OEE</p>
+                          <p className="text-lg font-bold font-mono text-green-700">{plan.oee.newOEE?.toFixed(2) ?? "—"}%</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* Controls */}
+                    <div className="space-y-3">
+                      {/* Item Selector */}
+                      <div className="space-y-2">
+                        <Label htmlFor="complete-plan-item" className="text-sm">Pilih Item</Label>
+                        <Select
+                          value={completePlanSelectedItem}
+                          onValueChange={(v) => { setCompletePlanSelectedItem(v); setCompletePlanShiftCount(1) }}
+                        >
+                          <SelectTrigger id="complete-plan-item" className="h-9 text-sm">
+                            <SelectValue placeholder="Pilih item" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">Semua Item ({plan.uniqueItems.length})</SelectItem>
+                            {plan.uniqueItems.map((item) => (
+                              <SelectItem key={item} value={item}>{item}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      {/* Shift Count */}
+                      <div className="space-y-2">
+                        <Label htmlFor="complete-plan-shift" className="text-sm">Sebarkan ke berapa shift?</Label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            id="complete-plan-shift"
+                            type="number"
+                            min={1}
+                            max={plan.availableShifts}
+                            value={plan.shiftCount}
+                            onChange={(e) => {
+                              const v = parseInt(e.target.value, 10)
+                              if (!Number.isNaN(v) && v >= 1) {
+                                setCompletePlanShiftCount(Math.min(v, plan.availableShifts))
+                              }
+                            }}
+                            className="w-24 h-9 text-sm"
+                          />
+                          <span className="text-sm text-muted-foreground">dari {plan.availableShifts} shift tersedia</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Preview Table */}
+                    {plan.rows.length > 0 && (
+                      <div className="overflow-x-auto rounded-md border">
+                        <table className="w-full text-xs">
+                          <thead className="bg-muted/50">
+                            <tr className="border-b">
+                              <th className="text-left py-1.5 px-2 font-semibold text-muted-foreground">Tanggal</th>
+                              <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Shift</th>
+                              <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Regu</th>
+                              <th className="text-left py-1.5 px-2 font-semibold text-muted-foreground">Item</th>
+                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Downtime</th>
+                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Actual</th>
+                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Good</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {plan.rows.map((row: OeeComparisonTableRow) => (
+                              <tr key={row.key} className="border-b last:border-b-0">
+                                <td className="py-1 px-2 font-mono">{row.dateKey}</td>
+                                <td className="py-1 px-2 text-center font-mono">{row.shiftNumber}</td>
+                                <td className="py-1 px-2 text-center font-mono">{row.reguKey}</td>
+                                <td className="py-1 px-2 text-xs truncate max-w-[140px]" title={row.entryItemDescription || row.reportItemDescription}>
+                                  {row.entryItemDescription || row.reportItemDescription || "—"}
+                                </td>
+                                <td className="py-1 px-2 text-right font-mono tabular-nums text-red-600">
+                                  {plan.perShift.downtime >= 0 ? "+" : ""}{formatOutputNumber(plan.perShift.downtime)}
+                                </td>
+                                <td className="py-1 px-2 text-right font-mono tabular-nums text-green-600">
+                                  {plan.perShift.actual >= 0 ? "+" : ""}{formatOutputNumber(plan.perShift.actual)}
+                                </td>
+                                <td className="py-1 px-2 text-right font-mono tabular-nums text-blue-600">
+                                  {plan.perShift.good >= 0 ? "+" : ""}{formatOutputNumber(plan.perShift.good)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     )}
                   </div>

@@ -2110,38 +2110,49 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                                 <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Regu</th>
                                 <th className="text-left py-1.5 px-2 font-semibold text-muted-foreground">Item</th>
                                 <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj/Shift</th>
-                                <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Actual Output</th>
+                                <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">
+                                  {selectedParam === "availabilityRate" ? "Avail. Time" : selectedParam === "qualityRate" ? "Good Output" : "Actual Output"}
+                                </th>
                                 <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">After Adj.</th>
                               </tr>
                             </thead>
                             <tbody>
-                              {selectedRows.map((row: OeeComparisonTableRow, i: number) => (
-                                <tr key={row.key} className="border-b last:border-b-0">
-                                  <td className="py-1 px-2 font-mono">{row.dateKey}</td>
-                                  <td className="py-1 px-2 text-center font-mono">{row.shiftNumber}</td>
-                                  <td className="py-1 px-2 text-center font-mono">{row.reguKey}</td>
-                                  <td className="py-1 px-2 text-xs truncate max-w-[160px]" title={row.entryItemDescription || row.reportItemDescription}>
-                                    {row.entryItemDescription || row.reportItemDescription || "—"}
-                                  </td>
-                                  <td className={cn(
-                                    "py-1 px-2 text-right font-mono tabular-nums",
-                                    i < selectedRows.length - 1 || Math.abs(roundingDiff) > 0.001
-                                      ? "text-red-600"
-                                      : "text-green-600",
-                                  )}>
-                                    {i === selectedRows.length - 1 && Math.abs(roundingDiff) > 0.001
-                                      ? `${(perShift - roundingDiff) >= 0 ? "+" : ""}${formatOutputNumber(perShift - roundingDiff)}`
-                                      : `${perShift >= 0 ? "+" : ""}${formatOutputNumber(perShift)}`
-                                    }
-                                  </td>
-                                  <td className="py-1 px-2 text-right font-mono tabular-nums">
-                                    {formatOutputNumber(row.reportActualOutput ?? 0)}
-                                  </td>
-                                  <td className="py-1 px-2 text-right font-mono tabular-nums text-blue-600 font-semibold">
-                                    {formatOutputNumber((row.reportActualOutput ?? 0) + perShift)}
-                                  </td>
-                                </tr>
-                              ))}
+                              {selectedRows.map((row: OeeComparisonTableRow, i: number) => {
+                                // Get current value based on selected parameter
+                                const currentValue = selectedParam === "availabilityRate"
+                                  ? (row.reportCalendarTime ?? 0) - (row.reportScheduleLoss ?? 0) - (row.reportPlannedDt ?? 0) - (row.reportUnplannedDt ?? 0)
+                                  : selectedParam === "qualityRate"
+                                  ? (row.reportGoodOutputKg ?? 0)
+                                  : (row.reportActualOutput ?? 0)
+
+                                return (
+                                  <tr key={row.key} className="border-b last:border-b-0">
+                                    <td className="py-1 px-2 font-mono">{row.dateKey}</td>
+                                    <td className="py-1 px-2 text-center font-mono">{row.shiftNumber}</td>
+                                    <td className="py-1 px-2 text-center font-mono">{row.reguKey}</td>
+                                    <td className="py-1 px-2 text-xs truncate max-w-[160px]" title={row.entryItemDescription || row.reportItemDescription}>
+                                      {row.entryItemDescription || row.reportItemDescription || "—"}
+                                    </td>
+                                    <td className={cn(
+                                      "py-1 px-2 text-right font-mono tabular-nums",
+                                      i < selectedRows.length - 1 || Math.abs(roundingDiff) > 0.001
+                                        ? "text-red-600"
+                                        : "text-green-600",
+                                    )}>
+                                      {i === selectedRows.length - 1 && Math.abs(roundingDiff) > 0.001
+                                        ? `${(perShift - roundingDiff) >= 0 ? "+" : ""}${formatOutputNumber(perShift - roundingDiff)}`
+                                        : `${perShift >= 0 ? "+" : ""}${formatOutputNumber(perShift)}`
+                                      }
+                                    </td>
+                                    <td className="py-1 px-2 text-right font-mono tabular-nums">
+                                      {formatOutputNumber(currentValue)}
+                                    </td>
+                                    <td className="py-1 px-2 text-right font-mono tabular-nums text-blue-600 font-semibold">
+                                      {formatOutputNumber(currentValue + perShift)}
+                                    </td>
+                                  </tr>
+                                )
+                              })}
                             </tbody>
                           </table>
                         </div>

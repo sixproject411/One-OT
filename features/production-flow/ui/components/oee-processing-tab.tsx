@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import * as XLSX from "xlsx-js-style"
-import { Database, FileSpreadsheet, Filter, Loader2, RotateCcw, Settings2, X } from "lucide-react"
+import { Database, FileSpreadsheet, BarChart3, Filter, Loader2, RotateCcw, Settings2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -131,6 +131,20 @@ const MISMATCH_METRIC_OPTIONS = [
   { key: "standardOutput", label: "Standard Output" },
   { key: "goodOutputKg", label: "Good Output Kg" },
   { key: "actualOutput", label: "Actual Output" },
+] as const
+
+const SUMMARY_TOTAL_METRICS = [
+  { key: "calendarTime", label: "Calendar Time", entryKey: "entryCalendarTime", reportKey: "reportCalendarTime" },
+  { key: "noOrder", label: "No Order", entryKey: "entryNoOrder", reportKey: "reportNoOrder" },
+  { key: "breakTime", label: "Break Time", entryKey: "entryBreakTime", reportKey: "reportBreakTime" },
+  { key: "maintenance", label: "Maintenance", entryKey: "entryMaintenance", reportKey: "reportMaintenance" },
+  { key: "trial", label: "Trial", entryKey: "entryTrial", reportKey: "reportTrial" },
+  { key: "scheduleLoss", label: "Schedule Loss", entryKey: "entryScheduleLoss", reportKey: "reportScheduleLoss" },
+  { key: "plannedDt", label: "Planned DT", entryKey: "entryPlannedDt", reportKey: "reportPlannedDt" },
+  { key: "unplannedDt", label: "Unplanned DT", entryKey: "entryUnplannedDt", reportKey: "reportUnplannedDt" },
+  { key: "standardOutput", label: "Standard Output", entryKey: "entryStandardOutput", reportKey: "reportStandardOutput" },
+  { key: "goodOutputKg", label: "Good Output Kg", entryKey: "entryGoodOutputKg", reportKey: "reportGoodOutputKg" },
+  { key: "actualOutput", label: "Actual Output", entryKey: "entryActualOutput", reportKey: "reportActualOutput" },
 ] as const
 
 function formatThresholdInput(value: number): string {
@@ -871,6 +885,26 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     [comparisonRows, hideMatchedRows, hideZeroRows, mismatchMetricFilter, appliedThresholds, columnFilters, doneKeys],
   )
 
+  const summaryTotals = useMemo(() => {
+    return SUMMARY_TOTAL_METRICS.map((m) => {
+      let entryTotal = 0
+      let reportTotal = 0
+      filteredComparisonRows.forEach((row) => {
+        const e = row[m.entryKey as keyof OeeComparisonTableRow] as number | null | undefined
+        const r = row[m.reportKey as keyof OeeComparisonTableRow] as number | null | undefined
+        if (e != null) entryTotal += e
+        if (r != null) reportTotal += r
+      })
+      return {
+        key: m.key,
+        label: m.label,
+        entryTotal,
+        reportTotal,
+        gap: entryTotal - reportTotal,
+      }
+    })
+  }, [filteredComparisonRows])
+
   const selectedDetailRow = useMemo(
     () =>
       selectedDetailRowKey && comparisonBaseResult
@@ -1426,6 +1460,55 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               <Badge variant="outline" className="text-[10px] whitespace-nowrap">
                 {filteredComparisonRows.length} / {comparisonRows.length}
               </Badge>
+
+              {/* Summary Total Popover */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs whitespace-nowrap">
+                    <BarChart3 className="h-3.5 w-3.5" />
+                    Summary Total
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-[min(92vw,520px)] p-0">
+                  <div className="p-3">
+                    <p className="text-sm font-semibold mb-2">Total dari Data yang Terfilter</p>
+                    <div className="max-h-[60vh] overflow-auto rounded-md border">
+                      <table className="w-full text-xs">
+                        <thead className="sticky top-0 bg-muted/80 backdrop-blur-sm">
+                          <tr className="border-b">
+                            <th className="text-left py-2 px-3 font-semibold text-muted-foreground">Metric</th>
+                            <th className="text-right py-2 px-2 font-semibold text-blue-600">Entry</th>
+                            <th className="text-right py-2 px-2 font-semibold text-orange-600">Report</th>
+                            <th className="text-right py-2 px-3 font-semibold text-muted-foreground">Selisih</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {summaryTotals.map((s) => (
+                            <tr key={s.key} className="border-b last:border-b-0">
+                              <td className="py-1.5 px-3 font-medium">{s.label}</td>
+                              <td className="py-1.5 px-2 text-right font-mono tabular-nums">
+                                {s.entryTotal !== 0 ? formatOutputNumber(s.entryTotal) : "—"}
+                              </td>
+                              <td className="py-1.5 px-2 text-right font-mono tabular-nums">
+                                {s.reportTotal !== 0 ? formatOutputNumber(s.reportTotal) : "—"}
+                              </td>
+                              <td className={cn(
+                                "py-1.5 px-3 text-right font-mono tabular-nums",
+                                s.gap === 0 ? "text-green-600" : "text-red-600 font-semibold",
+                              )}>
+                                {s.entryTotal === 0 && s.reportTotal === 0 ? "—" : `${s.gap >= 0 ? "+" : ""}${formatOutputNumber(s.gap)}`}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground mt-2">
+                      Berdasarkan {filteredComparisonRows.length} baris yang terfilter
+                    </p>
+                  </div>
+                </PopoverContent>
+              </Popover>
 
               <Popover>
                 <PopoverTrigger asChild>

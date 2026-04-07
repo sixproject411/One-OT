@@ -1998,7 +1998,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                                 <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Shift</th>
                                 <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Regu</th>
                                 <th className="text-left py-1.5 px-2 font-semibold text-muted-foreground">Item</th>
-                                <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Per Shift</th>
+                                <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj/Shift</th>
+                                <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Actual Output</th>
+                                <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">After Adj.</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -2020,6 +2022,12 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                                       ? `${(perShift - roundingDiff) >= 0 ? "+" : ""}${formatOutputNumber(perShift - roundingDiff)}`
                                       : `${perShift >= 0 ? "+" : ""}${formatOutputNumber(perShift)}`
                                     }
+                                  </td>
+                                  <td className="py-1 px-2 text-right font-mono tabular-nums">
+                                    {formatOutputNumber(row.reportActualOutput ?? 0)}
+                                  </td>
+                                  <td className="py-1 px-2 text-right font-mono tabular-nums text-blue-600 font-semibold">
+                                    {formatOutputNumber((row.reportActualOutput ?? 0) + perShift)}
                                   </td>
                                 </tr>
                               ))}

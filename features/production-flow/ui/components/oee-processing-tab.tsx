@@ -1851,12 +1851,19 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               if (!currentPage) return null
 
               const adjTotal = summaryTotals.find((s) => s.key === "adjRequired")?.reportTotal ?? 0
-              // Only count shifts where line actually has items (not empty/None)
+              // Only count shifts that are truly active:
+              // 1. Has valid item (not "(NONE)" / "0" / "")
+              // 2. Actual Output > 0
+              // 3. Good Output Kg > 0
               const hasValidItem = (codes: string[] | undefined) =>
                 codes?.some((code) => code !== "(NONE)" && code !== "0" && code !== "") ?? false
-              const activeRows = currentPage.rows.filter(
-                (row) => hasValidItem(row.entryItemCodes) || hasValidItem(row.reportItemCodes),
-              )
+              const isActiveShift = (row: typeof currentPage.rows[number]): boolean => {
+                if (!hasValidItem(row.entryItemCodes) && !hasValidItem(row.reportItemCodes)) return false
+                if ((row.entryActualOutput ?? 0) <= 0 && (row.reportActualOutput ?? 0) <= 0) return false
+                if ((row.entryGoodOutputKg ?? 0) <= 0 && (row.reportGoodOutputKg ?? 0) <= 0) return false
+                return true
+              }
+              const activeRows = currentPage.rows.filter(isActiveShift)
               const availableShifts = activeRows.length
               const clampedShiftCount = Math.min(Math.max(adjShiftCount, 1), Math.max(availableShifts, 1))
               const perShift = clampedShiftCount > 0 && adjTotal !== 0 ? adjTotal / clampedShiftCount : 0
@@ -1941,6 +1948,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                                 <th className="text-left py-1.5 px-2 font-semibold text-muted-foreground">Tanggal</th>
                                 <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Shift</th>
                                 <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Regu</th>
+                                <th className="text-left py-1.5 px-2 font-semibold text-muted-foreground">Item</th>
                                 <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Per Shift</th>
                               </tr>
                             </thead>
@@ -1950,6 +1958,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                                   <td className="py-1 px-2 font-mono">{row.dateKey}</td>
                                   <td className="py-1 px-2 text-center font-mono">{row.shiftNumber}</td>
                                   <td className="py-1 px-2 text-center font-mono">{row.reguKey}</td>
+                                  <td className="py-1 px-2 text-xs truncate max-w-[160px]" title={row.entryItemDescription || row.reportItemDescription}>
+                                    {row.entryItemDescription || row.reportItemDescription || "—"}
+                                  </td>
                                   <td className={cn(
                                     "py-1 px-2 text-right font-mono tabular-nums",
                                     i < selectedRows.length - 1 || Math.abs(roundingDiff) > 0.001

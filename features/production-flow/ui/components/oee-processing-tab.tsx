@@ -52,6 +52,7 @@ import {
   type ProductionItemsDocument,
 } from "@/features/production-flow/data/production-items-firestore"
 import { OeeCapacityComparisonTab } from "@/features/production-flow/ui/components/oee-capacity-comparison-tab"
+import { OeeDowntimeTab } from "@/features/production-flow/ui/components/oee-downtime-tab"
 import {
   buildOeeCapacityComparison,
   type OeeCapacityComparisonRow,
@@ -1813,12 +1814,15 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
       <CardContent className="space-y-4">
         <Tabs defaultValue="group-compare" className="w-full">
-          <TabsList className="grid w-full grid-cols-2 max-w-sm">
+          <TabsList className="grid w-full grid-cols-3 max-w-md">
             <TabsTrigger value="group-compare" className="text-xs">
               Group Compare
             </TabsTrigger>
             <TabsTrigger value="capacity" className="text-xs">
               Capacity
+            </TabsTrigger>
+            <TabsTrigger value="downtime" className="text-xs">
+              Downtime
             </TabsTrigger>
           </TabsList>
 
@@ -2665,6 +2669,10 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               projectId={projectId}
               reportMonthKey={reportMonthKey}
             />
+          </TabsContent>
+
+          <TabsContent value="downtime" className="mt-4">
+            <OeeDowntimeTab rows={comparisonRows} reportMonthKey={reportMonthKey} />
           </TabsContent>
         </Tabs>
       </CardContent>

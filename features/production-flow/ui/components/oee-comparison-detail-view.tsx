@@ -1,5 +1,6 @@
 "use client"
 
+import { useMemo } from "react"
 import { Check, CheckSquare, ChevronLeft, ChevronRight, Info, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -13,6 +14,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useIsMobile } from "@/hooks/use-mobile"
 
+import type { OeeCapacityComparisonRow } from "@/features/production-flow/ui/lib/oee-capacity-comparison"
+import { normalizeItemName } from "@/features/production-flow/ui/lib/oee-capacity-comparison"
 import type { ItemMetricRow, OeeComparisonMetricDetail, OeeComparisonMetricOutcome, OeeComparisonRow } from "@/features/production-flow/ui/lib/oee-comparison"
 
 interface OeeComparisonDetailViewProps {
@@ -26,6 +29,7 @@ interface OeeComparisonDetailViewProps {
   navigationLabel?: string
   isRowDone: boolean
   onToggleDoneAndClose: () => void
+  capacityRows: OeeCapacityComparisonRow[]
 }
 
 function formatComparisonDate(dateKey: string): string {
@@ -186,6 +190,53 @@ function getRateOutcomeVariant(
   }
 }
 
+function getCapacityStatusLabel(status: OeeCapacityComparisonRow["status"]): string {
+  switch (status) {
+    case "ok":
+      return "OK"
+    case "mismatch":
+      return "Selisih"
+    case "missing-master":
+      return "Missing Master"
+    case "missing-capacity":
+      return "Missing Capacity"
+    case "missing-both":
+      return "Missing Both"
+    default:
+      return status
+  }
+}
+
+function getCapacityStatusVariant(status: OeeCapacityComparisonRow["status"]): "outline" | "secondary" | "destructive" {
+  switch (status) {
+    case "ok":
+      return "secondary"
+    case "mismatch":
+    case "missing-master":
+    case "missing-capacity":
+    case "missing-both":
+      return "destructive"
+    default:
+      return "outline"
+  }
+}
+
+function collectLookupItemNames(row: OeeComparisonRow, itemMetric: ItemMetricRow | null): string[] {
+  const names = new Set<string>()
+
+  if (itemMetric?.itemDescription && itemMetric.itemDescription !== "-") {
+    names.add(itemMetric.itemDescription)
+  }
+  if (row.entryItemDescription && row.entryItemDescription !== "-") {
+    names.add(row.entryItemDescription)
+  }
+  if (row.reportItemDescription && row.reportItemDescription !== "-") {
+    names.add(row.reportItemDescription)
+  }
+
+  return Array.from(names)
+}
+
 function buildItemMetricDisplayRow(row: OeeComparisonRow, itemMetric: ItemMetricRow): OeeComparisonRow {
   const entryCalendarTime = itemMetric.entryCalendarTime
   const reportCalendarTime = itemMetric.reportCalendarTime
@@ -255,8 +306,31 @@ function buildItemMetricDisplayRow(row: OeeComparisonRow, itemMetric: ItemMetric
   }
 }
 
-function SingleItemBody({ row, itemMetric }: { row: OeeComparisonRow; itemMetric: ItemMetricRow | null }) {
+function SingleItemBody({
+  row,
+  itemMetric,
+  capacityRows,
+}: {
+  row: OeeComparisonRow
+  itemMetric: ItemMetricRow | null
+  capacityRows: OeeCapacityComparisonRow[]
+}) {
   const displayRow = itemMetric ? buildItemMetricDisplayRow(row, itemMetric) : row
+  const matchedCapacityRows = useMemo(() => {
+    if (capacityRows.length === 0) return []
+
+    const lookupNames = collectLookupItemNames(row, itemMetric)
+      .map((value) => normalizeItemName(value))
+      .filter(Boolean)
+
+    if (lookupNames.length === 0) return []
+
+    return capacityRows.filter(
+      (capacityRow) =>
+        capacityRow.lineNormalized === row.lineNumber &&
+        lookupNames.includes(capacityRow.itemNormalized),
+    )
+  }, [capacityRows, itemMetric, row])
 
   return (
     <div className="space-y-4">
@@ -638,6 +712,56 @@ function SingleItemBody({ row, itemMetric }: { row: OeeComparisonRow; itemMetric
       </div>
 
       <div className="space-y-2">
+        <p className="text-xs font-medium">Data Capacity</p>
+        {matchedCapacityRows.length > 0 ? (
+          <div className="space-y-2">
+            {matchedCapacityRows.map((capacityRow) => (
+              <div key={capacityRow.key} className="rounded-md border p-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="outline" className="text-[10px] sm:text-xs">
+                    {capacityRow.itemNo || "-"}
+                  </Badge>
+                  <span className="text-xs font-medium">{capacityRow.item}</span>
+                  <Badge variant={getCapacityStatusVariant(capacityRow.status)} className="text-[10px] sm:text-xs">
+                    {getCapacityStatusLabel(capacityRow.status)}
+                  </Badge>
+                </div>
+
+                <div className="mt-2 overflow-x-auto rounded-md border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="text-xs">Metric</TableHead>
+                        <TableHead className="text-xs text-right">Capacity</TableHead>
+                        <TableHead className="text-xs text-right">Master</TableHead>
+                        <TableHead className="text-xs text-right">Selisih</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {capacityRow.metricDetails.map((metric) => (
+                        <TableRow key={`${capacityRow.key}-${metric.key}`}>
+                          <TableCell className="text-xs">{metric.label}</TableCell>
+                          <TableCell className="text-right text-xs">{formatNumber(metric.capacityValue)}</TableCell>
+                          <TableCell className="text-right text-xs">{formatNumber(metric.masterValue)}</TableCell>
+                          <TableCell className="text-right text-xs">{formatNumber(metric.gapValue)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {capacityRow.notes.length > 0 ? (
+                  <p className="mt-2 text-[11px] text-muted-foreground">{capacityRow.notes.join(", ")}</p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">Tidak ada data capacity yang cocok untuk item ini.</p>
+        )}
+      </div>
+
+      <div className="space-y-2">
         <p className="text-xs font-medium">Catatan</p>
         {row.notes.length > 0 ? (
           <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
@@ -653,7 +777,7 @@ function SingleItemBody({ row, itemMetric }: { row: OeeComparisonRow; itemMetric
   )
 }
 
-function DetailBody({ row }: { row: OeeComparisonRow }) {
+function DetailBody({ row, capacityRows }: { row: OeeComparisonRow; capacityRows: OeeCapacityComparisonRow[] }) {
   const itemCodes = Object.keys(row.itemMetrics ?? {})
 
   if (itemCodes.length >= 2) {
@@ -669,22 +793,22 @@ function DetailBody({ row }: { row: OeeComparisonRow }) {
         </TabsList>
 
         <TabsContent value="total" className="mt-3">
-          <SingleItemBody row={row} itemMetric={null} />
+          <SingleItemBody row={row} itemMetric={null} capacityRows={capacityRows} />
         </TabsContent>
 
         {itemCodes.map((code) => (
           <TabsContent key={code} value={code} className="mt-3">
-            <SingleItemBody row={row} itemMetric={row.itemMetrics[code]} />
+            <SingleItemBody row={row} itemMetric={row.itemMetrics[code]} capacityRows={capacityRows} />
           </TabsContent>
         ))}
       </Tabs>
     )
   }
 
-  return <SingleItemBody row={row} itemMetric={null} />
+  return <SingleItemBody row={row} itemMetric={null} capacityRows={capacityRows} />
 }
 
-export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePrev, canNavigateNext, onNavigatePrev, onNavigateNext, navigationLabel, isRowDone, onToggleDoneAndClose }: OeeComparisonDetailViewProps) {
+export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePrev, canNavigateNext, onNavigatePrev, onNavigateNext, navigationLabel, isRowDone, onToggleDoneAndClose, capacityRows }: OeeComparisonDetailViewProps) {
   const isMobile = useIsMobile()
 
   if (!row) return null
@@ -755,7 +879,7 @@ export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePr
             </div>
           </SheetHeader>
           <div className="mt-4">
-            <DetailBody row={row} />
+            <DetailBody row={row} capacityRows={capacityRows} />
           </div>
         </SheetContent>
       </Sheet>
@@ -773,7 +897,7 @@ export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePr
           {navControls}
         </DialogHeader>
         <ScrollArea className="max-h-[70svh] pr-3">
-          <DetailBody row={row} />
+          <DetailBody row={row} capacityRows={capacityRows} />
         </ScrollArea>
       </DialogContent>
     </Dialog>

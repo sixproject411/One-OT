@@ -39,7 +39,23 @@ import {
   subscribeOeeReportByMonth,
   type OeeReportSavedDocument,
 } from "@/features/production-flow/data/oee-report-firestore"
+import {
+  subscribeOeeCapacityByMonth,
+  type OeeCapacitySavedDocument,
+} from "@/features/production-flow/data/oee-capacity-firestore"
+import {
+  subscribeOeeMasterCapacityByMonth,
+  type OeeMasterCapacitySavedDocument,
+} from "@/features/production-flow/data/oee-master-capacity-firestore"
+import {
+  subscribeLhpInputFgItemsByMonth,
+  type ProductionItemsDocument,
+} from "@/features/production-flow/data/production-items-firestore"
 import { OeeCapacityComparisonTab } from "@/features/production-flow/ui/components/oee-capacity-comparison-tab"
+import {
+  buildOeeCapacityComparison,
+  type OeeCapacityComparisonRow,
+} from "@/features/production-flow/ui/lib/oee-capacity-comparison"
 import {
   buildDateFormattedAoA,
   buildExportBaseFilename,
@@ -627,6 +643,12 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [entrySnapshotKey, setEntrySnapshotKey] = useState("")
   const [reportData, setReportData] = useState<OeeReportSavedDocument | null>(null)
   const [reportSnapshotKey, setReportSnapshotKey] = useState("")
+  const [capacityData, setCapacityData] = useState<OeeCapacitySavedDocument | null>(null)
+  const [capacitySnapshotKey, setCapacitySnapshotKey] = useState("")
+  const [masterCapacityData, setMasterCapacityData] = useState<OeeMasterCapacitySavedDocument | null>(null)
+  const [masterCapacitySnapshotKey, setMasterCapacitySnapshotKey] = useState("")
+  const [lhpItemsDoc, setLhpItemsDoc] = useState<ProductionItemsDocument | null>(null)
+  const [lhpItemsSnapshotKey, setLhpItemsSnapshotKey] = useState("")
 
   const [columnFilters, setColumnFilters] = useState<Record<ColumnFilterKey, Set<string>>>(createEmptyColumnFilters)
   const [matchToggleState, setMatchToggleState] = useState<Record<string, MatchToggleState>>({})
@@ -670,6 +692,42 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     const unsub = subscribeOeeEntryByMonth(projectId, reportMonthKey, (monthlyData) => {
       setEntryData(monthlyData)
       setEntrySnapshotKey(snapshotKey)
+    })
+
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeOeeCapacityByMonth(projectId, reportMonthKey, (monthlyData) => {
+      setCapacityData(monthlyData)
+      setCapacitySnapshotKey(snapshotKey)
+    })
+
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeOeeMasterCapacityByMonth(projectId, reportMonthKey, (monthlyData) => {
+      setMasterCapacityData(monthlyData)
+      setMasterCapacitySnapshotKey(snapshotKey)
+    })
+
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeLhpInputFgItemsByMonth(projectId, reportMonthKey, (monthlyData) => {
+      setLhpItemsDoc(monthlyData)
+      setLhpItemsSnapshotKey(snapshotKey)
     })
 
     return unsub
@@ -778,10 +836,36 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
   const scopedEntryData = entrySnapshotKey === activeMonthSnapshotKey ? entryData : null
   const scopedReportData = reportSnapshotKey === activeMonthSnapshotKey ? reportData : null
+  const scopedCapacityData = capacitySnapshotKey === activeMonthSnapshotKey ? capacityData : null
+  const scopedMasterCapacityData =
+    masterCapacitySnapshotKey === activeMonthSnapshotKey ? masterCapacityData : null
+  const scopedLhpItemsDoc = lhpItemsSnapshotKey === activeMonthSnapshotKey ? lhpItemsDoc : null
 
   const entryLoading = Boolean(activeMonthSnapshotKey) && entrySnapshotKey !== activeMonthSnapshotKey
   const reportLoading = Boolean(activeMonthSnapshotKey) && reportSnapshotKey !== activeMonthSnapshotKey
+  const capacityLoading = Boolean(activeMonthSnapshotKey) && capacitySnapshotKey !== activeMonthSnapshotKey
+  const masterCapacityLoading =
+    Boolean(activeMonthSnapshotKey) && masterCapacitySnapshotKey !== activeMonthSnapshotKey
+  const lhpItemsLoading = Boolean(activeMonthSnapshotKey) && lhpItemsSnapshotKey !== activeMonthSnapshotKey
   const isLoading = entryLoading || reportLoading
+
+  const capacityComparisonRows = useMemo<OeeCapacityComparisonRow[]>(() => {
+    if (!scopedCapacityData?.aoa || !scopedMasterCapacityData?.aoa || !scopedLhpItemsDoc) return []
+    if (capacityLoading || masterCapacityLoading || lhpItemsLoading) return []
+
+    return buildOeeCapacityComparison({
+      capacityAoa: scopedCapacityData.aoa as CellValue[][],
+      masterCapacityAoa: scopedMasterCapacityData.aoa as CellValue[][],
+      lhpItems: scopedLhpItemsDoc.items,
+    }).rows
+  }, [
+    capacityLoading,
+    lhpItemsLoading,
+    masterCapacityLoading,
+    scopedCapacityData,
+    scopedLhpItemsDoc,
+    scopedMasterCapacityData,
+  ])
 
   const comparisonBaseResult = useMemo(() => {
     if (!scopedEntryData?.aoa || !scopedReportData?.aoa) return null
@@ -790,7 +874,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       reportAoa: scopedReportData.aoa as CellValue[][],
       activeLineNumbers,
     })
-  }, [activeLineNumbers, scopedEntryData?.aoa, scopedReportData?.aoa])
+  }, [activeLineNumbers, scopedEntryData, scopedReportData])
 
   const comparisonResult = useMemo(() => {
     if (!comparisonBaseResult) return null
@@ -2164,6 +2248,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           navigationLabel={detailNavigation ? `${detailNavigation.currentIndex + 1} / ${detailNavigation.allRowsForLine.length}` : undefined}
           isRowDone={selectedDetailRowKey ? doneKeys.has(selectedDetailRowKey) : false}
           onToggleDoneAndClose={() => selectedDetailRowKey && handleToggleDoneAndClose(selectedDetailRowKey)}
+          capacityRows={capacityComparisonRows}
         />
 
         {/* Adjustment Distribution Sheet */}

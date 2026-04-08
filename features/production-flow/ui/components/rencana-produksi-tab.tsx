@@ -1783,7 +1783,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     if (slotId === "attendance") {
       let firstMonthKey: string | null = null
-      let savedCount = 0
+      const detectedMonths: string[] = []
+      let mergedAoa: (string | number | null)[][] | null = null
 
       for (const file of slotState.files) {
         const workbookForRun = await readWorkbookFile(file)
@@ -1797,35 +1798,47 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         if (aoa.length <= 1) continue
         const monthKey = deriveMonthKeyFromAttendanceAoA(aoa) ?? reportMonth
         if (!firstMonthKey) firstMonthKey = monthKey
-        const saveResult = await saveAttendanceByMonth(projectId, monthKey, {
-          aoa: serializeAoa(aoa as unknown[][]),
-          metadata: {
-            fileName: file.name,
-            presetId: "attendance",
-            monthKey,
-            weekMode: "auto",
-            customEndDays: [],
-            sheetName: ATTENDANCE_SHEET_NAME,
-            rowCount: aoa.length,
-            colCount: aoa[0]?.length ?? 0,
-          },
-          savedBy,
-        })
-        if (saveResult.error) {
-          throw new Error(saveResult.error)
+
+        detectedMonths.push(monthKey)
+
+        if (!mergedAoa) {
+          mergedAoa = aoa
+          continue
         }
-        savedCount += 1
+
+        mergedAoa.push(...aoa.slice(1))
       }
 
-      if (savedCount === 0) {
+      if (!mergedAoa || mergedAoa.length <= 1) {
         throw new Error("Tidak ada file Attendance yang valid untuk disimpan")
+      }
+
+      const verifiedMonth = resolveVerifiedMonth(detectedMonths, "Attendance")
+      const saveResult = await saveAttendanceByMonth(projectId, verifiedMonth, {
+        aoa: serializeAoa(mergedAoa as unknown[][]),
+        metadata: {
+          fileName: slotState.files.map((file) => file.name).join(", "),
+          presetId: "attendance",
+          monthKey: verifiedMonth,
+          weekMode: "auto",
+          customEndDays: [],
+          sheetName: ATTENDANCE_SHEET_NAME,
+          rowCount: mergedAoa.length,
+          colCount: mergedAoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
       }
 
       return {
         detectedPreset: "attendance",
-        monthKey: firstMonthKey ?? reportMonth,
-        savedCount,
-        message: `${savedCount} file Attendance tersimpan ke ${slotConfig.saveTargetLabel}`,
+        monthKey: verifiedMonth ?? firstMonthKey ?? reportMonth,
+        rowCount: mergedAoa.length,
+        colCount: mergedAoa[0]?.length ?? 0,
+        savedCount: mergedAoa.length - 1,
+        message: `${slotState.files.length} file Attendance digabung dan tersimpan ke ${slotConfig.saveTargetLabel}`,
       }
     }
 

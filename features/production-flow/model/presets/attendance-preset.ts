@@ -126,9 +126,9 @@ export interface AttendanceRecord {
 function formatDateValue(value: unknown): string {
   if (!value) return ""
   if (value instanceof Date) {
-    const y = value.getFullYear()
-    const m = String(value.getMonth() + 1).padStart(2, "0")
-    const d = String(value.getDate()).padStart(2, "0")
+    const y = value.getUTCFullYear()
+    const m = String(value.getUTCMonth() + 1).padStart(2, "0")
+    const d = String(value.getUTCDate()).padStart(2, "0")
     return `${y}-${m}-${d}`
   }
   if (typeof value === "number") {
@@ -142,6 +142,37 @@ function formatDateValue(value: unknown): string {
     }
   }
   return String(value)
+}
+
+function formatAttendanceDateCell(cell: XLSX.CellObject | undefined): string {
+  if (!cell) return ""
+
+  if (typeof cell.w === "string") {
+    const match = cell.w.trim().match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/)
+    if (match) {
+      const [, dayText, monthText, yearText] = match
+      const monthMap: Record<string, string> = {
+        Jan: "01",
+        Feb: "02",
+        Mar: "03",
+        Apr: "04",
+        May: "05",
+        Jun: "06",
+        Jul: "07",
+        Aug: "08",
+        Sep: "09",
+        Oct: "10",
+        Nov: "11",
+        Dec: "12",
+      }
+      const month = monthMap[monthText]
+      if (month) {
+        return `${yearText}-${month}-${String(Number(dayText)).padStart(2, "0")}`
+      }
+    }
+  }
+
+  return formatDateValue(cell.v)
 }
 
 function cellStr(value: unknown): string {
@@ -211,10 +242,14 @@ export function extractAttendanceRecords(worksheet: XLSX.WorkSheet): AttendanceR
 
   // Data starts at row index 2 (row 3 in Excel, 0-indexed)
   for (let r = 2; r <= range.e.r; r++) {
-    const getCell = (header: AttendanceColumnHeader): unknown => {
+    const getCellObject = (header: AttendanceColumnHeader): XLSX.CellObject | undefined => {
       const colIdx = colIndices[header]
       if (colIdx === undefined) return undefined
-      const cell = worksheet[XLSX.utils.encode_cell({ r, c: colIdx })]
+      return worksheet[XLSX.utils.encode_cell({ r, c: colIdx })]
+    }
+
+    const getCell = (header: AttendanceColumnHeader): unknown => {
+      const cell = getCellObject(header)
       return cell ? cell.v : undefined
     }
 
@@ -225,7 +260,7 @@ export function extractAttendanceRecords(worksheet: XLSX.WorkSheet): AttendanceR
     records.push({
       employeeId,
       employeeName: cellStr(getCell("Employee Name")),
-      attendanceDate: formatDateValue(getCell("Attendance Date")),
+      attendanceDate: formatAttendanceDateCell(getCellObject("Attendance Date")),
       day: cellStr(getCell("Day")),
       shiftCode: cellStr(getCell("Shift Code")),
       shiftName: cellStr(getCell("Shift Name")),
@@ -319,8 +354,11 @@ export function deriveMonthKeyFromAttendanceAoA(
     const row = aoa[r]
     if (!row) continue
     const dateVal = row[dateColIdx]
-    if (typeof dateVal === "string" && /^\d{4}-\d{2}/.test(dateVal)) {
-      return dateVal.slice(0, 7)
+    if (typeof dateVal === "string") {
+      const match = dateVal.match(/^(\d{4}-\d{2})/)
+      if (match) {
+        return match[1]
+      }
     }
   }
   return null

@@ -75,7 +75,20 @@ function sanitizeEnabledPresets(raw: unknown): ProductionFlowPresetId[] {
       typeof item === "string" && validSet.has(item),
   )
 
-  return filtered.length > 0 ? filtered : [...ORDERED_PRESET_IDS]
+  if (filtered.length === 0) {
+    return [...ORDERED_PRESET_IDS]
+  }
+
+  // Auto-merge new presets added to ORDERED_PRESET_IDS that aren't in saved config yet
+  const filteredSet = new Set(filtered)
+  const merged = [...filtered]
+  for (const id of ORDERED_PRESET_IDS) {
+    if (!filteredSet.has(id)) {
+      merged.push(id)
+    }
+  }
+
+  return merged
 }
 
 function parseConfig(raw: unknown): PresetVisibilityConfig {

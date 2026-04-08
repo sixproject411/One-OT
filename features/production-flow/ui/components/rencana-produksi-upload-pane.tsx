@@ -610,6 +610,8 @@ export function RencanaProduksiUploadPane({
                   </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="auto">Auto (Recommended)</SelectItem>
+                      {enabledPresets.has("attendance") ? <SelectItem value="attendance">Attendance</SelectItem> : null}
+                      {enabledPresets.has("attendance-manual") ? <SelectItem value="attendance-manual">Attendance Manual</SelectItem> : null}
                       {enabledPresets.has("rp-wafer") ? <SelectItem value="rp-wafer">RP Wafer</SelectItem> : null}
                       {enabledPresets.has("lhp-input-fg") ? <SelectItem value="lhp-input-fg">LHP Oracle - Input FG</SelectItem> : null}
                       {enabledPresets.has("eepe") ? <SelectItem value="eepe">EEPE</SelectItem> : null}

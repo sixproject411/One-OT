@@ -15,6 +15,7 @@ import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import { saveAttendanceByMonth } from "@/features/production-flow/data/attendance-firestore"
+import { saveAttendanceManualByMonth } from "@/features/production-flow/data/attendance-manual-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeCapacityByMonth } from "@/features/production-flow/data/oee-capacity-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
@@ -86,7 +87,10 @@ import {
   deriveMonthKeyFromAttendanceAoA,
   ATTENDANCE_SHEET_NAME,
 } from "@/features/production-flow/model/presets/attendance-preset"
-import { buildAttendanceManualPreview } from "@/features/production-flow/model/presets/attendance-manual-preset"
+import {
+  buildAttendanceManualAoA,
+  buildAttendanceManualPreview,
+} from "@/features/production-flow/model/presets/attendance-manual-preset"
 import { findCapacitySheetName } from "@/features/production-flow/model/presets/oee-entry-preset"
 import {
   getRpWaferMonthSelection,
@@ -1864,6 +1868,51 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         colCount: mergedAoa[0]?.length ?? 0,
         savedCount: mergedAoa.length - 1,
         message: `${slotState.files.length} file Attendance digabung dan tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
+    if (slotId === "attendance-manual") {
+      if (!reportMonth) {
+        throw new Error("Pilih bulan verifikasi terlebih dahulu")
+      }
+      const file = slotState.files[0]
+      if (!file) {
+        throw new Error("Tidak ada file Attendance Manual dipilih")
+      }
+      const workbookForRun = await readWorkbookFile(file)
+      const detected = detectPreset(workbookForRun)
+      if (detected !== "attendance-manual") {
+        throw new Error(`Preset terdeteksi ${detected}, bukan attendance-manual`)
+      }
+      const aoa = buildAttendanceManualAoA(workbookForRun, reportMonth)
+      if (!hasMonthlyDataRows("attendance-manual", aoa)) {
+        throw new Error(`Tidak ada data Attendance Manual untuk bulan ${reportMonth}`)
+      }
+      const sheetName = `ATTENDANCE_MANUAL_${reportMonth}`
+      const saveResult = await saveAttendanceManualByMonth(projectId, reportMonth, {
+        aoa: serializeAoa(aoa as unknown[][]),
+        metadata: {
+          fileName: file.name,
+          presetId: "attendance-manual",
+          monthKey: reportMonth,
+          weekMode: "auto",
+          customEndDays: [],
+          sheetName,
+          rowCount: aoa.length,
+          colCount: aoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+      return {
+        detectedPreset: "attendance-manual",
+        monthKey: reportMonth,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: aoa.length - 1,
+        message: `Attendance Manual tersimpan ke ${slotConfig.saveTargetLabel}`,
       }
     }
 

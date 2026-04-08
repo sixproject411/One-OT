@@ -19,6 +19,7 @@ export type ProductionFlowPresetModeKey = ProductionFlowPresetKey | "auto"
 
 export type ProductionFlowBundleSlotId =
   | "attendance"
+  | "attendance-manual"
   | "rp-wafer-awal"
   | "rp-wafer-update"
   | "lhp-oracle"
@@ -123,6 +124,14 @@ const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfi
     expectedPreset: "attendance",
     uploadModeKey: "attendance",
     saveTargetLabel: "Rekap Data > Attendance",
+  },
+  {
+    id: "attendance-manual",
+    label: "Attendance Manual",
+    description: "Upload file absensi manual produksi (ABSENSI MANUAL TK PRODUKSI). Satu file per bulan.",
+    expectedPreset: "attendance-manual",
+    uploadModeKey: "attendance-manual",
+    saveTargetLabel: "Rekap Data > Attendance Manual",
   },
   {
     id: "rp-wafer-awal",

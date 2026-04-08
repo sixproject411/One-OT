@@ -18,6 +18,7 @@ import {
   subscribeOeeDowntimeDoneState,
   toggleOeeDowntimeDoneKey,
 } from "@/features/production-flow/data/oee-downtime-done-firestore"
+import { OeeDowntimeDetailView } from "@/features/production-flow/ui/components/oee-downtime-detail-view"
 import {
   buildExportBaseFilename,
   buildSanitizedCsv,
@@ -86,17 +87,19 @@ function RowCard({
   row,
   isDone,
   onToggleDone,
+  onOpen,
 }: {
   row: OeeDowntimeRow
   isDone: boolean
   onToggleDone: (checked: boolean) => void
+  onOpen: () => void
 }) {
   const plannedBadge = getChecksumBadge(row.plannedBreakdownStatus)
   const unplannedBadge = getChecksumBadge(row.unplannedBreakdownStatus)
 
   return (
     <Card>
-      <CardHeader className="space-y-2 pb-3">
+      <CardHeader className="space-y-2 pb-3 cursor-pointer" onClick={onOpen}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-sm">{row.lineLabel} • {row.shiftLabel}</CardTitle>
           <div className="flex items-center gap-2">
@@ -105,6 +108,7 @@ function RowCard({
               <Checkbox
                 checked={isDone}
                 onCheckedChange={(checked) => onToggleDone(!!checked)}
+                onClick={(event) => event.stopPropagation()}
                 aria-label={`Tandai done downtime untuk ${row.lineLabel} ${row.shiftLabel}`}
               />
               <span className="text-[10px] text-muted-foreground">Done</span>
@@ -153,12 +157,18 @@ function RowCard({
 
 function OtherTimeLossPopover({ row }: { row: OeeDowntimeRow }) {
   return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" className="h-auto px-2 py-1 text-[11px] font-mono text-muted-foreground">
-          {formatNumber(row.entryCalendarTime)} / {formatNumber(row.reportCalendarTime)}
-        </Button>
-      </PopoverTrigger>
+      <Popover>
+        <PopoverTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-auto px-2 py-1 text-[11px] font-mono text-muted-foreground"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => event.stopPropagation()}
+          >
+            {formatNumber(row.entryCalendarTime)} / {formatNumber(row.reportCalendarTime)}
+          </Button>
+        </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(92vw,300px)] p-3">
         <div className="space-y-2">
           <p className="text-xs font-semibold">Other Time Loss</p>
@@ -202,6 +212,7 @@ export function OeeDowntimeTab({ projectId, rows, reportMonthKey }: OeeDowntimeT
   const [onlyChecksumIssue, setOnlyChecksumIssue] = useState(false)
   const [sortBy, setSortBy] = useState<OeeDowntimeSortKey>("date-desc")
   const [doneKeys, setDoneKeys] = useState<Set<string>>(new Set())
+  const [selectedRow, setSelectedRow] = useState<OeeDowntimeRow | null>(null)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
 
@@ -322,6 +333,16 @@ export function OeeDowntimeTab({ projectId, rows, reportMonthKey }: OeeDowntimeT
 
     setDoneKeys(new Set())
     toast.success("Status done downtime berhasil direset")
+  }
+
+  function handleOpenDetail(row: OeeDowntimeRow) {
+    setSelectedRow(row)
+  }
+
+  function handleDetailOpenChange(open: boolean) {
+    if (!open) {
+      setSelectedRow(null)
+    }
   }
 
   if (rows.length === 0) {
@@ -477,7 +498,11 @@ export function OeeDowntimeTab({ projectId, rows, reportMonthKey }: OeeDowntimeT
                   const unplannedBadge = getChecksumBadge(row.unplannedBreakdownStatus)
 
                   return (
-                    <tr key={row.key} className={index % 2 === 0 ? "border-b bg-background" : "border-b bg-muted/20"}>
+                    <tr
+                      key={row.key}
+                      className={index % 2 === 0 ? "border-b bg-background cursor-pointer hover:bg-accent/40" : "border-b bg-muted/20 cursor-pointer hover:bg-accent/40"}
+                      onClick={() => handleOpenDetail(row)}
+                    >
                       <td className="px-2 py-2 font-mono">{formatDate(row.dateKey)}</td>
                       <td className="px-2 py-2 font-mono">{row.lineLabel}</td>
                       <td className="px-2 py-2">{row.shiftLabel}</td>
@@ -506,6 +531,8 @@ export function OeeDowntimeTab({ projectId, rows, reportMonthKey }: OeeDowntimeT
                         <Checkbox
                           checked={doneKeys.has(row.key)}
                           onCheckedChange={(checked) => handleToggleDone(row.key, !!checked)}
+                          onClick={(event) => event.stopPropagation()}
+                          onKeyDown={(event) => event.stopPropagation()}
                           aria-label={`Tandai done downtime untuk ${row.lineLabel} ${row.shiftLabel}`}
                         />
                       </td>
@@ -530,10 +557,19 @@ export function OeeDowntimeTab({ projectId, rows, reportMonthKey }: OeeDowntimeT
               row={row}
               isDone={doneKeys.has(row.key)}
               onToggleDone={(checked) => handleToggleDone(row.key, checked)}
+              onOpen={() => handleOpenDetail(row)}
             />
           ))
         )}
       </div>
+
+      <OeeDowntimeDetailView
+        row={selectedRow}
+        open={Boolean(selectedRow)}
+        onOpenChange={handleDetailOpenChange}
+        isRowDone={selectedRow ? doneKeys.has(selectedRow.key) : false}
+        onToggleDone={() => selectedRow && handleToggleDone(selectedRow.key, !doneKeys.has(selectedRow.key))}
+      />
 
       <div className="rounded-md border bg-muted/20 p-3 text-xs text-muted-foreground">
         <div className="flex items-start gap-2">

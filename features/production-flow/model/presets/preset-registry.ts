@@ -2,6 +2,10 @@ import * as XLSX from "xlsx-js-style"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import {
+  applyAttendancePreset,
+  isAttendanceWorkbook,
+} from "@/features/production-flow/model/presets/attendance-preset"
+import {
   applyBpRekapBsPreset,
   isBpRekapBsWorkbook,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
@@ -35,6 +39,7 @@ import {
 export type MonthlyPlanPresetMode =
   | "auto"
   | "none"
+  | "attendance"
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
@@ -47,6 +52,7 @@ export type MonthlyPlanPresetMode =
   | "downtime"
 export type MonthlyPlanPresetId =
   | "none"
+  | "attendance"
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
@@ -80,6 +86,15 @@ export function applyPresetPostFilter({
   rpWaferWeeklyOptions,
 }: ApplyPresetParams): ApplyPresetResult {
   const detectedPreset: MonthlyPlanPresetId = mode === "auto" ? detectPreset(workbook) : mode
+
+  if (detectedPreset === "attendance") {
+    const attendanceResult = applyAttendancePreset(workbook, previewsBySheet, defaultSheetName)
+    return {
+      previewsBySheet: attendanceResult.previewsBySheet,
+      defaultSheetName: attendanceResult.defaultSheetName,
+      detectedPreset,
+    }
+  }
 
   if (detectedPreset === "rp-wafer") {
     const rpWaferResult = applyRpWaferPreset(
@@ -148,6 +163,10 @@ export function applyPresetPostFilter({
 }
 
 export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
+  if (isAttendanceWorkbook(workbook)) {
+    return "attendance"
+  }
+
   if (isDowntimeWorkbook(workbook)) {
     return "downtime"
   }

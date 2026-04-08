@@ -1,5 +1,6 @@
 export type ProductionFlowPresetKey =
   | "none"
+  | "attendance"
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
@@ -16,6 +17,7 @@ export type ProductionFlowPresetId = Exclude<ProductionFlowPresetKey, "none">
 export type ProductionFlowPresetModeKey = ProductionFlowPresetKey | "auto"
 
 export type ProductionFlowBundleSlotId =
+  | "attendance"
   | "rp-wafer-awal"
   | "rp-wafer-update"
   | "lhp-oracle"
@@ -82,6 +84,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
   uploadPolicies: {
     auto: { accept: ".xls,.xlsx", multiple: true, browseLabel: "Browse .xls/.xlsx" },
     none: { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
+    attendance: { accept: ".xlsx", multiple: true, browseLabel: "Browse .xlsx" },
     "rp-wafer": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "lhp-input-fg": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     eepe: { accept: ".xlsx", multiple: true, browseLabel: "Browse .xlsx" },
@@ -95,6 +98,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
   },
   pivotSchemas: {
     none: { headerRowCount: 3, metaColCount: 3 },
+    attendance: { headerRowCount: 1, metaColCount: 0 },
     "rp-wafer": { headerRowCount: 3, metaColCount: 3 },
     "lhp-input-fg": { headerRowCount: 3, metaColCount: 3 },
     eepe: { headerRowCount: 3, metaColCount: 2 },
@@ -109,6 +113,14 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
 }
 
 const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfig[] = [
+  {
+    id: "attendance",
+    label: "Attendance",
+    description: "Upload file absensi karyawan (Regular & Harian Lepas). Bisa upload lebih dari satu file.",
+    expectedPreset: "attendance",
+    uploadModeKey: "attendance",
+    saveTargetLabel: "Rekap Data > Attendance",
+  },
   {
     id: "rp-wafer-awal",
     label: "RP Wafer Awal",
@@ -205,6 +217,10 @@ interface PresetDisplayInfo {
 }
 
 const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> = {
+  attendance: {
+    label: "Attendance",
+    description: "Attendance — upload file absensi karyawan (Regular & Harian Lepas) untuk analisis manpower.",
+  },
   "rp-wafer": {
     label: "RP Wafer",
     description: "Rencana Produksi Wafer — upload file RP Awal & Update untuk rekap monthly plan.",
@@ -248,6 +264,7 @@ const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> =
 }
 
 const ORDERED_PRESET_IDS: ProductionFlowPresetId[] = [
+  "attendance",
   "rp-wafer",
   "lhp-input-fg",
   "eepe",

@@ -14,6 +14,7 @@ import { saveEepeManualPershiftMonthlyByMonth } from "@/features/production-flow
 import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
+import { saveAttendanceByMonth } from "@/features/production-flow/data/attendance-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeCapacityByMonth } from "@/features/production-flow/data/oee-capacity-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
@@ -80,6 +81,11 @@ import {
   type MonthlyPlanPresetId,
   type MonthlyPlanPresetMode,
 } from "@/features/production-flow/model/presets/preset-registry"
+import {
+  buildAttendanceAoAFromWorksheet,
+  deriveMonthKeyFromAttendanceAoA,
+  ATTENDANCE_SHEET_NAME,
+} from "@/features/production-flow/model/presets/attendance-preset"
 import { findCapacitySheetName } from "@/features/production-flow/model/presets/oee-entry-preset"
 import {
   getRpWaferMonthSelection,
@@ -1772,6 +1778,54 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         colCount: aoa[0]?.length ?? 0,
         savedCount: 1,
         message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
+    if (slotId === "attendance") {
+      let firstMonthKey: string | null = null
+      let savedCount = 0
+
+      for (const file of slotState.files) {
+        const workbookForRun = await readWorkbookFile(file)
+        const detected = detectPreset(workbookForRun)
+        if (detected !== "attendance") {
+          continue
+        }
+        const ws = workbookForRun.Sheets[ATTENDANCE_SHEET_NAME]
+        if (!ws) continue
+        const aoa = buildAttendanceAoAFromWorksheet(ws)
+        if (aoa.length <= 1) continue
+        const monthKey = deriveMonthKeyFromAttendanceAoA(aoa) ?? reportMonth
+        if (!firstMonthKey) firstMonthKey = monthKey
+        const saveResult = await saveAttendanceByMonth(projectId, monthKey, {
+          aoa: serializeAoa(aoa as unknown[][]),
+          metadata: {
+            fileName: file.name,
+            presetId: "attendance",
+            monthKey,
+            weekMode: "auto",
+            customEndDays: [],
+            sheetName: ATTENDANCE_SHEET_NAME,
+            rowCount: aoa.length,
+            colCount: aoa[0]?.length ?? 0,
+          },
+          savedBy,
+        })
+        if (saveResult.error) {
+          throw new Error(saveResult.error)
+        }
+        savedCount += 1
+      }
+
+      if (savedCount === 0) {
+        throw new Error("Tidak ada file Attendance yang valid untuk disimpan")
+      }
+
+      return {
+        detectedPreset: "attendance",
+        monthKey: firstMonthKey ?? reportMonth,
+        savedCount,
+        message: `${savedCount} file Attendance tersimpan ke ${slotConfig.saveTargetLabel}`,
       }
     }
 

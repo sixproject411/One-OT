@@ -99,6 +99,11 @@ import {
   subscribeDowntimeByMonth,
   type DowntimeSavedDocument,
 } from "@/features/production-flow/data/downtime-firestore"
+import {
+  deleteAttendanceByMonth,
+  subscribeAttendanceByMonth,
+  type AttendanceSavedDocument,
+} from "@/features/production-flow/data/attendance-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -163,6 +168,10 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   // OEE Report subscription
   const [oeeReportData, setOeeReportData] = useState<OeeReportSavedDocument | null>(null)
   const [oeeReportSnapshotKey, setOeeReportSnapshotKey] = useState("")
+
+  // Attendance subscription
+  const [attendanceData, setAttendanceData] = useState<AttendanceSavedDocument | null>(null)
+  const [attendanceSnapshotKey, setAttendanceSnapshotKey] = useState("")
 
   // Downtime subscription
   const [downtimeData, setDowntimeData] = useState<DowntimeSavedDocument[]>([])
@@ -353,6 +362,18 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     if (!reportMonthKey) return () => {}
     const snapshotKey = `${projectId}:${reportMonthKey}`
 
+    const unsub = subscribeAttendanceByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setAttendanceData(data); setAttendanceSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
     const unsub = subscribeDowntimeByMonth(
       projectId,
       reportMonthKey,
@@ -362,6 +383,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     return unsub
   }, [projectId, reportMonthKey])
 
+  const scopedAttendanceData = attendanceSnapshotKey === activeMonthSnapshotKey ? attendanceData : null
   const scopedRpData = rpSnapshotKey === activeMonthSnapshotKey ? rpData : null
   const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
   const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
@@ -453,13 +475,23 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const oeeCapacityLoading = Boolean(activeMonthSnapshotKey) && oeeCapacitySnapshotKey !== activeMonthSnapshotKey
   const oeeMasterCapacityLoading = Boolean(activeMonthSnapshotKey) && oeeMasterCapacitySnapshotKey !== activeMonthSnapshotKey
   const oeeReportLoading = Boolean(activeMonthSnapshotKey) && oeeReportSnapshotKey !== activeMonthSnapshotKey
+  const attendanceLoading = Boolean(activeMonthSnapshotKey) && attendanceSnapshotKey !== activeMonthSnapshotKey
   const downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading
+  const isLoading = attendanceLoading || rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading
 
   const scopedLhpPershiftData = lhpPershiftSnapshotKey === activeMonthSnapshotKey ? lhpPershiftData : null
 
   const visibleSections = [
+    scopedAttendanceData
+      ? {
+          key: "attendance",
+          label: "Attendance",
+          savedData: scopedAttendanceData,
+          onDelete: () => deleteAttendanceByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data Attendance?",
+        }
+      : null,
     scopedRpAwalData
       ? {
           key: "rp-awal",

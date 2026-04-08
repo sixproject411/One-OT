@@ -86,6 +86,7 @@ import {
   deriveMonthKeyFromAttendanceAoA,
   ATTENDANCE_SHEET_NAME,
 } from "@/features/production-flow/model/presets/attendance-preset"
+import { buildAttendanceManualPreview } from "@/features/production-flow/model/presets/attendance-manual-preset"
 import { findCapacitySheetName } from "@/features/production-flow/model/presets/oee-entry-preset"
 import {
   getRpWaferMonthSelection,
@@ -479,6 +480,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return buildBpRekapBsPreviewTableModel(active)
     }
 
+    if (activePreset === "attendance-manual") {
+      return buildAoAFromPreview(active)
+    }
+
     if (activePreset === "oee-entry") {
       return buildOeeEntryAoAFromPreview(active)
     }
@@ -565,6 +570,26 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setStatus("ready")
     setTab("preview")
   }, [bpWeeklyOptions])
+
+  const runAttendanceManualExtraction = useCallback(async (wb: XLSX.WorkBook) => {
+    if (!reportMonth) {
+      throw new Error("Pilih bulan verifikasi terlebih dahulu")
+    }
+
+    const preview = buildAttendanceManualPreview(wb, reportMonth)
+    const aoa = buildAoAFromPreview(preview).aoa
+    if (!hasMonthlyDataRows("attendance-manual", aoa)) {
+      throw new Error(`Tidak ada data Attendance Manual untuk bulan ${reportMonth}`)
+    }
+
+    setPreviews({ [preview.sheetName]: preview })
+    setOrder([preview.sheetName])
+    setSheet(preview.sheetName)
+    setStatus("ready")
+    setTab("preview")
+    setDetectedPreset("attendance-manual")
+    setRpAppliedBuildSignature("")
+  }, [reportMonth])
 
   const applyEepePreview = useCallback((records: EepeDayRecord[], monthKey: string) => {
     const preview = buildEepeMonthlyPivotPreview(records, monthKey, eepeWeeklyOptions)
@@ -2097,6 +2122,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
       if (resolvedPreset === "bp-rekap-bs") {
         await runBpRekapBsExtraction(workbookForRun)
+        return
+      }
+
+      if (resolvedPreset === "attendance-manual") {
+        await runAttendanceManualExtraction(workbookForRun)
         return
       }
 

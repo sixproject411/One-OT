@@ -31,6 +31,7 @@ import {
 import { saveRpWaferAwalByMonth } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { saveRpWaferByMonth, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import { saveAttendanceByMonth } from "@/features/production-flow/data/attendance-firestore"
+import { saveAttendanceManualByMonth } from "@/features/production-flow/data/attendance-manual-firestore"
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
@@ -1012,6 +1013,57 @@ export function RencanaProduksiPreviewPane({
                         toast.error("Gagal menyimpan ke database", { description: error })
                       } else {
                         toast.success("Data Attendance berhasil disimpan ke database")
+                      }
+                    }}
+                    disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "attendance-manual" && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const savedBy = {
+                        uid: user.uid,
+                        fullName: userProfile?.fullName ?? undefined,
+                      }
+                      const { error } = await saveAttendanceManualByMonth(projectId, reportMonth, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName,
+                          presetId: activePreset,
+                          monthKey: reportMonth,
+                          weekMode: "auto",
+                          customEndDays: [],
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy,
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data Attendance Manual berhasil disimpan ke database")
                       }
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows}

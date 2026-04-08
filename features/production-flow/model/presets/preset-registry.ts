@@ -5,6 +5,7 @@ import {
   applyAttendancePreset,
   isAttendanceWorkbook,
 } from "@/features/production-flow/model/presets/attendance-preset"
+import { isAttendanceManualWorkbook } from "@/features/production-flow/model/presets/attendance-manual-preset"
 import {
   applyBpRekapBsPreset,
   isBpRekapBsWorkbook,
@@ -40,6 +41,7 @@ export type MonthlyPlanPresetMode =
   | "auto"
   | "none"
   | "attendance"
+  | "attendance-manual"
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
@@ -53,6 +55,7 @@ export type MonthlyPlanPresetMode =
 export type MonthlyPlanPresetId =
   | "none"
   | "attendance"
+  | "attendance-manual"
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
@@ -165,6 +168,10 @@ export function applyPresetPostFilter({
 export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
   if (isAttendanceWorkbook(workbook)) {
     return "attendance"
+  }
+
+  if (isAttendanceManualWorkbook(workbook)) {
+    return "attendance-manual"
   }
 
   if (isDowntimeWorkbook(workbook)) {

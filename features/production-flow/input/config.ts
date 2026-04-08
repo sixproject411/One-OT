@@ -1,6 +1,7 @@
 export type ProductionFlowPresetKey =
   | "none"
   | "attendance"
+  | "attendance-manual"
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
@@ -85,6 +86,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     auto: { accept: ".xls,.xlsx", multiple: true, browseLabel: "Browse .xls/.xlsx" },
     none: { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     attendance: { accept: ".xlsx", multiple: true, browseLabel: "Browse .xlsx" },
+    "attendance-manual": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "rp-wafer": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "lhp-input-fg": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     eepe: { accept: ".xlsx", multiple: true, browseLabel: "Browse .xlsx" },
@@ -99,6 +101,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
   pivotSchemas: {
     none: { headerRowCount: 3, metaColCount: 3 },
     attendance: { headerRowCount: 1, metaColCount: 0 },
+    "attendance-manual": { headerRowCount: 1, metaColCount: 0 },
     "rp-wafer": { headerRowCount: 3, metaColCount: 3 },
     "lhp-input-fg": { headerRowCount: 3, metaColCount: 3 },
     eepe: { headerRowCount: 3, metaColCount: 2 },
@@ -221,6 +224,10 @@ const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> =
     label: "Attendance",
     description: "Attendance — upload file absensi karyawan (Regular & Harian Lepas) untuk analisis manpower.",
   },
+  "attendance-manual": {
+    label: "Attendance Manual",
+    description: "Attendance Manual — upload file absensi manual produksi untuk rekap per bulan, regu, dan line.",
+  },
   "rp-wafer": {
     label: "RP Wafer",
     description: "Rencana Produksi Wafer — upload file RP Awal & Update untuk rekap monthly plan.",
@@ -265,6 +272,7 @@ const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> =
 
 const ORDERED_PRESET_IDS: ProductionFlowPresetId[] = [
   "attendance",
+  "attendance-manual",
   "rp-wafer",
   "lhp-input-fg",
   "eepe",
@@ -310,6 +318,28 @@ function hasMonthlyDataRows(preset: ProductionFlowPresetKey, aoa: Array<Array<un
       const mesin = row[4]
 
       const hasIdentity = [tanggal, shift, line, mesin].some(
+        (value) => value !== null && value !== undefined && String(value).trim() !== "",
+      )
+
+      if (hasIdentity) {
+        return true
+      }
+    }
+
+    return false
+  }
+
+  if (preset === "attendance-manual") {
+    for (let rowIndex = schema.headerRowCount; rowIndex < aoa.length; rowIndex += 1) {
+      const row = aoa[rowIndex]
+      if (!row) continue
+
+      const employeeName = row[3]
+      const attendanceDate = row[4]
+      const section = row[5]
+      const valueRaw = row[10]
+
+      const hasIdentity = [employeeName, attendanceDate, section, valueRaw].some(
         (value) => value !== null && value !== undefined && String(value).trim() !== "",
       )
 

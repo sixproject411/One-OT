@@ -104,6 +104,11 @@ import {
   subscribeAttendanceByMonth,
   type AttendanceSavedDocument,
 } from "@/features/production-flow/data/attendance-firestore"
+import {
+  deleteAttendanceManualByMonth,
+  subscribeAttendanceManualByMonth,
+  type AttendanceManualSavedDocument,
+} from "@/features/production-flow/data/attendance-manual-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -173,6 +178,10 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const [attendanceData, setAttendanceData] = useState<AttendanceSavedDocument | null>(null)
   const [attendanceSnapshotKey, setAttendanceSnapshotKey] = useState("")
 
+  // Attendance Manual subscription
+  const [attendanceManualData, setAttendanceManualData] = useState<AttendanceManualSavedDocument | null>(null)
+  const [attendanceManualSnapshotKey, setAttendanceManualSnapshotKey] = useState("")
+
   // Downtime subscription
   const [downtimeData, setDowntimeData] = useState<DowntimeSavedDocument[]>([])
   const [downtimeSnapshotKey, setDowntimeSnapshotKey] = useState("")
@@ -189,6 +198,18 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
       reportMonthKey,
       (data) => { setRpData(data); setRpSnapshotKey(snapshotKey) },
       () => { setRpData(null); setRpSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeAttendanceManualByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setAttendanceManualData(data); setAttendanceManualSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -384,6 +405,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   }, [projectId, reportMonthKey])
 
   const scopedAttendanceData = attendanceSnapshotKey === activeMonthSnapshotKey ? attendanceData : null
+  const scopedAttendanceManualData = attendanceManualSnapshotKey === activeMonthSnapshotKey ? attendanceManualData : null
   const scopedRpData = rpSnapshotKey === activeMonthSnapshotKey ? rpData : null
   const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
   const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
@@ -476,9 +498,10 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const oeeMasterCapacityLoading = Boolean(activeMonthSnapshotKey) && oeeMasterCapacitySnapshotKey !== activeMonthSnapshotKey
   const oeeReportLoading = Boolean(activeMonthSnapshotKey) && oeeReportSnapshotKey !== activeMonthSnapshotKey
   const attendanceLoading = Boolean(activeMonthSnapshotKey) && attendanceSnapshotKey !== activeMonthSnapshotKey
+  const attendanceManualLoading = Boolean(activeMonthSnapshotKey) && attendanceManualSnapshotKey !== activeMonthSnapshotKey
   const downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = attendanceLoading || rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading
+  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading
 
   const scopedLhpPershiftData = lhpPershiftSnapshotKey === activeMonthSnapshotKey ? lhpPershiftData : null
 
@@ -490,6 +513,23 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           savedData: scopedAttendanceData,
           onDelete: () => deleteAttendanceByMonth(projectId, reportMonthKey),
           deleteTitle: "Hapus Data Attendance?",
+        }
+      : null,
+    scopedAttendanceManualData
+      ? {
+          key: "attendance-manual",
+          label: "Attendance Manual",
+          savedData: scopedAttendanceManualData,
+          onDelete: () => deleteAttendanceManualByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data Attendance Manual?",
+          renderCard: () => (
+            <AttendanceManualDatabaseCard
+              label="Attendance Manual"
+              savedData={scopedAttendanceManualData}
+              onDelete={() => deleteAttendanceManualByMonth(projectId, reportMonthKey)}
+              deleteTitle="Hapus Data Attendance Manual?"
+            />
+          ),
         }
       : null,
     scopedRpAwalData
@@ -818,16 +858,18 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
 
       {availableSections.map((section) => (
         <TabsContent key={section.key} value={section.key} className="mt-0 focus-visible:outline-none">
-          <DatabasePresetCard
-            label={section.label}
-            savedData={section.savedData}
-            onDelete={section.onDelete}
-            deleteTitle={section.deleteTitle}
-            colorized={section.colorized}
-            canHideEmptyRows={section.canHideEmptyRows}
-            extraControls={section.extraControls}
-            extraActionButtons={section.extraActionButtons}
-          />
+          {section.renderCard ? section.renderCard() : (
+            <DatabasePresetCard
+              label={section.label}
+              savedData={section.savedData}
+              onDelete={section.onDelete}
+              deleteTitle={section.deleteTitle}
+              colorized={section.colorized}
+              canHideEmptyRows={section.canHideEmptyRows}
+              extraControls={section.extraControls}
+              extraActionButtons={section.extraActionButtons}
+            />
+          )}
         </TabsContent>
       ))}
     </Tabs>
@@ -844,6 +886,7 @@ interface DatabaseSectionConfig {
   canHideEmptyRows?: boolean
   extraControls?: ReactNode
   extraActionButtons?: ReactNode
+  renderCard?: () => ReactNode
 }
 
 // ---------------------------------------------------------------------------
@@ -1356,6 +1399,341 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
           tableModel={dbTableModel}
           getRowClassName={colorizedGetRowClassName}
           getCellClassName={colorizedGetCellClassName}
+        />
+      </CardContent>
+    </Card>
+  )
+}
+
+function AttendanceManualDatabaseCard({ label, savedData, onDelete, deleteTitle }: DatabasePresetCardProps) {
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [density, setDensity] = useState<Density>("compact")
+  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
+  const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("full")
+  const [jumpRowInput, setJumpRowInput] = useState("")
+  const [jumpColInput, setJumpColInput] = useState("")
+  const [columnWidths, setColumnWidths] = useState<number[]>([])
+  const [isAutoFitting, setIsAutoFitting] = useState(false)
+  const [isExportingCsv, setIsExportingCsv] = useState(false)
+  const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [sectionFilter, setSectionFilter] = useState("all")
+  const [reguFilter, setReguFilter] = useState("all")
+  const [lineFilter, setLineFilter] = useState("all")
+  const [statusFilter, setStatusFilter] = useState("all")
+  const [missingIdFilter, setMissingIdFilter] = useState("all")
+
+  const meta = savedData.metadata
+  const header = useMemo(() => savedData.aoa[0] ?? [], [savedData.aoa])
+  const dataRows = savedData.aoa.slice(1)
+
+  const columnIndexMap = useMemo(() => {
+    const map = new Map<string, number>()
+    header.forEach((cell, index) => {
+      if (typeof cell === "string") map.set(cell, index)
+    })
+    return map
+  }, [header])
+
+  const getCell = useCallback((row: (string | number | null)[], columnName: string): string => {
+    const columnIndex = columnIndexMap.get(columnName)
+    if (columnIndex === undefined) return ""
+    const value = row[columnIndex]
+    return value === null || value === undefined ? "" : String(value).trim()
+  }, [columnIndexMap])
+
+  const sectionOptions = useMemo(() => Array.from(new Set(dataRows.map((row) => getCell(row, "Section")).filter(Boolean))).sort(), [dataRows, getCell])
+  const reguOptions = useMemo(() => Array.from(new Set(dataRows.map((row) => getCell(row, "Regu")).filter(Boolean))).sort(), [dataRows, getCell])
+  const lineOptions = useMemo(() => Array.from(new Set(dataRows.map((row) => getCell(row, "Line")).filter(Boolean))).sort(), [dataRows, getCell])
+  const statusOptions = useMemo(() => Array.from(new Set(dataRows.map((row) => getCell(row, "Status Label")).filter(Boolean))).sort(), [dataRows, getCell])
+
+  const filteredAoa = useMemo<(string | number | null)[][]>(() => {
+    const filteredRows = dataRows.filter((row) => {
+      const section = getCell(row, "Section")
+      const regu = getCell(row, "Regu")
+      const line = getCell(row, "Line")
+      const status = getCell(row, "Status Label")
+      const missingId = getCell(row, "Missing Employee ID")
+
+      if (sectionFilter !== "all" && section !== sectionFilter) return false
+      if (reguFilter !== "all" && regu !== reguFilter) return false
+      if (lineFilter !== "all" && line !== lineFilter) return false
+      if (statusFilter !== "all" && status !== statusFilter) return false
+      if (missingIdFilter !== "all" && missingId !== missingIdFilter) return false
+      return true
+    })
+
+    return [header, ...filteredRows]
+  }, [dataRows, getCell, header, lineFilter, missingIdFilter, reguFilter, sectionFilter, statusFilter])
+
+  const uniqueEmployees = useMemo(() => {
+    const keys = new Set(
+      filteredAoa.slice(1).map((row) => `${getCell(row, "Employee ID") || "NO-ID"}::${getCell(row, "Employee Name")}`).filter(Boolean),
+    )
+    return keys.size
+  }, [filteredAoa, getCell])
+
+  const totalWorkHours = useMemo(() => {
+    return filteredAoa.slice(1).reduce((sum, row) => {
+      const columnIndex = columnIndexMap.get("Work Hours")
+      if (columnIndex === undefined) return sum
+      const value = row[columnIndex]
+      return typeof value === "number" && Number.isFinite(value) ? sum + value : sum
+    }, 0)
+  }, [columnIndexMap, filteredAoa])
+
+  const totalMissingIds = useMemo(
+    () => filteredAoa.slice(1).filter((row) => getCell(row, "Missing Employee ID") === "Yes").length,
+    [filteredAoa, getCell],
+  )
+
+  const dbPreview = useMemo((): SanitizedSheetPreview | null => {
+    if (filteredAoa.length === 0) return null
+    const maxRow = filteredAoa.length
+    const maxCol = filteredAoa[0]?.length ?? 0
+    const ws = XLSX.utils.aoa_to_sheet(filteredAoa)
+    return {
+      sheetName: meta.sheetName || "Attendance Manual",
+      worksheet: ws,
+      visibleRows: Array.from({ length: maxRow }, (_, i) => i),
+      visibleCols: Array.from({ length: maxCol }, (_, i) => i),
+      report: {
+        sheetName: meta.sheetName || "Attendance Manual",
+        sourceMaxRow: maxRow,
+        sourceMaxCol: maxCol,
+        effectiveMaxRow: maxRow,
+        hiddenRowsSkipped: 0,
+        hiddenColsSkipped: 0,
+        rowsWritten: maxRow,
+        colsWritten: maxCol,
+        emptyRowsDropped: 0,
+        errorCellsBlanked: 0,
+        cellsWrittenNonEmpty: filteredAoa.reduce((sum, row) => sum + row.filter((cell) => cell !== null && cell !== "").length, 0),
+        formulaCellsWithoutCachedValue: 0,
+      },
+    }
+  }, [filteredAoa, meta.sheetName])
+
+  const dbTableModel = useMemo((): PreviewTableModel | null => {
+    if (filteredAoa.length === 0) return null
+    return {
+      aoa: filteredAoa as CellValue[][],
+      rowPosByActual: new Map(filteredAoa.map((_, i) => [i, i])),
+      colPosByActual: new Map((filteredAoa[0] ?? []).map((_, i) => [i, i])),
+    }
+  }, [filteredAoa])
+
+  useEffect(() => {
+    if (!dbPreview || !dbTableModel) return
+    let cancelled = false
+    computeAutoFitColumnWidths(dbPreview, dbTableModel, density, () => {}, headerMode, dateDisplayMode).then((widths) => {
+      if (!cancelled) setColumnWidths(widths)
+    })
+    return () => { cancelled = true }
+  }, [dateDisplayMode, dbPreview, dbTableModel, density, headerMode])
+
+  if (!dbPreview || !dbTableModel) return null
+
+  const savedAtLabel = savedData.savedAt ? formatDateTimeIndonesia(savedData.savedAt) : "-"
+  const savedByLabel = savedData.savedBy?.fullName ?? savedData.savedBy?.uid ?? "-"
+
+  async function handleAutoFit() {
+    setIsAutoFitting(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const widths = await computeAutoFitColumnWidths(dbPreview!, dbTableModel, density, () => {}, headerMode, dateDisplayMode)
+    setColumnWidths(widths)
+    setIsAutoFitting(false)
+  }
+
+  async function handleExportCsv() {
+    setIsExportingCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const csv = buildSanitizedCsv(filteredAoa, dateDisplayMode)
+    downloadTextFile(buildExportBaseFilename(meta.fileName, meta.sheetName) + ".csv", `\uFEFF${csv}`, "text/csv;charset=utf-8")
+    setIsExportingCsv(false)
+    toast.success("CSV berhasil di-export")
+  }
+
+  async function handleExportExcel() {
+    setIsExportingExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    const wb = XLSX.utils.book_new()
+    const ws = XLSX.utils.aoa_to_sheet(buildDateFormattedAoA(filteredAoa, dateDisplayMode))
+    XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetNameForExcel(meta.sheetName))
+    XLSX.writeFile(wb, buildExportBaseFilename(meta.fileName, meta.sheetName) + ".xlsx")
+    setIsExportingExcel(false)
+    toast.success("Excel berhasil di-export")
+  }
+
+  async function handleDelete() {
+    setIsDeleting(true)
+    const { error } = await onDelete()
+    setIsDeleting(false)
+    if (error) {
+      toast.error("Gagal menghapus data", { description: error })
+    } else {
+      toast.success("Data berhasil dihapus dari database")
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader className="space-y-3 pb-4">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">{label}</CardTitle>
+            <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
+              {meta.fileName ? <>{meta.fileName} &mdash; </> : null}Disimpan {savedAtLabel} oleh {savedByLabel}
+            </CardDescription>
+          </div>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive" size="sm" disabled={isDeleting} className="h-8 w-full shrink-0 gap-1.5 text-xs sm:w-auto">
+                {isDeleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                Hapus
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="mx-4 max-w-[calc(100vw-2rem)] sm:mx-auto sm:max-w-lg">
+              <AlertDialogHeader>
+                <AlertDialogTitle>{deleteTitle}</AlertDialogTitle>
+                <AlertDialogDescription>Data yang tersimpan di database akan dihapus secara permanen.</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Batal</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">Ya, Hapus</AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+
+        <div className="flex flex-wrap gap-1 sm:gap-1.5">
+          {meta.monthKey ? <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.monthKey}</Badge> : null}
+          <Badge variant="outline" className="text-[10px] sm:text-xs">{filteredAoa.length - 1} rows</Badge>
+          <Badge variant="outline" className="text-[10px] sm:text-xs">{uniqueEmployees} employee</Badge>
+          <Badge variant="outline" className="text-[10px] sm:text-xs">{totalWorkHours.toLocaleString("en-US", { maximumFractionDigits: 2 })} jam</Badge>
+          <Badge variant="outline" className="text-[10px] sm:text-xs">{totalMissingIds} missing ID</Badge>
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="space-y-1">
+            <Label className="text-xs">Section</Label>
+            <Select value={sectionFilter} onValueChange={setSectionFilter}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua</SelectItem>
+                {sectionOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Regu</Label>
+            <Select value={reguFilter} onValueChange={setReguFilter}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua</SelectItem>
+                {reguOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Line</Label>
+            <Select value={lineFilter} onValueChange={setLineFilter}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua</SelectItem>
+                {lineOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Status</Label>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua</SelectItem>
+                {statusOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Missing ID</Label>
+            <Select value={missingIdFilter} onValueChange={setMissingIdFilter}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua</SelectItem>
+                <SelectItem value="Yes">Yes</SelectItem>
+                <SelectItem value="No">No</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-1">
+            <Label className="text-xs">Density</Label>
+            <Select value={density} onValueChange={(value) => setDensity(value as Density)}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="compact">Compact</SelectItem>
+                <SelectItem value="comfortable">Comfortable</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Header</Label>
+            <Select value={headerMode} onValueChange={(value) => setHeaderMode(value as HeaderMode)}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="excel">Excel</SelectItem>
+                <SelectItem value="sequential">Sequential</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Format Tanggal</Label>
+            <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {DATE_DISPLAY_MODE_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Jump Row</Label>
+            <Input className="h-8 min-w-0 text-xs" value={jumpRowInput} onChange={(event) => setJumpRowInput(event.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Jump Col</Label>
+            <Input className="h-8 min-w-0 text-xs" value={jumpColInput} onChange={(event) => setJumpColInput(event.target.value)} />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5 sm:gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-8 gap-1.5 px-2 sm:px-3">
+            {isAutoFitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+            <span className="text-xs">Auto-fit</span>
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => setColumnWidths([])} className="h-8 gap-1.5 px-2 sm:px-3">
+            <span className="text-xs">Reset</span>
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv} className="h-8 gap-1.5 px-2 sm:px-3">
+            {isExportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+            <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel} className="h-8 gap-1.5 px-2 sm:px-3">
+            {isExportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+            <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+          </Button>
+        </div>
+
+        <VirtualizedGrid
+          preview={dbPreview}
+          density={density}
+          jumpRowInput={jumpRowInput}
+          jumpColInput={jumpColInput}
+          headerMode={headerMode}
+          dateDisplayMode={dateDisplayMode}
+          columnWidths={columnWidths}
+          tableModel={dbTableModel}
         />
       </CardContent>
     </Card>

@@ -1,16 +1,23 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import * as XLSX from "xlsx-js-style"
-import { AlertCircle, FileSpreadsheet, Loader2 } from "lucide-react"
+import { AlertCircle, FileSpreadsheet, Loader2, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import {
+  resetOeeDowntimeDoneState,
+  subscribeOeeDowntimeDoneState,
+  toggleOeeDowntimeDoneKey,
+} from "@/features/production-flow/data/oee-downtime-done-firestore"
 import {
   buildExportBaseFilename,
   buildSanitizedCsv,
@@ -28,6 +35,7 @@ import {
 import type { OeeComparisonTableRow } from "@/features/production-flow/ui/lib/oee-comparison"
 
 interface OeeDowntimeTabProps {
+  projectId: string
   rows: OeeComparisonTableRow[]
   reportMonthKey: string
 }
@@ -74,7 +82,15 @@ function SummaryCard({ label, value, hint, tone = "default" }: { label: string; 
   )
 }
 
-function RowCard({ row }: { row: OeeDowntimeRow }) {
+function RowCard({
+  row,
+  isDone,
+  onToggleDone,
+}: {
+  row: OeeDowntimeRow
+  isDone: boolean
+  onToggleDone: (checked: boolean) => void
+}) {
   const plannedBadge = getChecksumBadge(row.plannedBreakdownStatus)
   const unplannedBadge = getChecksumBadge(row.unplannedBreakdownStatus)
 
@@ -83,7 +99,17 @@ function RowCard({ row }: { row: OeeDowntimeRow }) {
       <CardHeader className="space-y-2 pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-sm">{row.lineLabel} • {row.shiftLabel}</CardTitle>
-          <Badge variant="outline" className="text-[10px]">Regu {row.reguKey}</Badge>
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="text-[10px]">Regu {row.reguKey}</Badge>
+            <div className="flex items-center gap-1.5 rounded-md border px-2 py-1">
+              <Checkbox
+                checked={isDone}
+                onCheckedChange={(checked) => onToggleDone(!!checked)}
+                aria-label={`Tandai done downtime untuk ${row.lineLabel} ${row.shiftLabel}`}
+              />
+              <span className="text-[10px] text-muted-foreground">Done</span>
+            </div>
+          </div>
         </div>
         <p className="text-xs text-muted-foreground">{formatDate(row.dateKey)}</p>
         <p className="text-xs leading-relaxed text-muted-foreground">
@@ -125,15 +151,84 @@ function RowCard({ row }: { row: OeeDowntimeRow }) {
   )
 }
 
-export function OeeDowntimeTab({ rows, reportMonthKey }: OeeDowntimeTabProps) {
+function OtherTimeLossPopover({ row }: { row: OeeDowntimeRow }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="sm" className="h-auto px-2 py-1 text-[11px] font-mono text-muted-foreground">
+          {formatNumber(row.entryCalendarTime)} / {formatNumber(row.reportCalendarTime)}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[min(92vw,300px)] p-3">
+        <div className="space-y-2">
+          <p className="text-xs font-semibold">Other Time Loss</p>
+          <div className="space-y-1 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Calendar Time</span>
+              <span className="font-mono">{formatNumber(row.entryCalendarTime)} / {formatNumber(row.reportCalendarTime)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Schedule Loss</span>
+              <span className="font-mono">{formatNumber(row.entryScheduleLoss)} / {formatNumber(row.reportScheduleLoss)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">No Order</span>
+              <span className="font-mono">{formatNumber(row.entryNoOrder)} / {formatNumber(row.reportNoOrder)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Break Time</span>
+              <span className="font-mono">{formatNumber(row.entryBreakTime)} / {formatNumber(row.reportBreakTime)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Maintenance</span>
+              <span className="font-mono">{formatNumber(row.entryMaintenance)} / {formatNumber(row.reportMaintenance)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Trial</span>
+              <span className="font-mono">{formatNumber(row.entryTrial)} / {formatNumber(row.reportTrial)}</span>
+            </div>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+export function OeeDowntimeTab({ projectId, rows, reportMonthKey }: OeeDowntimeTabProps) {
   const [lineFilter, setLineFilter] = useState("all")
   const [shiftFilter, setShiftFilter] = useState("all")
   const [reguFilter, setReguFilter] = useState("all")
   const [hideZeroRows, setHideZeroRows] = useState(true)
   const [onlyChecksumIssue, setOnlyChecksumIssue] = useState(false)
   const [sortBy, setSortBy] = useState<OeeDowntimeSortKey>("date-desc")
+  const [doneKeys, setDoneKeys] = useState<Set<string>>(new Set())
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+
+  useEffect(() => {
+    if (!reportMonthKey) {
+      setDoneKeys(new Set())
+      return () => {}
+    }
+
+    const unsub = subscribeOeeDowntimeDoneState(
+      projectId,
+      reportMonthKey,
+      (state) => {
+        const keys = new Set(
+          Object.entries(state.doneKeys)
+            .filter(([, isDone]) => isDone)
+            .map(([key]) => key),
+        )
+        setDoneKeys(keys)
+      },
+      () => {
+        toast.error("Gagal memuat status done downtime")
+      },
+    )
+
+    return unsub
+  }, [projectId, reportMonthKey])
 
   const downtimeRows = useMemo(() => buildOeeDowntimeRows(rows), [rows])
   const summary = useMemo(() => summarizeOeeDowntimeRows(downtimeRows), [downtimeRows])
@@ -198,6 +293,37 @@ export function OeeDowntimeTab({ rows, reportMonthKey }: OeeDowntimeTabProps) {
     }
   }
 
+  async function handleToggleDone(rowKey: string, isDone: boolean) {
+    setDoneKeys((prev) => {
+      const next = new Set(prev)
+      if (isDone) next.add(rowKey)
+      else next.delete(rowKey)
+      return next
+    })
+
+    const result = await toggleOeeDowntimeDoneKey(projectId, reportMonthKey, rowKey, isDone)
+    if (result.error) {
+      toast.error(result.error)
+      setDoneKeys((prev) => {
+        const next = new Set(prev)
+        if (!isDone) next.add(rowKey)
+        else next.delete(rowKey)
+        return next
+      })
+    }
+  }
+
+  async function handleResetDone() {
+    const result = await resetOeeDowntimeDoneState(projectId, reportMonthKey)
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+
+    setDoneKeys(new Set())
+    toast.success("Status done downtime berhasil direset")
+  }
+
   if (rows.length === 0) {
     return (
       <div className="rounded-md border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">
@@ -217,42 +343,42 @@ export function OeeDowntimeTab({ rows, reportMonthKey }: OeeDowntimeTabProps) {
         <SummaryCard label="Top Unplanned" value={summary.topUnplannedCategory.label} hint={formatNumber(summary.topUnplannedCategory.value)} />
       </div>
 
-      <div className="flex flex-col gap-3 rounded-md border p-3 md:flex-row md:flex-wrap md:items-end">
-        <div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <div className="space-y-1.5">
+      <div className="space-y-3 rounded-md border p-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="min-w-0 space-y-1.5">
             <Label className="text-xs">Line</Label>
             <Select value={lineFilter} onValueChange={setLineFilter}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-8 w-full text-xs"><SelectValue placeholder="Semua Line" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Semua Line</SelectItem>
                 {lineOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label className="text-xs">Shift</Label>
             <Select value={shiftFilter} onValueChange={setShiftFilter}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-8 w-full text-xs"><SelectValue placeholder="Semua Shift" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Semua Shift</SelectItem>
                 {shiftOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label className="text-xs">Regu</Label>
             <Select value={reguFilter} onValueChange={setReguFilter}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-8 w-full text-xs"><SelectValue placeholder="Semua Regu" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Semua Regu</SelectItem>
                 {reguOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Label className="text-xs">Urutkan</Label>
             <Select value={sortBy} onValueChange={(value) => setSortBy(value as OeeDowntimeSortKey)}>
-              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="h-8 w-full text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="date-desc">Tanggal terbaru</SelectItem>
                 <SelectItem value="date-asc">Tanggal terlama</SelectItem>
@@ -264,30 +390,61 @@ export function OeeDowntimeTab({ rows, reportMonthKey }: OeeDowntimeTabProps) {
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="flex items-center gap-2">
-            <Switch id="oee-downtime-hide-zero" checked={hideZeroRows} onCheckedChange={setHideZeroRows} />
-            <Label htmlFor="oee-downtime-hide-zero" className="cursor-pointer text-xs">Sembunyikan nol</Label>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="flex min-w-0 items-center gap-2">
+              <Switch id="oee-downtime-hide-zero" checked={hideZeroRows} onCheckedChange={setHideZeroRows} />
+              <Label htmlFor="oee-downtime-hide-zero" className="cursor-pointer text-xs leading-tight">
+                Sembunyikan nol
+              </Label>
+            </div>
+            <div className="flex min-w-0 items-center gap-2">
+              <Switch id="oee-downtime-checksum-only" checked={onlyChecksumIssue} onCheckedChange={setOnlyChecksumIssue} />
+              <Label htmlFor="oee-downtime-checksum-only" className="cursor-pointer text-xs leading-tight">
+                Hanya checksum issue
+              </Label>
+            </div>
+            <Badge variant="outline" className="w-fit text-[10px] whitespace-nowrap">{filteredRows.length} / {downtimeRows.length}</Badge>
           </div>
-          <div className="flex items-center gap-2">
-            <Switch id="oee-downtime-checksum-only" checked={onlyChecksumIssue} onCheckedChange={setOnlyChecksumIssue} />
-            <Label htmlFor="oee-downtime-checksum-only" className="cursor-pointer text-xs">Hanya checksum issue</Label>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:flex-wrap lg:justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleResetDone}
+              disabled={doneKeys.size === 0}
+              className="h-8 w-full gap-1.5 text-xs sm:w-auto"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Done ({doneKeys.size})
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportCsv}
+              disabled={isExportingCsv || filteredRows.length === 0}
+              className="h-8 w-full gap-1.5 text-xs sm:w-auto"
+            >
+              {isExportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+              Export CSV
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportExcel}
+              disabled={isExportingExcel || filteredRows.length === 0}
+              className="h-8 w-full gap-1.5 text-xs sm:w-auto"
+            >
+              {isExportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+              Export Excel
+            </Button>
           </div>
-          <Badge variant="outline" className="text-[10px] whitespace-nowrap">{filteredRows.length} / {downtimeRows.length}</Badge>
-          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv || filteredRows.length === 0} className="h-8 gap-1.5 text-xs">
-            {isExportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
-            Export CSV
-          </Button>
-          <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel || filteredRows.length === 0} className="h-8 gap-1.5 text-xs">
-            {isExportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
-            Export Excel
-          </Button>
         </div>
       </div>
 
       <div className="hidden md:block rounded-md border overflow-hidden">
         <div className="overflow-auto">
-          <table className="min-w-[1700px] w-full text-xs">
+          <table className="min-w-[1780px] w-full text-xs">
             <thead className="bg-muted/50">
               <tr className="border-b">
                 <th className="px-2 py-2 text-left font-semibold text-muted-foreground">Tanggal</th>
@@ -306,12 +463,13 @@ export function OeeDowntimeTab({ rows, reportMonthKey }: OeeDowntimeTabProps) {
                 <th className="px-2 py-2 text-right font-semibold text-muted-foreground">Other</th>
                 <th className="px-2 py-2 text-center font-semibold text-muted-foreground">Chk Unplanned</th>
                 <th className="px-2 py-2 text-right font-semibold text-muted-foreground">Other Time Loss</th>
+                <th className="px-2 py-2 text-center font-semibold text-muted-foreground">Done</th>
               </tr>
             </thead>
             <tbody>
               {filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={16} className="px-4 py-10 text-center text-sm text-muted-foreground">Tidak ada data downtime yang sesuai filter.</td>
+                  <td colSpan={17} className="px-4 py-10 text-center text-sm text-muted-foreground">Tidak ada data downtime yang sesuai filter.</td>
                 </tr>
               ) : (
                 filteredRows.map((row, index) => {
@@ -341,13 +499,15 @@ export function OeeDowntimeTab({ rows, reportMonthKey }: OeeDowntimeTabProps) {
                       <td className="px-2 py-2 text-right font-mono">{formatNumber(row.entryMaterialDowntime)}</td>
                       <td className="px-2 py-2 text-right font-mono">{formatNumber(row.entryOtherDowntime)}</td>
                       <td className="px-2 py-2 text-center"><Badge variant={unplannedBadge.variant} className="text-[10px]">{unplannedBadge.label}</Badge></td>
-                      <td className="px-2 py-2 text-right text-[11px] leading-relaxed">
-                        <div>Cal: {formatNumber(row.entryCalendarTime)} / {formatNumber(row.reportCalendarTime)}</div>
-                        <div>Sched: {formatNumber(row.entryScheduleLoss)} / {formatNumber(row.reportScheduleLoss)}</div>
-                        <div>NoOrd: {formatNumber(row.entryNoOrder)} / {formatNumber(row.reportNoOrder)}</div>
-                        <div>Break: {formatNumber(row.entryBreakTime)} / {formatNumber(row.reportBreakTime)}</div>
-                        <div>Maint: {formatNumber(row.entryMaintenance)} / {formatNumber(row.reportMaintenance)}</div>
-                        <div>Trial: {formatNumber(row.entryTrial)} / {formatNumber(row.reportTrial)}</div>
+                      <td className="px-2 py-2 text-right">
+                        <OtherTimeLossPopover row={row} />
+                      </td>
+                      <td className="px-2 py-2 text-center">
+                        <Checkbox
+                          checked={doneKeys.has(row.key)}
+                          onCheckedChange={(checked) => handleToggleDone(row.key, !!checked)}
+                          aria-label={`Tandai done downtime untuk ${row.lineLabel} ${row.shiftLabel}`}
+                        />
                       </td>
                     </tr>
                   )
@@ -364,7 +524,14 @@ export function OeeDowntimeTab({ rows, reportMonthKey }: OeeDowntimeTabProps) {
             Tidak ada data downtime yang sesuai filter.
           </div>
         ) : (
-          filteredRows.map((row) => <RowCard key={row.key} row={row} />)
+          filteredRows.map((row) => (
+            <RowCard
+              key={row.key}
+              row={row}
+              isDone={doneKeys.has(row.key)}
+              onToggleDone={(checked) => handleToggleDone(row.key, checked)}
+            />
+          ))
         )}
       </div>
 

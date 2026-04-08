@@ -2672,7 +2672,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           </TabsContent>
 
           <TabsContent value="downtime" className="mt-4">
-            <OeeDowntimeTab rows={comparisonRows} reportMonthKey={reportMonthKey} />
+            <OeeDowntimeTab projectId={projectId} rows={comparisonRows} reportMonthKey={reportMonthKey} />
           </TabsContent>
         </Tabs>
       </CardContent>

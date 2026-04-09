@@ -5,9 +5,11 @@ import { AlertTriangle, CheckCircle2, GitCompareArrows, Loader2, Search, Users }
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/features/production-flow/data/attendance-firestore"
@@ -20,6 +22,7 @@ import {
   type AttendanceEmployeeRegistryRow,
   type AttendanceMatchType,
 } from "@/features/production-flow/ui/lib/attendance-comparison"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 
 interface AttendanceProcessingTabProps {
@@ -117,6 +120,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [employeeReguFilter, setEmployeeReguFilter] = useState("all")
   const [employeeLineFilter, setEmployeeLineFilter] = useState("all")
   const [employeeNeedsReviewFilter, setEmployeeNeedsReviewFilter] = useState("all")
+  const [selectedEmployee, setSelectedEmployee] = useState<AttendanceEmployeeRegistryRow | null>(null)
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -671,20 +675,20 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                         </TableCell>
                       </TableRow>
                     ) : filteredEmployeeRows.map((row) => (
-                      <TableRow key={row.id}>
-                        <TableCell className="min-w-[180px] text-xs sm:text-sm">
+                      <TableRow key={row.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedEmployee(row)}>
+                        <TableCell className="min-w-[180px] whitespace-nowrap text-xs sm:text-sm">
                           {row.systemName !== "-" ? row.systemName : <span className="text-muted-foreground">-</span>}
                         </TableCell>
-                        <TableCell className="min-w-[180px] text-xs sm:text-sm">
+                        <TableCell className="min-w-[180px] whitespace-nowrap text-xs sm:text-sm">
                           {row.manualName !== "-" ? row.manualName : <span className="text-muted-foreground">-</span>}
                         </TableCell>
-                        <TableCell className="text-xs sm:text-sm">
+                        <TableCell className="whitespace-nowrap text-xs sm:text-sm">
                           {row.systemId !== "-" ? row.systemId : <span className="text-muted-foreground">-</span>}
                         </TableCell>
-                        <TableCell className="text-xs sm:text-sm">
+                        <TableCell className="whitespace-nowrap text-xs sm:text-sm">
                           {row.manualId !== "-" ? row.manualId : <span className="text-muted-foreground">-</span>}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-nowrap">
                           <Badge variant="outline" className={cn("text-[10px] sm:text-xs",
                             row.matchStatus === "matched" && "border-emerald-200 bg-emerald-50 text-emerald-700",
                             row.matchStatus === "possible" && "border-amber-200 bg-amber-50 text-amber-700",
@@ -694,26 +698,14 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                             {row.matchStatus}
                           </Badge>
                         </TableCell>
-                        <TableCell className="min-w-[140px] text-xs text-muted-foreground sm:text-sm">
-                          <div className="space-y-1">
-                            <p>{row.manualSection || "-"}</p>
-                            <p>Regu: {row.manualRegu || "-"}</p>
-                            <p>Line: {row.manualLine || "-"}</p>
-                            {row.manualNeedsReview === "Yes" ? <Badge variant="outline" className="text-[10px]">Needs Review</Badge> : null}
-                          </div>
+                        <TableCell className="min-w-[140px] whitespace-nowrap text-xs text-muted-foreground sm:text-sm">
+                          {row.manualSection || "-"} / Regu {row.manualRegu || "-"} / Line {row.manualLine || "-"}{row.manualNeedsReview === "Yes" ? " / Needs Review" : ""}
                         </TableCell>
-                        <TableCell className="min-w-[160px] text-xs text-muted-foreground sm:text-sm">
-                          <div className="space-y-1">
-                            <p>{row.systemWorkGroupName || "-"}</p>
-                            <p>{row.systemShiftName || "-"}</p>
-                          </div>
+                        <TableCell className="min-w-[160px] whitespace-nowrap text-xs text-muted-foreground sm:text-sm">
+                          {row.systemWorkGroupName || "-"} / {row.systemShiftName || "-"}
                         </TableCell>
-                        <TableCell className="text-right text-xs sm:text-sm">
-                          <div className="space-y-1">
-                            <p>{row.dateCount} dates</p>
-                            <p className="text-muted-foreground">Matched: {row.matchedDateCount}</p>
-                            <p className="text-muted-foreground">Possible: {row.possibleDateCount}</p>
-                          </div>
+                        <TableCell className="whitespace-nowrap text-right text-xs sm:text-sm">
+                          D:{row.dateCount} M:{row.matchedDateCount} P:{row.possibleDateCount}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -724,7 +716,176 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           </Card>
         </TabsContent>
       </Tabs>
+
+      <EmployeeDetailModal
+        employee={selectedEmployee}
+        open={selectedEmployee !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedEmployee(null)
+        }}
+      />
     </div>
+  )
+}
+
+function getEmployeeStatusBadgeClassName(matchStatus: AttendanceEmployeeRegistryRow["matchStatus"]): string {
+  switch (matchStatus) {
+    case "matched":
+      return "border-emerald-200 bg-emerald-50 text-emerald-700"
+    case "possible":
+      return "border-amber-200 bg-amber-50 text-amber-700"
+    case "system-only":
+      return "border-sky-200 bg-sky-50 text-sky-700"
+    case "manual-only":
+      return "border-rose-200 bg-rose-50 text-rose-700"
+    default:
+      return ""
+  }
+}
+
+function EmployeeDetailContent({ employee }: { employee: AttendanceEmployeeRegistryRow }) {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">Attendance System</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <div>
+              <p className="text-xs text-muted-foreground">Nama</p>
+              <p className="font-medium">{employee.systemName}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">ID</p>
+              <p>{employee.systemId}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Work Group</p>
+              <p>{employee.systemWorkGroupName || "-"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Shift</p>
+              <p>{employee.systemShiftName || "-"}</p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">Attendance Manual</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2 text-sm">
+            <div>
+              <p className="text-xs text-muted-foreground">Nama</p>
+              <p className="font-medium">{employee.manualName}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">ID</p>
+              <p>{employee.manualId}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Section</p>
+              <p>{employee.manualSection || "-"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Regu</p>
+              <p>{employee.manualRegu || "-"}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Line</p>
+              <p>{employee.manualLine || "-"}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <p className="text-xs text-muted-foreground">Needs Review</p>
+              <Badge variant="outline" className="text-[10px]">{employee.manualNeedsReview}</Badge>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm">Summary</CardTitle>
+        </CardHeader>
+        <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <p className="text-xs text-muted-foreground">Total Dates</p>
+            <p className="font-medium">{employee.dateCount}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Matched Dates</p>
+            <p className="font-medium">{employee.matchedDateCount}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Possible Dates</p>
+            <p className="font-medium">{employee.possibleDateCount}</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Match Status</p>
+            <Badge variant="outline" className={cn("mt-1 text-[10px] sm:text-xs", getEmployeeStatusBadgeClassName(employee.matchStatus))}>
+              {employee.matchStatus}
+            </Badge>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function EmployeeDetailModal({
+  employee,
+  open,
+  onOpenChange,
+}: {
+  employee: AttendanceEmployeeRegistryRow | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const isMobile = useIsMobile()
+
+  if (!employee) return null
+
+  const systemName = employee.systemName !== "-" ? employee.systemName : "Tanpa pasangan system"
+  const manualName = employee.manualName !== "-" ? employee.manualName : "Tanpa pasangan manual"
+  const title = `${systemName} ↔ ${manualName}`
+
+  if (isMobile) {
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent side="bottom" className="h-[90svh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="pr-8 text-left text-sm sm:text-base">{title}</SheetTitle>
+            <SheetDescription className="text-left">
+              <Badge variant="outline" className={cn("text-[10px] sm:text-xs", getEmployeeStatusBadgeClassName(employee.matchStatus))}>
+                {employee.matchStatus}
+              </Badge>
+            </SheetDescription>
+          </SheetHeader>
+          <div className="mt-4">
+            <EmployeeDetailContent employee={employee} />
+          </div>
+        </SheetContent>
+      </Sheet>
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle className="pr-8 text-left">{title}</DialogTitle>
+          <DialogDescription className="text-left">
+            <Badge variant="outline" className={cn("text-[10px] sm:text-xs", getEmployeeStatusBadgeClassName(employee.matchStatus))}>
+              {employee.matchStatus}
+            </Badge>
+          </DialogDescription>
+        </DialogHeader>
+        <ScrollArea className="max-h-[70svh] pr-3">
+          <EmployeeDetailContent employee={employee} />
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
   )
 }
 

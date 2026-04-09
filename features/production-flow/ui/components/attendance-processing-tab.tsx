@@ -20,7 +20,7 @@ import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/feat
 import { subscribeAttendanceManualByMonth, type AttendanceManualSavedDocument } from "@/features/production-flow/data/attendance-manual-firestore"
 import {
   buildAttendanceComparison,
-  buildAttendanceEmployeeRegistry,
+  buildFullEmployeeRegistry,
   type AttendanceCompareDetailRow,
   type AttendanceCoverageType,
   type AttendanceEmployeeRegistryRow,
@@ -293,10 +293,19 @@ function EmployeeVirtualTable({
                     </Badge>
                   </div>
                   <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
-                    {row.manualSection || "-"} / Regu {row.manualRegu || "-"} / Line {row.manualLine || "-"}{row.manualNeedsReview === "Yes" ? " / Needs Review" : ""}
+                    {row.manualSection || "-"}
                   </div>
                   <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
-                    {row.systemWorkGroupName || "-"} / {row.systemShiftName || "-"}
+                    {row.manualRegu || "-"}
+                  </div>
+                  <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
+                    {row.manualLine || "-"}
+                  </div>
+                  <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
+                    {row.systemWorkGroupName || "-"}
+                  </div>
+                  <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
+                    {row.systemShiftName || "-"}
                   </div>
                   <div className="px-3 py-2 text-right text-xs sm:text-sm tabular-nums">
                     D:{row.dateCount} M:{row.matchedDateCount} P:{row.possibleDateCount}
@@ -338,12 +347,15 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     { key: "systemId", label: "ID System" },
     { key: "manualId", label: "ID Manual" },
     { key: "matchStatus", label: "Status" },
-    { key: "manualMeta", label: "Manual Meta" },
-    { key: "systemMeta", label: "System Meta" },
+    { key: "section", label: "Section" },
+    { key: "regu", label: "Regu" },
+    { key: "line", label: "Line" },
+    { key: "workGroup", label: "Work Group" },
+    { key: "shift", label: "Shift" },
     { key: "dates", label: "Dates" },
   ], [])
 
-  const EMPLOYEE_GRID_TEMPLATE = "180px 180px 140px 140px 120px 200px 200px 120px"
+  const EMPLOYEE_GRID_TEMPLATE = "180px 180px 140px 140px 120px 120px 80px 80px 180px 160px 120px"
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -380,7 +392,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   )
 
   const allDateOptions = useMemo(() => comparison.summaryRows.map((row) => row.dateKey), [comparison.summaryRows])
-  const employeeRegistry = useMemo(() => buildAttendanceEmployeeRegistry(comparison.detailsByDate), [comparison.detailsByDate])
+  const employeeRegistry = useMemo(() => buildFullEmployeeRegistry(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null, comparison.detailsByDate), [scopedAttendance?.aoa, scopedManual?.aoa, comparison.detailsByDate])
 
   const employeeUniqueValues = useMemo(() => {
     const vals: Record<string, string[]> = {}
@@ -389,8 +401,11 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     vals.systemId = Array.from(new Set(employeeRegistry.map((r) => r.systemId).filter((n) => n && n !== "-"))).sort()
     vals.manualId = Array.from(new Set(employeeRegistry.map((r) => r.manualId).filter((n) => n && n !== "-"))).sort()
     vals.matchStatus = Array.from(new Set(employeeRegistry.map((r) => r.matchStatus))).sort()
-    vals.manualMeta = Array.from(new Set(employeeRegistry.flatMap((r) => [r.manualSection, r.manualRegu, r.manualLine].filter(Boolean)))).sort()
-    vals.systemMeta = Array.from(new Set(employeeRegistry.flatMap((r) => [r.systemWorkGroupName, r.systemShiftName].filter(Boolean)))).sort()
+    vals.section = Array.from(new Set(employeeRegistry.map((r) => r.manualSection).filter(Boolean))).sort()
+    vals.regu = Array.from(new Set(employeeRegistry.map((r) => r.manualRegu).filter(Boolean))).sort()
+    vals.line = Array.from(new Set(employeeRegistry.map((r) => r.manualLine).filter(Boolean))).sort()
+    vals.workGroup = Array.from(new Set(employeeRegistry.map((r) => r.systemWorkGroupName).filter(Boolean))).sort()
+    vals.shift = Array.from(new Set(employeeRegistry.map((r) => r.systemShiftName).filter(Boolean))).sort()
     vals.dates = Array.from(new Set(employeeRegistry.map((r) => `D:${r.dateCount}`))).sort((a, b) => Number(a.split(":")[1]) - Number(b.split(":")[1]))
     return vals
   }, [employeeRegistry])
@@ -492,8 +507,11 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           case "systemId": cellValue = row.systemId; break
           case "manualId": cellValue = row.manualId; break
           case "matchStatus": cellValue = row.matchStatus; break
-          case "manualMeta": cellValue = [row.manualSection, row.manualRegu, row.manualLine].filter(Boolean).join(" / "); break
-          case "systemMeta": cellValue = [row.systemWorkGroupName, row.systemShiftName].filter(Boolean).join(" / "); break
+          case "section": cellValue = row.manualSection; break
+          case "regu": cellValue = row.manualRegu; break
+          case "line": cellValue = row.manualLine; break
+          case "workGroup": cellValue = row.systemWorkGroupName; break
+          case "shift": cellValue = row.systemShiftName; break
           case "dates": cellValue = `D:${row.dateCount}`; break
         }
         if (!filterSet.has(cellValue)) return false

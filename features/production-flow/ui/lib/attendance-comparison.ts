@@ -816,3 +816,227 @@ export function buildAttendanceEmployeeRegistry(detailsByDate: Record<string, At
     return leftName.localeCompare(rightName)
   })
 }
+
+export function buildFullEmployeeRegistry(
+  attendanceAoa: (string | number | null)[][] | null,
+  manualAoa: (string | number | null)[][] | null,
+  detailsByDate: Record<string, AttendanceCompareDetailRow[]>,
+): AttendanceEmployeeRegistryRow[] {
+  // Step 1: Collect unique employees from attendance AOA
+  const systemEmployees = new Map<string, { name: string; workGroup: string; shift: string }>()
+  if (attendanceAoa && attendanceAoa.length > 1) {
+    const indexMap = buildHeaderIndexMap(attendanceAoa)
+    for (let r = 1; r < attendanceAoa.length; r += 1) {
+      const row = attendanceAoa[r]
+      const empId = getCell(row, indexMap, "Employee ID")
+      const empName = getCell(row, indexMap, "Employee Name")
+      const workGroup = getCell(row, indexMap, "Work Group Name")
+      const shift = getCell(row, indexMap, "Shift Name")
+      const key = empId ? `id:${empId}` : `name:${normalizePersonName(empName)}`
+      const existing = systemEmployees.get(key)
+      if (!existing) {
+        systemEmployees.set(key, { name: empName, workGroup, shift })
+      } else {
+        if (workGroup && !existing.workGroup) existing.workGroup = workGroup
+        if (shift && !existing.shift) existing.shift = shift
+      }
+    }
+  }
+
+  // Step 2: Collect unique employees from manual AOA
+  const manualEmployees = new Map<string, { name: string; section: string; regu: string; line: string; needsReview: "Yes" | "No" }>()
+  if (manualAoa && manualAoa.length > 1) {
+    const indexMap = buildHeaderIndexMap(manualAoa)
+    for (let r = 1; r < manualAoa.length; r += 1) {
+      const row = manualAoa[r]
+      const empId = getCell(row, indexMap, "Employee ID")
+      const empName = getCell(row, indexMap, "Employee Name")
+      const section = getCell(row, indexMap, "Section")
+      const regu = getCell(row, indexMap, "Regu")
+      const line = getCell(row, indexMap, "Line")
+      const needsReview = getCell(row, indexMap, "Needs Review") === "Yes" ? "Yes" : "No"
+      const key = empId ? `id:${empId}` : `name:${normalizePersonName(empName)}`
+      const existing = manualEmployees.get(key)
+      if (!existing) {
+        manualEmployees.set(key, { name: empName, section, regu, line, needsReview })
+      } else {
+        if (section && !existing.section) existing.section = section
+        if (regu && !existing.regu) existing.regu = regu
+        if (line && !existing.line) existing.line = line
+        if (needsReview === "Yes") existing.needsReview = "Yes"
+      }
+    }
+  }
+
+  // Step 3: Merge by ID first, then by name
+  const mergedRows = new Map<string, AttendanceEmployeeRegistryRow>()
+  const matchedSystemKeys = new Set<string>()
+  const matchedManualKeys = new Set<string>()
+
+  // Merge by exact ID key
+  for (const [sysKey, sysInfo] of systemEmployees.entries()) {
+    if (!sysKey.startsWith("id:")) continue
+    const idPart = sysKey.slice(3)
+    const manKey = `id:${idPart}`
+    const manInfo = manualEmployees.get(manKey)
+    if (manInfo) {
+      const row: AttendanceEmployeeRegistryRow = {
+        id: `merged-id:${idPart}`,
+        systemId: idPart,
+        systemName: sysInfo.name,
+        manualId: idPart,
+        manualName: manInfo.name,
+        matched: false,
+        possibleMatch: false,
+        matchStatus: "matched",
+        manualSection: manInfo.section,
+        manualRegu: manInfo.regu,
+        manualLine: manInfo.line,
+        systemWorkGroupName: sysInfo.workGroup,
+        systemShiftName: sysInfo.shift,
+        manualNeedsReview: manInfo.needsReview,
+        dateCount: 0,
+        matchedDateCount: 0,
+        possibleDateCount: 0,
+      }
+      mergedRows.set(row.id, row)
+      matchedSystemKeys.add(sysKey)
+      matchedManualKeys.add(manKey)
+    }
+  }
+
+  // Merge remaining by normalized name
+  const sysByName = new Map<string, string>()
+  for (const [key, info] of systemEmployees.entries()) {
+    if (!matchedSystemKeys.has(key)) {
+      sysByName.set(normalizePersonName(info.name), key)
+    }
+  }
+  for (const [key, info] of manualEmployees.entries()) {
+    if (matchedManualKeys.has(key)) continue
+    const normName = normalizePersonName(info.name)
+    const sysKey = sysByName.get(normName)
+    if (sysKey) {
+      const sysInfo = systemEmployees.get(sysKey)!
+      const id = `merged-name:${normName}`
+      if (mergedRows.has(id)) continue
+      mergedRows.set(id, {
+        id,
+        systemId: sysKey.startsWith("id:") ? sysKey.slice(3) : "-",
+        systemName: sysInfo.name,
+        manualId: key.startsWith("id:") ? key.slice(3) : "-",
+        manualName: info.name,
+        matched: false,
+        possibleMatch: false,
+        matchStatus: "matched",
+        manualSection: info.section,
+        manualRegu: info.regu,
+        manualLine: info.line,
+        systemWorkGroupName: sysInfo.workGroup,
+        systemShiftName: sysInfo.shift,
+        manualNeedsReview: info.needsReview,
+        dateCount: 0,
+        matchedDateCount: 0,
+        possibleDateCount: 0,
+      })
+      matchedSystemKeys.add(sysKey)
+      matchedManualKeys.add(key)
+    }
+  }
+
+  // Add unmatched system employees
+  for (const [key, info] of systemEmployees.entries()) {
+    if (matchedSystemKeys.has(key)) continue
+    const id = key.startsWith("id:") ? `system-only:${key.slice(3)}` : `system-only-name:${key.slice(5)}`
+    if (mergedRows.has(id)) continue
+    mergedRows.set(id, {
+      id,
+      systemId: key.startsWith("id:") ? key.slice(3) : "-",
+      systemName: info.name,
+      manualId: "-",
+      manualName: "-",
+      matched: false,
+      possibleMatch: false,
+      matchStatus: "system-only",
+      manualSection: "",
+      manualRegu: "",
+      manualLine: "",
+      systemWorkGroupName: info.workGroup,
+      systemShiftName: info.shift,
+      manualNeedsReview: "No",
+      dateCount: 0,
+      matchedDateCount: 0,
+      possibleDateCount: 0,
+    })
+  }
+
+  // Add unmatched manual employees
+  for (const [key, info] of manualEmployees.entries()) {
+    if (matchedManualKeys.has(key)) continue
+    const id = key.startsWith("id:") ? `manual-only:${key.slice(3)}` : `manual-only-name:${key.slice(5)}`
+    if (mergedRows.has(id)) continue
+    mergedRows.set(id, {
+      id,
+      systemId: "-",
+      systemName: "-",
+      manualId: key.startsWith("id:") ? key.slice(3) : "-",
+      manualName: info.name,
+      matched: false,
+      possibleMatch: false,
+      matchStatus: "manual-only",
+      manualSection: info.section,
+      manualRegu: info.regu,
+      manualLine: info.line,
+      systemWorkGroupName: "",
+      systemShiftName: "",
+      manualNeedsReview: info.needsReview,
+      dateCount: 0,
+      matchedDateCount: 0,
+      possibleDateCount: 0,
+    })
+  }
+
+  // Step 4: Enrich with comparison data
+  const compareData = new Map<string, { dateCount: number; matchedDateCount: number; possibleDateCount: number; matched: boolean; possibleMatch: boolean; matchStatus: AttendanceEmployeeRegistryRow["matchStatus"] }>()
+
+  Object.values(detailsByDate).forEach((rows) => {
+    rows.forEach((row) => {
+      function update(id: string) {
+        const existing = compareData.get(id) || { dateCount: 0, matchedDateCount: 0, possibleDateCount: 0, matched: false, possibleMatch: false, matchStatus: "system-only" as const }
+        existing.dateCount += 1
+        if (row.matchType === "id-exact" || row.matchType === "name-exact") {
+          existing.matchedDateCount += 1
+          existing.matched = true
+          existing.matchStatus = "matched"
+        }
+        if (row.matchType === "possible-match") {
+          existing.possibleDateCount += 1
+          existing.possibleMatch = true
+          if (existing.matchStatus !== "matched") existing.matchStatus = "possible"
+        }
+        compareData.set(id, existing)
+      }
+      if (row.systemId && row.systemId !== "-") update(row.systemId)
+      if (row.manualId && row.manualId !== "-" && (!row.systemId || row.systemId === "-")) update(row.manualId)
+    })
+  })
+
+  // Apply comparison data to merged rows
+  for (const row of mergedRows.values()) {
+    const data = compareData.get(row.systemId !== "-" ? row.systemId : row.manualId)
+    if (data && data.dateCount > 0) {
+      row.dateCount = data.dateCount
+      row.matchedDateCount = data.matchedDateCount
+      row.possibleDateCount = data.possibleDateCount
+      row.matched = data.matched
+      row.possibleMatch = data.possibleMatch
+      row.matchStatus = data.matchStatus
+    }
+  }
+
+  return Array.from(mergedRows.values()).sort((left, right) => {
+    const leftName = left.systemName !== "-" ? left.systemName : left.manualName
+    const rightName = right.systemName !== "-" ? right.systemName : right.manualName
+    return leftName.localeCompare(rightName)
+  })
+}

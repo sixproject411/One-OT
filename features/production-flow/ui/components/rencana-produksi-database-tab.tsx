@@ -1421,6 +1421,7 @@ function AttendanceManualDatabaseCard({ label, savedData, onDelete, deleteTitle 
   const [lineFilter, setLineFilter] = useState("all")
   const [statusFilter, setStatusFilter] = useState("all")
   const [missingIdFilter, setMissingIdFilter] = useState("all")
+  const [needsReviewFilter, setNeedsReviewFilter] = useState("all")
 
   const meta = savedData.metadata
   const header = useMemo(() => savedData.aoa[0] ?? [], [savedData.aoa])
@@ -1453,17 +1454,19 @@ function AttendanceManualDatabaseCard({ label, savedData, onDelete, deleteTitle 
       const line = getCell(row, "Line")
       const status = getCell(row, "Status Label")
       const missingId = getCell(row, "Missing Employee ID")
+      const needsReview = getCell(row, "Needs Review")
 
       if (sectionFilter !== "all" && section !== sectionFilter) return false
       if (reguFilter !== "all" && regu !== reguFilter) return false
       if (lineFilter !== "all" && line !== lineFilter) return false
       if (statusFilter !== "all" && status !== statusFilter) return false
       if (missingIdFilter !== "all" && missingId !== missingIdFilter) return false
+      if (needsReviewFilter !== "all" && needsReview !== needsReviewFilter) return false
       return true
     })
 
     return [header, ...filteredRows]
-  }, [dataRows, getCell, header, lineFilter, missingIdFilter, reguFilter, sectionFilter, statusFilter])
+  }, [dataRows, getCell, header, lineFilter, missingIdFilter, needsReviewFilter, reguFilter, sectionFilter, statusFilter])
 
   const uniqueEmployees = useMemo(() => {
     const keys = new Set(
@@ -1483,6 +1486,11 @@ function AttendanceManualDatabaseCard({ label, savedData, onDelete, deleteTitle 
 
   const totalMissingIds = useMemo(
     () => filteredAoa.slice(1).filter((row) => getCell(row, "Missing Employee ID") === "Yes").length,
+    [filteredAoa, getCell],
+  )
+
+  const totalNeedsReview = useMemo(
+    () => filteredAoa.slice(1).filter((row) => getCell(row, "Needs Review") === "Yes").length,
     [filteredAoa, getCell],
   )
 
@@ -1611,11 +1619,12 @@ function AttendanceManualDatabaseCard({ label, savedData, onDelete, deleteTitle 
           <Badge variant="outline" className="text-[10px] sm:text-xs">{uniqueEmployees} employee</Badge>
           <Badge variant="outline" className="text-[10px] sm:text-xs">{totalWorkHours.toLocaleString("en-US", { maximumFractionDigits: 2 })} jam</Badge>
           <Badge variant="outline" className="text-[10px] sm:text-xs">{totalMissingIds} missing ID</Badge>
+          <Badge variant="outline" className="text-[10px] sm:text-xs">{totalNeedsReview} needs review</Badge>
         </div>
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5 xl:grid-cols-6">
           <div className="space-y-1">
             <Label className="text-xs">Section</Label>
             <Select value={sectionFilter} onValueChange={setSectionFilter}>
@@ -1659,6 +1668,17 @@ function AttendanceManualDatabaseCard({ label, savedData, onDelete, deleteTitle 
           <div className="space-y-1">
             <Label className="text-xs">Missing ID</Label>
             <Select value={missingIdFilter} onValueChange={setMissingIdFilter}>
+              <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua</SelectItem>
+                <SelectItem value="Yes">Yes</SelectItem>
+                <SelectItem value="No">No</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Needs Review</Label>
+            <Select value={needsReviewFilter} onValueChange={setNeedsReviewFilter}>
               <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Semua</SelectItem>

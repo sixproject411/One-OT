@@ -38,6 +38,7 @@ export const ATTENDANCE_MANUAL_HEADERS = [
   "Category",
   "Employee ID",
   "Missing Employee ID",
+  "Needs Review",
   "Employee Name",
   "Attendance Date",
   "Section",
@@ -55,6 +56,7 @@ export interface AttendanceManualRecord {
   category: string
   employeeId: string
   missingEmployeeId: string
+  needsReview: string
   employeeName: string
   attendanceDate: string
   section: string
@@ -71,6 +73,14 @@ export interface AttendanceManualRecord {
 interface MonthBlock {
   startCol: number
   endCol: number
+}
+
+interface ParsedCellValue {
+  valueRaw: string
+  workHours: number | null
+  statusCode: string
+  statusLabel: string
+  needsReview: string
 }
 
 function normalizeText(value: unknown): string {
@@ -97,38 +107,75 @@ function toEmployeeIdString(value: unknown): string {
   return String(value).trim()
 }
 
-function getMonthLabel(monthKey: string): string | null {
+function parseMonthKey(monthKey: string): { year: number; month: number } | null {
   const match = monthKey.match(/^(\d{4})-(\d{2})$/)
   if (!match) return null
-  const year = match[1]
-  const monthIndex = Number(match[2]) - 1
-  if (monthIndex < 0 || monthIndex >= MONTH_LABELS.length) return null
-  return `${MONTH_LABELS[monthIndex]} ${year}`
+  return {
+    year: Number(match[1]),
+    month: Number(match[2]),
+  }
+}
+
+function daysInMonth(monthKey: string): number {
+  const parsed = parseMonthKey(monthKey)
+  if (!parsed) return 31
+  return new Date(parsed.year, parsed.month, 0).getDate()
+}
+
+function extractMonthKeyFromHeaderCell(cell: XLSX.CellObject | undefined): string | null {
+  if (!cell) return null
+
+  if (typeof cell.w === "string") {
+    const text = normalizeUpper(cell.w)
+    for (let index = 0; index < MONTH_LABELS.length; index += 1) {
+      const monthLabel = MONTH_LABELS[index]
+      if (!text.startsWith(`${monthLabel} `)) continue
+      const yearMatch = text.match(/(\d{4})$/)
+      if (!yearMatch) return null
+      return `${yearMatch[1]}-${String(index + 1).padStart(2, "0")}`
+    }
+  }
+
+  const value = cell.v
+  if (value instanceof Date) {
+    return `${value.getUTCFullYear()}-${String(value.getUTCMonth() + 1).padStart(2, "0")}`
+  }
+
+  const text = normalizeUpper(value)
+  if (!text) return null
+
+  for (let index = 0; index < MONTH_LABELS.length; index += 1) {
+    const monthLabel = MONTH_LABELS[index]
+    if (!text.startsWith(`${monthLabel} `)) continue
+    const yearMatch = text.match(/(\d{4})$/)
+    if (!yearMatch) return null
+    return `${yearMatch[1]}-${String(index + 1).padStart(2, "0")}`
+  }
+
+  return null
 }
 
 function isMonthHeaderLabel(value: unknown): boolean {
-  const text = normalizeUpper(value)
-  return MONTH_LABELS.some((monthLabel) => text.startsWith(monthLabel + " "))
+  return extractMonthKeyFromHeaderCell(value as XLSX.CellObject | undefined) !== null
 }
 
 function findMonthBlock(worksheet: XLSX.WorkSheet, monthKey: string): MonthBlock | null {
-  const targetLabel = getMonthLabel(monthKey)
   const range = worksheet["!ref"] ? XLSX.utils.decode_range(worksheet["!ref"]) : null
-  if (!targetLabel || !range) return null
+  if (!range) return null
 
   const headerRowIndex = 1
   const monthStarts: number[] = []
 
   for (let c = 0; c <= range.e.c; c += 1) {
     const cell = worksheet[XLSX.utils.encode_cell({ r: headerRowIndex, c })]
-    if (cell && isMonthHeaderLabel(cell.v)) {
+    if (cell && isMonthHeaderLabel(cell)) {
       monthStarts.push(c)
     }
   }
 
   const targetStart = monthStarts.find((c) => {
     const cell = worksheet[XLSX.utils.encode_cell({ r: headerRowIndex, c })]
-    return normalizeUpper(cell?.v) === targetLabel
+    return extractMonthKeyFromHeaderCell(cell) === monthKey
   })
 
   if (targetStart === undefined) return null
@@ -168,17 +215,14 @@ function parseStatusMap(workbook: XLSX.WorkBook): Record<string, string> {
 function buildAttendanceDate(monthKey: string, dayValue: unknown): string | null {
   const dayNumber = typeof dayValue === "number" ? dayValue : Number(toCellString(dayValue))
   if (!Number.isFinite(dayNumber) || dayNumber <= 0) return null
-  return `${monthKey}-${String(Math.trunc(dayNumber)).padStart(2, "0")}`
+  const safeDay = Math.trunc(dayNumber)
+  if (safeDay > daysInMonth(monthKey)) return null
+  return `${monthKey}-${String(safeDay).padStart(2, "0")}`
 }
 
-function parseCellValue(rawValue: unknown, statusMap: Record<string, string>): {
-  valueRaw: string
-  workHours: number | null
-  statusCode: string
-  statusLabel: string
-} {
+function parseCellValue(rawValue: unknown, statusMap: Record<string, string>): ParsedCellValue {
   if (rawValue === null || rawValue === undefined || rawValue === "") {
-    return { valueRaw: "", workHours: null, statusCode: "", statusLabel: "" }
+    return { valueRaw: "", workHours: null, statusCode: "", statusLabel: "", needsReview: "No" }
   }
 
   if (typeof rawValue === "number") {
@@ -188,12 +232,13 @@ function parseCellValue(rawValue: unknown, statusMap: Record<string, string>): {
       workHours: hours,
       statusCode: "",
       statusLabel: hours !== null ? `Masuk ${toCellString(rawValue)} Jam` : "",
+      needsReview: "No",
     }
   }
 
   const text = normalizeText(rawValue)
   if (!text) {
-    return { valueRaw: "", workHours: null, statusCode: "", statusLabel: "" }
+    return { valueRaw: "", workHours: null, statusCode: "", statusLabel: "", needsReview: "No" }
   }
 
   const numericValue = Number(text)
@@ -203,6 +248,7 @@ function parseCellValue(rawValue: unknown, statusMap: Record<string, string>): {
       workHours: numericValue,
       statusCode: "",
       statusLabel: `Masuk ${text} Jam`,
+      needsReview: "No",
     }
   }
 
@@ -212,15 +258,18 @@ function parseCellValue(rawValue: unknown, statusMap: Record<string, string>): {
       workHours: null,
       statusCode: "OFF",
       statusLabel: statusMap.OFF,
+      needsReview: "No",
     }
   }
 
   const code = normalizeUpper(text)
+  const statusLabel = statusMap[code] ?? text
   return {
     valueRaw: text,
     workHours: null,
     statusCode: code,
-    statusLabel: statusMap[code] ?? text,
+    statusLabel,
+    needsReview: statusMap[code] ? "No" : "Yes",
   }
 }
 
@@ -272,6 +321,7 @@ function extractRgSheetRecords(
         category,
         employeeId,
         missingEmployeeId: employeeId ? "No" : "Yes",
+        needsReview: parsedValue.needsReview,
         employeeName,
         attendanceDate,
         section: "Production",
@@ -327,6 +377,7 @@ function extractCheckerForkliftRecords(
         category,
         employeeId,
         missingEmployeeId: employeeId ? "No" : "Yes",
+        needsReview: parsedValue.needsReview,
         employeeName,
         attendanceDate,
         section: CHECKER_FORKLIFT_SHEET_NAME,
@@ -385,6 +436,7 @@ export function buildAttendanceManualAoA(workbook: XLSX.WorkBook, monthKey: stri
       record.category,
       record.employeeId,
       record.missingEmployeeId,
+      record.needsReview,
       record.employeeName,
       record.attendanceDate,
       record.section,

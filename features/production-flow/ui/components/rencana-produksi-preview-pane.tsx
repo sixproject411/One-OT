@@ -32,6 +32,7 @@ import { saveRpWaferAwalByMonth } from "@/features/production-flow/data/rp-wafer
 import { saveRpWaferByMonth, serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import { saveAttendanceByMonth } from "@/features/production-flow/data/attendance-firestore"
 import { saveAttendanceManualByMonth } from "@/features/production-flow/data/attendance-manual-firestore"
+import { saveEmployeeDatabaseByMonth } from "@/features/production-flow/data/employee-database-firestore"
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
@@ -1076,6 +1077,53 @@ export function RencanaProduksiPreviewPane({
                     ) : (
                       <span className="inline-flex items-center gap-2">
                         <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "employee-database" && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      const monthKey = reportMonth || new Date().toISOString().slice(0, 7)
+                      const savedBy = {
+                        uid: user.uid,
+                        fullName: userProfile?.fullName ?? undefined,
+                      }
+                      const { error } = await saveEmployeeDatabaseByMonth(projectId, monthKey, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName,
+                          presetId: activePreset,
+                          monthKey,
+                          weekMode: "auto",
+                          customEndDays: [],
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy,
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data Employee Database berhasil disimpan ke database")
+                      }
+                    }}
+                    disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan Employee Database
                       </span>
                     )}
                   </Button>

@@ -2,6 +2,7 @@ export type ProductionFlowPresetKey =
   | "none"
   | "attendance"
   | "attendance-manual"
+  | "employee-database"
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
@@ -20,6 +21,7 @@ export type ProductionFlowPresetModeKey = ProductionFlowPresetKey | "auto"
 export type ProductionFlowBundleSlotId =
   | "attendance"
   | "attendance-manual"
+  | "employee-database"
   | "rp-wafer-awal"
   | "rp-wafer-update"
   | "lhp-oracle"
@@ -88,6 +90,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     none: { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     attendance: { accept: ".xlsx", multiple: true, browseLabel: "Browse .xlsx" },
     "attendance-manual": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
+    "employee-database": { accept: ".xlsx", multiple: true, browseLabel: "Browse .xlsx" },
     "rp-wafer": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "lhp-input-fg": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     eepe: { accept: ".xlsx", multiple: true, browseLabel: "Browse .xlsx" },
@@ -103,6 +106,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     none: { headerRowCount: 3, metaColCount: 3 },
     attendance: { headerRowCount: 1, metaColCount: 0 },
     "attendance-manual": { headerRowCount: 1, metaColCount: 0 },
+    "employee-database": { headerRowCount: 1, metaColCount: 0 },
     "rp-wafer": { headerRowCount: 3, metaColCount: 3 },
     "lhp-input-fg": { headerRowCount: 3, metaColCount: 3 },
     eepe: { headerRowCount: 3, metaColCount: 2 },
@@ -132,6 +136,14 @@ const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfi
     expectedPreset: "attendance-manual",
     uploadModeKey: "attendance-manual",
     saveTargetLabel: "Rekap Data > Attendance Manual",
+  },
+  {
+    id: "employee-database",
+    label: "Employee Database",
+    description: "Upload file Work Group Members HKHT & HL untuk database karyawan.",
+    expectedPreset: "employee-database",
+    uploadModeKey: "employee-database",
+    saveTargetLabel: "Rekap Data > Employee Database",
   },
   {
     id: "rp-wafer-awal",
@@ -237,6 +249,10 @@ const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> =
     label: "Attendance Manual",
     description: "Attendance Manual — upload file absensi manual produksi untuk rekap per bulan, regu, dan line.",
   },
+  "employee-database": {
+    label: "Employee Database",
+    description: "Employee Database — upload file Work Group Members HKHT & HL untuk master data karyawan.",
+  },
   "rp-wafer": {
     label: "RP Wafer",
     description: "Rencana Produksi Wafer — upload file RP Awal & Update untuk rekap monthly plan.",
@@ -282,6 +298,7 @@ const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> =
 const ORDERED_PRESET_IDS: ProductionFlowPresetId[] = [
   "attendance",
   "attendance-manual",
+  "employee-database",
   "rp-wafer",
   "lhp-input-fg",
   "eepe",
@@ -349,6 +366,26 @@ function hasMonthlyDataRows(preset: ProductionFlowPresetKey, aoa: Array<Array<un
       const valueRaw = row[10]
 
       const hasIdentity = [employeeName, attendanceDate, section, valueRaw].some(
+        (value) => value !== null && value !== undefined && String(value).trim() !== "",
+      )
+
+      if (hasIdentity) {
+        return true
+      }
+    }
+
+    return false
+  }
+
+  if (preset === "employee-database") {
+    for (let rowIndex = schema.headerRowCount; rowIndex < aoa.length; rowIndex += 1) {
+      const row = aoa[rowIndex]
+      if (!row) continue
+
+      const employeeName = row[0]
+      const employeeId = row[1]
+
+      const hasIdentity = [employeeName, employeeId].some(
         (value) => value !== null && value !== undefined && String(value).trim() !== "",
       )
 

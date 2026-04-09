@@ -109,6 +109,11 @@ import {
   subscribeAttendanceManualByMonth,
   type AttendanceManualSavedDocument,
 } from "@/features/production-flow/data/attendance-manual-firestore"
+import {
+  deleteEmployeeDatabaseByMonth,
+  subscribeEmployeeDatabaseByMonth,
+  type EmployeeDatabaseSavedDocument,
+} from "@/features/production-flow/data/employee-database-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -182,6 +187,10 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const [attendanceManualData, setAttendanceManualData] = useState<AttendanceManualSavedDocument | null>(null)
   const [attendanceManualSnapshotKey, setAttendanceManualSnapshotKey] = useState("")
 
+  // Employee Database subscription
+  const [employeeDatabaseData, setEmployeeDatabaseData] = useState<EmployeeDatabaseSavedDocument | null>(null)
+  const [employeeDatabaseSnapshotKey, setEmployeeDatabaseSnapshotKey] = useState("")
+
   // Downtime subscription
   const [downtimeData, setDowntimeData] = useState<DowntimeSavedDocument[]>([])
   const [downtimeSnapshotKey, setDowntimeSnapshotKey] = useState("")
@@ -210,6 +219,18 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
       projectId,
       reportMonthKey,
       (data) => { setAttendanceManualData(data); setAttendanceManualSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeEmployeeDatabaseByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setEmployeeDatabaseData(data); setEmployeeDatabaseSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -406,6 +427,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
 
   const scopedAttendanceData = attendanceSnapshotKey === activeMonthSnapshotKey ? attendanceData : null
   const scopedAttendanceManualData = attendanceManualSnapshotKey === activeMonthSnapshotKey ? attendanceManualData : null
+  const scopedEmployeeDatabaseData = employeeDatabaseSnapshotKey === activeMonthSnapshotKey ? employeeDatabaseData : null
   const scopedRpData = rpSnapshotKey === activeMonthSnapshotKey ? rpData : null
   const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
   const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
@@ -530,6 +552,15 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
               deleteTitle="Hapus Data Attendance Manual?"
             />
           ),
+        }
+      : null,
+    scopedEmployeeDatabaseData
+      ? {
+          key: "employee-database",
+          label: "Employee Database",
+          savedData: scopedEmployeeDatabaseData,
+          onDelete: () => deleteEmployeeDatabaseByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data Employee Database?",
         }
       : null,
     scopedRpAwalData

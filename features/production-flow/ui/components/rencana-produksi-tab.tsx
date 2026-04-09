@@ -16,6 +16,7 @@ import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input
 import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import { saveAttendanceByMonth } from "@/features/production-flow/data/attendance-firestore"
 import { saveAttendanceManualByMonth } from "@/features/production-flow/data/attendance-manual-firestore"
+import { saveEmployeeDatabaseByMonth } from "@/features/production-flow/data/employee-database-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeCapacityByMonth } from "@/features/production-flow/data/oee-capacity-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
@@ -91,6 +92,10 @@ import {
   buildAttendanceManualAoA,
   buildAttendanceManualPreview,
 } from "@/features/production-flow/model/presets/attendance-manual-preset"
+import {
+  buildEmployeeDatabaseAoA,
+  buildEmployeeDatabasePreview,
+} from "@/features/production-flow/model/presets/employee-database-preset"
 import { findCapacitySheetName } from "@/features/production-flow/model/presets/oee-entry-preset"
 import {
   getRpWaferMonthSelection,
@@ -1916,6 +1921,48 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       }
     }
 
+    if (slotId === "employee-database") {
+      const fileWorkbooks = await Promise.all(
+        slotState.files.map(async (file) => ({
+          workbook: await readWorkbookFile(file),
+          fileName: file.name,
+        })),
+      )
+
+      const aoa = buildEmployeeDatabaseAoA(fileWorkbooks)
+      if (!hasMonthlyDataRows("employee-database", aoa)) {
+        throw new Error("Tidak ada data Employee Database yang valid")
+      }
+
+      const monthKey = reportMonth || toMonthKey(new Date())
+      const sheetName = "EMPLOYEE_DATABASE"
+      const saveResult = await saveEmployeeDatabaseByMonth(projectId, monthKey, {
+        aoa: serializeAoa(aoa as unknown[][]),
+        metadata: {
+          fileName: slotState.files.map((f) => f.name).join(", "),
+          presetId: "employee-database",
+          monthKey,
+          weekMode: "auto",
+          customEndDays: [],
+          sheetName,
+          rowCount: aoa.length,
+          colCount: aoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+      return {
+        detectedPreset: "employee-database",
+        monthKey,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: aoa.length - 1,
+        message: `Employee Database tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
     throw new Error("Slot bundle belum didukung")
   }, [
     activeLineNumbers,
@@ -2176,6 +2223,40 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
       if (resolvedPreset === "attendance-manual") {
         await runAttendanceManualExtraction(workbookForRun)
+        return
+      }
+
+      if (resolvedPreset === "employee-database") {
+        const fileWorkbooks = pendingFiles.length > 0
+          ? await Promise.all(pendingFiles.map(async (file) => ({
+              workbook: workbook ? workbook : XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true, cellStyles: true }),
+              fileName: file.name,
+            })))
+          : workbook
+            ? [{ workbook, fileName: fileName || "employee-database" }]
+            : []
+
+        if (fileWorkbooks.length === 0) {
+          setStatus("error")
+          setError("Tidak ada file Employee Database")
+          return
+        }
+
+        const preview = buildEmployeeDatabasePreview(fileWorkbooks)
+        const aoa = buildAoAFromPreview(preview).aoa
+        if (!hasMonthlyDataRows("employee-database", aoa)) {
+          setStatus("error")
+          setError("Tidak ada data Employee Database yang valid")
+          return
+        }
+
+        setPreviews({ [preview.sheetName]: preview })
+        setOrder([preview.sheetName])
+        setSheet(preview.sheetName)
+        setStatus("ready")
+        setTab("preview")
+        setDetectedPreset("employee-database")
+        setRpAppliedBuildSignature("")
         return
       }
 

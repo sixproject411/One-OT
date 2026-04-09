@@ -17,6 +17,9 @@ import {
 import { isEepePerGramasiWorkbook } from "@/features/production-flow/model/presets/eepe-per-gramasi-extractor"
 import { isEepeManualWorkbook } from "@/features/production-flow/model/presets/eepe-manual-rekap-extractor"
 import { isEepeWorkbook } from "@/features/production-flow/model/presets/eepe-preset"
+import {
+  isEmployeeDatabaseWorkbook,
+} from "@/features/production-flow/model/presets/employee-database-preset"
 import { isLhpInputFgWorkbook } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
 import {
   applyOeeEntryPreset,
@@ -42,6 +45,7 @@ export type MonthlyPlanPresetMode =
   | "none"
   | "attendance"
   | "attendance-manual"
+  | "employee-database"
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
@@ -56,6 +60,7 @@ export type MonthlyPlanPresetId =
   | "none"
   | "attendance"
   | "attendance-manual"
+  | "employee-database"
   | "rp-wafer"
   | "lhp-input-fg"
   | "eepe"
@@ -172,6 +177,10 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
 
   if (isAttendanceManualWorkbook(workbook)) {
     return "attendance-manual"
+  }
+
+  if (isEmployeeDatabaseWorkbook(workbook)) {
+    return "employee-database"
   }
 
   if (isDowntimeWorkbook(workbook)) {

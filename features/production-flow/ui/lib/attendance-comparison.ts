@@ -72,6 +72,26 @@ export interface AttendanceComparisonResult {
   detailsByDate: Record<string, AttendanceCompareDetailRow[]>
 }
 
+export interface AttendanceEmployeeRegistryRow {
+  id: string
+  systemId: string
+  systemName: string
+  manualId: string
+  manualName: string
+  matched: boolean
+  possibleMatch: boolean
+  matchStatus: "matched" | "possible" | "system-only" | "manual-only"
+  manualSection: string
+  manualRegu: string
+  manualLine: string
+  systemWorkGroupName: string
+  systemShiftName: string
+  manualNeedsReview: string
+  dateCount: number
+  matchedDateCount: number
+  possibleDateCount: number
+}
+
 function normalizeDateKey(value: string): string {
   const isoMatch = value.match(/^(\d{4})-(\d{2})-(\d{2})$/)
   if (isoMatch) return value
@@ -535,4 +555,260 @@ export function buildAttendanceComparison(params: {
     summaryRows,
     detailsByDate,
   }
+}
+
+export function buildAttendanceEmployeeRegistry(detailsByDate: Record<string, AttendanceCompareDetailRow[]>): AttendanceEmployeeRegistryRow[] {
+  interface SystemPerson {
+    id: string
+    normalizedName: string
+    names: Set<string>
+    dates: Set<string>
+    matchedDates: Set<string>
+    possibleDates: Set<string>
+    matched: boolean
+    possible: boolean
+    workGroupName: string
+    shiftName: string
+  }
+
+  interface ManualPerson {
+    id: string
+    normalizedName: string
+    names: Set<string>
+    dates: Set<string>
+    matchedDates: Set<string>
+    possibleDates: Set<string>
+    matched: boolean
+    possible: boolean
+    section: string
+    regu: string
+    line: string
+    needsReview: string
+  }
+
+  const systemById = new Map<string, SystemPerson>()
+  const systemByName = new Map<string, SystemPerson>()
+  const manualById = new Map<string, ManualPerson>()
+  const manualByName = new Map<string, ManualPerson>()
+
+  const ensureSystem = (id: string, _name: string, normalizedName: string): SystemPerson => {
+    const existing = id ? systemById.get(id) : undefined
+    if (existing) return existing
+    const byName = normalizedName ? systemByName.get(normalizedName) : undefined
+    if (byName) return byName
+    const created: SystemPerson = {
+      id,
+      normalizedName,
+      names: new Set(),
+      dates: new Set(),
+      matchedDates: new Set(),
+      possibleDates: new Set(),
+      matched: false,
+      possible: false,
+      workGroupName: "",
+      shiftName: "",
+    }
+    if (id) systemById.set(id, created)
+    if (normalizedName) systemByName.set(normalizedName, created)
+    return created
+  }
+
+  const ensureManual = (id: string, _name: string, normalizedName: string): ManualPerson => {
+    const existing = id ? manualById.get(id) : undefined
+    if (existing) return existing
+    const byName = normalizedName ? manualByName.get(normalizedName) : undefined
+    if (byName) return byName
+    const created: ManualPerson = {
+      id,
+      normalizedName,
+      names: new Set(),
+      dates: new Set(),
+      matchedDates: new Set(),
+      possibleDates: new Set(),
+      matched: false,
+      possible: false,
+      section: "",
+      regu: "",
+      line: "",
+      needsReview: "No",
+    }
+    if (id) manualById.set(id, created)
+    if (normalizedName) manualByName.set(normalizedName, created)
+    return created
+  }
+
+  Object.values(detailsByDate).forEach((rows) => {
+    rows.forEach((row) => {
+      if (row.systemName) {
+        const normalizedName = normalizePersonName(row.systemName)
+        const person = ensureSystem(row.systemId, row.systemName, normalizedName)
+        person.names.add(row.systemName)
+        person.dates.add(row.dateKey)
+        if (row.systemWorkGroupName && !person.workGroupName) person.workGroupName = row.systemWorkGroupName
+        if (row.systemShiftName && !person.shiftName) person.shiftName = row.systemShiftName
+        if (row.matchType === "id-exact" || row.matchType === "name-exact") {
+          person.matched = true
+          person.matchedDates.add(row.dateKey)
+        }
+        if (row.matchType === "possible-match") {
+          person.possible = true
+          person.possibleDates.add(row.dateKey)
+        }
+      }
+
+      if (row.manualName) {
+        const normalizedName = normalizePersonName(row.manualName)
+        const person = ensureManual(row.manualId, row.manualName, normalizedName)
+        person.names.add(row.manualName)
+        person.dates.add(row.dateKey)
+        if (row.manualSection && !person.section) person.section = row.manualSection
+        if (row.manualRegu && !person.regu) person.regu = row.manualRegu
+        if (row.manualLine && !person.line) person.line = row.manualLine
+        if (row.manualNeedsReview === "Yes") person.needsReview = "Yes"
+        if (row.matchType === "id-exact" || row.matchType === "name-exact") {
+          person.matched = true
+          person.matchedDates.add(row.dateKey)
+        }
+        if (row.matchType === "possible-match") {
+          person.possible = true
+          person.possibleDates.add(row.dateKey)
+        }
+      }
+    })
+  })
+
+  const mergedRows = new Map<string, AttendanceEmployeeRegistryRow>()
+
+  const mergePair = (sys: SystemPerson, man: ManualPerson): AttendanceEmployeeRegistryRow => {
+    const id = sys.id && man.id ? `merged-id:${sys.id}` : `merged-name:${sys.normalizedName || man.normalizedName}`
+    const existing = mergedRows.get(id)
+    if (existing) return existing
+
+    const sysName = Array.from(sys.names).sort()[0] ?? ""
+    const manName = Array.from(man.names).sort()[0] ?? ""
+    const sysDates = sys.dates
+    const manDates = man.dates
+    const allDates = new Set([...sysDates, ...manDates])
+    const allMatchedDates = new Set([...sys.matchedDates, ...man.matchedDates])
+    const allPossibleDates = new Set([...sys.possibleDates, ...man.possibleDates])
+
+    const matched = sys.matched || man.matched
+    const possible = sys.possible || man.possible
+    const row: AttendanceEmployeeRegistryRow = {
+      id,
+      systemId: sys.id || "-",
+      systemName: sysName,
+      manualId: man.id || "-",
+      manualName: manName,
+      matched,
+      possibleMatch: possible,
+      matchStatus: matched ? "matched" : possible ? "possible" : "system-only",
+      manualSection: man.section,
+      manualRegu: man.regu,
+      manualLine: man.line,
+      systemWorkGroupName: sys.workGroupName,
+      systemShiftName: sys.shiftName,
+      manualNeedsReview: man.needsReview,
+      dateCount: allDates.size,
+      matchedDateCount: allMatchedDates.size,
+      possibleDateCount: allPossibleDates.size,
+    }
+    mergedRows.set(id, row)
+    return row
+  }
+
+  const mergeById = () => {
+    const matchedSystemIds = new Set<string>()
+    const matchedManualIds = new Set<string>()
+
+    for (const [sysId, sys] of systemById.entries()) {
+      const man = manualById.get(sysId)
+      if (man) {
+        mergePair(sys, man)
+        matchedSystemIds.add(sysId)
+        matchedManualIds.add(sysId)
+      }
+    }
+
+    return { matchedSystemIds, matchedManualIds }
+  }
+
+  const mergeByRemainingNames = (matchedSystemIds: Set<string>, matchedManualIds: Set<string>) => {
+    const remainingSystem = Array.from(systemById.values()).filter((s) => !matchedSystemIds.has(s.id) && s.id)
+
+    const usedManualNames = new Set<string>()
+
+    for (const sys of remainingSystem) {
+      if (sys.normalizedName && manualByName.has(sys.normalizedName)) {
+        const man = manualByName.get(sys.normalizedName)!
+        if (man.id && !matchedManualIds.has(man.id) && !usedManualNames.has(sys.normalizedName)) {
+          mergePair(sys, man)
+          usedManualNames.add(sys.normalizedName)
+        }
+      }
+    }
+  }
+
+  const { matchedSystemIds, matchedManualIds } = mergeById()
+  mergeByRemainingNames(matchedSystemIds, matchedManualIds)
+
+  for (const sys of systemById.values()) {
+    if (!mergedRows.has(`system-only:${sys.id || sys.normalizedName}`) && !matchedSystemIds.has(sys.id)) {
+      const sysName = Array.from(sys.names).sort()[0] ?? ""
+      const id = sys.id ? `system-only:${sys.id}` : `system-only-name:${sys.normalizedName}`
+      if (mergedRows.has(id)) continue
+      mergedRows.set(id, {
+        id,
+        systemId: sys.id || "-",
+        systemName: sysName,
+        manualId: "-",
+        manualName: "-",
+        matched: false,
+        possibleMatch: sys.possible,
+        matchStatus: sys.possible ? "possible" : "system-only",
+        manualSection: "",
+        manualRegu: "",
+        manualLine: "",
+        systemWorkGroupName: sys.workGroupName,
+        systemShiftName: sys.shiftName,
+        manualNeedsReview: "No",
+        dateCount: sys.dates.size,
+        matchedDateCount: sys.matchedDates.size,
+        possibleDateCount: sys.possibleDates.size,
+      })
+    }
+  }
+
+  for (const man of manualById.values()) {
+    if (!matchedManualIds.has(man.id)) {
+      const manName = Array.from(man.names).sort()[0] ?? ""
+      const id = man.id ? `manual-only:${man.id}` : `manual-only-name:${man.normalizedName}`
+      if (mergedRows.has(id)) continue
+      mergedRows.set(id, {
+        id,
+        systemId: "-",
+        systemName: "-",
+        manualId: man.id || "-",
+        manualName: manName,
+        matched: false,
+        possibleMatch: man.possible,
+        matchStatus: man.possible ? "possible" : "manual-only",
+        manualSection: man.section,
+        manualRegu: man.regu,
+        manualLine: man.line,
+        systemWorkGroupName: "",
+        systemShiftName: "",
+        manualNeedsReview: man.needsReview,
+        dateCount: man.dates.size,
+        matchedDateCount: man.matchedDates.size,
+        possibleDateCount: man.possibleDates.size,
+      })
+    }
+  }
+
+  return Array.from(mergedRows.values()).sort((left, right) => {
+    const leftName = left.systemName !== "-" ? left.systemName : left.manualName
+    const rightName = right.systemName !== "-" ? right.systemName : right.manualName
+    return leftName.localeCompare(rightName)
+  })
 }

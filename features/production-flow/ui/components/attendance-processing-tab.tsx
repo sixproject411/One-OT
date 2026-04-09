@@ -14,8 +14,10 @@ import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/feat
 import { subscribeAttendanceManualByMonth, type AttendanceManualSavedDocument } from "@/features/production-flow/data/attendance-manual-firestore"
 import {
   buildAttendanceComparison,
+  buildAttendanceEmployeeRegistry,
   type AttendanceCompareDetailRow,
   type AttendanceCoverageType,
+  type AttendanceEmployeeRegistryRow,
   type AttendanceMatchType,
 } from "@/features/production-flow/ui/lib/attendance-comparison"
 import { cn } from "@/lib/utils"
@@ -110,6 +112,11 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [reguFilter, setReguFilter] = useState("all")
   const [lineFilter, setLineFilter] = useState("all")
   const [needsReviewFilter, setNeedsReviewFilter] = useState("all")
+  const [employeeStatusFilter, setEmployeeStatusFilter] = useState<"all" | AttendanceEmployeeRegistryRow["matchStatus"]>("all")
+  const [employeeSectionFilter, setEmployeeSectionFilter] = useState("all")
+  const [employeeReguFilter, setEmployeeReguFilter] = useState("all")
+  const [employeeLineFilter, setEmployeeLineFilter] = useState("all")
+  const [employeeNeedsReviewFilter, setEmployeeNeedsReviewFilter] = useState("all")
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -146,6 +153,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   )
 
   const allDateOptions = useMemo(() => comparison.summaryRows.map((row) => row.dateKey), [comparison.summaryRows])
+  const employeeRegistry = useMemo(() => buildAttendanceEmployeeRegistry(comparison.detailsByDate), [comparison.detailsByDate])
 
   const effectiveSelectedDateKey = useMemo(() => {
     if (selectedDateKey === "all") return "all"
@@ -214,6 +222,38 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     [activeDetailRows],
   )
 
+  const employeeSectionOptions = useMemo(
+    () => Array.from(new Set(employeeRegistry.map((row) => row.manualSection).filter(Boolean))).sort(),
+    [employeeRegistry],
+  )
+  const employeeReguOptions = useMemo(
+    () => Array.from(new Set(employeeRegistry.map((row) => row.manualRegu).filter(Boolean))).sort(),
+    [employeeRegistry],
+  )
+  const employeeLineOptions = useMemo(
+    () => Array.from(new Set(employeeRegistry.map((row) => row.manualLine).filter(Boolean))).sort(),
+    [employeeRegistry],
+  )
+
+  const filteredEmployeeRows = useMemo(() => {
+    return employeeRegistry.filter((row) => {
+      if (employeeStatusFilter !== "all" && row.matchStatus !== employeeStatusFilter) return false
+      if (employeeSectionFilter !== "all" && row.manualSection !== employeeSectionFilter) return false
+      if (employeeReguFilter !== "all" && row.manualRegu !== employeeReguFilter) return false
+      if (employeeLineFilter !== "all" && row.manualLine !== employeeLineFilter) return false
+      if (employeeNeedsReviewFilter !== "all" && row.manualNeedsReview !== employeeNeedsReviewFilter) return false
+      return true
+    })
+  }, [employeeLineFilter, employeeNeedsReviewFilter, employeeReguFilter, employeeRegistry, employeeSectionFilter, employeeStatusFilter])
+
+  const employeeSummary = useMemo(() => ({
+    systemTotal: filteredEmployeeRows.filter((row) => row.systemName !== "-" || row.systemId !== "-").length,
+    manualTotal: filteredEmployeeRows.filter((row) => row.manualName !== "-" || row.manualId !== "-").length,
+    matched: filteredEmployeeRows.filter((row) => row.matchStatus === "matched").length,
+    possible: filteredEmployeeRows.filter((row) => row.matchStatus === "possible").length,
+    needsReview: filteredEmployeeRows.filter((row) => row.manualNeedsReview === "Yes").length,
+  }), [filteredEmployeeRows])
+
   if (isLoading) {
     return (
       <Card>
@@ -258,216 +298,432 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
         </CardHeader>
       </Card>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardContent className="flex items-center gap-3 p-4">
-            <Users className="h-5 w-5 text-sky-600" />
-            <div>
-              <p className="text-xs text-muted-foreground">System Present</p>
-              <p className="text-lg font-semibold">{summaryTotals.systemPresentCount}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-3 p-4">
-            <Users className="h-5 w-5 text-violet-600" />
-            <div>
-              <p className="text-xs text-muted-foreground">Manual Present</p>
-              <p className="text-lg font-semibold">{summaryTotals.manualPresentCount}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-3 p-4">
-            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-            <div>
-              <p className="text-xs text-muted-foreground">Matched</p>
-              <p className="text-lg font-semibold">{summaryTotals.matchedCount}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-3 p-4">
-            <AlertTriangle className="h-5 w-5 text-amber-600" />
-            <div>
-              <p className="text-xs text-muted-foreground">Possible Match</p>
-              <p className="text-lg font-semibold">{summaryTotals.possibleMatchCount}</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <Tabs defaultValue="compare" className="space-y-4">
+        <TabsList className="h-9 w-full justify-start overflow-x-auto sm:w-auto">
+          <TabsTrigger value="compare" className="gap-1.5 text-xs sm:text-sm">
+            <GitCompareArrows className="h-3.5 w-3.5" /> Compare
+          </TabsTrigger>
+          <TabsTrigger value="employee-database" className="gap-1.5 text-xs sm:text-sm">
+            <Users className="h-3.5 w-3.5" /> Employee Database
+          </TabsTrigger>
+        </TabsList>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Filter</CardTitle>
-          <CardDescription>Pilih cakupan tanggal dan detail mismatch yang ingin ditinjau.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1">
-              <Label className="text-xs">Tanggal</Label>
-              <Select value={effectiveSelectedDateKey} onValueChange={setSelectedDateKey}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua tanggal</SelectItem>
-                  {allDateOptions.map((dateKey) => (
-                    <SelectItem key={dateKey} value={dateKey}>{formatDateLabel(dateKey)}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Coverage</Label>
-              <Select value={coverageFilter} onValueChange={(value) => setCoverageFilter(value as typeof coverageFilter)}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua</SelectItem>
-                  <SelectItem value="shared">Shared</SelectItem>
-                  <SelectItem value="system-only">System Only</SelectItem>
-                  <SelectItem value="manual-only">Manual Only</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Detail</Label>
-              <Select value={detailFilter} onValueChange={(value) => setDetailFilter(value as typeof detailFilter)}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua</SelectItem>
-                  <SelectItem value="id-exact">Match by ID</SelectItem>
-                  <SelectItem value="name-exact">Match by Name</SelectItem>
-                  <SelectItem value="possible-match">Possible Match</SelectItem>
-                  <SelectItem value="system-only">Only in System</SelectItem>
-                  <SelectItem value="manual-only">Only in Manual</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Needs Review</Label>
-              <Select value={needsReviewFilter} onValueChange={setNeedsReviewFilter}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua</SelectItem>
-                  <SelectItem value="Yes">Yes</SelectItem>
-                  <SelectItem value="No">No</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Section</Label>
-              <Select value={sectionFilter} onValueChange={setSectionFilter}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua</SelectItem>
-                  {sectionOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Regu</Label>
-              <Select value={reguFilter} onValueChange={setReguFilter}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua</SelectItem>
-                  {reguOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Line</Label>
-              <Select value={lineFilter} onValueChange={setLineFilter}>
-                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">Semua</SelectItem>
-                  {lineOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            </div>
+        <TabsContent value="compare" className="mt-0 space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <Users className="h-5 w-5 text-sky-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">System Present</p>
+                  <p className="text-lg font-semibold">{summaryTotals.systemPresentCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <Users className="h-5 w-5 text-violet-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Manual Present</p>
+                  <p className="text-lg font-semibold">{summaryTotals.manualPresentCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Matched</p>
+                  <p className="text-lg font-semibold">{summaryTotals.matchedCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <AlertTriangle className="h-5 w-5 text-amber-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Possible Match</p>
+                  <p className="text-lg font-semibold">{summaryTotals.possibleMatchCount}</p>
+                </div>
+              </CardContent>
+            </Card>
           </div>
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Ringkasan Harian</CardTitle>
-          <CardDescription>Klik tanggal untuk fokus ke detail mismatch hari tersebut.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ScrollArea className="max-h-[40svh] rounded-md border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tanggal</TableHead>
-                  <TableHead>Coverage</TableHead>
-                  <TableHead className="text-right">System</TableHead>
-                  <TableHead className="text-right">Manual</TableHead>
-                  <TableHead className="text-right">Matched</TableHead>
-                  <TableHead className="text-right">Possible</TableHead>
-                  <TableHead className="text-right">System Only</TableHead>
-                  <TableHead className="text-right">Manual Only</TableHead>
-                  <TableHead className="text-right">Gap</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredSummaryRows.map((row) => (
-                  <TableRow
-                    key={row.dateKey}
-                    className={cn("cursor-pointer", effectiveSelectedDateKey === row.dateKey ? "bg-muted/60" : "")}
-                    onClick={() => setSelectedDateKey(row.dateKey)}
-                  >
-                    <TableCell className="font-medium">{formatDateLabel(row.dateKey)}</TableCell>
-                    <TableCell>
-                      <Badge variant={getCoverageBadgeVariant(row.coverage)}>{getCoverageLabel(row.coverage)}</Badge>
-                    </TableCell>
-                    <TableCell className="text-right">{row.systemPresentCount}</TableCell>
-                    <TableCell className="text-right">{row.manualPresentCount}</TableCell>
-                    <TableCell className="text-right">{row.matchedCount}</TableCell>
-                    <TableCell className="text-right">{row.possibleMatchCount}</TableCell>
-                    <TableCell className="text-right">{row.systemOnlyCount}</TableCell>
-                    <TableCell className="text-right">{row.manualOnlyCount}</TableCell>
-                    <TableCell className={cn("text-right font-medium", row.gapCount === 0 ? "text-foreground" : row.gapCount > 0 ? "text-emerald-700" : "text-rose-700")}>
-                      {row.gapCount > 0 ? `+${row.gapCount}` : row.gapCount}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </ScrollArea>
-        </CardContent>
-      </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Filter</CardTitle>
+              <CardDescription>Pilih cakupan tanggal dan detail mismatch yang ingin ditinjau.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="space-y-1">
+                  <Label className="text-xs">Tanggal</Label>
+                  <Select value={effectiveSelectedDateKey} onValueChange={setSelectedDateKey}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua tanggal</SelectItem>
+                      {allDateOptions.map((dateKey) => (
+                        <SelectItem key={dateKey} value={dateKey}>{formatDateLabel(dateKey)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Coverage</Label>
+                  <Select value={coverageFilter} onValueChange={(value) => setCoverageFilter(value as typeof coverageFilter)}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      <SelectItem value="shared">Shared</SelectItem>
+                      <SelectItem value="system-only">System Only</SelectItem>
+                      <SelectItem value="manual-only">Manual Only</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Detail</Label>
+                  <Select value={detailFilter} onValueChange={(value) => setDetailFilter(value as typeof detailFilter)}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      <SelectItem value="id-exact">Match by ID</SelectItem>
+                      <SelectItem value="name-exact">Match by Name</SelectItem>
+                      <SelectItem value="possible-match">Possible Match</SelectItem>
+                      <SelectItem value="system-only">Only in System</SelectItem>
+                      <SelectItem value="manual-only">Only in Manual</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Needs Review</Label>
+                  <Select value={needsReviewFilter} onValueChange={setNeedsReviewFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      <SelectItem value="Yes">Yes</SelectItem>
+                      <SelectItem value="No">No</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Section</Label>
+                  <Select value={sectionFilter} onValueChange={setSectionFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      {sectionOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Regu</Label>
+                  <Select value={reguFilter} onValueChange={setReguFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      {reguOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Line</Label>
+                  <Select value={lineFilter} onValueChange={setLineFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      {lineOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Detail Compare</CardTitle>
-          <CardDescription>
-            Menampilkan {activeDetailRows.length} row detail untuk {effectiveSelectedDateKey === "all" ? "semua tanggal terfilter" : formatDateLabel(effectiveSelectedDateKey)}.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="overflow-hidden rounded-md border bg-background h-[56vh] min-h-[320px] max-h-[680px] sm:h-[58vh] lg:h-[540px]">
-            <Tabs defaultValue="all" className="flex h-full min-h-0 flex-col gap-4 p-3">
-              <TabsList className="flex h-auto w-full shrink-0 justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
-                <TabsTrigger value="all" className="text-xs">Semua</TabsTrigger>
-                <TabsTrigger value="possible" className="text-xs">Possible</TabsTrigger>
-                <TabsTrigger value="system-only" className="text-xs">System Only</TabsTrigger>
-                <TabsTrigger value="manual-only" className="text-xs">Manual Only</TabsTrigger>
-              </TabsList>
-              <TabsContent value="all" className="mt-0 min-h-0 flex-1">
-                <AttendanceComparisonDetailTable rows={activeDetailRows} />
-              </TabsContent>
-              <TabsContent value="possible" className="mt-0 min-h-0 flex-1">
-                <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "possible-match")} />
-              </TabsContent>
-              <TabsContent value="system-only" className="mt-0 min-h-0 flex-1">
-                <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "system-only")} />
-              </TabsContent>
-              <TabsContent value="manual-only" className="mt-0 min-h-0 flex-1">
-                <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "manual-only")} />
-              </TabsContent>
-            </Tabs>
-          </div>
-        </CardContent>
-      </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Ringkasan Harian</CardTitle>
+              <CardDescription>Klik tanggal untuk fokus ke detail mismatch hari tersebut.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ScrollArea className="max-h-[40svh] rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Tanggal</TableHead>
+                      <TableHead>Coverage</TableHead>
+                      <TableHead className="text-right">System</TableHead>
+                      <TableHead className="text-right">Manual</TableHead>
+                      <TableHead className="text-right">Matched</TableHead>
+                      <TableHead className="text-right">Possible</TableHead>
+                      <TableHead className="text-right">System Only</TableHead>
+                      <TableHead className="text-right">Manual Only</TableHead>
+                      <TableHead className="text-right">Gap</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredSummaryRows.map((row) => (
+                      <TableRow
+                        key={row.dateKey}
+                        className={cn("cursor-pointer", effectiveSelectedDateKey === row.dateKey ? "bg-muted/60" : "")}
+                        onClick={() => setSelectedDateKey(row.dateKey)}
+                      >
+                        <TableCell className="font-medium">{formatDateLabel(row.dateKey)}</TableCell>
+                        <TableCell>
+                          <Badge variant={getCoverageBadgeVariant(row.coverage)}>{getCoverageLabel(row.coverage)}</Badge>
+                        </TableCell>
+                        <TableCell className="text-right">{row.systemPresentCount}</TableCell>
+                        <TableCell className="text-right">{row.manualPresentCount}</TableCell>
+                        <TableCell className="text-right">{row.matchedCount}</TableCell>
+                        <TableCell className="text-right">{row.possibleMatchCount}</TableCell>
+                        <TableCell className="text-right">{row.systemOnlyCount}</TableCell>
+                        <TableCell className="text-right">{row.manualOnlyCount}</TableCell>
+                        <TableCell className={cn("text-right font-medium", row.gapCount === 0 ? "text-foreground" : row.gapCount > 0 ? "text-emerald-700" : "text-rose-700")}>
+                          {row.gapCount > 0 ? `+${row.gapCount}` : row.gapCount}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </ScrollArea>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Detail Compare</CardTitle>
+              <CardDescription>
+                Menampilkan {activeDetailRows.length} row detail untuk {effectiveSelectedDateKey === "all" ? "semua tanggal terfilter" : formatDateLabel(effectiveSelectedDateKey)}.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-hidden rounded-md border bg-background h-[56vh] min-h-[320px] max-h-[680px] sm:h-[58vh] lg:h-[540px]">
+                <Tabs defaultValue="all" className="flex h-full min-h-0 flex-col gap-4 p-3">
+                  <TabsList className="flex h-auto w-full shrink-0 justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
+                    <TabsTrigger value="all" className="text-xs">Semua</TabsTrigger>
+                    <TabsTrigger value="possible" className="text-xs">Possible</TabsTrigger>
+                    <TabsTrigger value="system-only" className="text-xs">System Only</TabsTrigger>
+                    <TabsTrigger value="manual-only" className="text-xs">Manual Only</TabsTrigger>
+                  </TabsList>
+                  <TabsContent value="all" className="mt-0 min-h-0 flex-1">
+                    <AttendanceComparisonDetailTable rows={activeDetailRows} />
+                  </TabsContent>
+                  <TabsContent value="possible" className="mt-0 min-h-0 flex-1">
+                    <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "possible-match")} />
+                  </TabsContent>
+                  <TabsContent value="system-only" className="mt-0 min-h-0 flex-1">
+                    <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "system-only")} />
+                  </TabsContent>
+                  <TabsContent value="manual-only" className="mt-0 min-h-0 flex-1">
+                    <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "manual-only")} />
+                  </TabsContent>
+                </Tabs>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="employee-database" className="mt-0 space-y-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Employee Database</CardTitle>
+              <CardDescription>Daftar employee unik dari Attendance system dan Attendance Manual berdasarkan bulan aktif.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                <Card>
+                  <CardContent className="flex items-center gap-3 p-4">
+                    <Users className="h-5 w-5 text-sky-600" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Total Employee System</p>
+                      <p className="text-lg font-semibold">{employeeSummary.systemTotal}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="flex items-center gap-3 p-4">
+                    <Users className="h-5 w-5 text-violet-600" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Total Employee Manual</p>
+                      <p className="text-lg font-semibold">{employeeSummary.manualTotal}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="flex items-center gap-3 p-4">
+                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Matched</p>
+                      <p className="text-lg font-semibold">{employeeSummary.matched}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="flex items-center gap-3 p-4">
+                    <AlertTriangle className="h-5 w-5 text-amber-600" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Possible</p>
+                      <p className="text-lg font-semibold">{employeeSummary.possible}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardContent className="flex items-center gap-3 p-4">
+                    <Search className="h-5 w-5 text-rose-600" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Needs Review</p>
+                      <p className="text-lg font-semibold">{employeeSummary.needsReview}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Filter Employee</CardTitle>
+              <CardDescription>Filter employee berdasarkan status match dan metadata manual attendance.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="space-y-1">
+                  <Label className="text-xs">Match Status</Label>
+                  <Select value={employeeStatusFilter} onValueChange={(value) => setEmployeeStatusFilter(value as typeof employeeStatusFilter)}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      <SelectItem value="matched">Matched</SelectItem>
+                      <SelectItem value="possible">Possible</SelectItem>
+                      <SelectItem value="system-only">System Only</SelectItem>
+                      <SelectItem value="manual-only">Manual Only</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Needs Review</Label>
+                  <Select value={employeeNeedsReviewFilter} onValueChange={setEmployeeNeedsReviewFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      <SelectItem value="Yes">Yes</SelectItem>
+                      <SelectItem value="No">No</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Section</Label>
+                  <Select value={employeeSectionFilter} onValueChange={setEmployeeSectionFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      {employeeSectionOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Regu</Label>
+                  <Select value={employeeReguFilter} onValueChange={setEmployeeReguFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      {employeeReguOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Line</Label>
+                  <Select value={employeeLineFilter} onValueChange={setEmployeeLineFilter}>
+                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua</SelectItem>
+                      {employeeLineOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Daftar Employee</CardTitle>
+              <CardDescription>Employee unik yang terdeteksi dari kedua sumber data pada bulan aktif.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ScrollArea className="h-[56vh] min-h-[320px] rounded-md border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Nama System</TableHead>
+                      <TableHead>Nama Manual</TableHead>
+                      <TableHead>ID System</TableHead>
+                      <TableHead>ID Manual</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Manual Meta</TableHead>
+                      <TableHead>System Meta</TableHead>
+                      <TableHead className="text-right">Dates</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredEmployeeRows.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
+                          <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada employee untuk filter ini.</span>
+                        </TableCell>
+                      </TableRow>
+                    ) : filteredEmployeeRows.map((row) => (
+                      <TableRow key={row.id}>
+                        <TableCell className="min-w-[180px] text-xs sm:text-sm">
+                          {row.systemName !== "-" ? row.systemName : <span className="text-muted-foreground">-</span>}
+                        </TableCell>
+                        <TableCell className="min-w-[180px] text-xs sm:text-sm">
+                          {row.manualName !== "-" ? row.manualName : <span className="text-muted-foreground">-</span>}
+                        </TableCell>
+                        <TableCell className="text-xs sm:text-sm">
+                          {row.systemId !== "-" ? row.systemId : <span className="text-muted-foreground">-</span>}
+                        </TableCell>
+                        <TableCell className="text-xs sm:text-sm">
+                          {row.manualId !== "-" ? row.manualId : <span className="text-muted-foreground">-</span>}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="outline" className={cn("text-[10px] sm:text-xs",
+                            row.matchStatus === "matched" && "border-emerald-200 bg-emerald-50 text-emerald-700",
+                            row.matchStatus === "possible" && "border-amber-200 bg-amber-50 text-amber-700",
+                            row.matchStatus === "system-only" && "border-sky-200 bg-sky-50 text-sky-700",
+                            row.matchStatus === "manual-only" && "border-rose-200 bg-rose-50 text-rose-700",
+                          )}>
+                            {row.matchStatus}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="min-w-[140px] text-xs text-muted-foreground sm:text-sm">
+                          <div className="space-y-1">
+                            <p>{row.manualSection || "-"}</p>
+                            <p>Regu: {row.manualRegu || "-"}</p>
+                            <p>Line: {row.manualLine || "-"}</p>
+                            {row.manualNeedsReview === "Yes" ? <Badge variant="outline" className="text-[10px]">Needs Review</Badge> : null}
+                          </div>
+                        </TableCell>
+                        <TableCell className="min-w-[160px] text-xs text-muted-foreground sm:text-sm">
+                          <div className="space-y-1">
+                            <p>{row.systemWorkGroupName || "-"}</p>
+                            <p>{row.systemShiftName || "-"}</p>
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right text-xs sm:text-sm">
+                          <div className="space-y-1">
+                            <p>{row.dateCount} dates</p>
+                            <p className="text-muted-foreground">Matched: {row.matchedDateCount}</p>
+                            <p className="text-muted-foreground">Possible: {row.possibleDateCount}</p>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </ScrollArea>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

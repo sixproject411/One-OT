@@ -19,6 +19,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/features/production-flow/data/attendance-firestore"
 import { subscribeAttendanceManualByMonth, type AttendanceManualSavedDocument } from "@/features/production-flow/data/attendance-manual-firestore"
 import {
+  subscribeEmployeeDatabaseByMonth,
+  type EmployeeDatabaseSavedDocument,
+} from "@/features/production-flow/data/employee-database-firestore"
+import {
   buildAttendanceComparison,
   buildFullEmployeeRegistry,
   type AttendanceCompareDetailRow,
@@ -106,7 +110,7 @@ function getMatchBadgeClassName(matchType: AttendanceMatchType): string {
   }
 }
 
-function FilterableHeaderCell({
+function _FilterableHeaderCell({
   label,
   options,
   activeFilter,
@@ -194,168 +198,22 @@ function FilterableHeaderCell({
   )
 }
 
-function EmployeeVirtualTable({
-  rows,
-  columns,
-  gridTemplate,
-  uniqueValues,
-  columnFilters,
-  onColumnFilterChange,
-  onRowClick,
-}: {
-  rows: AttendanceEmployeeRegistryRow[]
-  columns: Array<{ key: string; label: string }>
-  gridTemplate: string
-  uniqueValues: Record<string, string[]>
-  columnFilters: Record<string, Set<string>>
-  onColumnFilterChange: (filters: Record<string, Set<string>>) => void
-  onRowClick: (row: AttendanceEmployeeRegistryRow) => void
-}) {
-  const parentRef = useRef<HTMLDivElement | null>(null)
-  const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 1400px)" }), [])
-  const sharedGridStyle = useMemo(() => ({ gridTemplateColumns: gridTemplate, width: "100%" }), [gridTemplate])
-  const rowVirtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => 44,
-    overscan: 8,
-  })
-  const virtualRows = rowVirtualizer.getVirtualItems()
-
-  function getMatchStatusLabelClassName(matchStatus: AttendanceEmployeeRegistryRow["matchStatus"]): string {
-    switch (matchStatus) {
-      case "matched": return "border-emerald-200 bg-emerald-50 text-emerald-700"
-      case "possible": return "border-amber-200 bg-amber-50 text-amber-700"
-      case "system-only": return "border-sky-200 bg-sky-50 text-sky-700"
-      case "manual-only": return "border-rose-200 bg-rose-50 text-rose-700"
-      default: return ""
-    }
-  }
-
-  return (
-    <div ref={parentRef} className="h-[60vh] overflow-auto" style={{ contain: "strict" }}>
-      <div style={widthOwnerStyle}>
-        {/* Sticky Header */}
-        <div className="sticky top-0 z-10 grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={sharedGridStyle}>
-          {columns.map((column) => {
-            const filterOptions = uniqueValues[column.key] ?? []
-            const activeFilter = columnFilters[column.key] ?? new Set()
-            return (
-              <FilterableHeaderCell
-                key={column.key}
-                label={column.label}
-                options={filterOptions}
-                activeFilter={activeFilter}
-                onChange={(filter) => onColumnFilterChange({ ...columnFilters, [column.key]: filter })}
-              />
-            )
-          })}
-        </div>
-
-        {/* Body */}
-        {rows.length === 0 ? (
-          <div className="px-4 py-8 text-center text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada employee untuk filter ini.</span>
-          </div>
-        ) : (
-          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
-            {virtualRows.map((virtualRow) => {
-              const row = rows[virtualRow.index]
-              return (
-                <div
-                  key={row.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onRowClick(row)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onRowClick(row) } }}
-                  className="absolute left-0 right-0 top-0 grid cursor-pointer border-b text-xs transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-                  style={{
-                    ...sharedGridStyle,
-                    transform: `translateY(${virtualRow.start}px)`,
-                    minHeight: `${virtualRow.size}px`,
-                  }}
-                >
-                  <div className="border-r px-3 py-2 truncate text-xs sm:text-sm">
-                    {row.systemName !== "-" ? row.systemName : <span className="text-muted-foreground">-</span>}
-                  </div>
-                  <div className="border-r px-3 py-2 truncate text-xs sm:text-sm">
-                    {row.manualName !== "-" ? row.manualName : <span className="text-muted-foreground">-</span>}
-                  </div>
-                  <div className="border-r px-3 py-2 truncate text-xs sm:text-sm">
-                    {row.systemId !== "-" ? row.systemId : <span className="text-muted-foreground">-</span>}
-                  </div>
-                  <div className="border-r px-3 py-2 truncate text-xs sm:text-sm">
-                    {row.manualId !== "-" ? row.manualId : <span className="text-muted-foreground">-</span>}
-                  </div>
-                  <div className="border-r px-3 py-2">
-                    <Badge variant="outline" className={cn("text-[10px]", getMatchStatusLabelClassName(row.matchStatus))}>
-                      {row.matchStatus}
-                    </Badge>
-                  </div>
-                  <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
-                    {row.manualSection || "-"}
-                  </div>
-                  <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
-                    {row.manualRegu || "-"}
-                  </div>
-                  <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
-                    {row.manualLine || "-"}
-                  </div>
-                  <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
-                    {row.systemWorkGroupName || "-"}
-                  </div>
-                  <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
-                    {row.systemShiftName || "-"}
-                  </div>
-                  <div className="px-3 py-2 text-right text-xs sm:text-sm tabular-nums">
-                    D:{row.dateCount} M:{row.matchedDateCount} P:{row.possibleDateCount}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
 export function AttendanceProcessingTab({ projectId, reportMonthKey }: AttendanceProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const [attendanceData, setAttendanceData] = useState<AttendanceSavedDocument | null>(null)
   const [attendanceSnapshotKey, setAttendanceSnapshotKey] = useState("")
   const [manualData, setManualData] = useState<AttendanceManualSavedDocument | null>(null)
   const [manualSnapshotKey, setManualSnapshotKey] = useState("")
+  const [employeeDbData, setEmployeeDbData] = useState<EmployeeDatabaseSavedDocument | null>(null)
+  const [_employeeDbSnapshotKey, setEmployeeDbSnapshotKey] = useState("")
   const [selectedDateKey, setSelectedDateKey] = useState("")
-  const [coverageFilter, setCoverageFilter] = useState<"all" | AttendanceCoverageType>("shared")
+  const [coverageFilter, setCoverageFilter] = useState<"all" | AttendanceCoverageType>("all")
   const [detailFilter, setDetailFilter] = useState<"all" | AttendanceMatchType>("all")
   const [sectionFilter, setSectionFilter] = useState("all")
   const [reguFilter, setReguFilter] = useState("all")
   const [lineFilter, setLineFilter] = useState("all")
   const [needsReviewFilter, setNeedsReviewFilter] = useState("all")
-  const [employeeStatusFilter, setEmployeeStatusFilter] = useState<"all" | AttendanceEmployeeRegistryRow["matchStatus"]>("all")
-  const [employeeSectionFilter, setEmployeeSectionFilter] = useState("all")
-  const [employeeReguFilter, setEmployeeReguFilter] = useState("all")
-  const [employeeLineFilter, setEmployeeLineFilter] = useState("all")
-  const [employeeNeedsReviewFilter, setEmployeeNeedsReviewFilter] = useState("all")
   const [selectedEmployee, setSelectedEmployee] = useState<AttendanceEmployeeRegistryRow | null>(null)
-  const [columnFilters, setColumnFilters] = useState<Record<string, Set<string>>>({})
-
-  const EMPLOYEE_COLUMNS = useMemo(() => [
-    { key: "systemName", label: "Nama System" },
-    { key: "manualName", label: "Nama Manual" },
-    { key: "systemId", label: "ID System" },
-    { key: "manualId", label: "ID Manual" },
-    { key: "matchStatus", label: "Status" },
-    { key: "section", label: "Section" },
-    { key: "regu", label: "Regu" },
-    { key: "line", label: "Line" },
-    { key: "workGroup", label: "Work Group" },
-    { key: "shift", label: "Shift" },
-    { key: "dates", label: "Dates" },
-  ], [])
-
-  const EMPLOYEE_GRID_TEMPLATE = "180px 180px 140px 140px 120px 120px 80px 80px 180px 160px 120px"
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -379,6 +237,17 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     return unsubscribe
   }, [projectId, reportMonthKey])
 
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    const unsubscribe = subscribeEmployeeDatabaseByMonth(projectId, reportMonthKey, (data) => {
+      setEmployeeDbData(data)
+      setEmployeeDbSnapshotKey(currentSnapshotKey)
+    })
+    return unsubscribe
+  }, [projectId, reportMonthKey])
+
   const isAttendanceLoading = Boolean(snapshotKey) && attendanceSnapshotKey !== snapshotKey
   const isManualLoading = Boolean(snapshotKey) && manualSnapshotKey !== snapshotKey
   const isLoading = isAttendanceLoading || isManualLoading
@@ -392,23 +261,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   )
 
   const allDateOptions = useMemo(() => comparison.summaryRows.map((row) => row.dateKey), [comparison.summaryRows])
-  const employeeRegistry = useMemo(() => buildFullEmployeeRegistry(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null, comparison.detailsByDate), [scopedAttendance?.aoa, scopedManual?.aoa, comparison.detailsByDate])
-
-  const employeeUniqueValues = useMemo(() => {
-    const vals: Record<string, string[]> = {}
-    vals.systemName = Array.from(new Set(employeeRegistry.map((r) => r.systemName).filter((n) => n && n !== "-"))).sort()
-    vals.manualName = Array.from(new Set(employeeRegistry.map((r) => r.manualName).filter((n) => n && n !== "-"))).sort()
-    vals.systemId = Array.from(new Set(employeeRegistry.map((r) => r.systemId).filter((n) => n && n !== "-"))).sort()
-    vals.manualId = Array.from(new Set(employeeRegistry.map((r) => r.manualId).filter((n) => n && n !== "-"))).sort()
-    vals.matchStatus = Array.from(new Set(employeeRegistry.map((r) => r.matchStatus))).sort()
-    vals.section = Array.from(new Set(employeeRegistry.map((r) => r.manualSection).filter(Boolean))).sort()
-    vals.regu = Array.from(new Set(employeeRegistry.map((r) => r.manualRegu).filter(Boolean))).sort()
-    vals.line = Array.from(new Set(employeeRegistry.map((r) => r.manualLine).filter(Boolean))).sort()
-    vals.workGroup = Array.from(new Set(employeeRegistry.map((r) => r.systemWorkGroupName).filter(Boolean))).sort()
-    vals.shift = Array.from(new Set(employeeRegistry.map((r) => r.systemShiftName).filter(Boolean))).sort()
-    vals.dates = Array.from(new Set(employeeRegistry.map((r) => `D:${r.dateCount}`))).sort((a, b) => Number(a.split(":")[1]) - Number(b.split(":")[1]))
-    return vals
-  }, [employeeRegistry])
+  const _employeeRegistry = useMemo(() => buildFullEmployeeRegistry(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null, comparison.detailsByDate), [scopedAttendance?.aoa, scopedManual?.aoa, comparison.detailsByDate])
 
   const effectiveSelectedDateKey = useMemo(() => {
     if (selectedDateKey === "all") return "all"
@@ -476,57 +329,6 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     () => Array.from(new Set(activeDetailRows.map((row) => row.manualLine).filter(Boolean))).sort(),
     [activeDetailRows],
   )
-
-  const employeeSectionOptions = useMemo(
-    () => Array.from(new Set(employeeRegistry.map((row) => row.manualSection).filter(Boolean))).sort(),
-    [employeeRegistry],
-  )
-  const employeeReguOptions = useMemo(
-    () => Array.from(new Set(employeeRegistry.map((row) => row.manualRegu).filter(Boolean))).sort(),
-    [employeeRegistry],
-  )
-  const employeeLineOptions = useMemo(
-    () => Array.from(new Set(employeeRegistry.map((row) => row.manualLine).filter(Boolean))).sort(),
-    [employeeRegistry],
-  )
-
-  const filteredEmployeeRows = useMemo(() => {
-    return employeeRegistry.filter((row) => {
-      if (employeeStatusFilter !== "all" && row.matchStatus !== employeeStatusFilter) return false
-      if (employeeSectionFilter !== "all" && row.manualSection !== employeeSectionFilter) return false
-      if (employeeReguFilter !== "all" && row.manualRegu !== employeeReguFilter) return false
-      if (employeeLineFilter !== "all" && row.manualLine !== employeeLineFilter) return false
-      if (employeeNeedsReviewFilter !== "all" && row.manualNeedsReview !== employeeNeedsReviewFilter) return false
-      // Column header filters
-      for (const [key, filterSet] of Object.entries(columnFilters)) {
-        if (filterSet.size === 0) continue
-        let cellValue = ""
-        switch (key) {
-          case "systemName": cellValue = row.systemName; break
-          case "manualName": cellValue = row.manualName; break
-          case "systemId": cellValue = row.systemId; break
-          case "manualId": cellValue = row.manualId; break
-          case "matchStatus": cellValue = row.matchStatus; break
-          case "section": cellValue = row.manualSection; break
-          case "regu": cellValue = row.manualRegu; break
-          case "line": cellValue = row.manualLine; break
-          case "workGroup": cellValue = row.systemWorkGroupName; break
-          case "shift": cellValue = row.systemShiftName; break
-          case "dates": cellValue = `D:${row.dateCount}`; break
-        }
-        if (!filterSet.has(cellValue)) return false
-      }
-      return true
-    })
-  }, [columnFilters, employeeLineFilter, employeeNeedsReviewFilter, employeeReguFilter, employeeRegistry, employeeSectionFilter, employeeStatusFilter])
-
-  const employeeSummary = useMemo(() => ({
-    systemTotal: filteredEmployeeRows.filter((row) => row.systemName !== "-" || row.systemId !== "-").length,
-    manualTotal: filteredEmployeeRows.filter((row) => row.manualName !== "-" || row.manualId !== "-").length,
-    matched: filteredEmployeeRows.filter((row) => row.matchStatus === "matched").length,
-    possible: filteredEmployeeRows.filter((row) => row.matchStatus === "possible").length,
-    needsReview: filteredEmployeeRows.filter((row) => row.manualNeedsReview === "Yes").length,
-  }), [filteredEmployeeRows])
 
   if (isLoading) {
     return (
@@ -799,155 +601,21 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Employee Database</CardTitle>
-              <CardDescription>Daftar employee unik dari Attendance system dan Attendance Manual berdasarkan bulan aktif.</CardDescription>
+              <CardDescription>Master data karyawan dari file Work Group Members HKHT & HL.</CardDescription>
             </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <Card>
-                  <CardContent className="flex items-center gap-3 p-4">
-                    <Users className="h-5 w-5 text-sky-600" />
-                    <div>
-                      <p className="text-xs text-muted-foreground">Total Employee System</p>
-                      <p className="text-lg font-semibold">{employeeSummary.systemTotal}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="flex items-center gap-3 p-4">
-                    <Users className="h-5 w-5 text-violet-600" />
-                    <div>
-                      <p className="text-xs text-muted-foreground">Total Employee Manual</p>
-                      <p className="text-lg font-semibold">{employeeSummary.manualTotal}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="flex items-center gap-3 p-4">
-                    <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-                    <div>
-                      <p className="text-xs text-muted-foreground">Matched</p>
-                      <p className="text-lg font-semibold">{employeeSummary.matched}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="flex items-center gap-3 p-4">
-                    <AlertTriangle className="h-5 w-5 text-amber-600" />
-                    <div>
-                      <p className="text-xs text-muted-foreground">Possible</p>
-                      <p className="text-lg font-semibold">{employeeSummary.possible}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardContent className="flex items-center gap-3 p-4">
-                    <Search className="h-5 w-5 text-rose-600" />
-                    <div>
-                      <p className="text-xs text-muted-foreground">Needs Review</p>
-                      <p className="text-lg font-semibold">{employeeSummary.needsReview}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Filter Employee</CardTitle>
-              <CardDescription>Filter employee berdasarkan status match dan metadata manual attendance.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="space-y-1">
-                  <Label className="text-xs">Match Status</Label>
-                  <Select value={employeeStatusFilter} onValueChange={(value) => setEmployeeStatusFilter(value as typeof employeeStatusFilter)}>
-                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      <SelectItem value="matched">Matched</SelectItem>
-                      <SelectItem value="possible">Possible</SelectItem>
-                      <SelectItem value="system-only">System Only</SelectItem>
-                      <SelectItem value="manual-only">Manual Only</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Needs Review</Label>
-                  <Select value={employeeNeedsReviewFilter} onValueChange={setEmployeeNeedsReviewFilter}>
-                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      <SelectItem value="Yes">Yes</SelectItem>
-                      <SelectItem value="No">No</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Section</Label>
-                  <Select value={employeeSectionFilter} onValueChange={setEmployeeSectionFilter}>
-                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      {employeeSectionOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Regu</Label>
-                  <Select value={employeeReguFilter} onValueChange={setEmployeeReguFilter}>
-                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      {employeeReguOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Line</Label>
-                  <Select value={employeeLineFilter} onValueChange={setEmployeeLineFilter}>
-                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      {employeeLineOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <div className="space-y-1">
-                  <CardTitle className="text-base">Daftar Employee</CardTitle>
-                  <CardDescription>Employee unik yang terdeteksi dari kedua sumber data pada bulan aktif.</CardDescription>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="text-[10px]">
-                    {filteredEmployeeRows.length} / {employeeRegistry.length}
-                  </Badge>
-                  {Object.values(columnFilters).some((s) => s.size > 0) && (
-                    <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => setColumnFilters({})}>
-                      <X className="h-3 w-3" /> Clear Filters
-                    </Button>
-                  )}
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="p-0">
-              <EmployeeVirtualTable
-                rows={filteredEmployeeRows}
-                columns={EMPLOYEE_COLUMNS}
-                gridTemplate={EMPLOYEE_GRID_TEMPLATE}
-                uniqueValues={employeeUniqueValues}
-                columnFilters={columnFilters}
-                onColumnFilterChange={setColumnFilters}
-                onRowClick={setSelectedEmployee}
-              />
-            </CardContent>
-          </Card>
+          {employeeDbData ? (
+            <Card>
+              <EmployeeDatabaseTable aoa={employeeDbData.aoa} />
+            </Card>
+          ) : (
+            <Card>
+              <CardContent className="flex items-center justify-center py-12 text-sm text-muted-foreground">
+                Belum ada data Employee Database. Upload file Work Group Members HKHT & HL terlebih dahulu.
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
       </Tabs>
 
@@ -1183,5 +851,281 @@ function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceCompareDeta
         </TableBody>
       </Table>
     </ScrollArea>
+  )
+}
+
+const EMPLOYEE_DB_COLUMNS = [
+  { key: "name", label: "Employee Name" },
+  { key: "id", label: "Employee ID" },
+  { key: "sourceType", label: "Source Type" },
+  { key: "employmentStatus", label: "Employment Status" },
+  { key: "workGroup", label: "Work Group" },
+  { key: "positionName", label: "Position" },
+  { key: "jobLevelName", label: "Job Level" },
+  { key: "organizationName", label: "Organization" },
+  { key: "locationName", label: "Location" },
+  { key: "companyName", label: "Company" },
+  { key: "startDate", label: "Start Date" },
+] as const
+
+const EMPLOYEE_DB_GRID_TEMPLATE = "180px 140px 110px 140px 200px 160px 120px 160px 140px 140px 120px"
+
+function EmployeeDatabaseTable({ aoa }: { aoa: (string | number | null)[][] }) {
+  const rows = useMemo(() => {
+    if (!aoa || aoa.length <= 1) return []
+    const headers = aoa[0]
+    const nameIdx = headers.indexOf("Employee Name")
+    const idIdx = headers.indexOf("Employee ID")
+    const sourceTypeIdx = headers.indexOf("Source Type")
+    const employmentStatusIdx = headers.indexOf("Employment Status")
+    const workGroupIdx = headers.indexOf("Work Group")
+    const positionNameIdx = headers.indexOf("Position Name")
+    const jobLevelNameIdx = headers.indexOf("Job Level Name")
+    const organizationNameIdx = headers.indexOf("Organization Name")
+    const locationNameIdx = headers.indexOf("Location Name")
+    const companyNameIdx = headers.indexOf("Company Name")
+    const startDateIdx = headers.indexOf("Start Date")
+
+    return aoa.slice(1).map((row) => ({
+      name: String(row[nameIdx] ?? "-"),
+      id: String(row[idIdx] ?? "-"),
+      sourceType: String(row[sourceTypeIdx] ?? "-"),
+      employmentStatus: String(row[employmentStatusIdx] ?? "-"),
+      workGroup: String(row[workGroupIdx] ?? "-"),
+      positionName: String(row[positionNameIdx] ?? "-"),
+      jobLevelName: String(row[jobLevelNameIdx] ?? "-"),
+      organizationName: String(row[organizationNameIdx] ?? "-"),
+      locationName: String(row[locationNameIdx] ?? "-"),
+      companyName: String(row[companyNameIdx] ?? "-"),
+      startDate: String(row[startDateIdx] ?? "-"),
+    }))
+  }, [aoa])
+
+  const [searchQuery, setSearchQuery] = useState("")
+  const [selectedRow, setSelectedRow] = useState<typeof rows[number] | null>(null)
+
+  const filteredRows = useMemo(() => {
+    if (!searchQuery) return rows
+    const q = searchQuery.toLowerCase()
+    return rows.filter(
+      (r) =>
+        r.name.toLowerCase().includes(q) ||
+        r.id.toLowerCase().includes(q) ||
+        r.workGroup.toLowerCase().includes(q) ||
+        r.positionName.toLowerCase().includes(q),
+    )
+  }, [rows, searchQuery])
+
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 1400px)" }), [])
+  const sharedGridStyle = useMemo(() => ({ gridTemplateColumns: EMPLOYEE_DB_GRID_TEMPLATE, width: "100%" }), [])
+  const rowVirtualizer = useVirtualizer({
+    count: filteredRows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 44,
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  return (
+    <>
+      <CardHeader className="pb-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-1">
+            <CardTitle className="text-base">Master Employee</CardTitle>
+            <CardDescription>{filteredRows.length} / {rows.length} karyawan</CardDescription>
+          </div>
+          <div className="w-full sm:w-72">
+            <input
+              type="text"
+              placeholder="Cari nama, ID, work group..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            />
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        <div ref={parentRef} className="h-[60vh] overflow-auto" style={{ contain: "strict" }}>
+          <div style={widthOwnerStyle}>
+            <div className="sticky top-0 z-10 grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={sharedGridStyle}>
+              {EMPLOYEE_DB_COLUMNS.map((col) => (
+                <div key={col.key} className="border-r px-3 py-2 last:border-r-0">
+                  {col.label}
+                </div>
+              ))}
+            </div>
+
+            {filteredRows.length === 0 ? (
+              <div className="px-4 py-8 text-center text-xs text-muted-foreground">
+                <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada employee untuk pencarian ini.</span>
+              </div>
+            ) : (
+              <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+                {virtualRows.map((virtualRow) => {
+                  const row = filteredRows[virtualRow.index]
+                  return (
+                    <div
+                      key={`${row.id}-${row.name}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedRow(row)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedRow(row) } }}
+                      className="absolute left-0 right-0 top-0 grid cursor-pointer border-b text-xs transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+                      style={{
+                        ...sharedGridStyle,
+                        transform: `translateY(${virtualRow.start}px)`,
+                        minHeight: `${virtualRow.size}px`,
+                      }}
+                    >
+                      <div className="border-r px-3 py-2 truncate">{row.name}</div>
+                      <div className="border-r px-3 py-2 truncate">{row.id}</div>
+                      <div className="border-r px-3 py-2 truncate">
+                        <Badge variant="outline" className={cn("text-[10px]", row.sourceType === "HKHT" ? "border-sky-200 bg-sky-50 text-sky-700" : "border-violet-200 bg-violet-50 text-violet-700")}>
+                          {row.sourceType}
+                        </Badge>
+                      </div>
+                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.employmentStatus}</div>
+                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.workGroup}</div>
+                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.positionName}</div>
+                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.jobLevelName}</div>
+                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.organizationName}</div>
+                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.locationName}</div>
+                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.companyName}</div>
+                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.startDate}</div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      </CardContent>
+
+      <EmployeeDatabaseDetailModal
+        row={selectedRow}
+        open={selectedRow !== null}
+        onOpenChange={(open) => { if (!open) setSelectedRow(null) }}
+      />
+    </>
+  )
+}
+
+function EmployeeDatabaseDetailModal({
+  row,
+  open,
+  onOpenChange,
+}: {
+  row: Record<string, string> | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const isMobile = useIsMobile()
+
+  if (!row) return null
+
+  const content = (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">Employee Info</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div>
+              <p className="text-xs text-muted-foreground">Nama</p>
+              <p className="font-medium">{row.name}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">ID</p>
+              <p>{row.id}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Source Type</p>
+              <Badge variant="outline" className={cn("mt-1 text-[10px]", row.sourceType === "HKHT" ? "border-sky-200 bg-sky-50 text-sky-700" : "border-violet-200 bg-violet-50 text-violet-700")}>
+                {row.sourceType}
+              </Badge>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Start Date</p>
+              <p>{row.startDate}</p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">Position & Organization</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm">
+            <div>
+              <p className="text-xs text-muted-foreground">Position</p>
+              <p>{row.positionName}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Job Level</p>
+              <p>{row.jobLevelName}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Organization</p>
+              <p>{row.organizationName}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Employment Status</p>
+              <p>{row.employmentStatus}</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm">Work Assignment</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          <div>
+            <p className="text-xs text-muted-foreground">Work Group</p>
+            <p>{row.workGroup}</p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <p className="text-xs text-muted-foreground">Location</p>
+              <p>{row.locationName}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Company</p>
+              <p>{row.companyName}</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  )
+
+  if (isMobile) {
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent side="bottom" className="h-[90svh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="pr-8 text-left text-sm sm:text-base">{row.name}</SheetTitle>
+            <SheetDescription className="text-left">{row.id} — {row.sourceType}</SheetDescription>
+          </SheetHeader>
+          <div className="mt-4">{content}</div>
+        </SheetContent>
+      </Sheet>
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-3xl lg:max-w-4xl">
+        <DialogHeader>
+          <DialogTitle className="pr-8 text-left">{row.name}</DialogTitle>
+          <DialogDescription className="text-left">{row.id} — {row.sourceType}</DialogDescription>
+        </DialogHeader>
+        <ScrollArea className="max-h-[70svh] pr-3">{content}</ScrollArea>
+      </DialogContent>
+    </Dialog>
   )
 }

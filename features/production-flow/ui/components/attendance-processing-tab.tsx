@@ -444,26 +444,28 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="all" className="space-y-4">
-            <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
-              <TabsTrigger value="all" className="text-xs">Semua</TabsTrigger>
-              <TabsTrigger value="possible" className="text-xs">Possible</TabsTrigger>
-              <TabsTrigger value="system-only" className="text-xs">System Only</TabsTrigger>
-              <TabsTrigger value="manual-only" className="text-xs">Manual Only</TabsTrigger>
-            </TabsList>
-            <TabsContent value="all" className="mt-0">
-              <AttendanceComparisonDetailTable rows={activeDetailRows} />
-            </TabsContent>
-            <TabsContent value="possible" className="mt-0">
-              <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "possible-match")} />
-            </TabsContent>
-            <TabsContent value="system-only" className="mt-0">
-              <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "system-only")} />
-            </TabsContent>
-            <TabsContent value="manual-only" className="mt-0">
-              <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "manual-only")} />
-            </TabsContent>
-          </Tabs>
+          <div className="overflow-hidden rounded-md border bg-background h-[56vh] min-h-[320px] max-h-[680px] sm:h-[58vh] lg:h-[540px]">
+            <Tabs defaultValue="all" className="flex h-full min-h-0 flex-col gap-4 p-3">
+              <TabsList className="flex h-auto w-full shrink-0 justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
+                <TabsTrigger value="all" className="text-xs">Semua</TabsTrigger>
+                <TabsTrigger value="possible" className="text-xs">Possible</TabsTrigger>
+                <TabsTrigger value="system-only" className="text-xs">System Only</TabsTrigger>
+                <TabsTrigger value="manual-only" className="text-xs">Manual Only</TabsTrigger>
+              </TabsList>
+              <TabsContent value="all" className="mt-0 min-h-0 flex-1">
+                <AttendanceComparisonDetailTable rows={activeDetailRows} />
+              </TabsContent>
+              <TabsContent value="possible" className="mt-0 min-h-0 flex-1">
+                <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "possible-match")} />
+              </TabsContent>
+              <TabsContent value="system-only" className="mt-0 min-h-0 flex-1">
+                <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "system-only")} />
+              </TabsContent>
+              <TabsContent value="manual-only" className="mt-0 min-h-0 flex-1">
+                <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "manual-only")} />
+              </TabsContent>
+            </Tabs>
+          </div>
         </CardContent>
       </Card>
     </div>
@@ -472,7 +474,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
 
 function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceCompareDetailRow[] }) {
   return (
-    <ScrollArea className="max-h-[56svh] rounded-md border">
+    <ScrollArea className="h-full">
       <Table>
         <TableHeader>
           <TableRow>

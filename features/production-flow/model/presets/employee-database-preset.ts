@@ -48,6 +48,8 @@ export interface EmployeeDatabaseRecord {
 
 const HKHT_FILE_PATTERN = /work\s*group\s*members\s*hkht/i
 const HL_FILE_PATTERN = /work\s*group\s*members\s*hl/i
+const HKHT_STATUS_PATTERN = /ktrk hrn|tetap hrn|tetap harian|tetap bulanan/i
+const HL_STATUS_PATTERN = /harian lepas/i
 const WORK_GROUP_SEPARATOR = "Work Group:"
 
 function normalizeText(value: unknown): string {
@@ -85,22 +87,47 @@ function isEmployeeRow(row: Array<unknown>): boolean {
   return Boolean(name || id) && !isWorkGroupSeparator(row)
 }
 
+function detectSourceTypeFromContent(workbook: XLSX.WorkBook): "HKHT" | "HL" | null {
+  const sheetName = workbook.SheetNames[0]
+  if (!sheetName) return null
+  const sheet = workbook.Sheets[sheetName]
+  if (!sheet || !sheet["!ref"]) return null
+
+  const range = XLSX.utils.decode_range(sheet["!ref"])
+  for (let r = 1; r <= Math.min(range.e.r, 20); r += 1) {
+    const statusCell = sheet[XLSX.utils.encode_cell({ r, c: 15 })]
+    if (!statusCell) continue
+    const status = String(statusCell.v).trim()
+    if (HKHT_STATUS_PATTERN.test(status)) return "HKHT"
+    if (HL_STATUS_PATTERN.test(status)) return "HL"
+  }
+  return null
+}
+
+function detectSourceTypeFromFile(fileName: string): "HKHT" | "HL" | null {
+  if (HKHT_FILE_PATTERN.test(fileName)) return "HKHT"
+  if (HL_FILE_PATTERN.test(fileName)) return "HL"
+  return null
+}
+
 export function isEmployeeDatabaseHkhtWorkbook(workbook: XLSX.WorkBook): boolean {
-  return workbook.SheetNames.some((name) => HKHT_FILE_PATTERN.test(name))
+  return detectSourceTypeFromContent(workbook) === "HKHT"
 }
 
 export function isEmployeeDatabaseHlWorkbook(workbook: XLSX.WorkBook): boolean {
-  return workbook.SheetNames.some((name) => HL_FILE_PATTERN.test(name))
+  return detectSourceTypeFromContent(workbook) === "HL"
 }
 
 export function isEmployeeDatabaseWorkbook(workbook: XLSX.WorkBook): boolean {
   return isEmployeeDatabaseHkhtWorkbook(workbook) || isEmployeeDatabaseHlWorkbook(workbook)
 }
 
-function detectSourceType(workbook: XLSX.WorkBook): "HKHT" | "HL" | null {
-  if (isEmployeeDatabaseHkhtWorkbook(workbook)) return "HKHT"
-  if (isEmployeeDatabaseHlWorkbook(workbook)) return "HL"
-  return null
+function detectSourceType(workbook: XLSX.WorkBook, fileName: string): "HKHT" | "HL" {
+  const fromContent = detectSourceTypeFromContent(workbook)
+  if (fromContent) return fromContent
+  const fromFile = detectSourceTypeFromFile(fileName)
+  if (fromFile) return fromFile
+  return "HKHT"
 }
 
 function extractRecordsFromSheet(
@@ -158,8 +185,8 @@ export function extractEmployeeDatabaseRecords(
 ): EmployeeDatabaseRecord[] {
   const records: EmployeeDatabaseRecord[] = []
 
-  for (const { workbook, fileName: _fileName } of workbooks) {
-    const sourceType = detectSourceType(workbook) ?? "UNKNOWN"
+  for (const { workbook, fileName } of workbooks) {
+    const sourceType = detectSourceType(workbook, fileName)
     const sheetName = workbook.SheetNames[0]
     if (!sheetName) continue
 

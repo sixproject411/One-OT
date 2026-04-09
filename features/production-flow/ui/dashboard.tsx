@@ -1,7 +1,7 @@
 "use client"
 
 import { createElement, useEffect, useMemo, useState } from "react"
-import { ArrowLeftRight, ClipboardList, Cog, Database, FileText, GitGraph, ListChecks, Package, Timer, UploadCloud } from "lucide-react"
+import { ArrowLeftRight, ClipboardList, Cog, Database, FileText, GitCompareArrows, GitGraph, ListChecks, Package, Timer, UploadCloud } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
 import { Badge } from "@/components/ui/badge"
@@ -12,6 +12,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { useSharedMonth } from "@/hooks/use-shared-month"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { subscribeBpRekapBsMonthKeys } from "@/features/production-flow/data/bp-rekap-bs-firestore"
+import { subscribeAttendanceMonthKeys } from "@/features/production-flow/data/attendance-firestore"
+import { subscribeAttendanceManualMonthKeys } from "@/features/production-flow/data/attendance-manual-firestore"
 import { subscribeEepePerGramasiMonthKeys } from "@/features/production-flow/data/eepe-per-gramasi-monthly-firestore"
 import { subscribeEepeManualMonthKeys } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
 import { subscribeEepeManualPpicPershiftMonthKeys } from "@/features/production-flow/data/eepe-manual-ppic-pershift-monthly-firestore"
@@ -30,6 +32,7 @@ import { MasterItemTab } from "@/features/production-flow/ui/components/master-i
 import { MasterLineTab } from "@/features/production-flow/ui/components/master-line-tab"
 import { MasterMesinTab } from "@/features/production-flow/ui/components/master-mesin-tab"
 import { AnalisaProcessingTab } from "@/features/production-flow/ui/components/analisa-processing-tab"
+import { AttendanceProcessingTab } from "@/features/production-flow/ui/components/attendance-processing-tab"
 import { PlanVsActualTab } from "@/features/production-flow/ui/components/plan-vs-actual-tab"
 import { BsProcessingTab } from "@/features/production-flow/ui/components/bs-processing-tab"
 import { OeeProcessingTab } from "@/features/production-flow/ui/components/oee-processing-tab"
@@ -55,7 +58,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const { hasLines, activeLineNumbers, activeLineLabels, loading: linesLoading } = useMasterLines(projectId)
   const [masterView, setMasterView] = useState<"line" | "item" | "mesin">("line")
   const [reportView, setReportView] = useState<"database" | "item-database" | "data-processing" | "sic" | "daily-report">("database")
-  const [processingView, setProcessingView] = useState<"plan-vs-actual" | "bs-processing" | "oee-processing" | "downtime-processing" | "analysis">("plan-vs-actual")
+  const [processingView, setProcessingView] = useState<"plan-vs-actual" | "attendance-processing" | "bs-processing" | "oee-processing" | "downtime-processing" | "analysis">("plan-vs-actual")
   const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
   const { month: reportMonthKey, setMonth: setReportMonthKey } = useSharedMonth(projectId)
   const [reportMonthsLoading, setReportMonthsLoading] = useState(true)
@@ -91,6 +94,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const processingItems = useMemo(
     () => [
       { value: "plan-vs-actual" as const, label: "PvA", fullLabel: "Plan vs Actual", icon: ArrowLeftRight },
+      { value: "attendance-processing" as const, label: "Attendance", fullLabel: "Attendance Compare", icon: GitCompareArrows },
       { value: "bs-processing" as const, label: "BS", fullLabel: "Pengolahan BS", icon: ClipboardList },
       { value: "oee-processing" as const, label: "OEE", fullLabel: "Pengolahan OEE", icon: Timer },
       { value: "downtime-processing" as const, label: "Downtime", fullLabel: "Pengolahan Downtime", icon: Database },
@@ -109,7 +113,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     setMountedReportViews((prev) => ({ ...prev, [value]: true }))
   }
 
-  const handleProcessingViewChange = (value: "plan-vs-actual" | "bs-processing" | "oee-processing" | "downtime-processing" | "analysis") => {
+  const handleProcessingViewChange = (value: "plan-vs-actual" | "attendance-processing" | "bs-processing" | "oee-processing" | "downtime-processing" | "analysis") => {
     setProcessingView(value)
   }
 
@@ -117,6 +121,8 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     const sourceMonths = {
       rpUpdate: [] as string[],
       rpAwal: [] as string[],
+      attendance: [] as string[],
+      attendanceManual: [] as string[],
       lhp: [] as string[],
       lhpPershift: [] as string[],
       eepe: [] as string[],
@@ -135,6 +141,8 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
         new Set([
           ...sourceMonths.rpUpdate,
           ...sourceMonths.rpAwal,
+          ...sourceMonths.attendance,
+          ...sourceMonths.attendanceManual,
           ...sourceMonths.lhp,
           ...sourceMonths.lhpPershift,
           ...sourceMonths.eepe,
@@ -161,6 +169,14 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     })
     const unsubRpAwal = subscribeRpWaferAwalMonthKeys(projectId, (months) => {
       sourceMonths.rpAwal = months
+      buildAndSet()
+    })
+    const unsubAttendance = subscribeAttendanceMonthKeys(projectId, (months) => {
+      sourceMonths.attendance = months
+      buildAndSet()
+    })
+    const unsubAttendanceManual = subscribeAttendanceManualMonthKeys(projectId, (months) => {
+      sourceMonths.attendanceManual = months
       buildAndSet()
     })
     const unsubLhp = subscribeLhpInputFgMonthKeys(projectId, (months) => {
@@ -211,6 +227,8 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     return () => {
       unsubRpUpdate()
       unsubRpAwal()
+      unsubAttendance()
+      unsubAttendanceManual()
       unsubLhp()
       unsubLhpPershift()
       unsubEepe()
@@ -474,6 +492,11 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                   {processingView === "plan-vs-actual" ? (
                     <div>
                       <PlanVsActualTab projectId={projectId} reportMonthKey={reportMonthKey} />
+                    </div>
+                  ) : null}
+                  {processingView === "attendance-processing" ? (
+                    <div>
+                      <AttendanceProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
                     </div>
                   ) : null}
                   {processingView === "bs-processing" ? (

@@ -1,0 +1,534 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import { AlertTriangle, CheckCircle2, GitCompareArrows, Loader2, Search, Users } from "lucide-react"
+
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Label } from "@/components/ui/label"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/features/production-flow/data/attendance-firestore"
+import { subscribeAttendanceManualByMonth, type AttendanceManualSavedDocument } from "@/features/production-flow/data/attendance-manual-firestore"
+import {
+  buildAttendanceComparison,
+  type AttendanceCompareDetailRow,
+  type AttendanceCoverageType,
+  type AttendanceMatchType,
+} from "@/features/production-flow/ui/lib/attendance-comparison"
+import { cn } from "@/lib/utils"
+
+interface AttendanceProcessingTabProps {
+  projectId: string
+  reportMonthKey: string
+}
+
+const DATE_LABEL_FORMATTER = new Intl.DateTimeFormat("id-ID", {
+  day: "2-digit",
+  month: "long",
+  year: "numeric",
+})
+
+function formatDateLabel(dateKey: string): string {
+  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return dateKey
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  if (Number.isNaN(date.getTime())) return dateKey
+  return DATE_LABEL_FORMATTER.format(date)
+}
+
+function getCoverageLabel(coverage: AttendanceCoverageType): string {
+  switch (coverage) {
+    case "shared":
+      return "Shared"
+    case "system-only":
+      return "System Only"
+    case "manual-only":
+      return "Manual Only"
+    default:
+      return coverage
+  }
+}
+
+function getCoverageBadgeVariant(coverage: AttendanceCoverageType): "secondary" | "outline" | "destructive" {
+  switch (coverage) {
+    case "shared":
+      return "secondary"
+    case "system-only":
+    case "manual-only":
+      return "outline"
+    default:
+      return "outline"
+  }
+}
+
+function getMatchTypeLabel(matchType: AttendanceMatchType): string {
+  switch (matchType) {
+    case "id-exact":
+      return "Match by ID"
+    case "name-exact":
+      return "Match by Name"
+    case "possible-match":
+      return "Possible Match"
+    case "system-only":
+      return "Only in System"
+    case "manual-only":
+      return "Only in Manual"
+    default:
+      return matchType
+  }
+}
+
+function getMatchBadgeClassName(matchType: AttendanceMatchType): string {
+  switch (matchType) {
+    case "id-exact":
+    case "name-exact":
+      return "border-emerald-200 bg-emerald-50 text-emerald-700"
+    case "possible-match":
+      return "border-amber-200 bg-amber-50 text-amber-700"
+    case "system-only":
+      return "border-sky-200 bg-sky-50 text-sky-700"
+    case "manual-only":
+      return "border-rose-200 bg-rose-50 text-rose-700"
+    default:
+      return ""
+  }
+}
+
+export function AttendanceProcessingTab({ projectId, reportMonthKey }: AttendanceProcessingTabProps) {
+  const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
+  const [attendanceData, setAttendanceData] = useState<AttendanceSavedDocument | null>(null)
+  const [attendanceSnapshotKey, setAttendanceSnapshotKey] = useState("")
+  const [manualData, setManualData] = useState<AttendanceManualSavedDocument | null>(null)
+  const [manualSnapshotKey, setManualSnapshotKey] = useState("")
+  const [selectedDateKey, setSelectedDateKey] = useState("")
+  const [coverageFilter, setCoverageFilter] = useState<"all" | AttendanceCoverageType>("shared")
+  const [detailFilter, setDetailFilter] = useState<"all" | AttendanceMatchType>("all")
+  const [sectionFilter, setSectionFilter] = useState("all")
+  const [reguFilter, setReguFilter] = useState("all")
+  const [lineFilter, setLineFilter] = useState("all")
+  const [needsReviewFilter, setNeedsReviewFilter] = useState("all")
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    const unsubscribe = subscribeAttendanceByMonth(projectId, reportMonthKey, (data) => {
+      setAttendanceData(data)
+      setAttendanceSnapshotKey(currentSnapshotKey)
+    })
+    return unsubscribe
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    const unsubscribe = subscribeAttendanceManualByMonth(projectId, reportMonthKey, (data) => {
+      setManualData(data)
+      setManualSnapshotKey(currentSnapshotKey)
+    })
+    return unsubscribe
+  }, [projectId, reportMonthKey])
+
+  const isAttendanceLoading = Boolean(snapshotKey) && attendanceSnapshotKey !== snapshotKey
+  const isManualLoading = Boolean(snapshotKey) && manualSnapshotKey !== snapshotKey
+  const isLoading = isAttendanceLoading || isManualLoading
+
+  const scopedAttendance = reportMonthKey && attendanceSnapshotKey === snapshotKey ? attendanceData : null
+  const scopedManual = reportMonthKey && manualSnapshotKey === snapshotKey ? manualData : null
+
+  const comparison = useMemo(
+    () => buildAttendanceComparison({ attendanceAoa: scopedAttendance?.aoa ?? null, manualAoa: scopedManual?.aoa ?? null }),
+    [scopedAttendance?.aoa, scopedManual?.aoa],
+  )
+
+  const allDateOptions = useMemo(() => comparison.summaryRows.map((row) => row.dateKey), [comparison.summaryRows])
+
+  const effectiveSelectedDateKey = useMemo(() => {
+    if (selectedDateKey === "all") return "all"
+    if (selectedDateKey && allDateOptions.includes(selectedDateKey)) return selectedDateKey
+    if (comparison.sharedDates.length > 0) return comparison.sharedDates[0]
+    if (allDateOptions.length > 0) return allDateOptions[0]
+    return "all"
+  }, [allDateOptions, comparison.sharedDates, selectedDateKey])
+
+  const filteredSummaryRows = useMemo(() => {
+    return comparison.summaryRows.filter((row) => {
+      if (coverageFilter !== "all" && row.coverage !== coverageFilter) return false
+      if (effectiveSelectedDateKey !== "all" && row.dateKey !== effectiveSelectedDateKey) return false
+      return true
+    })
+  }, [comparison.summaryRows, coverageFilter, effectiveSelectedDateKey])
+
+  const activeDetailRows = useMemo(() => {
+    const targetDateKeys = effectiveSelectedDateKey === "all"
+      ? filteredSummaryRows.map((row) => row.dateKey)
+      : [effectiveSelectedDateKey]
+
+    const rows = targetDateKeys.flatMap((dateKey) => comparison.detailsByDate[dateKey] ?? [])
+    return rows.filter((row) => {
+      if (detailFilter !== "all" && row.matchType !== detailFilter) return false
+      if (sectionFilter !== "all" && row.manualSection !== sectionFilter) return false
+      if (reguFilter !== "all" && row.manualRegu !== reguFilter) return false
+      if (lineFilter !== "all" && row.manualLine !== lineFilter) return false
+      if (needsReviewFilter !== "all" && row.manualNeedsReview !== needsReviewFilter) return false
+      return true
+    })
+  }, [comparison.detailsByDate, detailFilter, effectiveSelectedDateKey, filteredSummaryRows, lineFilter, needsReviewFilter, reguFilter, sectionFilter])
+
+  const summaryTotals = useMemo(() => {
+    return filteredSummaryRows.reduce(
+      (acc, row) => {
+        acc.systemPresentCount += row.systemPresentCount
+        acc.manualPresentCount += row.manualPresentCount
+        acc.matchedCount += row.matchedCount
+        acc.possibleMatchCount += row.possibleMatchCount
+        acc.systemOnlyCount += row.systemOnlyCount
+        acc.manualOnlyCount += row.manualOnlyCount
+        return acc
+      },
+      {
+        systemPresentCount: 0,
+        manualPresentCount: 0,
+        matchedCount: 0,
+        possibleMatchCount: 0,
+        systemOnlyCount: 0,
+        manualOnlyCount: 0,
+      },
+    )
+  }, [filteredSummaryRows])
+
+  const sectionOptions = useMemo(
+    () => Array.from(new Set(activeDetailRows.map((row) => row.manualSection).filter(Boolean))).sort(),
+    [activeDetailRows],
+  )
+  const reguOptions = useMemo(
+    () => Array.from(new Set(activeDetailRows.map((row) => row.manualRegu).filter(Boolean))).sort(),
+    [activeDetailRows],
+  )
+  const lineOptions = useMemo(
+    () => Array.from(new Set(activeDetailRows.map((row) => row.manualLine).filter(Boolean))).sort(),
+    [activeDetailRows],
+  )
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="flex items-center justify-center py-12 text-sm text-muted-foreground">
+          <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Memuat data attendance...</span>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  if (!scopedAttendance && !scopedManual) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>Attendance Compare</CardTitle>
+          <CardDescription>Belum ada data Attendance maupun Attendance Manual pada bulan ini.</CardDescription>
+        </CardHeader>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div className="space-y-1">
+              <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
+                <GitCompareArrows className="h-4 w-4 sm:h-5 sm:w-5" />
+                Attendance Compare
+              </CardTitle>
+              <CardDescription>
+                Bandingkan kehadiran antara Attendance system dan Attendance Manual per hari. Possible Match ditampilkan terpisah dan tidak otomatis mengurangi mismatch final.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <Badge variant="secondary">Shared Dates: {comparison.sharedDates.length}</Badge>
+              <Badge variant="outline">System Only Dates: {comparison.systemOnlyDates.length}</Badge>
+              <Badge variant="outline">Manual Only Dates: {comparison.manualOnlyDates.length}</Badge>
+            </div>
+          </div>
+        </CardHeader>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Card>
+          <CardContent className="flex items-center gap-3 p-4">
+            <Users className="h-5 w-5 text-sky-600" />
+            <div>
+              <p className="text-xs text-muted-foreground">System Present</p>
+              <p className="text-lg font-semibold">{summaryTotals.systemPresentCount}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex items-center gap-3 p-4">
+            <Users className="h-5 w-5 text-violet-600" />
+            <div>
+              <p className="text-xs text-muted-foreground">Manual Present</p>
+              <p className="text-lg font-semibold">{summaryTotals.manualPresentCount}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex items-center gap-3 p-4">
+            <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+            <div>
+              <p className="text-xs text-muted-foreground">Matched</p>
+              <p className="text-lg font-semibold">{summaryTotals.matchedCount}</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="flex items-center gap-3 p-4">
+            <AlertTriangle className="h-5 w-5 text-amber-600" />
+            <div>
+              <p className="text-xs text-muted-foreground">Possible Match</p>
+              <p className="text-lg font-semibold">{summaryTotals.possibleMatchCount}</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Filter</CardTitle>
+          <CardDescription>Pilih cakupan tanggal dan detail mismatch yang ingin ditinjau.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1">
+              <Label className="text-xs">Tanggal</Label>
+              <Select value={effectiveSelectedDateKey} onValueChange={setSelectedDateKey}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua tanggal</SelectItem>
+                  {allDateOptions.map((dateKey) => (
+                    <SelectItem key={dateKey} value={dateKey}>{formatDateLabel(dateKey)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Coverage</Label>
+              <Select value={coverageFilter} onValueChange={(value) => setCoverageFilter(value as typeof coverageFilter)}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua</SelectItem>
+                  <SelectItem value="shared">Shared</SelectItem>
+                  <SelectItem value="system-only">System Only</SelectItem>
+                  <SelectItem value="manual-only">Manual Only</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Detail</Label>
+              <Select value={detailFilter} onValueChange={(value) => setDetailFilter(value as typeof detailFilter)}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua</SelectItem>
+                  <SelectItem value="id-exact">Match by ID</SelectItem>
+                  <SelectItem value="name-exact">Match by Name</SelectItem>
+                  <SelectItem value="possible-match">Possible Match</SelectItem>
+                  <SelectItem value="system-only">Only in System</SelectItem>
+                  <SelectItem value="manual-only">Only in Manual</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Needs Review</Label>
+              <Select value={needsReviewFilter} onValueChange={setNeedsReviewFilter}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua</SelectItem>
+                  <SelectItem value="Yes">Yes</SelectItem>
+                  <SelectItem value="No">No</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Section</Label>
+              <Select value={sectionFilter} onValueChange={setSectionFilter}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua</SelectItem>
+                  {sectionOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Regu</Label>
+              <Select value={reguFilter} onValueChange={setReguFilter}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua</SelectItem>
+                  {reguOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Line</Label>
+              <Select value={lineFilter} onValueChange={setLineFilter}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua</SelectItem>
+                  {lineOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Ringkasan Harian</CardTitle>
+          <CardDescription>Klik tanggal untuk fokus ke detail mismatch hari tersebut.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ScrollArea className="max-h-[40svh] rounded-md border">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tanggal</TableHead>
+                  <TableHead>Coverage</TableHead>
+                  <TableHead className="text-right">System</TableHead>
+                  <TableHead className="text-right">Manual</TableHead>
+                  <TableHead className="text-right">Matched</TableHead>
+                  <TableHead className="text-right">Possible</TableHead>
+                  <TableHead className="text-right">System Only</TableHead>
+                  <TableHead className="text-right">Manual Only</TableHead>
+                  <TableHead className="text-right">Gap</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredSummaryRows.map((row) => (
+                  <TableRow
+                    key={row.dateKey}
+                    className={cn("cursor-pointer", effectiveSelectedDateKey === row.dateKey ? "bg-muted/60" : "")}
+                    onClick={() => setSelectedDateKey(row.dateKey)}
+                  >
+                    <TableCell className="font-medium">{formatDateLabel(row.dateKey)}</TableCell>
+                    <TableCell>
+                      <Badge variant={getCoverageBadgeVariant(row.coverage)}>{getCoverageLabel(row.coverage)}</Badge>
+                    </TableCell>
+                    <TableCell className="text-right">{row.systemPresentCount}</TableCell>
+                    <TableCell className="text-right">{row.manualPresentCount}</TableCell>
+                    <TableCell className="text-right">{row.matchedCount}</TableCell>
+                    <TableCell className="text-right">{row.possibleMatchCount}</TableCell>
+                    <TableCell className="text-right">{row.systemOnlyCount}</TableCell>
+                    <TableCell className="text-right">{row.manualOnlyCount}</TableCell>
+                    <TableCell className={cn("text-right font-medium", row.gapCount === 0 ? "text-foreground" : row.gapCount > 0 ? "text-emerald-700" : "text-rose-700")}>
+                      {row.gapCount > 0 ? `+${row.gapCount}` : row.gapCount}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </ScrollArea>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Detail Compare</CardTitle>
+          <CardDescription>
+            Menampilkan {activeDetailRows.length} row detail untuk {effectiveSelectedDateKey === "all" ? "semua tanggal terfilter" : formatDateLabel(effectiveSelectedDateKey)}.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Tabs defaultValue="all" className="space-y-4">
+            <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
+              <TabsTrigger value="all" className="text-xs">Semua</TabsTrigger>
+              <TabsTrigger value="possible" className="text-xs">Possible</TabsTrigger>
+              <TabsTrigger value="system-only" className="text-xs">System Only</TabsTrigger>
+              <TabsTrigger value="manual-only" className="text-xs">Manual Only</TabsTrigger>
+            </TabsList>
+            <TabsContent value="all" className="mt-0">
+              <AttendanceComparisonDetailTable rows={activeDetailRows} />
+            </TabsContent>
+            <TabsContent value="possible" className="mt-0">
+              <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "possible-match")} />
+            </TabsContent>
+            <TabsContent value="system-only" className="mt-0">
+              <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "system-only")} />
+            </TabsContent>
+            <TabsContent value="manual-only" className="mt-0">
+              <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "manual-only")} />
+            </TabsContent>
+          </Tabs>
+        </CardContent>
+      </Card>
+    </div>
+  )
+}
+
+function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceCompareDetailRow[] }) {
+  return (
+    <ScrollArea className="max-h-[56svh] rounded-md border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Tanggal</TableHead>
+            <TableHead>Type</TableHead>
+            <TableHead>Confidence</TableHead>
+            <TableHead>System</TableHead>
+            <TableHead>Manual</TableHead>
+            <TableHead>Manual Meta</TableHead>
+            <TableHead>Reason</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
+                <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada data untuk filter ini.</span>
+              </TableCell>
+            </TableRow>
+          ) : rows.map((row) => (
+            <TableRow key={row.id}>
+              <TableCell className="whitespace-nowrap text-xs sm:text-sm">{formatDateLabel(row.dateKey)}</TableCell>
+              <TableCell>
+                <Badge variant="outline" className={cn("text-[10px] sm:text-xs", getMatchBadgeClassName(row.matchType))}>
+                  {getMatchTypeLabel(row.matchType)}
+                </Badge>
+              </TableCell>
+              <TableCell className="text-xs sm:text-sm">{row.confidence}</TableCell>
+              <TableCell className="min-w-[180px] text-xs sm:text-sm">
+                <div className="space-y-1">
+                  <p className="font-medium">{row.systemName || "-"}</p>
+                  <p className="text-muted-foreground">{row.systemId || "Tanpa ID"}</p>
+                  {row.systemStatus ? <p className="text-muted-foreground">{row.systemStatus}</p> : null}
+                  {row.systemWorkGroupName ? <p className="text-muted-foreground">{row.systemWorkGroupName}</p> : null}
+                </div>
+              </TableCell>
+              <TableCell className="min-w-[180px] text-xs sm:text-sm">
+                <div className="space-y-1">
+                  <p className="font-medium">{row.manualName || "-"}</p>
+                  <p className="text-muted-foreground">{row.manualId || "Tanpa ID"}</p>
+                  {row.manualStatus ? <p className="text-muted-foreground">{row.manualStatus}</p> : null}
+                  {row.manualNeedsReview === "Yes" ? <Badge variant="outline" className="text-[10px]">Needs Review</Badge> : null}
+                </div>
+              </TableCell>
+              <TableCell className="min-w-[140px] text-xs text-muted-foreground sm:text-sm">
+                <div className="space-y-1">
+                  <p>{row.manualSection || "-"}</p>
+                  <p>Regu: {row.manualRegu || "-"}</p>
+                  <p>Line: {row.manualLine || "-"}</p>
+                </div>
+              </TableCell>
+              <TableCell className="min-w-[220px] text-xs text-muted-foreground sm:text-sm">{row.reason}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </ScrollArea>
+  )
+}

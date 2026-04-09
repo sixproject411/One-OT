@@ -1,12 +1,16 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { AlertTriangle, CheckCircle2, GitCompareArrows, Loader2, Search, Users } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { useVirtualizer } from "@tanstack/react-virtual"
+import { AlertTriangle, CheckCircle2, Filter, GitCompareArrows, Loader2, Search, Users, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -102,6 +106,211 @@ function getMatchBadgeClassName(matchType: AttendanceMatchType): string {
   }
 }
 
+function FilterableHeaderCell({
+  label,
+  options,
+  activeFilter,
+  onChange,
+}: {
+  label: string
+  options: string[]
+  activeFilter: Set<string>
+  onChange: (filter: Set<string>) => void
+}) {
+  const isActive = activeFilter.size > 0
+  const allSelected = activeFilter.size === options.length && options.length > 0
+
+  function toggleOption(value: string) {
+    const next = new Set(activeFilter)
+    if (next.has(value)) next.delete(value)
+    else next.add(value)
+    onChange(next)
+  }
+
+  function toggleAll() {
+    if (allSelected) onChange(new Set())
+    else onChange(new Set(options))
+  }
+
+  function clearFilter() {
+    onChange(new Set())
+  }
+
+  return (
+    <div className="border-r px-2 py-1.5 last:border-r-0">
+      <div className="flex items-center justify-between gap-1">
+        <span className="truncate text-xs font-medium">{label}</span>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              className={cn(
+                "shrink-0 rounded p-0.5 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                isActive ? "text-primary" : "text-muted-foreground",
+              )}
+              aria-label={`Filter ${label}`}
+            >
+              <Filter className="h-3.5 w-3.5" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[min(92vw,260px)] p-0">
+            <div className="p-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium">Filter {label}</span>
+                {isActive && (
+                  <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" onClick={clearFilter}>
+                    <X className="mr-1 h-3 w-3" /> Clear
+                  </Button>
+                )}
+              </div>
+              <div className="mt-1.5 flex gap-1.5">
+                <Button variant="outline" size="sm" className="h-6 flex-1 px-1.5 text-[10px]" onClick={toggleAll}>
+                  {allSelected ? "Unselect All" : "Select All"}
+                </Button>
+              </div>
+              <div className="mt-2 max-h-[240px] space-y-0.5 overflow-y-auto">
+                {options.map((option) => (
+                  <label key={option} className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-accent">
+                    <Checkbox checked={activeFilter.has(option)} onCheckedChange={() => toggleOption(option)} className="h-3.5 w-3.5" />
+                    <span className="text-xs">{option}</span>
+                  </label>
+                ))}
+              </div>
+              {isActive && (
+                <div className="mt-2 border-t pt-2 text-[10px] text-muted-foreground">
+                  {activeFilter.size} / {options.length} selected
+                </div>
+              )}
+            </div>
+          </PopoverContent>
+        </Popover>
+      </div>
+      {isActive && (
+        <div className="mt-0.5 text-[10px] text-primary">
+          {activeFilter.size} selected
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EmployeeVirtualTable({
+  rows,
+  columns,
+  gridTemplate,
+  uniqueValues,
+  columnFilters,
+  onColumnFilterChange,
+  onRowClick,
+}: {
+  rows: AttendanceEmployeeRegistryRow[]
+  columns: Array<{ key: string; label: string }>
+  gridTemplate: string
+  uniqueValues: Record<string, string[]>
+  columnFilters: Record<string, Set<string>>
+  onColumnFilterChange: (filters: Record<string, Set<string>>) => void
+  onRowClick: (row: AttendanceEmployeeRegistryRow) => void
+}) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 1400px)" }), [])
+  const sharedGridStyle = useMemo(() => ({ gridTemplateColumns: gridTemplate, width: "100%" }), [gridTemplate])
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 44,
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  function getMatchStatusLabelClassName(matchStatus: AttendanceEmployeeRegistryRow["matchStatus"]): string {
+    switch (matchStatus) {
+      case "matched": return "border-emerald-200 bg-emerald-50 text-emerald-700"
+      case "possible": return "border-amber-200 bg-amber-50 text-amber-700"
+      case "system-only": return "border-sky-200 bg-sky-50 text-sky-700"
+      case "manual-only": return "border-rose-200 bg-rose-50 text-rose-700"
+      default: return ""
+    }
+  }
+
+  return (
+    <div ref={parentRef} className="h-[60vh] overflow-auto" style={{ contain: "strict" }}>
+      <div style={widthOwnerStyle}>
+        {/* Sticky Header */}
+        <div className="sticky top-0 z-10 grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={sharedGridStyle}>
+          {columns.map((column) => {
+            const filterOptions = uniqueValues[column.key] ?? []
+            const activeFilter = columnFilters[column.key] ?? new Set()
+            return (
+              <FilterableHeaderCell
+                key={column.key}
+                label={column.label}
+                options={filterOptions}
+                activeFilter={activeFilter}
+                onChange={(filter) => onColumnFilterChange({ ...columnFilters, [column.key]: filter })}
+              />
+            )
+          })}
+        </div>
+
+        {/* Body */}
+        {rows.length === 0 ? (
+          <div className="px-4 py-8 text-center text-xs text-muted-foreground">
+            <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada employee untuk filter ini.</span>
+          </div>
+        ) : (
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {virtualRows.map((virtualRow) => {
+              const row = rows[virtualRow.index]
+              return (
+                <div
+                  key={row.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onRowClick(row)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onRowClick(row) } }}
+                  className="absolute left-0 right-0 top-0 grid cursor-pointer border-b text-xs transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+                  style={{
+                    ...sharedGridStyle,
+                    transform: `translateY(${virtualRow.start}px)`,
+                    minHeight: `${virtualRow.size}px`,
+                  }}
+                >
+                  <div className="border-r px-3 py-2 truncate text-xs sm:text-sm">
+                    {row.systemName !== "-" ? row.systemName : <span className="text-muted-foreground">-</span>}
+                  </div>
+                  <div className="border-r px-3 py-2 truncate text-xs sm:text-sm">
+                    {row.manualName !== "-" ? row.manualName : <span className="text-muted-foreground">-</span>}
+                  </div>
+                  <div className="border-r px-3 py-2 truncate text-xs sm:text-sm">
+                    {row.systemId !== "-" ? row.systemId : <span className="text-muted-foreground">-</span>}
+                  </div>
+                  <div className="border-r px-3 py-2 truncate text-xs sm:text-sm">
+                    {row.manualId !== "-" ? row.manualId : <span className="text-muted-foreground">-</span>}
+                  </div>
+                  <div className="border-r px-3 py-2">
+                    <Badge variant="outline" className={cn("text-[10px]", getMatchStatusLabelClassName(row.matchStatus))}>
+                      {row.matchStatus}
+                    </Badge>
+                  </div>
+                  <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
+                    {row.manualSection || "-"} / Regu {row.manualRegu || "-"} / Line {row.manualLine || "-"}{row.manualNeedsReview === "Yes" ? " / Needs Review" : ""}
+                  </div>
+                  <div className="border-r px-3 py-2 truncate text-xs text-muted-foreground sm:text-sm">
+                    {row.systemWorkGroupName || "-"} / {row.systemShiftName || "-"}
+                  </div>
+                  <div className="px-3 py-2 text-right text-xs sm:text-sm tabular-nums">
+                    D:{row.dateCount} M:{row.matchedDateCount} P:{row.possibleDateCount}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function AttendanceProcessingTab({ projectId, reportMonthKey }: AttendanceProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const [attendanceData, setAttendanceData] = useState<AttendanceSavedDocument | null>(null)
@@ -121,6 +330,20 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [employeeLineFilter, setEmployeeLineFilter] = useState("all")
   const [employeeNeedsReviewFilter, setEmployeeNeedsReviewFilter] = useState("all")
   const [selectedEmployee, setSelectedEmployee] = useState<AttendanceEmployeeRegistryRow | null>(null)
+  const [columnFilters, setColumnFilters] = useState<Record<string, Set<string>>>({})
+
+  const EMPLOYEE_COLUMNS = useMemo(() => [
+    { key: "systemName", label: "Nama System" },
+    { key: "manualName", label: "Nama Manual" },
+    { key: "systemId", label: "ID System" },
+    { key: "manualId", label: "ID Manual" },
+    { key: "matchStatus", label: "Status" },
+    { key: "manualMeta", label: "Manual Meta" },
+    { key: "systemMeta", label: "System Meta" },
+    { key: "dates", label: "Dates" },
+  ], [])
+
+  const EMPLOYEE_GRID_TEMPLATE = "180px 180px 140px 140px 120px 200px 200px 120px"
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -158,6 +381,19 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
 
   const allDateOptions = useMemo(() => comparison.summaryRows.map((row) => row.dateKey), [comparison.summaryRows])
   const employeeRegistry = useMemo(() => buildAttendanceEmployeeRegistry(comparison.detailsByDate), [comparison.detailsByDate])
+
+  const employeeUniqueValues = useMemo(() => {
+    const vals: Record<string, string[]> = {}
+    vals.systemName = Array.from(new Set(employeeRegistry.map((r) => r.systemName).filter((n) => n && n !== "-"))).sort()
+    vals.manualName = Array.from(new Set(employeeRegistry.map((r) => r.manualName).filter((n) => n && n !== "-"))).sort()
+    vals.systemId = Array.from(new Set(employeeRegistry.map((r) => r.systemId).filter((n) => n && n !== "-"))).sort()
+    vals.manualId = Array.from(new Set(employeeRegistry.map((r) => r.manualId).filter((n) => n && n !== "-"))).sort()
+    vals.matchStatus = Array.from(new Set(employeeRegistry.map((r) => r.matchStatus))).sort()
+    vals.manualMeta = Array.from(new Set(employeeRegistry.flatMap((r) => [r.manualSection, r.manualRegu, r.manualLine].filter(Boolean)))).sort()
+    vals.systemMeta = Array.from(new Set(employeeRegistry.flatMap((r) => [r.systemWorkGroupName, r.systemShiftName].filter(Boolean)))).sort()
+    vals.dates = Array.from(new Set(employeeRegistry.map((r) => `D:${r.dateCount}`))).sort((a, b) => Number(a.split(":")[1]) - Number(b.split(":")[1]))
+    return vals
+  }, [employeeRegistry])
 
   const effectiveSelectedDateKey = useMemo(() => {
     if (selectedDateKey === "all") return "all"
@@ -246,9 +482,25 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
       if (employeeReguFilter !== "all" && row.manualRegu !== employeeReguFilter) return false
       if (employeeLineFilter !== "all" && row.manualLine !== employeeLineFilter) return false
       if (employeeNeedsReviewFilter !== "all" && row.manualNeedsReview !== employeeNeedsReviewFilter) return false
+      // Column header filters
+      for (const [key, filterSet] of Object.entries(columnFilters)) {
+        if (filterSet.size === 0) continue
+        let cellValue = ""
+        switch (key) {
+          case "systemName": cellValue = row.systemName; break
+          case "manualName": cellValue = row.manualName; break
+          case "systemId": cellValue = row.systemId; break
+          case "manualId": cellValue = row.manualId; break
+          case "matchStatus": cellValue = row.matchStatus; break
+          case "manualMeta": cellValue = [row.manualSection, row.manualRegu, row.manualLine].filter(Boolean).join(" / "); break
+          case "systemMeta": cellValue = [row.systemWorkGroupName, row.systemShiftName].filter(Boolean).join(" / "); break
+          case "dates": cellValue = `D:${row.dateCount}`; break
+        }
+        if (!filterSet.has(cellValue)) return false
+      }
       return true
     })
-  }, [employeeLineFilter, employeeNeedsReviewFilter, employeeReguFilter, employeeRegistry, employeeSectionFilter, employeeStatusFilter])
+  }, [columnFilters, employeeLineFilter, employeeNeedsReviewFilter, employeeReguFilter, employeeRegistry, employeeSectionFilter, employeeStatusFilter])
 
   const employeeSummary = useMemo(() => ({
     systemTotal: filteredEmployeeRows.filter((row) => row.systemName !== "-" || row.systemId !== "-").length,
@@ -648,70 +900,34 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           </Card>
 
           <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Daftar Employee</CardTitle>
-              <CardDescription>Employee unik yang terdeteksi dari kedua sumber data pada bulan aktif.</CardDescription>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <div className="space-y-1">
+                  <CardTitle className="text-base">Daftar Employee</CardTitle>
+                  <CardDescription>Employee unik yang terdeteksi dari kedua sumber data pada bulan aktif.</CardDescription>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="text-[10px]">
+                    {filteredEmployeeRows.length} / {employeeRegistry.length}
+                  </Badge>
+                  {Object.values(columnFilters).some((s) => s.size > 0) && (
+                    <Button variant="outline" size="sm" className="h-7 text-xs gap-1" onClick={() => setColumnFilters({})}>
+                      <X className="h-3 w-3" /> Clear Filters
+                    </Button>
+                  )}
+                </div>
+              </div>
             </CardHeader>
-            <CardContent>
-              <ScrollArea className="h-[56vh] min-h-[320px] rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Nama System</TableHead>
-                      <TableHead>Nama Manual</TableHead>
-                      <TableHead>ID System</TableHead>
-                      <TableHead>ID Manual</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Manual Meta</TableHead>
-                      <TableHead>System Meta</TableHead>
-                      <TableHead className="text-right">Dates</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredEmployeeRows.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
-                          <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada employee untuk filter ini.</span>
-                        </TableCell>
-                      </TableRow>
-                    ) : filteredEmployeeRows.map((row) => (
-                      <TableRow key={row.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedEmployee(row)}>
-                        <TableCell className="min-w-[180px] whitespace-nowrap text-xs sm:text-sm">
-                          {row.systemName !== "-" ? row.systemName : <span className="text-muted-foreground">-</span>}
-                        </TableCell>
-                        <TableCell className="min-w-[180px] whitespace-nowrap text-xs sm:text-sm">
-                          {row.manualName !== "-" ? row.manualName : <span className="text-muted-foreground">-</span>}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs sm:text-sm">
-                          {row.systemId !== "-" ? row.systemId : <span className="text-muted-foreground">-</span>}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-xs sm:text-sm">
-                          {row.manualId !== "-" ? row.manualId : <span className="text-muted-foreground">-</span>}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          <Badge variant="outline" className={cn("text-[10px] sm:text-xs",
-                            row.matchStatus === "matched" && "border-emerald-200 bg-emerald-50 text-emerald-700",
-                            row.matchStatus === "possible" && "border-amber-200 bg-amber-50 text-amber-700",
-                            row.matchStatus === "system-only" && "border-sky-200 bg-sky-50 text-sky-700",
-                            row.matchStatus === "manual-only" && "border-rose-200 bg-rose-50 text-rose-700",
-                          )}>
-                            {row.matchStatus}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="min-w-[140px] whitespace-nowrap text-xs text-muted-foreground sm:text-sm">
-                          {row.manualSection || "-"} / Regu {row.manualRegu || "-"} / Line {row.manualLine || "-"}{row.manualNeedsReview === "Yes" ? " / Needs Review" : ""}
-                        </TableCell>
-                        <TableCell className="min-w-[160px] whitespace-nowrap text-xs text-muted-foreground sm:text-sm">
-                          {row.systemWorkGroupName || "-"} / {row.systemShiftName || "-"}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap text-right text-xs sm:text-sm">
-                          D:{row.dateCount} M:{row.matchedDateCount} P:{row.possibleDateCount}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </ScrollArea>
+            <CardContent className="p-0">
+              <EmployeeVirtualTable
+                rows={filteredEmployeeRows}
+                columns={EMPLOYEE_COLUMNS}
+                gridTemplate={EMPLOYEE_GRID_TEMPLATE}
+                uniqueValues={employeeUniqueValues}
+                columnFilters={columnFilters}
+                onColumnFilterChange={setColumnFilters}
+                onRowClick={setSelectedEmployee}
+              />
             </CardContent>
           </Card>
         </TabsContent>

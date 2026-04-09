@@ -678,6 +678,8 @@ export function buildAttendanceEmployeeRegistry(detailsByDate: Record<string, At
   })
 
   const mergedRows = new Map<string, AttendanceEmployeeRegistryRow>()
+  const getUniqueSystemPeople = (): SystemPerson[] => Array.from(new Set([...systemById.values(), ...systemByName.values()]))
+  const getUniqueManualPeople = (): ManualPerson[] => Array.from(new Set([...manualById.values(), ...manualByName.values()]))
 
   const mergePair = (sys: SystemPerson, man: ManualPerson): AttendanceEmployeeRegistryRow => {
     const id = sys.id && man.id ? `merged-id:${sys.id}` : `merged-name:${sys.normalizedName || man.normalizedName}`
@@ -734,15 +736,17 @@ export function buildAttendanceEmployeeRegistry(detailsByDate: Record<string, At
   }
 
   const mergeByRemainingNames = (matchedSystemIds: Set<string>, matchedManualIds: Set<string>) => {
-    const remainingSystem = Array.from(systemById.values()).filter((s) => !matchedSystemIds.has(s.id) && s.id)
+    const remainingSystem = getUniqueSystemPeople().filter((s) => !s.id || !matchedSystemIds.has(s.id))
 
     const usedManualNames = new Set<string>()
 
     for (const sys of remainingSystem) {
       if (sys.normalizedName && manualByName.has(sys.normalizedName)) {
         const man = manualByName.get(sys.normalizedName)!
-        if (man.id && !matchedManualIds.has(man.id) && !usedManualNames.has(sys.normalizedName)) {
+        if ((!man.id || !matchedManualIds.has(man.id)) && !usedManualNames.has(sys.normalizedName)) {
           mergePair(sys, man)
+          if (sys.id) matchedSystemIds.add(sys.id)
+          if (man.id) matchedManualIds.add(man.id)
           usedManualNames.add(sys.normalizedName)
         }
       }
@@ -752,8 +756,8 @@ export function buildAttendanceEmployeeRegistry(detailsByDate: Record<string, At
   const { matchedSystemIds, matchedManualIds } = mergeById()
   mergeByRemainingNames(matchedSystemIds, matchedManualIds)
 
-  for (const sys of systemById.values()) {
-    if (!mergedRows.has(`system-only:${sys.id || sys.normalizedName}`) && !matchedSystemIds.has(sys.id)) {
+  for (const sys of getUniqueSystemPeople()) {
+    if ((!sys.id || !matchedSystemIds.has(sys.id)) && !mergedRows.has(`system-only:${sys.id || sys.normalizedName}`)) {
       const sysName = Array.from(sys.names).sort()[0] ?? ""
       const id = sys.id ? `system-only:${sys.id}` : `system-only-name:${sys.normalizedName}`
       if (mergedRows.has(id)) continue
@@ -779,8 +783,8 @@ export function buildAttendanceEmployeeRegistry(detailsByDate: Record<string, At
     }
   }
 
-  for (const man of manualById.values()) {
-    if (!matchedManualIds.has(man.id)) {
+  for (const man of getUniqueManualPeople()) {
+    if (!man.id || !matchedManualIds.has(man.id)) {
       const manName = Array.from(man.names).sort()[0] ?? ""
       const id = man.id ? `manual-only:${man.id}` : `manual-only-name:${man.normalizedName}`
       if (mergedRows.has(id)) continue

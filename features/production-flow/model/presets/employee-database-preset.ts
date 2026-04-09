@@ -74,6 +74,13 @@ function formatDateValue(value: unknown): string {
     const day = String(value.getDate()).padStart(2, "0")
     return `${year}-${month}-${day}`
   }
+  if (typeof value === "number") {
+    const epoch = new Date((value - 25569) * 86400 * 1000)
+    const year = epoch.getUTCFullYear()
+    const month = String(epoch.getUTCMonth() + 1).padStart(2, "0")
+    const day = String(epoch.getUTCDate()).padStart(2, "0")
+    return `${year}-${month}-${day}`
+  }
   return toCellString(value)
 }
 

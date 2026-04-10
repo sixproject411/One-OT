@@ -14,7 +14,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/features/production-flow/data/attendance-firestore"
 import { subscribeAttendanceManualByMonth, type AttendanceManualSavedDocument } from "@/features/production-flow/data/attendance-manual-firestore"
@@ -514,54 +513,53 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Ringkasan Harian</CardTitle>
-              <CardDescription>Klik tanggal untuk fokus ke detail mismatch hari tersebut.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ScrollArea className="max-h-[40svh] rounded-md border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Tanggal</TableHead>
-                      <TableHead>Coverage</TableHead>
-                      <TableHead className="text-right">System</TableHead>
-                      <TableHead className="text-right">Manual</TableHead>
-                      <TableHead className="text-right">Matched</TableHead>
-                      <TableHead className="text-right">Possible</TableHead>
-                      <TableHead className="text-right">System Only</TableHead>
-                      <TableHead className="text-right">Manual Only</TableHead>
-                      <TableHead className="text-right">Gap</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {filteredSummaryRows.map((row) => (
-                      <TableRow
-                        key={row.dateKey}
-                        className={cn("cursor-pointer", effectiveSelectedDateKey === row.dateKey ? "bg-muted/60" : "")}
-                        onClick={() => setSelectedDateKey(row.dateKey)}
-                      >
-                        <TableCell className="font-medium">{formatDateLabel(row.dateKey)}</TableCell>
-                        <TableCell>
-                          <Badge variant={getCoverageBadgeVariant(row.coverage)}>{getCoverageLabel(row.coverage)}</Badge>
-                        </TableCell>
-                        <TableCell className="text-right">{row.systemPresentCount}</TableCell>
-                        <TableCell className="text-right">{row.manualPresentCount}</TableCell>
-                        <TableCell className="text-right">{row.matchedCount}</TableCell>
-                        <TableCell className="text-right">{row.possibleMatchCount}</TableCell>
-                        <TableCell className="text-right">{row.systemOnlyCount}</TableCell>
-                        <TableCell className="text-right">{row.manualOnlyCount}</TableCell>
-                        <TableCell className={cn("text-right font-medium", row.gapCount === 0 ? "text-foreground" : row.gapCount > 0 ? "text-emerald-700" : "text-rose-700")}>
-                          {row.gapCount > 0 ? `+${row.gapCount}` : row.gapCount}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </ScrollArea>
-            </CardContent>
-          </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Ringkasan Harian</CardTitle>
+          <CardDescription>Klik tanggal untuk fokus ke detail mismatch hari tersebut.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-hidden rounded-md border bg-background">
+            <div className="overflow-auto max-h-[40svh]">
+              <div className="min-w-[700px]">
+                <div className="grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: "120px 120px repeat(7, 1fr)" }}>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2">Tanggal</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2">Coverage</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">System</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Manual</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Matched</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Possible</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">System Only</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Manual Only</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Gap</div>
+                </div>
+                {filteredSummaryRows.map((row) => (
+                  <div
+                    key={row.dateKey}
+                    className={cn("grid cursor-pointer border-b text-xs transition-colors hover:bg-muted/50", effectiveSelectedDateKey === row.dateKey ? "bg-muted/60" : "")}
+                    style={{ gridTemplateColumns: "120px 120px repeat(7, 1fr)" }}
+                    onClick={() => setSelectedDateKey(row.dateKey)}
+                  >
+                    <div className="px-3 py-2 font-medium">{formatDateLabel(row.dateKey)}</div>
+                    <div className="px-3 py-2">
+                      <Badge variant={getCoverageBadgeVariant(row.coverage)}>{getCoverageLabel(row.coverage)}</Badge>
+                    </div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.systemPresentCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.manualPresentCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.matchedCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.possibleMatchCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.systemOnlyCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.manualOnlyCount}</div>
+                    <div className={cn("px-3 py-2 text-right font-medium tabular-nums", row.gapCount === 0 ? "text-foreground" : row.gapCount > 0 ? "text-emerald-700" : "text-rose-700")}>
+                      {row.gapCount > 0 ? `+${row.gapCount}` : row.gapCount}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
           <Card>
             <CardHeader>
@@ -790,65 +788,106 @@ function EmployeeDetailModal({
 }
 
 function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceCompareDetailRow[] }) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(
+    () => ({
+      width: "max-content",
+      minWidth: "max(100%, 1880px)",
+    }),
+    [],
+  )
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: "140px 140px 110px 320px 320px 220px 520px",
+      width: "100%",
+    }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 120,
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
   return (
-    <ScrollArea className="h-full">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Tanggal</TableHead>
-            <TableHead>Type</TableHead>
-            <TableHead>Confidence</TableHead>
-            <TableHead>System</TableHead>
-            <TableHead>Manual</TableHead>
-            <TableHead>Manual Meta</TableHead>
-            <TableHead>Reason</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">
-                <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada data untuk filter ini.</span>
-              </TableCell>
-            </TableRow>
-          ) : rows.map((row) => (
-            <TableRow key={row.id}>
-              <TableCell className="whitespace-nowrap text-xs sm:text-sm">{formatDateLabel(row.dateKey)}</TableCell>
-              <TableCell>
-                <Badge variant="outline" className={cn("text-[10px] sm:text-xs", getMatchBadgeClassName(row.matchType))}>
-                  {getMatchTypeLabel(row.matchType)}
-                </Badge>
-              </TableCell>
-              <TableCell className="text-xs sm:text-sm">{row.confidence}</TableCell>
-              <TableCell className="min-w-[180px] text-xs sm:text-sm">
-                <div className="space-y-1">
-                  <p className="font-medium">{row.systemName || "-"}</p>
-                  <p className="text-muted-foreground">{row.systemId || "Tanpa ID"}</p>
-                  {row.systemStatus ? <p className="text-muted-foreground">{row.systemStatus}</p> : null}
-                  {row.systemWorkGroupName ? <p className="text-muted-foreground">{row.systemWorkGroupName}</p> : null}
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      <div style={widthOwnerStyle}>
+        <div
+          className="sticky top-0 z-10 grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground"
+          style={sharedGridStyle}
+        >
+          <div className="border-r px-3 py-2">Tanggal</div>
+          <div className="border-r px-3 py-2">Type</div>
+          <div className="border-r px-3 py-2">Confidence</div>
+          <div className="border-r px-3 py-2">System</div>
+          <div className="border-r px-3 py-2">Manual</div>
+          <div className="border-r px-3 py-2">Manual Meta</div>
+          <div className="px-3 py-2">Reason</div>
+        </div>
+
+        {rows.length === 0 ? (
+          <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+            <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada data untuk filter ini.</span>
+          </div>
+        ) : (
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {virtualRows.map((virtualRow) => {
+              const row = rows[virtualRow.index]
+              return (
+                <div
+                  key={row.id}
+                  className="absolute left-0 right-0 top-0 grid border-b text-xs"
+                  style={{
+                    ...sharedGridStyle,
+                    transform: `translateY(${virtualRow.start}px)`,
+                    height: `${virtualRow.size}px`,
+                  }}
+                >
+                  <div className="border-r px-3 py-2 whitespace-nowrap text-xs sm:text-sm">{formatDateLabel(row.dateKey)}</div>
+                  <div className="border-r px-3 py-2">
+                    <Badge variant="outline" className={cn("text-[10px] sm:text-xs", getMatchBadgeClassName(row.matchType))}>
+                      {getMatchTypeLabel(row.matchType)}
+                    </Badge>
+                  </div>
+                  <div className="border-r px-3 py-2 text-xs sm:text-sm tabular-nums">{row.confidence}</div>
+                  <div className="border-r px-3 py-2 text-xs sm:text-sm">
+                    <div className="max-h-[100px] space-y-1 overflow-y-auto pr-1">
+                      <p className="font-medium">{row.systemName || "-"}</p>
+                      <p className="text-muted-foreground">{row.systemId || "Tanpa ID"}</p>
+                      {row.systemStatus ? <p className="text-muted-foreground">{row.systemStatus}</p> : null}
+                      {row.systemWorkGroupName ? <p className="text-muted-foreground">{row.systemWorkGroupName}</p> : null}
+                    </div>
+                  </div>
+                  <div className="border-r px-3 py-2 text-xs sm:text-sm">
+                    <div className="max-h-[100px] space-y-1 overflow-y-auto pr-1">
+                      <p className="font-medium">{row.manualName || "-"}</p>
+                      <p className="text-muted-foreground">{row.manualId || "Tanpa ID"}</p>
+                      {row.manualStatus ? <p className="text-muted-foreground">{row.manualStatus}</p> : null}
+                      {row.manualNeedsReview === "Yes" ? <Badge variant="outline" className="text-[10px]">Needs Review</Badge> : null}
+                    </div>
+                  </div>
+                  <div className="border-r px-3 py-2 text-xs text-muted-foreground sm:text-sm">
+                    <div className="max-h-[100px] space-y-1 overflow-y-auto pr-1">
+                      <p>{row.manualSection || "-"}</p>
+                      <p>Regu: {row.manualRegu || "-"}</p>
+                      <p>Line: {row.manualLine || "-"}</p>
+                    </div>
+                  </div>
+                  <div className="px-3 py-2 text-xs text-muted-foreground sm:text-sm">
+                    <div className="max-h-[100px] overflow-y-auto pr-1">
+                      {row.reason}
+                    </div>
+                  </div>
                 </div>
-              </TableCell>
-              <TableCell className="min-w-[180px] text-xs sm:text-sm">
-                <div className="space-y-1">
-                  <p className="font-medium">{row.manualName || "-"}</p>
-                  <p className="text-muted-foreground">{row.manualId || "Tanpa ID"}</p>
-                  {row.manualStatus ? <p className="text-muted-foreground">{row.manualStatus}</p> : null}
-                  {row.manualNeedsReview === "Yes" ? <Badge variant="outline" className="text-[10px]">Needs Review</Badge> : null}
-                </div>
-              </TableCell>
-              <TableCell className="min-w-[140px] text-xs text-muted-foreground sm:text-sm">
-                <div className="space-y-1">
-                  <p>{row.manualSection || "-"}</p>
-                  <p>Regu: {row.manualRegu || "-"}</p>
-                  <p>Line: {row.manualLine || "-"}</p>
-                </div>
-              </TableCell>
-              <TableCell className="min-w-[220px] text-xs text-muted-foreground sm:text-sm">{row.reason}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </ScrollArea>
+              )
+            })}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 

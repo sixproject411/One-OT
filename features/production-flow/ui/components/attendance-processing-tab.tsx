@@ -1,7 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from "react"
-import { useVirtualizer } from "@tanstack/react-virtual"
+import { useEffect, useMemo, useState } from "react"
 import { AlertTriangle, CheckCircle2, Filter, GitCompareArrows, Loader2, Search, Users, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -606,9 +605,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           </Card>
 
           {employeeDbData ? (
-            <Card>
-              <EmployeeDatabaseTable aoa={employeeDbData.aoa} />
-            </Card>
+            <EmployeeDatabaseTable aoa={employeeDbData.aoa} />
           ) : (
             <Card>
               <CardContent className="flex items-center justify-center py-12 text-sm text-muted-foreground">
@@ -854,22 +851,6 @@ function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceCompareDeta
   )
 }
 
-const EMPLOYEE_DB_COLUMNS = [
-  { key: "name", label: "Employee Name" },
-  { key: "id", label: "Employee ID" },
-  { key: "sourceType", label: "Source Type" },
-  { key: "employmentStatus", label: "Employment Status" },
-  { key: "workGroup", label: "Work Group" },
-  { key: "positionName", label: "Position" },
-  { key: "jobLevelName", label: "Job Level" },
-  { key: "organizationName", label: "Organization" },
-  { key: "locationName", label: "Location" },
-  { key: "companyName", label: "Company" },
-  { key: "startDate", label: "Start Date" },
-] as const
-
-const EMPLOYEE_DB_GRID_TEMPLATE = "180px 140px 110px 140px 200px 160px 120px 160px 140px 140px 120px"
-
 function EmployeeDatabaseTable({ aoa }: { aoa: (string | number | null)[][] }) {
   const rows = useMemo(() => {
     if (!aoa || aoa.length <= 1) return []
@@ -916,19 +897,8 @@ function EmployeeDatabaseTable({ aoa }: { aoa: (string | number | null)[][] }) {
     )
   }, [rows, searchQuery])
 
-  const parentRef = useRef<HTMLDivElement | null>(null)
-  const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 1400px)" }), [])
-  const sharedGridStyle = useMemo(() => ({ gridTemplateColumns: EMPLOYEE_DB_GRID_TEMPLATE, width: "100%" }), [])
-  const rowVirtualizer = useVirtualizer({
-    count: filteredRows.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => 44,
-    overscan: 8,
-  })
-  const virtualRows = rowVirtualizer.getVirtualItems()
-
   return (
-    <>
+    <Card>
       <CardHeader className="pb-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
@@ -946,60 +916,58 @@ function EmployeeDatabaseTable({ aoa }: { aoa: (string | number | null)[][] }) {
           </div>
         </div>
       </CardHeader>
-      <CardContent className="p-0">
-        <div ref={parentRef} className="h-[60vh] overflow-auto" style={{ contain: "strict" }}>
-          <div style={widthOwnerStyle}>
-            <div className="sticky top-0 z-10 grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={sharedGridStyle}>
-              {EMPLOYEE_DB_COLUMNS.map((col) => (
-                <div key={col.key} className="border-r px-3 py-2 last:border-r-0">
-                  {col.label}
-                </div>
-              ))}
-            </div>
-
-            {filteredRows.length === 0 ? (
-              <div className="px-4 py-8 text-center text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada employee untuk pencarian ini.</span>
-              </div>
-            ) : (
-              <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
-                {virtualRows.map((virtualRow) => {
-                  const row = filteredRows[virtualRow.index]
-                  return (
-                    <div
-                      key={`${row.id}-${row.name}`}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => setSelectedRow(row)}
-                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedRow(row) } }}
-                      className="absolute left-0 right-0 top-0 grid cursor-pointer border-b text-xs transition-colors hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
-                      style={{
-                        ...sharedGridStyle,
-                        transform: `translateY(${virtualRow.start}px)`,
-                        minHeight: `${virtualRow.size}px`,
-                      }}
-                    >
-                      <div className="border-r px-3 py-2 truncate">{row.name}</div>
-                      <div className="border-r px-3 py-2 truncate">{row.id}</div>
-                      <div className="border-r px-3 py-2 truncate">
-                        <Badge variant="outline" className={cn("text-[10px]", row.sourceType === "HKHT" ? "border-sky-200 bg-sky-50 text-sky-700" : "border-violet-200 bg-violet-50 text-violet-700")}>
-                          {row.sourceType}
-                        </Badge>
-                      </div>
-                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.employmentStatus}</div>
-                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.workGroup}</div>
-                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.positionName}</div>
-                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.jobLevelName}</div>
-                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.organizationName}</div>
-                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.locationName}</div>
-                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.companyName}</div>
-                      <div className="border-r px-3 py-2 truncate text-muted-foreground">{row.startDate}</div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+      <CardContent>
+        <div className="overflow-hidden rounded-md border bg-background h-[56vh] min-h-[320px] max-h-[680px] sm:h-[58vh] lg:h-[540px]">
+          <ScrollArea className="h-full">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Employee Name</TableHead>
+                  <TableHead>Employee ID</TableHead>
+                  <TableHead>Source Type</TableHead>
+                  <TableHead>Employment Status</TableHead>
+                  <TableHead>Work Group</TableHead>
+                  <TableHead>Position</TableHead>
+                  <TableHead>Job Level</TableHead>
+                  <TableHead>Organization</TableHead>
+                  <TableHead>Location</TableHead>
+                  <TableHead>Company</TableHead>
+                  <TableHead>Start Date</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredRows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={11} className="py-8 text-center text-sm text-muted-foreground">
+                      <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada employee untuk pencarian ini.</span>
+                    </TableCell>
+                  </TableRow>
+                ) : filteredRows.map((row, index) => (
+                  <TableRow
+                    key={`${row.id}-${row.name}-${index}`}
+                    className="cursor-pointer hover:bg-accent/50"
+                    onClick={() => setSelectedRow(row)}
+                  >
+                    <TableCell className="font-medium text-xs sm:text-sm whitespace-nowrap">{row.name}</TableCell>
+                    <TableCell className="text-xs sm:text-sm whitespace-nowrap">{row.id}</TableCell>
+                    <TableCell className="text-xs sm:text-sm whitespace-nowrap">
+                      <Badge variant="outline" className={cn("text-[10px]", row.sourceType === "HKHT" ? "border-sky-200 bg-sky-50 text-sky-700" : "border-violet-200 bg-violet-50 text-violet-700")}>
+                        {row.sourceType}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground sm:text-sm whitespace-nowrap">{row.employmentStatus}</TableCell>
+                    <TableCell className="min-w-[180px] text-xs text-muted-foreground sm:text-sm whitespace-nowrap">{row.workGroup}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground sm:text-sm whitespace-nowrap">{row.positionName}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground sm:text-sm whitespace-nowrap">{row.jobLevelName}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground sm:text-sm whitespace-nowrap">{row.organizationName}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground sm:text-sm whitespace-nowrap">{row.locationName}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground sm:text-sm whitespace-nowrap">{row.companyName}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground sm:text-sm whitespace-nowrap">{row.startDate}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </ScrollArea>
         </div>
       </CardContent>
 
@@ -1008,7 +976,7 @@ function EmployeeDatabaseTable({ aoa }: { aoa: (string | number | null)[][] }) {
         open={selectedRow !== null}
         onOpenChange={(open) => { if (!open) setSelectedRow(null) }}
       />
-    </>
+    </Card>
   )
 }
 

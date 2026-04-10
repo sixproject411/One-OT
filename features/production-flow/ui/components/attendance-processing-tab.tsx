@@ -1,8 +1,10 @@
 "use client"
 
+import * as XLSX from "xlsx-js-style"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertTriangle, CheckCircle2, Filter, GitCompareArrows, Loader2, Search, Users, X } from "lucide-react"
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, Filter, GitCompareArrows, Loader2, Search, Users, X } from "lucide-react"
+import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -29,6 +31,14 @@ import {
   type AttendanceEmployeeRegistryRow,
   type AttendanceMatchType,
 } from "@/features/production-flow/ui/lib/attendance-comparison"
+import {
+  buildDateFormattedAoA,
+  buildExportBaseFilename,
+  buildSanitizedCsv,
+  downloadTextFile,
+  sanitizeSheetNameForExcel,
+  type CellValue,
+} from "@/features/production-flow/ui/lib/dashboard-utils"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 
@@ -109,7 +119,35 @@ function getMatchBadgeClassName(matchType: AttendanceMatchType): string {
   }
 }
 
-function _FilterableHeaderCell({
+function downloadExportCsv(aoa: CellValue[][], baseFileName: string): void {
+  const csv = buildSanitizedCsv(aoa, "full")
+  downloadTextFile(`${baseFileName}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
+}
+
+function downloadExportExcel(aoa: CellValue[][], baseFileName: string, sheetName: string): void {
+  const workbook = XLSX.utils.book_new()
+  const exportAoa = buildDateFormattedAoA(aoa, "full")
+  const worksheet = XLSX.utils.aoa_to_sheet(exportAoa)
+  worksheet["!freeze"] = { xSplit: 0, ySplit: 1 }
+
+  const rows = exportAoa.length
+  const cols = exportAoa[0]?.length ?? 0
+  const colInfos: XLSX.ColInfo[] = []
+  for (let c = 0; c < cols; c += 1) {
+    let max = 10
+    for (let r = 0; r < rows; r += 1) {
+      const len = String(exportAoa[r]?.[c] ?? "").length
+      if (len + 2 > max) max = len + 2
+    }
+    colInfos.push({ wch: Math.min(max, 60) })
+  }
+  worksheet["!cols"] = colInfos
+
+  XLSX.utils.book_append_sheet(workbook, worksheet, sanitizeSheetNameForExcel(sheetName))
+  XLSX.writeFile(workbook, `${baseFileName}.xlsx`)
+}
+
+function FilterableHeaderCell({
   label,
   options,
   activeFilter,
@@ -122,6 +160,13 @@ function _FilterableHeaderCell({
 }) {
   const isActive = activeFilter.size > 0
   const allSelected = activeFilter.size === options.length && options.length > 0
+  const [optionQuery, setOptionQuery] = useState("")
+
+  const visibleOptions = useMemo(() => {
+    if (!optionQuery) return options
+    const query = optionQuery.toLowerCase()
+    return options.filter((option) => option.toLowerCase().includes(query))
+  }, [optionQuery, options])
 
   function toggleOption(value: string) {
     const next = new Set(activeFilter)
@@ -171,13 +216,25 @@ function _FilterableHeaderCell({
                   {allSelected ? "Unselect All" : "Select All"}
                 </Button>
               </div>
+              <div className="mt-2">
+                <input
+                  type="text"
+                  value={optionQuery}
+                  onChange={(event) => setOptionQuery(event.target.value)}
+                  placeholder={`Cari ${label.toLowerCase()}...`}
+                  className="flex h-7 w-full rounded-md border border-input bg-transparent px-2 text-xs shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                />
+              </div>
               <div className="mt-2 max-h-[240px] space-y-0.5 overflow-y-auto">
-                {options.map((option) => (
+                {visibleOptions.map((option) => (
                   <label key={option} className="flex cursor-pointer items-center gap-2 rounded-sm px-1.5 py-1 hover:bg-accent">
                     <Checkbox checked={activeFilter.has(option)} onCheckedChange={() => toggleOption(option)} className="h-3.5 w-3.5" />
                     <span className="text-xs">{option}</span>
                   </label>
                 ))}
+                {visibleOptions.length === 0 ? (
+                  <div className="px-1.5 py-2 text-xs text-muted-foreground">Tidak ada opsi yang cocok.</div>
+                ) : null}
               </div>
               {isActive && (
                 <div className="mt-2 border-t pt-2 text-[10px] text-muted-foreground">
@@ -212,6 +269,11 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [reguFilter, setReguFilter] = useState("all")
   const [lineFilter, setLineFilter] = useState("all")
   const [needsReviewFilter, setNeedsReviewFilter] = useState("all")
+  const [detailViewTab, setDetailViewTab] = useState<"all" | "possible" | "system-only" | "manual-only">("all")
+  const [isExportingSummaryCsv, setIsExportingSummaryCsv] = useState(false)
+  const [isExportingSummaryExcel, setIsExportingSummaryExcel] = useState(false)
+  const [isExportingDetailCsv, setIsExportingDetailCsv] = useState(false)
+  const [isExportingDetailExcel, setIsExportingDetailExcel] = useState(false)
   const [selectedEmployee, setSelectedEmployee] = useState<AttendanceEmployeeRegistryRow | null>(null)
 
   useEffect(() => {
@@ -294,6 +356,91 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     })
   }, [comparison.detailsByDate, detailFilter, effectiveSelectedDateKey, filteredSummaryRows, lineFilter, needsReviewFilter, reguFilter, sectionFilter])
 
+  const visibleDetailRows = useMemo(() => {
+    switch (detailViewTab) {
+      case "possible":
+        return activeDetailRows.filter((row) => row.matchType === "possible-match")
+      case "system-only":
+        return activeDetailRows.filter((row) => row.matchType === "system-only")
+      case "manual-only":
+        return activeDetailRows.filter((row) => row.matchType === "manual-only")
+      default:
+        return activeDetailRows
+    }
+  }, [activeDetailRows, detailViewTab])
+
+  const exportSourceFileName = scopedAttendance?.metadata.fileName ?? scopedManual?.metadata.fileName ?? `attendance-compare-${reportMonthKey}.xlsx`
+
+  const summaryExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "Tanggal",
+      "Coverage",
+      "System Present",
+      "Manual Present",
+      "Matched",
+      "Possible Match",
+      "System Only",
+      "Manual Only",
+      "Gap",
+    ]
+
+    const rows: CellValue[][] = filteredSummaryRows.map((row) => [
+      row.dateKey,
+      getCoverageLabel(row.coverage),
+      row.systemPresentCount,
+      row.manualPresentCount,
+      row.matchedCount,
+      row.possibleMatchCount,
+      row.systemOnlyCount,
+      row.manualOnlyCount,
+      row.gapCount,
+    ])
+
+    return [header, ...rows]
+  }, [filteredSummaryRows])
+
+  const detailExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "Tanggal",
+      "Type",
+      "Confidence",
+      "System Name",
+      "System ID",
+      "System Status",
+      "System Work Group",
+      "System Shift",
+      "Manual Name",
+      "Manual ID",
+      "Manual Status",
+      "Manual Section",
+      "Manual Regu",
+      "Manual Line",
+      "Needs Review",
+      "Reason",
+    ]
+
+    const rows: CellValue[][] = visibleDetailRows.map((row) => [
+      row.dateKey,
+      getMatchTypeLabel(row.matchType),
+      row.confidence,
+      row.systemName,
+      row.systemId,
+      row.systemStatus,
+      row.systemWorkGroupName,
+      row.systemShiftName,
+      row.manualName,
+      row.manualId,
+      row.manualStatus,
+      row.manualSection,
+      row.manualRegu,
+      row.manualLine,
+      row.manualNeedsReview,
+      row.reason,
+    ])
+
+    return [header, ...rows]
+  }, [visibleDetailRows])
+
   const summaryTotals = useMemo(() => {
     return filteredSummaryRows.reduce(
       (acc, row) => {
@@ -328,6 +475,42 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     () => Array.from(new Set(activeDetailRows.map((row) => row.manualLine).filter(Boolean))).sort(),
     [activeDetailRows],
   )
+
+  async function handleExportSummaryCsv() {
+    if (summaryExportAoa.length <= 1 || isExportingSummaryCsv) return
+    setIsExportingSummaryCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(summaryExportAoa, buildExportBaseFilename(exportSourceFileName, "Attendance Compare Summary"))
+    setIsExportingSummaryCsv(false)
+    toast.success("CSV Ringkasan Harian berhasil di-export")
+  }
+
+  async function handleExportSummaryExcel() {
+    if (summaryExportAoa.length <= 1 || isExportingSummaryExcel) return
+    setIsExportingSummaryExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(summaryExportAoa, buildExportBaseFilename(exportSourceFileName, "Attendance Compare Summary"), "Attendance Compare Summary")
+    setIsExportingSummaryExcel(false)
+    toast.success("Excel Ringkasan Harian berhasil di-export")
+  }
+
+  async function handleExportDetailCsv() {
+    if (detailExportAoa.length <= 1 || isExportingDetailCsv) return
+    setIsExportingDetailCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(detailExportAoa, buildExportBaseFilename(exportSourceFileName, "Attendance Compare Detail"))
+    setIsExportingDetailCsv(false)
+    toast.success("CSV Detail Compare berhasil di-export")
+  }
+
+  async function handleExportDetailExcel() {
+    if (detailExportAoa.length <= 1 || isExportingDetailExcel) return
+    setIsExportingDetailExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(detailExportAoa, buildExportBaseFilename(exportSourceFileName, "Attendance Compare Detail"), "Attendance Compare Detail")
+    setIsExportingDetailExcel(false)
+    toast.success("Excel Detail Compare berhasil di-export")
+  }
 
   if (isLoading) {
     return (
@@ -515,8 +698,22 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Ringkasan Harian</CardTitle>
-          <CardDescription>Klik tanggal untuk fokus ke detail mismatch hari tersebut.</CardDescription>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <CardTitle className="text-base">Ringkasan Harian</CardTitle>
+              <CardDescription>Klik tanggal untuk fokus ke detail mismatch hari tersebut.</CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={handleExportSummaryCsv} disabled={isExportingSummaryCsv || summaryExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                {isExportingSummaryCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={handleExportSummaryExcel} disabled={isExportingSummaryExcel || summaryExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                {isExportingSummaryExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+              </Button>
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
           <div className="overflow-hidden rounded-md border bg-background">
@@ -563,14 +760,28 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Detail Compare</CardTitle>
-              <CardDescription>
-                Menampilkan {activeDetailRows.length} row detail untuk {effectiveSelectedDateKey === "all" ? "semua tanggal terfilter" : formatDateLabel(effectiveSelectedDateKey)}.
-              </CardDescription>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">Detail Compare</CardTitle>
+                  <CardDescription>
+                    Menampilkan {visibleDetailRows.length} row detail untuk {effectiveSelectedDateKey === "all" ? "semua tanggal terfilter" : formatDateLabel(effectiveSelectedDateKey)}.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportDetailCsv} disabled={isExportingDetailCsv || detailExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingDetailCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportDetailExcel} disabled={isExportingDetailExcel || detailExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingDetailExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                  </Button>
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
               <div className="overflow-hidden rounded-md border bg-background h-[56vh] min-h-[320px] max-h-[680px] sm:h-[58vh] lg:h-[540px]">
-                <Tabs defaultValue="all" className="flex h-full min-h-0 flex-col gap-4 p-3">
+                <Tabs value={detailViewTab} onValueChange={(value) => setDetailViewTab(value as typeof detailViewTab)} className="flex h-full min-h-0 flex-col gap-4 p-3">
                   <TabsList className="flex h-auto w-full shrink-0 justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
                     <TabsTrigger value="all" className="text-xs">Semua</TabsTrigger>
                     <TabsTrigger value="possible" className="text-xs">Possible</TabsTrigger>
@@ -604,7 +815,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           </Card>
 
           {employeeDbData ? (
-            <EmployeeDatabaseTable aoa={employeeDbData.aoa} />
+            <EmployeeDatabaseTable aoa={employeeDbData.aoa} fileName={employeeDbData.metadata.fileName} />
           ) : (
             <Card>
               <CardContent className="flex items-center justify-center py-12 text-sm text-muted-foreground">
@@ -891,8 +1102,54 @@ function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceCompareDeta
   )
 }
 
-function EmployeeDatabaseTable({ aoa }: { aoa: (string | number | null)[][] }) {
-  const rows = useMemo(() => {
+interface EmployeeDatabaseTableRow {
+  name: string
+  id: string
+  sourceType: string
+  employmentStatus: string
+  workGroup: string
+  positionName: string
+  jobLevelName: string
+  organizationName: string
+  locationName: string
+  companyName: string
+  startDate: string
+}
+
+type EmployeeColumnFilterKey = keyof EmployeeDatabaseTableRow
+
+const EMPLOYEE_DATABASE_COLUMNS: Array<{ key: EmployeeColumnFilterKey; label: string }> = [
+  { key: "name", label: "Employee Name" },
+  { key: "id", label: "Employee ID" },
+  { key: "sourceType", label: "Source Type" },
+  { key: "employmentStatus", label: "Employment Status" },
+  { key: "workGroup", label: "Work Group" },
+  { key: "positionName", label: "Position" },
+  { key: "jobLevelName", label: "Job Level" },
+  { key: "organizationName", label: "Organization" },
+  { key: "locationName", label: "Location" },
+  { key: "companyName", label: "Company" },
+  { key: "startDate", label: "Start Date" },
+]
+
+function createEmptyEmployeeColumnFilters(): Record<EmployeeColumnFilterKey, Set<string>> {
+  return {
+    name: new Set(),
+    id: new Set(),
+    sourceType: new Set(),
+    employmentStatus: new Set(),
+    workGroup: new Set(),
+    positionName: new Set(),
+    jobLevelName: new Set(),
+    organizationName: new Set(),
+    locationName: new Set(),
+    companyName: new Set(),
+    startDate: new Set(),
+  }
+}
+
+function EmployeeDatabaseTable({ aoa, fileName }: { aoa: (string | number | null)[][]; fileName: string }) {
+  const rows = useMemo<EmployeeDatabaseTableRow[]>(() => {
     if (!aoa || aoa.length <= 1) return []
     const headers = aoa[0]
     const nameIdx = headers.indexOf("Employee Name")
@@ -924,18 +1181,60 @@ function EmployeeDatabaseTable({ aoa }: { aoa: (string | number | null)[][] }) {
 
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedRow, setSelectedRow] = useState<typeof rows[number] | null>(null)
+  const [isExportingCsv, setIsExportingCsv] = useState(false)
+  const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [columnFilters, setColumnFilters] = useState<Record<EmployeeColumnFilterKey, Set<string>>>(createEmptyEmployeeColumnFilters)
+
+  const uniqueValues = useMemo<Record<EmployeeColumnFilterKey, string[]>>(() => {
+    const values = createEmptyEmployeeColumnFilters()
+
+    for (const column of EMPLOYEE_DATABASE_COLUMNS) {
+      values[column.key] = new Set(rows.map((row) => row[column.key]).filter(Boolean))
+    }
+
+    return {
+      name: Array.from(values.name).sort(),
+      id: Array.from(values.id).sort(),
+      sourceType: Array.from(values.sourceType).sort(),
+      employmentStatus: Array.from(values.employmentStatus).sort(),
+      workGroup: Array.from(values.workGroup).sort(),
+      positionName: Array.from(values.positionName).sort(),
+      jobLevelName: Array.from(values.jobLevelName).sort(),
+      organizationName: Array.from(values.organizationName).sort(),
+      locationName: Array.from(values.locationName).sort(),
+      companyName: Array.from(values.companyName).sort(),
+      startDate: Array.from(values.startDate).sort(),
+    }
+  }, [rows])
 
   const filteredRows = useMemo(() => {
-    if (!searchQuery) return rows
+    const columnFilteredRows = rows.filter((row) => {
+      for (const column of EMPLOYEE_DATABASE_COLUMNS) {
+        const filterSet = columnFilters[column.key]
+        if (filterSet.size === 0) continue
+        if (!filterSet.has(row[column.key])) return false
+      }
+      return true
+    })
+
+    if (!searchQuery) return columnFilteredRows
+
     const q = searchQuery.toLowerCase()
-    return rows.filter(
-      (r) =>
-        r.name.toLowerCase().includes(q) ||
-        r.id.toLowerCase().includes(q) ||
-        r.workGroup.toLowerCase().includes(q) ||
-        r.positionName.toLowerCase().includes(q),
+    return columnFilteredRows.filter(
+      (row) =>
+        row.name.toLowerCase().includes(q) ||
+        row.id.toLowerCase().includes(q) ||
+        row.workGroup.toLowerCase().includes(q) ||
+        row.positionName.toLowerCase().includes(q) ||
+        row.jobLevelName.toLowerCase().includes(q) ||
+        row.organizationName.toLowerCase().includes(q) ||
+        row.locationName.toLowerCase().includes(q) ||
+        row.companyName.toLowerCase().includes(q) ||
+        row.startDate.toLowerCase().includes(q) ||
+        row.sourceType.toLowerCase().includes(q) ||
+        row.employmentStatus.toLowerCase().includes(q),
     )
-  }, [rows, searchQuery])
+  }, [columnFilters, rows, searchQuery])
 
   const parentRef = useRef<HTMLDivElement | null>(null)
   const widthOwnerStyle = useMemo(
@@ -961,22 +1260,101 @@ function EmployeeDatabaseTable({ aoa }: { aoa: (string | number | null)[][] }) {
   })
   const virtualRows = rowVirtualizer.getVirtualItems()
 
+  const exportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "Employee Name",
+      "Employee ID",
+      "Source Type",
+      "Employment Status",
+      "Work Group",
+      "Position",
+      "Job Level",
+      "Organization",
+      "Location",
+      "Company",
+      "Start Date",
+    ]
+
+    const body: CellValue[][] = filteredRows.map((row) => [
+      row.name,
+      row.id,
+      row.sourceType,
+      row.employmentStatus,
+      row.workGroup,
+      row.positionName,
+      row.jobLevelName,
+      row.organizationName,
+      row.locationName,
+      row.companyName,
+      row.startDate,
+    ])
+
+    return [header, ...body]
+  }, [filteredRows])
+
+  async function handleExportCsv() {
+    if (exportAoa.length <= 1 || isExportingCsv) return
+    setIsExportingCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(exportAoa, buildExportBaseFilename(fileName || "employee-database.xlsx", "Employee Database"))
+    setIsExportingCsv(false)
+    toast.success("CSV Employee Database berhasil di-export")
+  }
+
+  async function handleExportExcel() {
+    if (exportAoa.length <= 1 || isExportingExcel) return
+    setIsExportingExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(exportAoa, buildExportBaseFilename(fileName || "employee-database.xlsx", "Employee Database"), "Employee Database")
+    setIsExportingExcel(false)
+    toast.success("Excel Employee Database berhasil di-export")
+  }
+
+  const hasActiveColumnFilters = useMemo(
+    () => EMPLOYEE_DATABASE_COLUMNS.some((column) => columnFilters[column.key].size > 0),
+    [columnFilters],
+  )
+
   return (
     <Card>
       <CardHeader className="pb-3">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="space-y-1">
             <CardTitle className="text-base">Master Employee</CardTitle>
             <CardDescription>{filteredRows.length} / {rows.length} karyawan</CardDescription>
           </div>
-          <div className="w-full sm:w-72">
-            <input
-              type="text"
-              placeholder="Cari nama, ID, work group..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            />
+          <div className="flex w-full flex-col gap-2 sm:flex-row lg:w-auto">
+            <div className="w-full sm:flex-1 lg:w-72">
+              <input
+                type="text"
+                placeholder="Cari nama, ID, work group..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {hasActiveColumnFilters ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setColumnFilters(createEmptyEmployeeColumnFilters())}
+                  className="h-8 gap-1.5 px-2 sm:px-3"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span className="hidden text-xs sm:inline">Clear</span> <span className="text-xs">Filters</span>
+                </Button>
+              ) : null}
+              <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv || exportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                {isExportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel || exportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                {isExportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+              </Button>
+            </div>
           </div>
         </div>
       </CardHeader>
@@ -988,17 +1366,15 @@ function EmployeeDatabaseTable({ aoa }: { aoa: (string | number | null)[][] }) {
                 className="sticky top-0 z-10 grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground"
                 style={sharedGridStyle}
               >
-                <div className="border-r px-3 py-2">Employee Name</div>
-                <div className="border-r px-3 py-2">Employee ID</div>
-                <div className="border-r px-3 py-2">Source Type</div>
-                <div className="border-r px-3 py-2">Employment Status</div>
-                <div className="border-r px-3 py-2">Work Group</div>
-                <div className="border-r px-3 py-2">Position</div>
-                <div className="border-r px-3 py-2">Job Level</div>
-                <div className="border-r px-3 py-2">Organization</div>
-                <div className="border-r px-3 py-2">Location</div>
-                <div className="border-r px-3 py-2">Company</div>
-                <div className="px-3 py-2">Start Date</div>
+                {EMPLOYEE_DATABASE_COLUMNS.map((column) => (
+                  <FilterableHeaderCell
+                    key={column.key}
+                    label={column.label}
+                    options={uniqueValues[column.key]}
+                    activeFilter={columnFilters[column.key]}
+                    onChange={(filter) => setColumnFilters((prev) => ({ ...prev, [column.key]: filter }))}
+                  />
+                ))}
               </div>
 
               {filteredRows.length === 0 ? (
@@ -1067,7 +1443,7 @@ function EmployeeDatabaseDetailModal({
   open,
   onOpenChange,
 }: {
-  row: Record<string, string> | null
+  row: EmployeeDatabaseTableRow | null
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {

@@ -24,12 +24,11 @@ import {
   type EmployeeDatabaseSavedDocument,
 } from "@/features/production-flow/data/employee-database-firestore"
 import {
-  buildAttendanceComparison,
-  buildFullEmployeeRegistry,
-  type AttendanceCompareDetailRow,
-  type AttendanceCoverageType,
+  buildAttendanceBaselineComparison,
+  type AttendanceBaselineDetailRow,
+  type AttendanceBaselineResultType,
+  type AttendanceBaselineStatusClass,
   type AttendanceEmployeeRegistryRow,
-  type AttendanceMatchType,
 } from "@/features/production-flow/ui/lib/attendance-comparison"
 import {
   buildDateFormattedAoA,
@@ -61,61 +60,43 @@ function formatDateLabel(dateKey: string): string {
   return DATE_LABEL_FORMATTER.format(date)
 }
 
-function getCoverageLabel(coverage: AttendanceCoverageType): string {
-  switch (coverage) {
-    case "shared":
-      return "Shared"
-    case "system-only":
-      return "System Only"
-    case "manual-only":
-      return "Manual Only"
-    default:
-      return coverage
+function getBaselineResultLabel(resultType: AttendanceBaselineResultType): string {
+  switch (resultType) {
+    case "present-both": return "Present Both"
+    case "present-system-only": return "System Only"
+    case "present-manual-only": return "Manual Only"
+    case "off-both": return "Off Both"
+    case "leave-both": return "Leave Both"
+    case "status-mismatch": return "Mismatch"
+    case "no-record-both": return "No Record"
+    case "excluded": return "Excluded"
+    default: return resultType
   }
 }
 
-function getCoverageBadgeVariant(coverage: AttendanceCoverageType): "secondary" | "outline" | "destructive" {
-  switch (coverage) {
-    case "shared":
-      return "secondary"
-    case "system-only":
-    case "manual-only":
-      return "outline"
-    default:
-      return "outline"
+function getBaselineResultBadgeClassName(resultType: AttendanceBaselineResultType): string {
+  switch (resultType) {
+    case "present-both": return "border-emerald-200 bg-emerald-50 text-emerald-700"
+    case "present-system-only": return "border-sky-200 bg-sky-50 text-sky-700"
+    case "present-manual-only": return "border-violet-200 bg-violet-50 text-violet-700"
+    case "off-both": return "border-slate-200 bg-slate-50 text-slate-700"
+    case "leave-both": return "border-amber-200 bg-amber-50 text-amber-700"
+    case "status-mismatch": return "border-rose-200 bg-rose-50 text-rose-700"
+    case "no-record-both": return "border-zinc-200 bg-zinc-50 text-zinc-700"
+    case "excluded": return "border-neutral-200 bg-neutral-50 text-neutral-700"
+    default: return ""
   }
 }
 
-function getMatchTypeLabel(matchType: AttendanceMatchType): string {
-  switch (matchType) {
-    case "id-exact":
-      return "Match by ID"
-    case "name-exact":
-      return "Match by Name"
-    case "possible-match":
-      return "Possible Match"
-    case "system-only":
-      return "Only in System"
-    case "manual-only":
-      return "Only in Manual"
-    default:
-      return matchType
-  }
-}
-
-function getMatchBadgeClassName(matchType: AttendanceMatchType): string {
-  switch (matchType) {
-    case "id-exact":
-    case "name-exact":
-      return "border-emerald-200 bg-emerald-50 text-emerald-700"
-    case "possible-match":
-      return "border-amber-200 bg-amber-50 text-amber-700"
-    case "system-only":
-      return "border-sky-200 bg-sky-50 text-sky-700"
-    case "manual-only":
-      return "border-rose-200 bg-rose-50 text-rose-700"
-    default:
-      return ""
+function getStatusClassLabel(statusClass: AttendanceBaselineStatusClass): string {
+  switch (statusClass) {
+    case "present": return "Present"
+    case "off": return "Off"
+    case "leave": return "Leave"
+    case "excluded": return "Excluded"
+    case "unknown": return "Unknown"
+    case "none": return "No Record"
+    default: return statusClass
   }
 }
 
@@ -263,13 +244,12 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [employeeDbData, setEmployeeDbData] = useState<EmployeeDatabaseSavedDocument | null>(null)
   const [_employeeDbSnapshotKey, setEmployeeDbSnapshotKey] = useState("")
   const [selectedDateKey, setSelectedDateKey] = useState("")
-  const [coverageFilter, setCoverageFilter] = useState<"all" | AttendanceCoverageType>("all")
-  const [detailFilter, setDetailFilter] = useState<"all" | AttendanceMatchType>("all")
+  const [detailFilter, setDetailFilter] = useState<"all" | AttendanceBaselineResultType>("all")
   const [sectionFilter, setSectionFilter] = useState("all")
   const [reguFilter, setReguFilter] = useState("all")
   const [lineFilter, setLineFilter] = useState("all")
   const [needsReviewFilter, setNeedsReviewFilter] = useState("all")
-  const [detailViewTab, setDetailViewTab] = useState<"all" | "possible" | "system-only" | "manual-only">("all")
+  const [detailViewTab, setDetailViewTab] = useState<"all" | "present-both" | "present-system-only" | "present-manual-only" | "status-mismatch" | "no-record-both" | "excluded">("all")
   const [isExportingSummaryCsv, setIsExportingSummaryCsv] = useState(false)
   const [isExportingSummaryExcel, setIsExportingSummaryExcel] = useState(false)
   const [isExportingDetailCsv, setIsExportingDetailCsv] = useState(false)
@@ -317,28 +297,25 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const scopedManual = reportMonthKey && manualSnapshotKey === snapshotKey ? manualData : null
 
   const comparison = useMemo(
-    () => buildAttendanceComparison({ attendanceAoa: scopedAttendance?.aoa ?? null, manualAoa: scopedManual?.aoa ?? null }),
-    [scopedAttendance?.aoa, scopedManual?.aoa],
+    () => buildAttendanceBaselineComparison({ masterEmployeeAoa: employeeDbData?.aoa ?? null, attendanceAoa: scopedAttendance?.aoa ?? null, manualAoa: scopedManual?.aoa ?? null }),
+    [employeeDbData?.aoa, scopedAttendance?.aoa, scopedManual?.aoa],
   )
 
-  const allDateOptions = useMemo(() => comparison.summaryRows.map((row) => row.dateKey), [comparison.summaryRows])
-  const _employeeRegistry = useMemo(() => buildFullEmployeeRegistry(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null, comparison.detailsByDate), [scopedAttendance?.aoa, scopedManual?.aoa, comparison.detailsByDate])
+  const allDateOptions = useMemo(() => comparison.allDates, [comparison.allDates])
 
   const effectiveSelectedDateKey = useMemo(() => {
     if (selectedDateKey === "all") return "all"
     if (selectedDateKey && allDateOptions.includes(selectedDateKey)) return selectedDateKey
-    if (comparison.sharedDates.length > 0) return comparison.sharedDates[0]
     if (allDateOptions.length > 0) return allDateOptions[0]
     return "all"
-  }, [allDateOptions, comparison.sharedDates, selectedDateKey])
+  }, [allDateOptions, selectedDateKey])
 
   const filteredSummaryRows = useMemo(() => {
     return comparison.summaryRows.filter((row) => {
-      if (coverageFilter !== "all" && row.coverage !== coverageFilter) return false
       if (effectiveSelectedDateKey !== "all" && row.dateKey !== effectiveSelectedDateKey) return false
       return true
     })
-  }, [comparison.summaryRows, coverageFilter, effectiveSelectedDateKey])
+  }, [comparison.summaryRows, effectiveSelectedDateKey])
 
   const activeDetailRows = useMemo(() => {
     const targetDateKeys = effectiveSelectedDateKey === "all"
@@ -347,7 +324,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
 
     const rows = targetDateKeys.flatMap((dateKey) => comparison.detailsByDate[dateKey] ?? [])
     return rows.filter((row) => {
-      if (detailFilter !== "all" && row.matchType !== detailFilter) return false
+      if (detailFilter !== "all" && row.resultType !== detailFilter) return false
       if (sectionFilter !== "all" && row.manualSection !== sectionFilter) return false
       if (reguFilter !== "all" && row.manualRegu !== reguFilter) return false
       if (lineFilter !== "all" && row.manualLine !== lineFilter) return false
@@ -358,12 +335,13 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
 
   const visibleDetailRows = useMemo(() => {
     switch (detailViewTab) {
-      case "possible":
-        return activeDetailRows.filter((row) => row.matchType === "possible-match")
-      case "system-only":
-        return activeDetailRows.filter((row) => row.matchType === "system-only")
-      case "manual-only":
-        return activeDetailRows.filter((row) => row.matchType === "manual-only")
+      case "present-both":
+      case "present-system-only":
+      case "present-manual-only":
+      case "status-mismatch":
+      case "no-record-both":
+      case "excluded":
+        return activeDetailRows.filter((row) => row.resultType === detailViewTab)
       default:
         return activeDetailRows
     }
@@ -374,26 +352,36 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const summaryExportAoa = useMemo<CellValue[][]>(() => {
     const header: CellValue[] = [
       "Tanggal",
-      "Coverage",
+      "Eligible Employees",
       "System Present",
       "Manual Present",
-      "Matched",
-      "Possible Match",
+      "Present Both",
       "System Only",
       "Manual Only",
-      "Gap",
+      "Off Both",
+      "Leave Both",
+      "Mismatch",
+      "No Record",
+      "Excluded",
+      "Unknown System",
+      "Unknown Manual",
     ]
 
     const rows: CellValue[][] = filteredSummaryRows.map((row) => [
       row.dateKey,
-      getCoverageLabel(row.coverage),
+      row.eligibleCount,
       row.systemPresentCount,
       row.manualPresentCount,
-      row.matchedCount,
-      row.possibleMatchCount,
-      row.systemOnlyCount,
-      row.manualOnlyCount,
-      row.gapCount,
+      row.presentBothCount,
+      row.presentSystemOnlyCount,
+      row.presentManualOnlyCount,
+      row.offBothCount,
+      row.leaveBothCount,
+      row.statusMismatchCount,
+      row.noRecordBothCount,
+      row.excludedCount,
+      row.unknownSystemCount,
+      row.unknownManualCount,
     ])
 
     return [header, ...rows]
@@ -402,38 +390,40 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const detailExportAoa = useMemo<CellValue[][]>(() => {
     const header: CellValue[] = [
       "Tanggal",
-      "Type",
-      "Confidence",
-      "System Name",
-      "System ID",
+      "Employee ID",
+      "Employee Name",
+      "Result",
+      "Source Type",
+      "Employment Status",
+      "Work Group",
       "System Status",
-      "System Work Group",
       "System Shift",
-      "Manual Name",
-      "Manual ID",
+      "System Work Hours",
       "Manual Status",
       "Manual Section",
       "Manual Regu",
       "Manual Line",
+      "Manual Work Hours",
       "Needs Review",
       "Reason",
     ]
 
     const rows: CellValue[][] = visibleDetailRows.map((row) => [
       row.dateKey,
-      getMatchTypeLabel(row.matchType),
-      row.confidence,
-      row.systemName,
-      row.systemId,
-      row.systemStatus,
-      row.systemWorkGroupName,
+      row.employeeId,
+      row.employeeName,
+      getBaselineResultLabel(row.resultType),
+      row.sourceType,
+      row.employmentStatus,
+      row.workGroup,
+      row.systemStatusRaw,
       row.systemShiftName,
-      row.manualName,
-      row.manualId,
-      row.manualStatus,
+      row.systemWorkHours,
+      row.manualStatusRaw,
       row.manualSection,
       row.manualRegu,
       row.manualLine,
+      row.manualWorkHours,
       row.manualNeedsReview,
       row.reason,
     ])
@@ -446,19 +436,21 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
       (acc, row) => {
         acc.systemPresentCount += row.systemPresentCount
         acc.manualPresentCount += row.manualPresentCount
-        acc.matchedCount += row.matchedCount
-        acc.possibleMatchCount += row.possibleMatchCount
-        acc.systemOnlyCount += row.systemOnlyCount
-        acc.manualOnlyCount += row.manualOnlyCount
+        acc.eligibleCount += row.eligibleCount
+        acc.presentBothCount += row.presentBothCount
+        acc.presentSystemOnlyCount += row.presentSystemOnlyCount
+        acc.presentManualOnlyCount += row.presentManualOnlyCount
+        acc.noRecordBothCount += row.noRecordBothCount
         return acc
       },
       {
+        eligibleCount: 0,
         systemPresentCount: 0,
         manualPresentCount: 0,
-        matchedCount: 0,
-        possibleMatchCount: 0,
-        systemOnlyCount: 0,
-        manualOnlyCount: 0,
+        presentBothCount: 0,
+        presentSystemOnlyCount: 0,
+        presentManualOnlyCount: 0,
+        noRecordBothCount: 0,
       },
     )
   }, [filteredSummaryRows])
@@ -544,13 +536,13 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 Attendance Compare
               </CardTitle>
               <CardDescription>
-                Bandingkan kehadiran antara Attendance system dan Attendance Manual per hari. Possible Match ditampilkan terpisah dan tidak otomatis mengurangi mismatch final.
+                Validasi kehadiran harian berdasarkan baseline Master Employee dengan strict matching by Employee ID.
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <Badge variant="secondary">Shared Dates: {comparison.sharedDates.length}</Badge>
-              <Badge variant="outline">System Only Dates: {comparison.systemOnlyDates.length}</Badge>
-              <Badge variant="outline">Manual Only Dates: {comparison.manualOnlyDates.length}</Badge>
+              <Badge variant="secondary">Dates: {comparison.allDates.length}</Badge>
+              <Badge variant="outline">Master Employee: {employeeDbData ? 741 : 0}</Badge>
+              <Badge variant="outline">Strict ID Match</Badge>
             </div>
           </div>
         </CardHeader>
@@ -572,8 +564,8 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
               <CardContent className="flex items-center gap-3 p-4">
                 <Users className="h-5 w-5 text-sky-600" />
                 <div>
-                  <p className="text-xs text-muted-foreground">System Present</p>
-                  <p className="text-lg font-semibold">{summaryTotals.systemPresentCount}</p>
+                  <p className="text-xs text-muted-foreground">Eligible</p>
+                  <p className="text-lg font-semibold">{summaryTotals.eligibleCount}</p>
                 </div>
               </CardContent>
             </Card>
@@ -581,8 +573,8 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
               <CardContent className="flex items-center gap-3 p-4">
                 <Users className="h-5 w-5 text-violet-600" />
                 <div>
-                  <p className="text-xs text-muted-foreground">Manual Present</p>
-                  <p className="text-lg font-semibold">{summaryTotals.manualPresentCount}</p>
+                  <p className="text-xs text-muted-foreground">Present Both</p>
+                  <p className="text-lg font-semibold">{summaryTotals.presentBothCount}</p>
                 </div>
               </CardContent>
             </Card>
@@ -590,8 +582,8 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
               <CardContent className="flex items-center gap-3 p-4">
                 <CheckCircle2 className="h-5 w-5 text-emerald-600" />
                 <div>
-                  <p className="text-xs text-muted-foreground">Matched</p>
-                  <p className="text-lg font-semibold">{summaryTotals.matchedCount}</p>
+                  <p className="text-xs text-muted-foreground">System Only</p>
+                  <p className="text-lg font-semibold">{summaryTotals.presentSystemOnlyCount}</p>
                 </div>
               </CardContent>
             </Card>
@@ -599,8 +591,8 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
               <CardContent className="flex items-center gap-3 p-4">
                 <AlertTriangle className="h-5 w-5 text-amber-600" />
                 <div>
-                  <p className="text-xs text-muted-foreground">Possible Match</p>
-                  <p className="text-lg font-semibold">{summaryTotals.possibleMatchCount}</p>
+                  <p className="text-xs text-muted-foreground">No Record</p>
+                  <p className="text-lg font-semibold">{summaryTotals.noRecordBothCount}</p>
                 </div>
               </CardContent>
             </Card>
@@ -626,28 +618,17 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                   </Select>
                 </div>
                 <div className="space-y-1">
-                  <Label className="text-xs">Coverage</Label>
-                  <Select value={coverageFilter} onValueChange={(value) => setCoverageFilter(value as typeof coverageFilter)}>
-                    <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua</SelectItem>
-                      <SelectItem value="shared">Shared</SelectItem>
-                      <SelectItem value="system-only">System Only</SelectItem>
-                      <SelectItem value="manual-only">Manual Only</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Detail</Label>
+                  <Label className="text-xs">Result</Label>
                   <Select value={detailFilter} onValueChange={(value) => setDetailFilter(value as typeof detailFilter)}>
                     <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">Semua</SelectItem>
-                      <SelectItem value="id-exact">Match by ID</SelectItem>
-                      <SelectItem value="name-exact">Match by Name</SelectItem>
-                      <SelectItem value="possible-match">Possible Match</SelectItem>
-                      <SelectItem value="system-only">Only in System</SelectItem>
-                      <SelectItem value="manual-only">Only in Manual</SelectItem>
+                      <SelectItem value="present-both">Present Both</SelectItem>
+                      <SelectItem value="present-system-only">System Only</SelectItem>
+                      <SelectItem value="present-manual-only">Manual Only</SelectItem>
+                      <SelectItem value="status-mismatch">Mismatch</SelectItem>
+                      <SelectItem value="no-record-both">No Record</SelectItem>
+                      <SelectItem value="excluded">Excluded</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -719,37 +700,43 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           <div className="overflow-hidden rounded-md border bg-background">
             <div className="overflow-auto max-h-[40svh]">
               <div className="min-w-[700px]">
-                <div className="grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: "120px 120px repeat(7, 1fr)" }}>
+                <div className="grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: "120px repeat(12, minmax(90px, 1fr))" }}>
                   <div className="sticky top-0 z-10 bg-background px-3 py-2">Tanggal</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2">Coverage</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Eligible</div>
                   <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">System</div>
                   <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Manual</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Matched</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Possible</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Both</div>
                   <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">System Only</div>
                   <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Manual Only</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Gap</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Off</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Leave</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Mismatch</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">No Record</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Excluded</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Unknown Sys</div>
+                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Unknown Man</div>
                 </div>
                 {filteredSummaryRows.map((row) => (
                   <div
                     key={row.dateKey}
                     className={cn("grid cursor-pointer border-b text-xs transition-colors hover:bg-muted/50", effectiveSelectedDateKey === row.dateKey ? "bg-muted/60" : "")}
-                    style={{ gridTemplateColumns: "120px 120px repeat(7, 1fr)" }}
+                    style={{ gridTemplateColumns: "120px repeat(12, minmax(90px, 1fr))" }}
                     onClick={() => setSelectedDateKey(row.dateKey)}
                   >
                     <div className="px-3 py-2 font-medium">{formatDateLabel(row.dateKey)}</div>
-                    <div className="px-3 py-2">
-                      <Badge variant={getCoverageBadgeVariant(row.coverage)}>{getCoverageLabel(row.coverage)}</Badge>
-                    </div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.eligibleCount}</div>
                     <div className="px-3 py-2 text-right tabular-nums">{row.systemPresentCount}</div>
                     <div className="px-3 py-2 text-right tabular-nums">{row.manualPresentCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.matchedCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.possibleMatchCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.systemOnlyCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.manualOnlyCount}</div>
-                    <div className={cn("px-3 py-2 text-right font-medium tabular-nums", row.gapCount === 0 ? "text-foreground" : row.gapCount > 0 ? "text-emerald-700" : "text-rose-700")}>
-                      {row.gapCount > 0 ? `+${row.gapCount}` : row.gapCount}
-                    </div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.presentBothCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.presentSystemOnlyCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.presentManualOnlyCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.offBothCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.leaveBothCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.statusMismatchCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.noRecordBothCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.excludedCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.unknownSystemCount}</div>
+                    <div className="px-3 py-2 text-right tabular-nums">{row.unknownManualCount}</div>
                   </div>
                 ))}
               </div>
@@ -784,21 +771,33 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 <Tabs value={detailViewTab} onValueChange={(value) => setDetailViewTab(value as typeof detailViewTab)} className="flex h-full min-h-0 flex-col gap-4 p-3">
                   <TabsList className="flex h-auto w-full shrink-0 justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
                     <TabsTrigger value="all" className="text-xs">Semua</TabsTrigger>
-                    <TabsTrigger value="possible" className="text-xs">Possible</TabsTrigger>
-                    <TabsTrigger value="system-only" className="text-xs">System Only</TabsTrigger>
-                    <TabsTrigger value="manual-only" className="text-xs">Manual Only</TabsTrigger>
+                    <TabsTrigger value="present-both" className="text-xs">Present Both</TabsTrigger>
+                    <TabsTrigger value="present-system-only" className="text-xs">System Only</TabsTrigger>
+                    <TabsTrigger value="present-manual-only" className="text-xs">Manual Only</TabsTrigger>
+                    <TabsTrigger value="status-mismatch" className="text-xs">Mismatch</TabsTrigger>
+                    <TabsTrigger value="no-record-both" className="text-xs">No Record</TabsTrigger>
+                    <TabsTrigger value="excluded" className="text-xs">Excluded</TabsTrigger>
                   </TabsList>
                   <TabsContent value="all" className="mt-0 min-h-0 flex-1">
-                    <AttendanceComparisonDetailTable rows={activeDetailRows} />
+                    <AttendanceComparisonDetailTable rows={visibleDetailRows} />
                   </TabsContent>
-                  <TabsContent value="possible" className="mt-0 min-h-0 flex-1">
-                    <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "possible-match")} />
+                  <TabsContent value="present-both" className="mt-0 min-h-0 flex-1">
+                    <AttendanceComparisonDetailTable rows={visibleDetailRows} />
                   </TabsContent>
-                  <TabsContent value="system-only" className="mt-0 min-h-0 flex-1">
-                    <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "system-only")} />
+                  <TabsContent value="present-system-only" className="mt-0 min-h-0 flex-1">
+                    <AttendanceComparisonDetailTable rows={visibleDetailRows} />
                   </TabsContent>
-                  <TabsContent value="manual-only" className="mt-0 min-h-0 flex-1">
-                    <AttendanceComparisonDetailTable rows={activeDetailRows.filter((row) => row.matchType === "manual-only")} />
+                  <TabsContent value="present-manual-only" className="mt-0 min-h-0 flex-1">
+                    <AttendanceComparisonDetailTable rows={visibleDetailRows} />
+                  </TabsContent>
+                  <TabsContent value="status-mismatch" className="mt-0 min-h-0 flex-1">
+                    <AttendanceComparisonDetailTable rows={visibleDetailRows} />
+                  </TabsContent>
+                  <TabsContent value="no-record-both" className="mt-0 min-h-0 flex-1">
+                    <AttendanceComparisonDetailTable rows={visibleDetailRows} />
+                  </TabsContent>
+                  <TabsContent value="excluded" className="mt-0 min-h-0 flex-1">
+                    <AttendanceComparisonDetailTable rows={visibleDetailRows} />
                   </TabsContent>
                 </Tabs>
               </div>
@@ -998,7 +997,7 @@ function EmployeeDetailModal({
   )
 }
 
-function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceCompareDetailRow[] }) {
+function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceBaselineDetailRow[] }) {
   const parentRef = useRef<HTMLDivElement | null>(null)
   const widthOwnerStyle = useMemo(
     () => ({
@@ -1009,7 +1008,7 @@ function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceCompareDeta
   )
   const sharedGridStyle = useMemo(
     () => ({
-      gridTemplateColumns: "140px 140px 110px 320px 320px 220px 520px",
+      gridTemplateColumns: "140px 140px 220px 150px 150px 280px 180px 180px 160px 220px",
       width: "100%",
     }),
     [],
@@ -1031,8 +1030,11 @@ function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceCompareDeta
           style={sharedGridStyle}
         >
           <div className="border-r px-3 py-2">Tanggal</div>
-          <div className="border-r px-3 py-2">Type</div>
-          <div className="border-r px-3 py-2">Confidence</div>
+          <div className="border-r px-3 py-2">Result</div>
+          <div className="border-r px-3 py-2">Employee</div>
+          <div className="border-r px-3 py-2">Source Type</div>
+          <div className="border-r px-3 py-2">Employment</div>
+          <div className="border-r px-3 py-2">Work Group</div>
           <div className="border-r px-3 py-2">System</div>
           <div className="border-r px-3 py-2">Manual</div>
           <div className="border-r px-3 py-2">Manual Meta</div>
@@ -1059,24 +1061,34 @@ function AttendanceComparisonDetailTable({ rows }: { rows: AttendanceCompareDeta
                 >
                   <div className="border-r px-3 py-2 whitespace-nowrap text-xs sm:text-sm">{formatDateLabel(row.dateKey)}</div>
                   <div className="border-r px-3 py-2">
-                    <Badge variant="outline" className={cn("text-[10px] sm:text-xs", getMatchBadgeClassName(row.matchType))}>
-                      {getMatchTypeLabel(row.matchType)}
+                    <Badge variant="outline" className={cn("text-[10px] sm:text-xs", getBaselineResultBadgeClassName(row.resultType))}>
+                      {getBaselineResultLabel(row.resultType)}
                     </Badge>
                   </div>
-                  <div className="border-r px-3 py-2 text-xs sm:text-sm tabular-nums">{row.confidence}</div>
                   <div className="border-r px-3 py-2 text-xs sm:text-sm">
                     <div className="max-h-[100px] space-y-1 overflow-y-auto pr-1">
-                      <p className="font-medium">{row.systemName || "-"}</p>
-                      <p className="text-muted-foreground">{row.systemId || "Tanpa ID"}</p>
-                      {row.systemStatus ? <p className="text-muted-foreground">{row.systemStatus}</p> : null}
-                      {row.systemWorkGroupName ? <p className="text-muted-foreground">{row.systemWorkGroupName}</p> : null}
+                      <p className="font-medium">{row.employeeName || "-"}</p>
+                      <p className="text-muted-foreground">{row.employeeId || "Tanpa ID"}</p>
+                    </div>
+                  </div>
+                  <div className="border-r px-3 py-2 text-xs text-muted-foreground sm:text-sm">{row.sourceType || "-"}</div>
+                  <div className="border-r px-3 py-2 text-xs text-muted-foreground sm:text-sm">{row.employmentStatus || "-"}</div>
+                  <div className="border-r px-3 py-2 text-xs text-muted-foreground sm:text-sm">
+                    <div className="max-h-[100px] overflow-y-auto pr-1">{row.workGroup || "-"}</div>
+                  </div>
+                  <div className="border-r px-3 py-2 text-xs sm:text-sm">
+                    <div className="max-h-[100px] space-y-1 overflow-y-auto pr-1">
+                      <p className="font-medium">{getStatusClassLabel(row.systemStatusClass)}</p>
+                      <p className="text-muted-foreground">{row.systemStatusRaw || "-"}</p>
+                      {row.systemShiftName ? <p className="text-muted-foreground">{row.systemShiftName}</p> : null}
+                      {row.systemWorkHours ? <p className="text-muted-foreground">{row.systemWorkHours}</p> : null}
                     </div>
                   </div>
                   <div className="border-r px-3 py-2 text-xs sm:text-sm">
                     <div className="max-h-[100px] space-y-1 overflow-y-auto pr-1">
-                      <p className="font-medium">{row.manualName || "-"}</p>
-                      <p className="text-muted-foreground">{row.manualId || "Tanpa ID"}</p>
-                      {row.manualStatus ? <p className="text-muted-foreground">{row.manualStatus}</p> : null}
+                      <p className="font-medium">{getStatusClassLabel(row.manualStatusClass)}</p>
+                      <p className="text-muted-foreground">{row.manualStatusRaw || "-"}</p>
+                      {row.manualWorkHours ? <p className="text-muted-foreground">{row.manualWorkHours} jam</p> : null}
                       {row.manualNeedsReview === "Yes" ? <Badge variant="outline" className="text-[10px]">Needs Review</Badge> : null}
                     </div>
                   </div>

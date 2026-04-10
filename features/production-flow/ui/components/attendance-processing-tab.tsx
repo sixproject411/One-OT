@@ -1114,9 +1114,30 @@ interface EmployeeDatabaseTableRow {
   locationName: string
   companyName: string
   startDate: string
+  sourceTypeValues: string[]
+  employmentStatusValues: string[]
+  workGroupValues: string[]
+  positionNameValues: string[]
+  jobLevelNameValues: string[]
+  organizationNameValues: string[]
+  locationNameValues: string[]
+  companyNameValues: string[]
+  startDateValues: string[]
+  nameValues: string[]
 }
 
-type EmployeeColumnFilterKey = keyof EmployeeDatabaseTableRow
+type EmployeeColumnFilterKey =
+  | "name"
+  | "id"
+  | "sourceType"
+  | "employmentStatus"
+  | "workGroup"
+  | "positionName"
+  | "jobLevelName"
+  | "organizationName"
+  | "locationName"
+  | "companyName"
+  | "startDate"
 
 const EMPLOYEE_DATABASE_COLUMNS: Array<{ key: EmployeeColumnFilterKey; label: string }> = [
   { key: "name", label: "Employee Name" },
@@ -1148,6 +1169,20 @@ function createEmptyEmployeeColumnFilters(): Record<EmployeeColumnFilterKey, Set
   }
 }
 
+function normalizeEmployeeValue(value: string): string {
+  return value.trim()
+}
+
+function mergeUniqueEmployeeValues(current: string[], nextValue: string): string[] {
+  const normalized = normalizeEmployeeValue(nextValue)
+  if (!normalized || normalized === "-") return current
+  return current.includes(normalized) ? current : [...current, normalized]
+}
+
+function formatMergedEmployeeValues(values: string[], fallback = "-"): string {
+  return values.length > 0 ? values.join(" | ") : fallback
+}
+
 function EmployeeDatabaseTable({ aoa, fileName }: { aoa: (string | number | null)[][]; fileName: string }) {
   const rows = useMemo<EmployeeDatabaseTableRow[]>(() => {
     if (!aoa || aoa.length <= 1) return []
@@ -1164,19 +1199,86 @@ function EmployeeDatabaseTable({ aoa, fileName }: { aoa: (string | number | null
     const companyNameIdx = headers.indexOf("Company Name")
     const startDateIdx = headers.indexOf("Start Date")
 
-    return aoa.slice(1).map((row) => ({
-      name: String(row[nameIdx] ?? "-"),
-      id: String(row[idIdx] ?? "-"),
-      sourceType: String(row[sourceTypeIdx] ?? "-"),
-      employmentStatus: String(row[employmentStatusIdx] ?? "-"),
-      workGroup: String(row[workGroupIdx] ?? "-"),
-      positionName: String(row[positionNameIdx] ?? "-"),
-      jobLevelName: String(row[jobLevelNameIdx] ?? "-"),
-      organizationName: String(row[organizationNameIdx] ?? "-"),
-      locationName: String(row[locationNameIdx] ?? "-"),
-      companyName: String(row[companyNameIdx] ?? "-"),
-      startDate: String(row[startDateIdx] ?? "-"),
-    }))
+    const rowsById = new Map<string, EmployeeDatabaseTableRow>()
+
+    for (const row of aoa.slice(1)) {
+      const id = String(row[idIdx] ?? "-").trim()
+      if (!id || id === "-") continue
+
+      const nextName = String(row[nameIdx] ?? "-")
+      const nextSourceType = String(row[sourceTypeIdx] ?? "-")
+      const nextEmploymentStatus = String(row[employmentStatusIdx] ?? "-")
+      const nextWorkGroup = String(row[workGroupIdx] ?? "-")
+      const nextPositionName = String(row[positionNameIdx] ?? "-")
+      const nextJobLevelName = String(row[jobLevelNameIdx] ?? "-")
+      const nextOrganizationName = String(row[organizationNameIdx] ?? "-")
+      const nextLocationName = String(row[locationNameIdx] ?? "-")
+      const nextCompanyName = String(row[companyNameIdx] ?? "-")
+      const nextStartDate = String(row[startDateIdx] ?? "-")
+
+      const existing = rowsById.get(id)
+      if (!existing) {
+        const nameValues = mergeUniqueEmployeeValues([], nextName)
+        const sourceTypeValues = mergeUniqueEmployeeValues([], nextSourceType)
+        const employmentStatusValues = mergeUniqueEmployeeValues([], nextEmploymentStatus)
+        const workGroupValues = mergeUniqueEmployeeValues([], nextWorkGroup)
+        const positionNameValues = mergeUniqueEmployeeValues([], nextPositionName)
+        const jobLevelNameValues = mergeUniqueEmployeeValues([], nextJobLevelName)
+        const organizationNameValues = mergeUniqueEmployeeValues([], nextOrganizationName)
+        const locationNameValues = mergeUniqueEmployeeValues([], nextLocationName)
+        const companyNameValues = mergeUniqueEmployeeValues([], nextCompanyName)
+        const startDateValues = mergeUniqueEmployeeValues([], nextStartDate)
+
+        rowsById.set(id, {
+          id,
+          name: formatMergedEmployeeValues(nameValues),
+          sourceType: formatMergedEmployeeValues(sourceTypeValues),
+          employmentStatus: formatMergedEmployeeValues(employmentStatusValues),
+          workGroup: formatMergedEmployeeValues(workGroupValues),
+          positionName: formatMergedEmployeeValues(positionNameValues),
+          jobLevelName: formatMergedEmployeeValues(jobLevelNameValues),
+          organizationName: formatMergedEmployeeValues(organizationNameValues),
+          locationName: formatMergedEmployeeValues(locationNameValues),
+          companyName: formatMergedEmployeeValues(companyNameValues),
+          startDate: formatMergedEmployeeValues(startDateValues),
+          nameValues,
+          sourceTypeValues,
+          employmentStatusValues,
+          workGroupValues,
+          positionNameValues,
+          jobLevelNameValues,
+          organizationNameValues,
+          locationNameValues,
+          companyNameValues,
+          startDateValues,
+        })
+        continue
+      }
+
+      existing.nameValues = mergeUniqueEmployeeValues(existing.nameValues, nextName)
+      existing.sourceTypeValues = mergeUniqueEmployeeValues(existing.sourceTypeValues, nextSourceType)
+      existing.employmentStatusValues = mergeUniqueEmployeeValues(existing.employmentStatusValues, nextEmploymentStatus)
+      existing.workGroupValues = mergeUniqueEmployeeValues(existing.workGroupValues, nextWorkGroup)
+      existing.positionNameValues = mergeUniqueEmployeeValues(existing.positionNameValues, nextPositionName)
+      existing.jobLevelNameValues = mergeUniqueEmployeeValues(existing.jobLevelNameValues, nextJobLevelName)
+      existing.organizationNameValues = mergeUniqueEmployeeValues(existing.organizationNameValues, nextOrganizationName)
+      existing.locationNameValues = mergeUniqueEmployeeValues(existing.locationNameValues, nextLocationName)
+      existing.companyNameValues = mergeUniqueEmployeeValues(existing.companyNameValues, nextCompanyName)
+      existing.startDateValues = mergeUniqueEmployeeValues(existing.startDateValues, nextStartDate)
+
+      existing.name = formatMergedEmployeeValues(existing.nameValues)
+      existing.sourceType = formatMergedEmployeeValues(existing.sourceTypeValues)
+      existing.employmentStatus = formatMergedEmployeeValues(existing.employmentStatusValues)
+      existing.workGroup = formatMergedEmployeeValues(existing.workGroupValues)
+      existing.positionName = formatMergedEmployeeValues(existing.positionNameValues)
+      existing.jobLevelName = formatMergedEmployeeValues(existing.jobLevelNameValues)
+      existing.organizationName = formatMergedEmployeeValues(existing.organizationNameValues)
+      existing.locationName = formatMergedEmployeeValues(existing.locationNameValues)
+      existing.companyName = formatMergedEmployeeValues(existing.companyNameValues)
+      existing.startDate = formatMergedEmployeeValues(existing.startDateValues)
+    }
+
+    return Array.from(rowsById.values()).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
   }, [aoa])
 
   const [searchQuery, setSearchQuery] = useState("")
@@ -1186,10 +1288,32 @@ function EmployeeDatabaseTable({ aoa, fileName }: { aoa: (string | number | null
   const [columnFilters, setColumnFilters] = useState<Record<EmployeeColumnFilterKey, Set<string>>>(createEmptyEmployeeColumnFilters)
 
   const uniqueValues = useMemo<Record<EmployeeColumnFilterKey, string[]>>(() => {
-    const values = createEmptyEmployeeColumnFilters()
+    const values: Record<EmployeeColumnFilterKey, Set<string>> = {
+      name: new Set(),
+      id: new Set(),
+      sourceType: new Set(),
+      employmentStatus: new Set(),
+      workGroup: new Set(),
+      positionName: new Set(),
+      jobLevelName: new Set(),
+      organizationName: new Set(),
+      locationName: new Set(),
+      companyName: new Set(),
+      startDate: new Set(),
+    }
 
-    for (const column of EMPLOYEE_DATABASE_COLUMNS) {
-      values[column.key] = new Set(rows.map((row) => row[column.key]).filter(Boolean))
+    for (const row of rows) {
+      row.nameValues.forEach((value) => values.name.add(value))
+      values.id.add(row.id)
+      row.sourceTypeValues.forEach((value) => values.sourceType.add(value))
+      row.employmentStatusValues.forEach((value) => values.employmentStatus.add(value))
+      row.workGroupValues.forEach((value) => values.workGroup.add(value))
+      row.positionNameValues.forEach((value) => values.positionName.add(value))
+      row.jobLevelNameValues.forEach((value) => values.jobLevelName.add(value))
+      row.organizationNameValues.forEach((value) => values.organizationName.add(value))
+      row.locationNameValues.forEach((value) => values.locationName.add(value))
+      row.companyNameValues.forEach((value) => values.companyName.add(value))
+      row.startDateValues.forEach((value) => values.startDate.add(value))
     }
 
     return {
@@ -1209,11 +1333,17 @@ function EmployeeDatabaseTable({ aoa, fileName }: { aoa: (string | number | null
 
   const filteredRows = useMemo(() => {
     const columnFilteredRows = rows.filter((row) => {
-      for (const column of EMPLOYEE_DATABASE_COLUMNS) {
-        const filterSet = columnFilters[column.key]
-        if (filterSet.size === 0) continue
-        if (!filterSet.has(row[column.key])) return false
-      }
+      if (columnFilters.name.size > 0 && !row.nameValues.some((value) => columnFilters.name.has(value))) return false
+      if (columnFilters.id.size > 0 && !columnFilters.id.has(row.id)) return false
+      if (columnFilters.sourceType.size > 0 && !row.sourceTypeValues.some((value) => columnFilters.sourceType.has(value))) return false
+      if (columnFilters.employmentStatus.size > 0 && !row.employmentStatusValues.some((value) => columnFilters.employmentStatus.has(value))) return false
+      if (columnFilters.workGroup.size > 0 && !row.workGroupValues.some((value) => columnFilters.workGroup.has(value))) return false
+      if (columnFilters.positionName.size > 0 && !row.positionNameValues.some((value) => columnFilters.positionName.has(value))) return false
+      if (columnFilters.jobLevelName.size > 0 && !row.jobLevelNameValues.some((value) => columnFilters.jobLevelName.has(value))) return false
+      if (columnFilters.organizationName.size > 0 && !row.organizationNameValues.some((value) => columnFilters.organizationName.has(value))) return false
+      if (columnFilters.locationName.size > 0 && !row.locationNameValues.some((value) => columnFilters.locationName.has(value))) return false
+      if (columnFilters.companyName.size > 0 && !row.companyNameValues.some((value) => columnFilters.companyName.has(value))) return false
+      if (columnFilters.startDate.size > 0 && !row.startDateValues.some((value) => columnFilters.startDate.has(value))) return false
       return true
     })
 

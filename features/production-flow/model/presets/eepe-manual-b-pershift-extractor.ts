@@ -99,26 +99,12 @@ function parseDisplayedDay(value: unknown): number | null {
     return null
   }
 
-   if (/^\d{1,2}$/.test(raw)) {
-     const day = Number(raw)
-     return Number.isFinite(day) && day >= 1 && day <= 31 ? day : null
-   }
-
-   const match = raw.match(/\b(\d{1,2})\b/)
-   if (match) {
-     const day = Number(match[1])
-     if (Number.isFinite(day) && day >= 1 && day <= 31) {
-       return day
-     }
-   }
-
-  const parsedDate = new Date(raw)
-  if (!Number.isNaN(parsedDate.getTime())) {
-    const day = parsedDate.getDate()
-    return day >= 1 && day <= 31 ? day : null
+  if (/^\d{1,2}$/.test(raw)) {
+    const day = Number(raw)
+    return Number.isFinite(day) && day >= 1 && day <= 31 ? day : null
   }
 
-   return null
+  return null
 }
 
 function findAnchorRowIndex(aoa: unknown[][], label: string): number {
@@ -152,42 +138,39 @@ function collectDateGroups(params: {
     return []
   }
 
-  const firstTargetMonthIndex = startColumns.findIndex(({ day }) => day === 1)
-  const filteredStarts = startColumns.filter(({ day }, index) => {
-    if (day < 1 || day > 31) {
-      return false
-    }
-
-    if (firstTargetMonthIndex > 0 && index < firstTargetMonthIndex && day > 20) {
-      return false
-    }
-
-    return true
-  })
-
   const dayCount = new Date(Date.UTC(year, month, 0)).getUTCDate()
   const groups: Array<{ dateKey: string; shifts: Array<{ shift: EepeShiftCode; colIndex: number }> }> = []
+  const firstDayIndex = startColumns.findIndex(({ day }) => day === 1)
 
-  filteredStarts.forEach(({ colIndex, day }, index) => {
-    if (day < 1 || day > dayCount) {
-      return
+  if (firstDayIndex < 0) {
+    return []
+  }
+
+  let expectedDay = 1
+
+  for (let index = firstDayIndex; index < startColumns.length; index += 1) {
+    const { colIndex, day } = startColumns[index]
+    if (day !== expectedDay || day > dayCount) {
+      break
     }
 
-    const nextStartCol = filteredStarts[index + 1]?.colIndex ?? shiftRow.length
+    const nextStartCol = startColumns[index + 1]?.colIndex ?? shiftRow.length
     const shifts = SHIFT_ORDER.flatMap((shift) => {
       const shiftColIndex = findShiftColumnIndex(shiftRow, colIndex, nextStartCol, shift)
       return shiftColIndex >= 0 ? [{ shift, colIndex: shiftColIndex }] : []
     })
 
     if (shifts.length === 0) {
-      return
+      break
     }
 
     groups.push({
       dateKey: toDateKey(year, month, day),
       shifts,
     })
-  })
+
+    expectedDay += 1
+  }
 
   return groups
 }

@@ -774,11 +774,12 @@ export function injectEepeManualAllLinesTotalRows(
             .trim()
             .toUpperCase() || "TOTAL";
     const metric = String(row[schema.metricCol] ?? "").trim();
+    const metricUpper = metric.toUpperCase();
 
     if (
       !isNumericLine(lineLabel) ||
       rasa !== "TOTAL" ||
-      !metric ||
+      !metricUpper ||
       isPercentMetric(metric)
     ) {
       continue;
@@ -790,11 +791,11 @@ export function injectEepeManualAllLinesTotalRows(
 
     const totalsByMetric = metricTotals.get(shift);
     if (!totalsByMetric) continue;
-    if (!totalsByMetric.has(metric)) {
-      totalsByMetric.set(metric, []);
+    if (!totalsByMetric.has(metricUpper)) {
+      totalsByMetric.set(metricUpper, []);
     }
 
-    const totals = totalsByMetric.get(metric);
+    const totals = totalsByMetric.get(metricUpper);
     if (!totals) continue;
 
     maxCols = Math.max(maxCols, row.length);
@@ -817,7 +818,8 @@ export function injectEepeManualAllLinesTotalRows(
     const inputTotals = totalsByMetric.get("INPUT") ?? [];
 
     VALUE_METRIC_ORDER.forEach((metric) => {
-      const totals = totalsByMetric.get(metric);
+      const metricUpper = metric.toUpperCase();
+      const totals = totalsByMetric.get(metricUpper);
       if (!totals) return;
 
       const rowLength = Math.max(maxCols, schema.dataStartCol + 1);
@@ -827,7 +829,7 @@ export function injectEepeManualAllLinesTotalRows(
       if (schema.shiftCol !== null) {
         row[schema.shiftCol] = shift;
       }
-      row[schema.metricCol] = metric;
+      row[schema.metricCol] = metricUpper;
 
       for (
         let colIndex = schema.dataStartCol;
@@ -843,7 +845,7 @@ export function injectEepeManualAllLinesTotalRows(
     });
 
     PERCENT_METRIC_ORDER.forEach((metric) => {
-      const numeratorTotals = totalsByMetric.get(metric);
+      const numeratorTotals = totalsByMetric.get(metric.toUpperCase());
       if (!numeratorTotals) return;
 
       const rowLength = Math.max(maxCols, schema.dataStartCol + 1);

@@ -16,6 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/features/production-flow/data/attendance-firestore"
 import { subscribeAttendanceManualByMonth, type AttendanceManualSavedDocument } from "@/features/production-flow/data/attendance-manual-firestore"
@@ -697,49 +698,47 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           </div>
         </CardHeader>
         <CardContent>
-          <div className="overflow-hidden rounded-md border bg-background">
-            <div className="overflow-auto max-h-[40svh]">
-              <div className="min-w-[700px]">
-                <div className="grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: "120px repeat(12, minmax(90px, 1fr))" }}>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2">Tanggal</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Eligible</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">System</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Manual</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Both</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">System Only</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Manual Only</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Off</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Leave</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Mismatch</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">No Record</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Excluded</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Unknown Sys</div>
-                  <div className="sticky top-0 z-10 bg-background px-3 py-2 text-right">Unknown Man</div>
-                </div>
-                {filteredSummaryRows.map((row) => (
-                  <div
-                    key={row.dateKey}
-                    className={cn("grid cursor-pointer border-b text-xs transition-colors hover:bg-muted/50", effectiveSelectedDateKey === row.dateKey ? "bg-muted/60" : "")}
-                    style={{ gridTemplateColumns: "120px repeat(12, minmax(90px, 1fr))" }}
-                    onClick={() => setSelectedDateKey(row.dateKey)}
-                  >
-                    <div className="px-3 py-2 font-medium">{formatDateLabel(row.dateKey)}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.eligibleCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.systemPresentCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.manualPresentCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.presentBothCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.presentSystemOnlyCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.presentManualOnlyCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.offBothCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.leaveBothCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.statusMismatchCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.noRecordBothCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.excludedCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.unknownSystemCount}</div>
-                    <div className="px-3 py-2 text-right tabular-nums">{row.unknownManualCount}</div>
-                  </div>
-                ))}
+          <div className="overflow-x-auto rounded-md border bg-background">
+            <div style={{ minWidth: "1290px" }}>
+              <div className="grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: "120px repeat(13, 90px)" }}>
+                <div className="sticky left-0 z-10 bg-background px-3 py-2">Tanggal</div>
+                <div className="px-3 py-2 text-right">Eligible</div>
+                <div className="px-3 py-2 text-right">System</div>
+                <div className="px-3 py-2 text-right">Manual</div>
+                <div className="px-3 py-2 text-right">Both</div>
+                <div className="px-3 py-2 text-right">System Only</div>
+                <div className="px-3 py-2 text-right">Manual Only</div>
+                <div className="px-3 py-2 text-right">Off</div>
+                <div className="px-3 py-2 text-right">Leave</div>
+                <div className="px-3 py-2 text-right">Mismatch</div>
+                <div className="px-3 py-2 text-right">No Record</div>
+                <div className="px-3 py-2 text-right">Excluded</div>
+                <div className="px-3 py-2 text-right">Unknown Sys</div>
+                <div className="px-3 py-2 text-right">Unknown Man</div>
               </div>
+              {filteredSummaryRows.map((row) => (
+                <div
+                  key={row.dateKey}
+                  className={cn("grid cursor-pointer border-b text-xs transition-colors hover:bg-muted/50", effectiveSelectedDateKey === row.dateKey ? "bg-muted/60" : "")}
+                  style={{ gridTemplateColumns: "120px repeat(13, 90px)" }}
+                  onClick={() => setSelectedDateKey(row.dateKey)}
+                >
+                  <div className="sticky left-0 z-10 border-r bg-background px-3 py-2 font-medium whitespace-nowrap">{formatDateLabel(row.dateKey)}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.eligibleCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.systemPresentCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.manualPresentCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.presentBothCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.presentSystemOnlyCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.presentManualOnlyCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.offBothCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.leaveBothCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.statusMismatchCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.noRecordBothCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.excludedCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.unknownSystemCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.unknownManualCount}</div>
+                </div>
+              ))}
             </div>
           </div>
         </CardContent>

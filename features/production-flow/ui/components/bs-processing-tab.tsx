@@ -6380,8 +6380,9 @@ function BsProcessingPanel({
         ) : null}
 
         {supportsEepeEstimasi && eepeSubTab === "estimation" ? (
-          <div className="space-y-3 rounded-lg border p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <ScrollArea className="h-[60vh] min-h-[400px] rounded-lg border">
+            <div className="space-y-3 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-medium">Estimasi EEPE Manual</p>
                 <p className="text-xs text-muted-foreground">
@@ -6534,8 +6535,9 @@ function BsProcessingPanel({
                 </Button>
               </div>
             </div>
-          </div>
-        ) : null}
+            </div>
+          </ScrollArea>
+          ) : null}
 
         {supportsEepeRejectComparison && eepeSubTab === "reject-comparison" ? (
           <div className="space-y-4 rounded-lg border p-3">

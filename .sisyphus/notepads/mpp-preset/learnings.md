@@ -1,0 +1,21 @@
+## 2026-04-12T10:07:46Z Task: session-init
+- MPP scope is fixed: one preset, extract only `NJP (karton)`, split outputs into `MPP Rencana` and `MPP Real`.
+- Verification policy is lint-only by explicit user instruction: no build, no Playwright, no broader testing.
+- Workbook pattern is matrix-style monthly sheet with horizontal date headers and repeated detail blocks.
+- MPP should stay as a single preset key with one upload slot; default config includes `mpp` upload policy, pivot schema, and display metadata in `features/production-flow/input/config.ts`.
+- MPP detection can be validated with a small `tsx` harness against fixture XLSX files; helper sheets should be skipped and monthly structure checks should stay value/shape based.
+- The real MPP workbook uses row 3 Excel serial dates, column B for `RENCANA/REAL`, column C for `LINE`, column D for item, and column G for `Jenis`; month-aware extraction must target the sheet for the requested `YYYY-MM`.
+- MPP Firestore persistence should keep Rencana and Real in separate collections with identical month/latest/key semantics; emulator harnesses need a real local Firestore emulator process, not just a default host string.
+- Emulator verification is safest when it probes localhost:8080 before importing Firestore modules, so cloud fallback never happens in emulator mode.
+- MPP upload/save orchestration now threads the extracted month result from the tab into the preview pane, where one save fans out to the `MPP Rencana` and `MPP Real` Firestore paths with the shared `YYYY-MM` month key.
+- MPP Rencana and MPP Real datasets successfully registered as separate entries in the Recap Data UI.
+- Used standard DatabasePresetCard for both datasets with distinct delete handlers.
+- MPP save behavior now uses the extractor's normalized `YYYY-MM` month key instead of trusting the UI month field, so preview/save/load stay aligned.
+- Malformed MPP date headers now fail extraction loudly, and rows with missing `line`/`item` are skipped until there is no valid NJP output left, at which point import fails with a clear error.
+- Task 8 verification (2026-04-12): `pnpm lint` passed with no reported ESLint errors.
+- Static MPP flow verification: `rencana-produksi-tab.tsx` extracts one verified MPP result via `extractMppMonthlyRows(...)` into `mppExtractionResult`, and `rencana-produksi-preview-pane.tsx` saves that same result into both `saveMppRencanaByMonth(...)` and `saveMppRealByMonth(...)` using the shared `mppExtractionResult.monthKey`.
+- Static Recap Data verification: `rencana-produksi-database-tab.tsx` wires `MPP Rencana` and `MPP Real` independently with separate subscriptions, scoped month snapshots, visible sections, and delete handlers.
+- Static overwrite verification: both `mpp-rencana-firestore.ts` and `mpp-real-firestore.ts` normalize `YYYY-MM` through `sanitizeMonthKey(...)` and persist with `setDoc(monthlyDocRef(projectId, normalizedMonthKey), docData)`, so same-month re-import replaces the snapshot document instead of creating duplicate month entries by code path.
+- Final-wave remediation (2026-04-12): bundle-mode save support for the configured `mpp` slot now lives in `rencana-produksi-tab.tsx`, reusing the same extracted month key and dual-save fan-out as the preview flow.
+- Final-wave remediation (2026-04-12): explicit MPP scope guards now stop extraction on later `HARIAN` / `BORONGAN` section labels and skip `SELISIH` rows based on section-identifying columns, avoiding accidental termination on the in-block `Borongan` metric row.
+- Real workbook header shape includes two valid daily date spans separated by summary columns, so MPP date-header validation must ignore recap-summary gaps while still failing malformed cells that break an active daily span.

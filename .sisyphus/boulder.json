@@ -1,0 +1,58 @@
+{
+  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/mpp-preset.md",
+  "started_at": "2026-04-12T10:07:46Z",
+  "session_ids": [
+    "ses_27f00ede6ffeCQvFKt5Vdjiq46"
+  ],
+  "plan_name": "mpp-preset",
+  "session_origins": {
+    "ses_27f00ede6ffeCQvFKt5Vdjiq46": "direct"
+  },
+  "task_sessions": {
+    "todo:1": {
+      "task_key": "todo:1",
+      "task_label": "1",
+      "task_title": "Register the `MPP` preset and upload slot",
+      "session_id": "ses_27ed48adbffeiAWftnT5BSxeH7",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-04-12T10:10:49.102Z"
+    },
+    "todo:6": {
+      "task_key": "todo:6",
+      "task_label": "6",
+      "task_title": "Register `MPP Rencana` and `MPP Real` in Recap Data UI",
+      "session_id": "ses_27e9e64a2ffeJVLU0WefEKywRQ",
+      "agent": "Sisyphus-Junior",
+      "category": "visual-engineering",
+      "updated_at": "2026-04-12T11:13:58.241Z"
+    },
+    "todo:7": {
+      "task_key": "todo:7",
+      "task_label": "7",
+      "task_title": "Harden preview/load behavior and month-key consistency",
+      "session_id": "ses_27e976ee3ffeZIicmz4LZoBc5b",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-04-12T11:19:18.822Z"
+    },
+    "todo:8": {
+      "task_key": "todo:8",
+      "task_label": "8",
+      "task_title": "Execute end-to-end verification for MPP import, storage, and recap rendering",
+      "session_id": "ses_27e92ef1fffebIObOptG85ADUM",
+      "agent": "Sisyphus-Junior",
+      "category": "unspecified-high",
+      "updated_at": "2026-04-12T11:25:19.136Z"
+    },
+    "final-wave:f1": {
+      "task_key": "final-wave:f1",
+      "task_label": "F1",
+      "task_title": "Plan Compliance Audit — oracle",
+      "session_id": "ses_27e7b646bffeJgsp6lY4jQJNOC",
+      "agent": "Sisyphus-Junior",
+      "category": "unspecified-high",
+      "updated_at": "2026-04-12T11:50:34.658Z"
+    }
+  }
+}

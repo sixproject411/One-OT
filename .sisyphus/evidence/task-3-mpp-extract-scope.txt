@@ -1,0 +1,12 @@
+Command: `pnpm exec tsx scripts/production-flow/verify-mpp-extract.ts --input "features/production-flow/input/MPP PANDAAN 2026 - TK PRODUKSI WF (April 2026).xlsx" --month 2026-04 --assert-scope`
+Output:
+sheet=April 2026
+month=2026-04
+dataset=MPP Rencana rows=88
+dataset=MPP Real rows=21
+rows=109
+PASS scope
+
+Static guard evidence:
+- `features/production-flow/model/presets/mpp-preset.ts:95-101` stops on `HARIAN` / `BORONGAN` scope labels and skips `SELISIH`
+- marker constants live at `mpp-preset.ts:4-5`

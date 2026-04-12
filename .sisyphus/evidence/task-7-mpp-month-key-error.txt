@@ -1,0 +1,7 @@
+Command: `pnpm exec tsx scripts/production-flow/verify-mpp-extract.ts --input "features/production-flow/input/fixtures/mpp-broken-date-headers.xlsx" --month 2026-04`
+Output:
+FAIL features/production-flow/input/fixtures/mpp-broken-date-headers.xlsx
+
+Supporting code evidence:
+- invalid date headers throw actionable import errors at `features/production-flow/model/presets/mpp-preset.ts:73-77`
+- empty/structurally invalid MPP extraction fails loudly at `mpp-preset.ts:141-144`

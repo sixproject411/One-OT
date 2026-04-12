@@ -1,0 +1,7 @@
+Command: `pnpm exec tsx scripts/production-flow/verify-mpp-firestore.ts --mode emulator --month 2026-04 --action overwrite-check`
+Result: BLOCKED
+Reason: Firestore emulator not reachable at 127.0.0.1:8080: Firestore emulator at 127.0.0.1:8080 did not respond
+
+Static overwrite evidence still present in code:
+- `features/production-flow/data/mpp-rencana-firestore.ts:136-145` normalizes month key then writes `setDoc(monthlyDocRef(projectId, normalizedMonthKey), docData)`
+- `features/production-flow/data/mpp-real-firestore.ts:123-132` uses the same overwrite path for `MPP Real`

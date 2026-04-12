@@ -35,6 +35,8 @@ import { saveAttendanceManualByMonth } from "@/features/production-flow/data/att
 import { saveEmployeeDatabaseByMonth } from "@/features/production-flow/data/employee-database-firestore"
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime-firestore"
+import { saveMppRencanaByMonth } from "@/features/production-flow/data/mpp-rencana-firestore"
+import { saveMppRealByMonth } from "@/features/production-flow/data/mpp-real-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeCapacityByMonth } from "@/features/production-flow/data/oee-capacity-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
@@ -43,6 +45,7 @@ import { deriveMonthKeyFromAttendanceAoA } from "@/features/production-flow/mode
 import { parseMonthFromFilename } from "@/features/production-flow/model/presets/downtime-utils"
 import { buildDowntimeAoA, type DowntimeSheetData } from "@/features/production-flow/model/presets/downtime-utils"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
+import type { MppExtractResult } from "@/features/production-flow/model/presets/mpp-preset"
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, hasMonthlyDataRows } from "@/features/production-flow/input/config"
@@ -113,6 +116,7 @@ interface RencanaProduksiPreviewPaneProps {
   setEepeManualDisplayMode: (value: "detail" | "total") => void
   rpPlanSource: "update" | "awal"
   rpNeedsResanitize: boolean
+  mppExtractionResult: MppExtractResult | null
   downtimeSheetsData: DowntimeSheetData[]
   handleAutoFitColumns: () => void
   handleResetColumnWidths: () => void
@@ -168,6 +172,7 @@ export function RencanaProduksiPreviewPane({
   setEepeManualDisplayMode,
   rpPlanSource,
   rpNeedsResanitize,
+  mppExtractionResult,
   downtimeSheetsData,
   handleAutoFitColumns,
   handleResetColumnWidths,
@@ -186,6 +191,7 @@ export function RencanaProduksiPreviewPane({
   const aoa = tablePreviewModel?.aoa
   const hasColoring = activePreset !== "none" && !!aoa
   const hasDataRows = Boolean(tablePreviewModel && hasMonthlyDataRows(activePreset, tablePreviewModel.aoa))
+  const hasMppExtraction = activePreset === "mpp" && mppExtractionResult !== null
   const supportsGlobalWeekGrouping = ["rp-wafer", "lhp-input-fg", "eepe", "eepe-per-gramasi", "eepe-manual", "bp-rekap-bs"].includes(activePreset)
   const verifiedMonthLabel = reportMonth || "Belum dipilih"
   const weekGroupingUpdatedText = weekGroupingUpdatedAt
@@ -344,6 +350,15 @@ export function RencanaProduksiPreviewPane({
             <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">Upload file pada tab Input terlebih dahulu untuk melihat preview.</div>
           ) : (
             <>
+              {activePreset === "mpp" ? (
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>MPP satu sumber, dua output</AlertTitle>
+                  <AlertDescription>
+                    Upload tunggal akan disimpan ke {"MPP Rencana"} dan {"MPP Real"} dengan month key yang sama.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 <div className="space-y-1"><Label>Sheet</Label><Select value={sheet} onValueChange={(value) => { setSheet(value); setJumpRowInput("1"); setJumpColInput("1") }}><SelectTrigger><SelectValue placeholder="Pilih sheet" /></SelectTrigger><SelectContent>{order.map((name) => <SelectItem key={name} value={name}>{name}</SelectItem>)}</SelectContent></Select></div>
                 <div className="space-y-1"><Label>Density</Label><Select value={density} onValueChange={(v) => setDensity(v as Density)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="compact">Compact</SelectItem><SelectItem value="comfortable">Comfortable</SelectItem></SelectContent></Select></div>
@@ -974,6 +989,95 @@ export function RencanaProduksiPreviewPane({
                     ) : (
                       <span className="inline-flex items-center gap-2">
                         <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "mpp" && hasMppExtraction ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !mppExtractionResult) return
+                      setIsSavingToDb(true)
+                      const monthKey = mppExtractionResult.monthKey
+                      if (!monthKey) {
+                        toast.error("Month MPP tidak valid")
+                        setIsSavingToDb(false)
+                        return
+                      }
+
+                      if (reportMonth && reportMonth !== monthKey) {
+                        toast.error("Month MPP tidak sinkron dengan bulan verifikasi")
+                        setIsSavingToDb(false)
+                        return
+                      }
+
+                      if (!mppExtractionResult.rows.length) {
+                        toast.error("Tidak ada data MPP NJP (karton) yang valid untuk disimpan")
+                        setIsSavingToDb(false)
+                        return
+                      }
+
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
+                        setIsSavingToDb(false)
+                        return
+                      }
+
+                      const savedBy = {
+                        uid: user.uid,
+                        fullName: userProfile?.fullName ?? undefined,
+                      }
+                      const rencanaRows = mppExtractionResult.datasets["MPP Rencana"]
+                      const realRows = mppExtractionResult.datasets["MPP Real"]
+                      const serializeRows = (rows: typeof rencanaRows) =>
+                        rows.map((row) => [row.lineLabel, row.itemLabel, row.metricLabel, row.dateKey, row.value]) as unknown[][]
+
+                      const rencanaResult = await saveMppRencanaByMonth(projectId, monthKey, {
+                        aoa: serializeAoa(serializeRows(rencanaRows)),
+                        metadata: {
+                          fileName,
+                          presetId: "mpp",
+                          monthKey,
+                          sheetName: mppExtractionResult.sheetName,
+                          rowCount: rencanaRows.length,
+                          colCount: 5,
+                        },
+                        savedBy,
+                      })
+                      const realResult = await saveMppRealByMonth(projectId, monthKey, {
+                        aoa: serializeAoa(serializeRows(realRows)),
+                        metadata: {
+                          fileName,
+                          presetId: "mpp",
+                          monthKey,
+                          sheetName: mppExtractionResult.sheetName,
+                          rowCount: realRows.length,
+                          colCount: 5,
+                        },
+                        savedBy,
+                      })
+                      setIsSavingToDb(false)
+                      if (rencanaResult.error || realResult.error) {
+                        toast.error("Gagal menyimpan ke database", {
+                          description: rencanaResult.error ?? realResult.error ?? undefined,
+                        })
+                        return
+                      }
+
+                      toast.success("Data MPP Rencana dan MPP Real berhasil disimpan ke database")
+                    }}
+                    disabled={isSavingToDb || !user || !hasMppExtraction}
+                    className="w-full justify-center sm:w-auto"
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan MPP Rencana + MPP Real
                       </span>
                     )}
                   </Button>

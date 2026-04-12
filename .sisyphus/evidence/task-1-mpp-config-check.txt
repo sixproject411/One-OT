@@ -1,0 +1,6 @@
+Command: static duplicate check of `features/production-flow/input/config.ts`
+Checks:
+- `id: "mpp"` found once in bundle slot config (lines 241-246)
+- `expectedPreset: "mpp"` found once for that slot (line 244)
+- preset key/type references exist without duplicate upload slots
+Result: no duplicate MPP slot registration found.

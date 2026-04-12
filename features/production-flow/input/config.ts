@@ -13,6 +13,7 @@ export type ProductionFlowPresetKey =
   | "oee-report"
   | "oee-master-capacity"
   | "downtime"
+  | "mpp"
 
 export type ProductionFlowPresetId = Exclude<ProductionFlowPresetKey, "none">
 
@@ -33,6 +34,7 @@ export type ProductionFlowBundleSlotId =
   | "oee-report"
   | "oee-master-capacity"
   | "downtime"
+  | "mpp"
 
 interface MarkerConfig {
   primary: string
@@ -101,6 +103,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "oee-report": { accept: ".xls,.xlsx", multiple: false, browseLabel: "Browse .xls/.xlsx" },
     "oee-master-capacity": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "downtime": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
+    mpp: { accept: ".xlsx", multiple: true, browseLabel: "Browse .xlsx" },
   },
   pivotSchemas: {
     none: { headerRowCount: 3, metaColCount: 3 },
@@ -117,6 +120,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "oee-report": { headerRowCount: 1, metaColCount: 10 },
     "oee-master-capacity": { headerRowCount: 1, metaColCount: 2 },
     "downtime": { headerRowCount: 1, metaColCount: 0 },
+    mpp: { headerRowCount: 3, metaColCount: 3 },
   },
 }
 
@@ -233,6 +237,14 @@ const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfi
     uploadModeKey: "downtime",
     saveTargetLabel: "Rekap Data > Downtime",
   },
+  {
+    id: "mpp",
+    label: "MPP",
+    description: "Upload satu file MPP untuk menghasilkan MPP Rencana dan MPP Real.",
+    expectedPreset: "mpp",
+    uploadModeKey: "mpp",
+    saveTargetLabel: "Rekap Data > MPP",
+  },
 ]
 
 interface PresetDisplayInfo {
@@ -293,6 +305,10 @@ const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> =
     label: "Downtime",
     description: "Downtime — upload file downtime per bulan untuk analisa stop mesin.",
   },
+  mpp: {
+    label: "MPP",
+    description: "MPP — upload satu file untuk menghasilkan MPP Rencana dan MPP Real.",
+  },
 }
 
 const ORDERED_PRESET_IDS: ProductionFlowPresetId[] = [
@@ -309,6 +325,7 @@ const ORDERED_PRESET_IDS: ProductionFlowPresetId[] = [
   "oee-report",
   "oee-master-capacity",
   "downtime",
+  "mpp",
 ]
 
 const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIG_BY_ID = Object.fromEntries(

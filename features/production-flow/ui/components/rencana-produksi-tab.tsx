@@ -17,6 +17,8 @@ import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/l
 import { saveAttendanceByMonth } from "@/features/production-flow/data/attendance-firestore"
 import { saveAttendanceManualByMonth } from "@/features/production-flow/data/attendance-manual-firestore"
 import { saveEmployeeDatabaseByMonth } from "@/features/production-flow/data/employee-database-firestore"
+import { saveMppRencanaByMonth } from "@/features/production-flow/data/mpp-rencana-firestore"
+import { saveMppRealByMonth } from "@/features/production-flow/data/mpp-real-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeCapacityByMonth } from "@/features/production-flow/data/oee-capacity-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
@@ -57,6 +59,7 @@ import {
   buildEepeMonthlyPivotPreview,
   type EepeWeeklyOptions,
 } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
+import { extractMppMonthlyRows, type MppExtractResult } from "@/features/production-flow/model/presets/mpp-preset"
 import { buildEepePreviewTableModel } from "@/features/production-flow/model/presets/eepe-preset"
 import {
   buildBpRekapBsPreviewTableModel,
@@ -312,6 +315,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [eepeManualDisplayMode, setEepeManualDisplayMode] = useState<EepeManualDisplayMode>("detail")
   const [rpPlanSource, setRpPlanSource] = useState<RpPlanSource>("update")
   const [rpAppliedBuildSignature, setRpAppliedBuildSignature] = useState("")
+  const [mppExtractionResult, setMppExtractionResult] = useState<MppExtractResult | null>(null)
 
   // Downtime state
   const [downtimeSheetOptions, setDowntimeSheetOptions] = useState<DowntimeSheetName[]>([])
@@ -499,6 +503,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
     if (activePreset === "oee-report") {
       return buildOeeReportAoAFromPreview(active)
+    }
+
+    if (activePreset === "mpp") {
+      return buildRoundedAoAWithDateSum(active)
     }
 
     return buildRoundedAoAWithDateSum(active)
@@ -1963,6 +1971,77 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       }
     }
 
+    if (slotId === "mpp") {
+      if (!reportMonth) {
+        throw new Error("Pilih bulan verifikasi terlebih dahulu")
+      }
+
+      const file = slotState.files[0]
+      if (!file) {
+        throw new Error("Tidak ada file MPP dipilih")
+      }
+
+      const workbookForRun = await readWorkbookFile(file)
+      const detected = detectPreset(workbookForRun)
+      if (detected !== "mpp") {
+        throw new Error(`Preset terdeteksi ${detected}, bukan mpp`)
+      }
+
+      const extracted = extractMppMonthlyRows(workbookForRun, reportMonth)
+      if (!extracted || extracted.rows.length === 0) {
+        throw new Error(`Data MPP tidak ditemukan untuk bulan ${reportMonth}`)
+      }
+
+      if (extracted.monthKey !== reportMonth) {
+        throw new Error(`Month MPP terdeteksi ${extracted.monthKey}, tidak cocok dengan bulan verifikasi ${reportMonth}`)
+      }
+
+      const serializeRows = (rows: typeof extracted.datasets["MPP Rencana"]) =>
+        serializeAoa(rows.map((row) => [row.lineLabel, row.itemLabel, row.metricLabel, row.dateKey, row.value]) as unknown[][])
+
+      const rencanaRows = extracted.datasets["MPP Rencana"]
+      const realRows = extracted.datasets["MPP Real"]
+
+      const rencanaResult = await saveMppRencanaByMonth(projectId, extracted.monthKey, {
+        aoa: serializeRows(rencanaRows),
+        metadata: {
+          fileName: file.name,
+          presetId: "mpp",
+          monthKey: extracted.monthKey,
+          sheetName: extracted.sheetName,
+          rowCount: rencanaRows.length,
+          colCount: 5,
+        },
+        savedBy,
+      })
+
+      const realResult = await saveMppRealByMonth(projectId, extracted.monthKey, {
+        aoa: serializeRows(realRows),
+        metadata: {
+          fileName: file.name,
+          presetId: "mpp",
+          monthKey: extracted.monthKey,
+          sheetName: extracted.sheetName,
+          rowCount: realRows.length,
+          colCount: 5,
+        },
+        savedBy,
+      })
+
+      if (rencanaResult.error || realResult.error) {
+        throw new Error(rencanaResult.error ?? realResult.error ?? "Gagal menyimpan bundle MPP")
+      }
+
+      return {
+        detectedPreset: "mpp",
+        monthKey: extracted.monthKey,
+        rowCount: extracted.rows.length,
+        colCount: 5,
+        savedCount: extracted.rows.length,
+        message: `MPP tersimpan ke ${slotConfig.saveTargetLabel} sebagai MPP Rencana dan MPP Real`,
+      }
+    }
+
     throw new Error("Slot bundle belum didukung")
   }, [
     activeLineNumbers,
@@ -2260,6 +2339,38 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         return
       }
 
+      if (resolvedPreset === "mpp") {
+        const selectedMonth = reportMonth || undefined
+        if (!selectedMonth) {
+          throw new Error("Pilih bulan verifikasi terlebih dahulu")
+        }
+
+        const extracted = extractMppMonthlyRows(workbookForRun, selectedMonth)
+        if (!extracted || extracted.rows.length === 0) {
+          throw new Error(`Data MPP tidak ditemukan untuk bulan ${selectedMonth}`)
+        }
+
+        if (extracted.monthKey !== selectedMonth) {
+          throw new Error(`Month MPP terdeteksi ${extracted.monthKey}, tidak cocok dengan bulan verifikasi ${selectedMonth}`)
+        }
+
+        setReportMonth(extracted.monthKey)
+
+        setMppExtractionResult(extracted)
+        setWorkbook(workbookForRun)
+        setOrder(workbookForRun.SheetNames)
+        setPreviews(sanitizeWorkbookForPreview(workbookForRun, options).previewsBySheet)
+        setSheet((prev) => prev || extracted.sheetName || workbookForRun.SheetNames[0] || "")
+        setDetectedPreset("mpp")
+        setColumnWidthsByKey({})
+        setJumpRowInput("1")
+        setJumpColInput("1")
+        setStatus("ready")
+        setTab("preview")
+        setRpAppliedBuildSignature("")
+        return
+      }
+
       setStatus("reading"); setError(null)
       const sanitized = sanitizeWorkbookForPreview(workbookForRun, options)
       const rpMonthSelection = getRpWaferMonthSelection(
@@ -2286,6 +2397,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       setPreviews(postFiltered.previewsBySheet)
       setSheet((prev) => (prev && postFiltered.previewsBySheet[prev] ? prev : postFiltered.defaultSheetName || workbookForRun.SheetNames[0] || ""))
       setDetectedPreset(postFiltered.detectedPreset)
+      setMppExtractionResult(null)
       setColumnWidthsByKey({})
       setJumpRowInput("1")
       setJumpColInput("1")
@@ -2329,6 +2441,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setEepeManualDisplayMode("detail")
     setRpPlanSource("update")
     setRpAppliedBuildSignature("")
+    setMppExtractionResult(null)
     setDowntimeSheetOptions([])
     setDowntimeSelectedSheet("")
     setDowntimeSheetsData([])
@@ -2728,6 +2841,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           setEepeManualDisplayMode={setEepeManualDisplayMode}
           rpPlanSource={rpPlanSource}
           rpNeedsResanitize={rpNeedsResanitize}
+          mppExtractionResult={mppExtractionResult}
           downtimeSheetsData={downtimeSheetsData}
           handleAutoFitColumns={handleAutoFitColumns}
           handleResetColumnWidths={handleResetColumnWidths}

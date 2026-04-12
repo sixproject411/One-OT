@@ -114,6 +114,16 @@ import {
   subscribeEmployeeDatabaseByMonth,
   type EmployeeDatabaseSavedDocument,
 } from "@/features/production-flow/data/employee-database-firestore"
+import {
+  deleteMppRencanaByMonth,
+  subscribeMppRencanaByMonth,
+  type MppRencanaSavedDocument,
+} from "@/features/production-flow/data/mpp-rencana-firestore"
+import {
+  deleteMppRealByMonth,
+  subscribeMppRealByMonth,
+  type MppRealSavedDocument,
+} from "@/features/production-flow/data/mpp-real-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -191,6 +201,14 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const [employeeDatabaseData, setEmployeeDatabaseData] = useState<EmployeeDatabaseSavedDocument | null>(null)
   const [employeeDatabaseSnapshotKey, setEmployeeDatabaseSnapshotKey] = useState("")
 
+  // MPP Rencana subscription
+  const [mppRencanaData, setMppRencanaData] = useState<MppRencanaSavedDocument | null>(null)
+  const [mppRencanaSnapshotKey, setMppRencanaSnapshotKey] = useState("")
+
+  // MPP Real subscription
+  const [mppRealData, setMppRealData] = useState<MppRealSavedDocument | null>(null)
+  const [mppRealSnapshotKey, setMppRealSnapshotKey] = useState("")
+
   // Downtime subscription
   const [downtimeData, setDowntimeData] = useState<DowntimeSavedDocument[]>([])
   const [downtimeSnapshotKey, setDowntimeSnapshotKey] = useState("")
@@ -231,6 +249,32 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
       projectId,
       reportMonthKey,
       (data) => { setEmployeeDatabaseData(data); setEmployeeDatabaseSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeMppRencanaByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setMppRencanaData(data); setMppRencanaSnapshotKey(snapshotKey) },
+      () => { setMppRencanaData(null); setMppRencanaSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeMppRealByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setMppRealData(data); setMppRealSnapshotKey(snapshotKey) },
+      () => { setMppRealData(null); setMppRealSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -428,6 +472,8 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const scopedAttendanceData = attendanceSnapshotKey === activeMonthSnapshotKey ? attendanceData : null
   const scopedAttendanceManualData = attendanceManualSnapshotKey === activeMonthSnapshotKey ? attendanceManualData : null
   const scopedEmployeeDatabaseData = employeeDatabaseSnapshotKey === activeMonthSnapshotKey ? employeeDatabaseData : null
+  const scopedMppRencanaData = mppRencanaSnapshotKey === activeMonthSnapshotKey ? mppRencanaData : null
+  const scopedMppRealData = mppRealSnapshotKey === activeMonthSnapshotKey ? mppRealData : null
   const scopedRpData = rpSnapshotKey === activeMonthSnapshotKey ? rpData : null
   const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
   const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
@@ -522,8 +568,10 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const attendanceLoading = Boolean(activeMonthSnapshotKey) && attendanceSnapshotKey !== activeMonthSnapshotKey
   const attendanceManualLoading = Boolean(activeMonthSnapshotKey) && attendanceManualSnapshotKey !== activeMonthSnapshotKey
   const downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
+  const mppRencanaLoading = Boolean(activeMonthSnapshotKey) && mppRencanaSnapshotKey !== activeMonthSnapshotKey
+  const mppRealLoading = Boolean(activeMonthSnapshotKey) && mppRealSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading
+  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading || mppRencanaLoading || mppRealLoading
 
   const scopedLhpPershiftData = lhpPershiftSnapshotKey === activeMonthSnapshotKey ? lhpPershiftData : null
 
@@ -561,6 +609,26 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           savedData: scopedEmployeeDatabaseData,
           onDelete: () => deleteEmployeeDatabaseByMonth(projectId, reportMonthKey),
           deleteTitle: "Hapus Data Employee Database?",
+        }
+      : null,
+    scopedMppRencanaData
+      ? {
+          key: "mpp-rencana",
+          label: "MPP Rencana",
+          savedData: scopedMppRencanaData,
+          onDelete: () => deleteMppRencanaByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data MPP Rencana?",
+          colorized: true,
+        }
+      : null,
+    scopedMppRealData
+      ? {
+          key: "mpp-real",
+          label: "MPP Real",
+          savedData: scopedMppRealData,
+          onDelete: () => deleteMppRealByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data MPP Real?",
+          colorized: true,
         }
       : null,
     scopedRpAwalData

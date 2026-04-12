@@ -1,0 +1,5 @@
+{
+  "command": "pnpm exec tsx scripts/production-flow/verify-mpp-firestore.ts --mode emulator --month 2026-04 --action save-load",
+  "result": "blocked",
+  "reason": "Firestore emulator not reachable at 127.0.0.1:8080: Firestore emulator at 127.0.0.1:8080 did not respond"
+}

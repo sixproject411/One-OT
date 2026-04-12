@@ -33,6 +33,7 @@ import {
   applyOeeMasterCapacityPreset,
   isOeeMasterCapacityWorkbook,
 } from "@/features/production-flow/model/presets/oee-master-capacity-preset"
+import { isMppWorkbook } from "@/features/production-flow/model/presets/mpp-preset"
 import {
   applyRpWaferPreset,
   DEFAULT_RP_WAFER_WEEKLY_OPTIONS,
@@ -56,6 +57,7 @@ export type MonthlyPlanPresetMode =
   | "oee-report"
   | "oee-master-capacity"
   | "downtime"
+  | "mpp"
 export type MonthlyPlanPresetId =
   | "none"
   | "attendance"
@@ -71,6 +73,7 @@ export type MonthlyPlanPresetId =
   | "oee-report"
   | "oee-master-capacity"
   | "downtime"
+  | "mpp"
 
 interface ApplyPresetParams {
   workbook: XLSX.WorkBook
@@ -185,6 +188,10 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
 
   if (isDowntimeWorkbook(workbook)) {
     return "downtime"
+  }
+
+  if (isMppWorkbook(workbook)) {
+    return "mpp"
   }
 
   if (isLhpInputFgWorkbook(workbook)) {

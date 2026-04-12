@@ -11,7 +11,7 @@
 ## Rule Files
 
 - Root agent guide exists and should be kept current: `AGENTS.md`
-- Additional local guides exist in subtrees and should be checked when editing there: `app/(dashboard)/AGENTS.md`, `components/admin/AGENTS.md`, `components/ui/AGENTS.md`, `lib/firebase/AGENTS.md`
+- Additional local guides exist in subtrees and should be checked when editing there: `app/(dashboard)/AGENTS.md`, `components/admin/AGENTS.md`, `components/ui/AGENTS.md`, `lib/firebase/AGENTS.md`, `features/production-flow/AGENTS.md`, `firmware/AGENTS.md`, `scripts/python/AGENTS.md`
 - No Cursor rules were found in `.cursor/rules/`
 - No `.cursorrules` file was found
 - No Copilot instructions were found in `.github/copilot-instructions.md`

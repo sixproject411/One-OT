@@ -45,7 +45,7 @@ import { deriveMonthKeyFromAttendanceAoA } from "@/features/production-flow/mode
 import { parseMonthFromFilename } from "@/features/production-flow/model/presets/downtime-utils"
 import { buildDowntimeAoA, type DowntimeSheetData } from "@/features/production-flow/model/presets/downtime-utils"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
-import type { MppExtractResult } from "@/features/production-flow/model/presets/mpp-preset"
+import { buildMppMonthlyPivot, type MppExtractResult } from "@/features/production-flow/model/presets/mpp-preset"
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, hasMonthlyDataRows } from "@/features/production-flow/input/config"
@@ -1031,37 +1031,71 @@ export function RencanaProduksiPreviewPane({
                       }
                       const rencanaRows = mppExtractionResult.datasets["MPP Rencana"]
                       const realRows = mppExtractionResult.datasets["MPP Real"]
-                      const serializeRows = (rows: typeof rencanaRows) =>
-                        rows.map((row) => [row.lineLabel, row.itemLabel, row.metricLabel, row.dateKey, row.value]) as unknown[][]
+
+                      const rencanaPivot = buildMppMonthlyPivot(rencanaRows, {
+                        monthKey,
+                        datasetName: "MPP Rencana",
+                        weeklyOptions: {
+                          mode: weekGroupingMode,
+                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                        },
+                      })
+
+                      const realPivot = buildMppMonthlyPivot(realRows, {
+                        monthKey,
+                        datasetName: "MPP Real",
+                        weeklyOptions: {
+                          mode: weekGroupingMode,
+                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                        },
+                      })
 
                       const rencanaResult = await saveMppRencanaByMonth(projectId, monthKey, {
-                        aoa: serializeAoa(serializeRows(rencanaRows)),
+                        aoa: serializeAoa(rencanaPivot.aoa as unknown[][]),
                         metadata: {
                           fileName,
                           presetId: "mpp",
                           monthKey,
+                          weekMode: weekGroupingMode,
+                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: mppExtractionResult.sheetName,
-                          rowCount: rencanaRows.length,
-                          colCount: 5,
+                          rowCount: rencanaPivot.rowCount,
+                          colCount: rencanaPivot.colCount,
                         },
                         savedBy,
                       })
                       const realResult = await saveMppRealByMonth(projectId, monthKey, {
-                        aoa: serializeAoa(serializeRows(realRows)),
+                        aoa: serializeAoa(realPivot.aoa as unknown[][]),
                         metadata: {
                           fileName,
                           presetId: "mpp",
                           monthKey,
+                          weekMode: weekGroupingMode,
+                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
                           sheetName: mppExtractionResult.sheetName,
-                          rowCount: realRows.length,
-                          colCount: 5,
+                          rowCount: realPivot.rowCount,
+                          colCount: realPivot.colCount,
                         },
                         savedBy,
                       })
                       setIsSavingToDb(false)
-                      if (rencanaResult.error || realResult.error) {
-                        toast.error("Gagal menyimpan ke database", {
-                          description: rencanaResult.error ?? realResult.error ?? undefined,
+                      if (rencanaResult.error && realResult.error) {
+                        toast.error("Gagal menyimpan MPP Rencana dan MPP Real", {
+                          description: `${rencanaResult.error} | ${realResult.error}`,
+                        })
+                        return
+                      }
+
+                      if (rencanaResult.error) {
+                        toast.error("MPP Real berhasil disimpan, tetapi gagal menyimpan MPP Rencana", {
+                          description: rencanaResult.error,
+                        })
+                        return
+                      }
+
+                      if (realResult.error) {
+                        toast.error("MPP Rencana berhasil disimpan, tetapi gagal menyimpan MPP Real", {
+                          description: realResult.error,
                         })
                         return
                       }

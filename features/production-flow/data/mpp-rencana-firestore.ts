@@ -25,6 +25,8 @@ export interface MppRencanaSavedMetadata {
   fileName: string
   presetId: string
   monthKey: string | null
+  weekMode: string
+  customEndDays: number[]
   sheetName: string
   rowCount: number
   colCount: number
@@ -75,6 +77,8 @@ function parseMetadata(raw: unknown): MppRencanaSavedMetadata {
     fileName: "",
     presetId: "",
     monthKey: null,
+    weekMode: "",
+    customEndDays: [],
     sheetName: "",
     rowCount: 0,
     colCount: 0,
@@ -85,6 +89,8 @@ function parseMetadata(raw: unknown): MppRencanaSavedMetadata {
     fileName: typeof raw.fileName === "string" ? raw.fileName : fallback.fileName,
     presetId: typeof raw.presetId === "string" ? raw.presetId : fallback.presetId,
     monthKey: typeof raw.monthKey === "string" ? raw.monthKey : fallback.monthKey,
+    weekMode: typeof raw.weekMode === "string" ? raw.weekMode : fallback.weekMode,
+    customEndDays: Array.isArray(raw.customEndDays) ? raw.customEndDays.filter((day): day is number => typeof day === "number") : fallback.customEndDays,
     sheetName: typeof raw.sheetName === "string" ? raw.sheetName : fallback.sheetName,
     rowCount: typeof raw.rowCount === "number" ? raw.rowCount : fallback.rowCount,
     colCount: typeof raw.colCount === "number" ? raw.colCount : fallback.colCount,

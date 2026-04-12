@@ -120,7 +120,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "oee-report": { headerRowCount: 1, metaColCount: 10 },
     "oee-master-capacity": { headerRowCount: 1, metaColCount: 2 },
     "downtime": { headerRowCount: 1, metaColCount: 0 },
-    mpp: { headerRowCount: 3, metaColCount: 3 },
+    mpp: { headerRowCount: 3, metaColCount: 2 },
   },
 }
 
@@ -307,7 +307,7 @@ const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> =
   },
   mpp: {
     label: "MPP",
-    description: "MPP — upload satu file untuk menghasilkan MPP Rencana dan MPP Real.",
+    description: "MPP — upload satu file untuk menghasilkan pivot bulanan dengan meta kolom LINE dan ITEM.",
   },
 }
 

@@ -45,6 +45,32 @@ export interface MppExtractResult {
   }
 }
 
+export type MppDatasetName = MppExtractRow["datasetName"]
+export type MppWeekMode = "auto" | "custom"
+export type MppPivotCell = string | number | Date | null
+
+export interface MppWeeklyOptions {
+  mode: MppWeekMode
+  customEndDays?: number[]
+}
+
+export interface MppPivotBuildOptions {
+  monthKey: string
+  datasetName: MppDatasetName
+  weeklyOptions?: MppWeeklyOptions
+}
+
+export interface MppPivotBuildResult {
+  datasetName: MppDatasetName
+  monthKey: string
+  aoa: MppPivotCell[][]
+  worksheet: XLSX.WorkSheet
+  rowCount: number
+  colCount: number
+  dateKeys: string[]
+  periodCount: number
+}
+
 interface MppDateColumnInfo {
   colIndex: number
   datasetName: "MPP Rencana" | "MPP Real"
@@ -54,6 +80,28 @@ interface MppDateColumnInfo {
 interface MppDateColumnExtractionResult {
   columns: MppDateColumnInfo[]
   invalidHeaders: string[]
+}
+
+interface MppPivotEntry {
+  lineLabel: string
+  itemLabel: string
+  perDate: Map<string, number>
+}
+
+interface MppDateGroup {
+  periodIndex: number
+  dateIndexes: number[]
+}
+
+type MppColumnDef =
+  | { kind: "date"; outCol: number; date: Date; dateIndex: number; periodIndex: number }
+  | { kind: "period"; outCol: number; periodIndex: number }
+  | { kind: "ytd"; outCol: number; periodIndex: number }
+  | { kind: "grand"; outCol: number }
+
+export const DEFAULT_MPP_WEEKLY_OPTIONS: MppWeeklyOptions = {
+  mode: "auto",
+  customEndDays: [],
 }
 
 export function isMppWorkbook(workbook: XLSX.WorkBook): boolean {
@@ -119,14 +167,20 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
       continue
     }
 
-    for (const { colIndex, dateKey } of dateColumns) {
+    const rowDatasetName = sourceMarker === "REAL" ? "MPP Real" : "MPP Rencana"
+
+    for (const { colIndex, dateKey, datasetName: colDatasetName } of dateColumns) {
+      if (colDatasetName !== rowDatasetName) {
+        continue
+      }
+
       const value = toNumericValue(worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })]?.v)
       if (value === null) {
         continue
       }
 
       rows.push({
-        datasetName: sourceMarker === "REAL" ? "MPP Real" : "MPP Rencana",
+        datasetName: rowDatasetName,
         sheetName: monthlySheet.sheetName,
         monthKey,
         lineLabel,
@@ -152,6 +206,166 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
       "MPP Rencana": rows.filter((row) => row.datasetName === "MPP Rencana"),
       "MPP Real": rows.filter((row) => row.datasetName === "MPP Real"),
     },
+  }
+}
+
+export function buildMppMonthlyPivot(
+  rows: MppExtractRow[],
+  options: MppPivotBuildOptions,
+): MppPivotBuildResult {
+  const weeklyOptions = normalizeMppWeeklyOptions(options.weeklyOptions ?? DEFAULT_MPP_WEEKLY_OPTIONS)
+  const { year, monthOneBased } = parseMppMonthKey(options.monthKey)
+  const monthIndex = monthOneBased - 1
+  const dayCount = new Date(Date.UTC(year, monthOneBased, 0)).getUTCDate()
+
+  const dateKeys: string[] = []
+  const dateValues: Date[] = []
+  for (let day = 1; day <= dayCount; day += 1) {
+    const dateKey = `${options.monthKey}-${String(day).padStart(2, "0")}`
+    dateKeys.push(dateKey)
+    dateValues.push(new Date(Date.UTC(year, monthIndex, day)))
+  }
+  const dateKeySet = new Set(dateKeys)
+
+  const grouped = new Map<string, MppPivotEntry>()
+  for (const row of rows) {
+    if (row.datasetName !== options.datasetName || row.monthKey !== options.monthKey || !dateKeySet.has(row.dateKey)) {
+      continue
+    }
+
+    const key = `${row.datasetName}||${row.lineLabel}||${row.itemLabel}`
+    const entry = grouped.get(key) ?? {
+      lineLabel: row.lineLabel,
+      itemLabel: row.itemLabel,
+      perDate: new Map<string, number>(),
+    }
+
+    if (row.value !== null) {
+      entry.perDate.set(row.dateKey, (entry.perDate.get(row.dateKey) ?? 0) + row.value)
+    }
+
+    grouped.set(key, entry)
+  }
+
+  const sortedRows = Array.from(grouped.values()).sort((left, right) => {
+    const lineDiff = compareMppLineLabels(left.lineLabel, right.lineLabel)
+    if (lineDiff !== 0) {
+      return lineDiff
+    }
+
+    return left.itemLabel.localeCompare(right.itemLabel)
+  })
+
+  const dateGroups = buildMppDateGroups(dateValues, weeklyOptions)
+  const columnDefs = buildMppColumnDefs(dateValues, dateGroups)
+
+  const headerRow: MppPivotCell[] = ["TGL", ""]
+  const dayRow: MppPivotCell[] = ["HARI", ""]
+  const labelRow: MppPivotCell[] = ["LINE", "ITEM"]
+
+  for (const colDef of columnDefs) {
+    if (colDef.kind === "date") {
+      headerRow.push(colDef.date)
+      dayRow.push(mapMppDayCode(colDef.date))
+      labelRow.push("")
+      continue
+    }
+
+    if (colDef.kind === "period") {
+      headerRow.push(`P${colDef.periodIndex}`)
+      dayRow.push("")
+      labelRow.push("")
+      continue
+    }
+
+    if (colDef.kind === "ytd") {
+      headerRow.push(`YTD P${colDef.periodIndex}`)
+      dayRow.push("")
+      labelRow.push("")
+      continue
+    }
+
+    headerRow.push("GRAND")
+    dayRow.push("TOTAL")
+    labelRow.push("")
+  }
+
+  const dataRows: MppPivotCell[][] = sortedRows.map((entry) => {
+    const valuesByDate = dateKeys.map((dateKey) => entry.perDate.get(dateKey) ?? null)
+    const periodSums = new Map<number, number>()
+
+    for (const group of dateGroups) {
+      let periodTotal = 0
+      for (const dateIndex of group.dateIndexes) {
+        const value = valuesByDate[dateIndex]
+        if (typeof value === "number") {
+          periodTotal += value
+        }
+      }
+
+      periodSums.set(group.periodIndex, periodTotal)
+    }
+
+    const grand = valuesByDate.reduce<number>((total, value) => {
+      if (typeof value === "number") {
+        return total + value
+      }
+
+      return total
+    }, 0)
+
+    const computedCells: MppPivotCell[] = []
+    for (const colDef of columnDefs) {
+      if (colDef.kind === "date") {
+        computedCells.push(valuesByDate[colDef.dateIndex] ?? null)
+      } else if (colDef.kind === "period") {
+        const total = periodSums.get(colDef.periodIndex) ?? 0
+        computedCells.push(Math.abs(total) < 1e-9 ? null : total)
+      } else if (colDef.kind === "ytd") {
+        let ytd = 0
+        for (const group of dateGroups) {
+          if (group.periodIndex > colDef.periodIndex) {
+            break
+          }
+
+          ytd += periodSums.get(group.periodIndex) ?? 0
+        }
+
+        computedCells.push(Math.abs(ytd) < 1e-9 ? null : ytd)
+      } else {
+        computedCells.push(Math.abs(grand) < 1e-9 ? null : grand)
+      }
+    }
+
+    return [entry.lineLabel, entry.itemLabel, ...computedCells]
+  })
+
+  const aoa = [headerRow, dayRow, labelRow, ...dataRows]
+  const worksheet = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true })
+
+  for (const colDef of columnDefs) {
+    if (colDef.kind !== "date") {
+      continue
+    }
+
+    const address = XLSX.utils.encode_cell({ r: 0, c: colDef.outCol })
+    worksheet[address] = {
+      ...(worksheet[address] ?? {}),
+      t: "d",
+      v: colDef.date,
+      z: "d/m/yyyy",
+    }
+  }
+
+  return {
+    datasetName: options.datasetName,
+    monthKey: options.monthKey,
+    aoa,
+    worksheet,
+    rowCount: aoa.length,
+    colCount: headerRow.length,
+    dateKeys,
+    periodCount: dateGroups.length,
   }
 }
 
@@ -462,4 +676,173 @@ function normalizeText(value: unknown): string {
 
 function normalizeLooseText(value: unknown): string {
   return normalizeText(value).replace(/[^A-Z0-9]+/g, "")
+}
+
+function buildMppDateGroups(dateValues: Date[], weeklyOptions: MppWeeklyOptions): MppDateGroup[] {
+  if (dateValues.length === 0) {
+    return []
+  }
+
+  if (weeklyOptions.mode === "custom") {
+    return buildCustomMppDateGroups(dateValues, weeklyOptions.customEndDays ?? [])
+  }
+
+  const groups: MppDateGroup[] = []
+  let currentIndexes: number[] = []
+
+  dateValues.forEach((date, index) => {
+    currentIndexes.push(index)
+    const isSunday = date.getUTCDay() === 0
+    const isLast = index === dateValues.length - 1
+    if (isSunday || isLast) {
+      groups.push({
+        periodIndex: groups.length + 1,
+        dateIndexes: currentIndexes,
+      })
+      currentIndexes = []
+    }
+  })
+
+  return ensureMaxFiveMppPeriods(groups)
+}
+
+function buildCustomMppDateGroups(dateValues: Date[], customEndDays: number[]): MppDateGroup[] {
+  if (dateValues.length === 0) {
+    return []
+  }
+
+  const maxDay = dateValues[dateValues.length - 1]?.getUTCDate() ?? 1
+  const cutoffs = [...customEndDays.filter((day) => day >= 1 && day < maxDay), maxDay]
+  const groups: MppDateGroup[] = []
+
+  let startDay = 1
+  for (const endDay of cutoffs) {
+    if (endDay < startDay) {
+      continue
+    }
+
+    const dateIndexes = dateValues
+      .map((date, index) => ({ day: date.getUTCDate(), index }))
+      .filter((entry) => entry.day >= startDay && entry.day <= endDay)
+      .map((entry) => entry.index)
+
+    if (dateIndexes.length > 0) {
+      groups.push({
+        periodIndex: groups.length + 1,
+        dateIndexes,
+      })
+    }
+
+    startDay = endDay + 1
+  }
+
+  return ensureMaxFiveMppPeriods(groups)
+}
+
+function ensureMaxFiveMppPeriods(groups: MppDateGroup[]): MppDateGroup[] {
+  if (groups.length <= 5) {
+    return groups
+  }
+
+  const compact = groups.slice(0, 4)
+  const mergedLastIndexes = groups.slice(4).flatMap((group) => group.dateIndexes)
+  compact.push({ periodIndex: 5, dateIndexes: mergedLastIndexes })
+  return compact
+}
+
+function buildMppColumnDefs(dateValues: Date[], dateGroups: MppDateGroup[]): MppColumnDef[] {
+  const defs: MppColumnDef[] = []
+  let outCol = 2
+
+  for (const group of dateGroups) {
+    for (const dateIndex of group.dateIndexes) {
+      defs.push({
+        kind: "date",
+        outCol,
+        date: dateValues[dateIndex],
+        dateIndex,
+        periodIndex: group.periodIndex,
+      })
+      outCol += 1
+    }
+
+    defs.push({ kind: "period", outCol, periodIndex: group.periodIndex })
+    outCol += 1
+    defs.push({ kind: "ytd", outCol, periodIndex: group.periodIndex })
+    outCol += 1
+  }
+
+  defs.push({ kind: "grand", outCol })
+  return defs
+}
+
+function normalizeMppWeeklyOptions(options: MppWeeklyOptions): MppWeeklyOptions {
+  if (options.mode !== "custom") {
+    return {
+      mode: "auto",
+      customEndDays: [],
+    }
+  }
+
+  const normalizedDays = Array.from(
+    new Set(
+      (options.customEndDays ?? [])
+        .filter((value) => Number.isFinite(value) && Number.isInteger(value))
+        .map((value) => Math.min(31, Math.max(1, value)))
+    )
+  ).sort((left, right) => left - right)
+
+  return {
+    mode: "custom",
+    customEndDays: normalizedDays.slice(0, 4),
+  }
+}
+
+function parseMppMonthKey(monthKey: string): { year: number; monthOneBased: number } {
+  const match = monthKey.match(/^(\d{4})-(\d{2})$/)
+  if (!match) {
+    throw new Error(`Format monthKey MPP tidak valid: ${monthKey}`)
+  }
+
+  const year = Number(match[1])
+  const monthOneBased = Number(match[2])
+  if (!Number.isInteger(year) || !Number.isInteger(monthOneBased) || monthOneBased < 1 || monthOneBased > 12) {
+    throw new Error(`Format monthKey MPP tidak valid: ${monthKey}`)
+  }
+
+  return { year, monthOneBased }
+}
+
+function mapMppDayCode(date: Date): string {
+  const codes = ["MG", "SN", "SL", "RB", "KM", "JM", "SB"]
+  return codes[date.getUTCDay()] ?? ""
+}
+
+function compareMppLineLabels(left: string, right: string): number {
+  const leftNumber = extractMppLineNumber(left)
+  const rightNumber = extractMppLineNumber(right)
+
+  if (leftNumber !== null && rightNumber !== null && leftNumber !== rightNumber) {
+    return leftNumber - rightNumber
+  }
+
+  if (leftNumber !== null && rightNumber === null) {
+    return -1
+  }
+
+  if (leftNumber === null && rightNumber !== null) {
+    return 1
+  }
+
+  return left.localeCompare(right)
+}
+
+function extractMppLineNumber(value: string): number | null {
+  const match = value.match(/LINE\s*0*(\d{1,2})/)
+  if (!match) {
+    return null
+  }
+
+  const lineNumber = Number(match[1])
+  return Number.isFinite(lineNumber) ? lineNumber : null
 }

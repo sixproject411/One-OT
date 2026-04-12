@@ -59,7 +59,7 @@ import {
   buildEepeMonthlyPivotPreview,
   type EepeWeeklyOptions,
 } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
-import { extractMppMonthlyRows, type MppExtractResult } from "@/features/production-flow/model/presets/mpp-preset"
+import { buildMppMonthlyPivot, extractMppMonthlyRows, type MppExtractResult } from "@/features/production-flow/model/presets/mpp-preset"
 import { buildEepePreviewTableModel } from "@/features/production-flow/model/presets/eepe-preset"
 import {
   buildBpRekapBsPreviewTableModel,
@@ -506,7 +506,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     if (activePreset === "mpp") {
-      return buildRoundedAoAWithDateSum(active)
+      return buildAoAFromPreview(active)
     }
 
     return buildRoundedAoAWithDateSum(active)
@@ -607,6 +607,60 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     setDetectedPreset("attendance-manual")
     setRpAppliedBuildSignature("")
   }, [reportMonth])
+
+  const applyMppPreview = useCallback((extracted: MppExtractResult) => {
+    const rencanaRows = extracted.datasets["MPP Rencana"]
+    const realRows = extracted.datasets["MPP Real"]
+
+    const rencanaPivot = buildMppMonthlyPivot(rencanaRows, {
+      monthKey: extracted.monthKey,
+      datasetName: "MPP Rencana",
+      weeklyOptions: {
+        mode: weekGroupingDraftMode,
+        customEndDays: weekGroupingDraftMode === "custom" ? globalCustomEndDays : [],
+      },
+    })
+    const realPivot = buildMppMonthlyPivot(realRows, {
+      monthKey: extracted.monthKey,
+      datasetName: "MPP Real",
+      weeklyOptions: {
+        mode: weekGroupingDraftMode,
+        customEndDays: weekGroupingDraftMode === "custom" ? globalCustomEndDays : [],
+      },
+    })
+
+    const buildSanitized = (pivot: typeof rencanaPivot): SanitizedSheetPreview => ({
+      sheetName: pivot.datasetName,
+      worksheet: pivot.worksheet,
+      visibleRows: Array.from({ length: pivot.rowCount }, (_, i) => i),
+      visibleCols: Array.from({ length: pivot.colCount }, (_, i) => i),
+      report: {
+        sheetName: pivot.datasetName,
+        sourceMaxRow: pivot.rowCount,
+        sourceMaxCol: pivot.colCount,
+        effectiveMaxRow: pivot.rowCount,
+        hiddenRowsSkipped: 0,
+        hiddenColsSkipped: 0,
+        rowsWritten: pivot.rowCount,
+        colsWritten: pivot.colCount,
+        emptyRowsDropped: 0,
+        errorCellsBlanked: 0,
+        cellsWrittenNonEmpty: pivot.rowCount * pivot.colCount,
+        formulaCellsWithoutCachedValue: 0,
+      },
+    })
+
+    const previewsBySheet: Record<string, SanitizedSheetPreview> = {
+      "MPP Rencana": buildSanitized(rencanaPivot),
+      "MPP Real": buildSanitized(realPivot),
+    }
+
+    setPreviews(previewsBySheet)
+    setOrder(["MPP Rencana", "MPP Real"])
+    setSheet((prev) => (prev === "MPP Real" ? "MPP Real" : "MPP Rencana"))
+    setStatus("ready")
+    setTab("preview")
+  }, [globalCustomEndDays, weekGroupingDraftMode])
 
   const applyEepePreview = useCallback((records: EepeDayRecord[], monthKey: string) => {
     const preview = buildEepeMonthlyPivotPreview(records, monthKey, eepeWeeklyOptions)
@@ -1996,48 +2050,73 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         throw new Error(`Month MPP terdeteksi ${extracted.monthKey}, tidak cocok dengan bulan verifikasi ${reportMonth}`)
       }
 
-      const serializeRows = (rows: typeof extracted.datasets["MPP Rencana"]) =>
-        serializeAoa(rows.map((row) => [row.lineLabel, row.itemLabel, row.metricLabel, row.dateKey, row.value]) as unknown[][])
-
       const rencanaRows = extracted.datasets["MPP Rencana"]
       const realRows = extracted.datasets["MPP Real"]
+      const rencanaPivot = buildMppMonthlyPivot(rencanaRows, {
+        monthKey: extracted.monthKey,
+        datasetName: "MPP Rencana",
+        weeklyOptions: {
+          mode: weekMode,
+          customEndDays: weekCustomEndDays,
+        },
+      })
+      const realPivot = buildMppMonthlyPivot(realRows, {
+        monthKey: extracted.monthKey,
+        datasetName: "MPP Real",
+        weeklyOptions: {
+          mode: weekMode,
+          customEndDays: weekCustomEndDays,
+        },
+      })
 
       const rencanaResult = await saveMppRencanaByMonth(projectId, extracted.monthKey, {
-        aoa: serializeRows(rencanaRows),
+        aoa: serializeAoa(rencanaPivot.aoa as unknown[][]),
         metadata: {
           fileName: file.name,
           presetId: "mpp",
           monthKey: extracted.monthKey,
+          weekMode,
+          customEndDays: weekCustomEndDays,
           sheetName: extracted.sheetName,
-          rowCount: rencanaRows.length,
-          colCount: 5,
+          rowCount: rencanaPivot.rowCount,
+          colCount: rencanaPivot.colCount,
         },
         savedBy,
       })
 
       const realResult = await saveMppRealByMonth(projectId, extracted.monthKey, {
-        aoa: serializeRows(realRows),
+        aoa: serializeAoa(realPivot.aoa as unknown[][]),
         metadata: {
           fileName: file.name,
           presetId: "mpp",
           monthKey: extracted.monthKey,
+          weekMode,
+          customEndDays: weekCustomEndDays,
           sheetName: extracted.sheetName,
-          rowCount: realRows.length,
-          colCount: 5,
+          rowCount: realPivot.rowCount,
+          colCount: realPivot.colCount,
         },
         savedBy,
       })
 
-      if (rencanaResult.error || realResult.error) {
-        throw new Error(rencanaResult.error ?? realResult.error ?? "Gagal menyimpan bundle MPP")
+      if (rencanaResult.error && realResult.error) {
+        throw new Error(`Gagal menyimpan MPP Rencana dan MPP Real: ${rencanaResult.error} | ${realResult.error}`)
+      }
+
+      if (rencanaResult.error) {
+        throw new Error(`MPP Real berhasil disimpan, tetapi gagal menyimpan MPP Rencana: ${rencanaResult.error}`)
+      }
+
+      if (realResult.error) {
+        throw new Error(`MPP Rencana berhasil disimpan, tetapi gagal menyimpan MPP Real: ${realResult.error}`)
       }
 
       return {
         detectedPreset: "mpp",
         monthKey: extracted.monthKey,
-        rowCount: extracted.rows.length,
-        colCount: 5,
-        savedCount: extracted.rows.length,
+        rowCount: rencanaPivot.rowCount + realPivot.rowCount,
+        colCount: rencanaPivot.colCount,
+        savedCount: rencanaPivot.rowCount + realPivot.rowCount,
         message: `MPP tersimpan ke ${slotConfig.saveTargetLabel} sebagai MPP Rencana dan MPP Real`,
       }
     }
@@ -2358,15 +2437,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
 
         setMppExtractionResult(extracted)
         setWorkbook(workbookForRun)
-        setOrder(workbookForRun.SheetNames)
-        setPreviews(sanitizeWorkbookForPreview(workbookForRun, options).previewsBySheet)
-        setSheet((prev) => prev || extracted.sheetName || workbookForRun.SheetNames[0] || "")
         setDetectedPreset("mpp")
         setColumnWidthsByKey({})
         setJumpRowInput("1")
         setJumpColInput("1")
-        setStatus("ready")
-        setTab("preview")
         setRpAppliedBuildSignature("")
         return
       }
@@ -2602,6 +2676,14 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     const monthKey = resolveVerifiedMonth([parseMonthKeyFromFilename(fileName) ?? ""], "BP REKAP_BS")
     applyBpPreview(workbook, monthKey)
   }, [activePreset, applyBpPreview, fileName, resolveVerifiedMonth, workbook])
+
+  useEffect(() => {
+    if (activePreset !== "mpp" || !mppExtractionResult) {
+      return
+    }
+
+    applyMppPreview(mppExtractionResult)
+  }, [activePreset, applyMppPreview, mppExtractionResult])
 
   useEffect(() => {
     if (activePreset !== "eepe" || eepeRecords.length === 0) {

@@ -1,58 +1,91 @@
 {
-  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/mpp-preset.md",
-  "started_at": "2026-04-12T10:07:46Z",
+  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/mpp-export-layout.md",
+  "started_at": "2026-04-12T12:54:41.166Z",
   "session_ids": [
-    "ses_27f00ede6ffeCQvFKt5Vdjiq46"
+    "ses_27f00ede6ffeCQvFKt5Vdjiq46",
+    "ses_27e35eb5cffe42mazddJuvzR7p",
+    "ses_27e35e8e1ffeQB53aXk2nAFFQP",
+    "ses_27e35e1dbffetM0gDQY3EeLcx1"
   ],
-  "plan_name": "mpp-preset",
   "session_origins": {
-    "ses_27f00ede6ffeCQvFKt5Vdjiq46": "direct"
+    "ses_27f00ede6ffeCQvFKt5Vdjiq46": "direct",
+    "ses_27e35eb5cffe42mazddJuvzR7p": "appended",
+    "ses_27e35e8e1ffeQB53aXk2nAFFQP": "appended",
+    "ses_27e35e1dbffetM0gDQY3EeLcx1": "appended"
   },
+  "plan_name": "mpp-export-layout",
+  "agent": "atlas",
   "task_sessions": {
     "todo:1": {
       "task_key": "todo:1",
       "task_label": "1",
-      "task_title": "Register the `MPP` preset and upload slot",
-      "session_id": "ses_27ed48adbffeiAWftnT5BSxeH7",
+      "task_title": "Lock the MPP pivot contract and schema decisions",
+      "session_id": "ses_27e32c75bffeBkjap6auwR0vu0",
       "agent": "Sisyphus-Junior",
       "category": "quick",
-      "updated_at": "2026-04-12T10:10:49.102Z"
+      "updated_at": "2026-04-12T13:07:24.414Z"
+    },
+    "todo:2": {
+      "task_key": "todo:2",
+      "task_label": "2",
+      "task_title": "Build an MPP monthly pivot transformer from extracted rows",
+      "session_id": "ses_27e2fc1aeffefHcOgOGjQ6K08z",
+      "agent": "Sisyphus-Junior",
+      "category": "deep",
+      "updated_at": "2026-04-12T13:14:21.503Z"
+    },
+    "todo:3": {
+      "task_key": "todo:3",
+      "task_label": "3",
+      "task_title": "Align MPP config and rendering assumptions to the pivot output shape",
+      "session_id": "ses_27e28b2e7ffe4QtdusIx4NNEEW",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-04-12T13:18:48.373Z"
+    },
+    "todo:4": {
+      "task_key": "todo:4",
+      "task_label": "4",
+      "task_title": "Replace MPP preview output from flat rows to pivot recap tables",
+      "session_id": "ses_27e267a23ffer3dnN4uImUkv8o",
+      "agent": "Sisyphus-Junior",
+      "category": "visual-engineering",
+      "updated_at": "2026-04-12T13:22:23.075Z"
+    },
+    "todo:5": {
+      "task_key": "todo:5",
+      "task_label": "5",
+      "task_title": "Persist and reload MPP recaps using the pivot AOA shape",
+      "session_id": "ses_27e20a206ffeAIHuPd5ey6yTa5",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-04-12T13:29:01.944Z"
     },
     "todo:6": {
       "task_key": "todo:6",
       "task_label": "6",
-      "task_title": "Register `MPP Rencana` and `MPP Real` in Recap Data UI",
-      "session_id": "ses_27e9e64a2ffeJVLU0WefEKywRQ",
+      "task_title": "Verify Recap Data browsing still renders both MPP pivot outputs correctly",
+      "session_id": "ses_27e1cb7d9ffeKdAY1AEqDkitz6",
       "agent": "Sisyphus-Junior",
       "category": "visual-engineering",
-      "updated_at": "2026-04-12T11:13:58.241Z"
+      "updated_at": "2026-04-12T13:34:49.991Z"
     },
     "todo:7": {
       "task_key": "todo:7",
       "task_label": "7",
-      "task_title": "Harden preview/load behavior and month-key consistency",
-      "session_id": "ses_27e976ee3ffeZIicmz4LZoBc5b",
+      "task_title": "Generate concrete output comparison evidence against RP/LHP references",
+      "session_id": "ses_27e178683ffeeHOWN9zNv6XkpK",
       "agent": "Sisyphus-Junior",
       "category": "quick",
-      "updated_at": "2026-04-12T11:19:18.822Z"
-    },
-    "todo:8": {
-      "task_key": "todo:8",
-      "task_label": "8",
-      "task_title": "Execute end-to-end verification for MPP import, storage, and recap rendering",
-      "session_id": "ses_27e92ef1fffebIObOptG85ADUM",
-      "agent": "Sisyphus-Junior",
-      "category": "unspecified-high",
-      "updated_at": "2026-04-12T11:25:19.136Z"
+      "updated_at": "2026-04-12T13:37:15.752Z"
     },
     "final-wave:f1": {
       "task_key": "final-wave:f1",
       "task_label": "F1",
       "task_title": "Plan Compliance Audit — oracle",
-      "session_id": "ses_27e7b646bffeJgsp6lY4jQJNOC",
-      "agent": "Sisyphus-Junior",
-      "category": "unspecified-high",
-      "updated_at": "2026-04-12T11:50:34.658Z"
+      "session_id": "ses_27dfe0009ffefUL7tLySf7bOyz",
+      "agent": "oracle",
+      "updated_at": "2026-04-12T14:07:39.204Z"
     }
   }
 }

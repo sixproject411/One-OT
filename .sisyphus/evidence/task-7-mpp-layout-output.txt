@@ -1,0 +1,42 @@
+Task 7 corrected evidence: current MPP layout proof
+
+Truth source
+- No regenerated exported CSV was available for the current implementation state, so this proof relies on code-path evidence plus the builder contract.
+
+1) Current MPP save paths are pivot-based
+- `features/production-flow/ui/components/rencana-produksi-preview-pane.tsx`
+  - `const rencanaPivot = buildMppMonthlyPivot(rencanaRows, { ... })`
+  - `const realPivot = buildMppMonthlyPivot(realRows, { ... })`
+  - `aoa: serializeAoa(rencanaPivot.aoa as unknown[][])`
+  - `aoa: serializeAoa(realPivot.aoa as unknown[][])`
+- `features/production-flow/ui/components/rencana-produksi-tab.tsx`
+  - `const rencanaPivot = buildMppMonthlyPivot(rencanaRows, { ... })`
+  - `const realPivot = buildMppMonthlyPivot(realRows, { ... })`
+  - `aoa: serializeAoa(rencanaPivot.aoa as unknown[][])`
+  - `aoa: serializeAoa(realPivot.aoa as unknown[][])`
+
+2) Pivot structure contract from builder
+- `features/production-flow/model/presets/mpp-preset.ts`
+  - `const headerRow: MppPivotCell[] = ["TGL", ""]`
+  - `const dayRow: MppPivotCell[] = ["HARI", ""]`
+  - `const labelRow: MppPivotCell[] = ["LINE", "ITEM"]`
+  - recap columns emitted in order: `P${periodIndex}`, `YTD P${periodIndex}`, and `GRAND`
+  - data rows return `[entry.lineLabel, entry.itemLabel, ...computedCells]`
+
+3) RP/LHP reference comparison
+- `features/production-flow/output/00_070426 RP Wafer April__RP Apr 26__sanitized.csv`
+  - row 1: `"TGL" ... "P1" ... "YTD P1" ... "P5" ... "YTD P5" "GRAND"`
+  - row 2: `"HARI" ... "TOTAL"`
+  - row 3: `"LINE","ITEM NO","ITEM"`
+- `features/production-flow/output/4. LHP Oracle All - Pandaan April 2026__Input FG__sanitized.csv`
+  - row 1: `"TGL" ... "P1" ... "YTD P1" ... "P5" ... "YTD P5" "GRAND"`
+  - row 2: `"HARI" ... "TOTAL"`
+  - row 3: `"LINE","ITEM NO","ITEM"`
+
+4) Intentional difference
+- MPP omits `ITEM NO`; it uses only `LINE` + `ITEM` in the pivot left meta columns.
+
+5) Verification command excerpts
+- Read preview path: `rencana-produksi-preview-pane.tsx` around lines 1035-1054 shows both MPP datasets built with `buildMppMonthlyPivot(...)` and persisted with `serializeAoa(rencanaPivot.aoa...)` / `serializeAoa(realPivot.aoa...)`.
+- Read tab path: `rencana-produksi-tab.tsx` around lines 2001-2034 shows the same pivot build + serialize flow for both datasets.
+- Read builder: `mpp-preset.ts` around lines 256-285 shows `TGL`, `HARI`, `LINE`, `ITEM`, then `P`, `YTD P`, `GRAND` headers.

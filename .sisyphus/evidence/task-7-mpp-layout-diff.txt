@@ -1,0 +1,18 @@
+Task 7 corrected diff evidence: MPP vs RP/LHP
+
+Current-state conclusion
+- The active MPP implementation is pivot-based in both save paths, not flat-row based.
+
+Matches RP/LHP contract
+- Header family: `TGL`, `HARI`, `LINE`, `ITEM`
+- Recap family: `P`, `YTD`, `GRAND`
+- Same monthly recap intent: dates roll into period totals, YTD totals, and grand totals.
+
+Differs intentionally from RP/LHP
+- RP/LHP includes `ITEM NO` in the left meta block.
+- MPP omits `ITEM NO`; it only keeps `LINE` and `ITEM` as the left meta columns.
+
+Evidence basis
+- Current code paths call `buildMppMonthlyPivot(...)` for both `MPP Rencana` and `MPP Real` and persist `serializeAoa(pivot.aoa...)`.
+- Builder contract emits `TGL` / `HARI` / `LINE` / `ITEM` and recap columns `P`, `YTD`, `GRAND`.
+- RP/LHP reference CSVs confirm the wide header contract and the presence of `ITEM NO`.

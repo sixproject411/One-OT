@@ -618,7 +618,6 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           savedData: scopedMppRencanaData,
           onDelete: () => deleteMppRencanaByMonth(projectId, reportMonthKey),
           deleteTitle: "Hapus Data MPP Rencana?",
-          colorized: true,
         }
       : null,
     scopedMppRealData
@@ -628,7 +627,6 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           savedData: scopedMppRealData,
           onDelete: () => deleteMppRealByMonth(projectId, reportMonthKey),
           deleteTitle: "Hapus Data MPP Real?",
-          colorized: true,
         }
       : null,
     scopedRpAwalData

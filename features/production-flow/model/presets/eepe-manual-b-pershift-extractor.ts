@@ -34,6 +34,10 @@ function normalizeText(value: unknown): string {
     .toUpperCase()
 }
 
+function isErrorDisplayValue(value: unknown): boolean {
+  return typeof value === "string" && value.trim().startsWith("#")
+}
+
 function toNumeric(value: unknown): number {
   if (typeof value === "number") {
     return Number.isFinite(value) ? value : 0
@@ -351,6 +355,12 @@ function buildPershiftResult(
           return
         }
 
+        const displayValue = displayAoa[rowIndex]?.[colIndex]
+        if (isErrorDisplayValue(displayValue)) {
+          metricValues.set(metric, 0)
+          return
+        }
+
         const rawValue = rawAoa[rowIndex]?.[colIndex]
         const numericValue = metric === "BS Proses" ? Math.abs(toNumeric(rawValue)) : toNumeric(rawValue)
         metricValues.set(metric, numericValue)
@@ -397,6 +407,9 @@ function buildPpicResult(
     let hasNonZeroValue = false
     for (const { shifts } of dateGroups) {
       for (const { colIndex } of shifts) {
+        if (isErrorDisplayValue(displayRow[colIndex])) {
+          continue
+        }
         if (Math.abs(toNumeric(rawRow[colIndex])) > 1e-9) {
           hasNonZeroValue = true
           break
@@ -421,6 +434,9 @@ function buildPpicResult(
       const shiftMap = dayShiftItems.get(dateKey) ?? new Map<EepeShiftCode, Map<string, number>>()
 
       for (const { shift, colIndex } of shifts) {
+        if (isErrorDisplayValue(displayRow[colIndex])) {
+          continue
+        }
         const value = toNumeric(rawRow[colIndex])
         const itemMap = shiftMap.get(shift) ?? new Map<string, number>()
         if (Math.abs(value) > 1e-9) {

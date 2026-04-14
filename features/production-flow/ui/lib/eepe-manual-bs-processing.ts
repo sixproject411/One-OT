@@ -45,6 +45,7 @@ export type EepeManualMetricsByLine = Record<
   string,
   Partial<Record<string, number>>
 >;
+export type EepeManualSnapEnabledByLine = Record<string, boolean>;
 export interface EepeManualTotalModeLineConfig {
   autoAdjust?: EepeManualAutoAdjustConfig;
   maxByMetric?: Partial<Record<string, number>>;
@@ -898,10 +899,21 @@ function snapToStepInt(value: number, step: number) {
   return Math.round(value / step) * step;
 }
 
+export function applySnapLogic(value: number, enabled: boolean): number {
+  if (!enabled || !Number.isFinite(value)) {
+    return value;
+  }
+
+  const valueInt = toPercentInt(value);
+  const snappedInt = snapToStepInt(valueInt, ESTIMASI_SNAP_STEP_INT);
+  return fromPercentInt(snappedInt);
+}
+
 function buildSnappedBalancedComponentEstimates(
   targetTotal: number,
   rawByMetric: Partial<Record<string, number>>,
   capsByMetric: Partial<Record<string, number>> = {},
+  snapEnabled = true,
 ): Partial<Record<string, number>> {
   if (!Number.isFinite(targetTotal) || targetTotal < 0) {
     return {};
@@ -924,10 +936,12 @@ function buildSnappedBalancedComponentEstimates(
       return;
     }
 
-    // Use dynamic snap step: finer granularity for very small values
     const rawInt = toPercentInt(raw);
-    const snapStep = rawInt > 0 && rawInt < ESTIMASI_SNAP_STEP_INT ? 1 : ESTIMASI_SNAP_STEP_INT;
-    const snappedInt = snapToStepInt(rawInt, snapStep);
+    const snapStep =
+      snapEnabled && rawInt > 0 && rawInt < ESTIMASI_SNAP_STEP_INT
+        ? 1
+        : ESTIMASI_SNAP_STEP_INT;
+    const snappedInt = snapEnabled ? snapToStepInt(rawInt, snapStep) : rawInt;
     const capInt = capsIntByMetric.get(metric) ?? Number.POSITIVE_INFINITY;
     snappedByMetric.set(metric, Math.max(0, Math.min(snappedInt, capInt)));
   });
@@ -1663,7 +1677,12 @@ function buildTotalModeLineEstimates(
 
   const snappedUnlocked =
     unlockedMetrics.length > 0
-      ? buildSnappedBalancedComponentEstimates(remainingTarget, allocations, capsByMetric)
+      ? buildSnappedBalancedComponentEstimates(
+          remainingTarget,
+          allocations,
+          capsByMetric,
+          true,
+        )
       : {};
   const snapped: Partial<Record<string, number>> = { ...snappedUnlocked };
   Object.entries(fixedByMetric).forEach(([metric, value]) => {
@@ -1719,6 +1738,7 @@ export function injectEepeManualEstimasiColumn(
   modeByLine: EepeManualModeByLine,
   metricsByLine: EepeManualMetricsByLine,
   totalModeConfigByLine: EepeManualTotalModeConfigByLine = {},
+  snapEnabledByLine: EepeManualSnapEnabledByLine = {},
 ): {
   aoa: CellValue[][];
   missingBaselineLines: string[];
@@ -1790,6 +1810,7 @@ export function injectEepeManualEstimasiColumn(
 
     if (lineMode === "per-metric") {
       const lineMetrics = metricsByLine[lineLabel] ?? {};
+      const snapEnabled = snapEnabledByLine[lineLabel] ?? false;
       const rawByMetric: Partial<Record<string, number>> = {};
 
       let totalFromMetrics = 0;
@@ -1811,6 +1832,8 @@ export function injectEepeManualEstimasiColumn(
       const snapped = buildSnappedBalancedComponentEstimates(
         totalFromMetrics,
         rawByMetric,
+        {},
+        snapEnabled,
       );
       const result: Partial<Record<string, number>> = {
         ...snapped,
@@ -1932,6 +1955,8 @@ export function injectEepeManualEstimasiColumn(
     const snapped = buildSnappedBalancedComponentEstimates(
       totalLineTarget,
       rawByMetric,
+      {},
+      true,
     );
     const hasAnyComponent = Object.keys(snapped).length > 0;
     if (hasAnyComponent) {

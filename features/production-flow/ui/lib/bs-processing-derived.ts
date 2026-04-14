@@ -22,6 +22,7 @@ import {
   type EepeManualProcessingDisplayMode,
   type EepeManualRasaMode,
   type EepeManualReferenceHeaderOptions,
+  type EepeManualSnapEnabledByLine,
   type EepeManualTotalModeConfigByLine,
   type EepeManualLineTotals,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing";
@@ -180,6 +181,7 @@ export function buildEepeProcessingDerivedResult({
   lineEstimationModes,
   previewMetricsByLine,
   previewTotalModeConfigByLine,
+  snapEnabledByLine,
   columnVisibility,
   hideEmptyRows,
   eepeDisplayMode,
@@ -200,6 +202,7 @@ export function buildEepeProcessingDerivedResult({
   lineEstimationModes: EepeManualModeByLine;
   previewMetricsByLine: EepeManualMetricsByLine;
   previewTotalModeConfigByLine: EepeManualTotalModeConfigByLine;
+  snapEnabledByLine: EepeManualSnapEnabledByLine;
   columnVisibility: BsColumnVisibility;
   hideEmptyRows: boolean;
   eepeDisplayMode: EepeManualProcessingDisplayMode;
@@ -241,6 +244,7 @@ export function buildEepeProcessingDerivedResult({
         lineEstimationModes,
         previewMetricsByLine,
         previewTotalModeConfigByLine,
+        snapEnabledByLine,
       )
     : { aoa: aoaWithTotalGroup, missingBaselineLines: [], warningsByLine: {} };
   const aoaWithEstimasi = estimasiResult.aoa;

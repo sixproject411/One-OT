@@ -154,6 +154,7 @@ import {
   type BpSectionMode,
 } from "@/features/production-flow/ui/lib/bp-bs-processing";
 import {
+  applySnapLogic,
   extractEepeManualEstimationsFromTable,
   getDefaultEepeManualLineTotals,
   getDefaultEepeManualMetricsByLine,
@@ -171,6 +172,7 @@ import {
   type EepeManualProcessingDisplayMode,
   type EepeManualReferenceHeaderOptions,
   type EepeManualRasaMode,
+  type EepeManualSnapEnabledByLine,
   type EepeManualTotalModeConfigByLine,
 } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing";
 import {
@@ -2850,6 +2852,8 @@ interface EepeManualLineEstimationCardProps {
     metric: string,
     value: string,
   ) => void;
+  snapToggle?: boolean;
+  onSnapToggleChange?: (value: boolean) => void;
 }
 
 const EepeManualLineEstimationCard = memo(
@@ -2878,6 +2882,8 @@ const EepeManualLineEstimationCard = memo(
     onFixedOverrideChange,
     onMaxThresholdChange,
     onMetricEstimationChange,
+    snapToggle = false,
+    onSnapToggleChange,
   }: EepeManualLineEstimationCardProps) {
     const referenceLabel = useMemo(
       () => formatEepeAutoAdjustSourceLabel(autoAdjustConfig),
@@ -2960,6 +2966,21 @@ const EepeManualLineEstimationCard = memo(
                 <SelectItem value="per-metric">Isi per-metric</SelectItem>
               </SelectContent>
             </Select>
+            {lineMode === "per-metric" && (
+              <div className="mt-2 flex items-center gap-2">
+                <Switch
+                  id={`snap-toggle-${lineLabel}`}
+                  checked={snapToggle}
+                  onCheckedChange={onSnapToggleChange}
+                />
+                <Label
+                  htmlFor={`snap-toggle-${lineLabel}`}
+                  className="cursor-pointer text-xs"
+                >
+                  Snap ke 0.05
+                </Label>
+              </div>
+            )}
           </div>
         </div>
 
@@ -3514,6 +3535,8 @@ function BsProcessingPanel({
   const [isSavingEstimations, setIsSavingEstimations] = useState(false);
   const [isLoadingEstimationsFromTable, setIsLoadingEstimationsFromTable] =
     useState(false);
+  const [snapToStepByLine, setSnapToStepByLine] =
+    useState<EepeManualSnapEnabledByLine>({});
   const [eepeSubTab, setEepeSubTab] = useState<BsEepeSubTab>("processing");
   const [bpSubTab, setBpSubTab] = useState<BsBpSubTab>("processing");
   const [bpDisabledMetrics, setBpDisabledMetrics] = useState<Set<string>>(new Set());
@@ -4396,6 +4419,7 @@ function BsProcessingPanel({
             lineEstimationModes: debouncedLineEstimationModes,
             previewMetricsByLine: debouncedPreviewMetricsByLine,
             previewTotalModeConfigByLine: debouncedPreviewTotalModeConfigByLine,
+            snapEnabledByLine: snapToStepByLine,
             columnVisibility,
             hideEmptyRows,
             eepeDisplayMode,
@@ -4417,6 +4441,7 @@ function BsProcessingPanel({
       debouncedPreviewLineTotals,
       debouncedPreviewMetricsByLine,
       debouncedPreviewTotalModeConfigByLine,
+      snapToStepByLine,
       eepeDisplayMode,
       eepeRasaMode,
       eepeTotalPlacement,
@@ -4579,12 +4604,22 @@ function BsProcessingPanel({
   );
   const handleMetricEstimationChange = useCallback(
     (lineLabel: string, metric: string, value: string) => {
+      const parsed = parseMetricInput(value);
+      const snapEnabled = snapToStepByLine[lineLabel] ?? false;
+      const snapped =
+        typeof parsed === "number" && Number.isFinite(parsed)
+          ? applySnapLogic(parsed, snapEnabled)
+          : parsed;
+      const displayValue =
+        typeof snapped === "number" && Number.isFinite(snapped)
+          ? snapped.toFixed(2)
+          : value;
       setLineMetricEstimationInputs((prev) => ({
         ...prev,
-        [lineLabel]: { ...(prev[lineLabel] ?? {}), [metric]: value },
+        [lineLabel]: { ...(prev[lineLabel] ?? {}), [metric]: displayValue },
       }));
     },
-    [],
+    [snapToStepByLine],
   );
 
   const activeColumnVisibilityCount = useMemo(
@@ -6433,6 +6468,13 @@ function BsProcessingPanel({
                   onFixedOverrideChange={handleFixedOverrideChange}
                   onMaxThresholdChange={handleMaxThresholdChange}
                   onMetricEstimationChange={handleMetricEstimationChange}
+                  snapToggle={snapToStepByLine[lineLabel] ?? false}
+                  onSnapToggleChange={(value) =>
+                    setSnapToStepByLine((prev) => ({
+                      ...prev,
+                      [lineLabel]: value,
+                    }))
+                  }
                 />
               ))}
             </div>

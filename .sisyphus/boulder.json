@@ -1,80 +1,23 @@
 {
-  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/mpp-period-marker-compat-fix.md",
-  "started_at": "2026-04-14T03:08:42.035Z",
+  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/eepe-snap-toggle.md",
+  "started_at": "2026-04-14T06:33:57.677Z",
   "session_ids": [
-    "ses_27f00ede6ffeCQvFKt5Vdjiq46",
-    "ses_27607e9d7ffe6c98Ql21bp8O3T",
-    "ses_27607ea07ffeS2WUf2apmdl2Gt"
+    "ses_275546527ffeALlXLea8e3ccgm"
   ],
   "session_origins": {
-    "ses_27f00ede6ffeCQvFKt5Vdjiq46": "direct",
-    "ses_27607e9d7ffe6c98Ql21bp8O3T": "appended",
-    "ses_27607ea07ffeS2WUf2apmdl2Gt": "appended"
+    "ses_275546527ffeALlXLea8e3ccgm": "direct"
   },
-  "plan_name": "mpp-period-marker-compat-fix",
+  "plan_name": "eepe-snap-toggle",
   "agent": "atlas",
   "task_sessions": {
     "todo:1": {
       "task_key": "todo:1",
       "task_label": "1",
-      "task_title": "Implement deterministic first contiguous month-span selection in MPP parser",
-      "session_id": "ses_27602ce81ffeSSMePOPrbvv5BX",
+      "task_title": "Add snap toggle state dan UI component",
+      "session_id": "ses_275475d08ffee4FyhLQEYbnpCm",
       "agent": "Sisyphus-Junior",
-      "category": "unspecified-high",
-      "updated_at": "2026-04-14T03:20:49.800Z"
-    },
-    "todo:2": {
-      "task_key": "todo:2",
-      "task_label": "2",
-      "task_title": "Remove header-based dataset marker requirement for date columns",
-      "session_id": "ses_275fb6b37ffepGQcvI6j3lLG5q",
-      "agent": "Sisyphus-Junior",
-      "category": "quick",
-      "updated_at": "2026-04-14T03:26:41.175Z"
-    },
-    "todo:3": {
-      "task_key": "todo:3",
-      "task_label": "3",
-      "task_title": "Enforce row-marker-based dataset classification with strict normalization",
-      "session_id": "ses_275f2e877ffejbuVzUoSAipCpO",
-      "agent": "Sisyphus-Junior",
-      "category": "unspecified-high",
-      "updated_at": "2026-04-14T03:38:05.439Z"
-    },
-    "todo:4": {
-      "task_key": "todo:4",
-      "task_label": "4",
-      "task_title": "Add deterministic validation branches for unusable first span and invalid source-marker rows",
-      "session_id": "ses_275ebffcfffeTlLtXesA8yAZc6",
-      "agent": "Sisyphus-Junior",
-      "category": "quick",
-      "updated_at": "2026-04-14T03:44:55.560Z"
-    },
-    "todo:5": {
-      "task_key": "todo:5",
-      "task_label": "5",
-      "task_title": "Align upload actionable messaging with updated parser semantics",
-      "session_id": "ses_275e6a197ffeTCrcQFTB7iMpEo",
-      "agent": "Sisyphus-Junior",
-      "category": "quick",
-      "updated_at": "2026-04-14T03:48:45.835Z"
-    },
-    "todo:6": {
-      "task_key": "todo:6",
-      "task_label": "6",
-      "task_title": "Execute static and scripted verification with evidence capture",
-      "session_id": "ses_275e2f623ffeMQ69w6xei043Kd",
-      "agent": "Sisyphus-Junior",
-      "category": "unspecified-high",
-      "updated_at": "2026-04-14T03:55:28.555Z"
-    },
-    "final-wave:f1": {
-      "task_key": "final-wave:f1",
-      "task_label": "F1",
-      "task_title": "Plan Compliance Audit — oracle",
-      "session_id": "ses_275d562caffepaUQPOc6SLb9rw",
-      "agent": "oracle",
-      "updated_at": "2026-04-14T04:07:41.711Z"
+      "category": "visual-engineering",
+      "updated_at": "2026-04-14T06:56:05.640Z"
     }
   }
 }

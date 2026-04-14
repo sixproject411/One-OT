@@ -99,7 +99,7 @@ Wave 2: validation + flow alignment + verification
 > Implementation + Test = ONE task. Never separate.
 > EVERY task MUST have: Agent Profile + Parallelization + QA Scenarios.
 
-- [ ] 1. Implement deterministic first contiguous month-span selection in MPP parser
+- [x] 1. Implement deterministic first contiguous month-span selection in MPP parser
 
   **What to do**: In `features/production-flow/model/presets/mpp-preset.ts`, introduce logic that identifies contiguous date columns matching `monthKey` and explicitly locks to the first valid contiguous span encountered in date row (row 3 human / `dateHeaderRowIndex`). Export/retain data needed to ignore later duplicate spans.
   **Must NOT do**: Do not infer dataset (`Real/Rencana`) from row2 period markers (`P1..P5`).
@@ -138,7 +138,7 @@ Wave 2: validation + flow alignment + verification
 
   **Commit**: NO | Message: `fix(mpp): lock first month span deterministically` | Files: `features/production-flow/model/presets/mpp-preset.ts`
 
-- [ ] 2. Remove header-based dataset marker requirement for date columns
+- [x] 2. Remove header-based dataset marker requirement for date columns
 
   **What to do**: Update `getDateColumns`/related structures in `mpp-preset.ts` so date columns are selected by month-span position only; row2 values (`P1..P5`, blank, etc.) should be treated as metadata and not used for dataset assignment.
   **Must NOT do**: Do not drop invalid-date-header checks unrelated to dataset mapping.

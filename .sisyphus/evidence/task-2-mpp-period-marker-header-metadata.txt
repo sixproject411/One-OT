@@ -1,0 +1,31 @@
+Task: Remove header-based dataset marker requirement for MPP date columns.
+
+File changed:
+- features/production-flow/model/presets/mpp-preset.ts
+
+Verification focus:
+1) Date-column selection in getDateColumns is now month-span only.
+   - Removed dependency on row2 marker values (REAL/RENCANA/P1..P5/blank/etc).
+   - Removed unknown-marker collection and marker-gated date-column rejection.
+
+2) extractMppMonthlyRows no longer blocks extraction because row2 marker tokens above date headers are unknown.
+   - Removed unknown-marker-based header failure branch.
+   - Removed per-column dataset marker filtering in date iteration.
+   - Dataset assignment remains row-level using sourceMarker (column B):
+     REAL -> "MPP Real", RENCANA -> "MPP Rencana".
+
+3) Month-span behavior preserved.
+   - getDateColumns still reads first contiguous date span for target monthKey.
+   - scan still closes when the contiguous span ends (Task1 deterministic behavior retained).
+
+Command run:
+- pnpm lint "features/production-flow/model/presets/mpp-preset.ts"
+
+Result:
+- Lint passed (no ESLint errors reported).
+
+Regression fix (gate failure follow-up):
+4) `invalidHeaders` reactivated without marker dependency.
+   - `getDateColumns` now populates `invalidHeaders` when first contiguous month span has a non-date/non-target token at its closing boundary.
+   - It also checks the immediate adjacent header cell after the span and flags it if non-empty and non-date for target month.
+   - Validation remains header-based only (`parseMonthDateKey`), no row2 marker (`REAL/RENCANA`/`P1..P5`) gating is reintroduced.

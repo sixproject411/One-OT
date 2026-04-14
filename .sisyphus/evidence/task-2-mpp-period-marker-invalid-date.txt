@@ -1,0 +1,32 @@
+Task: Confirm invalid date-header validation behavior is preserved while removing row2 marker dependency.
+
+Scope checked in:
+- features/production-flow/model/presets/mpp-preset.ts
+
+Validation notes:
+1) parseMonthDateKey remains unchanged.
+   - Accepts Date, Excel serial number, or numeric-day text.
+   - Non-date-like values still return null.
+
+2) getDateColumns date-span parsing remains month-driven and contiguous.
+   - A cell is treated as date column only if parseMonthDateKey(raw, monthKey) resolves and matches monthKey.
+   - Non-date cells still terminate active contiguous span once started.
+
+3) Existing non-date protections are not weakened.
+   - No new broad parsing fallback was introduced.
+   - invalidHeaders pathway remains present and unchanged in behavior (currently empty collector, same as before this task).
+
+4) Marker-specific rejection removed by design.
+   - Row2 tokens (P1..P5/blank/etc.) are now metadata only for date-column acceptance.
+   - This addresses prior unknown-marker failure mode without changing date parse rules.
+
+5) Proof `invalidHeaders` can be populated in malformed cases.
+   - In `getDateColumns`, once first contiguous span starts, encountering non-empty non-date/non-target token now calls `addInvalidHeader(...)` before span closes.
+   - Additional adjacency guard checks the immediate next header cell after the last valid span date; if it contains non-empty malformed token, it is also added to `invalidHeaders`.
+   - Therefore `extractMppMonthlyRows` branch `if (invalidHeaders.length > 0) throw ...` is functionally reachable again for malformed headers.
+
+Command run:
+- pnpm lint "features/production-flow/model/presets/mpp-preset.ts"
+
+Result:
+- Lint passed.

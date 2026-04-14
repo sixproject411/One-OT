@@ -73,14 +73,12 @@ export interface MppPivotBuildResult {
 
 interface MppDateColumnInfo {
   colIndex: number
-  datasetName: "MPP Rencana" | "MPP Real"
   dateKey: string
 }
 
 interface MppDateColumnExtractionResult {
   columns: MppDateColumnInfo[]
   invalidHeaders: string[]
-  unknownMarkers: string[]
 }
 
 interface MppPivotEntry {
@@ -121,7 +119,7 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
   }
 
   const range = XLSX.utils.decode_range(worksheet["!ref"])
-  const { columns: dateColumns, invalidHeaders, unknownMarkers } = getDateColumns(
+  const { columns: dateColumns, invalidHeaders } = getDateColumns(
     worksheet,
     monthlySheet.dateHeaderRowIndex,
     range.e.c,
@@ -132,21 +130,12 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
   }
 
   if (dateColumns.length === 0) {
-    if (unknownMarkers.length > 0) {
-      throw new Error(
-        `Struktur header tanggal MPP tidak valid pada sheet "${monthlySheet.sheetName}": tidak ada kolom tanggal yang bisa dipetakan untuk ${monthKey} karena marker di atas tanggal tidak dikenali (${unknownMarkers.join(", ")}). Periksa marker header pada baris ${monthlySheet.dateHeaderRowIndex} (harus REAL/RENCANA) tepat di atas tanggal baris ${monthlySheet.dateHeaderRowIndex + 1}.`,
-      )
-    }
-
     return null
   }
-
-  const hasRealDateColumns = dateColumns.some((column) => column.datasetName === "MPP Real")
 
   const rows: MppExtractRow[] = []
   let skippedStructuralRows = 0
   let skippedOutOfScopeRows = 0
-  let hasRealSourceRows = false
 
   for (let rowIndex = monthlySheet.dateHeaderRowIndex + 1; rowIndex <= range.e.r; rowIndex += 1) {
     const sourceMarker = readCellText(worksheet, rowIndex, 1)
@@ -168,10 +157,6 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
       continue
     }
 
-    if (sourceMarker === "REAL") {
-      hasRealSourceRows = true
-    }
-
     if (!lineLabel || !lineLabel.startsWith("LINE ")) {
       skippedStructuralRows += 1
       continue
@@ -188,11 +173,7 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
 
     const rowDatasetName = sourceMarker === "REAL" ? "MPP Real" : "MPP Rencana"
 
-    for (const { colIndex, dateKey, datasetName: colDatasetName } of dateColumns) {
-      if (colDatasetName !== rowDatasetName) {
-        continue
-      }
-
+    for (const { colIndex, dateKey } of dateColumns) {
       const value = toNumericValue(worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })]?.v)
       if (value === null) {
         continue
@@ -209,13 +190,6 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
         value,
       })
     }
-  }
-
-  if (hasRealSourceRows && !hasRealDateColumns) {
-    const unknownMarkerDetail = unknownMarkers.length > 0 ? ` Marker tidak dikenali di atas kolom tanggal: ${unknownMarkers.join(", ")}.` : ""
-    throw new Error(
-      `Struktur REAL MPP tidak valid pada sheet "${monthlySheet.sheetName}": ditemukan baris sumber REAL tetapi kolom tanggal REAL tidak terdeteksi untuk ${monthKey}. Periksa marker header pada baris ${monthlySheet.dateHeaderRowIndex} (harus REAL/RENCANA) tepat di atas tanggal baris ${monthlySheet.dateHeaderRowIndex + 1}.${unknownMarkerDetail}`,
-    )
   }
 
   if (rows.length === 0) {
@@ -603,35 +577,42 @@ function getDateColumns(
 ): MppDateColumnExtractionResult {
   const columns: MppDateColumnInfo[] = []
   const invalidHeaders: string[] = []
-  const unknownMarkers: string[] = []
   let hasStartedDateSpan = false
+  let hasClosedDateSpan = false
+  let firstDateSpanEndCol: number | null = null
+
+  const addInvalidHeader = (colIndex: number, raw: unknown): void => {
+    const text = normalizeText(raw)
+    if (!text) {
+      return
+    }
+
+    const formatted = `${text} (kolom ${colIndex + 1})`
+    if (!invalidHeaders.includes(formatted)) {
+      invalidHeaders.push(formatted)
+    }
+  }
 
   for (let colIndex = 0; colIndex <= maxColIndex; colIndex += 1) {
+    if (hasClosedDateSpan) {
+      break
+    }
+
     const raw = worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })]?.v
     if (raw === null || raw === undefined || raw === "") {
       if (hasStartedDateSpan) {
+        hasClosedDateSpan = true
         break
       }
       continue
     }
 
-    const dateKey = parseMonthDateKey(raw, monthKey)
+    const parsedDateKey = parseMonthDateKey(raw, monthKey)
+    const dateKey = parsedDateKey && parsedDateKey.startsWith(monthKey) ? parsedDateKey : null
     if (dateKey) {
       hasStartedDateSpan = true
-      const marker = readCellText(worksheet, rowIndex - 1, colIndex)
-      let datasetName: MppDatasetName | null = null
-      if (marker === "REAL") {
-        datasetName = "MPP Real"
-      } else if (marker === "RENCANA") {
-        datasetName = "MPP Rencana"
-      }
-
-      if (!datasetName) {
-        unknownMarkers.push(marker || `kolom ${colIndex + 1}`)
-        continue
-      }
-
-      columns.push({ colIndex, datasetName, dateKey })
+      firstDateSpanEndCol = colIndex
+      columns.push({ colIndex, dateKey })
       continue
     }
 
@@ -639,35 +620,27 @@ function getDateColumns(
       continue
     }
 
-    const nextDateDistance = getNextDateHeaderDistance(worksheet, rowIndex, colIndex + 1, maxColIndex, monthKey)
-    if (nextDateDistance !== null && nextDateDistance <= 2) {
-      invalidHeaders.push(normalizeText(raw) || `kolom ${colIndex + 1}`)
-      continue
+    addInvalidHeader(colIndex, raw)
+    hasClosedDateSpan = true
+    break
+  }
+
+  if (firstDateSpanEndCol !== null) {
+    const adjacentCol = firstDateSpanEndCol + 1
+    if (adjacentCol <= maxColIndex) {
+      const adjacentRaw = worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: adjacentCol })]?.v
+      const parsedAdjacentDateKey = parseMonthDateKey(adjacentRaw, monthKey)
+      const adjacentDateKey = parsedAdjacentDateKey && parsedAdjacentDateKey.startsWith(monthKey) ? parsedAdjacentDateKey : null
+      if (!adjacentDateKey) {
+        const hasAdjacentValue = adjacentRaw !== null && adjacentRaw !== undefined && adjacentRaw !== ""
+        if (hasAdjacentValue) {
+          addInvalidHeader(adjacentCol, adjacentRaw)
+        }
+      }
     }
   }
 
-  return { columns, invalidHeaders, unknownMarkers }
-}
-
-function getNextDateHeaderDistance(
-  worksheet: XLSX.WorkSheet,
-  rowIndex: number,
-  startColIndex: number,
-  maxColIndex: number,
-  monthKey: string,
-): number | null {
-  for (let colIndex = startColIndex; colIndex <= maxColIndex; colIndex += 1) {
-    const raw = worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })]?.v
-    if (raw === null || raw === undefined || raw === "") {
-      continue
-    }
-
-    if (parseMonthDateKey(raw, monthKey)) {
-      return colIndex - startColIndex + 1
-    }
-  }
-
-  return null
+  return { columns, invalidHeaders }
 }
 
 function parseMonthDateKey(value: unknown, monthKey: string): string | null {

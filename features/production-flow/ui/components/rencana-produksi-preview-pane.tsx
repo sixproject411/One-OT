@@ -1000,107 +1000,110 @@ export function RencanaProduksiPreviewPane({
                     onClick={async () => {
                       if (!user || !mppExtractionResult) return
                       setIsSavingToDb(true)
-                      const monthKey = mppExtractionResult.monthKey
-                      if (!monthKey) {
-                        toast.error("Month MPP tidak valid")
-                        setIsSavingToDb(false)
-                        return
-                      }
+                      try {
+                        const monthKey = mppExtractionResult.monthKey
+                        if (!monthKey) {
+                          toast.error("Month MPP tidak valid")
+                          return
+                        }
 
-                      if (reportMonth && reportMonth !== monthKey) {
-                        toast.error("Month MPP tidak sinkron dengan bulan verifikasi")
-                        setIsSavingToDb(false)
-                        return
-                      }
+                        if (reportMonth && reportMonth !== monthKey) {
+                          toast.error("Month MPP tidak sinkron dengan bulan verifikasi")
+                          return
+                        }
 
-                      if (!mppExtractionResult.rows.length) {
-                        toast.error("Tidak ada data MPP NJP (karton) yang valid untuk disimpan")
-                        setIsSavingToDb(false)
-                        return
-                      }
+                        if (!mppExtractionResult.rows.length) {
+                          toast.error("Tidak ada data MPP NJP (karton) yang valid untuk disimpan")
+                          return
+                        }
 
-                      if (!reportMonth) {
-                        toast.error("Pilih bulan verifikasi terlebih dahulu")
-                        setIsSavingToDb(false)
-                        return
-                      }
+                        if (!reportMonth) {
+                          toast.error("Pilih bulan verifikasi terlebih dahulu")
+                          return
+                        }
 
-                      const savedBy = {
-                        uid: user.uid,
-                        fullName: userProfile?.fullName ?? undefined,
-                      }
-                      const rencanaRows = mppExtractionResult.datasets["MPP Rencana"]
-                      const realRows = mppExtractionResult.datasets["MPP Real"]
+                        const savedBy = {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        }
+                        const rencanaRows = mppExtractionResult.datasets["MPP Rencana"]
+                        const realRows = mppExtractionResult.datasets["MPP Real"]
 
-                      const rencanaPivot = buildMppMonthlyPivot(rencanaRows, {
-                        monthKey,
-                        datasetName: "MPP Rencana",
-                        weeklyOptions: {
-                          mode: weekGroupingMode,
-                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
-                        },
-                      })
-
-                      const realPivot = buildMppMonthlyPivot(realRows, {
-                        monthKey,
-                        datasetName: "MPP Real",
-                        weeklyOptions: {
-                          mode: weekGroupingMode,
-                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
-                        },
-                      })
-
-                      const rencanaResult = await saveMppRencanaByMonth(projectId, monthKey, {
-                        aoa: serializeAoa(rencanaPivot.aoa as unknown[][]),
-                        metadata: {
-                          fileName,
-                          presetId: "mpp",
+                        const rencanaPivot = buildMppMonthlyPivot(rencanaRows, {
                           monthKey,
-                          weekMode: weekGroupingMode,
-                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
-                          sheetName: mppExtractionResult.sheetName,
-                          rowCount: rencanaPivot.rowCount,
-                          colCount: rencanaPivot.colCount,
-                        },
-                        savedBy,
-                      })
-                      const realResult = await saveMppRealByMonth(projectId, monthKey, {
-                        aoa: serializeAoa(realPivot.aoa as unknown[][]),
-                        metadata: {
-                          fileName,
-                          presetId: "mpp",
+                          datasetName: "MPP Rencana",
+                          weeklyOptions: {
+                            mode: weekGroupingMode,
+                            customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                          },
+                        })
+
+                        const realPivot = buildMppMonthlyPivot(realRows, {
                           monthKey,
-                          weekMode: weekGroupingMode,
-                          customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
-                          sheetName: mppExtractionResult.sheetName,
-                          rowCount: realPivot.rowCount,
-                          colCount: realPivot.colCount,
-                        },
-                        savedBy,
-                      })
-                      setIsSavingToDb(false)
-                      if (rencanaResult.error && realResult.error) {
-                        toast.error("Gagal menyimpan MPP Rencana dan MPP Real", {
-                          description: `${rencanaResult.error} | ${realResult.error}`,
+                          datasetName: "MPP Real",
+                          weeklyOptions: {
+                            mode: weekGroupingMode,
+                            customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                          },
                         })
-                        return
-                      }
 
-                      if (rencanaResult.error) {
-                        toast.error("MPP Real berhasil disimpan, tetapi gagal menyimpan MPP Rencana", {
-                          description: rencanaResult.error,
+                        const rencanaResult = await saveMppRencanaByMonth(projectId, monthKey, {
+                          aoa: serializeAoa(rencanaPivot.aoa as unknown[][]),
+                          metadata: {
+                            fileName,
+                            presetId: "mpp",
+                            monthKey,
+                            weekMode: weekGroupingMode,
+                            customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                            sheetName: mppExtractionResult.sheetName,
+                            rowCount: rencanaPivot.rowCount,
+                            colCount: rencanaPivot.colCount,
+                          },
+                          savedBy,
                         })
-                        return
-                      }
-
-                      if (realResult.error) {
-                        toast.error("MPP Rencana berhasil disimpan, tetapi gagal menyimpan MPP Real", {
-                          description: realResult.error,
+                        const realResult = await saveMppRealByMonth(projectId, monthKey, {
+                          aoa: serializeAoa(realPivot.aoa as unknown[][]),
+                          metadata: {
+                            fileName,
+                            presetId: "mpp",
+                            monthKey,
+                            weekMode: weekGroupingMode,
+                            customEndDays: weekGroupingMode === "custom" ? weekGroupingCustomEndDays : [],
+                            sheetName: mppExtractionResult.sheetName,
+                            rowCount: realPivot.rowCount,
+                            colCount: realPivot.colCount,
+                          },
+                          savedBy,
                         })
-                        return
-                      }
+                        if (rencanaResult.error && realResult.error) {
+                          toast.error("Gagal menyimpan MPP Rencana dan MPP Real", {
+                            description: `${rencanaResult.error} | ${realResult.error}`,
+                          })
+                          return
+                        }
 
-                      toast.success("Data MPP Rencana dan MPP Real berhasil disimpan ke database")
+                        if (rencanaResult.error) {
+                          toast.error("MPP Real berhasil disimpan, tetapi gagal menyimpan MPP Rencana", {
+                            description: rencanaResult.error,
+                          })
+                          return
+                        }
+
+                        if (realResult.error) {
+                          toast.error("MPP Rencana berhasil disimpan, tetapi gagal menyimpan MPP Real", {
+                            description: realResult.error,
+                          })
+                          return
+                        }
+
+                        toast.success("Data MPP Rencana dan MPP Real berhasil disimpan ke database")
+                      } catch (saveError) {
+                        toast.error("Gagal memproses simpan MPP. Periksa marker/header MPP Real dan MPP Rencana, lalu coba lagi.", {
+                          description: saveError instanceof Error ? saveError.message : "Terjadi error saat memproses data MPP",
+                        })
+                      } finally {
+                        setIsSavingToDb(false)
+                      }
                     }}
                     disabled={isSavingToDb || !user || !hasMppExtraction}
                     className="w-full justify-center sm:w-auto"

@@ -1,55 +1,26 @@
 {
-  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/mpp-item-tab-loading-stuck.md",
-  "started_at": "2026-04-12T22:05:59.986Z",
+  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/mpp-period-marker-compat-fix.md",
+  "started_at": "2026-04-14T03:08:42.035Z",
   "session_ids": [
     "ses_27f00ede6ffeCQvFKt5Vdjiq46",
-    "ses_27c4379fdffe2YIbrx9UEvh5WE",
-    "ses_27c438369ffe2UJuF2D1mf7GJL",
-    "ses_27c43833fffervjobhxjtDhNJQ"
+    "ses_27607e9d7ffe6c98Ql21bp8O3T",
+    "ses_27607ea07ffeS2WUf2apmdl2Gt"
   ],
   "session_origins": {
     "ses_27f00ede6ffeCQvFKt5Vdjiq46": "direct",
-    "ses_27c4379fdffe2YIbrx9UEvh5WE": "appended",
-    "ses_27c438369ffe2UJuF2D1mf7GJL": "appended",
-    "ses_27c43833fffervjobhxjtDhNJQ": "appended"
+    "ses_27607e9d7ffe6c98Ql21bp8O3T": "appended",
+    "ses_27607ea07ffeS2WUf2apmdl2Gt": "appended"
   },
-  "plan_name": "mpp-item-tab-loading-stuck",
+  "plan_name": "mpp-period-marker-compat-fix",
   "agent": "atlas",
   "task_sessions": {
     "todo:1": {
       "task_key": "todo:1",
       "task_label": "1",
-      "task_title": "Add explicit MPP mapping subscription status to `ItemDatabaseTab`",
-      "session_id": "ses_27c438369ffe2UJuF2D1mf7GJL",
+      "task_title": "Implement deterministic first contiguous month-span selection in MPP parser",
+      "session_id": "ses_27607ea07ffeS2WUf2apmdl2Gt",
       "agent": "explore",
-      "updated_at": "2026-04-12T22:08:54.644Z"
-    },
-    "todo:2": {
-      "task_key": "todo:2",
-      "task_label": "2",
-      "task_title": "Decouple MPP mapping failure from the global Item tab loader",
-      "session_id": "ses_27c3e4aa2ffetTINoJT3mLqsOZ",
-      "agent": "Sisyphus-Junior",
-      "category": "visual-engineering",
-      "updated_at": "2026-04-12T22:16:28.682Z"
-    },
-    "todo:3": {
-      "task_key": "todo:3",
-      "task_label": "3",
-      "task_title": "Verify the loading fix with targeted lint",
-      "session_id": "ses_27c3a3ab4ffeSpbHWQ5s5lFg9Q",
-      "agent": "Sisyphus-Junior",
-      "category": "quick",
-      "updated_at": "2026-04-12T22:18:22.832Z"
-    },
-    "final-wave:f1": {
-      "task_key": "final-wave:f1",
-      "task_label": "F1",
-      "task_title": "Plan Compliance Audit — oracle",
-      "session_id": "ses_27c35a856ffeEZOMOGQNRUQ7is",
-      "agent": "Sisyphus-Junior",
-      "category": "writing",
-      "updated_at": "2026-04-12T22:23:26.762Z"
+      "updated_at": "2026-04-14T03:10:35.449Z"
     }
   }
 }

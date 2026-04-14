@@ -257,6 +257,13 @@ function buildLhpPresetMismatchMessage(workbook: XLSX.WorkBook, detected: Monthl
   return [`Preset terdeteksi ${detected}, bukan LHP Input FG`, formatLhpInputFgDebugInfo(inspectLhpInputFgWorkbook(workbook))].join("\n")
 }
 
+function buildMppActionableError(message: string, monthKey: string): string {
+  return [
+    `Validasi parser MPP gagal: ${message}`,
+    `Periksa marker/header MPP Real dan MPP Rencana pada bulan ${monthKey}, lalu upload ulang file.`,
+  ].join("\n")
+}
+
 export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLabels, reportMonth, setReportMonth }: RencanaProduksiTabProps) {
   const { user, userProfile } = useAuth()
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -2041,7 +2048,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         throw new Error(`Preset terdeteksi ${detected}, bukan mpp`)
       }
 
-      const extracted = extractMppMonthlyRows(workbookForRun, reportMonth)
+      let extracted: MppExtractResult | null = null
+      try {
+        extracted = extractMppMonthlyRows(workbookForRun, reportMonth)
+      } catch (mppError) {
+        throw new Error(buildMppActionableError(mppError instanceof Error ? mppError.message : "Gagal mengekstrak data MPP", reportMonth))
+      }
+
       if (!extracted || extracted.rows.length === 0) {
         throw new Error(`Data MPP tidak ditemukan untuk bulan ${reportMonth}`)
       }
@@ -2424,7 +2437,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           throw new Error("Pilih bulan verifikasi terlebih dahulu")
         }
 
-        const extracted = extractMppMonthlyRows(workbookForRun, selectedMonth)
+        let extracted: MppExtractResult | null = null
+        try {
+          extracted = extractMppMonthlyRows(workbookForRun, selectedMonth)
+        } catch (mppError) {
+          throw new Error(buildMppActionableError(mppError instanceof Error ? mppError.message : "Gagal mengekstrak data MPP", selectedMonth))
+        }
+
         if (!extracted || extracted.rows.length === 0) {
           throw new Error(`Data MPP tidak ditemukan untuk bulan ${selectedMonth}`)
         }

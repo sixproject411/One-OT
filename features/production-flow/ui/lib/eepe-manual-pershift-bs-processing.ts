@@ -103,10 +103,10 @@ function buildRowKey(
   metricCol: number,
   unitCol: number | null,
 ): string {
-  const line = String(row[lineCol] ?? "").trim()
-  const rasa = rasaCol === null ? "TOTAL" : String(row[rasaCol] ?? "").trim()
-  const metric = String(row[metricCol] ?? "").trim()
-  const unit = unitCol === null ? "" : String(row[unitCol] ?? "").trim()
+  const line = normalizeText(row[lineCol])
+  const rasa = rasaCol === null ? "TOTAL" : normalizeText(row[rasaCol])
+  const metric = normalizeText(row[metricCol])
+  const unit = unitCol === null ? "" : normalizeText(row[unitCol])
   return [line, rasa, metric, unit].join("|")
 }
 
@@ -148,12 +148,14 @@ function fillDailyTotalColumns(
     const parts = rowKey.split("|")
     if (parts.length >= 3) {
       const metricRaw = parts[2] ?? ""
-      const baseMetric = metricRaw.replace(/ \(%\)$/, "")
+      const baseMetric = metricRaw.replace(/\s*\(%\)$/, "")
       const [line, rasa] = parts
       const kgKey = [line, rasa, baseMetric, "KG"].join("|")
+      const kgKeyAlt = [line, rasa, baseMetric, ""].join("|")
       const inputKey = [line, rasa, "INPUT", "KG"].join("|")
-      kgRow = rowsByKey.get(kgKey)
-      inputRow = rowsByKey.get(inputKey)
+      const inputKeyAlt = [line, rasa, "INPUT", ""].join("|")
+      kgRow = rowsByKey.get(kgKey) ?? rowsByKey.get(kgKeyAlt)
+      inputRow = rowsByKey.get(inputKey) ?? rowsByKey.get(inputKeyAlt)
     }
   }
 

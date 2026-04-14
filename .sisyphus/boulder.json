@@ -1,23 +1,23 @@
 {
-  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/eepe-snap-toggle.md",
-  "started_at": "2026-04-14T06:33:57.677Z",
+  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/eepe-pershift-grand-total-fix.md",
+  "started_at": "2026-04-14T11:48:08.979Z",
   "session_ids": [
-    "ses_275546527ffeALlXLea8e3ccgm"
+    "ses_274a568abffeqRzH2gJ6ofYIpW"
   ],
   "session_origins": {
-    "ses_275546527ffeALlXLea8e3ccgm": "direct"
+    "ses_274a568abffeqRzH2gJ6ofYIpW": "direct"
   },
-  "plan_name": "eepe-snap-toggle",
+  "plan_name": "eepe-pershift-grand-total-fix",
   "agent": "atlas",
   "task_sessions": {
     "todo:1": {
       "task_key": "todo:1",
       "task_label": "1",
-      "task_title": "Add snap toggle state dan UI component",
-      "session_id": "ses_275475d08ffee4FyhLQEYbnpCm",
+      "task_title": "**Fix GRAND/YTD percentage calculation in pershift display pivot**",
+      "session_id": "ses_2742ab6deffeGY3cVG8lEdXwz7",
       "agent": "Sisyphus-Junior",
-      "category": "visual-engineering",
-      "updated_at": "2026-04-14T06:56:05.640Z"
+      "category": "unspecified-high",
+      "updated_at": "2026-04-14T12:05:12.841Z"
     }
   }
 }

@@ -1,0 +1,11 @@
+Task 3 verification evidence
+
+Command:
+pnpm lint "features/production-flow/ui/components/item-database-tab.tsx" "features/production-flow/data/mpp-item-mapping-firestore.ts"
+
+Result:
+Passed with no ESLint errors.
+
+Scope check:
+- Verified only the two requested files were linted.
+- No product code changes were made for this verification step.

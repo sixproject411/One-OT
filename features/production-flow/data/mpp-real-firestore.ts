@@ -46,7 +46,7 @@ export interface MppRealSavedDocument {
 
 export interface SaveMppRealPayload {
   aoa: (string | number | null)[][]
-  metadata: MppRealSavedMetadata
+  metadata: Omit<MppRealSavedMetadata, "weekMode" | "customEndDays"> & Partial<Pick<MppRealSavedMetadata, "weekMode" | "customEndDays">>
   savedBy: MppRealSavedBy
 }
 
@@ -129,7 +129,14 @@ async function saveMppRealByMonth(projectId: string, monthKey: string, payload: 
 
   try {
     const serializedAoa = serializeAoa(payload.aoa)
-    const metadata = { ...payload.metadata, monthKey: normalizedMonthKey, rowCount: serializedAoa.length, colCount: serializedAoa[0]?.length ?? 0 }
+    const metadata: MppRealSavedMetadata = {
+      ...payload.metadata,
+      monthKey: normalizedMonthKey,
+      weekMode: payload.metadata.weekMode ?? "",
+      customEndDays: payload.metadata.customEndDays ?? [],
+      rowCount: serializedAoa.length,
+      colCount: serializedAoa[0]?.length ?? 0,
+    }
     const docData = { aoa: JSON.stringify(serializedAoa), metadata, savedBy: payload.savedBy, savedAt: serverTimestamp() }
 
     await setDoc(monthlyDocRef(projectId, normalizedMonthKey), docData)

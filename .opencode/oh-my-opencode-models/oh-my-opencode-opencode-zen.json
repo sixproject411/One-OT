@@ -1,0 +1,126 @@
+{
+  "$schema": "https://raw.githubusercontent.com/code-yeongyu/oh-my-opencode/master/assets/oh-my-opencode.schema.json",
+  "agents": {
+    "sisyphus": {
+      "model": "opencode/big-pickle",
+      "variant": "high",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/gpt-5-nano",
+        "opencode/nemotron-3-super-free"
+      ]
+    },
+    "oracle": {
+      "model": "opencode/big-pickle",
+      "variant": "high",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/gpt-5-nano"
+      ]
+    },
+    "librarian": {
+      "model": "opencode/gpt-5-nano",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/big-pickle"
+      ]
+    },
+    "explore": {
+      "model": "opencode/minimax-m2.5-free",
+      "fallback_models": [
+        "opencode/gpt-5-nano",
+        "opencode/nemotron-3-super-free"
+      ]
+    },
+    "multimodal-looker": {
+      "model": "opencode/gpt-5-nano",
+      "fallback_models": [
+        "opencode/big-pickle",
+        "opencode/nemotron-3-super-free"
+      ]
+    },
+    "prometheus": {
+      "model": "opencode/big-pickle",
+      "variant": "high",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/gpt-5-nano"
+      ]
+    },
+    "metis": {
+      "model": "opencode/big-pickle",
+      "variant": "high",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/gpt-5-nano"
+      ]
+    },
+    "momus": {
+      "model": "opencode/big-pickle",
+      "variant": "high",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/gpt-5-nano"
+      ]
+    },
+    "atlas": {
+      "model": "opencode/minimax-m2.5-free",
+      "fallback_models": [
+        "opencode/big-pickle",
+        "opencode/gpt-5-nano",
+        "opencode/nemotron-3-super-free"
+      ]
+    }
+  },
+  "categories": {
+    "visual-engineering": {
+      "model": "opencode/gpt-5-nano",
+      "fallback_models": [
+        "opencode/big-pickle"
+      ]
+    },
+    "ultrabrain": {
+      "model": "opencode/big-pickle",
+      "variant": "high",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/gpt-5-nano"
+      ]
+    },
+    "artistry": {
+      "model": "opencode/gpt-5-nano",
+      "fallback_models": [
+        "opencode/big-pickle"
+      ]
+    },
+    "quick": {
+      "model": "opencode/gpt-5-nano",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/nemotron-3-super-free"
+      ]
+    },
+    "unspecified-low": {
+      "model": "opencode/minimax-m2.5-free",
+      "fallback_models": [
+        "opencode/gpt-5-nano",
+        "opencode/big-pickle"
+      ]
+    },
+    "unspecified-high": {
+      "model": "opencode/big-pickle",
+      "variant": "high",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/gpt-5-nano"
+      ]
+    },
+    "writing": {
+      "model": "opencode/gpt-5-nano",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/big-pickle"
+      ]
+    }
+  }
+}

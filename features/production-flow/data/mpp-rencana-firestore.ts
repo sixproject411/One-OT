@@ -46,7 +46,7 @@ export interface MppRencanaSavedDocument {
 
 export interface SaveMppRencanaPayload {
   aoa: (string | number | null)[][]
-  metadata: MppRencanaSavedMetadata
+  metadata: Omit<MppRencanaSavedMetadata, "weekMode" | "customEndDays"> & Partial<Pick<MppRencanaSavedMetadata, "weekMode" | "customEndDays">>
   savedBy: MppRencanaSavedBy
 }
 
@@ -144,7 +144,14 @@ async function saveMppRencanaByMonth(projectId: string, monthKey: string, payloa
 
   try {
     const serializedAoa = serializeAoa(payload.aoa)
-    const metadata = { ...payload.metadata, monthKey: normalizedMonthKey, rowCount: serializedAoa.length, colCount: serializedAoa[0]?.length ?? 0 }
+    const metadata: MppRencanaSavedMetadata = {
+      ...payload.metadata,
+      monthKey: normalizedMonthKey,
+      weekMode: payload.metadata.weekMode ?? "",
+      customEndDays: payload.metadata.customEndDays ?? [],
+      rowCount: serializedAoa.length,
+      colCount: serializedAoa[0]?.length ?? 0,
+    }
     const docData = { aoa: JSON.stringify(serializedAoa), metadata, savedBy: payload.savedBy, savedAt: serverTimestamp() }
 
     await setDoc(monthlyDocRef(projectId, normalizedMonthKey), docData)

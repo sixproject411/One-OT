@@ -1,0 +1,115 @@
+{
+  "$schema": "https://raw.githubusercontent.com/code-yeongyu/oh-my-opencode/master/assets/oh-my-opencode.schema.json",
+  "agents": {
+    "sisyphus": {
+      "model": "qwen-code/coder-model",
+      "fallback_models": [
+        "opencode/big-pickle",
+        "opencode/minimax-m2.5-free"
+      ]
+    },
+    "oracle": {
+      "model": "qwen-code/coder-model",
+      "fallback_models": [
+        "opencode/big-pickle"
+      ]
+    },
+    "librarian": {
+      "model": "opencode/minimax-m2.5-free",
+      "fallback_models": [
+        "qwen-code/coder-model",
+        "opencode/big-pickle"
+      ]
+    },
+    "explore": {
+      "model": "opencode/minimax-m2.5-free",
+      "fallback_models": [
+        "opencode/nemotron-3-super-free",
+        "qwen-code/coder-model"
+      ]
+    },
+    "multimodal-looker": {
+      "model": "qwen-code/vision-model",
+      "fallback_models": [
+        "opencode/big-pickle",
+        "opencode/minimax-m2.5-free"
+      ]
+    },
+    "prometheus": {
+      "model": "qwen-code/coder-model",
+      "fallback_models": [
+        "opencode/big-pickle",
+        "opencode/minimax-m2.5-free"
+      ]
+    },
+    "metis": {
+      "model": "qwen-code/coder-model",
+      "fallback_models": [
+        "opencode/big-pickle"
+      ]
+    },
+    "momus": {
+      "model": "qwen-code/coder-model",
+      "fallback_models": [
+        "opencode/big-pickle",
+        "opencode/minimax-m2.5-free"
+      ]
+    },
+    "atlas": {
+      "model": "qwen-code/coder-model",
+      "fallback_models": [
+        "opencode/minimax-m2.5-free",
+        "opencode/big-pickle"
+      ]
+    }
+  },
+  "categories": {
+    "visual-engineering": {
+      "model": "qwen-code/vision-model",
+      "fallback_models": [
+        "opencode/big-pickle"
+      ]
+    },
+    "ultrabrain": {
+      "model": "qwen-code/coder-model",
+      "fallback_models": [
+        "opencode/big-pickle",
+        "opencode/minimax-m2.5-free"
+      ]
+    },
+    "artistry": {
+      "model": "qwen-code/vision-model",
+      "fallback_models": [
+        "opencode/big-pickle"
+      ]
+    },
+    "quick": {
+      "model": "opencode/minimax-m2.5-free",
+      "fallback_models": [
+        "opencode/nemotron-3-super-free",
+        "qwen-code/coder-model"
+      ]
+    },
+    "unspecified-low": {
+      "model": "opencode/minimax-m2.5-free",
+      "fallback_models": [
+        "opencode/big-pickle",
+        "qwen-code/coder-model"
+      ]
+    },
+    "unspecified-high": {
+      "model": "qwen-code/coder-model",
+      "fallback_models": [
+        "opencode/big-pickle",
+        "opencode/minimax-m2.5-free"
+      ]
+    },
+    "writing": {
+      "model": "opencode/minimax-m2.5-free",
+      "fallback_models": [
+        "qwen-code/coder-model",
+        "opencode/big-pickle"
+      ]
+    }
+  }
+}

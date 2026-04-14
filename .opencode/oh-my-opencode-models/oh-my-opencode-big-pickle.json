@@ -1,0 +1,71 @@
+{
+  "$schema": "https://raw.githubusercontent.com/code-yeongyu/oh-my-opencode/master/assets/oh-my-opencode.schema.json",
+  "agents": {
+    "sisyphus": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "oracle": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "librarian": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "explore": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "multimodal-looker": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "prometheus": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "metis": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "momus": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "atlas": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    }
+  },
+  "categories": {
+    "visual-engineering": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "ultrabrain": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "artistry": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "quick": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "unspecified-low": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "unspecified-high": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    },
+    "writing": {
+      "model": "opencode/big-pickle",
+      "variant": "default"
+    }
+  }
+}

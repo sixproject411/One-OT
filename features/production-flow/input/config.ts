@@ -36,6 +36,25 @@ export type ProductionFlowBundleSlotId =
   | "downtime"
   | "mpp"
 
+
+export const MPP_ITEM_SOURCE_LABELS = {
+  rencana: "MPP Rencana",
+  real: "MPP Real",
+} as const
+
+export type MppItemSourceKey = keyof typeof MPP_ITEM_SOURCE_LABELS
+export type MppItemSourceLabel = (typeof MPP_ITEM_SOURCE_LABELS)[MppItemSourceKey]
+
+export const MPP_ITEM_SOURCE_DEFAULT: MppItemSourceKey = "rencana"
+export const MPP_ITEM_SOURCE_FALLBACK: MppItemSourceKey = "real"
+
+export const MPP_ITEM_ADDON_VISIBILITY_CONTRACT = {
+  autoVisibleWhenPersistedSourcesExist: true,
+  sourceDefault: MPP_ITEM_SOURCE_DEFAULT,
+  sourceFallback: MPP_ITEM_SOURCE_FALLBACK,
+  sourceLabels: MPP_ITEM_SOURCE_LABELS,
+} as const
+
 interface MarkerConfig {
   primary: string
   aliases: string[]

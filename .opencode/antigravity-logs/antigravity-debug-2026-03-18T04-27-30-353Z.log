@@ -1,0 +1,30 @@
+[2026-03-18T04:28:42.741Z] [QuotaFetch] START accounts=12
+[2026-03-18T04:28:52.156Z] [Quota] declaws12@gmail.com remaining=100.0% status=OK family=claude
+[2026-03-18T04:28:52.157Z] [Quota] declaws12@gmail.com remaining=100.0% status=OK family=gemini-pro
+[2026-03-18T04:28:52.157Z] [Quota] declaws12@gmail.com remaining=100.0% status=OK family=gemini-flash
+[2026-03-18T04:28:53.961Z] [Quota] iwandwi369@gmail.com remaining=100.0% status=OK family=claude
+[2026-03-18T04:28:53.961Z] [Quota] iwandwi369@gmail.com remaining=100.0% status=OK family=gemini-pro
+[2026-03-18T04:28:53.961Z] [Quota] iwandwi369@gmail.com remaining=100.0% status=OK family=gemini-flash
+[2026-03-18T04:28:56.054Z] [Quota] jokinema2024@gmail.com remaining=100.0% status=OK family=gemini-flash
+[2026-03-18T04:28:56.054Z] [Quota] jokinema2024@gmail.com remaining=100.0% status=OK family=claude
+[2026-03-18T04:28:56.054Z] [Quota] jokinema2024@gmail.com remaining=100.0% status=OK family=gemini-pro
+[2026-03-18T04:28:58.341Z] [Quota] dewi.kartika@ultraprimaplast.com remaining=100.0% status=OK family=gemini-flash
+[2026-03-18T04:28:58.341Z] [Quota] dewi.kartika@ultraprimaplast.com remaining=100.0% status=OK family=gemini-pro
+[2026-03-18T04:28:58.341Z] [Quota] dewi.kartika@ultraprimaplast.com remaining=100.0% status=OK family=claude
+[2026-03-18T04:28:58.431Z] [QuotaFetch] ERROR account=dwi.setia.fardhana@gmail.com error=Antigravity token refresh failed (400 Bad Request) - invalid_grant: Token has been expired or revoked.
+[2026-03-18T04:29:00.534Z] [Quota] adidasjp077@gmail.com remaining=100.0% status=OK family=gemini-flash
+[2026-03-18T04:29:00.534Z] [Quota] adidasjp077@gmail.com remaining=100.0% status=OK family=claude
+[2026-03-18T04:29:00.535Z] [Quota] adidasjp077@gmail.com remaining=100.0% status=OK family=gemini-pro
+[2026-03-18T04:29:05.453Z] [Quota] mcclawsher369@gmail.com remaining=100.0% status=OK family=claude
+[2026-03-18T04:29:05.454Z] [Quota] mcclawsher369@gmail.com remaining=100.0% status=OK family=gemini-pro
+[2026-03-18T04:29:05.454Z] [Quota] mcclawsher369@gmail.com remaining=100.0% status=OK family=gemini-flash
+[2026-03-18T04:29:07.998Z] [Quota] workalogi@gmail.com remaining=100.0% status=OK family=gemini-pro
+[2026-03-18T04:29:07.999Z] [Quota] workalogi@gmail.com remaining=100.0% status=OK family=gemini-flash
+[2026-03-18T04:29:07.999Z] [Quota] workalogi@gmail.com remaining=100.0% status=OK family=claude
+[2026-03-18T04:29:10.789Z] [Quota] 2131110070@student.polinema.ac.id remaining=100.0% status=OK family=gemini-flash
+[2026-03-18T04:29:10.790Z] [Quota] 2131110070@student.polinema.ac.id remaining=100.0% status=OK family=gemini-pro
+[2026-03-18T04:29:10.790Z] [Quota] 2131110070@student.polinema.ac.id remaining=100.0% status=OK family=claude
+[2026-03-18T04:29:12.897Z] [Quota] otgroupdev@gmail.com remaining=100.0% status=OK family=claude
+[2026-03-18T04:29:12.897Z] [Quota] otgroupdev@gmail.com remaining=100.0% status=OK family=gemini-flash
+[2026-03-18T04:29:12.898Z] [Quota] otgroupdev@gmail.com remaining=100.0% status=OK family=gemini-pro
+[2026-03-18T04:29:12.898Z] [QuotaFetch] COMPLETE accounts=12 ok=11 errors=1

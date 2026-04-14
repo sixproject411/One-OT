@@ -97,7 +97,7 @@ Wave 2: Item tab integration + verification
 
 ## TODOs
 
-- [ ] 1. Lock the MPP Item addon contract and visibility rules
+- [x] 1. Lock the MPP Item addon contract and visibility rules
 
   **What to do**: Define the exact contract for the new MPP addon inside Item. Decide and encode: auto-visible trigger, active-source default, fallback behavior when only one MPP dataset exists, MPP item identity, and the split between existing Item tabs versus the new MPP subsection/subtab. Centralize any new labels/config in the right production-flow config area instead of hardcoding strings repeatedly.
   **Must NOT do**: Do not change the current RP/RP Awal/LHP mapping schema or existing Item tab semantics.
@@ -137,7 +137,7 @@ Wave 2: Item tab integration + verification
 
   **Commit**: NO | Message: `chore(production-flow): define mpp item addon contract` | Files: `features/production-flow/input/config.ts`, optional local constants/helpers
 
-- [ ] 2. Build MPP item derivation and persistence for `MPP Rencana` and `MPP Real`
+- [x] 2. Build MPP item derivation and persistence for `MPP Rencana` and `MPP Real`
 
   **What to do**: Add a new MPP item derivation helper and persistence layer that turns persisted MPP recaps into reusable MPP item docs for the Item tab. Store `MPP Rencana` and `MPP Real` independently per month. Use a stable MPP item identity based on normalized `line + item` semantics, and preserve source dataset in metadata. Keep heavy derivation out of render by following the current sync/store/subscribe pattern.
   **Must NOT do**: Do not reuse `extractUniqueItems(aoa)` as-is if it depends on `ITEM NO`; do not merge Rencana and Real into one document.
@@ -177,7 +177,7 @@ Wave 2: Item tab integration + verification
 
   **Commit**: NO | Message: `feat(production-flow): persist mpp item sources for item tab` | Files: new MPP item storage/helper files under `features/production-flow/data/` and/or `features/production-flow/ui/components/item-database/`
 
-- [ ] 3. Create separate MPP-to-MasterItem mapping storage and schema
+- [x] 3. Create separate MPP-to-MasterItem mapping storage and schema
 
   **What to do**: Introduce a new mapping persistence layer dedicated to MPP item → MasterItem mappings. The schema must be month-scoped and source-aware (`MPP Rencana` vs `MPP Real`) so the UI can switch cleanly. Include line code, MPP item label, target master item id/no/name, and timestamps. Follow the same Firestore ergonomics as the existing line-scoped mapping layer without mutating it.
   **Must NOT do**: Do not add MPP fields into `ItemMapping` or `ItemMappingByLine`.
@@ -216,7 +216,7 @@ Wave 2: Item tab integration + verification
 
   **Commit**: NO | Message: `feat(production-flow): add mpp item-to-master mapping storage` | Files: new `features/production-flow/data/*mpp*mapping*.ts`
 
-- [ ] 4. Wire the Item tab to expose an optional MPP section with source switching
+- [x] 4. Wire the Item tab to expose an optional MPP section with source switching
 
   **What to do**: Update `ItemDatabaseTab` so it can subscribe to the new MPP item docs, compute whether the MPP section should be shown, and expose a local source switch between `MPP Rencana` and `MPP Real`. The MPP area must be additive and must not disturb the current `Daftar Item`, `Mapping`, and `Visualisasi` flows for RP/RP Awal/LHP. If only one source exists for the month, the switch should collapse gracefully to that source.
   **Must NOT do**: Do not make the MPP area permanently visible; do not subscribe to MPP sources when the active month is empty/invalid.
@@ -255,7 +255,7 @@ Wave 2: Item tab integration + verification
 
   **Commit**: NO | Message: `feat(production-flow): add optional mpp section to item tab` | Files: `features/production-flow/ui/components/item-database-tab.tsx`, optional MPP section components
 
-- [ ] 5. Add the MPP item list UI inside the Item tab addon
+- [x] 5. Add the MPP item list UI inside the Item tab addon
 
   **What to do**: Build the MPP item list surface for the active source. Reuse Item-tab presentation patterns where practical, but adapt them for MPP item shape (no `ITEM NO`). Show item label, related lines, source label, saved metadata, and empty states. If useful, create an MPP-specific preset card rather than overloading `ItemPresetCard` with incompatible assumptions.
   **Must NOT do**: Do not coerce MPP items into the RP/LHP `ITEM NO` display contract.
@@ -294,7 +294,7 @@ Wave 2: Item tab integration + verification
 
   **Commit**: NO | Message: `feat(production-flow): show mpp items in item addon` | Files: MPP item list component(s), `item-database-tab.tsx`
 
-- [ ] 6. Build the MPP-to-Master mapping UI
+- [x] 6. Build the MPP-to-Master mapping UI
 
   **What to do**: Add an MPP mapping UI that lets users map MPP items from the active source to `MasterItem`. Reuse mapping-editor interaction patterns when practical, but keep the MPP mapping logic/data separate. The view must support line-aware filtering, show mapped/unmapped state, and use the active source switch from Task 4. If reusing existing editor shells, do so via a new adapter instead of mutating RP/LHP-specific assumptions in place.
   **Must NOT do**: Do not overload the existing `MappingEditor` props contract with MPP fields unless the change is strictly backward-compatible and adapter-based.
@@ -333,7 +333,7 @@ Wave 2: Item tab integration + verification
 
   **Commit**: NO | Message: `feat(production-flow): add mpp item-to-master mapping ui` | Files: new MPP mapping component(s), mapping storage modules, `item-database-tab.tsx`
 
-- [ ] 7. Add MPP visualization for the active MPP source
+- [x] 7. Add MPP visualization for the active MPP source
 
   **What to do**: Introduce an MPP visualization path for the Item addon. The graph should visualize MPP items from the active source and their mapping status against `MasterItem`. Use a dedicated MPP graph component or a backward-compatible shared adapter, whichever keeps the current RP/LHP graph stable. It must honor the same active source switch and line filtering conventions.
   **Must NOT do**: Do not mutate `ItemGraphTab` source enums directly in a way that breaks current RP/RP Awal/LHP graph behavior.
@@ -372,7 +372,7 @@ Wave 2: Item tab integration + verification
 
   **Commit**: NO | Message: `feat(production-flow): visualize mpp item mappings` | Files: new MPP graph component or compatible graph adapter, `item-database-tab.tsx`
 
-- [ ] 8. Run final lint/static verification and produce addon evidence
+- [x] 8. Run final lint/static verification and produce addon evidence
 
   **What to do**: Run targeted lint on all touched MPP Item addon files and produce evidence showing the MPP section is optional, source-switchable, MasterItem-targeted, and non-destructive to existing Item flows.
   **Must NOT do**: Do not run `pnpm build` or `npx tsc --noEmit` unless the user later changes policy.
@@ -415,10 +415,10 @@ Wave 2: Item tab integration + verification
 > 4 review agents run in PARALLEL. ALL must APPROVE. Present consolidated results to user and get explicit "okay" before completing.
 > **Do NOT auto-proceed after verification. Wait for user's explicit approval before marking work complete.**
 > **Never mark F1-F4 as checked before getting user's okay.** Rejection or user feedback -> fix -> re-run -> present again -> wait for okay.
-- [ ] F1. Plan Compliance Audit — oracle
-- [ ] F2. Code Quality Review — unspecified-high
-- [ ] F3. Static Verification Review — unspecified-high
-- [ ] F4. Scope Fidelity Check — deep
+- [x] F1. Plan Compliance Audit — oracle
+- [x] F2. Code Quality Review — unspecified-high
+- [x] F3. Static Verification Review — unspecified-high
+- [x] F4. Scope Fidelity Check — deep
 
 ## Commit Strategy
 - Use one feature commit after implementation and final verification pass.

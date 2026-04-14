@@ -198,7 +198,7 @@ export function sanitizeSheetForPreview(
 
     for (const colIndex of effectiveCols) {
       const cell = getCell(worksheet, rowIndex, colIndex)
-      const normalized = normalizeCellValue(cell?.v)
+      const normalized = normalizeCellValue(cell?.v, cell?.t)
 
       if (normalized.reason === "error") {
         errorCellsBlanked += 1
@@ -347,7 +347,7 @@ function computeEffectiveRows(
 
     const hasData = probeCols.some((colIndex) => {
       const cell = getCell(worksheet, rowIndex, colIndex)
-      return normalizeCellValue(cell?.v).value !== null
+      return normalizeCellValue(cell?.v, cell?.t).value !== null
     })
 
     if (hasData) {
@@ -473,9 +473,13 @@ function getCell(worksheet: XLSX.WorkSheet, row: number, col: number) {
   return worksheet[address]
 }
 
-function normalizeCellValue(value: unknown): NormalizedValueResult {
+function normalizeCellValue(value: unknown, cellType?: string): NormalizedValueResult {
   if (value === null || value === undefined) {
     return { value: null, reason: null }
+  }
+
+  if (cellType === "e") {
+    return { value: null, reason: "error" }
   }
 
   if (value instanceof Date) {
@@ -535,7 +539,7 @@ export function getSanitizedCellValue(
   col: number
 ): string | number | boolean | Date | null {
   const cell = getCell(worksheet, row, col)
-  return normalizeCellValue(cell?.v).value
+  return normalizeCellValue(cell?.v, cell?.t).value
 }
 
 export function buildSanitizedSheetAoA(
@@ -543,7 +547,8 @@ export function buildSanitizedSheetAoA(
 ): Array<Array<string | number | boolean | Date | null>> {
   return preview.visibleRows.map((rowIndex) => {
     return preview.visibleCols.map((colIndex) => {
-      return getSanitizedCellValue(preview.worksheet, rowIndex, colIndex)
+      const cell = getCell(preview.worksheet, rowIndex, colIndex)
+      return normalizeCellValue(cell?.v, cell?.t).value
     })
   })
 }

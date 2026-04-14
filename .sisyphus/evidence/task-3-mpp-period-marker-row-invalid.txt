@@ -1,0 +1,3 @@
+{
+  "error": "Marker sumber MPP tidak valid pada sheet \"April 2026\" bulan 2026-04. Perbaiki kolom B (wajib \"REAL\" atau \"RENCANA\") untuk baris data kandidat: baris 4=\"ACTUAL\", baris 5=\"<kosong>\""
+}

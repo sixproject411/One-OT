@@ -260,7 +260,7 @@ function buildLhpPresetMismatchMessage(workbook: XLSX.WorkBook, detected: Monthl
 function buildMppActionableError(message: string, monthKey: string): string {
   return [
     `Validasi parser MPP gagal: ${message}`,
-    `Periksa marker/header MPP Real dan MPP Rencana pada bulan ${monthKey}, lalu upload ulang file.`,
+    `Periksa marker sumber di kolom B (harus REAL/RENCANA), pastikan struktur baris/rentang tanggal valid untuk bulan ${monthKey}, dan ingat row 2 (P1..P5) boleh berupa metadata; lalu upload ulang file.`,
   ].join("\n")
 }
 

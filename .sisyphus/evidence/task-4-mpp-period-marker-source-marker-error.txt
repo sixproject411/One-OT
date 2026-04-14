@@ -1,0 +1,6 @@
+Scenario: candidate row has numeric MPP value but invalid source marker in column B.
+Command:
+pnpm exec tsx -e 'import * as XLSX from "xlsx-js-style"; import { extractMppMonthlyRows } from "./features/production-flow/model/presets/mpp-preset"; const ws = XLSX.utils.aoa_to_sheet([]); ws["!ref"] = "A1:H8"; ws[XLSX.utils.encode_cell({r:2,c:4})] = { t:"d", v:new Date(Date.UTC(2026,0,5)) }; ws[XLSX.utils.encode_cell({r:3,c:1})] = { t:"s", v:"PLAN" }; ws[XLSX.utils.encode_cell({r:3,c:2})] = { t:"s", v:"LINE 2" }; ws[XLSX.utils.encode_cell({r:3,c:3})] = { t:"s", v:"ITEM B" }; ws[XLSX.utils.encode_cell({r:3,c:6})] = { t:"s", v:"NJP (KARTON)" }; ws[XLSX.utils.encode_cell({r:3,c:4})] = { t:"n", v:55 }; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "JANUARI 2026"); try { const out = extractMppMonthlyRows(wb, "2026-01"); console.log("RESULT", out === null ? "null" : "rows=" + out.rows.length); } catch (error) { console.log("ERROR", error instanceof Error ? error.message : String(error)); }'
+
+Observed output:
+ERROR Marker sumber MPP tidak valid pada sheet "JANUARI 2026" bulan 2026-01. Isi kolom B dengan "REAL" atau "RENCANA" (tanpa teks tambahan) untuk baris data kandidat berikut: baris 4="PLAN"

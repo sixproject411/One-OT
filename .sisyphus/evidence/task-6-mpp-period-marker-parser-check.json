@@ -1,0 +1,40 @@
+{
+  "task": "task-6-mpp-period-marker-compat-fix",
+  "generatedAt": "2026-04-14",
+  "checks": {
+    "targetWorkbookExtraction": {
+      "command": "pnpm tsx scripts/production-flow/verify-mpp-extract.ts --input \"features/production-flow/input/MPP PANDAAN 2026 - TK PRODUKSI WF (April 2026).xlsx\" --month 2026-04",
+      "workbook": "features/production-flow/input/MPP PANDAAN 2026 - TK PRODUKSI WF (April 2026).xlsx",
+      "expectation": "non-empty MPP Rencana and MPP Real",
+      "pass": true,
+      "behavior": "deterministic_pass",
+      "datasets": {
+        "MPP Rencana": 88,
+        "MPP Real": 21
+      },
+      "rawOutput": "sheet=April 2026\nmonth=2026-04\ndataset=MPP Rencana rows=88\ndataset=MPP Real rows=21\nrows=109"
+    },
+    "negativeBrokenDateHeaders": {
+      "command": "pnpm tsx scripts/production-flow/verify-mpp-extract.ts --input \"features/production-flow/input/fixtures/mpp-broken-date-headers.xlsx\" --month 2026-04",
+      "workbook": "features/production-flow/input/fixtures/mpp-broken-date-headers.xlsx",
+      "expectation": "deterministic failure or null behavior",
+      "pass": true,
+      "behavior": "null_behavior",
+      "rawOutput": "FAIL features/production-flow/input/fixtures/mpp-broken-date-headers.xlsx"
+    },
+    "negativeMissingMonthSheet": {
+      "command": "pnpm tsx scripts/production-flow/verify-mpp-extract.ts --input \"features/production-flow/input/fixtures/mpp-missing-month-sheet.xlsx\" --month 2026-04",
+      "workbook": "features/production-flow/input/fixtures/mpp-missing-month-sheet.xlsx",
+      "expectation": "deterministic failure or null behavior",
+      "pass": true,
+      "behavior": "null_behavior",
+      "rawOutput": "FAIL features/production-flow/input/fixtures/mpp-missing-month-sheet.xlsx"
+    }
+  },
+  "overallPass": true,
+  "notes": [
+    "Boundary aggregate token allowlist now prevents false-positive invalid header for legitimate tokens like TOTAL/GRAND/Px/YTD at first-span boundary.",
+    "Target workbook extraction now succeeds with non-empty MPP Rencana and MPP Real.",
+    "Negative fixtures remain deterministic with FAIL/null behavior."
+  ]
+}

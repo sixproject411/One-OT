@@ -31,6 +31,50 @@
       "agent": "Sisyphus-Junior",
       "category": "quick",
       "updated_at": "2026-04-14T03:26:41.175Z"
+    },
+    "todo:3": {
+      "task_key": "todo:3",
+      "task_label": "3",
+      "task_title": "Enforce row-marker-based dataset classification with strict normalization",
+      "session_id": "ses_275f2e877ffejbuVzUoSAipCpO",
+      "agent": "Sisyphus-Junior",
+      "category": "unspecified-high",
+      "updated_at": "2026-04-14T03:38:05.439Z"
+    },
+    "todo:4": {
+      "task_key": "todo:4",
+      "task_label": "4",
+      "task_title": "Add deterministic validation branches for unusable first span and invalid source-marker rows",
+      "session_id": "ses_275ebffcfffeTlLtXesA8yAZc6",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-04-14T03:44:55.560Z"
+    },
+    "todo:5": {
+      "task_key": "todo:5",
+      "task_label": "5",
+      "task_title": "Align upload actionable messaging with updated parser semantics",
+      "session_id": "ses_275e6a197ffeTCrcQFTB7iMpEo",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-04-14T03:48:45.835Z"
+    },
+    "todo:6": {
+      "task_key": "todo:6",
+      "task_label": "6",
+      "task_title": "Execute static and scripted verification with evidence capture",
+      "session_id": "ses_275e2f623ffeMQ69w6xei043Kd",
+      "agent": "Sisyphus-Junior",
+      "category": "unspecified-high",
+      "updated_at": "2026-04-14T03:55:28.555Z"
+    },
+    "final-wave:f1": {
+      "task_key": "final-wave:f1",
+      "task_label": "F1",
+      "task_title": "Plan Compliance Audit — oracle",
+      "session_id": "ses_275d562caffepaUQPOc6SLb9rw",
+      "agent": "oracle",
+      "updated_at": "2026-04-14T04:07:41.711Z"
     }
   }
 }

@@ -176,7 +176,7 @@ Wave 2: validation + flow alignment + verification
 
   **Commit**: NO | Message: `fix(mpp): decouple date selection from header dataset marker` | Files: `features/production-flow/model/presets/mpp-preset.ts`
 
-- [ ] 3. Enforce row-marker-based dataset classification with strict normalization
+- [x] 3. Enforce row-marker-based dataset classification with strict normalization
 
   **What to do**: In extraction loop, classify dataset strictly from normalized row source marker in column B (`REAL`/`RENCANA`) and preserve existing dataset output names. Normalize trim/case; reject/track invalid markers on rows that otherwise contain candidate MPP values.
   **Must NOT do**: Do not silently coerce unknown row markers to any dataset.
@@ -214,7 +214,7 @@ Wave 2: validation + flow alignment + verification
 
   **Commit**: NO | Message: `fix(mpp): classify datasets from source row markers` | Files: `features/production-flow/model/presets/mpp-preset.ts`
 
-- [ ] 4. Add deterministic validation branches for unusable first span and invalid source-marker rows
+- [x] 4. Add deterministic validation branches for unusable first span and invalid source-marker rows
 
   **What to do**: Add explicit parser errors for:
   1) first month span found but unusable for extraction,
@@ -255,7 +255,7 @@ Wave 2: validation + flow alignment + verification
 
   **Commit**: NO | Message: `fix(mpp): add deterministic validation for span and source marker` | Files: `features/production-flow/model/presets/mpp-preset.ts`
 
-- [ ] 5. Align upload actionable messaging with updated parser semantics
+- [x] 5. Align upload actionable messaging with updated parser semantics
 
   **What to do**: Update `buildMppActionableError` usage/message in `rencana-produksi-tab.tsx` so guidance no longer wrongly implies row2 header must be REAL/RENCANA; clarify source marker (column B) + date row/span expectations.
   **Must NOT do**: Do not remove original parser message details; only refine helper guidance prefix/suffix.
@@ -292,7 +292,7 @@ Wave 2: validation + flow alignment + verification
 
   **Commit**: NO | Message: `chore(mpp): align upload guidance with parser marker policy` | Files: `features/production-flow/ui/components/rencana-produksi-tab.tsx`
 
-- [ ] 6. Execute static and scripted verification with evidence capture
+- [x] 6. Execute static and scripted verification with evidence capture
 
   **What to do**: Run required checks and scripted parser verification for the target workbook + fixtures; store outputs in `.sisyphus/evidence/`.
   **Must NOT do**: Do not skip typecheck; do not replace evidence with narrative-only claims.
@@ -337,10 +337,10 @@ Wave 2: validation + flow alignment + verification
 > 4 review agents run in PARALLEL. ALL must APPROVE. Present consolidated results to user and get explicit "okay" before completing.
 > **Do NOT auto-proceed after verification. Wait for user's explicit approval before marking work complete.**
 > **Never mark F1-F4 as checked before getting user's okay.** Rejection or user feedback -> fix -> re-run -> present again -> wait for okay.
-- [ ] F1. Plan Compliance Audit — oracle
-- [ ] F2. Code Quality Review — unspecified-high
-- [ ] F3. Real Manual QA — unspecified-high (+ playwright if UI)
-- [ ] F4. Scope Fidelity Check — deep
+- [x] F1. Plan Compliance Audit — oracle
+- [x] F2. Code Quality Review — unspecified-high
+- [x] F3. Real Manual QA — unspecified-high (+ playwright if UI)
+- [x] F4. Scope Fidelity Check — deep
 
 ## Commit Strategy
 - Use one focused bugfix commit after final-wave approval.

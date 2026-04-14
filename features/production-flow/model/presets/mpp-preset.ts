@@ -79,6 +79,12 @@ interface MppDateColumnInfo {
 interface MppDateColumnExtractionResult {
   columns: MppDateColumnInfo[]
   invalidHeaders: string[]
+  unusableFirstSpanContext: string | null
+}
+
+interface MppInvalidSourceMarkerRow {
+  rowNumber: number
+  marker: string
 }
 
 interface MppPivotEntry {
@@ -119,7 +125,7 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
   }
 
   const range = XLSX.utils.decode_range(worksheet["!ref"])
-  const { columns: dateColumns, invalidHeaders } = getDateColumns(
+  const { columns: dateColumns, invalidHeaders, unusableFirstSpanContext } = getDateColumns(
     worksheet,
     monthlySheet.dateHeaderRowIndex,
     range.e.c,
@@ -130,12 +136,19 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
   }
 
   if (dateColumns.length === 0) {
+    if (unusableFirstSpanContext) {
+      throw new Error(
+        `Span tanggal pertama pada sheet "${monthlySheet.sheetName}" bulan ${monthKey} tidak bisa dipakai untuk ekstraksi (${unusableFirstSpanContext}). Pastikan header tanggal pertama berisi tanggal bulan ${monthKey} secara kontigu tanpa token lain di tengah span.`
+      )
+    }
+
     return null
   }
 
   const rows: MppExtractRow[] = []
   let skippedStructuralRows = 0
   let skippedOutOfScopeRows = 0
+  const invalidSourceMarkerRows: MppInvalidSourceMarkerRow[] = []
 
   for (let rowIndex = monthlySheet.dateHeaderRowIndex + 1; rowIndex <= range.e.r; rowIndex += 1) {
     const sourceMarker = readCellText(worksheet, rowIndex, 1)
@@ -153,10 +166,6 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
       continue
     }
 
-    if (sourceMarker !== "RENCANA" && sourceMarker !== "REAL") {
-      continue
-    }
-
     if (!lineLabel || !lineLabel.startsWith("LINE ")) {
       skippedStructuralRows += 1
       continue
@@ -171,14 +180,32 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
       continue
     }
 
-    const rowDatasetName = sourceMarker === "REAL" ? "MPP Real" : "MPP Rencana"
-
+    const valuesByDate: Array<{ dateKey: string; value: number }> = []
     for (const { colIndex, dateKey } of dateColumns) {
       const value = toNumericValue(worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })]?.v)
       if (value === null) {
         continue
       }
 
+      valuesByDate.push({ dateKey, value })
+    }
+
+    if (valuesByDate.length === 0) {
+      continue
+    }
+
+    const normalizedSourceMarker = normalizeMppSourceMarker(sourceMarker)
+    if (!normalizedSourceMarker) {
+      invalidSourceMarkerRows.push({
+        rowNumber: rowIndex + 1,
+        marker: sourceMarker,
+      })
+      continue
+    }
+
+    const rowDatasetName = normalizedSourceMarker === "REAL" ? "MPP Real" : "MPP Rencana"
+
+    for (const { dateKey, value } of valuesByDate) {
       rows.push({
         datasetName: rowDatasetName,
         sheetName: monthlySheet.sheetName,
@@ -190,6 +217,15 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
         value,
       })
     }
+  }
+
+  if (invalidSourceMarkerRows.length > 0) {
+    const details = invalidSourceMarkerRows
+      .map(({ rowNumber, marker }) => `baris ${rowNumber}="${marker || "<kosong>"}"`)
+      .join(", ")
+    throw new Error(
+      `Marker sumber MPP tidak valid pada sheet "${monthlySheet.sheetName}" bulan ${monthKey}. Isi kolom B dengan "REAL" atau "RENCANA" (tanpa teks tambahan) untuk baris data kandidat berikut: ${details}`
+    )
   }
 
   if (rows.length === 0) {
@@ -577,8 +613,10 @@ function getDateColumns(
 ): MppDateColumnExtractionResult {
   const columns: MppDateColumnInfo[] = []
   const invalidHeaders: string[] = []
+  let unusableFirstSpanContext: string | null = null
   let hasStartedDateSpan = false
   let hasClosedDateSpan = false
+  let firstSpanStartCol: number | null = null
   let firstDateSpanEndCol: number | null = null
 
   const addInvalidHeader = (colIndex: number, raw: unknown): void => {
@@ -607,22 +645,33 @@ function getDateColumns(
       continue
     }
 
+    const dateLike = isDateLikeHeaderValue(raw)
+    if (!dateLike && !hasStartedDateSpan) {
+      continue
+    }
+
+    if (dateLike && !hasStartedDateSpan) {
+      hasStartedDateSpan = true
+      firstSpanStartCol = colIndex
+    }
+
+    if (!dateLike && hasStartedDateSpan) {
+      if (!isAllowedMppBoundaryAggregateHeader(raw)) {
+        addInvalidHeader(colIndex, raw)
+      }
+      hasClosedDateSpan = true
+      break
+    }
+
     const parsedDateKey = parseMonthDateKey(raw, monthKey)
     const dateKey = parsedDateKey && parsedDateKey.startsWith(monthKey) ? parsedDateKey : null
     if (dateKey) {
-      hasStartedDateSpan = true
       firstDateSpanEndCol = colIndex
       columns.push({ colIndex, dateKey })
       continue
     }
 
-    if (!hasStartedDateSpan) {
-      continue
-    }
-
-    addInvalidHeader(colIndex, raw)
-    hasClosedDateSpan = true
-    break
+    firstDateSpanEndCol = colIndex
   }
 
   if (firstDateSpanEndCol !== null) {
@@ -633,14 +682,57 @@ function getDateColumns(
       const adjacentDateKey = parsedAdjacentDateKey && parsedAdjacentDateKey.startsWith(monthKey) ? parsedAdjacentDateKey : null
       if (!adjacentDateKey) {
         const hasAdjacentValue = adjacentRaw !== null && adjacentRaw !== undefined && adjacentRaw !== ""
-        if (hasAdjacentValue) {
+        if (hasAdjacentValue && !isAllowedMppBoundaryAggregateHeader(adjacentRaw)) {
           addInvalidHeader(adjacentCol, adjacentRaw)
         }
       }
     }
   }
 
-  return { columns, invalidHeaders }
+  if (hasStartedDateSpan && columns.length === 0 && firstSpanStartCol !== null && firstDateSpanEndCol !== null) {
+    const firstCell = normalizeText(worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: firstSpanStartCol })]?.v)
+    const lastCell = normalizeText(worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: firstDateSpanEndCol })]?.v)
+    const firstLabel = firstCell || "<kosong>"
+    const lastLabel = lastCell || "<kosong>"
+    unusableFirstSpanContext = `rentang kolom ${firstSpanStartCol + 1}-${firstDateSpanEndCol + 1}, header awal "${firstLabel}", header akhir "${lastLabel}"`
+  }
+
+  return { columns, invalidHeaders, unusableFirstSpanContext }
+}
+
+function isAllowedMppBoundaryAggregateHeader(value: unknown): boolean {
+  const normalized = normalizeText(value)
+  if (!normalized) {
+    return false
+  }
+
+  if (normalized === "TOTAL" || normalized === "GRAND" || normalized === "GRAND TOTAL" || normalized === "YTD") {
+    return true
+  }
+
+  if (/^P\s*\d{1,2}$/.test(normalized)) {
+    return true
+  }
+
+  if (/^YTD\s*P\s*\d{1,2}$/.test(normalized)) {
+    return true
+  }
+
+  const loose = normalizeLooseText(value)
+  return /^YTDP\d{1,2}$/.test(loose)
+}
+
+function isDateLikeHeaderValue(value: unknown): boolean {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return true
+  }
+
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return excelSerialToUtcDate(value) !== null
+  }
+
+  const text = normalizeText(value)
+  return /^\d{1,2}$/.test(text)
 }
 
 function parseMonthDateKey(value: unknown, monthKey: string): string | null {
@@ -687,6 +779,15 @@ function normalizeText(value: unknown): string {
 
 function normalizeLooseText(value: unknown): string {
   return normalizeText(value).replace(/[^A-Z0-9]+/g, "")
+}
+
+function normalizeMppSourceMarker(value: string): "REAL" | "RENCANA" | null {
+  const normalized = normalizeText(value)
+  if (normalized === "REAL" || normalized === "RENCANA") {
+    return normalized
+  }
+
+  return null
 }
 
 function buildMppDateGroups(dateValues: Date[], weeklyOptions: MppWeeklyOptions): MppDateGroup[] {

@@ -1,0 +1,21 @@
+Task 5 - UI error path confirmation
+
+Target flow preserved (no functional change):
+
+1) Bundle path in rencana-produksi-tab.tsx
+   - extractMppMonthlyRows(workbookForRun, reportMonth)
+   - catch -> throw new Error(buildMppActionableError(..., reportMonth))
+   - Location reference: around line 2055
+
+2) Single upload path in rencana-produksi-tab.tsx
+   - extractMppMonthlyRows(workbookForRun, selectedMonth)
+   - catch -> throw new Error(buildMppActionableError(..., selectedMonth))
+   - Location reference: around line 2444
+
+3) Upload pane rendering unchanged
+   - features/production-flow/ui/components/rencana-produksi-upload-pane.tsx
+   - Existing error card path still reads parent `error` and renders Alert variant="destructive" when status === "error".
+
+Conclusion:
+- Error propagation to error card/toast flow remains unchanged.
+- Only helper guidance text was reframed.

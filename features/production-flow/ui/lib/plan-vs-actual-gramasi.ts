@@ -22,6 +22,9 @@ interface GramasiBucket {
   row: CellValue[]
   sums: number[]
   hasValue: boolean[]
+  hasAwalData: boolean
+  hasUpdateData: boolean
+  hasActualData: boolean
 }
 
 type PvaSourceKind = "awal" | "update" | "actual"
@@ -40,6 +43,9 @@ function createBucket(line: string, gramasi: string, colCount: number): GramasiB
     row,
     sums: new Array(colCount).fill(0),
     hasValue: new Array(colCount).fill(false),
+    hasAwalData: false,
+    hasUpdateData: false,
+    hasActualData: false,
   }
 }
 
@@ -64,12 +70,30 @@ function applySourceValues(
 
     bucket.sums[colIndex] += numeric
     bucket.hasValue[colIndex] = true
+    if (sourceKind === "awal") bucket.hasAwalData = true
+    if (sourceKind === "update") bucket.hasUpdateData = true
+    if (sourceKind === "actual") bucket.hasActualData = true
   }
 }
 
 function finalizeBucket(bucket: GramasiBucket, headerRow: CellValue[]): CellValue[] {
-  const { row, sums, hasValue } = bucket
+  const { row, sums, hasValue, hasAwalData, hasUpdateData, hasActualData } = bucket
   const colCount = row.length
+
+  if (!hasAwalData) {
+    row[1] = null
+    row[2] = null
+  }
+
+  if (!hasUpdateData) {
+    row[3] = null
+    row[4] = null
+  }
+
+  if (!hasActualData) {
+    row[5] = null
+    row[6] = null
+  }
 
   for (let colIndex = 7; colIndex < colCount; colIndex += 1) {
     const label = String(headerRow[colIndex] ?? "").trim()

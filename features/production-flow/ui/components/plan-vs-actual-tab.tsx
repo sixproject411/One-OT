@@ -57,7 +57,7 @@ import {
   type DateDisplayMode,
 } from "@/features/production-flow/ui/lib/date-display"
 import { buildPlanVsActualAnalyticsIndex } from "@/features/production-flow/ui/lib/plan-vs-actual-analytics"
-import { buildPlanVsActualDisplayModel } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
+import { buildPlanVsActualDisplayModel, rowPassesCrossPairingFilter } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
 import { buildGramasiAggregatedAoa } from "@/features/production-flow/ui/lib/plan-vs-actual-gramasi"
 import { useAuth } from "@/lib/firebase/auth-context"
 
@@ -890,8 +890,17 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const displayAoa = pvaDisplayModel.displayAoa
 
   const gramasiSourceAoa = useMemo(
-    () => buildGramasiAggregatedAoa(gramasiMergedAoa, 7),
-    [gramasiMergedAoa],
+    () => {
+      if (!gramasiMergedAoa || gramasiMergedAoa.length <= 3) return gramasiMergedAoa
+
+      const headers = gramasiMergedAoa.slice(0, 3)
+      const filteredRows = gramasiMergedAoa
+        .slice(3)
+        .filter((row) => rowPassesCrossPairingFilter(row, gramasiHideAwalMeta, gramasiHideUpdateMeta, gramasiHideLhpMeta))
+
+      return buildGramasiAggregatedAoa([...headers, ...filteredRows], 7)
+    },
+    [gramasiHideAwalMeta, gramasiHideLhpMeta, gramasiHideUpdateMeta, gramasiMergedAoa],
   )
 
   const gramasiDisplayModel = useMemo(

@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import {
   closestCenter,
   DndContext,
@@ -12,7 +12,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core"
 import { CSS } from "@dnd-kit/utilities"
-import { AlertTriangle, Edit3, FolderPlus, Loader2, Trash2 } from "lucide-react"
+import { AlertTriangle, ChevronLeft, ChevronRight, Edit3, FolderPlus, Loader2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -42,7 +42,6 @@ import {
   subscribeRpWaferByMonth,
   type RpWaferSavedDocument,
 } from "@/features/production-flow/data/rp-wafer-firestore"
-import { useEffect } from "react"
 
 type MappingSource = "rpAwal" | "rpUpdate" | "lhp"
 
@@ -161,6 +160,7 @@ export function MappingEditor({
   const [rpUpdateLatest, setRpUpdateLatest] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalLatest, setRpAwalLatest] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpLatest, setLhpLatest] = useState<LhpInputFgSavedDocument | null>(null)
+  const [currentLineIndex, setCurrentLineIndex] = useState(0)
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -208,6 +208,25 @@ export function MappingEditor({
     })
     return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
   }, [lhpItems, mappings, rpAwalItems, rpUpdateItems])
+
+  useEffect(() => {
+    if (currentLineIndex >= lineOptions.length) {
+      setCurrentLineIndex(Math.max(0, lineOptions.length - 1))
+    }
+  }, [lineOptions])
+
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (event.key === "ArrowLeft" && currentLineIndex > 0) {
+        setCurrentLineIndex((i) => i - 1)
+      }
+      if (event.key === "ArrowRight" && currentLineIndex < lineOptions.length - 1) {
+        setCurrentLineIndex((i) => i + 1)
+      }
+    }
+    window.addEventListener("keydown", handler)
+    return () => window.removeEventListener("keydown", handler)
+  }, [currentLineIndex, lineOptions.length])
 
   const groupsByLine = useMemo(() => {
     const map = new Map<string, ItemMappingByLine[]>()
@@ -461,9 +480,51 @@ export function MappingEditor({
       </Card>
 
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        {lineOptions.map((lineCode) => {
+        {lineOptions.length > 0 && (
+          <div className="flex items-center justify-between gap-2 px-1">
+            <Button
+              variant="outline"
+              size="icon"
+              disabled={currentLineIndex === 0}
+              onClick={() => setCurrentLineIndex((i) => i - 1)}
+              className="h-9 w-9 shrink-0 sm:h-10 sm:w-10"
+              aria-label="LINE sebelumnya"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </Button>
+
+            <div className="flex flex-col items-center gap-0.5">
+              <div className="flex items-center gap-2">
+                <Badge variant="secondary" className="text-sm sm:text-base">LINE {lineOptions[currentLineIndex]}</Badge>
+                <span className="text-xs text-muted-foreground">{currentLineIndex + 1} / {lineOptions.length}</span>
+              </div>
+            </div>
+
+            <Button
+              variant="outline"
+              size="icon"
+              disabled={currentLineIndex === lineOptions.length - 1}
+              onClick={() => setCurrentLineIndex((i) => i + 1)}
+              className="h-9 w-9 shrink-0 sm:h-10 sm:w-10"
+              aria-label="LINE berikutnya"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </Button>
+          </div>
+        )}
+
+        {(() => {
+          if (lineOptions.length === 0) return null
+          const lineCode = lineOptions[currentLineIndex] ?? ""
           const groups = groupsByLine.get(lineCode) ?? []
-          const pools = poolsByLine.get(lineCode) ?? { rpAwal: [], rpUpdate: [], lhp: [] }
+          const pools = poolsByLine.get(lineCode) ?? {
+            rpAwal: [],
+            rpAwalSkipped: [],
+            rpUpdate: [],
+            rpUpdateSkipped: [],
+            lhp: [],
+            lhpSkipped: [],
+          }
           return (
             <Card key={lineCode}>
               <CardHeader className="pb-3">
@@ -608,7 +669,7 @@ export function MappingEditor({
               </CardContent>
             </Card>
           )
-        })}
+        })()}
       </DndContext>
     </div>
   )

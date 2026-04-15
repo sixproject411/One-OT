@@ -11,15 +11,9 @@
     "sisyphus": {
       "model": "opencode-go/minimax-m2.7",
       "fallback_models": [
+        "github-copilot/gpt-5.3-codex",
         "opencode-go/kimi-k2.5",
-        {
-          "model": "github-copilot/gpt-5.3-codex",
-          "variant": "medium"
-        },
-        {
-          "model": "openai/gpt-5.4",
-          "variant": "medium"
-        },
+        "opencode-go/glm-5.1",
         "opencode/big-pickle",
         "opencode/minimax-m2.5-free",
         "opencode/nemotron-3-super-free"
@@ -28,15 +22,9 @@
     "oracle": {
       "model": "opencode-go/minimax-m2.7",
       "fallback_models": [
+        "github-copilot/gpt-5.3-codex",
         "opencode-go/glm-5.1",
-        {
-          "model": "github-copilot/gpt-5.3-codex",
-          "variant": "medium"
-        },
-        {
-          "model": "openai/gpt-5.4",
-          "variant": "medium"
-        },
+        "opencode-go/kimi-k2.5",
         "opencode/big-pickle",
         "opencode/minimax-m2.5-free"
       ]
@@ -44,39 +32,29 @@
     "librarian": {
       "model": "opencode-go/minimax-m2.5",
       "fallback_models": [
-        "opencode-go/glm-5",
         "github-copilot/gpt-4.1",
-        {
-          "model": "openai/gpt-5.4-mini",
-          "variant": "low"
-        },
-        "opencode/minimax-m2.5-free",
+        "opencode-go/glm-5",
         "opencode/big-pickle",
+        "opencode/minimax-m2.5-free",
         "opencode/nemotron-3-super-free"
       ]
     },
     "explore": {
       "model": "opencode-go/minimax-m2.5",
       "fallback_models": [
-        "opencode-go/glm-5",
         "github-copilot/grok-code-fast-1",
-        {
-          "model": "openai/gpt-5.4-mini-fast",
-          "variant": "low"
-        },
+        "opencode-go/glm-5",
+        "opencode-go/kimi-k2.5",
         "opencode/minimax-m2.5-free",
         "opencode/nemotron-3-super-free",
         "opencode/big-pickle"
       ]
     },
     "multimodal-looker": {
-      "model": "opencode-go/mimo-v2-omni",
+      "model": "opencode-go/minimax-m2.7",
       "fallback_models": [
         "github-copilot/gemini-3.1-pro-preview",
-        {
-          "model": "openai/gpt-5.4",
-          "variant": "low"
-        },
+        "opencode-go/mimo-v2-omni",
         "opencode/big-pickle",
         "opencode/minimax-m2.5-free"
       ]
@@ -84,31 +62,20 @@
     "prometheus": {
       "model": "opencode-go/minimax-m2.7",
       "fallback_models": [
+        "github-copilot/gpt-5.3-codex",
+        "opencode-go/glm-5.1",
         "opencode-go/kimi-k2.5",
-        {
-          "model": "github-copilot/gpt-5.3-codex",
-          "variant": "medium"
-        },
-        {
-          "model": "openai/gpt-5.4",
-          "variant": "medium"
-        },
         "opencode/big-pickle",
         "opencode/minimax-m2.5-free"
       ]
     },
     "metis": {
-      "model": "opencode-go/mimo-v2-pro",
+      "model": "github-copilot/gpt-5.3-codex",
+      "variant": "medium",
       "fallback_models": [
+        "opencode-go/mimo-v2-pro",
         "opencode-go/minimax-m2.7",
-        {
-          "model": "github-copilot/gpt-5.3-codex",
-          "variant": "medium"
-        },
-        {
-          "model": "openai/gpt-5.3-codex",
-          "variant": "medium"
-        },
+        "opencode-go/kimi-k2.5",
         "opencode/big-pickle",
         "opencode/minimax-m2.5-free"
       ]
@@ -116,31 +83,20 @@
     "momus": {
       "model": "opencode-go/minimax-m2.7",
       "fallback_models": [
+        "github-copilot/gpt-5.3-codex",
         "opencode-go/glm-5.1",
-        {
-          "model": "github-copilot/gpt-5.3-codex",
-          "variant": "medium"
-        },
-        {
-          "model": "openai/gpt-5.4",
-          "variant": "medium"
-        },
+        "opencode-go/kimi-k2.5",
         "opencode/big-pickle",
         "opencode/minimax-m2.5-free"
       ]
     },
     "atlas": {
-      "model": "opencode-go/mimo-v2-pro",
+      "model": "github-copilot/gpt-5.3-codex",
+      "variant": "medium",
       "fallback_models": [
+        "opencode-go/mimo-v2-pro",
         "opencode-go/minimax-m2.7",
-        {
-          "model": "github-copilot/gpt-5.3-codex",
-          "variant": "medium"
-        },
-        {
-          "model": "openai/gpt-5.3-codex",
-          "variant": "medium"
-        },
+        "opencode-go/kimi-k2.5",
         "opencode/minimax-m2.5-free",
         "opencode/big-pickle",
         "opencode/nemotron-3-super-free"
@@ -149,41 +105,30 @@
   },
   "categories": {
     "visual-engineering": {
-      "model": "opencode-go/mimo-v2-omni",
+      "model": "github-copilot/gemini-3.1-pro-preview",
       "fallback_models": [
-        "github-copilot/gemini-3.1-pro-preview",
-        {
-          "model": "openai/gpt-5.4",
-          "variant": "low"
-        },
+        "opencode-go/mimo-v2-omni",
+        "opencode-go/minimax-m2.7",
         "opencode/big-pickle",
         "opencode/minimax-m2.5-free"
       ]
     },
     "ultrabrain": {
-      "model": "opencode-go/minimax-m2.7",
+      "model": "github-copilot/gpt-5.3-codex",
+      "variant": "medium",
       "fallback_models": [
+        "opencode-go/mimo-v2-pro",
+        "opencode-go/minimax-m2.7",
         "opencode-go/kimi-k2.5",
-        {
-          "model": "github-copilot/gpt-5.3-codex",
-          "variant": "medium"
-        },
-        {
-          "model": "openai/gpt-5.4",
-          "variant": "medium"
-        },
         "opencode/big-pickle",
         "opencode/minimax-m2.5-free"
       ]
     },
     "artistry": {
-      "model": "opencode-go/mimo-v2-omni",
+      "model": "opencode-go/minimax-m2.7",
       "fallback_models": [
         "github-copilot/gemini-3.1-pro-preview",
-        {
-          "model": "openai/gpt-5.4",
-          "variant": "low"
-        },
+        "opencode-go/mimo-v2-omni",
         "opencode/big-pickle",
         "opencode/minimax-m2.5-free"
       ]
@@ -191,12 +136,8 @@
     "quick": {
       "model": "opencode-go/minimax-m2.5",
       "fallback_models": [
-        "opencode-go/glm-5",
         "github-copilot/gpt-5-mini",
-        {
-          "model": "openai/gpt-5.4-mini",
-          "variant": "low"
-        },
+        "opencode-go/glm-5",
         "opencode/minimax-m2.5-free",
         "opencode/nemotron-3-super-free",
         "opencode/big-pickle"
@@ -205,29 +146,20 @@
     "unspecified-low": {
       "model": "opencode-go/minimax-m2.5",
       "fallback_models": [
-        "opencode-go/glm-5",
         "github-copilot/gpt-4o",
-        {
-          "model": "openai/gpt-5.4-mini",
-          "variant": "low"
-        },
+        "opencode-go/glm-5",
         "opencode/minimax-m2.5-free",
         "opencode/big-pickle",
         "opencode/nemotron-3-super-free"
       ]
     },
     "unspecified-high": {
-      "model": "opencode-go/mimo-v2-pro",
+      "model": "github-copilot/gpt-5.3-codex",
+      "variant": "medium",
       "fallback_models": [
+        "opencode-go/mimo-v2-pro",
         "opencode-go/minimax-m2.7",
-        {
-          "model": "github-copilot/gpt-5.3-codex",
-          "variant": "medium"
-        },
-        {
-          "model": "openai/gpt-5.3-codex",
-          "variant": "medium"
-        },
+        "opencode-go/kimi-k2.5",
         "opencode/big-pickle",
         "opencode/minimax-m2.5-free"
       ]
@@ -235,12 +167,8 @@
     "writing": {
       "model": "opencode-go/minimax-m2.5",
       "fallback_models": [
-        "opencode-go/glm-5",
         "github-copilot/gpt-4.1",
-        {
-          "model": "openai/gpt-5.4-mini",
-          "variant": "default"
-        },
+        "opencode-go/glm-5",
         "opencode/minimax-m2.5-free",
         "opencode/big-pickle",
         "opencode/nemotron-3-super-free"

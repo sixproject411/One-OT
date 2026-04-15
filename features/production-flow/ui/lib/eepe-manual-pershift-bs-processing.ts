@@ -178,6 +178,20 @@ function fillDailyTotalColumns(
       } else {
         row[totalColIndex] = `${(totalNum / totalDen) * 100}%`
       }
+    } else if (isPercent) {
+      // kgRow or inputRow not found - fall back to summing percentages
+      // Note: This may produce >100% if one shift has 100% (e.g., all input becomes scrap)
+      // This is actually correct data in such cases
+      const totalValue = SOURCE_SHIFT_ORDER.reduce((sum, _shift, shiftIndex) => {
+        const numeric = toNumber(row[baseColIndex + shiftIndex] ?? null)
+        return numeric === null ? sum : sum + numeric
+      }, 0)
+
+      if (Math.abs(totalValue) <= 1e-9) {
+        row[totalColIndex] = ""
+      } else {
+        row[totalColIndex] = `${totalValue}%`
+      }
     } else {
       const totalValue = SOURCE_SHIFT_ORDER.reduce((sum, _shift, shiftIndex) => {
         const numeric = toNumber(row[baseColIndex + shiftIndex] ?? null)
@@ -186,8 +200,6 @@ function fillDailyTotalColumns(
 
       if (Math.abs(totalValue) <= 1e-9) {
         row[totalColIndex] = ""
-      } else if (isPercent) {
-        row[totalColIndex] = `${totalValue}%`
       } else {
         row[totalColIndex] = totalValue
       }

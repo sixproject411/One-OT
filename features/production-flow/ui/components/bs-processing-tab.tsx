@@ -154,7 +154,6 @@ import {
   type BpSectionMode,
 } from "@/features/production-flow/ui/lib/bp-bs-processing";
 import {
-  applySnapLogic,
   extractEepeManualEstimationsFromTable,
   getDefaultEepeManualLineTotals,
   getDefaultEepeManualMetricsByLine,
@@ -4604,22 +4603,12 @@ function BsProcessingPanel({
   );
   const handleMetricEstimationChange = useCallback(
     (lineLabel: string, metric: string, value: string) => {
-      const parsed = parseMetricInput(value);
-      const snapEnabled = snapToStepByLine[lineLabel] ?? false;
-      const snapped =
-        typeof parsed === "number" && Number.isFinite(parsed)
-          ? applySnapLogic(parsed, snapEnabled)
-          : parsed;
-      const displayValue =
-        typeof snapped === "number" && Number.isFinite(snapped)
-          ? snapped.toFixed(2)
-          : value;
       setLineMetricEstimationInputs((prev) => ({
         ...prev,
-        [lineLabel]: { ...(prev[lineLabel] ?? {}), [metric]: displayValue },
+        [lineLabel]: { ...(prev[lineLabel] ?? {}), [metric]: value },
       }));
     },
-    [snapToStepByLine],
+    [],
   );
 
   const activeColumnVisibilityCount = useMemo(

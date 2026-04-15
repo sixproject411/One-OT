@@ -58,6 +58,7 @@ import {
 } from "@/features/production-flow/ui/lib/date-display"
 import { buildPlanVsActualAnalyticsIndex } from "@/features/production-flow/ui/lib/plan-vs-actual-analytics"
 import { buildPlanVsActualDisplayModel } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
+import { buildGramasiAggregatedAoa } from "@/features/production-flow/ui/lib/plan-vs-actual-gramasi"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 function parsePercentValue(raw: CellValue): number | null {
@@ -105,6 +106,44 @@ function buildNumericExcelExportAoa(
       return cell
     }),
   )
+}
+
+function buildPvaPreview(sheetName: string, aoa: CellValue[][] | null): SanitizedSheetPreview | null {
+  if (!aoa || aoa.length === 0) return null
+
+  const maxRow = aoa.length
+  const maxCol = aoa[0]?.length ?? 0
+
+  return {
+    sheetName,
+    worksheet: {},
+    visibleRows: Array.from({ length: maxRow }, (_, i) => i),
+    visibleCols: Array.from({ length: maxCol }, (_, i) => i),
+    report: {
+      sheetName,
+      sourceMaxRow: maxRow,
+      sourceMaxCol: maxCol,
+      effectiveMaxRow: maxRow,
+      hiddenRowsSkipped: 0,
+      hiddenColsSkipped: 0,
+      rowsWritten: maxRow,
+      colsWritten: maxCol,
+      emptyRowsDropped: 0,
+      errorCellsBlanked: 0,
+      cellsWrittenNonEmpty: aoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
+      formulaCellsWithoutCachedValue: 0,
+    },
+  }
+}
+
+function buildPvaTableModel(aoa: CellValue[][] | null): PreviewTableModel | null {
+  if (!aoa || aoa.length === 0) return null
+
+  return {
+    aoa: aoa as CellValue[][],
+    rowPosByActual: new Map(aoa.map((_, i) => [i, i])),
+    colPosByActual: new Map((aoa[0] ?? []).map((_, i) => [i, i])),
+  }
 }
 
 function hexToExcelArgb(hex: string): string {
@@ -253,6 +292,199 @@ function getPvaCellTint(displayAoa: CellValue[][] | null, rowIndex: number, colI
   return num >= 100 ? "pct-good" : "pct-bad"
 }
 
+function buildVisibleDisplayCols(
+  displayAoa: CellValue[][] | null,
+  metaCount: number,
+  hidePeriodColumns: boolean,
+  hideYtdColumns: boolean,
+  hideGrandColumns: boolean,
+): number[] {
+  if (!displayAoa || displayAoa.length === 0) return []
+
+  const maxCol = displayAoa[0]?.length ?? 0
+  return Array.from({ length: maxCol }, (_, colIndex) => colIndex).filter((colIndex) => {
+    const columnKind = getPvaDisplayColumnKind(displayAoa, colIndex, metaCount)
+    if (columnKind === "period" && hidePeriodColumns) return false
+    if (columnKind === "ytd" && hideYtdColumns) return false
+    if (columnKind === "grand" && hideGrandColumns) return false
+    return true
+  })
+}
+
+function buildFilteredDisplayAoa(displayAoa: CellValue[][] | null, visibleCols: number[]): CellValue[][] | null {
+  if (!displayAoa || displayAoa.length === 0) return null
+  return displayAoa.map((row) => visibleCols.map((colIndex) => row[colIndex] ?? null))
+}
+
+async function exportPvaExcelFile({
+  displayAoa,
+  dateDisplayMode,
+  metaCount,
+  fileName,
+  scopedPvaStyle,
+}: {
+  displayAoa: CellValue[][]
+  dateDisplayMode: DateDisplayMode
+  metaCount: number
+  fileName: string
+  scopedPvaStyle: PvaStyleConfig
+}): Promise<void> {
+  const ExcelJS = await import("exceljs")
+  const wb = new ExcelJS.Workbook()
+  const exportAoa = buildNumericExcelExportAoa(displayAoa, dateDisplayMode, metaCount)
+  const ws = wb.addWorksheet("Plan vs Actual", {
+    views: [
+      {
+        state: "frozen",
+        xSplit: 3,
+        ySplit: 3,
+        topLeftCell: "D4",
+        activeCell: "D4",
+      },
+    ],
+  })
+
+  const rows = exportAoa.length
+  const cols = exportAoa[0]?.length ?? 0
+  const border: Partial<Borders> = {
+    top: { style: "thin", color: { argb: "FFB0B0B0" } },
+    bottom: { style: "thin", color: { argb: "FFB0B0B0" } },
+    left: { style: "thin", color: { argb: "FFB0B0B0" } },
+    right: { style: "thin", color: { argb: "FFB0B0B0" } },
+  }
+  const centerAlign: Partial<Alignment> = { horizontal: "center", vertical: "middle", wrapText: true }
+  const headerFont: Partial<Font> = { bold: true, size: 10, color: { argb: "FF1E3A5F" } }
+  const fillHeaderL: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.headerLight.bg) } }
+  const fillHeaderM: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.headerMedium.bg) } }
+  const fillSubtotal: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.subtotal.bg) } }
+  const fillTotal: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.total.bg) } }
+  const fillPeriod: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.period.bg) } }
+  const fillYtd: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.ytd.bg) } }
+  const fillGrand: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.grand.bg) } }
+  const fillPctBad: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.pctBad.bg) } }
+  const fillPctGood: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.pctGood.bg) } }
+  const fontHeaderLArgb = hexToExcelArgb(scopedPvaStyle.row.headerLight.text)
+  const fontHeaderMArgb = hexToExcelArgb(scopedPvaStyle.row.headerMedium.text)
+  const fontSubtotalArgb = hexToExcelArgb(scopedPvaStyle.row.subtotal.text)
+  const fontTotalArgb = hexToExcelArgb(scopedPvaStyle.row.total.text)
+  const fontPeriodArgb = hexToExcelArgb(scopedPvaStyle.cell.period.text)
+  const fontYtdArgb = hexToExcelArgb(scopedPvaStyle.cell.ytd.text)
+  const fontGrandArgb = hexToExcelArgb(scopedPvaStyle.cell.grand.text)
+  const fontPctBadArgb = hexToExcelArgb(scopedPvaStyle.cell.pctBad.text)
+  const fontPctGoodArgb = hexToExcelArgb(scopedPvaStyle.cell.pctGood.text)
+
+  for (let r = 0; r < rows; r += 1) {
+    ws.getRow(r + 1).height = 15
+    const rowTint = getPvaRowTint(displayAoa, r)
+
+    for (let c = 0; c < cols; c += 1) {
+      const cell = ws.getCell(r + 1, c + 1)
+      const value = exportAoa[r]?.[c]
+
+      cell.value = value === null || value === undefined ? "" : (value as string | number | boolean | Date)
+      cell.border = border
+      cell.alignment = centerAlign
+
+      if (rowTint === "header-light") {
+        cell.fill = fillHeaderL
+        cell.font = { ...headerFont, color: { argb: fontHeaderLArgb } }
+      } else if (rowTint === "header-medium") {
+        cell.fill = fillHeaderM
+        cell.font = { ...headerFont, color: { argb: fontHeaderMArgb } }
+      } else if (rowTint === "total") {
+        cell.fill = fillTotal
+        cell.font = { bold: true, size: 10, color: { argb: fontTotalArgb } }
+      } else if (rowTint === "subtotal") {
+        cell.fill = fillSubtotal
+        cell.font = { bold: true, size: 10, color: { argb: fontSubtotalArgb } }
+      }
+
+      const cellTint = getPvaCellTint(displayAoa, r, c, metaCount)
+      if (cellTint === "period") {
+        cell.fill = fillPeriod
+        cell.font = { ...(cell.font ?? {}), color: { argb: fontPeriodArgb } }
+      } else if (cellTint === "ytd") {
+        cell.fill = fillYtd
+        cell.font = { ...(cell.font ?? {}), color: { argb: fontYtdArgb } }
+      } else if (cellTint === "grand") {
+        cell.fill = fillGrand
+        cell.font = { ...(cell.font ?? {}), color: { argb: fontGrandArgb } }
+      } else if (cellTint === "pct-bad") {
+        cell.fill = fillPctBad
+        cell.font = { ...(cell.font ?? {}), color: { argb: fontPctBadArgb } }
+      } else if (cellTint === "pct-good") {
+        cell.fill = fillPctGood
+        cell.font = { ...(cell.font ?? {}), color: { argb: fontPctGoodArgb } }
+      }
+
+      const headerLabel = String(exportAoa[2]?.[c] ?? "").trim()
+      if (typeof value === "number") {
+        cell.numFmt = headerLabel === "% Awal" || headerLabel === "% Update" ? "[$-en-US]0.00%" : "[$-en-US]#,##0.00"
+      }
+    }
+  }
+
+  for (let c = 0; c < cols; c += 1) {
+    const headerLabel = String(exportAoa[2]?.[c] ?? "").trim().toUpperCase()
+    const topHeaderLabel = String(exportAoa[0]?.[c] ?? "").trim().toUpperCase()
+    const secondHeaderLabel = String(exportAoa[1]?.[c] ?? "").trim().toUpperCase()
+
+    if (topHeaderLabel === "TGL" || secondHeaderLabel === "HARI" || headerLabel === "LINE") {
+      ws.getColumn(c + 1).width = 12
+      continue
+    }
+
+    if (headerLabel === "ACTUAL ITEM NO" || headerLabel === "AWAL ITEM NO" || headerLabel === "UPDATE ITEM NO" || headerLabel === "ACTUAL GRAMASI" || headerLabel === "AWAL GRAMASI" || headerLabel === "UPDATE GRAMASI") {
+      ws.getColumn(c + 1).width = 18
+      continue
+    }
+
+    if (headerLabel === "ACTUAL ITEM" || headerLabel === "AWAL ITEM" || headerLabel === "UPDATE ITEM") {
+      ws.getColumn(c + 1).width = 50
+      continue
+    }
+
+    if (c >= metaCount) {
+      ws.getColumn(c + 1).width = 10
+      continue
+    }
+
+    let max = 8
+    for (let r = 0; r < rows; r += 1) {
+      const len = String(exportAoa[r]?.[c] ?? "").length
+      if (len + 2 > max) max = len + 2
+    }
+    ws.getColumn(c + 1).width = Math.min(max, 40)
+  }
+
+  for (const headerRowIndex of [0, 1] as const) {
+    let startCol = metaCount
+
+    while (startCol < cols) {
+      const currentValue = String(exportAoa[headerRowIndex]?.[startCol] ?? "").trim()
+      let endCol = startCol
+
+      while (endCol + 1 < cols && String(exportAoa[headerRowIndex]?.[endCol + 1] ?? "").trim() === currentValue) {
+        endCol += 1
+      }
+
+      if (currentValue && endCol > startCol) {
+        ws.mergeCells(headerRowIndex + 1, startCol + 1, headerRowIndex + 1, endCol + 1)
+      }
+
+      startCol = endCol + 1
+    }
+  }
+
+  const buffer = await wb.xlsx.writeBuffer()
+  downloadBlobFile(
+    fileName,
+    new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+  )
+}
+
 type PvaDisplayColumnKind = "daily" | "period" | "ytd" | "grand"
 
 function getPvaDisplayColumnKind(
@@ -328,6 +560,22 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [hideYtdColumns, setHideYtdColumns] = useState(false)
   const [hideGrandColumns, setHideGrandColumns] = useState(false)
   const [cutoffDay, setCutoffDay] = useState<number | null>(null)
+  const [gramasiDensity, setGramasiDensity] = useState<Density>("compact")
+  const [gramasiHeaderMode, setGramasiHeaderMode] = useState<HeaderMode>("excel")
+  const [gramasiDateDisplayMode, setGramasiDateDisplayMode] = useState<DateDisplayMode>("full")
+  const [gramasiJumpRowInput, setGramasiJumpRowInput] = useState("")
+  const [gramasiJumpColInput, setGramasiJumpColInput] = useState("")
+  const [gramasiColumnWidths, setGramasiColumnWidths] = useState<number[]>([])
+  const [isAutoFittingGramasi, setIsAutoFittingGramasi] = useState(false)
+  const [isExportingGramasiCsv, setIsExportingGramasiCsv] = useState(false)
+  const [isExportingGramasiExcel, setIsExportingGramasiExcel] = useState(false)
+  const [gramasiHideAwalMeta, setGramasiHideAwalMeta] = useState(false)
+  const [gramasiHideUpdateMeta, setGramasiHideUpdateMeta] = useState(false)
+  const [gramasiHideLhpMeta, setGramasiHideLhpMeta] = useState(false)
+  const [gramasiHidePeriodColumns, setGramasiHidePeriodColumns] = useState(false)
+  const [gramasiHideYtdColumns, setGramasiHideYtdColumns] = useState(false)
+  const [gramasiHideGrandColumns, setGramasiHideGrandColumns] = useState(false)
+  const [gramasiCutoffDay, setGramasiCutoffDay] = useState<number | null>(null)
   const [selectedChartLine, setSelectedChartLine] = useState("")
   const [isPvaStyleOpen, setIsPvaStyleOpen] = useState(false)
   const [isSavingPvaStyle, setIsSavingPvaStyle] = useState(false)
@@ -616,6 +864,19 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     return result.length > 0 ? result : null
   }, [cutoffDay, reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
 
+  const gramasiMergedAoa = useMemo(() => {
+    if (!scopedLhpData && !scopedRpAwalData && !scopedRpUpdateData) return null
+    const result = buildPlanVsActualAoaDualPlan(
+      scopedRpAwalData?.aoa ?? [],
+      scopedRpUpdateData?.aoa ?? [],
+      scopedLhpData?.aoa ?? [],
+      scopedMappings,
+      gramasiCutoffDay ?? undefined,
+      reportMonthKey,
+    )
+    return result.length > 0 ? result : null
+  }, [gramasiCutoffDay, reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
+
   const pvaDisplayModel = useMemo(
     () =>
       buildPlanVsActualDisplayModel(mergedAoa, {
@@ -628,6 +889,23 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
 
   const displayAoa = pvaDisplayModel.displayAoa
 
+  const gramasiSourceAoa = useMemo(
+    () => buildGramasiAggregatedAoa(gramasiMergedAoa, 7),
+    [gramasiMergedAoa],
+  )
+
+  const gramasiDisplayModel = useMemo(
+    () =>
+      buildPlanVsActualDisplayModel(gramasiSourceAoa, {
+        hideAwalMeta: gramasiHideAwalMeta,
+        hideUpdateMeta: gramasiHideUpdateMeta,
+        hideLhpMeta: gramasiHideLhpMeta,
+      }),
+    [gramasiHideAwalMeta, gramasiHideLhpMeta, gramasiHideUpdateMeta, gramasiSourceAoa],
+  )
+
+  const gramasiDisplayAoa = gramasiDisplayModel.displayAoa
+
   const analyticsIndex = useMemo(() => {
     if (!displayAoa || !mergedAoa) return null
     return buildPlanVsActualAnalyticsIndex(displayAoa, mergedAoa, false, false, false)
@@ -638,63 +916,55 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     setColumnWidths([])
   }, [hideAwalMeta, hideGrandColumns, hideLhpMeta, hidePeriodColumns, hideUpdateMeta, hideYtdColumns, cutoffDay])
 
+  useEffect(() => {
+    setGramasiColumnWidths([])
+  }, [gramasiHideAwalMeta, gramasiHideGrandColumns, gramasiHideLhpMeta, gramasiHidePeriodColumns, gramasiHideUpdateMeta, gramasiHideYtdColumns, gramasiCutoffDay])
+
   const metaCount = useMemo(
     () => pvaDisplayModel.metaCount,
     [pvaDisplayModel.metaCount],
   )
 
-  const visibleDisplayCols = useMemo(() => {
-    if (!displayAoa || displayAoa.length === 0) return []
-    const maxCol = displayAoa[0]?.length ?? 0
+  const gramasiMetaCount = useMemo(
+    () => gramasiDisplayModel.metaCount,
+    [gramasiDisplayModel.metaCount],
+  )
 
-    return Array.from({ length: maxCol }, (_, colIndex) => colIndex).filter((colIndex) => {
-      const columnKind = getPvaDisplayColumnKind(displayAoa, colIndex, metaCount)
-      if (columnKind === "period" && hidePeriodColumns) return false
-      if (columnKind === "ytd" && hideYtdColumns) return false
-      if (columnKind === "grand" && hideGrandColumns) return false
-      return true
-    })
-  }, [displayAoa, hideGrandColumns, hidePeriodColumns, hideYtdColumns, metaCount])
+  const visibleDisplayCols = useMemo(
+    () => buildVisibleDisplayCols(displayAoa, metaCount, hidePeriodColumns, hideYtdColumns, hideGrandColumns),
+    [displayAoa, hideGrandColumns, hidePeriodColumns, hideYtdColumns, metaCount],
+  )
 
-  const filteredDisplayAoa = useMemo(() => {
-    if (!displayAoa || displayAoa.length === 0) return null
-    return displayAoa.map((row) => visibleDisplayCols.map((colIndex) => row[colIndex] ?? null))
-  }, [displayAoa, visibleDisplayCols])
+  const filteredDisplayAoa = useMemo(
+    () => buildFilteredDisplayAoa(displayAoa, visibleDisplayCols),
+    [displayAoa, visibleDisplayCols],
+  )
+
+  const gramasiVisibleDisplayCols = useMemo(
+    () => buildVisibleDisplayCols(gramasiDisplayAoa, gramasiMetaCount, gramasiHidePeriodColumns, gramasiHideYtdColumns, gramasiHideGrandColumns),
+    [gramasiDisplayAoa, gramasiHideGrandColumns, gramasiHidePeriodColumns, gramasiHideYtdColumns, gramasiMetaCount],
+  )
+
+  const gramasiFilteredDisplayAoa = useMemo(
+    () => buildFilteredDisplayAoa(gramasiDisplayAoa, gramasiVisibleDisplayCols),
+    [gramasiDisplayAoa, gramasiVisibleDisplayCols],
+  )
 
   const pvaPreview = useMemo((): SanitizedSheetPreview | null => {
-    if (!filteredDisplayAoa || filteredDisplayAoa.length === 0) return null
-    const maxRow = filteredDisplayAoa.length
-    const maxCol = filteredDisplayAoa[0]?.length ?? 0
-    return {
-      sheetName: "Plan vs Actual",
-      worksheet: {},
-      visibleRows: Array.from({ length: maxRow }, (_, i) => i),
-      visibleCols: Array.from({ length: maxCol }, (_, i) => i),
-      report: {
-        sheetName: "Plan vs Actual",
-        sourceMaxRow: maxRow,
-        sourceMaxCol: maxCol,
-        effectiveMaxRow: maxRow,
-        hiddenRowsSkipped: 0,
-        hiddenColsSkipped: 0,
-        rowsWritten: maxRow,
-        colsWritten: maxCol,
-        emptyRowsDropped: 0,
-        errorCellsBlanked: 0,
-        cellsWrittenNonEmpty: filteredDisplayAoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
-        formulaCellsWithoutCachedValue: 0,
-      },
-    }
+    return buildPvaPreview("Plan vs Actual", filteredDisplayAoa)
   }, [filteredDisplayAoa])
 
+  const gramasiPreview = useMemo((): SanitizedSheetPreview | null => {
+    return buildPvaPreview("Plan vs Actual Gramasi", gramasiFilteredDisplayAoa)
+  }, [gramasiFilteredDisplayAoa])
+
   const pvaTableModel = useMemo((): PreviewTableModel | null => {
-    if (!filteredDisplayAoa || filteredDisplayAoa.length === 0) return null
-    return {
-      aoa: filteredDisplayAoa as CellValue[][],
-      rowPosByActual: new Map(filteredDisplayAoa.map((_, i) => [i, i])),
-      colPosByActual: new Map((filteredDisplayAoa[0] ?? []).map((_, i) => [i, i])),
-    }
+    return buildPvaTableModel(filteredDisplayAoa)
   }, [filteredDisplayAoa])
+
+  const gramasiTableModel = useMemo((): PreviewTableModel | null => {
+    return buildPvaTableModel(gramasiFilteredDisplayAoa)
+  }, [gramasiFilteredDisplayAoa])
 
   const availableChartLines = useMemo(() => {
     return analyticsIndex?.availableLines ?? []
@@ -712,14 +982,25 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   }, [availableChartLines, selectedChartLine])
 
   const pvaRowClassName = useCallback(
-    (rowIndex: number) => getPvaRowTintClass(getPvaRowTint(displayAoa, rowIndex)),
-    [displayAoa],
+    (rowIndex: number) => getPvaRowTintClass(getPvaRowTint(filteredDisplayAoa, rowIndex)),
+    [filteredDisplayAoa],
   )
 
   const pvaCellClassName = useCallback(
     (rowIndex: number, colIndex: number) =>
-      getPvaCellTintClass(getPvaCellTint(displayAoa, rowIndex, colIndex, metaCount)),
-    [displayAoa, metaCount],
+      getPvaCellTintClass(getPvaCellTint(filteredDisplayAoa, rowIndex, colIndex, metaCount)),
+    [filteredDisplayAoa, metaCount],
+  )
+
+  const gramasiRowClassName = useCallback(
+    (rowIndex: number) => getPvaRowTintClass(getPvaRowTint(gramasiFilteredDisplayAoa, rowIndex)),
+    [gramasiFilteredDisplayAoa],
+  )
+
+  const gramasiCellClassName = useCallback(
+    (rowIndex: number, colIndex: number) =>
+      getPvaCellTintClass(getPvaCellTint(gramasiFilteredDisplayAoa, rowIndex, colIndex, gramasiMetaCount)),
+    [gramasiFilteredDisplayAoa, gramasiMetaCount],
   )
 
   // Stats
@@ -734,6 +1015,21 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     const widths = await computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode, dateDisplayMode)
     setColumnWidths(widths)
     setIsAutoFitting(false)
+  }
+
+  async function handleGramasiAutoFit() {
+    if (!gramasiTableModel || !gramasiPreview) return
+    setIsAutoFittingGramasi(true)
+    const widths = await computeAutoFitColumnWidths(
+      gramasiPreview,
+      gramasiTableModel,
+      gramasiDensity,
+      () => {},
+      gramasiHeaderMode,
+      gramasiDateDisplayMode,
+    )
+    setGramasiColumnWidths(widths)
+    setIsAutoFittingGramasi(false)
   }
 
   function updatePvaStyleDraftRow(key: PvaRowStyleKey, field: "bg" | "text", value: string) {
@@ -819,174 +1115,45 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   }
 
   async function handleExportExcel() {
-    if (!displayAoa) return
+    if (!filteredDisplayAoa) return
     setIsExportingExcel(true)
     try {
-      const ExcelJS = await import("exceljs")
-      const wb = new ExcelJS.Workbook()
-      const exportAoa = buildNumericExcelExportAoa(displayAoa, dateDisplayMode, metaCount)
-      const ws = wb.addWorksheet("Plan vs Actual", {
-        views: [
-          {
-            state: "frozen",
-            xSplit: 3,
-            ySplit: 3,
-            topLeftCell: "D4",
-            activeCell: "D4",
-          },
-        ],
+      await exportPvaExcelFile({
+        displayAoa: filteredDisplayAoa,
+        dateDisplayMode,
+        metaCount,
+        fileName: "plan-vs-actual.xlsx",
+        scopedPvaStyle,
       })
-
-      const rows = exportAoa.length
-      const cols = exportAoa[0]?.length ?? 0
-      const border: Partial<Borders> = {
-        top: { style: "thin", color: { argb: "FFB0B0B0" } },
-        bottom: { style: "thin", color: { argb: "FFB0B0B0" } },
-        left: { style: "thin", color: { argb: "FFB0B0B0" } },
-        right: { style: "thin", color: { argb: "FFB0B0B0" } },
-      }
-      const centerAlign: Partial<Alignment> = { horizontal: "center", vertical: "middle", wrapText: true }
-      const headerFont: Partial<Font> = { bold: true, size: 10, color: { argb: "FF1E3A5F" } }
-      const fillHeaderL: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.headerLight.bg) } }
-      const fillHeaderM: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.headerMedium.bg) } }
-      const fillSubtotal: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.subtotal.bg) } }
-      const fillTotal: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.row.total.bg) } }
-      const fillPeriod: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.period.bg) } }
-      const fillYtd: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.ytd.bg) } }
-      const fillGrand: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.grand.bg) } }
-      const fillPctBad: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.pctBad.bg) } }
-      const fillPctGood: Fill = { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(scopedPvaStyle.cell.pctGood.bg) } }
-      const fontHeaderLArgb = hexToExcelArgb(scopedPvaStyle.row.headerLight.text)
-      const fontHeaderMArgb = hexToExcelArgb(scopedPvaStyle.row.headerMedium.text)
-      const fontSubtotalArgb = hexToExcelArgb(scopedPvaStyle.row.subtotal.text)
-      const fontTotalArgb = hexToExcelArgb(scopedPvaStyle.row.total.text)
-      const fontPeriodArgb = hexToExcelArgb(scopedPvaStyle.cell.period.text)
-      const fontYtdArgb = hexToExcelArgb(scopedPvaStyle.cell.ytd.text)
-      const fontGrandArgb = hexToExcelArgb(scopedPvaStyle.cell.grand.text)
-      const fontPctBadArgb = hexToExcelArgb(scopedPvaStyle.cell.pctBad.text)
-      const fontPctGoodArgb = hexToExcelArgb(scopedPvaStyle.cell.pctGood.text)
-
-      for (let r = 0; r < rows; r++) {
-        ws.getRow(r + 1).height = 15
-        const rowTint = getPvaRowTint(displayAoa, r)
-
-        for (let c = 0; c < cols; c++) {
-          const cell = ws.getCell(r + 1, c + 1)
-          const value = exportAoa[r]?.[c]
-
-          if (value === null || value === undefined) {
-            cell.value = ""
-          } else {
-            cell.value = value as string | number | boolean | Date
-          }
-
-          cell.border = border
-          cell.alignment = centerAlign
-
-          if (rowTint === "header-light") {
-            cell.fill = fillHeaderL
-            cell.font = { ...headerFont, color: { argb: fontHeaderLArgb } }
-          } else if (rowTint === "header-medium") {
-            cell.fill = fillHeaderM
-            cell.font = { ...headerFont, color: { argb: fontHeaderMArgb } }
-          } else if (rowTint === "total") {
-            cell.fill = fillTotal
-            cell.font = { bold: true, size: 10, color: { argb: fontTotalArgb } }
-          } else if (rowTint === "subtotal") {
-            cell.fill = fillSubtotal
-            cell.font = { bold: true, size: 10, color: { argb: fontSubtotalArgb } }
-          }
-
-          const cellTint = getPvaCellTint(displayAoa, r, c, metaCount)
-          if (cellTint === "period") {
-            cell.fill = fillPeriod
-            cell.font = { ...(cell.font ?? {}), color: { argb: fontPeriodArgb } }
-          } else if (cellTint === "ytd") {
-            cell.fill = fillYtd
-            cell.font = { ...(cell.font ?? {}), color: { argb: fontYtdArgb } }
-          } else if (cellTint === "grand") {
-            cell.fill = fillGrand
-            cell.font = { ...(cell.font ?? {}), color: { argb: fontGrandArgb } }
-          } else if (cellTint === "pct-bad") {
-            cell.fill = fillPctBad
-            cell.font = { ...(cell.font ?? {}), color: { argb: fontPctBadArgb } }
-          } else if (cellTint === "pct-good") {
-            cell.fill = fillPctGood
-            cell.font = { ...(cell.font ?? {}), color: { argb: fontPctGoodArgb } }
-          }
-
-            const headerLabel = String(exportAoa[2]?.[c] ?? "").trim()
-            if (typeof value === "number") {
-              cell.numFmt = (headerLabel === "% Awal" || headerLabel === "% Update") ? "[$-en-US]0.00%" : "[$-en-US]#,##0.00";
-            }
-        }
-      }
-
-      for (let c = 0; c < cols; c++) {
-        const headerLabel = String(exportAoa[2]?.[c] ?? "").trim().toUpperCase()
-        const topHeaderLabel = String(exportAoa[0]?.[c] ?? "").trim().toUpperCase()
-        const secondHeaderLabel = String(exportAoa[1]?.[c] ?? "").trim().toUpperCase()
-
-        if (topHeaderLabel === "TGL" || secondHeaderLabel === "HARI" || headerLabel === "LINE") {
-          ws.getColumn(c + 1).width = 12
-          continue
-        }
-
-        if (headerLabel === "ACTUAL ITEM NO") {
-          ws.getColumn(c + 1).width = 18
-          continue
-        }
-
-        if (headerLabel === "ACTUAL ITEM") {
-          ws.getColumn(c + 1).width = 50
-          continue
-        }
-
-        if (c >= metaCount) {
-          ws.getColumn(c + 1).width = 10
-          continue
-        }
-
-        let max = 8
-        for (let r = 0; r < rows; r++) {
-          const len = String(exportAoa[r]?.[c] ?? "").length
-          if (len + 2 > max) max = len + 2
-        }
-        ws.getColumn(c + 1).width = Math.min(max, 40)
-      }
-
-      // ── Merge repeated TGL / HARI headers in data area ──
-      for (const headerRowIndex of [0, 1] as const) {
-        let startCol = metaCount
-
-        while (startCol < cols) {
-          const currentValue = String(exportAoa[headerRowIndex]?.[startCol] ?? "").trim()
-          let endCol = startCol
-
-          while (
-            endCol + 1 < cols &&
-            String(exportAoa[headerRowIndex]?.[endCol + 1] ?? "").trim() === currentValue
-          ) {
-            endCol += 1
-          }
-
-          if (currentValue && endCol > startCol) {
-            ws.mergeCells(headerRowIndex + 1, startCol + 1, headerRowIndex + 1, endCol + 1)
-          }
-
-          startCol = endCol + 1
-        }
-      }
-
-      const buffer = await wb.xlsx.writeBuffer()
-      downloadBlobFile(
-        "plan-vs-actual.xlsx",
-        new Blob([buffer], {
-          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        }),
-      )
     } finally {
       setIsExportingExcel(false)
+    }
+  }
+
+  async function handleExportGramasiCsv() {
+    if (!gramasiTableModel) return
+    setIsExportingGramasiCsv(true)
+    try {
+      const csv = buildSanitizedCsv(gramasiTableModel.aoa, gramasiDateDisplayMode)
+      downloadTextFile("plan-vs-actual-gramasi.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
+    } finally {
+      setIsExportingGramasiCsv(false)
+    }
+  }
+
+  async function handleExportGramasiExcel() {
+    if (!gramasiFilteredDisplayAoa) return
+    setIsExportingGramasiExcel(true)
+    try {
+      await exportPvaExcelFile({
+        displayAoa: gramasiFilteredDisplayAoa,
+        dateDisplayMode: gramasiDateDisplayMode,
+        metaCount: gramasiMetaCount,
+        fileName: "plan-vs-actual-gramasi.xlsx",
+        scopedPvaStyle,
+      })
+    } finally {
+      setIsExportingGramasiExcel(false)
     }
   }
 
@@ -1382,6 +1549,145 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             getCellClassName={pvaCellClassName}
             centerAlignAllContent
           />
+        </div>
+
+        <div className="space-y-3 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-4 sm:p-4">
+          <div className="space-y-1">
+            <p className="text-sm font-semibold">PvA per Gramasi</p>
+            <p className="text-[11px] text-muted-foreground sm:text-xs">
+              Rekap Plan vs Actual per LINE dan gramasi. Data Awal, Update, dan Actual dikelompokkan berdasarkan gramasi masing-masing sumber.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <Select value={gramasiDensity} onValueChange={(v) => setGramasiDensity(v as Density)}>
+              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="compact">Compact</SelectItem>
+                <SelectItem value="comfortable">Comfortable</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={gramasiHeaderMode} onValueChange={(v) => setGramasiHeaderMode(v as HeaderMode)}>
+              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="excel">Excel Header</SelectItem>
+                <SelectItem value="sequential">Sequential</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={gramasiDateDisplayMode} onValueChange={(value) => setGramasiDateDisplayMode(value as DateDisplayMode)}>
+              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
+                  <SelectItem key={`gramasi-${option.value}`} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Button variant="outline" size="sm" onClick={handleGramasiAutoFit} disabled={isAutoFittingGramasi} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              {isAutoFittingGramasi ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowLeftRight className="h-3 w-3" />}
+              <span className="hidden sm:inline">Auto-Fit</span>
+            </Button>
+
+            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch id="gramasi-hide-awal-meta" checked={gramasiHideAwalMeta} onCheckedChange={setGramasiHideAwalMeta} className="scale-75 sm:scale-90" />
+                <Label htmlFor="gramasi-hide-awal-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Awal</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch id="gramasi-hide-update-meta" checked={gramasiHideUpdateMeta} onCheckedChange={setGramasiHideUpdateMeta} className="scale-75 sm:scale-90" />
+                <Label htmlFor="gramasi-hide-update-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Update</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch id="gramasi-hide-lhp-meta" checked={gramasiHideLhpMeta} onCheckedChange={setGramasiHideLhpMeta} className="scale-75 sm:scale-90" />
+                <Label htmlFor="gramasi-hide-lhp-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide LHP</Label>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch id="gramasi-hide-period-columns" checked={gramasiHidePeriodColumns} onCheckedChange={setGramasiHidePeriodColumns} className="scale-75 sm:scale-90" />
+                <Label htmlFor="gramasi-hide-period-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide P</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch id="gramasi-hide-ytd-columns" checked={gramasiHideYtdColumns} onCheckedChange={setGramasiHideYtdColumns} className="scale-75 sm:scale-90" />
+                <Label htmlFor="gramasi-hide-ytd-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide YTD</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch id="gramasi-hide-grand-columns" checked={gramasiHideGrandColumns} onCheckedChange={setGramasiHideGrandColumns} className="scale-75 sm:scale-90" />
+                <Label htmlFor="gramasi-hide-grand-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide GRAND</Label>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+              <Label htmlFor="gramasi-cutoff-day" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">Cut-Off s/d tgl</Label>
+              <Input
+                id="gramasi-cutoff-day"
+                type="number"
+                min={1}
+                max={31}
+                placeholder="—"
+                value={gramasiCutoffDay ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value
+                  if (val === '') { setGramasiCutoffDay(null); return }
+                  const n = parseInt(val, 10)
+                  if (!isNaN(n) && n >= 1 && n <= 31) setGramasiCutoffDay(n)
+                }}
+                className="h-6 w-10 px-1 text-center text-[10px] sm:h-7 sm:w-12 sm:px-2 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+            </div>
+
+            <Badge variant="outline" className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              Style shared dengan PvA utama
+            </Badge>
+
+            <div className="flex-1" />
+
+            <Input type="number" min={1} placeholder="Row" value={gramasiJumpRowInput} onChange={(e) => setGramasiJumpRowInput(e.target.value)} className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs" />
+            <Input type="number" min={1} placeholder="Col" value={gramasiJumpColInput} onChange={(e) => setGramasiJumpColInput(e.target.value)} className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs" />
+
+            <Button variant="outline" size="sm" onClick={handleExportGramasiCsv} disabled={isExportingGramasiCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              {isExportingGramasiCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+              <span className="hidden sm:inline">CSV</span>
+            </Button>
+
+            <Button variant="outline" size="sm" onClick={handleExportGramasiExcel} disabled={isExportingGramasiExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              {isExportingGramasiExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+              <span className="hidden sm:inline">Excel</span>
+            </Button>
+          </div>
+
+          <div style={pvaStyleCssVars}>
+            {gramasiPreview && gramasiTableModel ? (
+              <VirtualizedGrid
+                preview={gramasiPreview}
+                density={gramasiDensity}
+                jumpRowInput={gramasiJumpRowInput}
+                jumpColInput={gramasiJumpColInput}
+                headerMode={gramasiHeaderMode}
+                dateDisplayMode={gramasiDateDisplayMode}
+                columnWidths={gramasiColumnWidths}
+                tableModel={gramasiTableModel}
+                getRowClassName={gramasiRowClassName}
+                getCellClassName={gramasiCellClassName}
+                centerAlignAllContent
+              />
+            ) : (
+              <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
+                Belum ada data gramasi yang bisa ditampilkan.
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="mt-3 sm:mt-4">

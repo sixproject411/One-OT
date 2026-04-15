@@ -246,10 +246,27 @@ export function MappingEditor({
     const result = new Map<string, { rpAwal: ProductionItem[]; rpUpdate: ProductionItem[]; lhp: ProductionItem[] }>()
     lineOptions.forEach((lineCode) => {
       const used = usedKeysByLine.get(lineCode) ?? { rpAwal: new Set(), rpUpdate: new Set(), lhp: new Set() }
+
+      const deduplicateByItemNo = (items: ProductionItem[]): ProductionItem[] => {
+        const seen = new Set<string>()
+        return items.filter((item) => {
+          const key = makeLineItemKey(lineCode, item.itemNo)
+          if (seen.has(key)) return false
+          seen.add(key)
+          return true
+        })
+      }
+
       result.set(lineCode, {
-        rpAwal: rpAwalItems.filter((item) => itemHasLine(item, lineCode) && !used.rpAwal.has(makeLineItemKey(lineCode, item.itemNo))),
-        rpUpdate: rpUpdateItems.filter((item) => itemHasLine(item, lineCode) && !used.rpUpdate.has(makeLineItemKey(lineCode, item.itemNo))),
-        lhp: lhpItems.filter((item) => itemHasLine(item, lineCode) && !used.lhp.has(makeLineItemKey(lineCode, item.itemNo))),
+        rpAwal: deduplicateByItemNo(
+          rpAwalItems.filter((item) => itemHasLine(item, lineCode) && !used.rpAwal.has(makeLineItemKey(lineCode, item.itemNo))),
+        ),
+        rpUpdate: deduplicateByItemNo(
+          rpUpdateItems.filter((item) => itemHasLine(item, lineCode) && !used.rpUpdate.has(makeLineItemKey(lineCode, item.itemNo))),
+        ),
+        lhp: deduplicateByItemNo(
+          lhpItems.filter((item) => itemHasLine(item, lineCode) && !used.lhp.has(makeLineItemKey(lineCode, item.itemNo))),
+        ),
       })
     })
     return result

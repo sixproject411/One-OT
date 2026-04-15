@@ -1,14 +1,12 @@
 {
-  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/eepe-manual-bugs-fix.md",
-  "started_at": "2026-04-15T00:35:16.036Z",
-  "completed_at": "2026-04-15T00:38:00.000Z",
+  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/bs-processing-tab-refactor.md",
+  "started_at": "2026-04-15T02:11:37.365Z",
   "session_ids": [
-    "ses_273ddc167ffesjKXFsjiZ5CHRT"
+    "ses_271269cb3ffecGYCWpGPkQoOBQ"
   ],
   "session_origins": {
-    "ses_273ddc167ffesjKXFsjiZ5CHRT": "direct"
+    "ses_271269cb3ffecGYCWpGPkQoOBQ": "direct"
   },
-  "plan_name": "eepe-manual-bugs-fix",
-  "agent": "atlas",
-  "status": "completed"
+  "plan_name": "bs-processing-tab-refactor",
+  "agent": "atlas"
 }

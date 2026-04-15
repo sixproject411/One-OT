@@ -101,10 +101,17 @@ export async function runBulkMapping({
 
     await addItemMappingByLine(projectId, monthKey, {
       lineCode,
+      groupName: "Group",
+      rpItemNos: rpUpdateItem?.itemNo ? [rpUpdateItem.itemNo] : [],
+      rpItemNames: rpUpdateItem?.item ? [rpUpdateItem.item] : [],
       rpItemNo: rpUpdateItem?.itemNo ?? "",
       rpItemName: rpUpdateItem?.item ?? "",
+      rpAwalItemNos: rpAwalItem?.itemNo ? [rpAwalItem.itemNo] : [],
+      rpAwalItemNames: rpAwalItem?.item ? [rpAwalItem.item] : [],
       rpAwalItemNo: rpAwalItem?.itemNo ?? "",
       rpAwalItemName: rpAwalItem?.item ?? "",
+      lhpItemNos: lhpItem?.itemNo ? [lhpItem.itemNo] : [],
+      lhpItemNames: lhpItem?.item ? [lhpItem.item] : [],
       lhpItemNo: lhpItem?.itemNo ?? "",
       lhpItemName: lhpItem?.item ?? "",
     })

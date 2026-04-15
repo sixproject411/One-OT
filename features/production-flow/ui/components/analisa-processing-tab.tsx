@@ -29,7 +29,7 @@ import {
   type EepeManualPershiftSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import {
-  subscribeItemMappingsByLine,
+  subscribeItemMappingGroups,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
@@ -630,7 +630,7 @@ export function AnalisaProcessingTab({ projectId, reportMonthKey, activeLineNumb
   useEffect(() => {
     if (!reportMonthKey) return () => {}
     const mappingsSnapshotKey = `${projectId}:${reportMonthKey}`
-    return subscribeItemMappingsByLine(projectId, reportMonthKey, (mappings) => {
+    return subscribeItemMappingGroups(projectId, reportMonthKey, (mappings) => {
       setItemMappings(mappings)
       setItemMappingsSnapshotKey(mappingsSnapshotKey)
     })

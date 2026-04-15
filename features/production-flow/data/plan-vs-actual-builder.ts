@@ -222,6 +222,7 @@ export function buildPlanVsActualAoaDualPlan(
     line: string
     rank: number
     sortCode: string
+    groupName: string
     actualItemName: string
     row: CellValue[]
   }
@@ -230,36 +231,53 @@ export function buildPlanVsActualAoaDualPlan(
 
   for (const m of mappings) {
     const line = normalizeLineCode(m.lineCode || resolveGroupLine(m))
-    const awalRow = m.rpAwalItemNo
-      ? (rpAwalRowMap.get(m.rpAwalItemNo) ?? []).find((row) => normalizeLineCode(String(row[0] ?? "")) === line)
-      : undefined
-    const updateRow = m.rpItemNo
-      ? (rpUpdateRowMap.get(m.rpItemNo) ?? []).find((row) => normalizeLineCode(String(row[0] ?? "")) === line)
-      : undefined
-    const lhpRow = m.lhpItemNo
-      ? (lhpRowMap.get(m.lhpItemNo) ?? []).find((row) => normalizeLineCode(String(row[0] ?? "")) === line)
-      : undefined
+    const awalItemNos = getSourceItemNos(m, "rpAwal")
+    const updateItemNos = getSourceItemNos(m, "rpUpdate")
+    const lhpItemNos = getSourceItemNos(m, "lhp")
+    const awalRows = collectRowsByLineAndItemNos(rpAwalRowMap, awalItemNos, line)
+    const updateRows = collectRowsByLineAndItemNos(rpUpdateRowMap, updateItemNos, line)
+    const lhpRows = collectRowsByLineAndItemNos(lhpRowMap, lhpItemNos, line)
 
-    const hasPlan = Boolean(awalRow || updateRow)
-    const hasActual = Boolean(lhpRow)
+    const hasPlan = awalRows.length > 0 || updateRows.length > 0
+    const hasActual = lhpRows.length > 0
     const rank = hasPlan && hasActual ? 0 : hasPlan ? 1 : 2
+
+    const [awalDisplayNo, awalDisplayName] = buildGroupMetaDisplay(
+      awalItemNos,
+      getSourceItemNames(m, "rpAwal"),
+      "—",
+      "(Tanpa pasangan)",
+    )
+    const [updateDisplayNo, updateDisplayName] = buildGroupMetaDisplay(
+      updateItemNos,
+      getSourceItemNames(m, "rpUpdate"),
+      "—",
+      "(Tanpa pasangan)",
+    )
+    const [lhpDisplayNo, lhpDisplayName] = buildGroupMetaDisplay(
+      lhpItemNos,
+      getSourceItemNames(m, "lhp"),
+      "—",
+      "(Tanpa pasangan)",
+    )
 
     groups.push({
       line,
       rank,
-      sortCode: m.rpItemNo || m.rpAwalItemNo || m.lhpItemNo || "",
-      actualItemName: m.lhpItemName || "",
-      row: buildHorizontalRowDual(
+      sortCode: m.groupName || updateItemNos[0] || awalItemNos[0] || lhpItemNos[0] || "",
+      groupName: m.groupName || "Group",
+      actualItemName: lhpDisplayName || "",
+      row: buildHorizontalRowDualGroup(
         line,
-        m.rpAwalItemNo || "—",
-        m.rpAwalItemName || "(Tanpa pasangan)",
-        m.rpItemNo || "—",
-        m.rpItemName || "(Tanpa pasangan)",
-        m.lhpItemNo || "—",
-        m.lhpItemName || "(Tanpa pasangan)",
-        awalRow,
-        updateRow,
-        lhpRow,
+        awalDisplayNo,
+        awalDisplayName,
+        updateDisplayNo,
+        updateDisplayName,
+        lhpDisplayNo,
+        lhpDisplayName,
+        awalRows,
+        updateRows,
+        lhpRows,
         descriptors,
         rpAwalResolver,
         rpUpdateResolver,
@@ -267,9 +285,9 @@ export function buildPlanVsActualAoaDualPlan(
       ),
     })
 
-    if (m.rpAwalItemNo) usedAwalKeys.add(makeLineItemKey(line, m.rpAwalItemNo))
-    if (m.rpItemNo) usedUpdateKeys.add(makeLineItemKey(line, m.rpItemNo))
-    if (m.lhpItemNo) usedLhpKeys.add(makeLineItemKey(line, m.lhpItemNo))
+    awalItemNos.forEach((itemNo) => usedAwalKeys.add(makeLineItemKey(line, itemNo)))
+    updateItemNos.forEach((itemNo) => usedUpdateKeys.add(makeLineItemKey(line, itemNo)))
+    lhpItemNos.forEach((itemNo) => usedLhpKeys.add(makeLineItemKey(line, itemNo)))
   }
 
   for (const [itemNo, rows] of rpAwalRowMap) {
@@ -281,6 +299,7 @@ export function buildPlanVsActualAoaDualPlan(
         line,
         rank: 1,
         sortCode: itemNo,
+        groupName: "",
         actualItemName: "",
         row: buildHorizontalRowDual(
           line,
@@ -311,6 +330,7 @@ export function buildPlanVsActualAoaDualPlan(
         line,
         rank: 1,
         sortCode: itemNo,
+        groupName: "",
         actualItemName: "",
         row: buildHorizontalRowDual(
           line,
@@ -341,6 +361,7 @@ export function buildPlanVsActualAoaDualPlan(
         line,
         rank: 2,
         sortCode: itemNo,
+        groupName: "",
         actualItemName: itemName,
         row: buildHorizontalRowDual(
           line,
@@ -365,6 +386,8 @@ export function buildPlanVsActualAoaDualPlan(
   groups.sort((a, b) => {
     const lineCmp = a.line.localeCompare(b.line, undefined, { numeric: true })
     if (lineCmp !== 0) return lineCmp
+    const groupCmp = a.groupName.localeCompare(b.groupName, undefined, { numeric: true, sensitivity: "base" })
+    if (groupCmp !== 0) return groupCmp
     const aHasActual = a.actualItemName !== ""
     const bHasActual = b.actualItemName !== ""
     if (aHasActual !== bHasActual) return aHasActual ? -1 : 1
@@ -861,6 +884,139 @@ function buildHorizontalRowDual(
   }
 
   return row
+}
+
+function buildHorizontalRowDualGroup(
+  line: string,
+  awalItemNo: string,
+  awalItemName: string,
+  updateItemNo: string,
+  updateItemName: string,
+  lhpItemNo: string,
+  lhpItemName: string,
+  awalSourceRows: CellValue[][],
+  updateSourceRows: CellValue[][],
+  lhpSourceRows: CellValue[][],
+  descriptors: ColDescriptor[],
+  awalResolver: SourceRowResolver,
+  updateResolver: SourceRowResolver,
+  lhpResolver: SourceRowResolver,
+): CellValue[] {
+  const row: CellValue[] = [
+    line,
+    awalItemNo,
+    awalItemName,
+    updateItemNo,
+    updateItemName,
+    lhpItemNo,
+    lhpItemName,
+  ]
+
+  for (const desc of descriptors) {
+    if (!desc.include) continue
+
+    let awalVal: CellValue
+    let updateVal: CellValue
+    let actualVal: CellValue
+
+    if (desc.type === "daily") {
+      awalVal = getAggregatedSourceValue(awalSourceRows, desc, awalResolver)
+      updateVal = getAggregatedSourceValue(updateSourceRows, desc, updateResolver)
+      actualVal = getAggregatedSourceValue(lhpSourceRows, desc, lhpResolver)
+    } else if (desc.recalcDailyIndices.length > 0) {
+      awalVal = getAggregatedSourceSum(awalSourceRows, desc.recalcDailyIndices, awalResolver)
+      updateVal = getAggregatedSourceSum(updateSourceRows, desc.recalcDailyIndices, updateResolver)
+      actualVal = getAggregatedSourceSum(lhpSourceRows, desc.recalcDailyIndices, lhpResolver)
+    } else {
+      awalVal = getAggregatedSourceValue(awalSourceRows, desc, awalResolver)
+      updateVal = getAggregatedSourceValue(updateSourceRows, desc, updateResolver)
+      actualVal = getAggregatedSourceValue(lhpSourceRows, desc, lhpResolver)
+    }
+
+    row.push(awalVal, updateVal, actualVal)
+
+    if (desc.type !== "daily") {
+      row.push(calcPercentage(awalVal, actualVal), calcPercentage(updateVal, actualVal))
+    }
+  }
+
+  return row
+}
+
+function getAggregatedSourceValue(
+  sourceRows: CellValue[][],
+  desc: ColDescriptor,
+  resolver: SourceRowResolver,
+): CellValue {
+  let total = 0
+  let hasValue = false
+
+  for (const sourceRow of sourceRows) {
+    const value = resolver.getValue(sourceRow, desc)
+    const numeric = toFiniteNumber(value)
+    if (numeric === null) continue
+    total += numeric
+    hasValue = true
+  }
+
+  return hasValue ? total : null
+}
+
+function getAggregatedSourceSum(
+  sourceRows: CellValue[][],
+  dailyIndices: number[],
+  resolver: SourceRowResolver,
+): CellValue {
+  let total = 0
+  let hasValue = false
+
+  for (const sourceRow of sourceRows) {
+    const value = resolver.getSum(sourceRow, dailyIndices)
+    const numeric = toFiniteNumber(value)
+    if (numeric === null) continue
+    total += numeric
+    hasValue = true
+  }
+
+  return hasValue ? total : null
+}
+
+function collectRowsByLineAndItemNos(
+  rowMap: Map<string, CellValue[][]>,
+  itemNos: string[],
+  lineCode: string,
+): CellValue[][] {
+  return itemNos.flatMap((itemNo) =>
+    (rowMap.get(itemNo) ?? []).filter((row) => normalizeLineCode(String(row[0] ?? "")) === lineCode),
+  )
+}
+
+function getSourceItemNos(mapping: ItemMappingByLine, source: "rpAwal" | "rpUpdate" | "lhp"): string[] {
+  if (source === "rpAwal") return mapping.rpAwalItemNos?.filter(Boolean) ?? []
+  if (source === "rpUpdate") return mapping.rpItemNos?.filter(Boolean) ?? []
+  return mapping.lhpItemNos?.filter(Boolean) ?? []
+}
+
+function getSourceItemNames(mapping: ItemMappingByLine, source: "rpAwal" | "rpUpdate" | "lhp"): string[] {
+  if (source === "rpAwal") return mapping.rpAwalItemNames?.filter(Boolean) ?? []
+  if (source === "rpUpdate") return mapping.rpItemNames?.filter(Boolean) ?? []
+  return mapping.lhpItemNames?.filter(Boolean) ?? []
+}
+
+function buildGroupMetaDisplay(
+  itemNos: string[],
+  itemNames: string[],
+  emptyNo: string,
+  emptyName: string,
+): [string, string] {
+  if (itemNos.length === 0 && itemNames.length === 0) return [emptyNo, emptyName]
+
+  const firstNo = itemNos[0] ?? emptyNo
+  const firstName = itemNames[0] ?? emptyName
+  const extraCount = Math.max(itemNos.length, itemNames.length) - 1
+
+  if (extraCount <= 0) return [firstNo, firstName]
+  return [`${firstNo} (+${extraCount})`, `${firstName} (+${extraCount})`]
 }
 
 function resolveGroupLine(m: ItemMappingByLine): string {

@@ -25,7 +25,7 @@ import {
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { buildPlanVsActualAoaDualPlan } from "@/features/production-flow/data/plan-vs-actual-builder"
 import {
-  subscribeItemMappingsByLine,
+  subscribeItemMappingGroups,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
@@ -661,7 +661,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   useEffect(() => {
     if (!reportMonthKey) return () => {}
     const snapshotKey = `${projectId}:${reportMonthKey}`
-    const unsub = subscribeItemMappingsByLine(projectId, reportMonthKey, (data) => {
+    const unsub = subscribeItemMappingGroups(projectId, reportMonthKey, (data) => {
       setMappings(data)
       setMappingsSnapshotKey(snapshotKey)
     })
@@ -1560,7 +1560,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
           />
         </div>
 
-        <div className="space-y-3 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-4 sm:p-4">
+        {false ? <div className="space-y-3 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-4 sm:p-4">
           <div className="space-y-1">
             <p className="text-sm font-semibold">PvA per Gramasi</p>
             <p className="text-[11px] text-muted-foreground sm:text-xs">
@@ -1679,14 +1679,14 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
           <div style={pvaStyleCssVars}>
             {gramasiPreview && gramasiTableModel ? (
               <VirtualizedGrid
-                preview={gramasiPreview}
+                preview={gramasiPreview!}
                 density={gramasiDensity}
                 jumpRowInput={gramasiJumpRowInput}
                 jumpColInput={gramasiJumpColInput}
                 headerMode={gramasiHeaderMode}
                 dateDisplayMode={gramasiDateDisplayMode}
                 columnWidths={gramasiColumnWidths}
-                tableModel={gramasiTableModel}
+                tableModel={gramasiTableModel!}
                 getRowClassName={gramasiRowClassName}
                 getCellClassName={gramasiCellClassName}
                 centerAlignAllContent
@@ -1697,7 +1697,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
               </div>
             )}
           </div>
-        </div>
+        </div> : null}
 
         <div className="mt-3 sm:mt-4">
           {analyticsIndex && selectedChartLine ? (

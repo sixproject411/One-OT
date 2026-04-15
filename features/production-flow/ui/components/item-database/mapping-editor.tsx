@@ -1,16 +1,35 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
-import { toast } from "sonner"
-import { useAuth } from "@/lib/firebase/auth-context"
+import { useMemo, useState } from "react"
 import {
-  addItemMappingByLine,
-  deleteAllItemMappingsByLine,
-  deleteItemMappingByLine,
-  updateItemMappingsByLineBatch,
+  closestCenter,
+  DndContext,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core"
+import { CSS } from "@dnd-kit/utilities"
+import { Edit3, FolderPlus, Loader2, Trash2 } from "lucide-react"
+import { toast } from "sonner"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  addItemMappingGroup,
+  deleteAllItemMappingGroups,
+  deleteItemMappingGroup,
+  updateItemMappingGroup,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
+import { buildQtyByLineItemMap, formatQtyDisplay, itemHasLine, makeLineItemKey, normalizeLineCode } from "./shared"
+import type { ProductionItem } from "./types"
+import { useAuth } from "@/lib/firebase/auth-context"
 import {
   subscribeLhpInputFgByMonth,
   type LhpInputFgSavedDocument,
@@ -23,32 +42,100 @@ import {
   subscribeRpWaferByMonth,
   type RpWaferSavedDocument,
 } from "@/features/production-flow/data/rp-wafer-firestore"
-import {
-  buildQtyByLineItemMap,
-  codeSimilarity,
-  confidenceFromScore,
-  getNormalizedItemLines,
-  itemHasLine,
-  makeLineItemKey,
-  maxWeightAssignments,
-  nameSimilarity,
-  normalizeLineCode,
-  pairScore,
-  parseCutoffDay,
-} from "./shared"
-import { runBulkMapping } from "./bulk-mapping"
-import { appendManualDraftRow, getItemShortLabel as getShortLabel } from "./draft-helpers"
-import { MappingEditorView } from "./mapping-editor-view"
-import type {
-  AutoMatchMode,
-  AutoDraftLine,
-  AutoDraftRow,
-  AutoMatchSuggestion,
-  MappingDnDChipMeta,
-  MappingDnDSlotMeta,
-  MappingSlotType,
-  ProductionItem,
-} from "./types"
+import { useEffect } from "react"
+
+type MappingSource = "rpAwal" | "rpUpdate" | "lhp"
+
+interface GroupDnDMeta {
+  kind: "group-item"
+  lineCode: string
+  source: MappingSource
+  itemNo: string
+  origin: "pool" | "group"
+  groupId?: string
+}
+
+interface DropMeta {
+  kind: "group-drop"
+  lineCode: string
+  source: MappingSource
+  target: "pool" | "group"
+  groupId?: string
+}
+
+function buildGroupName(index: number): string {
+  return `Group ${index}`
+}
+
+function sourceLabel(source: MappingSource): string {
+  if (source === "rpAwal") return "RP Awal"
+  if (source === "rpUpdate") return "RP Update"
+  return "LHP"
+}
+
+function sourceFieldKeys(source: MappingSource): { nos: keyof ItemMappingByLine; names: keyof ItemMappingByLine } {
+  if (source === "rpAwal") return { nos: "rpAwalItemNos", names: "rpAwalItemNames" }
+  if (source === "rpUpdate") return { nos: "rpItemNos", names: "rpItemNames" }
+  return { nos: "lhpItemNos", names: "lhpItemNames" }
+}
+
+function itemNameByNo(items: ProductionItem[]): Map<string, string> {
+  return new Map(items.map((item) => [item.itemNo, item.item]))
+}
+
+function DraggableItemChip({
+  id,
+  meta,
+  label,
+  qty,
+}: {
+  id: string
+  meta: GroupDnDMeta
+  label: string
+  qty: number | null
+}) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id, data: meta })
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), opacity: isDragging ? 0.65 : 1 }}
+      {...attributes}
+      {...listeners}
+      className="cursor-grab rounded-md border bg-background px-2 py-1 active:cursor-grabbing"
+    >
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant="outline" className="px-1.5 py-0 font-mono text-[10px] text-muted-foreground">
+            {meta.itemNo}
+          </Badge>
+          <Badge variant="secondary" className="px-1.5 py-0 text-[10px]">
+            QTY {formatQtyDisplay(qty)}
+          </Badge>
+        </div>
+        <span className="line-clamp-2 break-words text-xs leading-snug">{label}</span>
+      </div>
+    </div>
+  )
+}
+
+function DropZone({
+  id,
+  meta,
+  children,
+}: {
+  id: string
+  meta: DropMeta
+  children: React.ReactNode
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id, data: meta })
+
+  return (
+    <div ref={setNodeRef} className={`min-h-12 rounded-md border border-dashed p-2 ${isOver ? "border-primary bg-primary/5" : ""}`}>
+      {children}
+    </div>
+  )
+}
 
 export function MappingEditor({
   projectId,
@@ -66,136 +153,14 @@ export function MappingEditor({
   mappings: ItemMappingByLine[]
 }) {
   const { user } = useAuth()
-  const [selectedRpUpdate, setSelectedRpUpdate] = useState("")
-  const [selectedRpAwal, setSelectedRpAwal] = useState("")
-  const [selectedLhp, setSelectedLhp] = useState("")
-  const [manualLine, setManualLine] = useState("")
-  const [isAdding, setIsAdding] = useState(false)
-  const [bulkInput, setBulkInput] = useState("")
-  const [isBulkAdding, setIsBulkAdding] = useState(false)
-  const [autoSuggestions, setAutoSuggestions] = useState<AutoMatchSuggestion[]>([])
-  const [autoDraftLines, setAutoDraftLines] = useState<Record<string, AutoDraftLine>>({})
-  const [selectedAutoLine, setSelectedAutoLine] = useState<string>("all")
-  const [autoMatchMode, setAutoMatchMode] = useState<AutoMatchMode>("with-lhp")
-  const [cutoffInput, setCutoffInput] = useState("")
-  const [isGeneratingAuto, setIsGeneratingAuto] = useState(false)
-  const [isApplyingAuto, setIsApplyingAuto] = useState(false)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  const [editingGroupId, setEditingGroupId] = useState<string | null>(null)
+  const [editingGroupName, setEditingGroupName] = useState("")
+  const [busyGroupId, setBusyGroupId] = useState<string | null>(null)
   const [isDeletingAllMappings, setIsDeletingAllMappings] = useState(false)
-  const [selectedMappingLine, setSelectedMappingLine] = useState<string>("all")
-  const [isSavingMappingDnD, setIsSavingMappingDnD] = useState(false)
   const [rpUpdateLatest, setRpUpdateLatest] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalLatest, setRpAwalLatest] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpLatest, setLhpLatest] = useState<LhpInputFgSavedDocument | null>(null)
-
-  const mappedRpUpdateLineKeys = useMemo(
-    () => new Set(mappings.filter((m) => m.rpItemNo).map((m) => makeLineItemKey(m.lineCode, m.rpItemNo))),
-    [mappings],
-  )
-  const mappedRpAwalLineKeys = useMemo(
-    () => new Set(mappings.filter((m) => m.rpAwalItemNo).map((m) => makeLineItemKey(m.lineCode, m.rpAwalItemNo))),
-    [mappings],
-  )
-  const mappedLhpLineKeys = useMemo(
-    () => new Set(mappings.filter((m) => m.lhpItemNo).map((m) => makeLineItemKey(m.lineCode, m.lhpItemNo))),
-    [mappings],
-  )
-
-  const availableRpUpdate = rpUpdateItems
-  const availableRpAwal = rpAwalItems
-  const availableLhp = lhpItems
-
-  const rpUpdateItemByCode = useMemo(
-    () => new Map(rpUpdateItems.map((item) => [item.itemNo.trim().toUpperCase(), item])),
-    [rpUpdateItems],
-  )
-  const rpAwalItemByCode = useMemo(
-    () => new Map(rpAwalItems.map((item) => [item.itemNo.trim().toUpperCase(), item])),
-    [rpAwalItems],
-  )
-  const lhpItemByCode = useMemo(
-    () => new Map(lhpItems.map((item) => [item.itemNo.trim().toUpperCase(), item])),
-    [lhpItems],
-  )
-
-  const autoSummary = useMemo(() => {
-    const high = autoSuggestions.filter((suggestion) => suggestion.confidence === "high").length
-    const medium = autoSuggestions.filter((suggestion) => suggestion.confidence === "medium").length
-    const low = autoSuggestions.filter((suggestion) => suggestion.confidence === "low").length
-    return { high, medium, low }
-  }, [autoSuggestions])
-
-  const autoLineOptions = useMemo(() => {
-    const lineSet = new Set<string>()
-    for (const item of [...availableRpAwal, ...availableRpUpdate, ...availableLhp]) {
-      const normalizedLines = getNormalizedItemLines(item)
-      normalizedLines.forEach((line) => lineSet.add(line))
-    }
-    return Array.from(lineSet).sort((left, right) => left.localeCompare(right, undefined, { numeric: true }))
-  }, [availableLhp, availableRpAwal, availableRpUpdate])
-
-  const mappingLineOptions = useMemo(
-    () => Array.from(new Set(mappings.map((mapping) => mapping.lineCode).filter(Boolean))).sort((left, right) => left.localeCompare(right, undefined, { numeric: true })),
-    [mappings],
-  )
-
-  const manualLineOptions = autoLineOptions
-
-  const availableRpAwalManual = useMemo(
-    () =>
-      manualLine
-        ? availableRpAwal.filter(
-            (item) =>
-              itemHasLine(item, manualLine)
-              && !mappedRpAwalLineKeys.has(makeLineItemKey(manualLine, item.itemNo)),
-          )
-        : availableRpAwal,
-    [availableRpAwal, manualLine, mappedRpAwalLineKeys],
-  )
-
-  const availableRpUpdateManual = useMemo(
-    () =>
-      manualLine
-        ? availableRpUpdate.filter(
-            (item) =>
-              itemHasLine(item, manualLine)
-              && !mappedRpUpdateLineKeys.has(makeLineItemKey(manualLine, item.itemNo)),
-          )
-        : availableRpUpdate,
-    [availableRpUpdate, manualLine, mappedRpUpdateLineKeys],
-  )
-
-  const availableLhpManual = useMemo(
-    () =>
-      manualLine
-        ? availableLhp.filter(
-            (item) =>
-              itemHasLine(item, manualLine)
-              && !mappedLhpLineKeys.has(makeLineItemKey(manualLine, item.itemNo)),
-          )
-        : availableLhp,
-    [availableLhp, manualLine, mappedLhpLineKeys],
-  )
-
-  const autoDraftLineEntries = useMemo(
-    () => Object.entries(autoDraftLines).sort(([left], [right]) => left.localeCompare(right, undefined, { numeric: true })),
-    [autoDraftLines],
-  )
-
-  useEffect(() => {
-    if (
-      selectedAutoLine !== "all"
-      && !autoLineOptions.includes(selectedAutoLine)
-    ) {
-      setSelectedAutoLine("all")
-    }
-  }, [autoLineOptions, selectedAutoLine])
-
-  useEffect(() => {
-    if (selectedMappingLine !== "all" && !mappingLineOptions.includes(selectedMappingLine)) {
-      setSelectedMappingLine("all")
-    }
-  }, [mappingLineOptions, selectedMappingLine])
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -205,24 +170,9 @@ export function MappingEditor({
       return () => {}
     }
 
-    const unsubRpUpdate = subscribeRpWaferByMonth(
-      projectId,
-      reportMonthKey,
-      (data) => setRpUpdateLatest(data),
-      () => setRpUpdateLatest(null),
-    )
-    const unsubRpAwal = subscribeRpWaferAwalByMonth(
-      projectId,
-      reportMonthKey,
-      (data) => setRpAwalLatest(data),
-      () => setRpAwalLatest(null),
-    )
-    const unsubLhp = subscribeLhpInputFgByMonth(
-      projectId,
-      reportMonthKey,
-      (data) => setLhpLatest(data),
-      () => setLhpLatest(null),
-    )
+    const unsubRpUpdate = subscribeRpWaferByMonth(projectId, reportMonthKey, (data) => setRpUpdateLatest(data), () => setRpUpdateLatest(null))
+    const unsubRpAwal = subscribeRpWaferAwalByMonth(projectId, reportMonthKey, (data) => setRpAwalLatest(data), () => setRpAwalLatest(null))
+    const unsubLhp = subscribeLhpInputFgByMonth(projectId, reportMonthKey, (data) => setLhpLatest(data), () => setLhpLatest(null))
 
     return () => {
       unsubRpUpdate()
@@ -231,758 +181,361 @@ export function MappingEditor({
     }
   }, [projectId, reportMonthKey])
 
-  useEffect(() => {
-    if (!manualLine && manualLineOptions.length > 0) {
-      setManualLine(manualLineOptions[0])
-      return
-    }
-    if (manualLine && !manualLineOptions.includes(manualLine)) {
-      setManualLine(manualLineOptions[0] ?? "")
-      return
-    }
-    if (manualLine) {
-      if (selectedRpAwal && !itemHasLine(rpAwalItems.find((item) => item.itemNo === selectedRpAwal) ?? { itemNo: "", item: "", lines: [] }, manualLine)) {
-        setSelectedRpAwal("")
-      }
-      if (selectedRpUpdate && !itemHasLine(rpUpdateItems.find((item) => item.itemNo === selectedRpUpdate) ?? { itemNo: "", item: "", lines: [] }, manualLine)) {
-        setSelectedRpUpdate("")
-      }
-      if (selectedLhp && !itemHasLine(lhpItems.find((item) => item.itemNo === selectedLhp) ?? { itemNo: "", item: "", lines: [] }, manualLine)) {
-        setSelectedLhp("")
-      }
-    }
-  }, [
-    lhpItems,
-    manualLine,
-    manualLineOptions,
-    rpAwalItems,
-    rpUpdateItems,
-    selectedLhp,
-    selectedRpAwal,
-    selectedRpUpdate,
-  ])
+  const rpUpdateQtyMap = useMemo(() => buildQtyByLineItemMap(rpUpdateLatest?.aoa ?? [], null), [rpUpdateLatest?.aoa])
+  const rpAwalQtyMap = useMemo(() => buildQtyByLineItemMap(rpAwalLatest?.aoa ?? [], null), [rpAwalLatest?.aoa])
+  const lhpQtyMap = useMemo(() => buildQtyByLineItemMap(lhpLatest?.aoa ?? [], null), [lhpLatest?.aoa])
 
-  const cutoffDay = useMemo(() => parseCutoffDay(cutoffInput), [cutoffInput])
-
-  const rpUpdateQtyMap = useMemo(
-    () => buildQtyByLineItemMap(rpUpdateLatest?.aoa ?? [], cutoffDay),
-    [cutoffDay, rpUpdateLatest?.aoa],
-  )
-  const rpAwalQtyMap = useMemo(
-    () => buildQtyByLineItemMap(rpAwalLatest?.aoa ?? [], cutoffDay),
-    [cutoffDay, rpAwalLatest?.aoa],
-  )
-  const lhpQtyMap = useMemo(
-    () => buildQtyByLineItemMap(lhpLatest?.aoa ?? [], cutoffDay),
-    [cutoffDay, lhpLatest?.aoa],
+  const itemNameMaps = useMemo(
+    () => ({
+      rpAwal: itemNameByNo(rpAwalItems),
+      rpUpdate: itemNameByNo(rpUpdateItems),
+      lhp: itemNameByNo(lhpItems),
+    }),
+    [lhpItems, rpAwalItems, rpUpdateItems],
   )
 
-  function getChipQty(type: "rpAwal" | "rpUpdate" | "lhp", lineCode: string, itemNo: string): number | null {
-    const key = makeLineItemKey(lineCode, itemNo)
-    if (type === "rpAwal") return rpAwalQtyMap.get(key) ?? null
-    if (type === "rpUpdate") return rpUpdateQtyMap.get(key) ?? null
-    return lhpQtyMap.get(key) ?? null
-  }
-
-  const selectedAutoSuggestions = useMemo(
-    () => autoDraftLineEntries.flatMap(([, lineDraft]) =>
-      lineDraft.rows
-        .filter((row) => row.rpAwalItemNo || row.rpUpdateItemNo || row.lhpItemNo)
-        .map((row) => {
-          const rpAwal = row.rpAwalItemNo ? rpAwalItems.find((item) => item.itemNo === row.rpAwalItemNo) ?? null : null
-          const rpUpdate = row.rpUpdateItemNo ? rpUpdateItems.find((item) => item.itemNo === row.rpUpdateItemNo) ?? null : null
-          const lhp = row.lhpItemNo ? lhpItems.find((item) => item.itemNo === row.lhpItemNo) ?? null : null
-          return {
-            id: row.id,
-            line: lineDraft.line,
-            rpAwal,
-            rpUpdate,
-            lhp,
-            score: row.score,
-            confidence: row.confidence,
-            reasons: row.reasons,
-          } satisfies AutoMatchSuggestion
-        }),
-    ),
-    [autoDraftLineEntries, lhpItems, rpAwalItems, rpUpdateItems],
-  )
-
-  function buildAutoSuggestionsForLine(
-    lineCode: string,
-    usedRpAwalGlobal: Set<string>,
-    usedRpUpdateGlobal: Set<string>,
-    usedLhpGlobal: Set<string>,
-  ): AutoMatchSuggestion[] {
-    const rpAwalPool = availableRpAwal.filter(
-      (item) =>
-        itemHasLine(item, lineCode)
-        && !mappedRpAwalLineKeys.has(makeLineItemKey(lineCode, item.itemNo))
-        && !usedRpAwalGlobal.has(makeLineItemKey(lineCode, item.itemNo)),
-    )
-    const rpUpdatePool = availableRpUpdate.filter(
-      (item) =>
-        itemHasLine(item, lineCode)
-        && !mappedRpUpdateLineKeys.has(makeLineItemKey(lineCode, item.itemNo))
-        && !usedRpUpdateGlobal.has(makeLineItemKey(lineCode, item.itemNo)),
-    )
-    const lhpPool = availableLhp.filter(
-      (item) =>
-        itemHasLine(item, lineCode)
-        && !mappedLhpLineKeys.has(makeLineItemKey(lineCode, item.itemNo))
-        && !usedLhpGlobal.has(makeLineItemKey(lineCode, item.itemNo)),
-    )
-
-    if (autoMatchMode === "plan-only") {
-      if (rpAwalPool.length === 0 || rpUpdatePool.length === 0) {
-        return []
-      }
-
-      const assignments = maxWeightAssignments(
-        rpAwalPool.map((rpAwal) => rpUpdatePool.map((rpUpdate) => pairScore(rpAwal, rpUpdate, "rp-rp"))),
-      )
-
-      const suggestions: AutoMatchSuggestion[] = []
-      assignments.forEach(([awalIndex, updateIndex]) => {
-        const rpAwal = rpAwalPool[awalIndex]
-        const rpUpdate = rpUpdatePool[updateIndex]
-        if (!rpAwal || !rpUpdate) return
-
-        const score = pairScore(rpAwal, rpUpdate, "rp-rp")
-        if (score < 0.42) return
-
-        const reasons: string[] = [`Strict LINE ${lineCode}`, "Mode tanpa LHP (RP Awal ↔ RP Update)"]
-        if (codeSimilarity(rpAwal.itemNo, rpUpdate.itemNo) >= 0.99) {
-          reasons.push("Kode RP Awal dan RP Update sama")
-        }
-        if (nameSimilarity(rpAwal.item, rpUpdate.item) >= 0.52) {
-          reasons.push("Nama RP Awal dan RP Update mirip")
-        }
-
-        suggestions.push({
-          id: `${lineCode}__${rpAwal.itemNo}__${rpUpdate.itemNo}__plan-only`,
-          line: lineCode,
-          rpAwal,
-          rpUpdate,
-          lhp: null,
-          score,
-          confidence: confidenceFromScore(score),
-          reasons,
-        })
-
-        usedRpAwalGlobal.add(makeLineItemKey(lineCode, rpAwal.itemNo))
-        usedRpUpdateGlobal.add(makeLineItemKey(lineCode, rpUpdate.itemNo))
+  const lineOptions = useMemo(() => {
+    const set = new Set<string>()
+    for (const item of [...rpAwalItems, ...rpUpdateItems, ...lhpItems]) {
+      item.lines.forEach((line) => {
+        const normalized = normalizeLineCode(line)
+        if (normalized) set.add(normalized)
       })
-
-      return suggestions.sort((left, right) => right.score - left.score)
     }
+    mappings.forEach((group) => {
+      const normalized = normalizeLineCode(group.lineCode)
+      if (normalized) set.add(normalized)
+    })
+    return Array.from(set).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+  }, [lhpItems, mappings, rpAwalItems, rpUpdateItems])
 
-    if (lhpPool.length === 0 || (rpAwalPool.length === 0 && rpUpdatePool.length === 0)) {
-      return []
+  const groupsByLine = useMemo(() => {
+    const map = new Map<string, ItemMappingByLine[]>()
+    lineOptions.forEach((lineCode) => map.set(lineCode, []))
+    mappings.forEach((group) => {
+      const lineCode = normalizeLineCode(group.lineCode)
+      if (!map.has(lineCode)) map.set(lineCode, [])
+      map.get(lineCode)?.push(group)
+    })
+    for (const list of map.values()) {
+      list.sort((a, b) => a.groupName.localeCompare(b.groupName, undefined, { numeric: true, sensitivity: "base" }))
     }
+    return map
+  }, [lineOptions, mappings])
 
-    const awalToUpdate =
-      rpAwalPool.length > 0 && rpUpdatePool.length > 0
-        ? maxWeightAssignments(
-            rpAwalPool.map((rpAwal) => rpUpdatePool.map((rpUpdate) => pairScore(rpAwal, rpUpdate, "rp-rp"))),
-          )
-        : []
-
-    const updateByAwal = new Map<number, number>()
-    const usedUpdateIndexes = new Set<number>()
-    awalToUpdate.forEach(([awalIndex, updateIndex]) => {
-      updateByAwal.set(awalIndex, updateIndex)
-      usedUpdateIndexes.add(updateIndex)
+  const usedKeysByLine = useMemo(() => {
+    const result = new Map<string, { rpAwal: Set<string>; rpUpdate: Set<string>; lhp: Set<string> }>()
+    lineOptions.forEach((lineCode) => {
+      result.set(lineCode, { rpAwal: new Set(), rpUpdate: new Set(), lhp: new Set() })
     })
-
-    const planPairs: Array<{ rpAwal: ProductionItem | null; rpUpdate: ProductionItem | null; planScore: number }> = []
-    rpAwalPool.forEach((rpAwal, awalIndex) => {
-      const updateIndex = updateByAwal.get(awalIndex)
-      const rpUpdate = updateIndex !== undefined ? rpUpdatePool[updateIndex] : null
-      const planScore = rpUpdate ? pairScore(rpAwal, rpUpdate, "rp-rp") : 0
-      planPairs.push({ rpAwal, rpUpdate, planScore })
+    mappings.forEach((group) => {
+      const lineCode = normalizeLineCode(group.lineCode)
+      if (!result.has(lineCode)) {
+        result.set(lineCode, { rpAwal: new Set(), rpUpdate: new Set(), lhp: new Set() })
+      }
+      const entry = result.get(lineCode)
+      if (!entry) return
+      group.rpAwalItemNos.forEach((itemNo) => entry.rpAwal.add(makeLineItemKey(lineCode, itemNo)))
+      group.rpItemNos.forEach((itemNo) => entry.rpUpdate.add(makeLineItemKey(lineCode, itemNo)))
+      group.lhpItemNos.forEach((itemNo) => entry.lhp.add(makeLineItemKey(lineCode, itemNo)))
     })
-    rpUpdatePool.forEach((rpUpdate, updateIndex) => {
-      if (!usedUpdateIndexes.has(updateIndex)) {
-        planPairs.push({ rpAwal: null, rpUpdate, planScore: 0 })
-      }
-    })
+    return result
+  }, [lineOptions, mappings])
 
-    const lhpToPlanAssignments = maxWeightAssignments(
-      lhpPool.map((lhp) =>
-        planPairs.map((planPair) => {
-          const scoreAwalLhp = planPair.rpAwal ? pairScore(planPair.rpAwal, lhp, "rp-lhp") : 0
-          const scoreUpdateLhp = planPair.rpUpdate ? pairScore(planPair.rpUpdate, lhp, "rp-lhp") : 0
-          const score =
-            scoreAwalLhp * (planPair.rpAwal ? 0.45 : 0) +
-            scoreUpdateLhp * (planPair.rpUpdate ? 0.45 : 0) +
-            planPair.planScore * (planPair.rpAwal && planPair.rpUpdate ? 0.1 : 0)
-          return score
-        }),
-      ),
-    )
-
-    const suggestions: AutoMatchSuggestion[] = []
-    lhpToPlanAssignments.forEach(([lhpIndex, pairIndex]) => {
-      const lhp = lhpPool[lhpIndex]
-      const pair = planPairs[pairIndex]
-      if (!lhp || !pair) return
-
-      const scoreAwalLhp = pair.rpAwal ? pairScore(pair.rpAwal, lhp, "rp-lhp") : 0
-      const scoreUpdateLhp = pair.rpUpdate ? pairScore(pair.rpUpdate, lhp, "rp-lhp") : 0
-      const score =
-        scoreAwalLhp * (pair.rpAwal ? 0.45 : 0) +
-        scoreUpdateLhp * (pair.rpUpdate ? 0.45 : 0) +
-        pair.planScore * (pair.rpAwal && pair.rpUpdate ? 0.1 : 0)
-
-      if (score < 0.38) return
-
-      const reasons: string[] = [`Strict LINE ${lineCode}`]
-      if (pair.rpAwal && pair.rpUpdate && codeSimilarity(pair.rpAwal.itemNo, pair.rpUpdate.itemNo) >= 0.99) {
-        reasons.push("Kode RP Awal dan RP Update sama")
-      }
-      if (pair.rpAwal && nameSimilarity(pair.rpAwal.item, lhp.item) >= 0.52) {
-        reasons.push("Nama RP Awal dan LHP mirip")
-      }
-      if (pair.rpUpdate && nameSimilarity(pair.rpUpdate.item, lhp.item) >= 0.52) {
-        reasons.push("Nama RP Update dan LHP mirip")
-      }
-
-      suggestions.push({
-        id: `${lineCode}__${pair.rpAwal?.itemNo ?? ""}__${pair.rpUpdate?.itemNo ?? ""}__${lhp.itemNo}`,
-        line: lineCode,
-        rpAwal: pair.rpAwal,
-        rpUpdate: pair.rpUpdate,
-        lhp,
-        score,
-        confidence: confidenceFromScore(score),
-        reasons,
+  const poolsByLine = useMemo(() => {
+    const result = new Map<string, { rpAwal: ProductionItem[]; rpUpdate: ProductionItem[]; lhp: ProductionItem[] }>()
+    lineOptions.forEach((lineCode) => {
+      const used = usedKeysByLine.get(lineCode) ?? { rpAwal: new Set(), rpUpdate: new Set(), lhp: new Set() }
+      result.set(lineCode, {
+        rpAwal: rpAwalItems.filter((item) => itemHasLine(item, lineCode) && !used.rpAwal.has(makeLineItemKey(lineCode, item.itemNo))),
+        rpUpdate: rpUpdateItems.filter((item) => itemHasLine(item, lineCode) && !used.rpUpdate.has(makeLineItemKey(lineCode, item.itemNo))),
+        lhp: lhpItems.filter((item) => itemHasLine(item, lineCode) && !used.lhp.has(makeLineItemKey(lineCode, item.itemNo))),
       })
-
-      if (pair.rpAwal) usedRpAwalGlobal.add(makeLineItemKey(lineCode, pair.rpAwal.itemNo))
-      if (pair.rpUpdate) usedRpUpdateGlobal.add(makeLineItemKey(lineCode, pair.rpUpdate.itemNo))
-      usedLhpGlobal.add(makeLineItemKey(lineCode, lhp.itemNo))
     })
+    return result
+  }, [lhpItems, lineOptions, rpAwalItems, rpUpdateItems, usedKeysByLine])
 
-    return suggestions.sort((left, right) => right.score - left.score)
-  }
-
-  function buildAutoSuggestions(): AutoMatchSuggestion[] {
-    const usedRpAwalGlobal = new Set<string>()
-    const usedRpUpdateGlobal = new Set<string>()
-    const usedLhpGlobal = new Set<string>()
-    const targetLines = selectedAutoLine === "all" ? autoLineOptions : [selectedAutoLine]
-
-    const suggestions: AutoMatchSuggestion[] = []
-    for (const lineCode of targetLines) {
-      if (!lineCode) continue
-      const lineSuggestions = buildAutoSuggestionsForLine(
-        lineCode,
-        usedRpAwalGlobal,
-        usedRpUpdateGlobal,
-        usedLhpGlobal,
-      )
-      suggestions.push(...lineSuggestions)
-    }
-
-    return suggestions.slice(0, 120)
-  }
-
-  function buildDraftLinesFromSuggestions(suggestions: AutoMatchSuggestion[]): Record<string, AutoDraftLine> {
-    const byLine = new Map<string, AutoMatchSuggestion[]>()
-    const targetLines = selectedAutoLine === "all" ? autoLineOptions : [selectedAutoLine]
-    targetLines.forEach((lineCode) => {
-      if (lineCode) byLine.set(lineCode, [])
-    })
-
-    suggestions.forEach((suggestion) => {
-      const list = byLine.get(suggestion.line) ?? []
-      list.push(suggestion)
-      byLine.set(suggestion.line, list)
-    })
-
-    const draft: Record<string, AutoDraftLine> = {}
-    for (const [line, lineSuggestions] of byLine.entries()) {
-      const rows: AutoDraftRow[] = lineSuggestions.map((suggestion, index) => ({
-        id: `${line}::row-${index + 1}`,
-        rpAwalItemNo: suggestion.rpAwal?.itemNo ?? null,
-        rpUpdateItemNo: suggestion.rpUpdate?.itemNo ?? null,
-        lhpItemNo: suggestion.lhp?.itemNo ?? null,
-        score: suggestion.score,
-        confidence: suggestion.confidence,
-        reasons: suggestion.reasons,
-      }))
-
-      const usedAwal = new Set(
-        rows
-          .map((row) => row.rpAwalItemNo)
-          .filter((value): value is string => Boolean(value))
-          .map((itemNo) => makeLineItemKey(line, itemNo)),
-      )
-      const usedUpdate = new Set(
-        rows
-          .map((row) => row.rpUpdateItemNo)
-          .filter((value): value is string => Boolean(value))
-          .map((itemNo) => makeLineItemKey(line, itemNo)),
-      )
-      const usedLhp = new Set(
-        rows
-          .map((row) => row.lhpItemNo)
-          .filter((value): value is string => Boolean(value))
-          .map((itemNo) => makeLineItemKey(line, itemNo)),
-      )
-
-      const selectPoolItems = (
-        items: ProductionItem[],
-        used: Set<string>,
-        mapped: Set<string>,
-      ): string[] => {
-        return items
-          .filter((item) => {
-            const lineItemKey = makeLineItemKey(line, item.itemNo)
-            if (used.has(lineItemKey)) return false
-            if (mapped.has(lineItemKey)) return false
-            return itemHasLine(item, line)
-          })
-          .map((item) => item.itemNo)
-      }
-
-      const poolAwal = selectPoolItems(availableRpAwal, usedAwal, mappedRpAwalLineKeys)
-      const poolUpdate = selectPoolItems(availableRpUpdate, usedUpdate, mappedRpUpdateLineKeys)
-      const poolLhp = selectPoolItems(availableLhp, usedLhp, mappedLhpLineKeys)
-
-      const totalPoolCount = poolAwal.length + poolUpdate.length + poolLhp.length
-      if (rows.length === 0 && totalPoolCount > 0) {
-        rows.push({
-          id: `${line}::manual-${Date.now()}-${Math.random().toString(16).slice(2)}`,
-          rpAwalItemNo: null,
-          rpUpdateItemNo: null,
-          lhpItemNo: null,
-          score: 0,
-          confidence: "low",
-          reasons: ["Baris manual"],
-        })
-      }
-
-      if (rows.length === 0 && totalPoolCount === 0) {
-        continue
-      }
-
-      draft[line] = {
-        line,
-        rows,
-        pool: {
-          rpAwal: poolAwal,
-          rpUpdate: poolUpdate,
-          lhp: poolLhp,
-        },
-      }
-    }
-
-    return draft
-  }
-
-  function moveItemBetweenSlots(
-    lineDraft: AutoDraftLine,
-    source: { area: "pool" | "slot"; type: "rpAwal" | "rpUpdate" | "lhp"; rowId?: string },
-    target: { area: "pool" | "slot"; type: "rpAwal" | "rpUpdate" | "lhp"; rowId?: string },
-    itemNo: string,
-  ): AutoDraftLine {
-    if (source.type !== target.type) return lineDraft
-    const key = source.type
-    const next: AutoDraftLine = {
-      ...lineDraft,
-      rows: lineDraft.rows.map((row) => ({ ...row })),
-      pool: {
-        rpAwal: [...lineDraft.pool.rpAwal],
-        rpUpdate: [...lineDraft.pool.rpUpdate],
-        lhp: [...lineDraft.pool.lhp],
-      },
-    }
-
-    const field = key === "rpAwal" ? "rpAwalItemNo" : key === "rpUpdate" ? "rpUpdateItemNo" : "lhpItemNo"
-
-    if (source.area === "pool") {
-      next.pool[key] = next.pool[key].filter((value) => value !== itemNo)
-    } else if (source.rowId) {
-      const sourceRow = next.rows.find((row) => row.id === source.rowId)
-      if (sourceRow) {
-        sourceRow[field] = null
-      }
-    }
-
-    if (target.area === "pool") {
-      if (!next.pool[key].includes(itemNo)) next.pool[key].push(itemNo)
-    } else if (target.rowId) {
-      const targetRow = next.rows.find((row) => row.id === target.rowId)
-      if (targetRow) {
-        const existing = targetRow[field]
-        if (existing && existing !== itemNo) {
-          if (source.area === "slot" && source.rowId) {
-            const sourceRow = next.rows.find((row) => row.id === source.rowId)
-            if (sourceRow) {
-              sourceRow[field] = existing
-            } else if (!next.pool[key].includes(existing)) {
-              next.pool[key].push(existing)
-            }
-          } else if (!next.pool[key].includes(existing)) {
-            next.pool[key].push(existing)
-          }
-        }
-        targetRow[field] = itemNo
-      }
-    }
-
-    return next
-  }
-
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
-
-  function handleAutoDraftDragEnd(event: DragEndEvent): void {
-    const { active, over } = event
-    if (!over) return
-    const activeData = active.data.current as
-      | { line: string; area: "pool" | "slot"; type: "rpAwal" | "rpUpdate" | "lhp"; rowId?: string; itemNo: string }
-      | undefined
-    const overData = over.data.current as
-      | { line: string; area: "pool" | "slot"; type: "rpAwal" | "rpUpdate" | "lhp"; rowId?: string }
-      | undefined
-    if (!activeData || !overData) return
-    if (activeData.line !== overData.line) return
-    if (activeData.type !== overData.type) return
-
-    setAutoDraftLines((prev) => {
-      const lineDraft = prev[activeData.line]
-      if (!lineDraft) return prev
-      const updatedLine = moveItemBetweenSlots(
-        lineDraft,
-        { area: activeData.area, type: activeData.type, rowId: activeData.rowId },
-        { area: overData.area, type: overData.type, rowId: overData.rowId },
-        activeData.itemNo,
-      )
-      return {
-        ...prev,
-        [activeData.line]: updatedLine,
-      }
-    })
-  }
-
-  function getSlotPair(
-    mapping: ItemMappingByLine,
-    slot: MappingSlotType,
-  ): { itemNo: string; itemName: string } {
-    if (slot === "rpAwal") {
-      return { itemNo: mapping.rpAwalItemNo ?? "", itemName: mapping.rpAwalItemName ?? "" }
-    }
-    if (slot === "rpUpdate") {
-      return { itemNo: mapping.rpItemNo ?? "", itemName: mapping.rpItemName ?? "" }
-    }
-    return { itemNo: mapping.lhpItemNo ?? "", itemName: mapping.lhpItemName ?? "" }
-  }
-
-  function toSlotPatch(
-    slot: MappingSlotType,
-    pair: { itemNo: string; itemName: string },
-  ) {
-    if (slot === "rpAwal") {
-      return {
-        rpAwalItemNo: pair.itemNo,
-        rpAwalItemName: pair.itemName,
-      }
-    }
-    if (slot === "rpUpdate") {
-      return {
-        rpItemNo: pair.itemNo,
-        rpItemName: pair.itemName,
-      }
-    }
-    return {
-      lhpItemNo: pair.itemNo,
-      lhpItemName: pair.itemName,
-    }
-  }
-
-  async function handleMappingListDragEnd(event: DragEndEvent): Promise<void> {
-    if (!user || selectedMappingLine === "all" || isSavingMappingDnD) return
-
-    const { active, over } = event
-    if (!over) return
-
-    const activeData = active.data.current as MappingDnDChipMeta | undefined
-    const overData = over.data.current as MappingDnDSlotMeta | undefined
-    if (!activeData || !overData) return
-    if (activeData.kind !== "mapping-chip" || overData.kind !== "mapping-slot") return
-    if (activeData.slot !== overData.slot) return
-    if (activeData.mappingId === overData.mappingId) return
-    if (activeData.lineCode !== overData.lineCode) return
-    if (activeData.lineCode !== selectedMappingLine || overData.lineCode !== selectedMappingLine) return
-
-    const sourceMapping = mappings.find((mapping) => mapping.id === activeData.mappingId)
-    const targetMapping = mappings.find((mapping) => mapping.id === overData.mappingId)
-    if (!sourceMapping || !targetMapping) return
-
-    const sourcePair = getSlotPair(sourceMapping, activeData.slot)
-    const targetPair = getSlotPair(targetMapping, overData.slot)
-    if (!sourcePair.itemNo) return
-
-    setIsSavingMappingDnD(true)
-    try {
-      if (targetPair.itemNo) {
-        await updateItemMappingsByLineBatch(projectId, reportMonthKey, [
-          {
-            id: sourceMapping.id,
-            patch: toSlotPatch(activeData.slot, targetPair),
-          },
-          {
-            id: targetMapping.id,
-            patch: toSlotPatch(overData.slot, sourcePair),
-          },
-        ])
-        toast.success("Pasangan mapping ditukar")
-      } else {
-        await updateItemMappingsByLineBatch(projectId, reportMonthKey, [
-          {
-            id: sourceMapping.id,
-            patch: toSlotPatch(activeData.slot, { itemNo: "", itemName: "" }),
-          },
-          {
-            id: targetMapping.id,
-            patch: toSlotPatch(overData.slot, sourcePair),
-          },
-        ])
-        toast.success("Item dipindahkan ke pasangan baru")
-      }
-    } catch {
-      toast.error("Gagal memperbarui mapping via drag & drop")
-    } finally {
-      setIsSavingMappingDnD(false)
-    }
-  }
-
-  async function handleGenerateAutoMatch() {
-    setIsGeneratingAuto(true)
-    try {
-      const suggestions = buildAutoSuggestions()
-      const draftLines = buildDraftLinesFromSuggestions(suggestions)
-      setAutoSuggestions(suggestions)
-      setAutoDraftLines(draftLines)
-
-      if (Object.keys(draftLines).length === 0) {
-        toast.error("Semua item sudah terpasangkan, tidak ada yang bisa dimatch")
-      } else if (suggestions.length === 0) {
-        toast.info("Tidak ada kandidat auto-match, silakan assign manual via drag & drop")
-      } else {
-        toast.success("Auto-match selesai", {
-          description: `${suggestions.length} kandidat ditemukan`,
-        })
-      }
-    } finally {
-      setIsGeneratingAuto(false)
-    }
-  }
-
-  async function handleApplyAutoMatch() {
+  async function handleAddGroup(lineCode: string) {
     if (!user) return
-    if (selectedAutoSuggestions.length === 0) {
-      toast.error("Pilih minimal satu kandidat auto-match")
-      return
-    }
-
-    setIsApplyingAuto(true)
-    let added = 0
+    const existing = groupsByLine.get(lineCode) ?? []
+    const groupName = buildGroupName(existing.length + 1)
+    setBusyGroupId(`new:${lineCode}`)
     try {
-      for (const suggestion of selectedAutoSuggestions) {
-        await addItemMappingByLine(projectId, reportMonthKey, {
-          lineCode: suggestion.line,
-          rpItemNo: suggestion.rpUpdate?.itemNo ?? "",
-          rpItemName: suggestion.rpUpdate?.item ?? "",
-          rpAwalItemNo: suggestion.rpAwal?.itemNo ?? "",
-          rpAwalItemName: suggestion.rpAwal?.item ?? "",
-          lhpItemNo: suggestion.lhp?.itemNo ?? "",
-          lhpItemName: suggestion.lhp?.item ?? "",
-        })
-        added += 1
-      }
-
-      setAutoSuggestions([])
-      setAutoDraftLines({})
-      toast.success("Auto-match diterapkan", { description: `${added} mapping ditambahkan` })
-    } catch {
-      toast.error("Gagal menerapkan auto-match")
-    } finally {
-      setIsApplyingAuto(false)
-    }
-  }
-
-  async function handleAdd() {
-    if ((!selectedRpUpdate && !selectedRpAwal && !selectedLhp) || !user) return
-    const rpUpdateItem = rpUpdateItems.find((i) => i.itemNo === selectedRpUpdate)
-    const rpAwalItem = rpAwalItems.find((i) => i.itemNo === selectedRpAwal)
-    const lhpItem = lhpItems.find((i) => i.itemNo === selectedLhp)
-
-    setIsAdding(true)
-    try {
-      const lineCode = normalizeLineCode(manualLine)
-      if (!lineCode) {
-        toast.error("Pilih LINE manual terlebih dahulu")
-        setIsAdding(false)
-        return
-      }
-      const isDuplicateForLine =
-        (rpUpdateItem?.itemNo ? mappedRpUpdateLineKeys.has(makeLineItemKey(lineCode, rpUpdateItem.itemNo)) : false)
-        || (rpAwalItem?.itemNo ? mappedRpAwalLineKeys.has(makeLineItemKey(lineCode, rpAwalItem.itemNo)) : false)
-        || (lhpItem?.itemNo ? mappedLhpLineKeys.has(makeLineItemKey(lineCode, lhpItem.itemNo)) : false)
-      if (isDuplicateForLine) {
-        toast.error(`Pasangan untuk LINE ${lineCode} sudah ada`)
-        setIsAdding(false)
-        return
-      }
-      await addItemMappingByLine(projectId, reportMonthKey, {
+      await addItemMappingGroup(projectId, reportMonthKey, {
         lineCode,
-        rpItemNo: rpUpdateItem?.itemNo ?? "",
-        rpItemName: rpUpdateItem?.item ?? "",
-        rpAwalItemNo: rpAwalItem?.itemNo ?? "",
-        rpAwalItemName: rpAwalItem?.item ?? "",
-        lhpItemNo: lhpItem?.itemNo ?? "",
-        lhpItemName: lhpItem?.item ?? "",
+        groupName,
+        rpAwalItemNos: [],
+        rpAwalItemNames: [],
+        rpItemNos: [],
+        rpItemNames: [],
+        lhpItemNos: [],
+        lhpItemNames: [],
       })
-      setSelectedRpUpdate("")
-      setSelectedRpAwal("")
-      setSelectedLhp("")
-      toast.success("Mapping berhasil ditambahkan")
+      toast.success(`Group baru untuk LINE ${lineCode} ditambahkan`)
     } catch {
-      toast.error("Gagal menambahkan mapping")
+      toast.error("Gagal menambah group")
     } finally {
-      setIsAdding(false)
+      setBusyGroupId(null)
     }
   }
 
-  async function handleDelete(id: string) {
-    setDeletingId(id)
+  async function handleDeleteGroup(groupId: string) {
+    setBusyGroupId(groupId)
     try {
-      await deleteItemMappingByLine(projectId, reportMonthKey, id)
-      toast.success("Mapping dihapus")
+      await deleteItemMappingGroup(projectId, reportMonthKey, groupId)
+      toast.success("Group dihapus")
     } catch {
-      toast.error("Gagal menghapus mapping")
+      toast.error("Gagal menghapus group")
     } finally {
-      setDeletingId(null)
+      setBusyGroupId(null)
     }
   }
 
   async function handleDeleteAllMappings() {
     if (!user) return
-    if (mappings.length === 0) {
-      toast.info("Tidak ada mapping untuk dihapus")
-      return
-    }
-
     setIsDeletingAllMappings(true)
     try {
-      const result = await deleteAllItemMappingsByLine(projectId, reportMonthKey)
-      toast.success("Semua mapping dihapus", {
-        description: `${result.deletedCount} pasangan berhasil dihapus`,
-      })
+      const result = await deleteAllItemMappingGroups(projectId, reportMonthKey)
+      toast.success("Semua group mapping dihapus", { description: `${result.deletedCount} group dihapus` })
     } catch {
-      toast.error("Gagal menghapus semua mapping")
+      toast.error("Gagal menghapus semua group")
     } finally {
       setIsDeletingAllMappings(false)
     }
   }
 
-  async function handleBulkAdd() {
-    if (!user) return
-
-    setIsBulkAdding(true)
+  async function handleSaveGroupName(group: ItemMappingByLine) {
+    const nextName = editingGroupName.trim()
+    if (!nextName || nextName === group.groupName) {
+      setEditingGroupId(null)
+      setEditingGroupName("")
+      return
+    }
+    setBusyGroupId(group.id)
     try {
-      const result = await runBulkMapping({
-        bulkInput,
-        projectId,
-        monthKey: reportMonthKey,
-        mappedRpUpdateLineKeys,
-        mappedRpAwalLineKeys,
-        mappedLhpLineKeys,
-        rpUpdateItemByCode,
-        rpAwalItemByCode,
-        lhpItemByCode,
-      })
-
-      if (result.shouldClearInput) {
-        setBulkInput("")
-      }
+      await updateItemMappingGroup(projectId, reportMonthKey, group.id, { groupName: nextName })
+      toast.success("Nama group diperbarui")
+      setEditingGroupId(null)
+      setEditingGroupName("")
     } catch {
-      toast.error("Gagal memproses bulk mapping")
+      toast.error("Gagal memperbarui nama group")
     } finally {
-      setIsBulkAdding(false)
+      setBusyGroupId(null)
     }
   }
 
-  function getItemShortLabel(type: "rpAwal" | "rpUpdate" | "lhp", itemNo: string | null): string {
-    return getShortLabel(type, itemNo, rpAwalItems, rpUpdateItems, lhpItems)
+  function getQty(source: MappingSource, lineCode: string, itemNo: string): number | null {
+    const key = makeLineItemKey(lineCode, itemNo)
+    if (source === "rpAwal") return rpAwalQtyMap.get(key) ?? null
+    if (source === "rpUpdate") return rpUpdateQtyMap.get(key) ?? null
+    return lhpQtyMap.get(key) ?? null
   }
 
-  function handleAddAutoDraftRow(lineCode: string): void {
-    setAutoDraftLines((prev) => appendManualDraftRow(prev, lineCode))
+  async function handleDragEnd(event: DragEndEvent) {
+    const activeData = event.active.data.current as GroupDnDMeta | undefined
+    const overData = event.over?.data.current as DropMeta | undefined
+    if (!activeData || !overData) return
+    if (activeData.kind !== "group-item" || overData.kind !== "group-drop") return
+    if (activeData.lineCode !== overData.lineCode) return
+    if (activeData.source !== overData.source) return
+
+    const sourceLine = activeData.lineCode
+    const sourceKey = sourceFieldKeys(activeData.source)
+    const groupMap = new Map(mappings.map((group) => [group.id, group]))
+    const sourceGroup = activeData.groupId ? groupMap.get(activeData.groupId) : null
+    const targetGroup = overData.groupId ? groupMap.get(overData.groupId) : null
+    const itemName = itemNameMaps[activeData.source].get(activeData.itemNo) ?? ""
+
+    if (activeData.origin === "group" && overData.target === "group" && activeData.groupId === overData.groupId) {
+      return
+    }
+
+    setBusyGroupId(activeData.groupId ?? overData.groupId ?? sourceLine)
+    try {
+      if (sourceGroup) {
+        const currentNos = [...(sourceGroup[sourceKey.nos] as string[])]
+        const currentNames = [...(sourceGroup[sourceKey.names] as string[])]
+        const index = currentNos.indexOf(activeData.itemNo)
+        if (index >= 0) {
+          currentNos.splice(index, 1)
+          currentNames.splice(index, 1)
+        }
+        await updateItemMappingGroup(projectId, reportMonthKey, sourceGroup.id, {
+          [sourceKey.nos]: currentNos,
+          [sourceKey.names]: currentNames,
+        })
+      }
+
+      if (targetGroup) {
+        const targetNos = [...(targetGroup[sourceKey.nos] as string[])]
+        const targetNames = [...(targetGroup[sourceKey.names] as string[])]
+        if (!targetNos.includes(activeData.itemNo)) {
+          targetNos.push(activeData.itemNo)
+          targetNames.push(itemName)
+          await updateItemMappingGroup(projectId, reportMonthKey, targetGroup.id, {
+            [sourceKey.nos]: targetNos,
+            [sourceKey.names]: targetNames,
+          })
+        }
+      }
+    } catch {
+      toast.error("Gagal memindahkan item dalam group")
+    } finally {
+      setBusyGroupId(null)
+    }
   }
 
-  const canAdd = (!!selectedRpUpdate || !!selectedRpAwal || !!selectedLhp) && !isAdding
-
-  const noItemsAtAll = rpUpdateItems.length === 0 && rpAwalItems.length === 0 && lhpItems.length === 0
-  const mappingListDnDEnabled = Boolean(user) && selectedMappingLine !== "all" && !isSavingMappingDnD
+  if (rpUpdateItems.length === 0 && rpAwalItems.length === 0 && lhpItems.length === 0) {
+    return (
+      <Card>
+        <CardContent className="rounded-lg border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">
+          Belum ada item. Sync item terlebih dahulu dari tab ini atau simpan data dari tab Input.
+        </CardContent>
+      </Card>
+    )
+  }
 
   return (
-    <MappingEditorView
-      noItemsAtAll={noItemsAtAll}
-      manualLine={manualLine}
-      setManualLine={setManualLine}
-      manualLineOptions={manualLineOptions}
-      availableRpAwalManual={availableRpAwalManual}
-      selectedRpAwal={selectedRpAwal}
-      setSelectedRpAwal={setSelectedRpAwal}
-      availableRpUpdateManual={availableRpUpdateManual}
-      selectedRpUpdate={selectedRpUpdate}
-      setSelectedRpUpdate={setSelectedRpUpdate}
-      availableLhpManual={availableLhpManual}
-      selectedLhp={selectedLhp}
-      setSelectedLhp={setSelectedLhp}
-      isAdding={isAdding}
-      canAdd={canAdd}
-      handleAdd={handleAdd}
-      bulkInput={bulkInput}
-      setBulkInput={setBulkInput}
-      isBulkAdding={isBulkAdding}
-      handleBulkAdd={handleBulkAdd}
-      hasUser={Boolean(user)}
-      selectedAutoLine={selectedAutoLine}
-      setSelectedAutoLine={setSelectedAutoLine}
-      autoMatchMode={autoMatchMode}
-      setAutoMatchMode={setAutoMatchMode}
-      autoLineOptions={autoLineOptions}
-      cutoffInput={cutoffInput}
-      setCutoffInput={setCutoffInput}
-      isGeneratingAuto={isGeneratingAuto}
-      handleGenerateAutoMatch={handleGenerateAutoMatch}
-      isApplyingAuto={isApplyingAuto}
-      handleApplyAutoMatch={handleApplyAutoMatch}
-      selectedAutoSuggestions={selectedAutoSuggestions}
-      autoDraftLineEntries={autoDraftLineEntries}
-      autoSummary={autoSummary}
-      sensors={sensors}
-      handleAutoDraftDragEnd={handleAutoDraftDragEnd}
-      handleAddAutoDraftRow={handleAddAutoDraftRow}
-      getItemShortLabel={getItemShortLabel}
-      getChipQty={getChipQty}
-      cutoffDay={cutoffDay}
-      mappings={mappings}
-      visibleMappingRows={mappings}
-      selectedMappingLine={selectedMappingLine}
-      setSelectedMappingLine={setSelectedMappingLine}
-      mappingLineOptions={mappingLineOptions}
-      mappingListDnDEnabled={mappingListDnDEnabled}
-      isSavingMappingDnD={isSavingMappingDnD}
-      handleMappingListDragEnd={handleMappingListDragEnd}
-      deletingId={deletingId}
-      handleDelete={handleDelete}
-      isDeletingAllMappings={isDeletingAllMappings}
-      handleDeleteAllMappings={handleDeleteAllMappings}
-    />
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <CardTitle className="text-sm sm:text-base">Mapping Group</CardTitle>
+              <CardDescription className="text-xs">
+                Susun item ke dalam group per LINE. Satu group boleh berisi banyak item RP Awal, RP Update, dan LHP.
+              </CardDescription>
+            </div>
+            <Button variant="destructive" size="sm" onClick={handleDeleteAllMappings} disabled={isDeletingAllMappings || mappings.length === 0} className="h-8 w-full gap-1.5 text-xs sm:w-auto">
+              {isDeletingAllMappings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+              Hapus Semua Group
+            </Button>
+          </div>
+        </CardHeader>
+      </Card>
+
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+        {lineOptions.map((lineCode) => {
+          const groups = groupsByLine.get(lineCode) ?? []
+          const pools = poolsByLine.get(lineCode) ?? { rpAwal: [], rpUpdate: [], lhp: [] }
+          return (
+            <Card key={lineCode}>
+              <CardHeader className="pb-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-center gap-2">
+                    <Badge variant="secondary">LINE {lineCode}</Badge>
+                    <Badge variant="outline" className="text-[10px] sm:text-xs">{groups.length} group</Badge>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => handleAddGroup(lineCode)} disabled={busyGroupId === `new:${lineCode}`} className="h-8 w-full gap-1.5 text-xs sm:w-auto">
+                    {busyGroupId === `new:${lineCode}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderPlus className="h-3.5 w-3.5" />}
+                    Tambah Group
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1.85fr)]">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
+                    {(["rpAwal", "rpUpdate", "lhp"] as const).map((source) => (
+                      <div key={`${lineCode}-${source}`} className="space-y-2 rounded-lg border bg-muted/20 p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-muted-foreground">Unmapped {sourceLabel(source)}</p>
+                          <Badge variant="secondary" className="text-[10px]">{pools[source].length}</Badge>
+                        </div>
+                        <DropZone id={`pool:${lineCode}:${source}`} meta={{ kind: "group-drop", lineCode, source, target: "pool" }}>
+                          <div className="flex flex-wrap gap-2">
+                            {pools[source].length > 0 ? pools[source].map((item) => (
+                              <DraggableItemChip
+                                key={`pool-chip:${lineCode}:${source}:${item.itemNo}`}
+                                id={`pool-chip:${lineCode}:${source}:${item.itemNo}`}
+                                meta={{ kind: "group-item", lineCode, source, itemNo: item.itemNo, origin: "pool" }}
+                                label={item.item}
+                                qty={getQty(source, lineCode, item.itemNo)}
+                              />
+                            )) : <span className="text-[11px] text-muted-foreground">Tidak ada item unmapped.</span>}
+                          </div>
+                        </DropZone>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="space-y-3">
+                    {groups.length > 0 ? groups.map((group) => (
+                      <div key={group.id} className="rounded-lg border bg-card p-3 sm:p-4">
+                        <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Badge variant="outline" className="shrink-0 text-[10px] sm:text-xs">LINE {group.lineCode}</Badge>
+                            {editingGroupId === group.id ? (
+                              <div className="flex flex-1 items-center gap-2">
+                                <Input
+                                  value={editingGroupName}
+                                  onChange={(event) => setEditingGroupName(event.target.value)}
+                                  onBlur={() => void handleSaveGroupName(group)}
+                                  onKeyDown={(event) => {
+                                    if (event.key === "Enter") void handleSaveGroupName(group)
+                                    if (event.key === "Escape") {
+                                      setEditingGroupId(null)
+                                      setEditingGroupName("")
+                                    }
+                                  }}
+                                  autoFocus
+                                  className="h-8 text-xs"
+                                />
+                              </div>
+                            ) : (
+                              <div className="flex min-w-0 items-center gap-2">
+                                <p className="truncate text-sm font-medium">{group.groupName}</p>
+                                <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={() => { setEditingGroupId(group.id); setEditingGroupName(group.groupName) }}>
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            )}
+                          </div>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive" onClick={() => void handleDeleteGroup(group.id)} disabled={busyGroupId === group.id}>
+                            {busyGroupId === group.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                          </Button>
+                        </div>
+
+                        <div className="grid gap-3 md:grid-cols-3">
+                          {(["rpAwal", "rpUpdate", "lhp"] as const).map((source) => {
+                            const keys = sourceFieldKeys(source)
+                            const itemNos = group[keys.nos] as string[]
+                            const itemNames = group[keys.names] as string[]
+                            return (
+                              <div key={`${group.id}-${source}`} className="space-y-1.5 rounded-md bg-muted/30 p-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <Label className="text-[11px] font-medium text-muted-foreground">{sourceLabel(source)}</Label>
+                                  <Badge variant="secondary" className="text-[10px]">{itemNos.length}</Badge>
+                                </div>
+                                <DropZone id={`group:${group.id}:${source}`} meta={{ kind: "group-drop", lineCode, source, target: "group", groupId: group.id }}>
+                                  <div className="flex flex-wrap gap-2">
+                                    {itemNos.length > 0 ? itemNos.map((itemNo, index) => (
+                                      <DraggableItemChip
+                                        key={`group-chip:${group.id}:${source}:${itemNo}`}
+                                        id={`group-chip:${group.id}:${source}:${itemNo}`}
+                                        meta={{ kind: "group-item", lineCode, source, itemNo, origin: "group", groupId: group.id }}
+                                        label={itemNames[index] ?? itemNameMaps[source].get(itemNo) ?? "(Tanpa nama item)"}
+                                        qty={getQty(source, lineCode, itemNo)}
+                                      />
+                                    )) : <span className="text-[11px] text-muted-foreground">Drop item ke group ini.</span>}
+                                  </div>
+                                </DropZone>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )) : (
+                      <div className="flex min-h-48 items-center justify-center rounded-lg border border-dashed px-4 text-center text-xs text-muted-foreground">
+                        Belum ada group untuk LINE {lineCode}. Tambah group lalu drag item dari area unmapped.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )
+        })}
+      </DndContext>
+    </div>
   )
 }

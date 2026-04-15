@@ -28,7 +28,7 @@ import {
   validateDailyReportValues,
 } from "@/features/production-flow/daily-report/model/schema"
 import {
-  subscribeItemMappingsByLine,
+  subscribeItemMappingGroups,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import { subscribeLhpInputFgByMonth, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
@@ -424,7 +424,7 @@ export function useDailyReportTabCore({ projectId, reportMonthKey }: UseDailyRep
       },
     )
 
-    const unsubMappings = subscribeItemMappingsByLine(projectId, normalizedReportMonthKey, (data) => {
+    const unsubMappings = subscribeItemMappingGroups(projectId, normalizedReportMonthKey, (data) => {
       setMappings(data)
       setMappingsSnapshotKey(monthSnapshotKey)
     })

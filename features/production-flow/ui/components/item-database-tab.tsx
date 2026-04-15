@@ -39,7 +39,7 @@ import {
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { getRpWaferAwalByMonth } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import {
-  subscribeItemMappingsByLine,
+  subscribeItemMappingGroups,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
@@ -181,7 +181,7 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
   useEffect(() => {
     if (!reportMonthKey) return () => {}
     const snapshotKey = `${projectId}:${reportMonthKey}`
-    const unsub = subscribeItemMappingsByLine(projectId, reportMonthKey, (data) => {
+    const unsub = subscribeItemMappingGroups(projectId, reportMonthKey, (data) => {
       setMappings(data)
       setMappingsSnapshotKey(snapshotKey)
     })
@@ -452,33 +452,33 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
 
   const matchedRpUpdateKeys = new Set(
     scopedMappings
-      .filter((m) => m.rpItemNo && m.lhpItemNo)
-      .map((m) => makeLineItemKey(m.lineCode, m.rpItemNo)),
+      .filter((m) => m.rpItemNos.length > 0 && m.lhpItemNos.length > 0)
+      .flatMap((m) => m.rpItemNos.map((itemNo) => makeLineItemKey(m.lineCode, itemNo))),
   )
   const registeredRpUpdateKeys = new Set(
     scopedMappings
-      .filter((m) => m.rpItemNo && !m.lhpItemNo)
-      .map((m) => makeLineItemKey(m.lineCode, m.rpItemNo)),
+      .filter((m) => m.rpItemNos.length > 0 && m.lhpItemNos.length === 0)
+      .flatMap((m) => m.rpItemNos.map((itemNo) => makeLineItemKey(m.lineCode, itemNo))),
   )
   const matchedRpAwalKeys = new Set(
     scopedMappings
-      .filter((m) => m.rpAwalItemNo && m.lhpItemNo)
-      .map((m) => makeLineItemKey(m.lineCode, m.rpAwalItemNo)),
+      .filter((m) => m.rpAwalItemNos.length > 0 && m.lhpItemNos.length > 0)
+      .flatMap((m) => m.rpAwalItemNos.map((itemNo) => makeLineItemKey(m.lineCode, itemNo))),
   )
   const registeredRpAwalKeys = new Set(
     scopedMappings
-      .filter((m) => m.rpAwalItemNo && !m.lhpItemNo)
-      .map((m) => makeLineItemKey(m.lineCode, m.rpAwalItemNo)),
+      .filter((m) => m.rpAwalItemNos.length > 0 && m.lhpItemNos.length === 0)
+      .flatMap((m) => m.rpAwalItemNos.map((itemNo) => makeLineItemKey(m.lineCode, itemNo))),
   )
   const matchedLhpKeys = new Set(
     scopedMappings
-      .filter((m) => (m.rpItemNo || m.rpAwalItemNo) && m.lhpItemNo)
-      .map((m) => makeLineItemKey(m.lineCode, m.lhpItemNo)),
+      .filter((m) => (m.rpItemNos.length > 0 || m.rpAwalItemNos.length > 0) && m.lhpItemNos.length > 0)
+      .flatMap((m) => m.lhpItemNos.map((itemNo) => makeLineItemKey(m.lineCode, itemNo))),
   )
   const registeredLhpKeys = new Set(
     scopedMappings
-      .filter((m) => !m.rpItemNo && !m.rpAwalItemNo && m.lhpItemNo)
-      .map((m) => makeLineItemKey(m.lineCode, m.lhpItemNo)),
+      .filter((m) => m.rpItemNos.length === 0 && m.rpAwalItemNos.length === 0 && m.lhpItemNos.length > 0)
+      .flatMap((m) => m.lhpItemNos.map((itemNo) => makeLineItemKey(m.lineCode, itemNo))),
   )
 
   return (

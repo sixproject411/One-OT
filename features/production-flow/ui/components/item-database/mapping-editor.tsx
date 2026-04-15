@@ -12,7 +12,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core"
 import { CSS } from "@dnd-kit/utilities"
-import { Edit3, FolderPlus, Loader2, Trash2 } from "lucide-react"
+import { AlertTriangle, Edit3, FolderPlus, Loader2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -243,30 +243,59 @@ export function MappingEditor({
   }, [lineOptions, mappings])
 
   const poolsByLine = useMemo(() => {
-    const result = new Map<string, { rpAwal: ProductionItem[]; rpUpdate: ProductionItem[]; lhp: ProductionItem[] }>()
+    const result = new Map<string, {
+      rpAwal: ProductionItem[]
+      rpAwalSkipped: ProductionItem[]
+      rpUpdate: ProductionItem[]
+      rpUpdateSkipped: ProductionItem[]
+      lhp: ProductionItem[]
+      lhpSkipped: ProductionItem[]
+    }>()
     lineOptions.forEach((lineCode) => {
       const used = usedKeysByLine.get(lineCode) ?? { rpAwal: new Set(), rpUpdate: new Set(), lhp: new Set() }
 
-      const deduplicateByItemNo = (items: ProductionItem[]): ProductionItem[] => {
+      const deduplicateWithSkipped = (
+        items: ProductionItem[],
+        usedSet: Set<string>,
+      ): { kept: ProductionItem[]; skipped: ProductionItem[] } => {
         const seen = new Set<string>()
-        return items.filter((item) => {
+        const kept: ProductionItem[] = []
+        const skipped: ProductionItem[] = []
+
+        for (const item of items) {
           const key = makeLineItemKey(lineCode, item.itemNo)
-          if (seen.has(key)) return false
+          if (usedSet.has(key)) continue
+          if (seen.has(key)) {
+            skipped.push(item)
+            continue
+          }
           seen.add(key)
-          return true
-        })
+          kept.push(item)
+        }
+
+        return { kept, skipped }
       }
 
+      const { kept: rpAwalKept, skipped: rpAwalSkipped } = deduplicateWithSkipped(
+        rpAwalItems.filter((item) => itemHasLine(item, lineCode) && !used.rpAwal.has(makeLineItemKey(lineCode, item.itemNo))),
+        used.rpAwal,
+      )
+      const { kept: rpUpdateKept, skipped: rpUpdateSkipped } = deduplicateWithSkipped(
+        rpUpdateItems.filter((item) => itemHasLine(item, lineCode) && !used.rpUpdate.has(makeLineItemKey(lineCode, item.itemNo))),
+        used.rpUpdate,
+      )
+      const { kept: lhpKept, skipped: lhpSkipped } = deduplicateWithSkipped(
+        lhpItems.filter((item) => itemHasLine(item, lineCode) && !used.lhp.has(makeLineItemKey(lineCode, item.itemNo))),
+        used.lhp,
+      )
+
       result.set(lineCode, {
-        rpAwal: deduplicateByItemNo(
-          rpAwalItems.filter((item) => itemHasLine(item, lineCode) && !used.rpAwal.has(makeLineItemKey(lineCode, item.itemNo))),
-        ),
-        rpUpdate: deduplicateByItemNo(
-          rpUpdateItems.filter((item) => itemHasLine(item, lineCode) && !used.rpUpdate.has(makeLineItemKey(lineCode, item.itemNo))),
-        ),
-        lhp: deduplicateByItemNo(
-          lhpItems.filter((item) => itemHasLine(item, lineCode) && !used.lhp.has(makeLineItemKey(lineCode, item.itemNo))),
-        ),
+        rpAwal: rpAwalKept,
+        rpAwalSkipped,
+        rpUpdate: rpUpdateKept,
+        rpUpdateSkipped,
+        lhp: lhpKept,
+        lhpSkipped,
       })
     })
     return result
@@ -452,27 +481,55 @@ export function MappingEditor({
               <CardContent className="space-y-4">
                 <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1.85fr)]">
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-                    {(["rpAwal", "rpUpdate", "lhp"] as const).map((source) => (
-                      <div key={`${lineCode}-${source}`} className="space-y-2 rounded-lg border bg-muted/20 p-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="text-xs font-medium text-muted-foreground">Unmapped {sourceLabel(source)}</p>
-                          <Badge variant="secondary" className="text-[10px]">{pools[source].length}</Badge>
-                        </div>
-                        <DropZone id={`pool:${lineCode}:${source}`} meta={{ kind: "group-drop", lineCode, source, target: "pool" }}>
-                          <div className="flex flex-wrap gap-2">
-                            {pools[source].length > 0 ? pools[source].map((item) => (
-                              <DraggableItemChip
-                                key={`pool-chip:${lineCode}:${source}:${item.itemNo}`}
-                                id={`pool-chip:${lineCode}:${source}:${item.itemNo}`}
-                                meta={{ kind: "group-item", lineCode, source, itemNo: item.itemNo, origin: "pool" }}
-                                label={item.item}
-                                qty={getQty(source, lineCode, item.itemNo)}
-                              />
-                            )) : <span className="text-[11px] text-muted-foreground">Tidak ada item unmapped.</span>}
+                    {(["rpAwal", "rpUpdate", "lhp"] as const).map((source) => {
+                      const poolItems = pools[source]
+                      const skippedKey = `${source}Skipped` as keyof typeof pools
+                      const skippedItems = pools[skippedKey] as ProductionItem[] | undefined ?? []
+
+                      return (
+                        <div key={`${lineCode}-${source}`} className="space-y-2 rounded-lg border bg-muted/20 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-medium text-muted-foreground">Unmapped {sourceLabel(source)}</p>
+                            <div className="flex items-center gap-1.5">
+                              {skippedItems.length > 0 && (
+                                <Badge variant="outline" className="border-amber-400 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-600 dark:bg-amber-950/50 dark:text-amber-300">
+                                  {skippedItems.length} duplikat
+                                </Badge>
+                              )}
+                              <Badge variant="secondary" className="text-[10px]">{poolItems.length}</Badge>
+                            </div>
                           </div>
-                        </DropZone>
-                      </div>
-                    ))}
+                          <DropZone id={`pool:${lineCode}:${source}`} meta={{ kind: "group-drop", lineCode, source, target: "pool" }}>
+                            <div className="flex flex-wrap gap-2">
+                              {poolItems.length > 0 ? poolItems.map((item) => (
+                                <DraggableItemChip
+                                  key={`pool-chip:${lineCode}:${source}:${item.itemNo}`}
+                                  id={`pool-chip:${lineCode}:${source}:${item.itemNo}`}
+                                  meta={{ kind: "group-item", lineCode, source, itemNo: item.itemNo, origin: "pool" }}
+                                  label={item.item}
+                                  qty={getQty(source, lineCode, item.itemNo)}
+                                />
+                              )) : <span className="text-[11px] text-muted-foreground">Tidak ada item unmapped.</span>}
+                            </div>
+                          </DropZone>
+                          {skippedItems.length > 0 && (
+                            <div className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-700 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
+                              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                              <div className="min-w-0">
+                                <p className="font-medium">{skippedItems.length} item duplikat dilewati:</p>
+                                <ul className="mt-0.5 list-inside list-disc space-y-0.5 font-mono">
+                                  {skippedItems.map((item, i) => (
+                                    <li key={`skip-${lineCode}-${source}-${item.itemNo}-${i}`} className="break-all">
+                                      {item.itemNo} — {item.item}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
 
                   <div className="space-y-3">

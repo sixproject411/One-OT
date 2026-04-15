@@ -253,6 +253,22 @@ function getPvaCellTint(displayAoa: CellValue[][] | null, rowIndex: number, colI
   return num >= 100 ? "pct-good" : "pct-bad"
 }
 
+type PvaDisplayColumnKind = "daily" | "period" | "ytd" | "grand"
+
+function getPvaDisplayColumnKind(
+  displayAoa: CellValue[][] | null,
+  colIndex: number,
+  metaCount: number,
+): PvaDisplayColumnKind {
+  if (!displayAoa || colIndex < metaCount) return "daily"
+
+  const topLabel = String(displayAoa[0]?.[colIndex] ?? "").trim().toUpperCase()
+  if (topLabel === "GRAND") return "grand"
+  if (topLabel.startsWith("YTD")) return "ytd"
+  if (isPeriodLabel(topLabel)) return "period"
+  return "daily"
+}
+
 function getPvaRowTintClass(tint: PvaRowTint): string {
   switch (tint) {
     case "header-light":
@@ -308,6 +324,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [hideAwalMeta, setHideAwalMeta] = useState(false)
   const [hideUpdateMeta, setHideUpdateMeta] = useState(false)
   const [hideLhpMeta, setHideLhpMeta] = useState(false)
+  const [hidePeriodColumns, setHidePeriodColumns] = useState(false)
+  const [hideYtdColumns, setHideYtdColumns] = useState(false)
+  const [hideGrandColumns, setHideGrandColumns] = useState(false)
   const [cutoffDay, setCutoffDay] = useState<number | null>(null)
   const [selectedChartLine, setSelectedChartLine] = useState("")
   const [isPvaStyleOpen, setIsPvaStyleOpen] = useState(false)
@@ -335,8 +354,22 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     hideAwalMeta,
     hideUpdateMeta,
     hideLhpMeta,
+    hidePeriodColumns,
+    hideYtdColumns,
+    hideGrandColumns,
     cutoffDay,
-  }), [cutoffDay, dateDisplayMode, density, headerMode, hideAwalMeta, hideLhpMeta, hideUpdateMeta])
+  }), [
+    cutoffDay,
+    dateDisplayMode,
+    density,
+    headerMode,
+    hideAwalMeta,
+    hideGrandColumns,
+    hideLhpMeta,
+    hidePeriodColumns,
+    hideUpdateMeta,
+    hideYtdColumns,
+  ])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -432,6 +465,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         setHideAwalMeta(nextConfig.hideAwalMeta)
         setHideUpdateMeta(nextConfig.hideUpdateMeta)
         setHideLhpMeta(nextConfig.hideLhpMeta)
+        setHidePeriodColumns(nextConfig.hidePeriodColumns)
+        setHideYtdColumns(nextConfig.hideYtdColumns)
+        setHideGrandColumns(nextConfig.hideGrandColumns)
         setCutoffDay(nextConfig.cutoffDay)
         setTableConfigSnapshotKey(snapshotKey)
       },
@@ -447,6 +483,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         setHideAwalMeta(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideAwalMeta)
         setHideUpdateMeta(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideUpdateMeta)
         setHideLhpMeta(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideLhpMeta)
+        setHidePeriodColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hidePeriodColumns)
+        setHideYtdColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideYtdColumns)
+        setHideGrandColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideGrandColumns)
         setCutoffDay(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.cutoffDay)
         setTableConfigSnapshotKey(snapshotKey)
       },
@@ -591,18 +630,41 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
 
   const analyticsIndex = useMemo(() => {
     if (!displayAoa || !mergedAoa) return null
-    return buildPlanVsActualAnalyticsIndex(displayAoa, mergedAoa, hideAwalMeta, hideUpdateMeta, hideLhpMeta)
-  }, [displayAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta, mergedAoa])
+    return buildPlanVsActualAnalyticsIndex(displayAoa, mergedAoa, false, false, false)
+  }, [displayAoa, mergedAoa])
 
   // Reset column widths when hide-meta toggles or cutoff change
   useEffect(() => {
     setColumnWidths([])
-  }, [hideAwalMeta, hideLhpMeta, hideUpdateMeta, cutoffDay])
+  }, [hideAwalMeta, hideGrandColumns, hideLhpMeta, hidePeriodColumns, hideUpdateMeta, hideYtdColumns, cutoffDay])
+
+  const metaCount = useMemo(
+    () => pvaDisplayModel.metaCount,
+    [pvaDisplayModel.metaCount],
+  )
+
+  const visibleDisplayCols = useMemo(() => {
+    if (!displayAoa || displayAoa.length === 0) return []
+    const maxCol = displayAoa[0]?.length ?? 0
+
+    return Array.from({ length: maxCol }, (_, colIndex) => colIndex).filter((colIndex) => {
+      const columnKind = getPvaDisplayColumnKind(displayAoa, colIndex, metaCount)
+      if (columnKind === "period" && hidePeriodColumns) return false
+      if (columnKind === "ytd" && hideYtdColumns) return false
+      if (columnKind === "grand" && hideGrandColumns) return false
+      return true
+    })
+  }, [displayAoa, hideGrandColumns, hidePeriodColumns, hideYtdColumns, metaCount])
+
+  const filteredDisplayAoa = useMemo(() => {
+    if (!displayAoa || displayAoa.length === 0) return null
+    return displayAoa.map((row) => visibleDisplayCols.map((colIndex) => row[colIndex] ?? null))
+  }, [displayAoa, visibleDisplayCols])
 
   const pvaPreview = useMemo((): SanitizedSheetPreview | null => {
-    if (!displayAoa || displayAoa.length === 0) return null
-    const maxRow = displayAoa.length
-    const maxCol = displayAoa[0]?.length ?? 0
+    if (!filteredDisplayAoa || filteredDisplayAoa.length === 0) return null
+    const maxRow = filteredDisplayAoa.length
+    const maxCol = filteredDisplayAoa[0]?.length ?? 0
     return {
       sheetName: "Plan vs Actual",
       worksheet: {},
@@ -619,20 +681,20 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         colsWritten: maxCol,
         emptyRowsDropped: 0,
         errorCellsBlanked: 0,
-        cellsWrittenNonEmpty: displayAoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
+        cellsWrittenNonEmpty: filteredDisplayAoa.reduce((sum, row) => sum + row.filter((c) => c !== null && c !== "").length, 0),
         formulaCellsWithoutCachedValue: 0,
       },
     }
-  }, [displayAoa])
+  }, [filteredDisplayAoa])
 
   const pvaTableModel = useMemo((): PreviewTableModel | null => {
-    if (!displayAoa || displayAoa.length === 0) return null
+    if (!filteredDisplayAoa || filteredDisplayAoa.length === 0) return null
     return {
-      aoa: displayAoa as CellValue[][],
-      rowPosByActual: new Map(displayAoa.map((_, i) => [i, i])),
-      colPosByActual: new Map(displayAoa[0].map((_, i) => [i, i])),
+      aoa: filteredDisplayAoa as CellValue[][],
+      rowPosByActual: new Map(filteredDisplayAoa.map((_, i) => [i, i])),
+      colPosByActual: new Map((filteredDisplayAoa[0] ?? []).map((_, i) => [i, i])),
     }
-  }, [displayAoa])
+  }, [filteredDisplayAoa])
 
   const availableChartLines = useMemo(() => {
     return analyticsIndex?.availableLines ?? []
@@ -648,11 +710,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       setSelectedChartLine(availableChartLines[0])
     }
   }, [availableChartLines, selectedChartLine])
-
-  const metaCount = useMemo(
-    () => pvaDisplayModel.metaCount,
-    [pvaDisplayModel.metaCount],
-  )
 
   const pvaRowClassName = useCallback(
     (rowIndex: number) => getPvaRowTintClass(getPvaRowTint(displayAoa, rowIndex)),
@@ -1099,6 +1156,45 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             </div>
           </div>
 
+          <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-period-columns"
+                checked={hidePeriodColumns}
+                onCheckedChange={setHidePeriodColumns}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-period-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">P</span>
+                <span className="hidden sm:inline">Hide P</span>
+              </Label>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-ytd-columns"
+                checked={hideYtdColumns}
+                onCheckedChange={setHideYtdColumns}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-ytd-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">YTD</span>
+                <span className="hidden sm:inline">Hide YTD</span>
+              </Label>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-grand-columns"
+                checked={hideGrandColumns}
+                onCheckedChange={setHideGrandColumns}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-grand-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">GRD</span>
+                <span className="hidden sm:inline">Hide GRAND</span>
+              </Label>
+            </div>
+          </div>
+
           {/* Cut-off day */}
           <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
             <Label htmlFor="cutoff-day" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
@@ -1293,9 +1389,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             <>
               <PlanVsActualCharts
                 analyticsIndex={analyticsIndex}
-                hideAwalMeta={hideAwalMeta}
-                hideUpdateMeta={hideUpdateMeta}
-                hideLhpMeta={hideLhpMeta}
                 availableLines={availableChartLines}
                 selectedLine={selectedChartLine}
                 onSelectedLineChange={setSelectedChartLine}
@@ -1303,9 +1396,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
               <PlanVsActualPareto
                 analyticsIndex={analyticsIndex}
                 selectedLine={selectedChartLine}
-                hideAwalMeta={hideAwalMeta}
-                hideUpdateMeta={hideUpdateMeta}
-                hideLhpMeta={hideLhpMeta}
               />
             </>
           ) : null}

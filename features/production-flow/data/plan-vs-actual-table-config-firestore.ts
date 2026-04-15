@@ -27,6 +27,9 @@ interface PlanVsActualTableConfig {
   hideAwalMeta: boolean
   hideUpdateMeta: boolean
   hideLhpMeta: boolean
+  hidePeriodColumns: boolean
+  hideYtdColumns: boolean
+  hideGrandColumns: boolean
   cutoffDay: number | null
 }
 
@@ -54,6 +57,9 @@ const DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG: PlanVsActualTableConfig = {
   hideAwalMeta: false,
   hideUpdateMeta: false,
   hideLhpMeta: false,
+  hidePeriodColumns: false,
+  hideYtdColumns: false,
+  hideGrandColumns: false,
   cutoffDay: null,
 }
 
@@ -116,6 +122,18 @@ function parseConfig(raw: unknown): PlanVsActualTableConfig {
     hideLhpMeta: parseBoolean(
       raw.hideLhpMeta,
       DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideLhpMeta,
+    ),
+    hidePeriodColumns: parseBoolean(
+      raw.hidePeriodColumns,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hidePeriodColumns,
+    ),
+    hideYtdColumns: parseBoolean(
+      raw.hideYtdColumns,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideYtdColumns,
+    ),
+    hideGrandColumns: parseBoolean(
+      raw.hideGrandColumns,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideGrandColumns,
     ),
     cutoffDay: parseCutoffDay(raw.cutoffDay),
   }

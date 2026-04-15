@@ -33,9 +33,6 @@ interface ParetoRow {
 interface PlanVsActualParetoProps {
   analyticsIndex: PvaAnalyticsIndex
   selectedLine: string
-  hideAwalMeta: boolean
-  hideUpdateMeta: boolean
-  hideLhpMeta: boolean
 }
 
 function formatNum(value: number): string {
@@ -54,8 +51,6 @@ function getPlanMeta(row: Array<string | number | boolean | Date | null>, baseli
 export function PlanVsActualPareto({
   analyticsIndex,
   selectedLine,
-  hideAwalMeta,
-  hideUpdateMeta,
 }: PlanVsActualParetoProps) {
   const [baseline, setBaseline] = useState<ParetoBaseline>("update")
   const [mode, setMode] = useState<ParetoMode>("absolute")
@@ -69,12 +64,6 @@ export function PlanVsActualPareto({
     if (periodGroups.some((group) => group.label === selectedPeriodLabel)) return selectedPeriodLabel
     return getPreferredPeriodLabel(periodGroups)
   }, [periodGroups, selectedPeriodLabel])
-
-  const effectiveBaseline = useMemo<ParetoBaseline>(() => {
-    if (baseline === "awal" && hideAwalMeta && !hideUpdateMeta) return "update"
-    if (baseline === "update" && hideUpdateMeta && !hideAwalMeta) return "awal"
-    return baseline
-  }, [baseline, hideAwalMeta, hideUpdateMeta])
 
   const summary = useMemo(() => {
     const selectedGroup = periodGroups.find((group) => group.label === effectiveSelectedPeriodLabel) ?? null
@@ -93,7 +82,7 @@ export function PlanVsActualPareto({
     let excludedRows = 0
 
     for (const row of sourceRows) {
-      const plan = toNumeric(row[effectiveBaseline === "update" ? selectedGroup.updateCol : selectedGroup.awalCol])
+      const plan = toNumeric(row[baseline === "update" ? selectedGroup.updateCol : selectedGroup.awalCol])
       const actual = toNumeric(row[selectedGroup.actualCol])
       const driftAwal = toNumeric(row[selectedGroup.awalCol])
       const driftUpdate = toNumeric(row[selectedGroup.updateCol])
@@ -107,7 +96,7 @@ export function PlanVsActualPareto({
       if (mode === "under" && gap >= 0) continue
       if (mode === "over" && gap <= 0) continue
 
-      const meta = getPlanMeta(row, effectiveBaseline)
+      const meta = getPlanMeta(row, baseline)
       rankedRows.push({
         line: String(row[0] ?? "").trim(),
         itemNo: meta.itemNo || "(Tanpa kode)",
@@ -136,7 +125,7 @@ export function PlanVsActualPareto({
       excludedRows,
       scannedRows: sourceRows.length,
     }
-  }, [effectiveBaseline, effectiveSelectedPeriodLabel, mode, periodGroups, selectedLine, topN, visibleMergedRowsByLine])
+  }, [baseline, effectiveSelectedPeriodLabel, mode, periodGroups, selectedLine, topN, visibleMergedRowsByLine])
 
   return (
     <Card className="mt-3 sm:mt-4">
@@ -209,8 +198,8 @@ export function PlanVsActualPareto({
         </div>
 
         <div className="flex flex-wrap gap-1.5 sm:gap-2">
-          <Badge variant="secondary" className="text-[10px] sm:text-xs">
-            Baseline efektif: {effectiveBaseline === "update" ? "RP Update" : "RP Awal"}
+            <Badge variant="secondary" className="text-[10px] sm:text-xs">
+            Baseline efektif: {baseline === "update" ? "RP Update" : "RP Awal"}
           </Badge>
           <Badge variant="secondary" className="text-[10px] sm:text-xs">
             Total gap: {formatNum(summary.totalGap)}

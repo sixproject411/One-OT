@@ -53,9 +53,6 @@ interface LineAggregatePoint {
 
 interface PlanVsActualChartsProps {
   analyticsIndex: PvaAnalyticsIndex
-  hideAwalMeta: boolean
-  hideUpdateMeta: boolean
-  hideLhpMeta: boolean
   availableLines: string[]
   selectedLine: string
   onSelectedLineChange: (line: string) => void
@@ -132,9 +129,6 @@ function formatSeriesValue(value: unknown): string {
 
 export function PlanVsActualCharts({
   analyticsIndex,
-  hideAwalMeta,
-  hideUpdateMeta,
-  hideLhpMeta,
   availableLines,
   selectedLine,
   onSelectedLineChange,
@@ -147,27 +141,17 @@ export function PlanVsActualCharts({
   const [allLinesSort, setAllLinesSort] = useState<AllLinesSort>("actual-desc")
 
   const productSourceOptions = useMemo<{ value: PvaProductSource; label: string }[]>(() => {
-    const options: { value: PvaProductSource; label: string }[] = []
-    if (!hideLhpMeta) options.push({ value: "lhp", label: "LHP (Actual)" })
-    if (!hideUpdateMeta) options.push({ value: "update", label: "RP Update" })
-    if (!hideAwalMeta) options.push({ value: "awal", label: "RP Awal" })
-    if (options.length > 0) return options
     return [
       { value: "lhp", label: "LHP (Actual)" },
       { value: "update", label: "RP Update" },
       { value: "awal", label: "RP Awal" },
     ]
-  }, [hideAwalMeta, hideLhpMeta, hideUpdateMeta])
+  }, [])
 
   const effectiveProductSource = useMemo<PvaProductSource>(() => {
     if (productSourceOptions.some((option) => option.value === selectedProductSource)) return selectedProductSource
     return productSourceOptions[0]?.value ?? "lhp"
   }, [productSourceOptions, selectedProductSource])
-
-  const showAwalSeries = !hideAwalMeta
-  const showUpdateSeries = !hideUpdateMeta
-  const showActualSeries = !hideLhpMeta
-  const hasVisibleSeries = showAwalSeries || showUpdateSeries || showActualSeries
 
   const { displayGroups, mergedGroups, displayRowsByLine, visibleMergedRowsByLine, subtotalRowsForAllLines } = analyticsIndex
 
@@ -308,7 +292,7 @@ export function PlanVsActualCharts({
         </TabsList>
 
         <TabsContent value="period" className="mt-3">
-          {hasPeriodData && hasVisibleSeries ? (
+          {hasPeriodData ? (
             <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
               <BarChart data={summarySeries.periodSeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                 <CartesianGrid vertical={false} />
@@ -327,20 +311,20 @@ export function PlanVsActualCharts({
                   content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
                 />
                 <ChartLegend content={<ChartLegendContent />} />
-                {showAwalSeries ? <Bar dataKey="awal" fill="var(--color-awal)" radius={[4, 4, 0, 0]} /> : null}
-                {showUpdateSeries ? <Bar dataKey="update" fill="var(--color-update)" radius={[4, 4, 0, 0]} /> : null}
-                {showActualSeries ? <Bar dataKey="actual" fill="var(--color-actual)" radius={[4, 4, 0, 0]} /> : null}
+                <Bar dataKey="awal" fill="var(--color-awal)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="update" fill="var(--color-update)" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="actual" fill="var(--color-actual)" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ChartContainer>
           ) : (
             <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
-              {hasVisibleSeries ? "Belum ada data periode untuk LINE ini." : "Semua seri grafik disembunyikan oleh toggle."}
+              Belum ada data periode untuk LINE ini.
             </div>
           )}
         </TabsContent>
 
         <TabsContent value="daily" className="mt-3">
-          {hasDailyData && hasVisibleSeries ? (
+          {hasDailyData ? (
             <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
               <LineChart data={summarySeries.dailySeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                 <CartesianGrid vertical={false} />
@@ -359,14 +343,14 @@ export function PlanVsActualCharts({
                   content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
                 />
                 <ChartLegend content={<ChartLegendContent />} />
-                {showAwalSeries ? <Line dataKey="awal" type="monotone" stroke="var(--color-awal)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
-                {showUpdateSeries ? <Line dataKey="update" type="monotone" stroke="var(--color-update)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
-                {showActualSeries ? <Line dataKey="actual" type="monotone" stroke="var(--color-actual)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
+                <Line dataKey="awal" type="monotone" stroke="var(--color-awal)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                <Line dataKey="update" type="monotone" stroke="var(--color-update)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                <Line dataKey="actual" type="monotone" stroke="var(--color-actual)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
               </LineChart>
             </ChartContainer>
           ) : (
             <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
-              {hasVisibleSeries ? "Belum ada data harian untuk LINE ini." : "Semua seri grafik disembunyikan oleh toggle."}
+              Belum ada data harian untuk LINE ini.
             </div>
           )}
         </TabsContent>
@@ -413,7 +397,7 @@ export function PlanVsActualCharts({
             </TabsList>
 
             <TabsContent value="period" className="mt-3">
-              {hasProductPeriodData && hasVisibleSeries ? (
+              {hasProductPeriodData ? (
                 <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
                   <BarChart data={productSeries.periodSeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                     <CartesianGrid vertical={false} />
@@ -432,20 +416,20 @@ export function PlanVsActualCharts({
                       content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
                     />
                     <ChartLegend content={<ChartLegendContent />} />
-                    {showAwalSeries ? <Bar dataKey="awal" fill="var(--color-awal)" radius={[4, 4, 0, 0]} /> : null}
-                    {showUpdateSeries ? <Bar dataKey="update" fill="var(--color-update)" radius={[4, 4, 0, 0]} /> : null}
-                    {showActualSeries ? <Bar dataKey="actual" fill="var(--color-actual)" radius={[4, 4, 0, 0]} /> : null}
+                    <Bar dataKey="awal" fill="var(--color-awal)" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="update" fill="var(--color-update)" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="actual" fill="var(--color-actual)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ChartContainer>
               ) : (
                 <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
-                  {hasVisibleSeries ? "Belum ada data periode untuk produk ini." : "Semua seri grafik disembunyikan oleh toggle."}
+                  Belum ada data periode untuk produk ini.
                 </div>
               )}
             </TabsContent>
 
             <TabsContent value="daily" className="mt-3">
-              {hasProductDailyData && hasVisibleSeries ? (
+              {hasProductDailyData ? (
                 <ChartContainer config={chartConfig} className="h-[180px] w-full sm:h-[220px] lg:h-[250px]">
                   <LineChart data={productSeries.dailySeries} margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
                     <CartesianGrid vertical={false} />
@@ -464,14 +448,14 @@ export function PlanVsActualCharts({
                       content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
                     />
                     <ChartLegend content={<ChartLegendContent />} />
-                    {showAwalSeries ? <Line dataKey="awal" type="monotone" stroke="var(--color-awal)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
-                    {showUpdateSeries ? <Line dataKey="update" type="monotone" stroke="var(--color-update)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
-                    {showActualSeries ? <Line dataKey="actual" type="monotone" stroke="var(--color-actual)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} /> : null}
+                    <Line dataKey="awal" type="monotone" stroke="var(--color-awal)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                    <Line dataKey="update" type="monotone" stroke="var(--color-update)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+                    <Line dataKey="actual" type="monotone" stroke="var(--color-actual)" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
                   </LineChart>
                 </ChartContainer>
               ) : (
                 <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
-                  {hasVisibleSeries ? "Belum ada data harian untuk produk ini." : "Semua seri grafik disembunyikan oleh toggle."}
+                  Belum ada data harian untuk produk ini.
                 </div>
               )}
             </TabsContent>
@@ -525,7 +509,7 @@ export function PlanVsActualCharts({
             </div>
           </div>
 
-          {allLinesSeries.length > 0 && hasVisibleSeries ? (
+          {allLinesSeries.length > 0 ? (
             <div className="max-h-[440px] overflow-auto rounded-md border border-border/50 p-2 sm:max-h-[520px]">
               <ChartContainer config={chartConfig} className="w-full" style={{ height: allLinesChartHeight }}>
                 <BarChart data={allLinesSeries} layout="vertical" margin={{ top: 8, right: 12, left: 12, bottom: 0 }}>
@@ -545,15 +529,15 @@ export function PlanVsActualCharts({
                     content={<ChartTooltipContent formatter={(value) => <span className="font-mono font-medium tabular-nums">{formatSeriesValue(value)}</span>} />}
                   />
                   <ChartLegend content={<ChartLegendContent />} />
-                  {showAwalSeries ? <Bar dataKey="awal" fill="var(--color-awal)" radius={[0, 4, 4, 0]} /> : null}
-                  {showUpdateSeries ? <Bar dataKey="update" fill="var(--color-update)" radius={[0, 4, 4, 0]} /> : null}
-                  {showActualSeries ? <Bar dataKey="actual" fill="var(--color-actual)" radius={[0, 4, 4, 0]} /> : null}
+                  <Bar dataKey="awal" fill="var(--color-awal)" radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="update" fill="var(--color-update)" radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="actual" fill="var(--color-actual)" radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ChartContainer>
             </div>
           ) : (
             <div className="flex h-[160px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[200px]">
-              {hasVisibleSeries ? "Belum ada data total per LINE untuk pilihan ini." : "Semua seri grafik disembunyikan oleh toggle."}
+              Belum ada data total per LINE untuk pilihan ini.
             </div>
           )}
         </TabsContent>

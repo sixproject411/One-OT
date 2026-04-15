@@ -4650,10 +4650,16 @@ function BsProcessingPanel({
     }
 
     const nextAoa = eepeDerived?.filteredAoa ?? [];
+    const pershiftPivotSourceAoa = eepeDerived?.aoaWithTotalGroup ?? nextAoa;
     return source === "eepe-manual-pershift"
-      ? pivotEepeManualPershiftDisplayAoa(nextAoa)
+      ? pivotEepeManualPershiftDisplayAoa(pershiftPivotSourceAoa)
       : nextAoa;
-  }, [bpDerived?.filteredAoa, eepeDerived?.filteredAoa, source]);
+  }, [
+    bpDerived?.filteredAoa,
+    eepeDerived?.aoaWithTotalGroup,
+    eepeDerived?.filteredAoa,
+    source,
+  ]);
 
   const hiddenRowCount = Math.max(
     0,

@@ -60,6 +60,20 @@ interface MarkerConfig {
   aliases: string[]
 }
 
+export interface PvaVariantMappingConfig {
+  name: string
+  keywords: string[]
+}
+
+export const DEFAULT_PVA_ALLOWED_GRAMASIS = ["4 g", "15 g", "33 g", "35 g", "37 g", "100 g"] as const
+
+export const DEFAULT_PVA_VARIANT_MAPPINGS: ReadonlyArray<PvaVariantMappingConfig> = [
+  { name: "Long Size", keywords: ["LONG", "Long Size", "LS"] },
+  { name: "Bitesize", keywords: ["BITE", "Bitesize", "BS"] },
+  { name: "Refill", keywords: ["REFILL", "Refill"] },
+  { name: "Sealware", keywords: ["SEALWARE", "Sealware", "SW"] },
+] as const
+
 interface UploadPolicy {
   accept: string
   multiple: boolean

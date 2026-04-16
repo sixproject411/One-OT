@@ -25,6 +25,7 @@ import {
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { buildPlanVsActualAoaDualPlan } from "@/features/production-flow/data/plan-vs-actual-builder"
 import { buildPlanVsActualClusterAoa } from "@/features/production-flow/data/plan-vs-actual-cluster-builder"
+import { buildPlanVsActualGramasiAoa } from "@/features/production-flow/data/plan-vs-actual-gramasi-builder"
 import {
   subscribeItemMappingGroups,
   type ItemMappingByLine,
@@ -41,8 +42,15 @@ import {
   type PvaRowStyleConfig,
   type PvaStyleConfig,
 } from "@/features/production-flow/data/pva-percent-style-firestore"
+import {
+  DEFAULT_PVA_GRAMASI_CONFIG,
+  savePvaGramasiConfig,
+  subscribePvaGramasiConfig,
+  type PvaGramasiConfig,
+} from "@/features/production-flow/data/pva-gramasi-config-firestore"
 import { subscribeRpWaferByMonth, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import type { PvaVariantMappingConfig } from "@/features/production-flow/input/config"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { PlanVsActualCharts } from "@/features/production-flow/ui/components/plan-vs-actual-charts"
 import { PlanVsActualPareto } from "@/features/production-flow/ui/components/plan-vs-actual-pareto"
@@ -62,8 +70,7 @@ import {
   type DateDisplayMode,
 } from "@/features/production-flow/ui/lib/date-display"
 import { buildPlanVsActualAnalyticsIndex } from "@/features/production-flow/ui/lib/plan-vs-actual-analytics"
-import { buildPlanVsActualDisplayModel, rowPassesCrossPairingFilter } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
-import { buildGramasiAggregatedAoa } from "@/features/production-flow/ui/lib/plan-vs-actual-gramasi"
+import { buildPlanVsActualDisplayModel } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 function parsePercentValue(raw: CellValue): number | null {
@@ -268,6 +275,31 @@ function toColorInputHex(value: string, fallback: string): string {
 
 function buildPlanVsActualTableConfigSignature(config: PlanVsActualTableConfig): string {
   return JSON.stringify(config)
+}
+
+function parseAllowedGramasisInput(input: string): string[] {
+  const tokens = input
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean)
+
+  const normalized = tokens
+    .map((item) => {
+      const match = item.match(/^(\d+)\s*(?:g|gr)$/i)
+      if (!match) return null
+      return `${Number.parseInt(match[1], 10)} g`
+    })
+    .filter((item): item is string => Boolean(item))
+
+  return Array.from(new Set(normalized))
+}
+
+function parseVariantMappingKeywordsInput(input: string): string[] {
+  const keywords = input
+    .split("/")
+    .map((item) => item.trim())
+    .filter(Boolean)
+  return Array.from(new Set(keywords))
 }
 
 function getPvaRowTint(displayAoa: CellValue[][] | null, rowIndex: number): PvaRowTint {
@@ -569,22 +601,17 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [hideYtdColumns, setHideYtdColumns] = useState(false)
   const [hideGrandColumns, setHideGrandColumns] = useState(false)
   const [cutoffDay, setCutoffDay] = useState<number | null>(null)
-  const [gramasiDensity, setGramasiDensity] = useState<Density>("compact")
-  const [gramasiHeaderMode, setGramasiHeaderMode] = useState<HeaderMode>("excel")
-  const [gramasiDateDisplayMode, setGramasiDateDisplayMode] = useState<DateDisplayMode>("full")
-  const [gramasiJumpRowInput, setGramasiJumpRowInput] = useState("")
-  const [gramasiJumpColInput, setGramasiJumpColInput] = useState("")
   const [gramasiColumnWidths, setGramasiColumnWidths] = useState<number[]>([])
   const [isAutoFittingGramasi, setIsAutoFittingGramasi] = useState(false)
   const [isExportingGramasiCsv, setIsExportingGramasiCsv] = useState(false)
   const [isExportingGramasiExcel, setIsExportingGramasiExcel] = useState(false)
-  const [gramasiHideAwalMeta, setGramasiHideAwalMeta] = useState(false)
-  const [gramasiHideUpdateMeta, setGramasiHideUpdateMeta] = useState(false)
-  const [gramasiHideLhpMeta, setGramasiHideLhpMeta] = useState(false)
-  const [gramasiHidePeriodColumns, setGramasiHidePeriodColumns] = useState(false)
-  const [gramasiHideYtdColumns, setGramasiHideYtdColumns] = useState(false)
-  const [gramasiHideGrandColumns, setGramasiHideGrandColumns] = useState(false)
-  const [gramasiCutoffDay, setGramasiCutoffDay] = useState<number | null>(null)
+  const [gramasiConfig, setGramasiConfig] = useState<PvaGramasiConfig>(DEFAULT_PVA_GRAMASI_CONFIG)
+  const [gramasiConfigSnapshotKey, setGramasiConfigSnapshotKey] = useState("")
+  const [allowedGramasisInput, setAllowedGramasisInput] = useState(DEFAULT_PVA_GRAMASI_CONFIG.allowedGramasis.join(", "))
+  const [variantMappingsDraft, setVariantMappingsDraft] = useState<PvaVariantMappingConfig[]>(
+    DEFAULT_PVA_GRAMASI_CONFIG.variantMappings,
+  )
+  const [isSavingGramasiConfig, setIsSavingGramasiConfig] = useState(false)
   const [selectedChartLine, setSelectedChartLine] = useState("")
   const [isPvaStyleOpen, setIsPvaStyleOpen] = useState(false)
   const [isSavingPvaStyle, setIsSavingPvaStyle] = useState(false)
@@ -603,6 +630,31 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const activeMappingsSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const activePvaStyleSnapshotKey = projectId
   const activeTableConfigSnapshotKey = activeMonthSnapshotKey
+
+  const gramasiDensity = density
+  const setGramasiDensity = setDensity
+  const gramasiHeaderMode = headerMode
+  const setGramasiHeaderMode = setHeaderMode
+  const gramasiDateDisplayMode = dateDisplayMode
+  const setGramasiDateDisplayMode = setDateDisplayMode
+  const gramasiJumpRowInput = jumpRowInput
+  const setGramasiJumpRowInput = setJumpRowInput
+  const gramasiJumpColInput = jumpColInput
+  const setGramasiJumpColInput = setJumpColInput
+  const gramasiHideAwalMeta = hideAwalMeta
+  const setGramasiHideAwalMeta = setHideAwalMeta
+  const gramasiHideUpdateMeta = hideUpdateMeta
+  const setGramasiHideUpdateMeta = setHideUpdateMeta
+  const gramasiHideLhpMeta = hideLhpMeta
+  const setGramasiHideLhpMeta = setHideLhpMeta
+  const gramasiHidePeriodColumns = hidePeriodColumns
+  const setGramasiHidePeriodColumns = setHidePeriodColumns
+  const gramasiHideYtdColumns = hideYtdColumns
+  const setGramasiHideYtdColumns = setHideYtdColumns
+  const gramasiHideGrandColumns = hideGrandColumns
+  const setGramasiHideGrandColumns = setHideGrandColumns
+  const gramasiCutoffDay = cutoffDay
+  const setGramasiCutoffDay = setCutoffDay
 
   const persistedTableConfig = useMemo<PlanVsActualTableConfig>(() => ({
     density,
@@ -695,6 +747,17 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     const unsub = subscribePvaStyleConfig(projectId, (config) => {
       setPvaStyleConfig(config)
       setPvaStyleSnapshotKey(projectId)
+    })
+    return unsub
+  }, [projectId])
+
+  useEffect(() => {
+    const unsub = subscribePvaGramasiConfig(projectId, (doc) => {
+      const nextConfig = doc?.config ?? DEFAULT_PVA_GRAMASI_CONFIG
+      setGramasiConfig(nextConfig)
+      setAllowedGramasisInput(nextConfig.allowedGramasis.join(", "))
+      setVariantMappingsDraft(nextConfig.variantMappings)
+      setGramasiConfigSnapshotKey(projectId)
     })
     return unsub
   }, [projectId])
@@ -907,11 +970,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       scopedRpUpdateData?.aoa ?? [],
       scopedLhpData?.aoa ?? [],
       scopedMappings,
-      gramasiCutoffDay ?? undefined,
+      cutoffDay ?? undefined,
       reportMonthKey,
     )
     return result.length > 0 ? result : null
-  }, [gramasiCutoffDay, reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
+  }, [cutoffDay, reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
 
   const pvaDisplayModel = useMemo(
     () =>
@@ -938,27 +1001,25 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const clusterDisplayAoa = pvaClusterDisplayModel.displayAoa
 
   const gramasiSourceAoa = useMemo(
-    () => {
-      if (!gramasiMergedAoa || gramasiMergedAoa.length <= 3) return gramasiMergedAoa
-
-      const headers = gramasiMergedAoa.slice(0, 3)
-      const filteredRows = gramasiMergedAoa
-        .slice(3)
-        .filter((row) => rowPassesCrossPairingFilter(row, gramasiHideAwalMeta, gramasiHideUpdateMeta, gramasiHideLhpMeta))
-
-      return buildGramasiAggregatedAoa([...headers, ...filteredRows], 7)
-    },
-    [gramasiHideAwalMeta, gramasiHideLhpMeta, gramasiHideUpdateMeta, gramasiMergedAoa],
+    () =>
+      buildPlanVsActualGramasiAoa(gramasiMergedAoa, {
+        hideAwalMeta,
+        hideUpdateMeta,
+        hideLhpMeta,
+        allowedGramasis: gramasiConfig.allowedGramasis,
+        variantMappings: gramasiConfig.variantMappings,
+      }),
+    [gramasiConfig.allowedGramasis, gramasiConfig.variantMappings, gramasiMergedAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta],
   )
 
   const gramasiDisplayModel = useMemo(
     () =>
       buildPlanVsActualDisplayModel(gramasiSourceAoa, {
-        hideAwalMeta: gramasiHideAwalMeta,
-        hideUpdateMeta: gramasiHideUpdateMeta,
-        hideLhpMeta: gramasiHideLhpMeta,
+        hideAwalMeta,
+        hideUpdateMeta,
+        hideLhpMeta,
       }),
-    [gramasiHideAwalMeta, gramasiHideLhpMeta, gramasiHideUpdateMeta, gramasiSourceAoa],
+    [gramasiSourceAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta],
   )
 
   const gramasiDisplayAoa = gramasiDisplayModel.displayAoa
@@ -975,7 +1036,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
 
   useEffect(() => {
     setGramasiColumnWidths([])
-  }, [gramasiHideAwalMeta, gramasiHideGrandColumns, gramasiHideLhpMeta, gramasiHidePeriodColumns, gramasiHideUpdateMeta, gramasiHideYtdColumns, gramasiCutoffDay])
+  }, [cutoffDay, hideAwalMeta, hideGrandColumns, hideLhpMeta, hidePeriodColumns, hideUpdateMeta, hideYtdColumns, gramasiConfig])
 
   const metaCount = useMemo(
     () => pvaDisplayModel.metaCount,
@@ -1008,8 +1069,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   )
 
   const gramasiVisibleDisplayCols = useMemo(
-    () => buildVisibleDisplayCols(gramasiDisplayAoa, gramasiMetaCount, gramasiHidePeriodColumns, gramasiHideYtdColumns, gramasiHideGrandColumns),
-    [gramasiDisplayAoa, gramasiHideGrandColumns, gramasiHidePeriodColumns, gramasiHideYtdColumns, gramasiMetaCount],
+    () => buildVisibleDisplayCols(gramasiDisplayAoa, gramasiMetaCount, hidePeriodColumns, hideYtdColumns, hideGrandColumns),
+    [gramasiDisplayAoa, gramasiMetaCount, hideGrandColumns, hidePeriodColumns, hideYtdColumns],
   )
 
   const gramasiFilteredDisplayAoa = useMemo(
@@ -1268,6 +1329,48 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     } finally {
       setIsExportingGramasiExcel(false)
     }
+  }
+
+  async function handleSaveGramasiConfig() {
+    if (!user) {
+      toast.error("User tidak valid.")
+      return
+    }
+
+    const allowedGramasis = parseAllowedGramasisInput(allowedGramasisInput)
+    if (allowedGramasis.length === 0) {
+      toast.error("Isi minimal 1 gramasi valid. Contoh: 4 g, 15 g")
+      return
+    }
+
+    const variantMappings = variantMappingsDraft
+      .map((item) => ({
+        name: item.name.trim(),
+        keywords: parseVariantMappingKeywordsInput(item.keywords.join("/")),
+      }))
+      .filter((item) => item.name && item.keywords.length > 0)
+
+    if (variantMappings.length === 0) {
+      toast.error("Isi minimal 1 variant dengan keyword valid.")
+      return
+    }
+
+    setIsSavingGramasiConfig(true)
+    const { error } = await savePvaGramasiConfig(projectId, {
+      config: { allowedGramasis, variantMappings },
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? user.displayName ?? undefined,
+      },
+    })
+    setIsSavingGramasiConfig(false)
+
+    if (error) {
+      toast.error(error)
+      return
+    }
+
+    toast.success("Konfigurasi Gramasi berhasil disimpan.")
   }
 
   const isLoading = rpUpdateLoading || rpAwalLoading || lhpLoading || mappingsLoading || clustersLoading
@@ -1958,7 +2061,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
           </div>
         </div>
 
-        {false ? <div className="space-y-3 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-4 sm:p-4">
+        <div className="space-y-3 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-4 sm:p-4">
           <div className="space-y-1">
             <p className="text-sm font-semibold">PvA per Gramasi</p>
             <p className="text-[11px] text-muted-foreground sm:text-xs">
@@ -2058,6 +2161,76 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
               Style shared dengan PvA utama
             </Badge>
 
+            <div className="min-w-[220px] flex-1 space-y-2 rounded-md border border-border/60 bg-muted/30 p-2 sm:min-w-[280px] sm:p-3">
+              <div className="space-y-1">
+                <Label className="text-[10px] sm:text-xs">Allowed Gramasi (pisahkan dengan koma)</Label>
+                <Input
+                  value={allowedGramasisInput}
+                  onChange={(e) => setAllowedGramasisInput(e.target.value)}
+                  placeholder="4 g, 15 g, 33 g, 35 g, 37 g, 100 g"
+                  className="h-7 text-[10px] sm:h-8 sm:text-xs"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <Label className="text-[10px] sm:text-xs">Variant Mapping (keyword dipisah /)</Label>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {variantMappingsDraft.map((mapping, index) => (
+                    <div key={`variant-mapping-${index}`} className="space-y-1 rounded-md border border-border/50 bg-background/80 p-2">
+                      <Input
+                        value={mapping.name}
+                        onChange={(e) => {
+                          setVariantMappingsDraft((prev) =>
+                            prev.map((item, itemIndex) =>
+                              itemIndex === index ? { ...item, name: e.target.value } : item,
+                            ),
+                          )
+                        }}
+                        placeholder="Nama variant"
+                        className="h-7 text-[10px] sm:h-8 sm:text-xs"
+                      />
+                      <Input
+                        value={mapping.keywords.join("/")}
+                        onChange={(e) => {
+                          setVariantMappingsDraft((prev) =>
+                            prev.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { ...item, keywords: parseVariantMappingKeywordsInput(e.target.value) }
+                                : item,
+                            ),
+                          )
+                        }}
+                        placeholder="LONG/Long Size/LS"
+                        className="h-7 text-[10px] sm:h-8 sm:text-xs"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
+                  onClick={() =>
+                    setVariantMappingsDraft((prev) => [...prev, { name: "", keywords: [] }])
+                  }
+                >
+                  Tambah Variant
+                </Button>
+                <Button
+                  size="sm"
+                  className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
+                  onClick={handleSaveGramasiConfig}
+                  disabled={isSavingGramasiConfig || gramasiConfigSnapshotKey !== projectId}
+                >
+                  {isSavingGramasiConfig ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+                  Simpan Config
+                </Button>
+              </div>
+            </div>
+
             <div className="flex-1" />
 
             <Input type="number" min={1} placeholder="Row" value={gramasiJumpRowInput} onChange={(e) => setGramasiJumpRowInput(e.target.value)} className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs" />
@@ -2095,7 +2268,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
               </div>
             )}
           </div>
-        </div> : null}
+        </div>
 
         <div className="mt-3 sm:mt-4">
           {analyticsIndex && selectedChartLine ? (

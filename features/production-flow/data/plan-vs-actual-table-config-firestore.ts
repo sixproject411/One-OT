@@ -30,6 +30,8 @@ interface PlanVsActualTableConfig {
   hideDailyAwalColumns: boolean
   hideDailyUpdateColumns: boolean
   hideDailyActualColumns: boolean
+  hideDailyPctAwalColumns: boolean
+  hideDailyPctUpdateColumns: boolean
   hidePeriodColumns: boolean
   hideYtdColumns: boolean
   hideGrandColumns: boolean
@@ -63,6 +65,8 @@ const DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG: PlanVsActualTableConfig = {
   hideDailyAwalColumns: false,
   hideDailyUpdateColumns: false,
   hideDailyActualColumns: false,
+  hideDailyPctAwalColumns: false,
+  hideDailyPctUpdateColumns: false,
   hidePeriodColumns: false,
   hideYtdColumns: false,
   hideGrandColumns: false,
@@ -140,6 +144,14 @@ function parseConfig(raw: unknown): PlanVsActualTableConfig {
     hideDailyActualColumns: parseBoolean(
       raw.hideDailyActualColumns,
       DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideDailyActualColumns,
+    ),
+    hideDailyPctAwalColumns: parseBoolean(
+      raw.hideDailyPctAwalColumns,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideDailyPctAwalColumns,
+    ),
+    hideDailyPctUpdateColumns: parseBoolean(
+      raw.hideDailyPctUpdateColumns,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideDailyPctUpdateColumns,
     ),
     hidePeriodColumns: parseBoolean(
       raw.hidePeriodColumns,

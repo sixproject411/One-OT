@@ -747,15 +747,9 @@ function buildHeadersDual(baseAoa: CellValue[][], descriptors: ColDescriptor[]):
     const tglVal = baseAoa[0]?.[3 + desc.originalIndex] ?? null
     const hariVal = baseAoa[1]?.[3 + desc.originalIndex] ?? null
 
-    if (desc.type !== "daily") {
-      data0.push(tglVal, tglVal, tglVal, tglVal, tglVal)
-      data1.push(hariVal, hariVal, hariVal, hariVal, hariVal)
-      data2.push("Awal", "Update", "Actual", "% Awal", "% Update")
-    } else {
-      data0.push(tglVal, tglVal, tglVal)
-      data1.push(hariVal, hariVal, hariVal)
-      data2.push("Awal", "Update", "Actual")
-    }
+    data0.push(tglVal, tglVal, tglVal, tglVal, tglVal)
+    data1.push(hariVal, hariVal, hariVal, hariVal, hariVal)
+    data2.push("Awal", "Update", "Actual", "% Awal", "% Update")
   }
 
   return [
@@ -876,11 +870,13 @@ function buildHorizontalRowDual(
       actualVal = lhpResolver.getValue(lhpSourceRow, desc)
     }
 
-    row.push(awalVal, updateVal, actualVal)
-
-    if (desc.type !== "daily") {
-      row.push(calcPercentage(awalVal, actualVal), calcPercentage(updateVal, actualVal))
-    }
+    row.push(
+      awalVal,
+      updateVal,
+      actualVal,
+      calcPercentage(awalVal, actualVal),
+      calcPercentage(updateVal, actualVal),
+    )
   }
 
   return row
@@ -933,11 +929,13 @@ function buildHorizontalRowDualGroup(
       actualVal = getAggregatedSourceValue(lhpSourceRows, desc, lhpResolver)
     }
 
-    row.push(awalVal, updateVal, actualVal)
-
-    if (desc.type !== "daily") {
-      row.push(calcPercentage(awalVal, actualVal), calcPercentage(updateVal, actualVal))
-    }
+    row.push(
+      awalVal,
+      updateVal,
+      actualVal,
+      calcPercentage(awalVal, actualVal),
+      calcPercentage(updateVal, actualVal),
+    )
   }
 
   return row

@@ -2,6 +2,12 @@ import type { ItemMappingByLine } from "@/features/production-flow/data/item-map
 import type { ItemMappingCluster } from "@/features/production-flow/data/item-mapping-cluster-firestore"
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 
+interface ClusterFilterOptions {
+  hideAwalMeta: boolean
+  hideUpdateMeta: boolean
+  hideLhpMeta: boolean
+}
+
 function normalizeLineCode(value: string): string {
   const normalized = value.trim().toUpperCase()
   const match = normalized.match(/LINE\s*0*(\d{1,2})/) ?? normalized.match(/^0*(\d{1,2})$/)
@@ -25,12 +31,37 @@ function calcPercentage(plan: CellValue, actual: CellValue): CellValue {
   return `${(a / p) * 100}%`
 }
 
+function hasMetaValue(value: CellValue): boolean {
+  const normalized = String(value ?? "").trim()
+  return normalized !== "" && normalized !== "—"
+}
+
+function rowPassesCrossPairingFilter(
+  row: CellValue[],
+  hideAwalMeta: boolean,
+  hideUpdateMeta: boolean,
+  hideLhpMeta: boolean,
+): boolean {
+  const hasAwal = hasMetaValue(row[1])
+  const hasUpdate = hasMetaValue(row[3])
+  const hasLhp = hasMetaValue(row[5])
+
+  const showAwal = !hideAwalMeta
+  const showUpdate = !hideUpdateMeta
+  const showLhp = !hideLhpMeta
+
+  return (showAwal && hasAwal) || (showUpdate && hasUpdate) || (showLhp && hasLhp)
+}
+
 export function buildPlanVsActualClusterAoa(
   mergedAoa: CellValue[][] | null,
   mappings: ItemMappingByLine[],
   clusters: ItemMappingCluster[],
+  options: ClusterFilterOptions,
 ): CellValue[][] | null {
   if (!mergedAoa || mergedAoa.length < 3 || mappings.length === 0 || clusters.length === 0) return null
+
+  const { hideAwalMeta, hideUpdateMeta, hideLhpMeta } = options
 
   const headers = mergedAoa.slice(0, 3)
   const dataRows = mergedAoa.slice(3)
@@ -60,17 +91,22 @@ export function buildPlanVsActualClusterAoa(
         return rowByGroupId.get(groupId) ?? null
       })
       .filter((row): row is CellValue[] => Boolean(row))
+      .filter((row) => rowPassesCrossPairingFilter(row, hideAwalMeta, hideUpdateMeta, hideLhpMeta))
 
     if (groupedRows.length === 0) continue
 
+    const hasAwal = groupedRows.some((groupedRow) => hasMetaValue(groupedRow[1]))
+    const hasUpdate = groupedRows.some((groupedRow) => hasMetaValue(groupedRow[3]))
+    const hasLhp = groupedRows.some((groupedRow) => hasMetaValue(groupedRow[5]))
+
     const row: CellValue[] = new Array(colCount).fill(null)
     row[0] = lineCode
-    row[1] = cluster.clusterName
-    row[2] = cluster.clusterName
-    row[3] = cluster.clusterName
-    row[4] = cluster.clusterName
-    row[5] = cluster.clusterName
-    row[6] = cluster.clusterName
+    row[1] = hasAwal ? cluster.clusterName : "—"
+    row[2] = hasAwal ? cluster.clusterName : "(Tanpa pasangan)"
+    row[3] = hasUpdate ? cluster.clusterName : "—"
+    row[4] = hasUpdate ? cluster.clusterName : "(Tanpa pasangan)"
+    row[5] = hasLhp ? cluster.clusterName : "—"
+    row[6] = hasLhp ? cluster.clusterName : "(Tanpa pasangan)"
 
     const sums: number[] = new Array(colCount).fill(0)
     const hasVal: boolean[] = new Array(colCount).fill(false)

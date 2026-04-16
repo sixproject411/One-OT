@@ -893,8 +893,12 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   }, [cutoffDay, reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
 
   const clusterMergedAoa = useMemo(() => {
-    return buildPlanVsActualClusterAoa(mergedAoa, scopedMappings, scopedClusters)
-  }, [mergedAoa, scopedClusters, scopedMappings])
+    return buildPlanVsActualClusterAoa(mergedAoa, scopedMappings, scopedClusters, {
+      hideAwalMeta,
+      hideUpdateMeta,
+      hideLhpMeta,
+    })
+  }, [hideAwalMeta, hideLhpMeta, hideUpdateMeta, mergedAoa, scopedClusters, scopedMappings])
 
   const gramasiMergedAoa = useMemo(() => {
     if (!scopedLhpData && !scopedRpAwalData && !scopedRpUpdateData) return null

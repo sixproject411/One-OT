@@ -52,6 +52,8 @@ export function VirtualizedGrid({
   onColumnFilterChange,
   columnSorts,
   onColumnSortChange,
+  decimalPlaces,
+  percentDecimalPlaces,
 }: {
   preview: SanitizedSheetPreview
   density: Density
@@ -74,6 +76,8 @@ export function VirtualizedGrid({
   onColumnFilterChange?: (columnIndex: number, filter: Set<string>) => void
   columnSorts?: { colIndex: number; sort: "asc" | "desc" }[]
   onColumnSortChange?: (columnIndex: number, sort: "asc" | "desc" | null) => void
+  decimalPlaces?: number
+  percentDecimalPlaces?: number
 }) {
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const jumpRowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -421,6 +425,8 @@ export function VirtualizedGrid({
                           actualRow,
                           actualCol,
                           dateDisplayMode,
+                          decimalPlaces,
+                          percentDecimalPlaces,
                         )
                         const cellClassName = cn(
                           "absolute border-b border-r px-2 py-1.5 text-left text-xs sm:text-sm",
@@ -495,7 +501,7 @@ export function VirtualizedGrid({
                   const actualRow = preview.visibleRows[row.index]
                   return virtualCols.map((col) => {
                     const actualCol = preview.visibleCols[col.index]
-                    const value = getDisplayValue(preview, tableModel, actualRow, actualCol, dateDisplayMode)
+                    const value = getDisplayValue(preview, tableModel, actualRow, actualCol, dateDisplayMode, decimalPlaces, percentDecimalPlaces)
                     const cellClassName = cn(
                       "absolute border-b border-r px-2 text-left text-xs sm:text-sm",
                       centerAlignAllContent ? "flex items-center justify-center text-center" : "",

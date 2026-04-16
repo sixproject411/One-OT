@@ -372,12 +372,16 @@ async function exportPvaExcelFile({
   metaCount,
   fileName,
   scopedPvaStyle,
+  decimalPlaces,
+  percentDecimalPlaces,
 }: {
   displayAoa: CellValue[][]
   dateDisplayMode: DateDisplayMode
   metaCount: number
   fileName: string
   scopedPvaStyle: PvaStyleConfig
+  decimalPlaces: number
+  percentDecimalPlaces: number
 }): Promise<void> {
   const ExcelJS = await import("exceljs")
   const wb = new ExcelJS.Workbook()
@@ -469,7 +473,13 @@ async function exportPvaExcelFile({
 
       const headerLabel = String(exportAoa[2]?.[c] ?? "").trim()
       if (typeof value === "number") {
-        cell.numFmt = headerLabel === "% Awal" || headerLabel === "% Update" ? "[$-en-US]0.00%" : "[$-en-US]#,##0.00"
+        const isPercent = headerLabel === "% Awal" || headerLabel === "% Update"
+        const dp = isPercent ? percentDecimalPlaces : decimalPlaces
+        if (dp === 0) {
+          cell.numFmt = isPercent ? "[$-en-US]0%" : "[$-en-US]#,##0"
+        } else {
+          cell.numFmt = isPercent ? `[$-en-US]0.${"0".repeat(dp)}%` : `[$-en-US]#,##0.${"0".repeat(dp)}`
+        }
       }
     }
   }
@@ -619,6 +629,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [hideYtdColumns, setHideYtdColumns] = useState(false)
   const [hideGrandColumns, setHideGrandColumns] = useState(false)
   const [cutoffDay, setCutoffDay] = useState<number | null>(null)
+  const [decimalPlaces, setDecimalPlaces] = useState(2)
+  const [percentDecimalPlaces, setPercentDecimalPlaces] = useState(2)
   const [gramasiColumnWidths, setGramasiColumnWidths] = useState<number[]>([])
   const [isAutoFittingGramasi, setIsAutoFittingGramasi] = useState(false)
   const [isExportingGramasiCsv, setIsExportingGramasiCsv] = useState(false)
@@ -701,9 +713,12 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     hideYtdColumns,
     hideGrandColumns,
     cutoffDay,
+    decimalPlaces,
+    percentDecimalPlaces,
   }), [
     cutoffDay,
     dateDisplayMode,
+    decimalPlaces,
     density,
     headerMode,
     hideAwalMeta,
@@ -717,6 +732,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     hidePeriodColumns,
     hideUpdateMeta,
     hideYtdColumns,
+    percentDecimalPlaces,
   ])
 
   useEffect(() => {
@@ -847,6 +863,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         setHideYtdColumns(nextConfig.hideYtdColumns)
         setHideGrandColumns(nextConfig.hideGrandColumns)
         setCutoffDay(nextConfig.cutoffDay)
+        setDecimalPlaces(nextConfig.decimalPlaces)
+        setPercentDecimalPlaces(nextConfig.percentDecimalPlaces)
         setTableConfigSnapshotKey(snapshotKey)
       },
       () => {
@@ -870,6 +888,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         setHideYtdColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideYtdColumns)
         setHideGrandColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideGrandColumns)
         setCutoffDay(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.cutoffDay)
+        setDecimalPlaces(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.decimalPlaces)
+        setPercentDecimalPlaces(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.percentDecimalPlaces)
         setTableConfigSnapshotKey(snapshotKey)
       },
     )
@@ -1413,6 +1433,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         metaCount,
         fileName: "plan-vs-actual.xlsx",
         scopedPvaStyle,
+        decimalPlaces,
+        percentDecimalPlaces,
       })
     } finally {
       setIsExportingExcel(false)
@@ -1440,6 +1462,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         metaCount,
         fileName: "plan-vs-actual-cluster.xlsx",
         scopedPvaStyle,
+        decimalPlaces,
+        percentDecimalPlaces,
       })
     } finally {
       setIsExportingClusterExcel(false)
@@ -1467,6 +1491,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         metaCount: gramasiMetaCount,
         fileName: "plan-vs-actual-gramasi.xlsx",
         scopedPvaStyle,
+        decimalPlaces,
+        percentDecimalPlaces,
       })
     } finally {
       setIsExportingGramasiExcel(false)
@@ -1806,6 +1832,45 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             />
           </div>
 
+          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+            <Label htmlFor="decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
+              <span className="sm:hidden">Des</span>
+              <span className="hidden sm:inline">Decimal</span>
+            </Label>
+            <Select value={String(decimalPlaces)} onValueChange={(v) => setDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
+              <SelectTrigger id="decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">0</SelectItem>
+                <SelectItem value="1">1</SelectItem>
+                <SelectItem value="2">2</SelectItem>
+                <SelectItem value="3">3</SelectItem>
+                <SelectItem value="4">4</SelectItem>
+                <SelectItem value="5">5</SelectItem>
+                <SelectItem value="6">6</SelectItem>
+              </SelectContent>
+            </Select>
+            <Label htmlFor="percent-decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
+              <span className="sm:hidden">%Des</span>
+              <span className="hidden sm:inline">% Decimal</span>
+            </Label>
+            <Select value={String(percentDecimalPlaces)} onValueChange={(v) => setPercentDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
+              <SelectTrigger id="percent-decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">0</SelectItem>
+                <SelectItem value="1">1</SelectItem>
+                <SelectItem value="2">2</SelectItem>
+                <SelectItem value="3">3</SelectItem>
+                <SelectItem value="4">4</SelectItem>
+                <SelectItem value="5">5</SelectItem>
+                <SelectItem value="6">6</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <Popover open={isPvaStyleOpen} onOpenChange={setIsPvaStyleOpen}>
             <PopoverTrigger asChild>
               <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
@@ -1969,6 +2034,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             getRowClassName={pvaRowClassName}
             getCellClassName={pvaCellClassName}
             centerAlignAllContent
+            decimalPlaces={decimalPlaces}
+            percentDecimalPlaces={percentDecimalPlaces}
           />
         </div>
 
@@ -2146,6 +2213,45 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
               />
             </div>
 
+            <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+              <Label htmlFor="cluster-decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">Des</span>
+                <span className="hidden sm:inline">Decimal</span>
+              </Label>
+              <Select value={String(decimalPlaces)} onValueChange={(v) => setDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
+                <SelectTrigger id="cluster-decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">0</SelectItem>
+                  <SelectItem value="1">1</SelectItem>
+                  <SelectItem value="2">2</SelectItem>
+                  <SelectItem value="3">3</SelectItem>
+                  <SelectItem value="4">4</SelectItem>
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="6">6</SelectItem>
+                </SelectContent>
+              </Select>
+              <Label htmlFor="cluster-percent-decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">%Des</span>
+                <span className="hidden sm:inline">% Decimal</span>
+              </Label>
+              <Select value={String(percentDecimalPlaces)} onValueChange={(v) => setPercentDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
+                <SelectTrigger id="cluster-percent-decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">0</SelectItem>
+                  <SelectItem value="1">1</SelectItem>
+                  <SelectItem value="2">2</SelectItem>
+                  <SelectItem value="3">3</SelectItem>
+                  <SelectItem value="4">4</SelectItem>
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="6">6</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
             <Popover open={isPvaStyleOpen} onOpenChange={setIsPvaStyleOpen}>
               <PopoverTrigger asChild>
                 <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
@@ -2305,6 +2411,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                 getRowClassName={pvaClusterRowClassName}
                 getCellClassName={pvaClusterCellClassName}
                 centerAlignAllContent
+                decimalPlaces={decimalPlaces}
+                percentDecimalPlaces={percentDecimalPlaces}
               />
             ) : (
               <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
@@ -2433,6 +2541,45 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
               />
             </div>
 
+            <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+              <Label htmlFor="gramasi-decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">Des</span>
+                <span className="hidden sm:inline">Decimal</span>
+              </Label>
+              <Select value={String(decimalPlaces)} onValueChange={(v) => setDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
+                <SelectTrigger id="gramasi-decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">0</SelectItem>
+                  <SelectItem value="1">1</SelectItem>
+                  <SelectItem value="2">2</SelectItem>
+                  <SelectItem value="3">3</SelectItem>
+                  <SelectItem value="4">4</SelectItem>
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="6">6</SelectItem>
+                </SelectContent>
+              </Select>
+              <Label htmlFor="gramasi-percent-decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">%Des</span>
+                <span className="hidden sm:inline">% Decimal</span>
+              </Label>
+              <Select value={String(percentDecimalPlaces)} onValueChange={(v) => setPercentDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
+                <SelectTrigger id="gramasi-percent-decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">0</SelectItem>
+                  <SelectItem value="1">1</SelectItem>
+                  <SelectItem value="2">2</SelectItem>
+                  <SelectItem value="3">3</SelectItem>
+                  <SelectItem value="4">4</SelectItem>
+                  <SelectItem value="5">5</SelectItem>
+                  <SelectItem value="6">6</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
             <Badge variant="outline" className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
               Style shared dengan PvA utama
             </Badge>
@@ -2550,6 +2697,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                 getRowClassName={gramasiRowClassName}
                 getCellClassName={gramasiCellClassName}
                 centerAlignAllContent
+                decimalPlaces={decimalPlaces}
+                percentDecimalPlaces={percentDecimalPlaces}
               />
             ) : (
               <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">

@@ -48,7 +48,9 @@ export async function computeAutoFitColumnWidths(
   density: Density,
   onProgress: (processed: number, total: number) => void,
   headerMode: HeaderMode,
-  dateDisplayMode: DateDisplayMode = "full"
+  dateDisplayMode: DateDisplayMode = "full",
+  decimalPlaces: number = 2,
+  percentDecimalPlaces: number = 2,
 ) {
   const dims = DIM[density]
   const canvas = document.createElement("canvas")
@@ -76,7 +78,7 @@ export async function computeAutoFitColumnWidths(
 
       for (let colIndex = 0; colIndex < preview.visibleCols.length; colIndex += 1) {
         const actualCol = preview.visibleCols[colIndex]
-        const value = getDisplayValue(preview, tableModel, actualRow, actualCol, dateDisplayMode)
+        const value = getDisplayValue(preview, tableModel, actualRow, actualCol, dateDisplayMode, decimalPlaces, percentDecimalPlaces)
         if (!value) {
           continue
         }
@@ -650,25 +652,27 @@ export function getDisplayValue(
   tableModel: PreviewTableModel | null,
   actualRow: number,
   actualCol: number,
-  dateDisplayMode: DateDisplayMode = "full"
+  dateDisplayMode: DateDisplayMode = "full",
+  decimalPlaces: number = 2,
+  percentDecimalPlaces: number = 2,
 ) {
   const cellAddress = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
   const cell = preview.worksheet[cellAddress]
 
   if (!tableModel) {
     const fallbackValue = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
-    return formatPreviewDisplayValue(fallbackValue, null, null, cell, dateDisplayMode)
+    return formatPreviewDisplayValue(fallbackValue, null, null, cell, dateDisplayMode, decimalPlaces, percentDecimalPlaces)
   }
 
   const rowPos = tableModel.rowPosByActual.get(actualRow)
   const colPos = tableModel.colPosByActual.get(actualCol)
   if (rowPos === undefined || colPos === undefined) {
     const fallbackValue = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
-    return formatPreviewDisplayValue(fallbackValue, null, null, cell, dateDisplayMode)
+    return formatPreviewDisplayValue(fallbackValue, null, null, cell, dateDisplayMode, decimalPlaces, percentDecimalPlaces)
   }
 
   const value = tableModel.aoa[rowPos]?.[colPos] ?? null
-  return formatPreviewDisplayValue(value, tableModel, { rowPos, colPos }, cell, dateDisplayMode)
+  return formatPreviewDisplayValue(value, tableModel, { rowPos, colPos }, cell, dateDisplayMode, decimalPlaces, percentDecimalPlaces)
 }
 
 function formatPreviewDisplayValue(
@@ -677,11 +681,13 @@ function formatPreviewDisplayValue(
   position: { rowPos: number; colPos: number } | null,
   cell: XLSX.CellObject | undefined,
   dateDisplayMode: DateDisplayMode,
+  decimalPlaces: number = 2,
+  percentDecimalPlaces: number = 2,
 ) {
   if (typeof value === "string") {
     const normalizedPercent = normalizePercentString(value)
     if (normalizedPercent !== null) {
-      return formatPercentDisplay(normalizedPercent)
+      return formatPercentDisplay(normalizedPercent, percentDecimalPlaces)
     }
 
     const parsedLegacyDate = parseStoredDateString(value)
@@ -695,24 +701,24 @@ function formatPreviewDisplayValue(
   if (typeof value === "number" && Number.isFinite(value)) {
     const fromCellDisplay = normalizePercentString(typeof cell?.w === "string" ? cell.w : "")
     if (fromCellDisplay !== null) {
-      return formatPercentDisplay(fromCellDisplay)
+      return formatPercentDisplay(fromCellDisplay, percentDecimalPlaces)
     }
 
     if (cellHasPercentFormat(cell)) {
-      return formatPercentDisplay(value * 100)
+      return formatPercentDisplay(value * 100, percentDecimalPlaces)
     }
 
     if (isPercentContext(tableModel, position)) {
       const asPercent = Math.abs(value) <= 1.5 ? value * 100 : value
-      return formatPercentDisplay(asPercent)
+      return formatPercentDisplay(asPercent, percentDecimalPlaces)
     }
   }
 
-  return formatDisplayCellValue(value, dateDisplayMode)
+  return formatDisplayCellValue(value, dateDisplayMode, decimalPlaces)
 }
 
-function formatPercentDisplay(value: number) {
-  return `${value.toFixed(2)}%`
+function formatPercentDisplay(value: number, decimalPlaces: number = 2) {
+  return `${value.toFixed(decimalPlaces)}%`
 }
 
 function normalizePercentString(raw: string) {
@@ -1226,7 +1232,8 @@ export function formatCsvCellValue(
 
 export function formatDisplayCellValue(
   value: string | number | boolean | Date | null,
-  dateDisplayMode: DateDisplayMode = "full"
+  dateDisplayMode: DateDisplayMode = "full",
+  decimalPlaces: number = 2
 ) {
   if (value === null || value === undefined) {
     return ""
@@ -1245,8 +1252,8 @@ export function formatDisplayCellValue(
 
   if (typeof value === "number" && Number.isFinite(value)) {
     return new Intl.NumberFormat("en-US", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: decimalPlaces,
+      maximumFractionDigits: decimalPlaces,
     }).format(value)
   }
 

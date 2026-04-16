@@ -36,6 +36,8 @@ interface PlanVsActualTableConfig {
   hideYtdColumns: boolean
   hideGrandColumns: boolean
   cutoffDay: number | null
+  decimalPlaces: number
+  percentDecimalPlaces: number
 }
 
 interface PlanVsActualTableConfigDocument {
@@ -71,6 +73,8 @@ const DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG: PlanVsActualTableConfig = {
   hideYtdColumns: false,
   hideGrandColumns: false,
   cutoffDay: null,
+  decimalPlaces: 2,
+  percentDecimalPlaces: 2,
 }
 
 function docRef(projectId: string, monthKey: string) {
@@ -112,6 +116,12 @@ function parseCutoffDay(raw: unknown): number | null {
   if (typeof raw !== "number" || !Number.isFinite(raw)) return null
   const normalized = Math.trunc(raw)
   return normalized >= 1 && normalized <= 31 ? normalized : null
+}
+
+function parseDecimalPlaces(raw: unknown, fallback: number): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback
+  const normalized = Math.trunc(raw)
+  return normalized >= 0 && normalized <= 6 ? normalized : fallback
 }
 
 function parseConfig(raw: unknown): PlanVsActualTableConfig {
@@ -166,6 +176,14 @@ function parseConfig(raw: unknown): PlanVsActualTableConfig {
       DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideGrandColumns,
     ),
     cutoffDay: parseCutoffDay(raw.cutoffDay),
+    decimalPlaces: parseDecimalPlaces(
+      raw.decimalPlaces,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.decimalPlaces,
+    ),
+    percentDecimalPlaces: parseDecimalPlaces(
+      raw.percentDecimalPlaces,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.percentDecimalPlaces,
+    ),
   }
 }
 

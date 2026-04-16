@@ -8,5 +8,34 @@
     "ses_267f1ae9dffeW7N5essG4uPAL2": "direct"
   },
   "plan_name": "pva-decimal-places",
-  "agent": "atlas"
+  "agent": "atlas",
+  "task_sessions": {
+    "todo:1": {
+      "task_key": "todo:1",
+      "task_label": "1",
+      "task_title": "**Add decimal places fields to PlanVsActualTableConfig**",
+      "session_id": "ses_267a83ca7ffeRmk7PQOKoEgY5y",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-04-16T22:22:38.967Z"
+    },
+    "todo:4": {
+      "task_key": "todo:4",
+      "task_label": "4",
+      "task_title": "**Wire decimal places in plan-vs-actual-tab.tsx (state, config, VirtualizedGrid)**",
+      "session_id": "ses_26798b528ffe28RxI1y5U0b07P",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-04-16T22:40:32.034Z"
+    },
+    "todo:5": {
+      "task_key": "todo:5",
+      "task_label": "5",
+      "task_title": "**Update Excel export numFmt to use dynamic decimal places**",
+      "session_id": "ses_267899452ffe5L706bA4NL1BmF",
+      "agent": "Sisyphus-Junior",
+      "category": "quick",
+      "updated_at": "2026-04-16T22:47:09.988Z"
+    }
+  }
 }

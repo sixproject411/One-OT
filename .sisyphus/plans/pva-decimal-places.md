@@ -94,7 +94,7 @@ Final:
 
 ---
 
-- [ ] 1. **Add decimal places fields to PlanVsActualTableConfig**
+- [x] 1. **Add decimal places fields to PlanVsActualTableConfig**
 
   **What to do**:
   - Add `decimalPlaces: number` and `percentDecimalPlaces: number` to `PlanVsActualTableConfig` interface in `features/production-flow/data/plan-vs-actual-table-config-firestore.ts`
@@ -135,7 +135,7 @@ Final:
 
 ---
 
-- [ ] 2. **Update dashboard-utils.ts formatting functions**
+- [x] 2. **Update dashboard-utils.ts formatting functions**
 
   **What to do**:
   - In `features/production-flow/ui/lib/dashboard-utils.ts`:
@@ -184,7 +184,7 @@ Final:
 
 ---
 
-- [ ] 3. **Update VirtualizedGrid to accept and pass decimal props**
+- [x] 3. **Update VirtualizedGrid to accept and pass decimal props**
 
   **What to do**:
   - In `features/production-flow/ui/components/virtualized-grid.tsx`:
@@ -227,7 +227,7 @@ Final:
 
 ---
 
-- [ ] 4. **Wire decimal places in plan-vs-actual-tab.tsx (state, config, VirtualizedGrid)**
+- [x] 4. **Wire decimal places in plan-vs-actual-tab.tsx (state, config, VirtualizedGrid)**
 
   **What to do**:
   - In `features/production-flow/ui/components/plan-vs-actual-tab.tsx`:
@@ -280,7 +280,7 @@ Final:
 
 ---
 
-- [ ] 5. **Update Excel export numFmt to use dynamic decimal places**
+- [x] 5. **Update Excel export numFmt to use dynamic decimal places**
 
   **What to do**:
   - In `features/production-flow/ui/components/plan-vs-actual-tab.tsx`:
@@ -336,7 +336,7 @@ Final:
 
 ---
 
-- [ ] 6. **Add toolbar UI inputs for decimal place controls**
+- [x] 6. **Add toolbar UI inputs for decimal place controls**
 
   **What to do**:
   - In `features/production-flow/ui/components/plan-vs-actual-tab.tsx`:
@@ -419,7 +419,7 @@ Final:
 
 ---
 
-- [ ] 7. **Final Verification — lint + typecheck**
+- [x] 7. **Final Verification — lint + typecheck**
 
   **What to do**:
   - Run `pnpm lint` on the repository

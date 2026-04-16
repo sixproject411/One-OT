@@ -2,7 +2,7 @@
 
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Alignment, Borders, Fill, Font } from "exceljs"
-import { AlertCircle, ArrowLeftRight, Check, FileSpreadsheet, Link2, Loader2, Palette } from "lucide-react"
+import { AlertCircle, ArrowLeftRight, Check, FileSpreadsheet, Link2, Loader2, Palette, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -614,6 +614,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [isSavingGramasiConfig, setIsSavingGramasiConfig] = useState(false)
   const [selectedChartLine, setSelectedChartLine] = useState("")
   const [isPvaStyleOpen, setIsPvaStyleOpen] = useState(false)
+  const [isGramasiConfigOpen, setIsGramasiConfigOpen] = useState(false)
   const [isSavingPvaStyle, setIsSavingPvaStyle] = useState(false)
   const [pvaStyleConfig, setPvaStyleConfig] = useState<PvaStyleConfig>(DEFAULT_PVA_STYLE_CONFIG)
   const [pvaStyleSnapshotKey, setPvaStyleSnapshotKey] = useState("")
@@ -2161,75 +2162,88 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
               Style shared dengan PvA utama
             </Badge>
 
-            <div className="min-w-[220px] flex-1 space-y-2 rounded-md border border-border/60 bg-muted/30 p-2 sm:min-w-[280px] sm:p-3">
-              <div className="space-y-1">
-                <Label className="text-[10px] sm:text-xs">Allowed Gramasi (pisahkan dengan koma)</Label>
-                <Input
-                  value={allowedGramasisInput}
-                  onChange={(e) => setAllowedGramasisInput(e.target.value)}
-                  placeholder="4 g, 15 g, 33 g, 35 g, 37 g, 100 g"
-                  className="h-7 text-[10px] sm:h-8 sm:text-xs"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label className="text-[10px] sm:text-xs">Variant Mapping (keyword dipisah /)</Label>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {variantMappingsDraft.map((mapping, index) => (
-                    <div key={`variant-mapping-${index}`} className="space-y-1 rounded-md border border-border/50 bg-background/80 p-2">
-                      <Input
-                        value={mapping.name}
-                        onChange={(e) => {
-                          setVariantMappingsDraft((prev) =>
-                            prev.map((item, itemIndex) =>
-                              itemIndex === index ? { ...item, name: e.target.value } : item,
-                            ),
-                          )
-                        }}
-                        placeholder="Nama variant"
-                        className="h-7 text-[10px] sm:h-8 sm:text-xs"
-                      />
-                      <Input
-                        value={mapping.keywords.join("/")}
-                        onChange={(e) => {
-                          setVariantMappingsDraft((prev) =>
-                            prev.map((item, itemIndex) =>
-                              itemIndex === index
-                                ? { ...item, keywords: parseVariantMappingKeywordsInput(e.target.value) }
-                                : item,
-                            ),
-                          )
-                        }}
-                        placeholder="LONG/Long Size/LS"
-                        className="h-7 text-[10px] sm:h-8 sm:text-xs"
-                      />
-                    </div>
-                  ))}
+            <Popover open={isGramasiConfigOpen} onOpenChange={setIsGramasiConfigOpen}>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                  <Settings2 className="h-3 w-3" />
+                  <span className="hidden sm:inline">Config Gramasi</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">Konfigurasi PvA Gramasi</p>
+                  <p className="text-xs text-muted-foreground">Atur gramasi yang dihitung dan keyword pemetaan variant.</p>
                 </div>
-              </div>
 
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
-                  onClick={() =>
-                    setVariantMappingsDraft((prev) => [...prev, { name: "", keywords: [] }])
-                  }
-                >
-                  Tambah Variant
-                </Button>
-                <Button
-                  size="sm"
-                  className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
-                  onClick={handleSaveGramasiConfig}
-                  disabled={isSavingGramasiConfig || gramasiConfigSnapshotKey !== projectId}
-                >
-                  {isSavingGramasiConfig ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
-                  Simpan Config
-                </Button>
-              </div>
-            </div>
+                <div className="space-y-1">
+                  <Label className="text-[10px] sm:text-xs">Allowed Gramasi (pisahkan dengan koma)</Label>
+                  <Input
+                    value={allowedGramasisInput}
+                    onChange={(e) => setAllowedGramasisInput(e.target.value)}
+                    placeholder="4 g, 15 g, 33 g, 35 g, 37 g, 100 g"
+                    className="h-7 text-[10px] sm:h-8 sm:text-xs"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label className="text-[10px] sm:text-xs">Variant Mapping (keyword dipisah /)</Label>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {variantMappingsDraft.map((mapping, index) => (
+                      <div key={`variant-mapping-${index}`} className="space-y-1 rounded-md border border-border/50 bg-background/80 p-2">
+                        <Input
+                          value={mapping.name}
+                          onChange={(e) => {
+                            setVariantMappingsDraft((prev) =>
+                              prev.map((item, itemIndex) =>
+                                itemIndex === index ? { ...item, name: e.target.value } : item,
+                              ),
+                            )
+                          }}
+                          placeholder="Nama variant"
+                          className="h-7 text-[10px] sm:h-8 sm:text-xs"
+                        />
+                        <Input
+                          value={mapping.keywords.join("/")}
+                          onChange={(e) => {
+                            setVariantMappingsDraft((prev) =>
+                              prev.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, keywords: parseVariantMappingKeywordsInput(e.target.value) }
+                                  : item,
+                              ),
+                            )
+                          }}
+                          placeholder="LONG/Long Size/LS"
+                          className="h-7 text-[10px] sm:h-8 sm:text-xs"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
+                    onClick={() =>
+                      setVariantMappingsDraft((prev) => [...prev, { name: "", keywords: [] }])
+                    }
+                  >
+                    Tambah Variant
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
+                    onClick={handleSaveGramasiConfig}
+                    disabled={isSavingGramasiConfig || gramasiConfigSnapshotKey !== projectId}
+                  >
+                    {isSavingGramasiConfig ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+                    Simpan Config
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
 
             <div className="flex-1" />
 

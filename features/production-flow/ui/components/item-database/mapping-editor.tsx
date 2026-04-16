@@ -166,7 +166,7 @@ function DraggableItemChip({
             QTY {formatQtyDisplay(qty)}
           </Badge>
         </div>
-        <span className="line-clamp-2 break-words text-xs leading-snug">{label}</span>
+        <span className="break-words text-xs leading-snug">{label}</span>
       </div>
     </div>
   )

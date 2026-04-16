@@ -13,7 +13,7 @@ import {
   type DragEndEvent,
 } from "@dnd-kit/core"
 import { CSS } from "@dnd-kit/utilities"
-import { AlertTriangle, ChevronLeft, ChevronRight, Edit3, FolderPlus, Loader2, Trash2 } from "lucide-react"
+import { AlertTriangle, ChevronLeft, ChevronRight, Download, Edit3, FolderPlus, Loader2, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -36,6 +36,7 @@ import {
   unassignItemMappingGroupFromCluster,
   type ItemMappingCluster,
 } from "@/features/production-flow/data/item-mapping-cluster-firestore"
+import { downloadTextFile } from "@/features/production-flow/ui/lib/dashboard-utils"
 import { buildQtyByLineItemMap, formatQtyDisplay, itemHasLine, makeLineItemKey, normalizeLineCode } from "./shared"
 import type { ProductionItem } from "./types"
 import { useAuth } from "@/lib/firebase/auth-context"
@@ -240,6 +241,7 @@ export function MappingEditor({
   const [busyGroupId, setBusyGroupId] = useState<string | null>(null)
   const [busyClusterId, setBusyClusterId] = useState<string | null>(null)
   const [isDeletingAllMappings, setIsDeletingAllMappings] = useState(false)
+  const [isExportingJson, setIsExportingJson] = useState(false)
   const [rpUpdateLatest, setRpUpdateLatest] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalLatest, setRpAwalLatest] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpLatest, setLhpLatest] = useState<LhpInputFgSavedDocument | null>(null)
@@ -542,6 +544,29 @@ export function MappingEditor({
     }
   }
 
+  function handleExportJson() {
+    setIsExportingJson(true)
+    try {
+      const payload = {
+        monthKey: reportMonthKey,
+        exportedAt: new Date().toISOString(),
+        groups: mappings,
+        clusters,
+      }
+      const monthSuffix = reportMonthKey || "unknown-month"
+      downloadTextFile(
+        `mapping-group-cluster-${monthSuffix}.json`,
+        JSON.stringify(payload, null, 2),
+        "application/json",
+      )
+      toast.success("Export JSON mapping berhasil")
+    } catch {
+      toast.error("Gagal export JSON mapping")
+    } finally {
+      setIsExportingJson(false)
+    }
+  }
+
   async function handleSaveGroupName(group: ItemMappingByLine) {
     const nextName = editingGroupName.trim()
     if (!nextName || nextName === group.groupName) {
@@ -676,10 +701,26 @@ export function MappingEditor({
                 Susun item ke dalam group per LINE. Satu group boleh berisi banyak item RP Awal, RP Update, dan LHP.
               </CardDescription>
             </div>
-            <Button variant="destructive" size="sm" onClick={handleDeleteAllMappings} disabled={isDeletingAllMappings || mappings.length === 0} className="h-8 w-full gap-1.5 text-xs sm:w-auto">
-              {isDeletingAllMappings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-              Hapus Semua Group
-            </Button>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExportJson}
+                disabled={isExportingJson || (mappings.length === 0 && clusters.length === 0)}
+                className="h-8 w-full gap-1.5 text-xs sm:w-auto"
+              >
+                {isExportingJson ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                Export JSON
+              </Button>
+              <Button variant="outline" size="sm" disabled className="h-8 w-full gap-1.5 text-xs sm:w-auto">
+                <Upload className="h-3.5 w-3.5" />
+                Import JSON
+              </Button>
+              <Button variant="destructive" size="sm" onClick={handleDeleteAllMappings} disabled={isDeletingAllMappings || mappings.length === 0} className="h-8 w-full gap-1.5 text-xs sm:w-auto">
+                {isDeletingAllMappings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                Hapus Semua Group
+              </Button>
+            </div>
           </div>
         </CardHeader>
       </Card>

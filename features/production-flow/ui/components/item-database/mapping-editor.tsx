@@ -547,11 +547,28 @@ export function MappingEditor({
   function handleExportJson() {
     setIsExportingJson(true)
     try {
+      const exportedGroups = mappings.map((group) => ({
+        id: group.id,
+        lineCode: group.lineCode,
+        groupName: group.groupName,
+        rpItemNos: group.rpItemNos,
+        rpItemNames: group.rpItemNames,
+        rpAwalItemNos: group.rpAwalItemNos,
+        rpAwalItemNames: group.rpAwalItemNames,
+        lhpItemNos: group.lhpItemNos,
+        lhpItemNames: group.lhpItemNames,
+      }))
+      const exportedClusters = clusters.map((cluster) => ({
+        id: cluster.id,
+        lineCode: cluster.lineCode,
+        clusterName: cluster.clusterName,
+        groupIds: cluster.groupIds,
+      }))
       const payload = {
         monthKey: reportMonthKey,
         exportedAt: new Date().toISOString(),
-        groups: mappings,
-        clusters,
+        groups: exportedGroups,
+        clusters: exportedClusters,
       }
       const monthSuffix = reportMonthKey || "unknown-month"
       downloadTextFile(

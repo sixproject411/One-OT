@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react"
 import {
-  closestCenter,
   DndContext,
   PointerSensor,
+  rectIntersection,
   useDraggable,
   useDroppable,
   useSensor,
@@ -177,7 +177,7 @@ function DropZone({
   const { setNodeRef, isOver } = useDroppable({ id, data: meta })
 
   return (
-    <div ref={setNodeRef} className={`min-h-12 rounded-md border border-dashed p-2 ${isOver ? "border-primary bg-primary/5" : ""}`}>
+    <div ref={setNodeRef} className={`min-w-0 w-full min-h-12 rounded-md border border-dashed p-2 ${isOver ? "border-primary bg-primary/5" : ""}`}>
       {children}
     </div>
   )
@@ -653,7 +653,7 @@ export function MappingEditor({
         </CardHeader>
       </Card>
 
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+      <DndContext sensors={sensors} collisionDetection={rectIntersection} onDragEnd={handleDragEnd}>
         {lineOptions.length > 0 && (
           <div className="flex items-center justify-between gap-2 px-1">
             <Button

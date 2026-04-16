@@ -9,6 +9,7 @@ import {
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core"
 import { CSS } from "@dnd-kit/utilities"
@@ -84,6 +85,36 @@ interface ClusterDropMeta {
 }
 
 type DropMeta = ItemDropMeta | ClusterDropMeta
+
+const collisionDetection: CollisionDetection = (args) => {
+  const activeData = args.active.data.current as GroupDnDMeta | GroupClusterDnDMeta | undefined
+  if (!activeData) return rectIntersection(args)
+
+  const filteredDroppableContainers = args.droppableContainers.filter((container) => {
+    const overData = container.data.current as DropMeta | undefined
+    if (!overData) return false
+
+    if (activeData.kind === "group-item") {
+      if (overData.kind !== "group-drop") return false
+      if (activeData.lineCode !== overData.lineCode) return false
+      if (activeData.source !== overData.source) return false
+      return true
+    }
+
+    if (activeData.kind === "cluster-group") {
+      if (overData.kind !== "cluster-drop") return false
+      if (activeData.lineCode !== overData.lineCode) return false
+      return true
+    }
+
+    return false
+  })
+
+  return rectIntersection({
+    ...args,
+    droppableContainers: filteredDroppableContainers,
+  })
+}
 
 function buildGroupName(index: number): string {
   return `Group ${index}`
@@ -653,7 +684,7 @@ export function MappingEditor({
         </CardHeader>
       </Card>
 
-      <DndContext sensors={sensors} collisionDetection={rectIntersection} onDragEnd={handleDragEnd}>
+      <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragEnd={handleDragEnd}>
         {lineOptions.length > 0 && (
           <div className="flex items-center justify-between gap-2 px-1">
             <Button

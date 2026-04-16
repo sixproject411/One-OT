@@ -724,7 +724,7 @@ async function exportStyledBsExcel({
       const isDataCell = r >= headerRows && dataStartCol !== undefined && c >= dataStartCol;
 
       cell.value =
-        value === null || value === undefined ? "" : (value as string | number | boolean | Date);
+        value === null || value === undefined ? null : (value as string | number | boolean | Date);
       cell.border = border;
 
       if (rowTint === "header-light") {
@@ -5475,7 +5475,7 @@ function BsProcessingPanel({
             const isBlankBodyCell = isBodyCell && (value === "" || value === null || value === undefined);
 
             cell.value =
-              value === null || value === undefined ? "" : (value as string | number | boolean | Date);
+              value === null || value === undefined ? null : (value as string | number | boolean | Date);
             cell.border = border;
 
             if (rowTint === "header-light") {

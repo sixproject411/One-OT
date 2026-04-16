@@ -431,7 +431,7 @@ async function exportPvaExcelFile({
       const cell = ws.getCell(r + 1, c + 1)
       const value = exportAoa[r]?.[c]
 
-      cell.value = value === null || value === undefined ? "" : (value as string | number | boolean | Date)
+      cell.value = value === null || value === undefined ? null : (value as string | number | boolean | Date)
       cell.border = border
       cell.alignment = centerAlign
 

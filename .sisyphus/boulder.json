@@ -1,12 +1,12 @@
 {
-  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/bs-processing-tab-refactor.md",
-  "started_at": "2026-04-15T02:11:37.365Z",
+  "active_plan": "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/.sisyphus/plans/pva-decimal-places.md",
+  "started_at": "2026-04-16T22:06:53.868Z",
   "session_ids": [
-    "ses_271269cb3ffecGYCWpGPkQoOBQ"
+    "ses_267f1ae9dffeW7N5essG4uPAL2"
   ],
   "session_origins": {
-    "ses_271269cb3ffecGYCWpGPkQoOBQ": "direct"
+    "ses_267f1ae9dffeW7N5essG4uPAL2": "direct"
   },
-  "plan_name": "bs-processing-tab-refactor",
+  "plan_name": "pva-decimal-places",
   "agent": "atlas"
 }

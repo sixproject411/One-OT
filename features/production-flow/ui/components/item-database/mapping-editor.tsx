@@ -27,6 +27,14 @@ import {
   updateItemMappingGroup,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
+import {
+  addItemMappingCluster,
+  assignItemMappingGroupToCluster,
+  deleteItemMappingCluster,
+  renameItemMappingCluster,
+  unassignItemMappingGroupFromCluster,
+  type ItemMappingCluster,
+} from "@/features/production-flow/data/item-mapping-cluster-firestore"
 import { buildQtyByLineItemMap, formatQtyDisplay, itemHasLine, makeLineItemKey, normalizeLineCode } from "./shared"
 import type { ProductionItem } from "./types"
 import { useAuth } from "@/lib/firebase/auth-context"
@@ -54,13 +62,28 @@ interface GroupDnDMeta {
   groupId?: string
 }
 
-interface DropMeta {
+interface GroupClusterDnDMeta {
+  kind: "cluster-group"
+  lineCode: string
+  groupId: string
+}
+
+interface ItemDropMeta {
   kind: "group-drop"
   lineCode: string
   source: MappingSource
   target: "pool" | "group"
   groupId?: string
 }
+
+interface ClusterDropMeta {
+  kind: "cluster-drop"
+  lineCode: string
+  target: "cluster" | "unclustered"
+  clusterId?: string
+}
+
+type DropMeta = ItemDropMeta | ClusterDropMeta
 
 function buildGroupName(index: number): string {
   return `Group ${index}`
@@ -118,6 +141,30 @@ function DraggableItemChip({
   )
 }
 
+function DraggableGroupPill({
+  id,
+  meta,
+  label,
+}: {
+  id: string
+  meta: GroupClusterDnDMeta
+  label: string
+}) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id, data: meta })
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), opacity: isDragging ? 0.65 : 1 }}
+      {...attributes}
+      {...listeners}
+      className="cursor-grab rounded-md border bg-background px-2.5 py-1.5 text-xs active:cursor-grabbing"
+    >
+      <span className="block truncate font-medium">{label}</span>
+    </div>
+  )
+}
+
 function DropZone({
   id,
   meta,
@@ -143,6 +190,7 @@ export function MappingEditor({
   rpAwalItems,
   lhpItems,
   mappings,
+  clusters,
 }: {
   projectId: string
   reportMonthKey: string
@@ -150,12 +198,16 @@ export function MappingEditor({
   rpAwalItems: ProductionItem[]
   lhpItems: ProductionItem[]
   mappings: ItemMappingByLine[]
+  clusters: ItemMappingCluster[]
 }) {
   const { user } = useAuth()
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null)
   const [editingGroupName, setEditingGroupName] = useState("")
+  const [editingClusterId, setEditingClusterId] = useState<string | null>(null)
+  const [editingClusterName, setEditingClusterName] = useState("")
   const [busyGroupId, setBusyGroupId] = useState<string | null>(null)
+  const [busyClusterId, setBusyClusterId] = useState<string | null>(null)
   const [isDeletingAllMappings, setIsDeletingAllMappings] = useState(false)
   const [rpUpdateLatest, setRpUpdateLatest] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalLatest, setRpAwalLatest] = useState<RpWaferAwalSavedDocument | null>(null)
@@ -210,10 +262,11 @@ export function MappingEditor({
   }, [lhpItems, mappings, rpAwalItems, rpUpdateItems])
 
   useEffect(() => {
-    if (currentLineIndex >= lineOptions.length) {
-      setCurrentLineIndex(Math.max(0, lineOptions.length - 1))
-    }
-  }, [lineOptions])
+    setCurrentLineIndex((index) => {
+      if (index < lineOptions.length) return index
+      return Math.max(0, lineOptions.length - 1)
+    })
+  }, [lineOptions.length])
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -320,6 +373,50 @@ export function MappingEditor({
     return result
   }, [lhpItems, lineOptions, rpAwalItems, rpUpdateItems, usedKeysByLine])
 
+  const clustersByLine = useMemo(() => {
+    const lineSet = new Set(lineOptions)
+    const result = new Map<string, ItemMappingCluster[]>()
+    lineOptions.forEach((lineCode) => result.set(lineCode, []))
+
+    clusters.forEach((cluster) => {
+      const lineCode = normalizeLineCode(cluster.lineCode)
+      if (!lineSet.has(lineCode)) return
+      const next = {
+        ...cluster,
+        lineCode,
+        groupIds: Array.from(new Set(cluster.groupIds)),
+      }
+      result.get(lineCode)?.push(next)
+    })
+
+    for (const list of result.values()) {
+      list.sort((left, right) => {
+        if (left.order !== right.order) return left.order - right.order
+        return left.clusterName.localeCompare(right.clusterName, undefined, {
+          numeric: true,
+          sensitivity: "base",
+        })
+      })
+    }
+
+    return result
+  }, [clusters, lineOptions])
+
+  const clusterIdByGroupId = useMemo(() => {
+    const result = new Map<string, string>()
+    for (const [lineCode, lineClusters] of clustersByLine.entries()) {
+      const lineGroups = groupsByLine.get(lineCode) ?? []
+      const lineGroupIds = new Set(lineGroups.map((group) => group.id))
+      lineClusters.forEach((cluster) => {
+        cluster.groupIds.forEach((groupId) => {
+          if (!lineGroupIds.has(groupId) || result.has(groupId)) return
+          result.set(groupId, cluster.id)
+        })
+      })
+    }
+    return result
+  }, [clustersByLine, groupsByLine])
+
   async function handleAddGroup(lineCode: string) {
     if (!user) return
     const existing = groupsByLine.get(lineCode) ?? []
@@ -341,6 +438,51 @@ export function MappingEditor({
       toast.error("Gagal menambah group")
     } finally {
       setBusyGroupId(null)
+    }
+  }
+
+  async function handleAddCluster(lineCode: string) {
+    if (!user) return
+    setBusyClusterId(`new:${lineCode}`)
+    try {
+      await addItemMappingCluster(projectId, reportMonthKey, lineCode)
+      toast.success(`Cluster baru untuk LINE ${lineCode} ditambahkan`)
+    } catch {
+      toast.error("Gagal menambah cluster")
+    } finally {
+      setBusyClusterId(null)
+    }
+  }
+
+  async function handleDeleteCluster(cluster: ItemMappingCluster) {
+    setBusyClusterId(cluster.id)
+    try {
+      await deleteItemMappingCluster(projectId, cluster.id)
+      toast.success(`Cluster ${cluster.clusterName} dihapus, group kembali ke unclustered`)
+    } catch {
+      toast.error("Gagal menghapus cluster")
+    } finally {
+      setBusyClusterId(null)
+    }
+  }
+
+  async function handleSaveClusterName(cluster: ItemMappingCluster) {
+    const nextName = editingClusterName.trim()
+    if (!nextName || nextName === cluster.clusterName) {
+      setEditingClusterId(null)
+      setEditingClusterName("")
+      return
+    }
+    setBusyClusterId(cluster.id)
+    try {
+      await renameItemMappingCluster(projectId, cluster.id, nextName)
+      toast.success("Nama cluster diperbarui")
+      setEditingClusterId(null)
+      setEditingClusterName("")
+    } catch {
+      toast.error("Gagal memperbarui nama cluster")
+    } finally {
+      setBusyClusterId(null)
     }
   }
 
@@ -396,11 +538,7 @@ export function MappingEditor({
     return lhpQtyMap.get(key) ?? null
   }
 
-  async function handleDragEnd(event: DragEndEvent) {
-    const activeData = event.active.data.current as GroupDnDMeta | undefined
-    const overData = event.over?.data.current as DropMeta | undefined
-    if (!activeData || !overData) return
-    if (activeData.kind !== "group-item" || overData.kind !== "group-drop") return
+  async function handleItemDragEnd(activeData: GroupDnDMeta, overData: ItemDropMeta) {
     if (activeData.lineCode !== overData.lineCode) return
     if (activeData.source !== overData.source) return
 
@@ -447,6 +585,42 @@ export function MappingEditor({
       toast.error("Gagal memindahkan item dalam group")
     } finally {
       setBusyGroupId(null)
+    }
+  }
+
+  async function handleClusterGroupDragEnd(activeData: GroupClusterDnDMeta, overData: ClusterDropMeta) {
+    if (activeData.lineCode !== overData.lineCode) return
+
+    const currentClusterId = clusterIdByGroupId.get(activeData.groupId) ?? null
+    const targetClusterId = overData.target === "cluster" ? overData.clusterId ?? null : null
+    if (currentClusterId === targetClusterId) return
+
+    setBusyClusterId(targetClusterId ?? currentClusterId ?? activeData.lineCode)
+    try {
+      if (currentClusterId) {
+        await unassignItemMappingGroupFromCluster(projectId, currentClusterId, activeData.groupId)
+      }
+      if (targetClusterId) {
+        await assignItemMappingGroupToCluster(projectId, targetClusterId, activeData.groupId)
+      }
+    } catch {
+      toast.error("Gagal memindahkan group cluster")
+    } finally {
+      setBusyClusterId(null)
+    }
+  }
+
+  async function handleDragEnd(event: DragEndEvent) {
+    const activeData = event.active.data.current as GroupDnDMeta | GroupClusterDnDMeta | undefined
+    const overData = event.over?.data.current as DropMeta | undefined
+    if (!activeData || !overData) return
+
+    if (activeData.kind === "group-item" && overData.kind === "group-drop") {
+      await handleItemDragEnd(activeData, overData)
+      return
+    }
+    if (activeData.kind === "cluster-group" && overData.kind === "cluster-drop") {
+      await handleClusterGroupDragEnd(activeData, overData)
     }
   }
 
@@ -517,6 +691,9 @@ export function MappingEditor({
           if (lineOptions.length === 0) return null
           const lineCode = lineOptions[currentLineIndex] ?? ""
           const groups = groupsByLine.get(lineCode) ?? []
+          const lineClusters = clustersByLine.get(lineCode) ?? []
+          const groupsById = new Map(groups.map((group) => [group.id, group]))
+          const unclusteredGroups = groups.filter((group) => !clusterIdByGroupId.has(group.id))
           const pools = poolsByLine.get(lineCode) ?? {
             rpAwal: [],
             rpAwalSkipped: [],
@@ -536,6 +713,10 @@ export function MappingEditor({
                   <Button size="sm" variant="outline" onClick={() => handleAddGroup(lineCode)} disabled={busyGroupId === `new:${lineCode}`} className="h-8 w-full gap-1.5 text-xs sm:w-auto">
                     {busyGroupId === `new:${lineCode}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderPlus className="h-3.5 w-3.5" />}
                     Tambah Group
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => void handleAddCluster(lineCode)} disabled={busyClusterId === `new:${lineCode}`} className="h-8 w-full gap-1.5 text-xs sm:w-auto">
+                    {busyClusterId === `new:${lineCode}` ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FolderPlus className="h-3.5 w-3.5" />}
+                    Tambah Cluster
                   </Button>
                 </div>
               </CardHeader>
@@ -594,6 +775,106 @@ export function MappingEditor({
                   </div>
 
                   <div className="space-y-3">
+                    <DropZone
+                      id={`clusters-unclustered:${lineCode}`}
+                      meta={{ kind: "cluster-drop", lineCode, target: "unclustered" }}
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-medium text-muted-foreground">Unclustered Groups</p>
+                          <Badge variant="secondary" className="text-[10px]">{unclusteredGroups.length}</Badge>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {unclusteredGroups.length > 0 ? unclusteredGroups.map((group) => (
+                            <DraggableGroupPill
+                              key={`unclustered-group-pill:${group.id}`}
+                              id={`cluster-group:${lineCode}:unclustered:${group.id}`}
+                              meta={{ kind: "cluster-group", lineCode, groupId: group.id }}
+                              label={group.groupName}
+                            />
+                          )) : <span className="text-[11px] text-muted-foreground">Semua group sudah masuk cluster.</span>}
+                        </div>
+                      </div>
+                    </DropZone>
+
+                    {lineClusters.map((cluster) => {
+                      const clusterGroups = cluster.groupIds
+                        .map((groupId) => groupsById.get(groupId))
+                        .filter((group): group is ItemMappingByLine => Boolean(group))
+
+                      return (
+                        <DropZone
+                          key={cluster.id}
+                          id={`cluster-drop:${lineCode}:${cluster.id}`}
+                          meta={{ kind: "cluster-drop", lineCode, target: "cluster", clusterId: cluster.id }}
+                        >
+                          <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                              <div className="flex min-w-0 items-center gap-2">
+                                <Badge variant="outline" className="shrink-0 text-[10px] sm:text-xs">Cluster</Badge>
+                                {editingClusterId === cluster.id ? (
+                                  <Input
+                                    value={editingClusterName}
+                                    onChange={(event) => setEditingClusterName(event.target.value)}
+                                    onBlur={() => void handleSaveClusterName(cluster)}
+                                    onKeyDown={(event) => {
+                                      if (event.key === "Enter") void handleSaveClusterName(cluster)
+                                      if (event.key === "Escape") {
+                                        setEditingClusterId(null)
+                                        setEditingClusterName("")
+                                      }
+                                    }}
+                                    autoFocus
+                                    className="h-8 text-xs"
+                                  />
+                                ) : (
+                                  <>
+                                    <p className="truncate text-sm font-medium">{cluster.clusterName}</p>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-7 w-7 shrink-0"
+                                      onClick={() => {
+                                        setEditingClusterId(cluster.id)
+                                        setEditingClusterName(cluster.clusterName)
+                                      }}
+                                    >
+                                      <Edit3 className="h-3.5 w-3.5" />
+                                    </Button>
+                                  </>
+                                )}
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <Badge variant="secondary" className="text-[10px]">{clusterGroups.length} group</Badge>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                  onClick={() => void handleDeleteCluster(cluster)}
+                                  disabled={busyClusterId === cluster.id}
+                                >
+                                  {busyClusterId === cluster.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                                </Button>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-2">
+                              {clusterGroups.length > 0 ? clusterGroups.map((group) => (
+                                <DraggableGroupPill
+                                  key={`cluster-group-pill:${cluster.id}:${group.id}`}
+                                  id={`cluster-group:${lineCode}:${cluster.id}:${group.id}`}
+                                  meta={{ kind: "cluster-group", lineCode, groupId: group.id }}
+                                  label={group.groupName}
+                                />
+                              )) : <span className="text-[11px] text-muted-foreground">Drop group ke cluster ini.</span>}
+                            </div>
+                          </div>
+                        </DropZone>
+                      )
+                    })}
+
                     {groups.length > 0 ? groups.map((group) => (
                       <div key={group.id} className="rounded-lg border bg-card p-3 sm:p-4">
                         <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

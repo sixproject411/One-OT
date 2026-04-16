@@ -43,6 +43,10 @@ import {
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
+  subscribeItemMappingClusters,
+  type ItemMappingCluster,
+} from "@/features/production-flow/data/item-mapping-cluster-firestore"
+import {
   subscribeMppItemMappings,
   type MppItemMapping,
 } from "@/features/production-flow/data/mpp-item-mapping-firestore"
@@ -96,6 +100,8 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
 
   const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
   const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
+  const [clusters, setClusters] = useState<ItemMappingCluster[]>([])
+  const [clustersSnapshotKey, setClustersSnapshotKey] = useState("")
   const [mppMappingsState, setMppMappingsState] = useState<{
     key: string
     status: "idle" | "loading" | "ready" | "error"
@@ -190,6 +196,20 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
 
   useEffect(() => {
     if (!reportMonthKey) {
+      setClusters([])
+      setClustersSnapshotKey("")
+      return () => {}
+    }
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+    const unsub = subscribeItemMappingClusters(projectId, reportMonthKey, (data) => {
+      setClusters(data)
+      setClustersSnapshotKey(snapshotKey)
+    })
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) {
       setMppMappingsState({
         key: "",
         status: "idle",
@@ -235,6 +255,7 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
   const scopedRpAwalItems = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalItems : null
   const scopedLhpItems = lhpSnapshotKey === activeMonthSnapshotKey ? lhpItems : null
   const scopedMappings = mappingsSnapshotKey === activeMappingsSnapshotKey ? mappings : []
+  const scopedClusters = clustersSnapshotKey === activeMappingsSnapshotKey ? clusters : []
   const scopedMppMappings =
     mppMappingsState.key === activeMappingsSnapshotKey && mppMappingsState.status === "ready"
       ? mppMappingsState.mappings
@@ -249,6 +270,7 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
   const mppRencanaLoading = Boolean(activeMonthSnapshotKey) && mppRencanaSnapshotKey !== activeMonthSnapshotKey
   const mppRealLoading = Boolean(activeMonthSnapshotKey) && mppRealSnapshotKey !== activeMonthSnapshotKey
   const mappingsLoading = mappingsSnapshotKey !== activeMappingsSnapshotKey
+  const clustersLoading = clustersSnapshotKey !== activeMappingsSnapshotKey
   const mppMappingsLoading =
     Boolean(activeMappingsSnapshotKey) &&
     (mppMappingsState.key !== activeMappingsSnapshotKey || mppMappingsState.status === "loading")
@@ -420,7 +442,7 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
     }
   }
 
-  const isLoading = rpUpdateLoading || rpAwalLoading || lhpLoading || mppRencanaLoading || mppRealLoading || mappingsLoading
+  const isLoading = rpUpdateLoading || rpAwalLoading || lhpLoading || mppRencanaLoading || mppRealLoading || mappingsLoading || clustersLoading
 
   if (isLoading) {
     return (
@@ -628,6 +650,7 @@ export function ItemDatabaseTab({ projectId, reportMonthKey }: { projectId: stri
             rpAwalItems={scopedRpAwalItems?.items ?? []}
             lhpItems={scopedLhpItems?.items ?? []}
             mappings={scopedMappings}
+            clusters={scopedClusters}
           />
 
           {showMppSection && activeMppData ? (

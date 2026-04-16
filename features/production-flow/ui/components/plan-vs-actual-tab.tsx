@@ -332,6 +332,9 @@ function getPvaCellTint(displayAoa: CellValue[][] | null, rowIndex: number, colI
 function buildVisibleDisplayCols(
   displayAoa: CellValue[][] | null,
   metaCount: number,
+  hideDailyAwalColumns: boolean,
+  hideDailyUpdateColumns: boolean,
+  hideDailyActualColumns: boolean,
   hidePeriodColumns: boolean,
   hideYtdColumns: boolean,
   hideGrandColumns: boolean,
@@ -341,6 +344,12 @@ function buildVisibleDisplayCols(
   const maxCol = displayAoa[0]?.length ?? 0
   return Array.from({ length: maxCol }, (_, colIndex) => colIndex).filter((colIndex) => {
     const columnKind = getPvaDisplayColumnKind(displayAoa, colIndex, metaCount)
+    if (columnKind === "daily" && colIndex >= metaCount) {
+      const detailLabel = String(displayAoa[2]?.[colIndex] ?? "").trim().toUpperCase()
+      if (detailLabel === "AWAL" && hideDailyAwalColumns) return false
+      if (detailLabel === "UPDATE" && hideDailyUpdateColumns) return false
+      if (detailLabel === "ACTUAL" && hideDailyActualColumns) return false
+    }
     if (columnKind === "period" && hidePeriodColumns) return false
     if (columnKind === "ytd" && hideYtdColumns) return false
     if (columnKind === "grand" && hideGrandColumns) return false
@@ -597,6 +606,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [hideAwalMeta, setHideAwalMeta] = useState(false)
   const [hideUpdateMeta, setHideUpdateMeta] = useState(false)
   const [hideLhpMeta, setHideLhpMeta] = useState(false)
+  const [hideDailyAwalColumns, setHideDailyAwalColumns] = useState(false)
+  const [hideDailyUpdateColumns, setHideDailyUpdateColumns] = useState(false)
+  const [hideDailyActualColumns, setHideDailyActualColumns] = useState(false)
   const [hidePeriodColumns, setHidePeriodColumns] = useState(false)
   const [hideYtdColumns, setHideYtdColumns] = useState(false)
   const [hideGrandColumns, setHideGrandColumns] = useState(false)
@@ -648,6 +660,12 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const setGramasiHideUpdateMeta = setHideUpdateMeta
   const gramasiHideLhpMeta = hideLhpMeta
   const setGramasiHideLhpMeta = setHideLhpMeta
+  const gramasiHideDailyAwalColumns = hideDailyAwalColumns
+  const setGramasiHideDailyAwalColumns = setHideDailyAwalColumns
+  const gramasiHideDailyUpdateColumns = hideDailyUpdateColumns
+  const setGramasiHideDailyUpdateColumns = setHideDailyUpdateColumns
+  const gramasiHideDailyActualColumns = hideDailyActualColumns
+  const setGramasiHideDailyActualColumns = setHideDailyActualColumns
   const gramasiHidePeriodColumns = hidePeriodColumns
   const setGramasiHidePeriodColumns = setHidePeriodColumns
   const gramasiHideYtdColumns = hideYtdColumns
@@ -664,6 +682,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     hideAwalMeta,
     hideUpdateMeta,
     hideLhpMeta,
+    hideDailyAwalColumns,
+    hideDailyUpdateColumns,
+    hideDailyActualColumns,
     hidePeriodColumns,
     hideYtdColumns,
     hideGrandColumns,
@@ -674,6 +695,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     density,
     headerMode,
     hideAwalMeta,
+    hideDailyActualColumns,
+    hideDailyAwalColumns,
+    hideDailyUpdateColumns,
     hideGrandColumns,
     hideLhpMeta,
     hidePeriodColumns,
@@ -800,6 +824,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         setHideAwalMeta(nextConfig.hideAwalMeta)
         setHideUpdateMeta(nextConfig.hideUpdateMeta)
         setHideLhpMeta(nextConfig.hideLhpMeta)
+        setHideDailyAwalColumns(nextConfig.hideDailyAwalColumns)
+        setHideDailyUpdateColumns(nextConfig.hideDailyUpdateColumns)
+        setHideDailyActualColumns(nextConfig.hideDailyActualColumns)
         setHidePeriodColumns(nextConfig.hidePeriodColumns)
         setHideYtdColumns(nextConfig.hideYtdColumns)
         setHideGrandColumns(nextConfig.hideGrandColumns)
@@ -818,6 +845,9 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         setHideAwalMeta(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideAwalMeta)
         setHideUpdateMeta(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideUpdateMeta)
         setHideLhpMeta(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideLhpMeta)
+        setHideDailyAwalColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideDailyAwalColumns)
+        setHideDailyUpdateColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideDailyUpdateColumns)
+        setHideDailyActualColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideDailyActualColumns)
         setHidePeriodColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hidePeriodColumns)
         setHideYtdColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideYtdColumns)
         setHideGrandColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideGrandColumns)
@@ -1033,11 +1063,34 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   // Reset column widths when hide-meta toggles or cutoff change
   useEffect(() => {
     setColumnWidths([])
-  }, [hideAwalMeta, hideGrandColumns, hideLhpMeta, hidePeriodColumns, hideUpdateMeta, hideYtdColumns, cutoffDay])
+  }, [
+    hideAwalMeta,
+    hideDailyActualColumns,
+    hideDailyAwalColumns,
+    hideDailyUpdateColumns,
+    hideGrandColumns,
+    hideLhpMeta,
+    hidePeriodColumns,
+    hideUpdateMeta,
+    hideYtdColumns,
+    cutoffDay,
+  ])
 
   useEffect(() => {
     setGramasiColumnWidths([])
-  }, [cutoffDay, hideAwalMeta, hideGrandColumns, hideLhpMeta, hidePeriodColumns, hideUpdateMeta, hideYtdColumns, gramasiConfig])
+  }, [
+    cutoffDay,
+    hideAwalMeta,
+    hideDailyActualColumns,
+    hideDailyAwalColumns,
+    hideDailyUpdateColumns,
+    hideGrandColumns,
+    hideLhpMeta,
+    hidePeriodColumns,
+    hideUpdateMeta,
+    hideYtdColumns,
+    gramasiConfig,
+  ])
 
   const metaCount = useMemo(
     () => pvaDisplayModel.metaCount,
@@ -1050,8 +1103,26 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   )
 
   const visibleDisplayCols = useMemo(
-    () => buildVisibleDisplayCols(displayAoa, metaCount, hidePeriodColumns, hideYtdColumns, hideGrandColumns),
-    [displayAoa, hideGrandColumns, hidePeriodColumns, hideYtdColumns, metaCount],
+    () => buildVisibleDisplayCols(
+      displayAoa,
+      metaCount,
+      hideDailyAwalColumns,
+      hideDailyUpdateColumns,
+      hideDailyActualColumns,
+      hidePeriodColumns,
+      hideYtdColumns,
+      hideGrandColumns,
+    ),
+    [
+      displayAoa,
+      hideDailyActualColumns,
+      hideDailyAwalColumns,
+      hideDailyUpdateColumns,
+      hideGrandColumns,
+      hidePeriodColumns,
+      hideYtdColumns,
+      metaCount,
+    ],
   )
 
   const filteredDisplayAoa = useMemo(
@@ -1060,8 +1131,26 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   )
 
   const clusterVisibleDisplayCols = useMemo(
-    () => buildVisibleDisplayCols(clusterDisplayAoa, metaCount, hidePeriodColumns, hideYtdColumns, hideGrandColumns),
-    [clusterDisplayAoa, hideGrandColumns, hidePeriodColumns, hideYtdColumns, metaCount],
+    () => buildVisibleDisplayCols(
+      clusterDisplayAoa,
+      metaCount,
+      hideDailyAwalColumns,
+      hideDailyUpdateColumns,
+      hideDailyActualColumns,
+      hidePeriodColumns,
+      hideYtdColumns,
+      hideGrandColumns,
+    ),
+    [
+      clusterDisplayAoa,
+      hideDailyActualColumns,
+      hideDailyAwalColumns,
+      hideDailyUpdateColumns,
+      hideGrandColumns,
+      hidePeriodColumns,
+      hideYtdColumns,
+      metaCount,
+    ],
   )
 
   const clusterFilteredDisplayAoa = useMemo(
@@ -1070,8 +1159,26 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   )
 
   const gramasiVisibleDisplayCols = useMemo(
-    () => buildVisibleDisplayCols(gramasiDisplayAoa, gramasiMetaCount, hidePeriodColumns, hideYtdColumns, hideGrandColumns),
-    [gramasiDisplayAoa, gramasiMetaCount, hideGrandColumns, hidePeriodColumns, hideYtdColumns],
+    () => buildVisibleDisplayCols(
+      gramasiDisplayAoa,
+      gramasiMetaCount,
+      hideDailyAwalColumns,
+      hideDailyUpdateColumns,
+      hideDailyActualColumns,
+      hidePeriodColumns,
+      hideYtdColumns,
+      hideGrandColumns,
+    ),
+    [
+      gramasiDisplayAoa,
+      gramasiMetaCount,
+      hideDailyActualColumns,
+      hideDailyAwalColumns,
+      hideDailyUpdateColumns,
+      hideGrandColumns,
+      hidePeriodColumns,
+      hideYtdColumns,
+    ],
   )
 
   const gramasiFilteredDisplayAoa = useMemo(
@@ -1579,6 +1686,45 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             </div>
           </div>
 
+          <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-daily-awal-columns"
+                checked={hideDailyAwalColumns}
+                onCheckedChange={setHideDailyAwalColumns}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-daily-awal-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">A-H</span>
+                <span className="hidden sm:inline">Hide Daily Awal</span>
+              </Label>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-daily-update-columns"
+                checked={hideDailyUpdateColumns}
+                onCheckedChange={setHideDailyUpdateColumns}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-daily-update-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">U-H</span>
+                <span className="hidden sm:inline">Hide Daily Update</span>
+              </Label>
+            </div>
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Switch
+                id="hide-daily-actual-columns"
+                checked={hideDailyActualColumns}
+                onCheckedChange={setHideDailyActualColumns}
+                className="scale-75 sm:scale-90"
+              />
+              <Label htmlFor="hide-daily-actual-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
+                <span className="sm:hidden">LHP-H</span>
+                <span className="hidden sm:inline">Hide Daily Actual</span>
+              </Label>
+            </div>
+          </div>
+
           {/* Cut-off day */}
           <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
             <Label htmlFor="cutoff-day" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
@@ -1875,6 +2021,36 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
               </div>
             </div>
 
+            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch
+                  id="cluster-hide-daily-awal-columns"
+                  checked={hideDailyAwalColumns}
+                  onCheckedChange={setHideDailyAwalColumns}
+                  className="scale-75 sm:scale-90"
+                />
+                <Label htmlFor="cluster-hide-daily-awal-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Awal</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch
+                  id="cluster-hide-daily-update-columns"
+                  checked={hideDailyUpdateColumns}
+                  onCheckedChange={setHideDailyUpdateColumns}
+                  className="scale-75 sm:scale-90"
+                />
+                <Label htmlFor="cluster-hide-daily-update-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Update</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch
+                  id="cluster-hide-daily-actual-columns"
+                  checked={hideDailyActualColumns}
+                  onCheckedChange={setHideDailyActualColumns}
+                  className="scale-75 sm:scale-90"
+                />
+                <Label htmlFor="cluster-hide-daily-actual-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Actual</Label>
+              </div>
+            </div>
+
             <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
               <Label htmlFor="cluster-cutoff-day" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">Cut-Off s/d tgl</Label>
               <Input
@@ -2136,6 +2312,21 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <Switch id="gramasi-hide-grand-columns" checked={gramasiHideGrandColumns} onCheckedChange={setGramasiHideGrandColumns} className="scale-75 sm:scale-90" />
                 <Label htmlFor="gramasi-hide-grand-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide GRAND</Label>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch id="gramasi-hide-daily-awal-columns" checked={gramasiHideDailyAwalColumns} onCheckedChange={setGramasiHideDailyAwalColumns} className="scale-75 sm:scale-90" />
+                <Label htmlFor="gramasi-hide-daily-awal-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Awal</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch id="gramasi-hide-daily-update-columns" checked={gramasiHideDailyUpdateColumns} onCheckedChange={setGramasiHideDailyUpdateColumns} className="scale-75 sm:scale-90" />
+                <Label htmlFor="gramasi-hide-daily-update-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Update</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch id="gramasi-hide-daily-actual-columns" checked={gramasiHideDailyActualColumns} onCheckedChange={setGramasiHideDailyActualColumns} className="scale-75 sm:scale-90" />
+                <Label htmlFor="gramasi-hide-daily-actual-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Actual</Label>
               </div>
             </div>
 

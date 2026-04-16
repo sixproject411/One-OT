@@ -27,6 +27,9 @@ interface PlanVsActualTableConfig {
   hideAwalMeta: boolean
   hideUpdateMeta: boolean
   hideLhpMeta: boolean
+  hideDailyAwalColumns: boolean
+  hideDailyUpdateColumns: boolean
+  hideDailyActualColumns: boolean
   hidePeriodColumns: boolean
   hideYtdColumns: boolean
   hideGrandColumns: boolean
@@ -57,6 +60,9 @@ const DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG: PlanVsActualTableConfig = {
   hideAwalMeta: false,
   hideUpdateMeta: false,
   hideLhpMeta: false,
+  hideDailyAwalColumns: false,
+  hideDailyUpdateColumns: false,
+  hideDailyActualColumns: false,
   hidePeriodColumns: false,
   hideYtdColumns: false,
   hideGrandColumns: false,
@@ -122,6 +128,18 @@ function parseConfig(raw: unknown): PlanVsActualTableConfig {
     hideLhpMeta: parseBoolean(
       raw.hideLhpMeta,
       DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideLhpMeta,
+    ),
+    hideDailyAwalColumns: parseBoolean(
+      raw.hideDailyAwalColumns,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideDailyAwalColumns,
+    ),
+    hideDailyUpdateColumns: parseBoolean(
+      raw.hideDailyUpdateColumns,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideDailyUpdateColumns,
+    ),
+    hideDailyActualColumns: parseBoolean(
+      raw.hideDailyActualColumns,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideDailyActualColumns,
     ),
     hidePeriodColumns: parseBoolean(
       raw.hidePeriodColumns,

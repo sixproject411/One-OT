@@ -24,10 +24,15 @@ import {
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { buildPlanVsActualAoaDualPlan } from "@/features/production-flow/data/plan-vs-actual-builder"
+import { buildPlanVsActualClusterAoa } from "@/features/production-flow/data/plan-vs-actual-cluster-builder"
 import {
   subscribeItemMappingGroups,
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
+import {
+  subscribeItemMappingClusters,
+  type ItemMappingCluster,
+} from "@/features/production-flow/data/item-mapping-cluster-firestore"
 import {
   DEFAULT_PVA_STYLE_CONFIG,
   savePvaStyleConfig,
@@ -543,6 +548,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
   const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
   const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
+  const [clusters, setClusters] = useState<ItemMappingCluster[]>([])
+  const [clustersSnapshotKey, setClustersSnapshotKey] = useState("")
 
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
@@ -669,6 +676,20 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
+    if (!reportMonthKey) {
+      setClusters([])
+      setClustersSnapshotKey("")
+      return () => {}
+    }
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+    const unsub = subscribeItemMappingClusters(projectId, reportMonthKey, (data) => {
+      setClusters(data)
+      setClustersSnapshotKey(snapshotKey)
+    })
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
     const unsub = subscribePvaStyleConfig(projectId, (config) => {
       setPvaStyleConfig(config)
       setPvaStyleSnapshotKey(projectId)
@@ -750,6 +771,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const scopedMappings = useMemo(
     () => (mappingsSnapshotKey === activeMappingsSnapshotKey ? mappings : []),
     [activeMappingsSnapshotKey, mappings, mappingsSnapshotKey],
+  )
+  const scopedClusters = useMemo(
+    () => (clustersSnapshotKey === activeMappingsSnapshotKey ? clusters : []),
+    [activeMappingsSnapshotKey, clusters, clustersSnapshotKey],
   )
   const scopedPvaStyle = useMemo(
     () => (pvaStyleSnapshotKey === activePvaStyleSnapshotKey ? pvaStyleConfig : DEFAULT_PVA_STYLE_CONFIG),
@@ -850,6 +875,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
   const lhpLoading = Boolean(activeMonthSnapshotKey) && lhpSnapshotKey !== activeMonthSnapshotKey
   const mappingsLoading = mappingsSnapshotKey !== activeMappingsSnapshotKey
+  const clustersLoading = clustersSnapshotKey !== activeMappingsSnapshotKey
 
   const mergedAoa = useMemo(() => {
     if (!scopedLhpData && !scopedRpAwalData && !scopedRpUpdateData) return null
@@ -863,6 +889,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     )
     return result.length > 0 ? result : null
   }, [cutoffDay, reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
+
+  const clusterMergedAoa = useMemo(() => {
+    return buildPlanVsActualClusterAoa(mergedAoa, scopedMappings, scopedClusters)
+  }, [mergedAoa, scopedClusters, scopedMappings])
 
   const gramasiMergedAoa = useMemo(() => {
     if (!scopedLhpData && !scopedRpAwalData && !scopedRpUpdateData) return null
@@ -888,6 +918,18 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   )
 
   const displayAoa = pvaDisplayModel.displayAoa
+
+  const pvaClusterDisplayModel = useMemo(
+    () =>
+      buildPlanVsActualDisplayModel(clusterMergedAoa, {
+        hideAwalMeta,
+        hideUpdateMeta,
+        hideLhpMeta,
+      }),
+    [clusterMergedAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta],
+  )
+
+  const clusterDisplayAoa = pvaClusterDisplayModel.displayAoa
 
   const gramasiSourceAoa = useMemo(
     () => {
@@ -949,6 +991,16 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     [displayAoa, visibleDisplayCols],
   )
 
+  const clusterVisibleDisplayCols = useMemo(
+    () => buildVisibleDisplayCols(clusterDisplayAoa, metaCount, hidePeriodColumns, hideYtdColumns, hideGrandColumns),
+    [clusterDisplayAoa, hideGrandColumns, hidePeriodColumns, hideYtdColumns, metaCount],
+  )
+
+  const clusterFilteredDisplayAoa = useMemo(
+    () => buildFilteredDisplayAoa(clusterDisplayAoa, clusterVisibleDisplayCols),
+    [clusterDisplayAoa, clusterVisibleDisplayCols],
+  )
+
   const gramasiVisibleDisplayCols = useMemo(
     () => buildVisibleDisplayCols(gramasiDisplayAoa, gramasiMetaCount, gramasiHidePeriodColumns, gramasiHideYtdColumns, gramasiHideGrandColumns),
     [gramasiDisplayAoa, gramasiHideGrandColumns, gramasiHidePeriodColumns, gramasiHideYtdColumns, gramasiMetaCount],
@@ -963,6 +1015,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     return buildPvaPreview("Plan vs Actual", filteredDisplayAoa)
   }, [filteredDisplayAoa])
 
+  const pvaClusterPreview = useMemo((): SanitizedSheetPreview | null => {
+    return buildPvaPreview("Plan vs Actual Cluster", clusterFilteredDisplayAoa)
+  }, [clusterFilteredDisplayAoa])
+
   const gramasiPreview = useMemo((): SanitizedSheetPreview | null => {
     return buildPvaPreview("Plan vs Actual Gramasi", gramasiFilteredDisplayAoa)
   }, [gramasiFilteredDisplayAoa])
@@ -970,6 +1026,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const pvaTableModel = useMemo((): PreviewTableModel | null => {
     return buildPvaTableModel(filteredDisplayAoa)
   }, [filteredDisplayAoa])
+
+  const pvaClusterTableModel = useMemo((): PreviewTableModel | null => {
+    return buildPvaTableModel(clusterFilteredDisplayAoa)
+  }, [clusterFilteredDisplayAoa])
 
   const gramasiTableModel = useMemo((): PreviewTableModel | null => {
     return buildPvaTableModel(gramasiFilteredDisplayAoa)
@@ -999,6 +1059,17 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     (rowIndex: number, colIndex: number) =>
       getPvaCellTintClass(getPvaCellTint(filteredDisplayAoa, rowIndex, colIndex, metaCount)),
     [filteredDisplayAoa, metaCount],
+  )
+
+  const pvaClusterRowClassName = useCallback(
+    (rowIndex: number) => getPvaRowTintClass(getPvaRowTint(clusterFilteredDisplayAoa, rowIndex)),
+    [clusterFilteredDisplayAoa],
+  )
+
+  const pvaClusterCellClassName = useCallback(
+    (rowIndex: number, colIndex: number) =>
+      getPvaCellTintClass(getPvaCellTint(clusterFilteredDisplayAoa, rowIndex, colIndex, metaCount)),
+    [clusterFilteredDisplayAoa, metaCount],
   )
 
   const gramasiRowClassName = useCallback(
@@ -1166,7 +1237,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     }
   }
 
-  const isLoading = rpUpdateLoading || rpAwalLoading || lhpLoading || mappingsLoading
+  const isLoading = rpUpdateLoading || rpAwalLoading || lhpLoading || mappingsLoading || clustersLoading
 
   if (isLoading) {
     return (
@@ -1558,6 +1629,37 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             getCellClassName={pvaCellClassName}
             centerAlignAllContent
           />
+        </div>
+
+        <div className="space-y-2 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-3 sm:p-4">
+          <div className="space-y-1">
+            <p className="text-sm font-semibold">PvA Cluster</p>
+            <p className="text-[11px] text-muted-foreground sm:text-xs">
+              Tabel Plan vs Actual teragregasi per cluster. Group yang belum masuk cluster tidak ditampilkan.
+            </p>
+          </div>
+
+          <div style={pvaStyleCssVars}>
+            {pvaClusterPreview && pvaClusterTableModel ? (
+              <VirtualizedGrid
+                preview={pvaClusterPreview}
+                density={density}
+                jumpRowInput={jumpRowInput}
+                jumpColInput={jumpColInput}
+                headerMode={headerMode}
+                dateDisplayMode={dateDisplayMode}
+                columnWidths={columnWidths}
+                tableModel={pvaClusterTableModel}
+                getRowClassName={pvaClusterRowClassName}
+                getCellClassName={pvaClusterCellClassName}
+                centerAlignAllContent
+              />
+            ) : (
+              <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
+                Belum ada cluster berisi group untuk ditampilkan.
+              </div>
+            )}
+          </div>
         </div>
 
         {false ? <div className="space-y-3 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-4 sm:p-4">

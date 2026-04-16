@@ -15,6 +15,8 @@ interface GramasiBucket {
   hasVal: boolean[]
 }
 
+const UNKNOWN_VARIANT_LABEL = "Unknown"
+
 function toFiniteNumber(value: CellValue): number | null {
   if (typeof value === "number") {
     return Number.isFinite(value) ? value : null
@@ -73,11 +75,13 @@ function detectVariant(itemName: CellValue, variantMappings: PvaVariantMappingCo
   const normalized = itemName.toUpperCase()
 
   for (const variant of variantMappings) {
+    const variantName = variant.name.trim()
+    if (!variantName) continue
     for (const keyword of variant.keywords) {
       const token = keyword.trim()
       if (!token) continue
       if (normalized.includes(token.toUpperCase())) {
-        return variant.name
+        return variantName
       }
     }
   }
@@ -147,8 +151,7 @@ export function buildPlanVsActualGramasiAoa(
     if (!gramasi) continue
     if (!allowedGramasiSet.has(gramasi.toLowerCase())) continue
 
-    const variant = pickVariantByPriority(sourceRow, options.variantMappings)
-    if (!variant) continue
+    const variant = pickVariantByPriority(sourceRow, options.variantMappings) ?? UNKNOWN_VARIANT_LABEL
 
     const label = `${gramasi} ${variant}`
     const key = `${lineCode}::${label.toLowerCase()}`

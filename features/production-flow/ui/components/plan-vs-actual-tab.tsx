@@ -560,6 +560,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [isAutoFitting, setIsAutoFitting] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [isExportingClusterCsv, setIsExportingClusterCsv] = useState(false)
+  const [isExportingClusterExcel, setIsExportingClusterExcel] = useState(false)
   const [hideAwalMeta, setHideAwalMeta] = useState(false)
   const [hideUpdateMeta, setHideUpdateMeta] = useState(false)
   const [hideLhpMeta, setHideLhpMeta] = useState(false)
@@ -1210,6 +1212,33 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     }
   }
 
+  async function handleExportClusterCsv() {
+    if (!pvaClusterTableModel) return
+    setIsExportingClusterCsv(true)
+    try {
+      const csv = buildSanitizedCsv(pvaClusterTableModel.aoa, dateDisplayMode)
+      downloadTextFile("plan-vs-actual-cluster.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
+    } finally {
+      setIsExportingClusterCsv(false)
+    }
+  }
+
+  async function handleExportClusterExcel() {
+    if (!clusterFilteredDisplayAoa) return
+    setIsExportingClusterExcel(true)
+    try {
+      await exportPvaExcelFile({
+        displayAoa: clusterFilteredDisplayAoa,
+        dateDisplayMode,
+        metaCount,
+        fileName: "plan-vs-actual-cluster.xlsx",
+        scopedPvaStyle,
+      })
+    } finally {
+      setIsExportingClusterExcel(false)
+    }
+  }
+
   async function handleExportGramasiCsv() {
     if (!gramasiTableModel) return
     setIsExportingGramasiCsv(true)
@@ -1637,6 +1666,269 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             <p className="text-[11px] text-muted-foreground sm:text-xs">
               Tabel Plan vs Actual teragregasi per cluster. Group yang belum masuk cluster tidak ditampilkan.
             </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
+              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="compact">Compact</SelectItem>
+                <SelectItem value="comfortable">Comfortable</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}>
+              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="excel">Excel Header</SelectItem>
+                <SelectItem value="sequential">Sequential</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
+              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
+                  <SelectItem key={`cluster-${option.value}`} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Button variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              {isAutoFitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowLeftRight className="h-3 w-3" />}
+              <span className="hidden sm:inline">Auto-Fit</span>
+            </Button>
+
+            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch
+                  id="cluster-hide-awal-meta"
+                  checked={hideAwalMeta}
+                  onCheckedChange={setHideAwalMeta}
+                  className="scale-75 sm:scale-90"
+                />
+                <Label htmlFor="cluster-hide-awal-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Awal</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch
+                  id="cluster-hide-update-meta"
+                  checked={hideUpdateMeta}
+                  onCheckedChange={setHideUpdateMeta}
+                  className="scale-75 sm:scale-90"
+                />
+                <Label htmlFor="cluster-hide-update-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Update</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch
+                  id="cluster-hide-lhp-meta"
+                  checked={hideLhpMeta}
+                  onCheckedChange={setHideLhpMeta}
+                  className="scale-75 sm:scale-90"
+                />
+                <Label htmlFor="cluster-hide-lhp-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide LHP</Label>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch
+                  id="cluster-hide-period-columns"
+                  checked={hidePeriodColumns}
+                  onCheckedChange={setHidePeriodColumns}
+                  className="scale-75 sm:scale-90"
+                />
+                <Label htmlFor="cluster-hide-period-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide P</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch
+                  id="cluster-hide-ytd-columns"
+                  checked={hideYtdColumns}
+                  onCheckedChange={setHideYtdColumns}
+                  className="scale-75 sm:scale-90"
+                />
+                <Label htmlFor="cluster-hide-ytd-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide YTD</Label>
+              </div>
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <Switch
+                  id="cluster-hide-grand-columns"
+                  checked={hideGrandColumns}
+                  onCheckedChange={setHideGrandColumns}
+                  className="scale-75 sm:scale-90"
+                />
+                <Label htmlFor="cluster-hide-grand-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide GRAND</Label>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
+              <Label htmlFor="cluster-cutoff-day" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">Cut-Off s/d tgl</Label>
+              <Input
+                id="cluster-cutoff-day"
+                type="number"
+                min={1}
+                max={31}
+                placeholder="—"
+                value={cutoffDay ?? ''}
+                onChange={(e) => {
+                  const val = e.target.value
+                  if (val === '') { setCutoffDay(null); return }
+                  const n = parseInt(val, 10)
+                  if (!isNaN(n) && n >= 1 && n <= 31) setCutoffDay(n)
+                }}
+                className="h-6 w-10 px-1 text-center text-[10px] sm:h-7 sm:w-12 sm:px-2 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+            </div>
+
+            <Popover open={isPvaStyleOpen} onOpenChange={setIsPvaStyleOpen}>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                  <Palette className="h-3 w-3" />
+                  <span className="hidden sm:inline">Style PvA</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
+                <div className="space-y-1">
+                  <p className="text-sm font-semibold">Pengaturan Warna PvA</p>
+                  <p className="text-xs text-muted-foreground">Mendukung HEX (#RRGGBB) atau RGB (rgb(r,g,b)).</p>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold tracking-wide text-muted-foreground">Header & Total</p>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {ROW_STYLE_ITEMS.map((item) => (
+                      <div key={`cluster-style-row-${item.key}`} className="space-y-2 rounded-md border p-2.5">
+                        <p className="text-xs font-medium">{item.label}</p>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-muted-foreground">Background</Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="color"
+                              value={toColorInputHex(pvaStyleDraft.row[item.key].bg, scopedPvaStyle.row[item.key].bg)}
+                              onChange={(e) => updatePvaStyleDraftRow(item.key, "bg", e.target.value)}
+                              className="h-8 w-10 shrink-0 p-1"
+                            />
+                            <Input
+                              value={pvaStyleDraft.row[item.key].bg}
+                              onChange={(e) => updatePvaStyleDraftRow(item.key, "bg", e.target.value)}
+                              placeholder={DEFAULT_PVA_STYLE_CONFIG.row[item.key].bg}
+                              className="h-8 text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-muted-foreground">Font</Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="color"
+                              value={toColorInputHex(pvaStyleDraft.row[item.key].text, scopedPvaStyle.row[item.key].text)}
+                              onChange={(e) => updatePvaStyleDraftRow(item.key, "text", e.target.value)}
+                              className="h-8 w-10 shrink-0 p-1"
+                            />
+                            <Input
+                              value={pvaStyleDraft.row[item.key].text}
+                              onChange={(e) => updatePvaStyleDraftRow(item.key, "text", e.target.value)}
+                              placeholder={DEFAULT_PVA_STYLE_CONFIG.row[item.key].text}
+                              className="h-8 text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold tracking-wide text-muted-foreground">Period, YTD, GRAND, Persentase</p>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {CELL_STYLE_ITEMS.map((item) => (
+                      <div key={`cluster-style-cell-${item.key}`} className="space-y-2 rounded-md border p-2.5">
+                        <p className="text-xs font-medium">{item.label}</p>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-muted-foreground">Background</Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="color"
+                              value={toColorInputHex(pvaStyleDraft.cell[item.key].bg, scopedPvaStyle.cell[item.key].bg)}
+                              onChange={(e) => updatePvaStyleDraftCell(item.key, "bg", e.target.value)}
+                              className="h-8 w-10 shrink-0 p-1"
+                            />
+                            <Input
+                              value={pvaStyleDraft.cell[item.key].bg}
+                              onChange={(e) => updatePvaStyleDraftCell(item.key, "bg", e.target.value)}
+                              placeholder={DEFAULT_PVA_STYLE_CONFIG.cell[item.key].bg}
+                              className="h-8 text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-1">
+                          <Label className="text-[11px] text-muted-foreground">Font</Label>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              type="color"
+                              value={toColorInputHex(pvaStyleDraft.cell[item.key].text, scopedPvaStyle.cell[item.key].text)}
+                              onChange={(e) => updatePvaStyleDraftCell(item.key, "text", e.target.value)}
+                              className="h-8 w-10 shrink-0 p-1"
+                            />
+                            <Input
+                              value={pvaStyleDraft.cell[item.key].text}
+                              onChange={(e) => updatePvaStyleDraftCell(item.key, "text", e.target.value)}
+                              placeholder={DEFAULT_PVA_STYLE_CONFIG.cell[item.key].text}
+                              className="h-8 text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={resetPvaStyleDraft} className="h-8 text-xs">
+                    Default
+                  </Button>
+                  <Button size="sm" onClick={handleSavePvaStyle} disabled={isSavingPvaStyle} className="h-8 text-xs">
+                    {isSavingPvaStyle ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+                    Simpan
+                  </Button>
+                </div>
+              </PopoverContent>
+            </Popover>
+
+            <div className="flex-1" />
+
+            <Input
+              type="number"
+              min={1}
+              placeholder="Row"
+              value={jumpRowInput}
+              onChange={(e) => setJumpRowInput(e.target.value)}
+              className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs"
+            />
+            <Input
+              type="number"
+              min={1}
+              placeholder="Col"
+              value={jumpColInput}
+              onChange={(e) => setJumpColInput(e.target.value)}
+              className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs"
+            />
+
+            <Button variant="outline" size="sm" onClick={handleExportClusterCsv} disabled={isExportingClusterCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              {isExportingClusterCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+              <span className="hidden sm:inline">CSV</span>
+            </Button>
+
+            <Button variant="outline" size="sm" onClick={handleExportClusterExcel} disabled={isExportingClusterExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+              {isExportingClusterExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+              <span className="hidden sm:inline">Excel</span>
+            </Button>
           </div>
 
           <div style={pvaStyleCssVars}>

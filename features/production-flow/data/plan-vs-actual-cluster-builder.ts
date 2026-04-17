@@ -70,6 +70,19 @@ function hasMetaValue(value: CellValue): boolean {
   return normalized !== "" && normalized !== "—"
 }
 
+function rowContributesToMetric(row: CellValue[], metricLabel: string): boolean {
+  if (metricLabel === "Awal") return hasMetaValue(row[COL_RP_AWAL_NO])
+  if (metricLabel === "Update") return hasMetaValue(row[COL_RP_UPDATE_NO])
+  if (metricLabel === "Actual") return hasMetaValue(row[COL_LHP_NO])
+  return true
+}
+
+function createLookupKey(lineCode: string, itemNo: CellValue): string {
+  const normalizedItemNo = normalizeItemNo(itemNo)
+  if (!normalizedItemNo) return ""
+  return `${normalizeLineCode(lineCode)}::${normalizedItemNo}`
+}
+
 function rowPassesCrossPairingFilter(
   row: CellValue[],
   hideAwalMeta: boolean,
@@ -88,7 +101,7 @@ function rowPassesCrossPairingFilter(
 }
 
 function setRowLookupEntry(map: Map<string, CellValue[]>, itemNo: CellValue, row: CellValue[]): void {
-  const normalized = normalizeItemNo(itemNo)
+  const normalized = createLookupKey(String(row[COL_LINE] ?? ""), itemNo)
   if (!normalized) return
   // Detect duplicates: if the key already exists we will overwrite (last-seen-wins)
   // but emit a console warning so callers can diagnose ambiguous mappings.
@@ -146,9 +159,9 @@ export function buildPlanVsActualClusterAoa(
         // Prefer explicit Awal mapping when available, then RP, then LHP fallback
         // mapping may carry rpAwalItemNo (single value) or rpAwalItemNos (array). Prefer explicit rpAwalItemNo, else first of rpAwalItemNos
         const rawRpAwal = mapping.rpAwalItemNo || (Array.isArray(mapping.rpAwalItemNos) ? mapping.rpAwalItemNos[0] ?? "" : "")
-        const rpAwalItemNo = normalizeItemNo(rawRpAwal)
-        const rpItemNo = normalizeItemNo(mapping.rpItemNo)
-        const lhpItemNo = normalizeItemNo(mapping.lhpItemNo)
+        const rpAwalItemNo = createLookupKey(lineCode, rawRpAwal)
+        const rpItemNo = createLookupKey(lineCode, mapping.rpItemNo)
+        const lhpItemNo = createLookupKey(lineCode, mapping.lhpItemNo)
 
         if (rpAwalItemNo) {
           const rpAwalRow = rowByRpItemNo.get(rpAwalItemNo)
@@ -196,6 +209,7 @@ export function buildPlanVsActualClusterAoa(
       for (let colIndex = DATA_START_INDEX; colIndex < colCount; colIndex += 1) {
         const labelValue = String(headerRow2[colIndex] ?? "")
         if (labelValue === "% Awal" || labelValue === "% Update") continue
+        if (!rowContributesToMetric(groupedRow, labelValue)) continue
         const numeric = toFiniteNumber(groupedRow[colIndex] ?? null)
         if (numeric === null) continue
         sums[colIndex] += numeric

@@ -1,0 +1,24 @@
+{
+  "headers": [
+    ["TGL", "", "", "", "", "", "", "2026-02-01"],
+    ["HARI", "", "", "", "", "", "", "SENIN"],
+    [
+      "LINE",
+      "Awal ITEM NO",
+      "Awal ITEM",
+      "Update ITEM NO",
+      "Update ITEM",
+      "Actual ITEM NO",
+      "Actual ITEM",
+      "TOTAL"
+    ]
+  ],
+  "rows": {
+    "rpOnly": ["01", "RP-ONLY", "RP Only", "", "", "", "", 10],
+    "lhpOnly": ["01", "", "", "", "", "LHP-ONLY", "LHP Only", 20],
+    "rpPriority": ["01", "RP-PRIORITY", "RP Priority", "", "", "LHP-PRIORITY", "LHP Priority", 11],
+    "lhpPriority": ["01", "", "", "", "", "LHP-PRIORITY", "LHP Priority", 99],
+    "dupFirst": ["01", "DUP–01", "Dup First", "", "", "", "", 30],
+    "dupLast": ["01", "DUP-01", "Dup Last", "", "", "", "", 40]
+  }
+}

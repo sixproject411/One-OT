@@ -142,7 +142,7 @@ Max Concurrent: 3 (Wave 1)
 > Implementation + Test = ONE Task. Never separate.
 > EVERY task MUST have: Recommended Agent Profile + Parallelization info + QA Scenarios.
 
-- [ ] 1. Add Named Constants and normalizeItemNo Helper
+- [x] 1. Add Named Constants and normalizeItemNo Helper
 
   **What to do**:
   - Add column index constants at top of file:
@@ -214,7 +214,7 @@ Max Concurrent: 3 (Wave 1)
   - Message: `refactor(production-flow): add constants and normalize helper for cluster builder`
   - Files: `features/production-flow/data/plan-vs-actual-cluster-builder.ts`
 
-- [ ] 2. Fix Row Mapping Logic to Use ItemNo Lookup
+- [x] 2. Fix Row Mapping Logic to Use ItemNo Lookup
 
   **What to do**:
   - Replace current buggy indexing logic (lines 72-77):
@@ -307,7 +307,7 @@ Max Concurrent: 3 (Wave 1)
   - Message: `refactor(production-flow): add constants and normalize helper for cluster builder`
   - Files: `features/production-flow/data/plan-vs-actual-cluster-builder.ts`
 
-- [ ] 3. Add Logging for Unmatched and Duplicate Mappings
+- [x] 3. Add Logging for Unmatched and Duplicate Mappings
 
   **What to do**:
   - Track duplicate itemNos during Map building:
@@ -393,7 +393,7 @@ Max Concurrent: 3 (Wave 1)
   - Message: `refactor(production-flow): add constants and normalize helper for cluster builder`
   - Files: `features/production-flow/data/plan-vs-actual-cluster-builder.ts`
 
-- [ ] 4. Create Unit Test File with Fixtures
+- [x] 4. Create Unit Test File with Fixtures
 
   **What to do**:
   - Create `features/production-flow/data/__fixtures__/cluster-mapping-sample.json`:
@@ -462,7 +462,7 @@ Max Concurrent: 3 (Wave 1)
   - Message: `test(production-flow): add unit tests for cluster builder row mapping`
   - Files: `features/production-flow/data/plan-vs-actual-cluster-builder.test.ts`, `features/production-flow/data/__fixtures__/cluster-mapping-sample.json`
 
-- [ ] 5. Run Verification Commands and Manual QA
+- [x] 5. Run Verification Commands and Manual QA
 
   **What to do**:
   - Run `pnpm lint` and verify no errors
@@ -537,19 +537,19 @@ Max Concurrent: 3 (Wave 1)
 
 > 4 review agents run in PARALLEL. ALL must APPROVE. Present consolidated results to user and get explicit "okay" before completing.
 
-- [ ] F1. **Plan Compliance Audit** — `oracle`
+- [x] F1. **Plan Compliance Audit** — `oracle`
   Read the plan end-to-end. For each "Must Have": verify implementation exists (read file, curl endpoint, run command). For each "Must NOT Have": search codebase for forbidden patterns — reject with file:line if found. Check evidence files exist in .sisyphus/evidence/. Compare deliverables against plan.
   Output: `Must Have [5/5] | Must NOT Have [5/5] | Tasks [5/5] | VERDICT: APPROVE/REJECT`
 
-- [ ] F2. **Code Quality Review** — `unspecified-high`
+- [x] F2. **Code Quality Review** — `unspecified-high`
   Run `tsc --noEmit` + linter + `pnpm build`. Review all changed files for: `as any`/`@ts-ignore`, empty catches, console.log in prod code (acceptable for warnings), commented-out code, unused imports. Check AI slop: excessive comments, over-abstraction, generic names (data/result/item/temp).
   Output: `Build [PASS/FAIL] | Lint [PASS/FAIL] | Tests [N pass/N fail] | Files [N clean/N issues] | VERDICT`
 
-- [ ] F3. **Real Manual QA** — `unspecified-high` (+ `playwright` skill if UI)
+- [x] F3. **Real Manual QA** — `unspecified-high` (+ `playwright` skill if UI)
   Start from clean state. Execute EVERY QA scenario from EVERY task — follow exact steps, capture evidence. Test cross-task integration (helper + mapping logic + tests working together). Test edge cases: duplicate itemNos, unmatched mappings, placeholder variants. Save to `.sisyphus/evidence/final-qa/`.
   Output: `Scenarios [N/N pass] | Integration [N/N] | Edge Cases [N tested] | VERDICT`
 
-- [ ] F4. **Scope Fidelity Check** — `deep`
+- [x] F4. **Scope Fidelity Check** — `deep`
   For each task: read "What to do", read actual diff (git log/diff). Verify 1:1 — everything in spec was built (no missing), nothing beyond spec was built (no creep). Check "Must NOT do" compliance. Detect cross-task contamination: Task N touching Task M's files. Flag unaccounted changes.
   Output: `Tasks [N/N compliant] | Contamination [CLEAN/N issues] | Unaccounted [CLEAN/N files] | VERDICT`
 

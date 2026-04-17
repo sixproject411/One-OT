@@ -2,6 +2,17 @@ import type { ItemMappingByLine } from "@/features/production-flow/data/item-map
 import type { ItemMappingCluster } from "@/features/production-flow/data/item-mapping-cluster-firestore"
 import type { CellValue } from "@/features/production-flow/ui/lib/dashboard-utils"
 
+// Column index constants for dual-plan horizontal rows
+// These map to the 7-meta columns produced by the horizontal builders
+const COL_LINE = 0
+const COL_RP_AWAL_NO = 1
+const COL_RP_AWAL_NAME = 2
+const COL_RP_UPDATE_NO = 3
+const COL_RP_UPDATE_NAME = 4
+const COL_LHP_NO = 5
+const COL_LHP_NAME = 6
+const DATA_START_INDEX = 7
+
 interface ClusterFilterOptions {
   hideAwalMeta: boolean
   hideUpdateMeta: boolean
@@ -24,6 +35,29 @@ function toFiniteNumber(value: CellValue): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
+/**
+ * Normalize item numbers for stable matching and display.
+ * - convert to string and trim
+ * - replace NBSP with space
+ * - normalize dash variants to '-'
+ * - uppercase
+ * - return empty string for placeholder-like values
+ */
+export function normalizeItemNo(value: CellValue): string {
+  if (value == null) return ""
+  let s = String(value).trim()
+  if (!s) return ""
+  // Replace NBSP with space
+  s = s.replaceAll('\u00A0', " ")
+  // Normalize dash variants to hyphen-minus
+  s = s.replaceAll('\u2013', '-').replaceAll('\u2014', '-').replaceAll('\u2015', '-')
+  // collapse multiple spaces
+  s = s.replaceAll(/\s+/g, ' ')
+  s = s.toUpperCase()
+  if (s === "" || s === "-" || s === "—" || s === "NULL" || s === "UNDEFINED") return ""
+  return s
+}
+
 function calcPercentage(plan: CellValue, actual: CellValue): CellValue {
   const p = toFiniteNumber(plan)
   const a = toFiniteNumber(actual)
@@ -42,15 +76,34 @@ function rowPassesCrossPairingFilter(
   hideUpdateMeta: boolean,
   hideLhpMeta: boolean,
 ): boolean {
-  const hasAwal = hasMetaValue(row[1])
-  const hasUpdate = hasMetaValue(row[3])
-  const hasLhp = hasMetaValue(row[5])
+  const hasAwal = hasMetaValue(row[COL_RP_AWAL_NO])
+  const hasUpdate = hasMetaValue(row[COL_RP_UPDATE_NO])
+  const hasLhp = hasMetaValue(row[COL_LHP_NO])
 
   const showAwal = !hideAwalMeta
   const showUpdate = !hideUpdateMeta
   const showLhp = !hideLhpMeta
 
   return (showAwal && hasAwal) || (showUpdate && hasUpdate) || (showLhp && hasLhp)
+}
+
+function setRowLookupEntry(map: Map<string, CellValue[]>, itemNo: CellValue, row: CellValue[]): void {
+  const normalized = normalizeItemNo(itemNo)
+  if (!normalized) return
+  // Detect duplicates: if the key already exists we will overwrite (last-seen-wins)
+  // but emit a console warning so callers can diagnose ambiguous mappings.
+  if (map.has(normalized)) {
+    // Log the duplicate key and the previously stored vs new row identifiers (line + raw item values)
+    try {
+      const prev = map.get(normalized)
+      const prevId = prev ? String(prev[COL_LINE] ?? "(unknown line)") : "(unknown)"
+      const newId = String(row[COL_LINE] ?? "(unknown line)")
+      console.warn(`Duplicate normalized item no detected: "${normalized}" — previous row line ${prevId}, new row line ${newId}. Using last-seen (new) entry.`)
+    } catch (_e) {
+      console.warn(`Duplicate normalized item no detected: "${normalized}" — using last-seen (new) entry.`)
+    }
+  }
+  map.set(normalized, row)
 }
 
 export function buildPlanVsActualClusterAoa(
@@ -69,11 +122,12 @@ export function buildPlanVsActualClusterAoa(
   if (colCount === 0) return null
 
   const headerRow2 = headers[2] ?? []
-  const rowByGroupId = new Map<string, CellValue[]>()
-  mappings.forEach((mapping, index) => {
-    const row = dataRows[index]
-    if (!row) return
-    rowByGroupId.set(mapping.id, row)
+  const rowByRpItemNo = new Map<string, CellValue[]>()
+  const rowByLhpItemNo = new Map<string, CellValue[]>()
+  dataRows.forEach((row) => {
+    setRowLookupEntry(rowByRpItemNo, row[COL_RP_AWAL_NO], row)
+    setRowLookupEntry(rowByRpItemNo, row[COL_RP_UPDATE_NO], row)
+    setRowLookupEntry(rowByLhpItemNo, row[COL_LHP_NO], row)
   })
 
   const mappingById = new Map(mappings.map((mapping) => [mapping.id, mapping]))
@@ -88,31 +142,58 @@ export function buildPlanVsActualClusterAoa(
         const mapping = mappingById.get(groupId)
         if (!mapping) return null
         if (normalizeLineCode(mapping.lineCode) !== lineCode) return null
-        return rowByGroupId.get(groupId) ?? null
+
+        // Prefer explicit Awal mapping when available, then RP, then LHP fallback
+        // mapping may carry rpAwalItemNo (single value) or rpAwalItemNos (array). Prefer explicit rpAwalItemNo, else first of rpAwalItemNos
+        const rawRpAwal = mapping.rpAwalItemNo || (Array.isArray(mapping.rpAwalItemNos) ? mapping.rpAwalItemNos[0] ?? "" : "")
+        const rpAwalItemNo = normalizeItemNo(rawRpAwal)
+        const rpItemNo = normalizeItemNo(mapping.rpItemNo)
+        const lhpItemNo = normalizeItemNo(mapping.lhpItemNo)
+
+        if (rpAwalItemNo) {
+          const rpAwalRow = rowByRpItemNo.get(rpAwalItemNo)
+          if (rpAwalRow) return rpAwalRow
+        }
+
+        if (rpItemNo) {
+          const rpRow = rowByRpItemNo.get(rpItemNo)
+          if (rpRow) return rpRow
+        }
+
+        if (lhpItemNo) {
+          const lhpRow = rowByLhpItemNo.get(lhpItemNo)
+          if (lhpRow) return lhpRow
+        }
+
+        // Neither RP nor LHP resolved to a row — warn with mapping id and raw values
+        console.warn(
+          `Unmatched mapping: id=${groupId} rpItemNo="${String(mapping.rpItemNo ?? "")}" lhpItemNo="${String(mapping.lhpItemNo ?? "")}" — no matching data row found for normalized keys rp="${rpItemNo}" lhp="${lhpItemNo}"`
+        )
+        return null
       })
       .filter((row): row is CellValue[] => Boolean(row))
       .filter((row) => rowPassesCrossPairingFilter(row, hideAwalMeta, hideUpdateMeta, hideLhpMeta))
 
     if (groupedRows.length === 0) continue
 
-    const hasAwal = groupedRows.some((groupedRow) => hasMetaValue(groupedRow[1]))
-    const hasUpdate = groupedRows.some((groupedRow) => hasMetaValue(groupedRow[3]))
-    const hasLhp = groupedRows.some((groupedRow) => hasMetaValue(groupedRow[5]))
+    const hasAwal = groupedRows.some((groupedRow) => hasMetaValue(groupedRow[COL_RP_AWAL_NO]))
+    const hasUpdate = groupedRows.some((groupedRow) => hasMetaValue(groupedRow[COL_RP_UPDATE_NO]))
+    const hasLhp = groupedRows.some((groupedRow) => hasMetaValue(groupedRow[COL_LHP_NO]))
 
     const row: CellValue[] = new Array(colCount).fill(null)
-    row[0] = lineCode
-    row[1] = hasAwal ? cluster.clusterName : "—"
-    row[2] = hasAwal ? cluster.clusterName : "(Tanpa pasangan)"
-    row[3] = hasUpdate ? cluster.clusterName : "—"
-    row[4] = hasUpdate ? cluster.clusterName : "(Tanpa pasangan)"
-    row[5] = hasLhp ? cluster.clusterName : "—"
-    row[6] = hasLhp ? cluster.clusterName : "(Tanpa pasangan)"
+    row[COL_LINE] = lineCode
+    row[COL_RP_AWAL_NO] = hasAwal ? cluster.clusterName : "—"
+    row[COL_RP_AWAL_NAME] = hasAwal ? cluster.clusterName : "(Tanpa pasangan)"
+    row[COL_RP_UPDATE_NO] = hasUpdate ? cluster.clusterName : "—"
+    row[COL_RP_UPDATE_NAME] = hasUpdate ? cluster.clusterName : "(Tanpa pasangan)"
+    row[COL_LHP_NO] = hasLhp ? cluster.clusterName : "—"
+    row[COL_LHP_NAME] = hasLhp ? cluster.clusterName : "(Tanpa pasangan)"
 
     const sums: number[] = new Array(colCount).fill(0)
     const hasVal: boolean[] = new Array(colCount).fill(false)
 
     for (const groupedRow of groupedRows) {
-      for (let colIndex = 7; colIndex < colCount; colIndex += 1) {
+      for (let colIndex = DATA_START_INDEX; colIndex < colCount; colIndex += 1) {
         const labelValue = String(headerRow2[colIndex] ?? "")
         if (labelValue === "% Awal" || labelValue === "% Update") continue
         const numeric = toFiniteNumber(groupedRow[colIndex] ?? null)
@@ -122,7 +203,7 @@ export function buildPlanVsActualClusterAoa(
       }
     }
 
-    for (let colIndex = 7; colIndex < colCount; colIndex += 1) {
+    for (let colIndex = DATA_START_INDEX; colIndex < colCount; colIndex += 1) {
       const labelValue = String(headerRow2[colIndex] ?? "")
       if (labelValue === "% Awal") {
         row[colIndex] = calcPercentage(row[colIndex - 3], row[colIndex - 1])

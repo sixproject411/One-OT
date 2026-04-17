@@ -1,6 +1,6 @@
 {
   "monthKey": "2026-04",
-  "exportedAt": "2026-04-16T11:17:33.737Z",
+  "exportedAt": "2026-04-17T03:22:07.850Z",
   "groups": [
     {
       "id": "hkG13uukrykydOSBZvVh",
@@ -180,8 +180,12 @@
       "rpAwalItemNames": [
         "WAFER TANGO REFILL VNL DELIGHT 4 GR BAN"
       ],
-      "lhpItemNos": [],
-      "lhpItemNames": []
+      "lhpItemNos": [
+        "1216-1010230004"
+      ],
+      "lhpItemNames": [
+        "WF VA 4 g (N3.5) Refill (10 banded x 45 pcs) PND"
+      ]
     },
     {
       "id": "TGJ8J8IQN2zA24npOGot",

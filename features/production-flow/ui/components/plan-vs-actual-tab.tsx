@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG,
   savePlanVsActualTableConfig,
@@ -172,6 +173,7 @@ function downloadBlobFile(fileName: string, blob: Blob): void {
 
 type PvaRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
 type PvaCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
+type PvaViewTab = "pva" | "cluster" | "gramasi"
 
 type PvaRowStyleKey = keyof PvaRowStyleConfig
 type PvaCellStyleKey = keyof PvaCellStyleConfig
@@ -628,8 +630,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [cutoffDay, setCutoffDay] = useState<number | null>(null)
   const [decimalPlaces, setDecimalPlaces] = useState(2)
   const [percentDecimalPlaces, setPercentDecimalPlaces] = useState(2)
-  const [gramasiColumnWidths, setGramasiColumnWidths] = useState<number[]>([])
-  const [isAutoFittingGramasi, setIsAutoFittingGramasi] = useState(false)
   const [isExportingGramasiCsv, setIsExportingGramasiCsv] = useState(false)
   const [isExportingGramasiExcel, setIsExportingGramasiExcel] = useState(false)
   const [gramasiConfig, setGramasiConfig] = useState<PvaGramasiConfig>(DEFAULT_PVA_GRAMASI_CONFIG)
@@ -644,6 +644,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [isSavingPvaStyle, setIsSavingPvaStyle] = useState(false)
   const [pvaStyleConfig, setPvaStyleConfig] = useState<PvaStyleConfig>(DEFAULT_PVA_STYLE_CONFIG)
   const [pvaStyleSnapshotKey, setPvaStyleSnapshotKey] = useState("")
+  const [activeTab, setActiveTab] = useState<PvaViewTab>("pva")
   const [pvaStyleDraft, setPvaStyleDraft] = useState<PvaStyleConfig>(
     configToDraft(DEFAULT_PVA_STYLE_CONFIG),
   )
@@ -657,41 +658,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const activeMappingsSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const activePvaStyleSnapshotKey = projectId
   const activeTableConfigSnapshotKey = activeMonthSnapshotKey
-
-  const gramasiDensity = density
-  const setGramasiDensity = setDensity
-  const gramasiHeaderMode = headerMode
-  const setGramasiHeaderMode = setHeaderMode
-  const gramasiDateDisplayMode = dateDisplayMode
-  const setGramasiDateDisplayMode = setDateDisplayMode
-  const gramasiJumpRowInput = jumpRowInput
-  const setGramasiJumpRowInput = setJumpRowInput
-  const gramasiJumpColInput = jumpColInput
-  const setGramasiJumpColInput = setJumpColInput
-  const gramasiHideAwalMeta = hideAwalMeta
-  const setGramasiHideAwalMeta = setHideAwalMeta
-  const gramasiHideUpdateMeta = hideUpdateMeta
-  const setGramasiHideUpdateMeta = setHideUpdateMeta
-  const gramasiHideLhpMeta = hideLhpMeta
-  const setGramasiHideLhpMeta = setHideLhpMeta
-  const gramasiHideDailyAwalColumns = hideDailyAwalColumns
-  const setGramasiHideDailyAwalColumns = setHideDailyAwalColumns
-  const gramasiHideDailyUpdateColumns = hideDailyUpdateColumns
-  const setGramasiHideDailyUpdateColumns = setHideDailyUpdateColumns
-  const gramasiHideDailyActualColumns = hideDailyActualColumns
-  const setGramasiHideDailyActualColumns = setHideDailyActualColumns
-  const gramasiHideDailyPctAwalColumns = hideDailyPctAwalColumns
-  const setGramasiHideDailyPctAwalColumns = setHideDailyPctAwalColumns
-  const gramasiHideDailyPctUpdateColumns = hideDailyPctUpdateColumns
-  const setGramasiHideDailyPctUpdateColumns = setHideDailyPctUpdateColumns
-  const gramasiHidePeriodColumns = hidePeriodColumns
-  const setGramasiHidePeriodColumns = setHidePeriodColumns
-  const gramasiHideYtdColumns = hideYtdColumns
-  const setGramasiHideYtdColumns = setHideYtdColumns
-  const gramasiHideGrandColumns = hideGrandColumns
-  const setGramasiHideGrandColumns = setHideGrandColumns
-  const gramasiCutoffDay = cutoffDay
-  const setGramasiCutoffDay = setCutoffDay
 
   const persistedTableConfig = useMemo<PlanVsActualTableConfig>(() => ({
     density,
@@ -1105,23 +1071,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     hideUpdateMeta,
     hideYtdColumns,
     cutoffDay,
-  ])
-
-  useEffect(() => {
-    setGramasiColumnWidths([])
-  }, [
-    cutoffDay,
-    hideAwalMeta,
-    hideDailyActualColumns,
-    hideDailyAwalColumns,
-    hideDailyPctAwalColumns,
-    hideDailyPctUpdateColumns,
-    hideDailyUpdateColumns,
-    hideGrandColumns,
-    hideLhpMeta,
-    hidePeriodColumns,
-    hideUpdateMeta,
-    hideYtdColumns,
     gramasiConfig,
   ])
 
@@ -1295,26 +1244,29 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const matchedCount = mappings.filter((m) => (m.rpItemNo || m.rpAwalItemNo) && m.lhpItemNo).length
 
   async function handleAutoFit() {
-    if (!pvaTableModel || !pvaPreview) return
     setIsAutoFitting(true)
-    const widths = await computeAutoFitColumnWidths(pvaPreview, pvaTableModel, density, () => {}, headerMode, dateDisplayMode)
-    setColumnWidths(widths)
-    setIsAutoFitting(false)
-  }
+    try {
+      const target =
+        activeTab === "cluster"
+          ? { preview: pvaClusterPreview, tableModel: pvaClusterTableModel }
+          : activeTab === "gramasi"
+            ? { preview: gramasiPreview, tableModel: gramasiTableModel }
+            : { preview: pvaPreview, tableModel: pvaTableModel }
 
-  async function handleGramasiAutoFit() {
-    if (!gramasiTableModel || !gramasiPreview) return
-    setIsAutoFittingGramasi(true)
-    const widths = await computeAutoFitColumnWidths(
-      gramasiPreview,
-      gramasiTableModel,
-      gramasiDensity,
-      () => {},
-      gramasiHeaderMode,
-      gramasiDateDisplayMode,
-    )
-    setGramasiColumnWidths(widths)
-    setIsAutoFittingGramasi(false)
+      if (!target.preview || !target.tableModel) return
+
+      const widths = await computeAutoFitColumnWidths(
+        target.preview,
+        target.tableModel,
+        density,
+        () => {},
+        headerMode,
+        dateDisplayMode,
+      )
+      setColumnWidths(widths)
+    } finally {
+      setIsAutoFitting(false)
+    }
   }
 
   function updatePvaStyleDraftRow(key: PvaRowStyleKey, field: "bg" | "text", value: string) {
@@ -1450,7 +1402,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     if (!gramasiTableModel) return
     setIsExportingGramasiCsv(true)
     try {
-      const csv = buildSanitizedCsv(gramasiTableModel.aoa, gramasiDateDisplayMode)
+      const csv = buildSanitizedCsv(gramasiTableModel.aoa, dateDisplayMode)
       downloadTextFile("plan-vs-actual-gramasi.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
     } finally {
       setIsExportingGramasiCsv(false)
@@ -1463,7 +1415,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     try {
       await exportPvaExcelFile({
         displayAoa: gramasiFilteredDisplayAoa,
-        dateDisplayMode: gramasiDateDisplayMode,
+        dateDisplayMode,
         metaCount: gramasiMetaCount,
         fileName: "plan-vs-actual-gramasi.xlsx",
         scopedPvaStyle,
@@ -1992,697 +1944,214 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
           {/* Export Excel */}
           <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
             {isExportingExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-            <span className="hidden sm:inline">Excel</span>
+            <span className="hidden sm:inline">PvA Excel</span>
+          </Button>
+
+          <Button variant="outline" size="sm" onClick={handleExportClusterCsv} disabled={isExportingClusterCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+            {isExportingClusterCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+            <span className="hidden sm:inline">Cluster CSV</span>
+          </Button>
+
+          <Button variant="outline" size="sm" onClick={handleExportClusterExcel} disabled={isExportingClusterExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+            {isExportingClusterExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+            <span className="hidden sm:inline">Cluster Excel</span>
+          </Button>
+
+          <Button variant="outline" size="sm" onClick={handleExportGramasiCsv} disabled={isExportingGramasiCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+            {isExportingGramasiCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+            <span className="hidden sm:inline">Gramasi CSV</span>
+          </Button>
+
+          <Button variant="outline" size="sm" onClick={handleExportGramasiExcel} disabled={isExportingGramasiExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+            {isExportingGramasiExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
+            <span className="hidden sm:inline">Gramasi Excel</span>
           </Button>
         </div>
 
-        {/* Grid */}
-        <div style={pvaStyleCssVars}>
-          <VirtualizedGrid
-            preview={pvaPreview}
-            density={density}
-            jumpRowInput={jumpRowInput}
-            jumpColInput={jumpColInput}
-            headerMode={headerMode}
-            dateDisplayMode={dateDisplayMode}
-            columnWidths={columnWidths}
-            tableModel={pvaTableModel}
-            getRowClassName={pvaRowClassName}
-            getCellClassName={pvaCellClassName}
-            centerAlignAllContent
-            decimalPlaces={decimalPlaces}
-            percentDecimalPlaces={percentDecimalPlaces}
-          />
-        </div>
+        <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as PvaViewTab)} className="gap-3 sm:gap-4">
+          <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-xl border border-border/60 bg-muted/40 p-1">
+            <TabsTrigger value="pva" className="px-3 py-1.5 text-[10px] sm:text-xs">Plan vs Actual</TabsTrigger>
+            <TabsTrigger value="cluster" className="px-3 py-1.5 text-[10px] sm:text-xs">PvA Cluster</TabsTrigger>
+            <TabsTrigger value="gramasi" className="px-3 py-1.5 text-[10px] sm:text-xs">PvA per Gramasi</TabsTrigger>
+          </TabsList>
 
-        <div className="space-y-2 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-3 sm:p-4">
-          <div className="space-y-1">
-            <p className="text-sm font-semibold">PvA Cluster</p>
-            <p className="text-[11px] text-muted-foreground sm:text-xs">
-              Tabel Plan vs Actual teragregasi per cluster. Group yang belum masuk cluster tidak ditampilkan.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
-              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="compact">Compact</SelectItem>
-                <SelectItem value="comfortable">Comfortable</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}>
-              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="excel">Excel Header</SelectItem>
-                <SelectItem value="sequential">Sequential</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
-              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
-                  <SelectItem key={`cluster-${option.value}`} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Button variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-              {isAutoFitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowLeftRight className="h-3 w-3" />}
-              <span className="hidden sm:inline">Auto-Fit</span>
-            </Button>
-
-            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-awal-meta"
-                  checked={hideAwalMeta}
-                  onCheckedChange={setHideAwalMeta}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-awal-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Awal</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-update-meta"
-                  checked={hideUpdateMeta}
-                  onCheckedChange={setHideUpdateMeta}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-update-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Update</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-lhp-meta"
-                  checked={hideLhpMeta}
-                  onCheckedChange={setHideLhpMeta}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-lhp-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide LHP</Label>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-period-columns"
-                  checked={hidePeriodColumns}
-                  onCheckedChange={setHidePeriodColumns}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-period-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide P</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-ytd-columns"
-                  checked={hideYtdColumns}
-                  onCheckedChange={setHideYtdColumns}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-ytd-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide YTD</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-grand-columns"
-                  checked={hideGrandColumns}
-                  onCheckedChange={setHideGrandColumns}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-grand-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide GRAND</Label>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-daily-awal-columns"
-                  checked={hideDailyAwalColumns}
-                  onCheckedChange={setHideDailyAwalColumns}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-daily-awal-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Awal</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-daily-update-columns"
-                  checked={hideDailyUpdateColumns}
-                  onCheckedChange={setHideDailyUpdateColumns}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-daily-update-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Update</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-daily-actual-columns"
-                  checked={hideDailyActualColumns}
-                  onCheckedChange={setHideDailyActualColumns}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-daily-actual-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Actual</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-daily-pct-awal-columns"
-                  checked={hideDailyPctAwalColumns}
-                  onCheckedChange={setHideDailyPctAwalColumns}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-daily-pct-awal-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily % Awal</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch
-                  id="cluster-hide-daily-pct-update-columns"
-                  checked={hideDailyPctUpdateColumns}
-                  onCheckedChange={setHideDailyPctUpdateColumns}
-                  className="scale-75 sm:scale-90"
-                />
-                <Label htmlFor="cluster-hide-daily-pct-update-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily % Update</Label>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
-              <Label htmlFor="cluster-cutoff-day" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">Cut-Off s/d tgl</Label>
-              <Input
-                id="cluster-cutoff-day"
-                type="number"
-                min={1}
-                max={31}
-                placeholder="—"
-                value={cutoffDay ?? ''}
-                onChange={(e) => {
-                  const val = e.target.value
-                  if (val === '') { setCutoffDay(null); return }
-                  const n = parseInt(val, 10)
-                  if (!isNaN(n) && n >= 1 && n <= 31) setCutoffDay(n)
-                }}
-                className="h-6 w-10 px-1 text-center text-[10px] sm:h-7 sm:w-12 sm:px-2 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
-              <Label htmlFor="cluster-decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">Des</span>
-                <span className="hidden sm:inline">Decimal</span>
-              </Label>
-              <Select value={String(decimalPlaces)} onValueChange={(v) => setDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
-                <SelectTrigger id="cluster-decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="0">0</SelectItem>
-                  <SelectItem value="1">1</SelectItem>
-                  <SelectItem value="2">2</SelectItem>
-                  <SelectItem value="3">3</SelectItem>
-                  <SelectItem value="4">4</SelectItem>
-                  <SelectItem value="5">5</SelectItem>
-                  <SelectItem value="6">6</SelectItem>
-                </SelectContent>
-              </Select>
-              <Label htmlFor="cluster-percent-decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">%Des</span>
-                <span className="hidden sm:inline">% Decimal</span>
-              </Label>
-              <Select value={String(percentDecimalPlaces)} onValueChange={(v) => setPercentDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
-                <SelectTrigger id="cluster-percent-decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="0">0</SelectItem>
-                  <SelectItem value="1">1</SelectItem>
-                  <SelectItem value="2">2</SelectItem>
-                  <SelectItem value="3">3</SelectItem>
-                  <SelectItem value="4">4</SelectItem>
-                  <SelectItem value="5">5</SelectItem>
-                  <SelectItem value="6">6</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <Popover open={isPvaStyleOpen} onOpenChange={setIsPvaStyleOpen}>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-                  <Palette className="h-3 w-3" />
-                  <span className="hidden sm:inline">Style PvA</span>
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold">Pengaturan Warna PvA</p>
-                  <p className="text-xs text-muted-foreground">Mendukung HEX (#RRGGBB) atau RGB (rgb(r,g,b)).</p>
-                </div>
-
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold tracking-wide text-muted-foreground">Header & Total</p>
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {ROW_STYLE_ITEMS.map((item) => (
-                      <div key={`cluster-style-row-${item.key}`} className="space-y-2 rounded-md border p-2.5">
-                        <p className="text-xs font-medium">{item.label}</p>
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-muted-foreground">Background</Label>
-                          <div className="flex items-center gap-2">
-                            <Input
-                              type="color"
-                              value={toColorInputHex(pvaStyleDraft.row[item.key].bg, scopedPvaStyle.row[item.key].bg)}
-                              onChange={(e) => updatePvaStyleDraftRow(item.key, "bg", e.target.value)}
-                              className="h-8 w-10 shrink-0 p-1"
-                            />
-                            <Input
-                              value={pvaStyleDraft.row[item.key].bg}
-                              onChange={(e) => updatePvaStyleDraftRow(item.key, "bg", e.target.value)}
-                              placeholder={DEFAULT_PVA_STYLE_CONFIG.row[item.key].bg}
-                              className="h-8 text-xs"
-                            />
-                          </div>
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-muted-foreground">Font</Label>
-                          <div className="flex items-center gap-2">
-                            <Input
-                              type="color"
-                              value={toColorInputHex(pvaStyleDraft.row[item.key].text, scopedPvaStyle.row[item.key].text)}
-                              onChange={(e) => updatePvaStyleDraftRow(item.key, "text", e.target.value)}
-                              className="h-8 w-10 shrink-0 p-1"
-                            />
-                            <Input
-                              value={pvaStyleDraft.row[item.key].text}
-                              onChange={(e) => updatePvaStyleDraftRow(item.key, "text", e.target.value)}
-                              placeholder={DEFAULT_PVA_STYLE_CONFIG.row[item.key].text}
-                              className="h-8 text-xs"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <p className="text-xs font-semibold tracking-wide text-muted-foreground">Period, YTD, GRAND, Persentase</p>
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {CELL_STYLE_ITEMS.map((item) => (
-                      <div key={`cluster-style-cell-${item.key}`} className="space-y-2 rounded-md border p-2.5">
-                        <p className="text-xs font-medium">{item.label}</p>
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-muted-foreground">Background</Label>
-                          <div className="flex items-center gap-2">
-                            <Input
-                              type="color"
-                              value={toColorInputHex(pvaStyleDraft.cell[item.key].bg, scopedPvaStyle.cell[item.key].bg)}
-                              onChange={(e) => updatePvaStyleDraftCell(item.key, "bg", e.target.value)}
-                              className="h-8 w-10 shrink-0 p-1"
-                            />
-                            <Input
-                              value={pvaStyleDraft.cell[item.key].bg}
-                              onChange={(e) => updatePvaStyleDraftCell(item.key, "bg", e.target.value)}
-                              placeholder={DEFAULT_PVA_STYLE_CONFIG.cell[item.key].bg}
-                              className="h-8 text-xs"
-                            />
-                          </div>
-                        </div>
-                        <div className="space-y-1">
-                          <Label className="text-[11px] text-muted-foreground">Font</Label>
-                          <div className="flex items-center gap-2">
-                            <Input
-                              type="color"
-                              value={toColorInputHex(pvaStyleDraft.cell[item.key].text, scopedPvaStyle.cell[item.key].text)}
-                              onChange={(e) => updatePvaStyleDraftCell(item.key, "text", e.target.value)}
-                              className="h-8 w-10 shrink-0 p-1"
-                            />
-                            <Input
-                              value={pvaStyleDraft.cell[item.key].text}
-                              onChange={(e) => updatePvaStyleDraftCell(item.key, "text", e.target.value)}
-                              placeholder={DEFAULT_PVA_STYLE_CONFIG.cell[item.key].text}
-                              className="h-8 text-xs"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button variant="outline" size="sm" onClick={resetPvaStyleDraft} className="h-8 text-xs">
-                    Default
-                  </Button>
-                  <Button size="sm" onClick={handleSavePvaStyle} disabled={isSavingPvaStyle} className="h-8 text-xs">
-                    {isSavingPvaStyle ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
-                    Simpan
-                  </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
-
-            <div className="flex-1" />
-
-            <Input
-              type="number"
-              min={1}
-              placeholder="Row"
-              value={jumpRowInput}
-              onChange={(e) => setJumpRowInput(e.target.value)}
-              className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs"
-            />
-            <Input
-              type="number"
-              min={1}
-              placeholder="Col"
-              value={jumpColInput}
-              onChange={(e) => setJumpColInput(e.target.value)}
-              className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs"
-            />
-
-            <Button variant="outline" size="sm" onClick={handleExportClusterCsv} disabled={isExportingClusterCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-              {isExportingClusterCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-              <span className="hidden sm:inline">CSV</span>
-            </Button>
-
-            <Button variant="outline" size="sm" onClick={handleExportClusterExcel} disabled={isExportingClusterExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-              {isExportingClusterExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-              <span className="hidden sm:inline">Excel</span>
-            </Button>
-          </div>
-
-          <div style={pvaStyleCssVars}>
-            {pvaClusterPreview && pvaClusterTableModel ? (
+          <TabsContent value="pva" className="mt-0">
+            <div style={pvaStyleCssVars}>
               <VirtualizedGrid
-                preview={pvaClusterPreview}
+                preview={pvaPreview}
                 density={density}
                 jumpRowInput={jumpRowInput}
                 jumpColInput={jumpColInput}
                 headerMode={headerMode}
                 dateDisplayMode={dateDisplayMode}
                 columnWidths={columnWidths}
-                tableModel={pvaClusterTableModel}
-                getRowClassName={pvaClusterRowClassName}
-                getCellClassName={pvaClusterCellClassName}
+                tableModel={pvaTableModel}
+                getRowClassName={pvaRowClassName}
+                getCellClassName={pvaCellClassName}
                 centerAlignAllContent
                 decimalPlaces={decimalPlaces}
                 percentDecimalPlaces={percentDecimalPlaces}
               />
-            ) : (
-              <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
-                Belum ada cluster berisi group untuk ditampilkan.
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-3 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-4 sm:p-4">
-          <div className="space-y-1">
-            <p className="text-sm font-semibold">PvA per Gramasi</p>
-            <p className="text-[11px] text-muted-foreground sm:text-xs">
-              Rekap Plan vs Actual per LINE dan gramasi. Data Awal, Update, dan Actual dikelompokkan berdasarkan gramasi masing-masing sumber.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <Select value={gramasiDensity} onValueChange={(v) => setGramasiDensity(v as Density)}>
-              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="compact">Compact</SelectItem>
-                <SelectItem value="comfortable">Comfortable</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select value={gramasiHeaderMode} onValueChange={(v) => setGramasiHeaderMode(v as HeaderMode)}>
-              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="excel">Excel Header</SelectItem>
-                <SelectItem value="sequential">Sequential</SelectItem>
-              </SelectContent>
-            </Select>
-
-            <Select value={gramasiDateDisplayMode} onValueChange={(value) => setGramasiDateDisplayMode(value as DateDisplayMode)}>
-              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
-                  <SelectItem key={`gramasi-${option.value}`} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            <Button variant="outline" size="sm" onClick={handleGramasiAutoFit} disabled={isAutoFittingGramasi} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-              {isAutoFittingGramasi ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowLeftRight className="h-3 w-3" />}
-              <span className="hidden sm:inline">Auto-Fit</span>
-            </Button>
-
-            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-awal-meta" checked={gramasiHideAwalMeta} onCheckedChange={setGramasiHideAwalMeta} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-awal-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Awal</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-update-meta" checked={gramasiHideUpdateMeta} onCheckedChange={setGramasiHideUpdateMeta} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-update-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Update</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-lhp-meta" checked={gramasiHideLhpMeta} onCheckedChange={setGramasiHideLhpMeta} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-lhp-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide LHP</Label>
-              </div>
             </div>
+          </TabsContent>
 
-            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-period-columns" checked={gramasiHidePeriodColumns} onCheckedChange={setGramasiHidePeriodColumns} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-period-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide P</Label>
+          <TabsContent value="cluster" className="mt-0">
+            <div className="space-y-2 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-3 sm:p-4">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold">PvA Cluster</p>
+                <p className="text-[11px] text-muted-foreground sm:text-xs">
+                  Tabel Plan vs Actual teragregasi per cluster. Group yang belum masuk cluster tidak ditampilkan.
+                </p>
               </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-ytd-columns" checked={gramasiHideYtdColumns} onCheckedChange={setGramasiHideYtdColumns} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-ytd-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide YTD</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-grand-columns" checked={gramasiHideGrandColumns} onCheckedChange={setGramasiHideGrandColumns} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-grand-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide GRAND</Label>
-              </div>
-            </div>
 
-            <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-daily-awal-columns" checked={gramasiHideDailyAwalColumns} onCheckedChange={setGramasiHideDailyAwalColumns} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-daily-awal-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Awal</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-daily-update-columns" checked={gramasiHideDailyUpdateColumns} onCheckedChange={setGramasiHideDailyUpdateColumns} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-daily-update-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Update</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-daily-actual-columns" checked={gramasiHideDailyActualColumns} onCheckedChange={setGramasiHideDailyActualColumns} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-daily-actual-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily Actual</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-daily-pct-awal-columns" checked={gramasiHideDailyPctAwalColumns} onCheckedChange={setGramasiHideDailyPctAwalColumns} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-daily-pct-awal-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily % Awal</Label>
-              </div>
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <Switch id="gramasi-hide-daily-pct-update-columns" checked={gramasiHideDailyPctUpdateColumns} onCheckedChange={setGramasiHideDailyPctUpdateColumns} className="scale-75 sm:scale-90" />
-                <Label htmlFor="gramasi-hide-daily-pct-update-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">Hide Daily % Update</Label>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
-              <Label htmlFor="gramasi-cutoff-day" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">Cut-Off s/d tgl</Label>
-              <Input
-                id="gramasi-cutoff-day"
-                type="number"
-                min={1}
-                max={31}
-                placeholder="—"
-                value={gramasiCutoffDay ?? ''}
-                onChange={(e) => {
-                  const val = e.target.value
-                  if (val === '') { setGramasiCutoffDay(null); return }
-                  const n = parseInt(val, 10)
-                  if (!isNaN(n) && n >= 1 && n <= 31) setGramasiCutoffDay(n)
-                }}
-                className="h-6 w-10 px-1 text-center text-[10px] sm:h-7 sm:w-12 sm:px-2 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-              />
-            </div>
-
-            <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
-              <Label htmlFor="gramasi-decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">Des</span>
-                <span className="hidden sm:inline">Decimal</span>
-              </Label>
-              <Select value={String(decimalPlaces)} onValueChange={(v) => setDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
-                <SelectTrigger id="gramasi-decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="0">0</SelectItem>
-                  <SelectItem value="1">1</SelectItem>
-                  <SelectItem value="2">2</SelectItem>
-                  <SelectItem value="3">3</SelectItem>
-                  <SelectItem value="4">4</SelectItem>
-                  <SelectItem value="5">5</SelectItem>
-                  <SelectItem value="6">6</SelectItem>
-                </SelectContent>
-              </Select>
-              <Label htmlFor="gramasi-percent-decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">%Des</span>
-                <span className="hidden sm:inline">% Decimal</span>
-              </Label>
-              <Select value={String(percentDecimalPlaces)} onValueChange={(v) => setPercentDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
-                <SelectTrigger id="gramasi-percent-decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="0">0</SelectItem>
-                  <SelectItem value="1">1</SelectItem>
-                  <SelectItem value="2">2</SelectItem>
-                  <SelectItem value="3">3</SelectItem>
-                  <SelectItem value="4">4</SelectItem>
-                  <SelectItem value="5">5</SelectItem>
-                  <SelectItem value="6">6</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <Badge variant="outline" className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-              Style shared dengan PvA utama
-            </Badge>
-
-            <Popover open={isGramasiConfigOpen} onOpenChange={setIsGramasiConfigOpen}>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-                  <Settings2 className="h-3 w-3" />
-                  <span className="hidden sm:inline">Config Gramasi</span>
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold">Konfigurasi PvA Gramasi</p>
-                  <p className="text-xs text-muted-foreground">Atur gramasi yang dihitung dan keyword pemetaan variant.</p>
-                </div>
-
-                <div className="space-y-1">
-                  <Label className="text-[10px] sm:text-xs">Allowed Gramasi (pisahkan dengan koma)</Label>
-                  <Input
-                    value={allowedGramasisInput}
-                    onChange={(e) => setAllowedGramasisInput(e.target.value)}
-                    placeholder="4 g, 15 g, 33 g, 35 g, 37 g, 100 g"
-                    className="h-7 text-[10px] sm:h-8 sm:text-xs"
+              <div style={pvaStyleCssVars}>
+                {pvaClusterPreview && pvaClusterTableModel ? (
+                  <VirtualizedGrid
+                    preview={pvaClusterPreview}
+                    density={density}
+                    jumpRowInput={jumpRowInput}
+                    jumpColInput={jumpColInput}
+                    headerMode={headerMode}
+                    dateDisplayMode={dateDisplayMode}
+                    columnWidths={columnWidths}
+                    tableModel={pvaClusterTableModel}
+                    getRowClassName={pvaClusterRowClassName}
+                    getCellClassName={pvaClusterCellClassName}
+                    centerAlignAllContent
+                    decimalPlaces={decimalPlaces}
+                    percentDecimalPlaces={percentDecimalPlaces}
                   />
-                </div>
-
-                <div className="space-y-2">
-                  <Label className="text-[10px] sm:text-xs">Variant Mapping (keyword dipisah /)</Label>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {variantMappingsDraft.map((mapping, index) => (
-                      <div key={`variant-mapping-${index}`} className="space-y-1 rounded-md border border-border/50 bg-background/80 p-2">
-                        <Input
-                          value={mapping.name}
-                          onChange={(e) => {
-                            setVariantMappingsDraft((prev) =>
-                              prev.map((item, itemIndex) =>
-                                itemIndex === index ? { ...item, name: e.target.value } : item,
-                              ),
-                            )
-                          }}
-                          placeholder="Nama variant"
-                          className="h-7 text-[10px] sm:h-8 sm:text-xs"
-                        />
-                        <Input
-                          value={mapping.keywords.join("/")}
-                          onChange={(e) => {
-                            setVariantMappingsDraft((prev) =>
-                              prev.map((item, itemIndex) =>
-                                itemIndex === index
-                                  ? { ...item, keywords: parseVariantMappingKeywordsInput(e.target.value) }
-                                  : item,
-                              ),
-                            )
-                          }}
-                          placeholder="LONG/Long Size/LS"
-                          className="h-7 text-[10px] sm:h-8 sm:text-xs"
-                        />
-                      </div>
-                    ))}
+                ) : (
+                  <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
+                    Belum ada cluster berisi group untuk ditampilkan.
                   </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
-                    onClick={() =>
-                      setVariantMappingsDraft((prev) => [...prev, { name: "", keywords: [] }])
-                    }
-                  >
-                    Tambah Variant
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
-                    onClick={handleSaveGramasiConfig}
-                    disabled={isSavingGramasiConfig || gramasiConfigSnapshotKey !== projectId}
-                  >
-                    {isSavingGramasiConfig ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
-                    Simpan Config
-                  </Button>
-                </div>
-              </PopoverContent>
-            </Popover>
-
-            <div className="flex-1" />
-
-            <Input type="number" min={1} placeholder="Row" value={gramasiJumpRowInput} onChange={(e) => setGramasiJumpRowInput(e.target.value)} className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs" />
-            <Input type="number" min={1} placeholder="Col" value={gramasiJumpColInput} onChange={(e) => setGramasiJumpColInput(e.target.value)} className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs" />
-
-            <Button variant="outline" size="sm" onClick={handleExportGramasiCsv} disabled={isExportingGramasiCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-              {isExportingGramasiCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-              <span className="hidden sm:inline">CSV</span>
-            </Button>
-
-            <Button variant="outline" size="sm" onClick={handleExportGramasiExcel} disabled={isExportingGramasiExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-              {isExportingGramasiExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-              <span className="hidden sm:inline">Excel</span>
-            </Button>
-          </div>
-
-          <div style={pvaStyleCssVars}>
-            {gramasiPreview && gramasiTableModel ? (
-              <VirtualizedGrid
-                preview={gramasiPreview!}
-                density={gramasiDensity}
-                jumpRowInput={gramasiJumpRowInput}
-                jumpColInput={gramasiJumpColInput}
-                headerMode={gramasiHeaderMode}
-                dateDisplayMode={gramasiDateDisplayMode}
-                columnWidths={gramasiColumnWidths}
-                tableModel={gramasiTableModel!}
-                getRowClassName={gramasiRowClassName}
-                getCellClassName={gramasiCellClassName}
-                centerAlignAllContent
-                decimalPlaces={decimalPlaces}
-                percentDecimalPlaces={percentDecimalPlaces}
-              />
-            ) : (
-              <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
-                Belum ada data gramasi yang bisa ditampilkan.
+                )}
               </div>
-            )}
-          </div>
-        </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="gramasi" className="mt-0">
+            <div className="space-y-3 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-4 sm:p-4">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold">PvA per Gramasi</p>
+                <p className="text-[11px] text-muted-foreground sm:text-xs">
+                  Rekap Plan vs Actual per LINE dan gramasi. Data Awal, Update, dan Actual dikelompokkan berdasarkan gramasi masing-masing sumber.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="outline" className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                  Style shared dengan PvA utama
+                </Badge>
+
+                <Popover open={isGramasiConfigOpen} onOpenChange={setIsGramasiConfigOpen}>
+                  <PopoverTrigger asChild>
+                    <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                      <Settings2 className="h-3 w-3" />
+                      <span className="hidden sm:inline">Config Gramasi</span>
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold">Konfigurasi PvA Gramasi</p>
+                      <p className="text-xs text-muted-foreground">Atur gramasi yang dihitung dan keyword pemetaan variant.</p>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-[10px] sm:text-xs">Allowed Gramasi (pisahkan dengan koma)</Label>
+                      <Input
+                        value={allowedGramasisInput}
+                        onChange={(e) => setAllowedGramasisInput(e.target.value)}
+                        placeholder="4 g, 15 g, 33 g, 35 g, 37 g, 100 g"
+                        className="h-7 text-[10px] sm:h-8 sm:text-xs"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-[10px] sm:text-xs">Variant Mapping (keyword dipisah /)</Label>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {variantMappingsDraft.map((mapping, index) => (
+                          <div key={`variant-mapping-${index}`} className="space-y-1 rounded-md border border-border/50 bg-background/80 p-2">
+                            <Input
+                              value={mapping.name}
+                              onChange={(e) => {
+                                setVariantMappingsDraft((prev) =>
+                                  prev.map((item, itemIndex) =>
+                                    itemIndex === index ? { ...item, name: e.target.value } : item,
+                                  ),
+                                )
+                              }}
+                              placeholder="Nama variant"
+                              className="h-7 text-[10px] sm:h-8 sm:text-xs"
+                            />
+                            <Input
+                              value={mapping.keywords.join("/")}
+                              onChange={(e) => {
+                                setVariantMappingsDraft((prev) =>
+                                  prev.map((item, itemIndex) =>
+                                    itemIndex === index
+                                      ? { ...item, keywords: parseVariantMappingKeywordsInput(e.target.value) }
+                                      : item,
+                                  ),
+                                )
+                              }}
+                              placeholder="LONG/Long Size/LS"
+                              className="h-7 text-[10px] sm:h-8 sm:text-xs"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
+                        onClick={() => setVariantMappingsDraft((prev) => [...prev, { name: "", keywords: [] }])}
+                      >
+                        Tambah Variant
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
+                        onClick={handleSaveGramasiConfig}
+                        disabled={isSavingGramasiConfig || gramasiConfigSnapshotKey !== projectId}
+                      >
+                        {isSavingGramasiConfig ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+                        Simpan Config
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </div>
+
+              <div style={pvaStyleCssVars}>
+                {gramasiPreview && gramasiTableModel ? (
+                  <VirtualizedGrid
+                    preview={gramasiPreview}
+                    density={density}
+                    jumpRowInput={jumpRowInput}
+                    jumpColInput={jumpColInput}
+                    headerMode={headerMode}
+                    dateDisplayMode={dateDisplayMode}
+                    columnWidths={columnWidths}
+                    tableModel={gramasiTableModel}
+                    getRowClassName={gramasiRowClassName}
+                    getCellClassName={gramasiCellClassName}
+                    centerAlignAllContent
+                    decimalPlaces={decimalPlaces}
+                    percentDecimalPlaces={percentDecimalPlaces}
+                  />
+                ) : (
+                  <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
+                    Belum ada data gramasi yang bisa ditampilkan.
+                  </div>
+                )}
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
       </CardContent>
     </Card>
   )

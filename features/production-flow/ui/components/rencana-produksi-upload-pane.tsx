@@ -21,13 +21,16 @@ import { Progress } from "@/components/ui/progress"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { TabsContent } from "@/components/ui/tabs"
+import { type BundleSlotGroup } from "@/features/production-flow/data/bundle-slot-grouping-config-firestore"
 import { type GlobalWeekGroupingMode } from "@/features/production-flow/data/week-grouping-config-firestore"
 import {
+  DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIG_BY_ID,
   DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS,
   DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG,
   resolveUploadPolicy,
   type ProductionFlowBundleSlotId,
   type ProductionFlowPresetId,
+  type ProductionFlowBundleSlotConfig,
 } from "@/features/production-flow/input/config"
 import { type MonthlyPlanPresetId, type MonthlyPlanPresetMode } from "@/features/production-flow/model/presets/preset-registry"
 import type { DowntimeSheetName } from "@/features/production-flow/model/presets/downtime-utils"
@@ -103,6 +106,7 @@ interface RencanaProduksiUploadPaneProps {
   bundleProgress: { processed: number; total: number } | null
   bundleFilledCount: number
   bundleStatusCounts: Record<BundleSlotStatus, number>
+  bundleSlotGroupingDraft: BundleSlotGroup[]
   isSavingBundle: boolean
   handleBundleSlotFiles: (slotId: ProductionFlowBundleSlotId, files: FileList | null) => void
   clearBundleSlot: (slotId: ProductionFlowBundleSlotId) => void
@@ -184,6 +188,7 @@ export function RencanaProduksiUploadPane({
   bundleProgress,
   bundleFilledCount,
   bundleStatusCounts,
+  bundleSlotGroupingDraft,
   isSavingBundle,
   handleBundleSlotFiles,
   clearBundleSlot,
@@ -259,6 +264,126 @@ export function RencanaProduksiUploadPane({
   const bundleProgressValue = bundleProgress && bundleProgress.total > 0
     ? (bundleProgress.processed / bundleProgress.total) * 100
     : 0
+  const groupedBundleSlots = bundleSlotGroupingDraft
+    .map((group) => ({
+      ...group,
+      slots: group.slotIds
+        .map((slotId) => DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIG_BY_ID[slotId])
+        .filter((slot) => enabledPresets.has(slot.expectedPreset as ProductionFlowPresetId)),
+    }))
+    .filter((group) => group.slots.length > 0)
+
+  const renderBundleSlotCard = (slot: ProductionFlowBundleSlotConfig) => {
+    const slotState = bundleSlots[slot.id]
+    const slotPolicy = resolveUploadPolicy(slot.uploadModeKey)
+    const statusTone =
+      slotState.status === "success"
+        ? "border-emerald-500/40 bg-emerald-500/5"
+        : slotState.status === "error"
+          ? "border-rose-500/40 bg-rose-500/5"
+          : slotState.status === "saving"
+            ? "border-primary/40 bg-primary/5"
+            : "border-border"
+
+    return (
+      <Card key={slot.id} className={cn("overflow-hidden", statusTone)}>
+        <CardHeader className="space-y-3 pb-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <CardTitle className="text-sm sm:text-base">{slot.label}</CardTitle>
+              <CardDescription>{slot.description}</CardDescription>
+            </div>
+            <BundleStatusBadge status={slotState.status} />
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <Badge variant="secondary">{slotPolicy.multiple ? "Multi-file" : "Single-file"}</Badge>
+            <Badge variant="outline">{slotPolicy.accept}</Badge>
+          </div>
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          <div className="rounded-lg border bg-muted/20 p-3 text-xs text-muted-foreground">
+            <p className="font-medium text-foreground">Target simpan</p>
+            <p className="mt-1">{slot.saveTargetLabel}</p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor={`bundle-slot-${slot.id}`}>File Upload</Label>
+            <Input
+              id={`bundle-slot-${slot.id}`}
+              type="file"
+              accept={slotPolicy.accept}
+              multiple={slotPolicy.multiple}
+              disabled={isSavingBundle || slotState.status === "saving"}
+              onChange={(event) => handleBundleSlotFiles(slot.id, event.target.files)}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              {slotPolicy.multiple ? "Bisa pilih beberapa file sekaligus." : "Gunakan satu file per slot."}
+            </p>
+          </div>
+
+          {slot.id === "eepe-manual" ? (
+            <div className="space-y-2">
+              <Label>Tampilan EEPE Manual</Label>
+              <Select value={eepeManualDisplayMode} onValueChange={(value) => setEepeManualDisplayMode(value as "detail" | "total") }>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="detail">Rasa + Total</SelectItem>
+                  <SelectItem value="total">Total saja</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+
+          <div className="space-y-2 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">Ringkasan</span>
+              <span>{slotState.files.length} file</span>
+            </div>
+            {slotState.files.length > 0 ? (
+              <div className="space-y-1">
+                {slotState.files.slice(0, 4).map((file) => (
+                  <p key={file.name} className="truncate">{file.name}</p>
+                ))}
+                {slotState.files.length > 4 ? <p>+{slotState.files.length - 4} file lainnya</p> : null}
+              </div>
+            ) : (
+              <p>Belum ada file dipilih.</p>
+            )}
+            {slotState.summary ? (
+              <div className="space-y-1 border-t pt-2">
+                <p>{slotState.summary.message}</p>
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                  {slotState.summary.monthKey ? <span>Bulan: {slotState.summary.monthKey}</span> : null}
+                  {slotState.summary.rowCount ? <span>Rows: {slotState.summary.rowCount}</span> : null}
+                  {slotState.summary.colCount ? <span>Cols: {slotState.summary.colCount}</span> : null}
+                  {slotState.summary.sheetCount ? <span>Sheets: {slotState.summary.sheetCount}</span> : null}
+                  {slotState.summary.savedCount ? <span>Tersimpan: {slotState.summary.savedCount}</span> : null}
+                  {slotState.summary.detectedPreset ? <span>Preset: {getPresetLabel(slotState.summary.detectedPreset)}</span> : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
+
+          {slotState.error ? (
+            <Alert variant="destructive">
+              <AlertCircle className="h-4 w-4" />
+              <AlertTitle>{slot.label} gagal diproses</AlertTitle>
+              <AlertDescription>{slotState.error}</AlertDescription>
+            </Alert>
+          ) : null}
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button type="button" variant="outline" onClick={() => clearBundleSlot(slot.id)} disabled={isSavingBundle} className="w-full sm:flex-1">
+              Reset Slot
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
 
   return (
     <TabsContent value="upload" className="space-y-4">
@@ -320,7 +445,7 @@ export function RencanaProduksiUploadPane({
                 <Badge variant="outline">Direct</Badge>
               </div>
               <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
-                <span>10 Slot: RP Awal/Update, LHP, EEPE, EEPE Gramasi, EEPE Manual, BP, OEE Entry/Report, Downtime</span>
+                <span>{DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.length} Slot: Attendance, Employee DB, RP, LHP, EEPE, BP, OEE, Downtime, dan MPP</span>
               </div>
             </Label>
           </RadioGroup>
@@ -424,120 +549,29 @@ export function RencanaProduksiUploadPane({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
-                {DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS.filter((slot) =>
-                  enabledPresets.has(slot.expectedPreset as ProductionFlowPresetId),
-                ).map((slot) => {
-                  const slotState = bundleSlots[slot.id]
-                  const slotPolicy = resolveUploadPolicy(slot.uploadModeKey)
-                  const statusTone =
-                    slotState.status === "success"
-                      ? "border-emerald-500/40 bg-emerald-500/5"
-                      : slotState.status === "error"
-                        ? "border-rose-500/40 bg-rose-500/5"
-                        : slotState.status === "saving"
-                          ? "border-primary/40 bg-primary/5"
-                          : "border-border"
-
-                  return (
-                    <Card key={slot.id} className={cn("overflow-hidden", statusTone)}>
-                      <CardHeader className="space-y-3 pb-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="space-y-1">
-                            <CardTitle className="text-sm sm:text-base">{slot.label}</CardTitle>
-                            <CardDescription>{slot.description}</CardDescription>
-                          </div>
-                          <BundleStatusBadge status={slotState.status} />
-                        </div>
-                        <div className="flex flex-wrap gap-2 text-xs">
-                          <Badge variant="secondary">{slotPolicy.multiple ? "Multi-file" : "Single-file"}</Badge>
-                          <Badge variant="outline">{slotPolicy.accept}</Badge>
-                        </div>
-                      </CardHeader>
-
-                      <CardContent className="space-y-4">
-                        <div className="rounded-lg border bg-muted/20 p-3 text-xs text-muted-foreground">
-                          <p className="font-medium text-foreground">Target simpan</p>
-                          <p className="mt-1">{slot.saveTargetLabel}</p>
-                        </div>
-
-                        <div className="space-y-2">
-                          <Label htmlFor={`bundle-slot-${slot.id}`}>File Upload</Label>
-                          <Input
-                            id={`bundle-slot-${slot.id}`}
-                            type="file"
-                            accept={slotPolicy.accept}
-                            multiple={slotPolicy.multiple}
-                            disabled={isSavingBundle || slotState.status === "saving"}
-                            onChange={(event) => handleBundleSlotFiles(slot.id, event.target.files)}
-                          />
-                          <p className="text-[11px] text-muted-foreground">
-                            {slotPolicy.multiple ? "Bisa pilih beberapa file sekaligus." : "Gunakan satu file per slot."}
+              <div className="space-y-4">
+                {groupedBundleSlots.length > 0 ? (
+                  groupedBundleSlots.map((group) => (
+                    <div key={group.id} className="space-y-3 rounded-xl border p-3 sm:p-4">
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="space-y-1">
+                          <h3 className="text-sm font-semibold sm:text-base">{group.name}</h3>
+                          <p className="text-xs text-muted-foreground">
+                            {group.slots.length} slot aktif di grup ini.
                           </p>
                         </div>
-
-                        {slot.id === "eepe-manual" ? (
-                          <div className="space-y-2">
-                            <Label>Tampilan EEPE Manual</Label>
-                            <Select value={eepeManualDisplayMode} onValueChange={(value) => setEepeManualDisplayMode(value as "detail" | "total") }>
-                              <SelectTrigger>
-                                <SelectValue />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="detail">Rasa + Total</SelectItem>
-                                <SelectItem value="total">Total saja</SelectItem>
-                              </SelectContent>
-                            </Select>
-                          </div>
-                        ) : null}
-
-                        <div className="space-y-2 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-foreground">Ringkasan</span>
-                            <span>{slotState.files.length} file</span>
-                          </div>
-                          {slotState.files.length > 0 ? (
-                            <div className="space-y-1">
-                              {slotState.files.slice(0, 4).map((file) => (
-                                <p key={file.name} className="truncate">{file.name}</p>
-                              ))}
-                              {slotState.files.length > 4 ? <p>+{slotState.files.length - 4} file lainnya</p> : null}
-                            </div>
-                          ) : (
-                            <p>Belum ada file dipilih.</p>
-                          )}
-                          {slotState.summary ? (
-                            <div className="space-y-1 border-t pt-2">
-                              <p>{slotState.summary.message}</p>
-                              <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
-                                {slotState.summary.monthKey ? <span>Bulan: {slotState.summary.monthKey}</span> : null}
-                                {slotState.summary.rowCount ? <span>Rows: {slotState.summary.rowCount}</span> : null}
-                                {slotState.summary.colCount ? <span>Cols: {slotState.summary.colCount}</span> : null}
-                                {slotState.summary.sheetCount ? <span>Sheets: {slotState.summary.sheetCount}</span> : null}
-                                {slotState.summary.savedCount ? <span>Tersimpan: {slotState.summary.savedCount}</span> : null}
-                                {slotState.summary.detectedPreset ? <span>Preset: {getPresetLabel(slotState.summary.detectedPreset)}</span> : null}
-                              </div>
-                            </div>
-                          ) : null}
-                        </div>
-
-                        {slotState.error ? (
-                          <Alert variant="destructive">
-                            <AlertCircle className="h-4 w-4" />
-                            <AlertTitle>{slot.label} gagal diproses</AlertTitle>
-                            <AlertDescription>{slotState.error}</AlertDescription>
-                          </Alert>
-                        ) : null}
-
-                        <div className="flex flex-col gap-2 sm:flex-row">
-                          <Button type="button" variant="outline" onClick={() => clearBundleSlot(slot.id)} disabled={isSavingBundle} className="w-full sm:flex-1">
-                            Reset Slot
-                          </Button>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  )
-                })}
+                        <Badge variant="outline" className="w-fit">{group.slots.length} slot</Badge>
+                      </div>
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                        {group.slots.map((slot) => renderBundleSlotCard(slot))}
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+                    Tidak ada slot bundle aktif. Periksa preset visibility atau grouping di tab Settings.
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>

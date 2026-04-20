@@ -121,6 +121,14 @@ import {
 import { RencanaProduksiPreviewPane } from "@/features/production-flow/ui/components/rencana-produksi-preview-pane"
 import { RencanaProduksiUploadPane } from "@/features/production-flow/ui/components/rencana-produksi-upload-pane"
 import {
+  DEFAULT_BUNDLE_SLOT_GROUPING_CONFIG,
+  DEFAULT_GROUP_ID,
+  saveBundleSlotGroupingConfig,
+  subscribeBundleSlotGroupingConfig,
+  type BundleSlotGroup,
+  type BundleSlotGroupingConfig,
+} from "@/features/production-flow/data/bundle-slot-grouping-config-firestore"
+import {
   DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG,
   saveProductionFlowWeekGroupingConfig,
   subscribeProductionFlowWeekGroupingConfig,
@@ -142,6 +150,7 @@ import {
   type ProductionFlowBundleSlotId,
   type ProductionFlowPresetId,
 } from "@/features/production-flow/input/config"
+import { BundleSlotGroupingSettings } from "@/features/production-flow/ui/components/bundle-slot-grouping-settings"
 import { PresetVisibilitySettings } from "@/features/production-flow/ui/components/preset-visibility-settings"
 import {
   buildExportBaseFilename,
@@ -257,6 +266,12 @@ function buildLhpPresetMismatchMessage(workbook: XLSX.WorkBook, detected: Monthl
   return [`Preset terdeteksi ${detected}, bukan LHP Input FG`, formatLhpInputFgDebugInfo(inspectLhpInputFgWorkbook(workbook))].join("\n")
 }
 
+function generateGroupId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `group-${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
 function buildMppActionableError(message: string, monthKey: string): string {
   return [
     `Validasi parser MPP gagal: ${message}`,
@@ -308,6 +323,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     () => new Set(DEFAULT_PRESET_VISIBILITY_CONFIG.enabledPresets),
   )
   const [isSavingPresetVisibility, setIsSavingPresetVisibility] = useState(false)
+  const [bundleSlotGroupingConfig, setBundleSlotGroupingConfig] = useState<BundleSlotGroupingConfig>(
+    DEFAULT_BUNDLE_SLOT_GROUPING_CONFIG,
+  )
+  const [bundleSlotGroupingDraft, setBundleSlotGroupingDraft] = useState<BundleSlotGroup[]>(
+    DEFAULT_BUNDLE_SLOT_GROUPING_CONFIG.groups,
+  )
+  const [isSavingBundleSlotGrouping, setIsSavingBundleSlotGrouping] = useState(false)
   const [eepeFiles, setEepeFiles] = useState<File[]>([])
   const [eepeFileSummaries, setEepeFileSummaries] = useState<EepeFileSummary[]>([])
   const [eepeRecords, setEepeRecords] = useState<EepeDayRecord[]>([])
@@ -353,6 +375,15 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
     return false
   }, [presetVisibilityConfig.enabledPresets, presetVisibilityDraft])
+  const bundleSlotGroupingDraftSignature = useMemo(
+    () => JSON.stringify(bundleSlotGroupingDraft),
+    [bundleSlotGroupingDraft],
+  )
+  const bundleSlotGroupingSavedSignature = useMemo(
+    () => JSON.stringify(bundleSlotGroupingConfig.groups),
+    [bundleSlotGroupingConfig.groups],
+  )
+  const isBundleSlotGroupingDirty = bundleSlotGroupingDraftSignature !== bundleSlotGroupingSavedSignature
   const globalCustomEndDays = useMemo(() => {
     return weekGroupingDraftMode === "custom" ? parseCustomEndDaysInput(weekGroupingDraftInput) : []
   }, [weekGroupingDraftInput, weekGroupingDraftMode])
@@ -2614,6 +2645,20 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     return unsubscribe
   }, [projectId])
 
+  useEffect(() => {
+    const unsubscribe = subscribeBundleSlotGroupingConfig(
+      projectId,
+      (config) => {
+        setBundleSlotGroupingConfig(config)
+        setBundleSlotGroupingDraft(config.groups)
+      },
+      () => {
+        toast.error("Gagal memuat konfigurasi grouping bundle slot")
+      },
+    )
+    return unsubscribe
+  }, [projectId])
+
   const handleTogglePreset = useCallback((presetId: ProductionFlowPresetId) => {
     setPresetVisibilityDraft((prev) => {
       const next = new Set(prev)
@@ -2662,8 +2707,112 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     toast.success("Konfigurasi preset berhasil disimpan")
   }, [projectId, presetVisibilityDraft, user, userProfile?.fullName])
 
+  const handleCreateBundleSlotGroup = useCallback(() => {
+    setBundleSlotGroupingDraft((prev) => [
+      ...prev,
+      {
+        id: generateGroupId(),
+        name: `Grup ${prev.length}`,
+        slotIds: [],
+      },
+    ])
+  }, [])
+
+  const handleRenameBundleSlotGroup = useCallback((groupId: string, name: string) => {
+    setBundleSlotGroupingDraft((prev) =>
+      prev.map((group) =>
+        group.id === groupId
+          ? {
+              ...group,
+              name,
+            }
+          : group,
+      ),
+    )
+  }, [])
+
+  const handleDeleteBundleSlotGroup = useCallback((groupId: string) => {
+    if (groupId === DEFAULT_GROUP_ID) {
+      return
+    }
+
+    setBundleSlotGroupingDraft((prev) => {
+      const groupToDelete = prev.find((group) => group.id === groupId)
+      if (!groupToDelete) {
+        return prev
+      }
+
+      return prev.map((group) => {
+        if (group.id === groupId) {
+          return null
+        }
+
+        if (group.id === DEFAULT_GROUP_ID) {
+          return {
+            ...group,
+            slotIds: [...group.slotIds, ...groupToDelete.slotIds],
+          }
+        }
+
+        return group
+      }).filter((group): group is BundleSlotGroup => group !== null)
+    })
+  }, [])
+
+  const handleMoveBundleSlotToGroup = useCallback((slotId: ProductionFlowBundleSlotId, targetGroupId: string) => {
+    setBundleSlotGroupingDraft((prev) => {
+      if (!prev.some((group) => group.id === targetGroupId)) {
+        return prev
+      }
+
+      return prev.map((group) => {
+        const withoutSlot = group.slotIds.filter((currentSlotId) => currentSlotId !== slotId)
+
+        if (group.id === targetGroupId) {
+          return {
+            ...group,
+            slotIds: [...withoutSlot, slotId],
+          }
+        }
+
+        return {
+          ...group,
+          slotIds: withoutSlot,
+        }
+      })
+    })
+  }, [])
+
+  const handleResetBundleSlotGrouping = useCallback(() => {
+    setBundleSlotGroupingDraft(bundleSlotGroupingConfig.groups)
+  }, [bundleSlotGroupingConfig.groups])
+
+  const handleSaveBundleSlotGrouping = useCallback(async () => {
+    if (!user) {
+      toast.error("Login diperlukan untuk menyimpan konfigurasi grouping bundle slot")
+      return
+    }
+
+    setIsSavingBundleSlotGrouping(true)
+    const result = await saveBundleSlotGroupingConfig(projectId, {
+      groups: bundleSlotGroupingDraft,
+      updatedBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? undefined,
+      },
+    })
+    setIsSavingBundleSlotGrouping(false)
+
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+
+    toast.success("Konfigurasi grouping bundle slot berhasil disimpan")
+  }, [bundleSlotGroupingDraft, projectId, user, userProfile?.fullName])
+
   useEffect(() => {
-    if (uploadMode === "bundle" && tab !== "upload") {
+    if (uploadMode === "bundle" && tab === "preview") {
       setTab("upload")
     }
   }, [tab, uploadMode])
@@ -2838,6 +2987,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         bundleProgress={bundleProgress}
         bundleFilledCount={bundleFilledSlotIds.length}
         bundleStatusCounts={bundleStatusCounts}
+        bundleSlotGroupingDraft={bundleSlotGroupingDraft}
         isSavingBundle={isSavingBundle}
         handleBundleSlotFiles={handleBundleSlotFiles}
         clearBundleSlot={clearBundleSlot}
@@ -2898,6 +3048,21 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         isDirty={isPresetVisibilityDirty}
         updatedAt={presetVisibilityConfig.updatedAt}
         updatedBy={presetVisibilityConfig.updatedBy}
+        user={user}
+      />
+
+      <BundleSlotGroupingSettings
+        draftGroups={bundleSlotGroupingDraft}
+        onCreateGroup={handleCreateBundleSlotGroup}
+        onDeleteGroup={handleDeleteBundleSlotGroup}
+        onRenameGroup={handleRenameBundleSlotGroup}
+        onMoveSlot={handleMoveBundleSlotToGroup}
+        onSave={handleSaveBundleSlotGrouping}
+        onReset={handleResetBundleSlotGrouping}
+        isSaving={isSavingBundleSlotGrouping}
+        isDirty={isBundleSlotGroupingDirty}
+        updatedAt={bundleSlotGroupingConfig.updatedAt}
+        updatedBy={bundleSlotGroupingConfig.updatedBy}
         user={user}
       />
 

@@ -186,15 +186,15 @@ function DraggableSlotChip({ slotId, groupId, isDesktop }: DraggableSlotChipProp
       type="button"
       style={style}
       className={cn(
-        "inline-flex items-center gap-2 rounded-full border bg-background px-3 py-2 text-left text-xs font-medium shadow-sm transition-opacity",
+        "inline-flex h-8 items-center gap-1.5 rounded-full border bg-background px-2.5 text-left text-xs font-medium leading-none shadow-sm transition-opacity",
         isDesktop ? "cursor-grab active:cursor-grabbing" : "cursor-default",
         isDragging && "opacity-60",
       )}
       {...attributes}
       {...listeners}
     >
-      {isDesktop ? <GripVertical className="h-3.5 w-3.5 text-muted-foreground" /> : null}
-      <span>{slot.label}</span>
+      {isDesktop ? <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground" /> : null}
+      <span className="max-w-[180px] truncate">{slot.label}</span>
     </button>
   )
 }

@@ -76,35 +76,48 @@ export function buildPlanVsActualAoa(
   // 3a. From mappings (per-LINE)
   for (const m of mappings) {
     const line = normalizeLineCode(m.lineCode || resolveGroupLine(m))
-    const rpDataRow = m.rpItemNo
-      ? (rpRowMap.get(m.rpItemNo) ?? []).find((row) => normalizeLineCode(String(row[0] ?? '')) === line)
-      : undefined
-    const lhpDataRow = m.lhpItemNo
-      ? (lhpRowMap.get(m.lhpItemNo) ?? []).find((row) => normalizeLineCode(String(row[0] ?? '')) === line)
-      : undefined
-    const hasRp = !!rpDataRow
-    const hasLhp = !!lhpDataRow
+    const rpItemNos = getSourceItemNos(m, 'rpUpdate')
+    const lhpItemNos = getSourceItemNos(m, 'lhp')
+    const rpRows = collectRowsByLineAndItemNos(rpRowMap, rpItemNos, line)
+    const lhpRows = collectRowsByLineAndItemNos(lhpRowMap, lhpItemNos, line)
+    const hasRp = rpRows.length > 0
+    const hasLhp = lhpRows.length > 0
     const rank = (hasRp && hasLhp) ? 0 : hasRp ? 1 : 2
+
+    const [rpDisplayNo, rpDisplayName] = buildGroupMetaDisplay(
+      rpItemNos,
+      getSourceItemNames(m, 'rpUpdate'),
+      '—',
+      '(Tanpa pasangan)',
+    )
+    const [lhpDisplayNo, lhpDisplayName] = buildGroupMetaDisplay(
+      lhpItemNos,
+      getSourceItemNames(m, 'lhp'),
+      '—',
+      '(Tanpa pasangan)',
+    )
 
     groups.push({
       line,
       rank,
-      sortCode: m.rpItemNo || m.lhpItemNo || '',
-      actualItemName: m.lhpItemName || '',
-      row: buildHorizontalRow(
+      sortCode: m.groupName || rpItemNos[0] || lhpItemNos[0] || '',
+      actualItemName: lhpDisplayName || '',
+      row: buildHorizontalRowGroup(
         line,
-        m.rpItemNo || '—', m.rpItemName || '(Tanpa pasangan)',
-        m.lhpItemNo || '—', m.lhpItemName || '(Tanpa pasangan)',
-        hasRp ? rpDataRow : undefined,
-        hasLhp ? lhpDataRow : undefined,
+        rpDisplayNo,
+        rpDisplayName,
+        lhpDisplayNo,
+        lhpDisplayName,
+        rpRows,
+        lhpRows,
         descriptors,
         rpResolver,
         lhpResolver,
       ),
     })
 
-    if (m.rpItemNo) usedRpNos.add(makeLineItemKey(line, m.rpItemNo))
-    if (m.lhpItemNo) usedLhpNos.add(makeLineItemKey(line, m.lhpItemNo))
+    rpItemNos.forEach((itemNo) => usedRpNos.add(makeLineItemKey(line, itemNo)))
+    lhpItemNos.forEach((itemNo) => usedLhpNos.add(makeLineItemKey(line, itemNo)))
   }
 
   // 3b. Unmatched RP items
@@ -823,6 +836,47 @@ function buildHorizontalRow(
   return row
 }
 
+function buildHorizontalRowGroup(
+  line: string,
+  rpItemNo: string,
+  rpItemName: string,
+  lhpItemNo: string,
+  lhpItemName: string,
+  rpSourceRows: CellValue[][],
+  lhpSourceRows: CellValue[][],
+  descriptors: ColDescriptor[],
+  rpResolver: SourceRowResolver,
+  lhpResolver: SourceRowResolver,
+): CellValue[] {
+  const row: CellValue[] = [line, rpItemNo, rpItemName, lhpItemNo, lhpItemName]
+
+  for (const desc of descriptors) {
+    if (!desc.include) continue
+
+    let rpVal: CellValue
+    let lhpVal: CellValue
+
+    if (desc.type === 'daily') {
+      rpVal = getAggregatedSourceValue(rpSourceRows, desc, rpResolver)
+      lhpVal = getAggregatedSourceValue(lhpSourceRows, desc, lhpResolver)
+    } else if (desc.recalcDailyIndices.length > 0) {
+      rpVal = getAggregatedSourceSum(rpSourceRows, desc.recalcDailyIndices, rpResolver)
+      lhpVal = getAggregatedSourceSum(lhpSourceRows, desc.recalcDailyIndices, lhpResolver)
+    } else {
+      rpVal = getAggregatedSourceValue(rpSourceRows, desc, rpResolver)
+      lhpVal = getAggregatedSourceValue(lhpSourceRows, desc, lhpResolver)
+    }
+
+    row.push(rpVal, lhpVal)
+
+    if (desc.type !== 'daily') {
+      row.push(calcPercentage(rpVal, lhpVal))
+    }
+  }
+
+  return row
+}
+
 function buildHorizontalRowDual(
   line: string,
   awalItemNo: string,
@@ -990,15 +1044,15 @@ function collectRowsByLineAndItemNos(
 }
 
 function getSourceItemNos(mapping: ItemMappingByLine, source: "rpAwal" | "rpUpdate" | "lhp"): string[] {
-  if (source === "rpAwal") return mapping.rpAwalItemNos?.filter(Boolean) ?? []
-  if (source === "rpUpdate") return mapping.rpItemNos?.filter(Boolean) ?? []
-  return mapping.lhpItemNos?.filter(Boolean) ?? []
+  if (source === "rpAwal") return mapping.rpAwalItemNos?.filter(Boolean) ?? (mapping.rpAwalItemNo ? [mapping.rpAwalItemNo] : [])
+  if (source === "rpUpdate") return mapping.rpItemNos?.filter(Boolean) ?? (mapping.rpItemNo ? [mapping.rpItemNo] : [])
+  return mapping.lhpItemNos?.filter(Boolean) ?? (mapping.lhpItemNo ? [mapping.lhpItemNo] : [])
 }
 
 function getSourceItemNames(mapping: ItemMappingByLine, source: "rpAwal" | "rpUpdate" | "lhp"): string[] {
-  if (source === "rpAwal") return mapping.rpAwalItemNames?.filter(Boolean) ?? []
-  if (source === "rpUpdate") return mapping.rpItemNames?.filter(Boolean) ?? []
-  return mapping.lhpItemNames?.filter(Boolean) ?? []
+  if (source === "rpAwal") return mapping.rpAwalItemNames?.filter(Boolean) ?? (mapping.rpAwalItemName ? [mapping.rpAwalItemName] : [])
+  if (source === "rpUpdate") return mapping.rpItemNames?.filter(Boolean) ?? (mapping.rpItemName ? [mapping.rpItemName] : [])
+  return mapping.lhpItemNames?.filter(Boolean) ?? (mapping.lhpItemName ? [mapping.lhpItemName] : [])
 }
 
 function buildGroupMetaDisplay(

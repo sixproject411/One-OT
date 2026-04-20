@@ -69,6 +69,7 @@ import {
   type DateDisplayMode,
 } from "@/features/production-flow/ui/lib/date-display"
 import { buildPlanVsActualDisplayModel } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
+import { PlanVsActualVisualization } from "@/features/production-flow/ui/components/plan-vs-actual-visualization"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 function parsePercentValue(raw: CellValue): number | null {
@@ -1976,22 +1977,31 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
           </TabsList>
 
           <TabsContent value="pva" className="mt-0">
-            <div style={pvaStyleCssVars}>
-              <VirtualizedGrid
-                preview={pvaPreview}
-                density={density}
-                jumpRowInput={jumpRowInput}
-                jumpColInput={jumpColInput}
-                headerMode={headerMode}
-                dateDisplayMode={dateDisplayMode}
-                columnWidths={columnWidths}
-                tableModel={pvaTableModel}
-                getRowClassName={pvaRowClassName}
-                getCellClassName={pvaCellClassName}
-                centerAlignAllContent
-                decimalPlaces={decimalPlaces}
-                percentDecimalPlaces={percentDecimalPlaces}
+            <div className="space-y-3 sm:space-y-4">
+              <PlanVsActualVisualization
+                title="Visualisasi Plan vs Actual"
+                description="Grouped bar chart untuk membandingkan Actual terhadap Plan Awal, Plan Update, atau keduanya dari data yang sedang tampil."
+                displayAoa={filteredDisplayAoa ?? []}
+                metaCount={metaCount}
               />
+
+              <div style={pvaStyleCssVars}>
+                <VirtualizedGrid
+                  preview={pvaPreview}
+                  density={density}
+                  jumpRowInput={jumpRowInput}
+                  jumpColInput={jumpColInput}
+                  headerMode={headerMode}
+                  dateDisplayMode={dateDisplayMode}
+                  columnWidths={columnWidths}
+                  tableModel={pvaTableModel}
+                  getRowClassName={pvaRowClassName}
+                  getCellClassName={pvaCellClassName}
+                  centerAlignAllContent
+                  decimalPlaces={decimalPlaces}
+                  percentDecimalPlaces={percentDecimalPlaces}
+                />
+              </div>
             </div>
           </TabsContent>
 
@@ -2003,6 +2013,13 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                   Tabel Plan vs Actual teragregasi per cluster. Group yang belum masuk cluster tidak ditampilkan.
                 </p>
               </div>
+
+              <PlanVsActualVisualization
+                title="Visualisasi PvA Cluster"
+                description="Grouped bar chart dengan selector perbandingan plan yang mengikuti hasil agregasi cluster saat ini."
+                displayAoa={clusterFilteredDisplayAoa ?? []}
+                metaCount={metaCount}
+              />
 
               <div style={pvaStyleCssVars}>
                 {pvaClusterPreview && pvaClusterTableModel ? (
@@ -2038,6 +2055,13 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                   Rekap Plan vs Actual per LINE dan gramasi. Data Awal, Update, dan Actual dikelompokkan berdasarkan gramasi masing-masing sumber.
                 </p>
               </div>
+
+              <PlanVsActualVisualization
+                title="Visualisasi PvA per Gramasi"
+                description="Grouped bar chart yang memakai data gramasi hasil filter dan konfigurasi gramasi aktif."
+                displayAoa={gramasiFilteredDisplayAoa ?? []}
+                metaCount={gramasiMetaCount}
+              />
 
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline" className="h-7 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">

@@ -52,8 +52,6 @@ import { subscribeRpWaferByMonth, type RpWaferSavedDocument } from "@/features/p
 import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import type { PvaVariantMappingConfig } from "@/features/production-flow/input/config"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
-import { PlanVsActualCharts } from "@/features/production-flow/ui/components/plan-vs-actual-charts"
-import { PlanVsActualPareto } from "@/features/production-flow/ui/components/plan-vs-actual-pareto"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
   buildDateFormattedAoA,
@@ -69,7 +67,6 @@ import {
   DATE_DISPLAY_MODE_OPTIONS,
   type DateDisplayMode,
 } from "@/features/production-flow/ui/lib/date-display"
-import { buildPlanVsActualAnalyticsIndex } from "@/features/production-flow/ui/lib/plan-vs-actual-analytics"
 import { buildPlanVsActualDisplayModel } from "@/features/production-flow/ui/lib/plan-vs-actual-display"
 import { useAuth } from "@/lib/firebase/auth-context"
 
@@ -642,7 +639,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     DEFAULT_PVA_GRAMASI_CONFIG.variantMappings,
   )
   const [isSavingGramasiConfig, setIsSavingGramasiConfig] = useState(false)
-  const [selectedChartLine, setSelectedChartLine] = useState("")
   const [isPvaStyleOpen, setIsPvaStyleOpen] = useState(false)
   const [isGramasiConfigOpen, setIsGramasiConfigOpen] = useState(false)
   const [isSavingPvaStyle, setIsSavingPvaStyle] = useState(false)
@@ -1093,11 +1089,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
 
   const gramasiDisplayAoa = gramasiDisplayModel.displayAoa
 
-  const analyticsIndex = useMemo(() => {
-    if (!displayAoa || !mergedAoa) return null
-    return buildPlanVsActualAnalyticsIndex(displayAoa, mergedAoa, false, false, false)
-  }, [displayAoa, mergedAoa])
-
   // Reset column widths when hide-meta toggles or cutoff change
   useEffect(() => {
     setColumnWidths([])
@@ -1263,21 +1254,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const gramasiTableModel = useMemo((): PreviewTableModel | null => {
     return buildPvaTableModel(gramasiFilteredDisplayAoa)
   }, [gramasiFilteredDisplayAoa])
-
-  const availableChartLines = useMemo(() => {
-    return analyticsIndex?.availableLines ?? []
-  }, [analyticsIndex])
-
-  useEffect(() => {
-    if (availableChartLines.length === 0) {
-      if (selectedChartLine !== "") setSelectedChartLine("")
-      return
-    }
-
-    if (!selectedChartLine || !availableChartLines.includes(selectedChartLine)) {
-      setSelectedChartLine(availableChartLines[0])
-    }
-  }, [availableChartLines, selectedChartLine])
 
   const pvaRowClassName = useCallback(
     (rowIndex: number) => getPvaRowTintClass(getPvaRowTint(filteredDisplayAoa, rowIndex)),
@@ -2706,23 +2682,6 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
               </div>
             )}
           </div>
-        </div>
-
-        <div className="mt-3 sm:mt-4">
-          {analyticsIndex && selectedChartLine ? (
-            <>
-              <PlanVsActualCharts
-                analyticsIndex={analyticsIndex}
-                availableLines={availableChartLines}
-                selectedLine={selectedChartLine}
-                onSelectedLineChange={setSelectedChartLine}
-              />
-              <PlanVsActualPareto
-                analyticsIndex={analyticsIndex}
-                selectedLine={selectedChartLine}
-              />
-            </>
-          ) : null}
         </div>
       </CardContent>
     </Card>

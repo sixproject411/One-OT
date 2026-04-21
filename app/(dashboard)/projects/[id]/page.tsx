@@ -14,10 +14,6 @@ import {
   TechnicalWarehouseDashboard,
 } from "@/components/dashboard"
 import { ProjectAccessRoute } from "@/components/auth/project-access-route"
-import {
-  SHIFT_REPORT_BUILDER_PROJECT_ID,
-  SHIFT_REPORT_BUILDER_PROJECT_META,
-} from "@/features/shift-report-builder"
 import { getProjectById } from "@/lib/firebase/projects"
 
 interface ProjectDetailPageProps {
@@ -28,8 +24,7 @@ export default async function ProjectDetailPage({
   params,
 }: ProjectDetailPageProps) {
   const { id } = await params
-  const firestoreProject = await getProjectById(id)
-  const project = firestoreProject ?? (id === SHIFT_REPORT_BUILDER_PROJECT_ID ? SHIFT_REPORT_BUILDER_PROJECT_META : null)
+  const project = await getProjectById(id)
 
   if (!project) {
     notFound()
@@ -112,7 +107,7 @@ export default async function ProjectDetailPage({
         accentColor={project.accentColor}
       />
     )
-  } else if (project.id === SHIFT_REPORT_BUILDER_PROJECT_ID) {
+  } else if (project.id === "shift-report-builder") {
     dashboard = (
       <ShiftReportBuilderDashboard
         projectId={project.id}
@@ -141,7 +136,7 @@ export default async function ProjectDetailPage({
 
   return (
     <ProjectAccessRoute
-      allowedUserIds={"allowedUserIds" in project ? project.allowedUserIds : undefined}
+      allowedUserIds={project.allowedUserIds}
       projectName={project.name}
     >
       {dashboard}

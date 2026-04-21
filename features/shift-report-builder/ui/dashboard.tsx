@@ -66,7 +66,6 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
-import { useIsMobile } from "@/hooks/use-mobile"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { type AccentColor, getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
@@ -162,7 +161,7 @@ function InlineSuggestions({
 
   return (
     <div className="flex flex-wrap gap-2">
-      {items.slice(0, 8).map((item) => (
+      {items.slice(0, 6).map((item) => (
         <button
           key={item}
           type="button"
@@ -219,7 +218,7 @@ function LineEditor({
 
   return (
     <Card className="border-border/70 bg-card/90 shadow-sm">
-      <CardHeader className="space-y-4 pb-4">
+      <CardHeader className="space-y-4 p-4 pb-4 sm:p-6 sm:pb-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <CardTitle className="text-base sm:text-lg">Line {line?.lineNumber || index + 1}</CardTitle>
@@ -237,7 +236,7 @@ function LineEditor({
           </div>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <div className="space-y-2">
             <Label htmlFor={`${lineId}-line-number`}>Line</Label>
             <Input id={`${lineId}-line-number`} placeholder="1" {...form.register(`lines.${index}.lineNumber`)} />
@@ -270,7 +269,7 @@ function LineEditor({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-5">
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
           {(["HT", "HK", "HL", "NS"] as const).map((category) => (
             <div key={category} className={cn("rounded-2xl border px-3 py-2 text-sm", getCategoryBadgeClass(category))}>
               <div className="font-medium">{category}</div>
@@ -286,7 +285,7 @@ function LineEditor({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 p-4 sm:p-6">
         {fields.map((field, assignmentIndex) => {
           const assignment = line?.assignments?.[assignmentIndex]
 
@@ -305,7 +304,7 @@ function LineEditor({
                 </Button>
               </div>
 
-              <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_140px]">
+              <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
                 <div className="space-y-2">
                   <Label htmlFor={`${field.id}-role`}>Role</Label>
                   <Input id={`${field.id}-role`} placeholder="ATM / BM / Packing" {...form.register(`lines.${index}.assignments.${assignmentIndex}.role`)} />
@@ -432,7 +431,6 @@ export function ShiftReportBuilderDashboard({
   accentColor,
 }: ShiftReportBuilderDashboardProps) {
   const { user, userProfile } = useAuth()
-  const isMobile = useIsMobile()
   const accent = getAccentClasses(accentColor)
   const form = useForm<ShiftReportFormInput, unknown, ShiftReportFormValues>({
     resolver: zodResolver(shiftReportFormSchema),
@@ -620,7 +618,7 @@ export function ShiftReportBuilderDashboard({
               <Database className="mr-2 h-4 w-4" />
               Master Data
             </Button>
-            <Button variant="outline" className="xl:hidden" onClick={() => setPreviewOpen(true)}>
+            <Button variant="outline" className="hidden sm:flex xl:hidden" onClick={() => setPreviewOpen(true)}>
               <Clipboard className="mr-2 h-4 w-4" />
               Preview
             </Button>
@@ -632,7 +630,7 @@ export function ShiftReportBuilderDashboard({
         }
       />
 
-      <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Card className="border-border/70">
           <CardContent className="p-4">
             <p className="text-sm text-muted-foreground">Total line</p>
@@ -663,11 +661,11 @@ export function ShiftReportBuilderDashboard({
         <form className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_400px] 2xl:grid-cols-[minmax(0,1fr)_440px]">
           <div className="space-y-6">
             <Card className="border-border/70 shadow-sm">
-              <CardHeader>
-                <CardTitle>Shift Header</CardTitle>
+              <CardHeader className="p-4 sm:p-6">
+                <CardTitle className="text-base sm:text-lg">Shift Header</CardTitle>
                 <CardDescription>Isi identitas laporan sebelum menambah line.</CardDescription>
               </CardHeader>
-              <CardContent className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <CardContent className="grid grid-cols-2 gap-4 p-4 pt-0 sm:p-6 sm:pt-0 md:grid-cols-3">
                 <div className="space-y-2">
                   <Label htmlFor="report-date">Tanggal</Label>
                   <Input id="report-date" type="date" {...form.register("date")} />
@@ -747,12 +745,12 @@ export function ShiftReportBuilderDashboard({
               ))}
             </div>
 
-            <div className="grid gap-6 xl:grid-cols-2">
+            <div className="grid gap-6 md:grid-cols-2">
               <Card className="border-border/70 shadow-sm">
-                <CardHeader>
+                <CardHeader className="p-4 sm:p-6">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <CardTitle>Non-Line Allocation</CardTitle>
+                      <CardTitle className="text-base sm:text-lg">Non-Line Allocation</CardTitle>
                       <CardDescription>Untuk checker, refill, tempel sticker, dan tugas non-line lainnya.</CardDescription>
                     </div>
                     <Button type="button" variant="outline" size="sm" onClick={() => allocationsFieldArray.append(createAllocation())}>
@@ -761,7 +759,7 @@ export function ShiftReportBuilderDashboard({
                     </Button>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-4 p-4 sm:p-6">
                   {allocationsFieldArray.fields.length === 0 && (
                     <div className="rounded-2xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
                       Belum ada alokasi non-line.
@@ -777,7 +775,7 @@ export function ShiftReportBuilderDashboard({
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
-                        <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_140px]">
+                        <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
                           <div className="space-y-2">
                             <Label htmlFor={`${field.id}-label`}>Task / Role</Label>
                             <Input id={`${field.id}-label`} placeholder="Checker / Refill / Tempel Sticker" {...form.register(`allocations.${index}.label`)} />
@@ -817,10 +815,10 @@ export function ShiftReportBuilderDashboard({
               </Card>
 
               <Card className="border-border/70 shadow-sm">
-                <CardHeader>
+                <CardHeader className="p-4 sm:p-6">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <CardTitle>Absences</CardTitle>
+                      <CardTitle className="text-base sm:text-lg">Absences</CardTitle>
                       <CardDescription>Catat cuti, izin, sakit, atau HL rolling off.</CardDescription>
                     </div>
                     <Button type="button" variant="outline" size="sm" onClick={() => absencesFieldArray.append(createAbsence())}>
@@ -829,7 +827,7 @@ export function ShiftReportBuilderDashboard({
                     </Button>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-4 p-4 sm:p-6">
                   {absencesFieldArray.fields.length === 0 && (
                     <div className="rounded-2xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
                       Belum ada data absensi.
@@ -845,7 +843,7 @@ export function ShiftReportBuilderDashboard({
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
-                        <div className="mt-4 grid gap-3 lg:grid-cols-[140px_minmax(0,1fr)]">
+                        <div className="mt-4 grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
                           <div className="space-y-2">
                             <Label>Reason</Label>
                             <Select value={absence?.reason || "Cuti"} onValueChange={(value) => form.setValue(`absences.${index}.reason`, value, { shouldDirty: true })}>
@@ -882,18 +880,14 @@ export function ShiftReportBuilderDashboard({
             </div>
 
             <Card className="border-border/70 shadow-sm">
-              <CardHeader>
-                <CardTitle>Catatan Shift</CardTitle>
+              <CardHeader className="p-4 sm:p-6">
+                <CardTitle className="text-base sm:text-lg">Catatan Shift</CardTitle>
                 <CardDescription>Gunakan untuk kendala umum, follow up, atau handover notes.</CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-4 sm:p-6">
                 <Textarea rows={6} placeholder="Tambahkan catatan akhir shift..." {...form.register("notes")} />
               </CardContent>
             </Card>
-
-            <div className="xl:hidden">
-              {!isMobile && <PreviewPanel preview={preview} values={values} draftState={draftState} />}
-            </div>
           </div>
 
           <div className="hidden xl:block">

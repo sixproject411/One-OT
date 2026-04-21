@@ -222,9 +222,6 @@ function LineEditor({
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <CardTitle className="text-base sm:text-lg">Line {line?.lineNumber || index + 1}</CardTitle>
-            <CardDescription>
-              Status, produk, dan pembagian manpower untuk line ini.
-            </CardDescription>
           </div>
           <div className="flex items-center gap-2 self-start">
             <Badge variant="outline" className="rounded-full">
@@ -259,7 +256,7 @@ function LineEditor({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-2 md:col-span-2">
+          <div className="col-span-2 space-y-2 md:col-span-2">
             <Label htmlFor={`${lineId}-product`}>Product</Label>
             <Input id={`${lineId}-product`} placeholder="Nama produk" {...form.register(`lines.${index}.productName`)} />
             <InlineSuggestions
@@ -343,7 +340,7 @@ function LineEditor({
                 <Label htmlFor={`${field.id}-people`}>People</Label>
                 <Textarea
                   id={`${field.id}-people`}
-                  rows={3}
+                  rows={2}
                   placeholder="Pisahkan nama dengan koma, tanda +, atau baris baru"
                   {...form.register(`lines.${index}.assignments.${assignmentIndex}.peopleText`)}
                 />
@@ -389,7 +386,7 @@ function PreviewPanel({
 
   return (
     <Card className="border-border/70 bg-card/95 shadow-sm xl:sticky xl:top-6">
-      <CardHeader className="space-y-3">
+      <CardHeader className="space-y-3 p-4 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
             <CardTitle className="text-base sm:text-lg">WhatsApp Preview</CardTitle>
@@ -414,7 +411,7 @@ function PreviewPanel({
           </div>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
         <pre className="max-h-[70svh] overflow-auto rounded-2xl border border-border bg-muted/30 p-4 text-[12px] leading-6 whitespace-pre-wrap sm:text-[13px]">
           {preview || "Preview akan muncul di sini."}
         </pre>
@@ -602,7 +599,7 @@ export function ShiftReportBuilderDashboard({
   )
 
   return (
-    <div className="px-4 pb-28 pt-6 sm:px-6 lg:px-10 xl:pb-10">
+    <div className="px-4 pb-20 pt-6 sm:px-6 lg:px-10 xl:pb-10">
       <ProjectDashboardHeader
         projectName={projectName}
         projectDescription={projectDescription}
@@ -622,7 +619,7 @@ export function ShiftReportBuilderDashboard({
               <Clipboard className="mr-2 h-4 w-4" />
               Preview
             </Button>
-            <Button onClick={handleCopyPreview}>
+            <Button className="hidden sm:inline-flex" onClick={handleCopyPreview}>
               <Copy className="mr-2 h-4 w-4" />
               Copy WA
             </Button>
@@ -645,7 +642,7 @@ export function ShiftReportBuilderDashboard({
         </Card>
         <Card className="border-border/70">
           <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Non-line allocations</p>
+            <p className="text-sm text-muted-foreground">Non-line</p>
             <p className="mt-2 text-2xl font-semibold">{values.allocations.length}</p>
           </CardContent>
         </Card>
@@ -719,7 +716,7 @@ export function ShiftReportBuilderDashboard({
                   <h2 className="text-lg font-semibold">Line Blocks</h2>
                   <p className="text-sm text-muted-foreground">Tambah line sebanyak yang dibutuhkan untuk satu shift.</p>
                 </div>
-                <Button type="button" onClick={() => linesFieldArray.append(createLine())}>
+                <Button type="button" className="hidden sm:inline-flex" onClick={() => linesFieldArray.append(createLine())}>
                   <Plus className="mr-2 h-4 w-4" />
                   Add Line
                 </Button>
@@ -798,7 +795,7 @@ export function ShiftReportBuilderDashboard({
                         </div>
                         <div className="mt-4 space-y-2">
                           <Label htmlFor={`${field.id}-people`}>People</Label>
-                          <Textarea id={`${field.id}-people`} rows={3} placeholder="Nama dipisah koma atau baris baru" {...form.register(`allocations.${index}.peopleText`)} />
+                           <Textarea id={`${field.id}-people`} rows={2} placeholder="Nama dipisah koma atau baris baru" {...form.register(`allocations.${index}.peopleText`)} />
                           <InlineSuggestions
                             items={config.employees}
                             onPick={(value) => {
@@ -861,7 +858,7 @@ export function ShiftReportBuilderDashboard({
                           </div>
                           <div className="space-y-2">
                             <Label htmlFor={`${field.id}-people`}>People</Label>
-                            <Textarea id={`${field.id}-people`} rows={3} placeholder="Nama dipisah koma atau baris baru" {...form.register(`absences.${index}.peopleText`)} />
+                             <Textarea id={`${field.id}-people`} rows={2} placeholder="Nama dipisah koma atau baris baru" {...form.register(`absences.${index}.peopleText`)} />
                             <InlineSuggestions
                               items={config.employees}
                               onPick={(value) => {
@@ -898,15 +895,15 @@ export function ShiftReportBuilderDashboard({
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 xl:hidden">
         <div className="mx-auto flex max-w-4xl items-center gap-2">
-          <Button type="button" variant="outline" className="flex-1" onClick={() => setPreviewOpen(true)}>
+          <Button type="button" variant="outline" className="h-11 flex-1" onClick={() => setPreviewOpen(true)}>
             <Clipboard className="mr-2 h-4 w-4" />
             Preview
           </Button>
-          <Button type="button" variant="outline" className="flex-1" onClick={() => linesFieldArray.append(createLine())}>
+          <Button type="button" variant="outline" className="h-11 flex-1" onClick={() => linesFieldArray.append(createLine())}>
             <Plus className="mr-2 h-4 w-4" />
             Add Line
           </Button>
-          <Button type="button" className="flex-1" onClick={handleCopyPreview}>
+          <Button type="button" className="h-11 flex-1" onClick={handleCopyPreview}>
             <Copy className="mr-2 h-4 w-4" />
             Copy WA
           </Button>
@@ -922,7 +919,7 @@ export function ShiftReportBuilderDashboard({
           <div className="px-4 pb-24 sm:px-6">
             <PreviewPanel preview={preview} values={values} draftState={draftState} />
           </div>
-          <SheetFooter className="border-t border-border bg-background/95 px-4 py-3 sm:px-6">
+          <SheetFooter className="sticky bottom-0 border-t border-border bg-background/95 px-4 py-3 sm:px-6">
             <Button onClick={handleCopyPreview}>
               <Copy className="mr-2 h-4 w-4" />
               Copy WhatsApp Text
@@ -941,11 +938,11 @@ export function ShiftReportBuilderDashboard({
           </SheetHeader>
           <div className="space-y-5 px-4 pb-24 sm:px-6">
             <Card className="border-border/70">
-              <CardHeader>
+              <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base">Employees</CardTitle>
                 <CardDescription>Satu nama per baris atau pisahkan dengan koma.</CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
                 <Textarea
                   rows={8}
                   value={configForm.employeesText}
@@ -954,11 +951,11 @@ export function ShiftReportBuilderDashboard({
               </CardContent>
             </Card>
             <Card className="border-border/70">
-              <CardHeader>
+              <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base">Products</CardTitle>
                 <CardDescription>Dipakai sebagai quick-pick saat mengisi line.</CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
                 <Textarea
                   rows={6}
                   value={configForm.productsText}
@@ -967,11 +964,11 @@ export function ShiftReportBuilderDashboard({
               </CardContent>
             </Card>
             <Card className="border-border/70">
-              <CardHeader>
+              <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base">Roles</CardTitle>
                 <CardDescription>Tambahkan role gabungan seperti Feeder + Sortir jika perlu.</CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
                 <Textarea
                   rows={6}
                   value={configForm.rolesText}

@@ -217,8 +217,8 @@ function LineEditor({
   })
 
   return (
-    <Card className="border-border/70 bg-card/90 shadow-sm">
-      <CardHeader className="space-y-4 p-4 pb-4 sm:p-6 sm:pb-4">
+    <Card className="border-border/70 bg-card/90 py-0 shadow-sm gap-0">
+      <CardHeader className="gap-4 p-4 pb-4 sm:p-6 sm:pb-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <CardTitle className="text-base sm:text-lg">Line {line?.lineNumber || index + 1}</CardTitle>
@@ -266,14 +266,14 @@ function LineEditor({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+        <div className="grid items-start grid-cols-3 gap-2 sm:grid-cols-5">
           {(["HT", "HK", "HL", "NS"] as const).map((category) => (
             <div key={category} className={cn("rounded-2xl border px-3 py-2 text-sm", getCategoryBadgeClass(category))}>
               <div className="font-medium">{category}</div>
               <div className="text-xs opacity-80">{counts[category]} orang</div>
             </div>
           ))}
-          <div className="space-y-2 rounded-2xl border border-border bg-background px-3 py-2 text-sm">
+          <div className="self-start space-y-2 rounded-2xl border border-border bg-background px-3 py-2 text-sm">
             <Label htmlFor={`${lineId}-std`} className="text-xs text-muted-foreground">
               Std MP
             </Label>
@@ -282,12 +282,12 @@ function LineEditor({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-4 p-4 sm:p-6">
+      <CardContent className="space-y-3 p-4 sm:p-6">
         {fields.map((field, assignmentIndex) => {
           const assignment = line?.assignments?.[assignmentIndex]
 
           return (
-            <div key={field.id} className="rounded-2xl border border-border/70 bg-background p-4">
+            <div key={field.id} className="rounded-2xl border border-border/70 bg-background p-3">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-sm font-medium">Assignment {assignmentIndex + 1}</p>
                 <Button
@@ -301,7 +301,7 @@ function LineEditor({
                 </Button>
               </div>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
+              <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
                 <div className="space-y-2">
                   <Label htmlFor={`${field.id}-role`}>Role</Label>
                   <Input id={`${field.id}-role`} placeholder="ATM / BM / Packing" {...form.register(`lines.${index}.assignments.${assignmentIndex}.role`)} />
@@ -336,7 +336,7 @@ function LineEditor({
                 </div>
               </div>
 
-              <div className="mt-4 space-y-2">
+              <div className="mt-3 space-y-2">
                 <Label htmlFor={`${field.id}-people`}>People</Label>
                 <Textarea
                   id={`${field.id}-people`}
@@ -385,7 +385,7 @@ function PreviewPanel({
   const lineCount = values.lines.filter((line) => line.lineNumber || line.productName || line.assignments.some((item) => item.peopleText || item.role)).length
 
   return (
-    <Card className="border-border/70 bg-card/95 shadow-sm xl:sticky xl:top-6">
+    <Card className="border-border/70 bg-card/95 py-0 shadow-sm gap-0 xl:sticky xl:top-6">
       <CardHeader className="space-y-3 p-4 sm:p-6">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -628,28 +628,28 @@ export function ShiftReportBuilderDashboard({
       />
 
       <div className="mt-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <Card className="border-border/70">
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Total line</p>
-            <p className="mt-2 text-2xl font-semibold">{values.lines.length}</p>
+        <Card className="border-border/70 py-0 gap-0">
+          <CardContent className="p-3">
+            <p className="text-xs text-muted-foreground">Total line</p>
+            <p className="text-xl font-semibold">{values.lines.length}</p>
           </CardContent>
         </Card>
-        <Card className="border-border/70">
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Assigned people</p>
-            <p className="mt-2 text-2xl font-semibold">{totalAssignedPeople}</p>
+        <Card className="border-border/70 py-0 gap-0">
+          <CardContent className="p-3">
+            <p className="text-xs text-muted-foreground">Assigned people</p>
+            <p className="text-xl font-semibold">{totalAssignedPeople}</p>
           </CardContent>
         </Card>
-        <Card className="border-border/70">
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Non-line</p>
-            <p className="mt-2 text-2xl font-semibold">{values.allocations.length}</p>
+        <Card className="border-border/70 py-0 gap-0">
+          <CardContent className="p-3">
+            <p className="text-xs text-muted-foreground">Non-line</p>
+            <p className="text-xl font-semibold">{values.allocations.length}</p>
           </CardContent>
         </Card>
-        <Card className="border-border/70">
-          <CardContent className="p-4">
-            <p className="text-sm text-muted-foreground">Absences</p>
-            <p className="mt-2 text-2xl font-semibold">{values.absences.length}</p>
+        <Card className="border-border/70 py-0 gap-0">
+          <CardContent className="p-3">
+            <p className="text-xs text-muted-foreground">Absences</p>
+            <p className="text-xl font-semibold">{values.absences.length}</p>
           </CardContent>
         </Card>
       </div>
@@ -657,7 +657,7 @@ export function ShiftReportBuilderDashboard({
       <Form {...form}>
         <form className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_400px] 2xl:grid-cols-[minmax(0,1fr)_440px]">
           <div className="space-y-6">
-            <Card className="border-border/70 shadow-sm">
+            <Card className="border-border/70 py-0 shadow-sm gap-0">
               <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base sm:text-lg">Shift Header</CardTitle>
                 <CardDescription>Isi identitas laporan sebelum menambah line.</CardDescription>
@@ -743,7 +743,7 @@ export function ShiftReportBuilderDashboard({
             </div>
 
             <div className="grid gap-6 md:grid-cols-2">
-              <Card className="border-border/70 shadow-sm">
+              <Card className="border-border/70 py-0 shadow-sm gap-0">
                 <CardHeader className="p-4 sm:p-6">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -756,7 +756,7 @@ export function ShiftReportBuilderDashboard({
                     </Button>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4 p-4 sm:p-6">
+                <CardContent className="space-y-3 p-4 pt-0 sm:p-6 sm:pt-0">
                   {allocationsFieldArray.fields.length === 0 && (
                     <div className="rounded-2xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
                       Belum ada alokasi non-line.
@@ -765,14 +765,14 @@ export function ShiftReportBuilderDashboard({
                   {allocationsFieldArray.fields.map((field, index) => {
                     const allocation = values.allocations[index]
                     return (
-                      <div key={field.id} className="rounded-2xl border border-border/70 bg-background p-4">
+                      <div key={field.id} className="rounded-2xl border border-border/70 bg-background p-3">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-sm font-medium">Allocation {index + 1}</p>
                           <Button type="button" variant="ghost" size="icon" onClick={() => allocationsFieldArray.remove(index)}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
-                        <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
+                        <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_140px]">
                           <div className="space-y-2">
                             <Label htmlFor={`${field.id}-label`}>Task / Role</Label>
                             <Input id={`${field.id}-label`} placeholder="Checker / Refill / Tempel Sticker" {...form.register(`allocations.${index}.label`)} />
@@ -793,7 +793,7 @@ export function ShiftReportBuilderDashboard({
                             </Select>
                           </div>
                         </div>
-                        <div className="mt-4 space-y-2">
+                        <div className="mt-3 space-y-2">
                           <Label htmlFor={`${field.id}-people`}>People</Label>
                            <Textarea id={`${field.id}-people`} rows={2} placeholder="Nama dipisah koma atau baris baru" {...form.register(`allocations.${index}.peopleText`)} />
                           <InlineSuggestions
@@ -811,7 +811,7 @@ export function ShiftReportBuilderDashboard({
                 </CardContent>
               </Card>
 
-              <Card className="border-border/70 shadow-sm">
+              <Card className="border-border/70 py-0 shadow-sm gap-0">
                 <CardHeader className="p-4 sm:p-6">
                   <div className="flex items-center justify-between gap-3">
                     <div>
@@ -824,7 +824,7 @@ export function ShiftReportBuilderDashboard({
                     </Button>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4 p-4 sm:p-6">
+                <CardContent className="space-y-3 p-4 pt-0 sm:p-6 sm:pt-0">
                   {absencesFieldArray.fields.length === 0 && (
                     <div className="rounded-2xl border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
                       Belum ada data absensi.
@@ -833,14 +833,14 @@ export function ShiftReportBuilderDashboard({
                   {absencesFieldArray.fields.map((field, index) => {
                     const absence = values.absences[index]
                     return (
-                      <div key={field.id} className="rounded-2xl border border-border/70 bg-background p-4">
+                      <div key={field.id} className="rounded-2xl border border-border/70 bg-background p-3">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-sm font-medium">Absence {index + 1}</p>
                           <Button type="button" variant="ghost" size="icon" onClick={() => absencesFieldArray.remove(index)}>
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         </div>
-                        <div className="mt-4 grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
+                        <div className="mt-3 grid gap-3 sm:grid-cols-[140px_minmax(0,1fr)]">
                           <div className="space-y-2">
                             <Label>Reason</Label>
                             <Select value={absence?.reason || "Cuti"} onValueChange={(value) => form.setValue(`absences.${index}.reason`, value, { shouldDirty: true })}>
@@ -876,12 +876,12 @@ export function ShiftReportBuilderDashboard({
               </Card>
             </div>
 
-            <Card className="border-border/70 shadow-sm">
+              <Card className="border-border/70 py-0 shadow-sm gap-0">
               <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base sm:text-lg">Catatan Shift</CardTitle>
                 <CardDescription>Gunakan untuk kendala umum, follow up, atau handover notes.</CardDescription>
               </CardHeader>
-              <CardContent className="p-4 sm:p-6">
+              <CardContent className="p-4 pt-0 sm:p-6 sm:pt-0">
                 <Textarea rows={6} placeholder="Tambahkan catatan akhir shift..." {...form.register("notes")} />
               </CardContent>
             </Card>
@@ -937,7 +937,7 @@ export function ShiftReportBuilderDashboard({
             </SheetDescription>
           </SheetHeader>
           <div className="space-y-5 px-4 pb-24 sm:px-6">
-            <Card className="border-border/70">
+            <Card className="border-border/70 py-0 gap-0">
               <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base">Employees</CardTitle>
                 <CardDescription>Satu nama per baris atau pisahkan dengan koma.</CardDescription>
@@ -950,7 +950,7 @@ export function ShiftReportBuilderDashboard({
                 />
               </CardContent>
             </Card>
-            <Card className="border-border/70">
+            <Card className="border-border/70 py-0 gap-0">
               <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base">Products</CardTitle>
                 <CardDescription>Dipakai sebagai quick-pick saat mengisi line.</CardDescription>
@@ -963,7 +963,7 @@ export function ShiftReportBuilderDashboard({
                 />
               </CardContent>
             </Card>
-            <Card className="border-border/70">
+            <Card className="border-border/70 py-0 gap-0">
               <CardHeader className="p-4 sm:p-6">
                 <CardTitle className="text-base">Roles</CardTitle>
                 <CardDescription>Tambahkan role gabungan seperti Feeder + Sortir jika perlu.</CardDescription>

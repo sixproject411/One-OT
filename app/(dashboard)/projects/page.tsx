@@ -50,6 +50,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { subscribeToProjects } from "@/lib/firebase/projects"
 import { toggleFavoriteProject } from "@/lib/firebase/firestore"
+import { withShiftReportBuilderProject } from "@/features/shift-report-builder"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { toast } from "sonner"
 import { useRole } from "@/lib/hooks/use-role"
@@ -253,7 +254,7 @@ function ProjectsContent() {
 
   useEffect(() => {
     const unsubscribe = subscribeToProjects((firestoreProjects) => {
-      setProjects(firestoreProjects)
+      setProjects(withShiftReportBuilderProject(firestoreProjects))
       setLoading(false)
     })
 

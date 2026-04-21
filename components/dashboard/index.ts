@@ -8,3 +8,4 @@ export { DashboardPlaceholder } from "@/components/dashboard/shared/dashboard-pl
 export { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 export { ProductionDailyReportDashboard } from "@/features/production-daily-report-form"
 export { ProductionFlowDashboard } from "@/features/production-flow"
+export { ShiftReportBuilderDashboard } from "@/features/shift-report-builder"

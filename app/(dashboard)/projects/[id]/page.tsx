@@ -8,11 +8,16 @@ import {
   MixerDashboard,
   ProductionDailyReportDashboard,
   ProductionFlowDashboard,
+  ShiftReportBuilderDashboard,
   TrayWatcherDashboard,
   YieldManagementSystemDashboard,
   TechnicalWarehouseDashboard,
 } from "@/components/dashboard"
 import { ProjectAccessRoute } from "@/components/auth/project-access-route"
+import {
+  SHIFT_REPORT_BUILDER_PROJECT_ID,
+  SHIFT_REPORT_BUILDER_PROJECT_META,
+} from "@/features/shift-report-builder"
 import { getProjectById } from "@/lib/firebase/projects"
 
 interface ProjectDetailPageProps {
@@ -23,7 +28,8 @@ export default async function ProjectDetailPage({
   params,
 }: ProjectDetailPageProps) {
   const { id } = await params
-  const project = await getProjectById(id)
+  const firestoreProject = await getProjectById(id)
+  const project = firestoreProject ?? (id === SHIFT_REPORT_BUILDER_PROJECT_ID ? SHIFT_REPORT_BUILDER_PROJECT_META : null)
 
   if (!project) {
     notFound()
@@ -106,6 +112,16 @@ export default async function ProjectDetailPage({
         accentColor={project.accentColor}
       />
     )
+  } else if (project.id === SHIFT_REPORT_BUILDER_PROJECT_ID) {
+    dashboard = (
+      <ShiftReportBuilderDashboard
+        projectId={project.id}
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
   } else {
     dashboard = (
       <DashboardPlaceholder
@@ -125,7 +141,7 @@ export default async function ProjectDetailPage({
 
   return (
     <ProjectAccessRoute
-      allowedUserIds={project.allowedUserIds}
+      allowedUserIds={"allowedUserIds" in project ? project.allowedUserIds : undefined}
       projectName={project.name}
     >
       {dashboard}

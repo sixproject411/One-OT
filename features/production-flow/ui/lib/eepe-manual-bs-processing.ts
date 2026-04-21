@@ -1309,7 +1309,14 @@ export function extractEepeManualEstimationsFromTable(
     if (lineLabel.toUpperCase() === "TOTAL") {
       if (baseMetric === "TOTAL BS") {
         totalsByLine.TOTAL = roundTo2(parsedEstimasi);
+        continue;
       }
+
+      if (!metricsByLine.TOTAL) {
+        metricsByLine.TOTAL = {};
+      }
+      metricsByLine.TOTAL[baseMetric] = roundTo2(parsedEstimasi);
+      modeByLine.TOTAL = "per-metric";
       continue;
     }
 
@@ -1798,6 +1805,40 @@ export function injectEepeManualEstimasiColumn(
     Partial<Record<string, number>>
   >();
 
+  const buildPerMetricEstimates = (
+    lineMetrics: Partial<Record<string, number>>,
+    snapEnabled: boolean,
+  ): Partial<Record<string, number>> => {
+    const rawByMetric: Partial<Record<string, number>> = {};
+    let totalFromMetrics = 0;
+
+    PERCENT_COMPONENT_METRICS.forEach((metric) => {
+      const value = lineMetrics[metric];
+      if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+        return;
+      }
+
+      rawByMetric[metric] = value;
+      totalFromMetrics += value;
+    });
+
+    if (totalFromMetrics <= 0) {
+      return {};
+    }
+
+    const snapped = buildSnappedBalancedComponentEstimates(
+      totalFromMetrics,
+      rawByMetric,
+      {},
+      snapEnabled,
+    );
+
+    return {
+      ...snapped,
+      "TOTAL BS": roundTo2(totalFromMetrics),
+    };
+  };
+
   const getLineEstimates = (
     lineLabel: string,
   ): Partial<Record<string, number>> => {
@@ -1809,36 +1850,15 @@ export function injectEepeManualEstimasiColumn(
     const lineMode = modeByLine[lineLabel] ?? "total";
 
     if (lineMode === "per-metric") {
-      const lineMetrics = metricsByLine[lineLabel] ?? {};
-      const snapEnabled = snapEnabledByLine[lineLabel] ?? false;
-      const rawByMetric: Partial<Record<string, number>> = {};
-
-      let totalFromMetrics = 0;
-      PERCENT_COMPONENT_METRICS.forEach((metric) => {
-        const value = lineMetrics[metric];
-        if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-          return;
-        }
-
-        rawByMetric[metric] = value;
-        totalFromMetrics += value;
-      });
-
-      if (totalFromMetrics <= 0) {
+      const result = buildPerMetricEstimates(
+        metricsByLine[lineLabel] ?? {},
+        snapEnabledByLine[lineLabel] ?? false,
+      );
+      if (Object.keys(result).length === 0) {
         lineEstimatesByMetric.set(lineLabel, {});
         return {};
       }
 
-      const snapped = buildSnappedBalancedComponentEstimates(
-        totalFromMetrics,
-        rawByMetric,
-        {},
-        snapEnabled,
-      );
-      const result: Partial<Record<string, number>> = {
-        ...snapped,
-        "TOTAL BS": roundTo2(totalFromMetrics),
-      };
       lineEstimatesByMetric.set(lineLabel, result);
       return result;
     }
@@ -1942,7 +1962,21 @@ export function injectEepeManualEstimasiColumn(
 
   const totalLineEstimatesByMetric: Partial<Record<string, number>> = {};
 
-  if (totalLineTarget !== null && totalWeight > 0) {
+  if ((modeByLine.TOTAL ?? "total") === "per-metric") {
+    Object.assign(
+      totalLineEstimatesByMetric,
+      buildPerMetricEstimates(
+        metricsByLine.TOTAL ?? {},
+        snapEnabledByLine.TOTAL ?? false,
+      ),
+    );
+  }
+
+  if (
+    Object.keys(totalLineEstimatesByMetric).length === 0 &&
+    totalLineTarget !== null &&
+    totalWeight > 0
+  ) {
     const rawByMetric: Partial<Record<string, number>> = {};
     PERCENT_COMPONENT_METRICS.forEach((metricName) => {
       const raw = totalRawByMetric.get(metricName);

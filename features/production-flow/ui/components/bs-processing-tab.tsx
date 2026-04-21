@@ -3870,7 +3870,7 @@ function BsProcessingPanel({
   const defaultModeByLine = useMemo<EepeManualModeByLine>(
     () =>
       Object.fromEntries(
-        manualLineOrder.map((lineLabel) => [lineLabel, "total"]),
+        [...manualLineOrder, "TOTAL"].map((lineLabel) => [lineLabel, "total"]),
       ),
     [manualLineOrder],
   );
@@ -3956,6 +3956,8 @@ function BsProcessingPanel({
         eepeEstimationsDoc?.modeByLine?.[lineLabel] ?? fallbackMode;
     });
 
+    nextModes.TOTAL = eepeEstimationsDoc?.modeByLine?.TOTAL ?? "total";
+
     setLineEstimationModes(nextModes);
   }, [
     defaultModeByLine,
@@ -4003,6 +4005,17 @@ function BsProcessingPanel({
       });
       nextMetricInputs[lineLabel] = row;
     });
+
+    const totalRow: Record<string, string> = {};
+    manualMetricOrder.forEach((metric) => {
+      const value = effectiveMetricsByLine.TOTAL?.[metric];
+      totalRow[metric] =
+        typeof value === "number" && Number.isFinite(value)
+          ? value.toFixed(2)
+          : "";
+    });
+    nextMetricInputs.TOTAL = totalRow;
+
     setLineMetricEstimationInputs(nextMetricInputs);
   }, [
     effectiveMetricsByLine,
@@ -4241,21 +4254,36 @@ function BsProcessingPanel({
       );
     });
 
-    const totalFallback =
-      typeof nextTotals.TOTAL === "number" && Number.isFinite(nextTotals.TOTAL)
-        ? nextTotals.TOTAL
-        : 0;
-    nextTotals.TOTAL = parseLineTotalInput(
-      lineEstimationInputs.TOTAL ?? "",
-      totalFallback,
-    );
+    if ((lineEstimationModes.TOTAL ?? "total") === "per-metric") {
+      const totalMetricsRow = lineMetricEstimationInputs.TOTAL ?? {};
+      nextTotals.TOTAL = Number(
+        manualMetricOrder
+          .reduce((sum, metric) => {
+            const parsedValue = parseMetricInput(totalMetricsRow[metric] ?? "");
+            return parsedValue === null ? sum : sum + parsedValue;
+          }, 0)
+          .toFixed(2),
+      );
+    } else {
+      const totalFallback =
+        typeof nextTotals.TOTAL === "number" && Number.isFinite(nextTotals.TOTAL)
+          ? nextTotals.TOTAL
+          : 0;
+      nextTotals.TOTAL = parseLineTotalInput(
+        lineEstimationInputs.TOTAL ?? "",
+        totalFallback,
+      );
+    }
 
     return nextTotals;
   }, [
     defaultLineTotals,
     effectiveLineTotals,
+    lineEstimationModes,
     lineEstimationInputs,
+    lineMetricEstimationInputs,
     manualLineOrder,
+    manualMetricOrder,
     supportsEepeEstimasi,
   ]);
 
@@ -4275,8 +4303,23 @@ function BsProcessingPanel({
       next[lineLabel] = parsed;
     });
 
+    const totalMode = lineEstimationModes.TOTAL ?? "total";
+    const totalRow = lineMetricEstimationInputs.TOTAL ?? {};
+    const totalParsed: Record<string, number> = {};
+    manualMetricOrder.forEach((metric) => {
+      const parsedValue = parseMetricInput(totalRow[metric] ?? "");
+      if (parsedValue !== null) {
+        totalParsed[metric] = parsedValue;
+      }
+    });
+
+    if (totalMode === "per-metric") {
+      next.TOTAL = totalParsed;
+    }
+
     return next;
   }, [
+    lineEstimationModes,
     lineMetricEstimationInputs,
     manualLineOrder,
     manualMetricOrder,
@@ -5000,6 +5043,20 @@ function BsProcessingPanel({
       nextMetrics[lineLabel] = cleanRow;
     });
 
+    if ((lineEstimationModes.TOTAL ?? "total") === "per-metric") {
+      const totalRow = previewMetricsByLine.TOTAL ?? {};
+      const cleanTotalRow: Record<string, number> = {};
+      Object.entries(totalRow).forEach(([metric, value]) => {
+        if (typeof value === "number" && Number.isFinite(value)) {
+          cleanTotalRow[metric] = value;
+        }
+      });
+
+      if (Object.keys(cleanTotalRow).length > 0) {
+        nextMetrics.TOTAL = cleanTotalRow;
+      }
+    }
+
     const allModes = manualLineOrder.map(
       (lineLabel) => lineEstimationModes[lineLabel] ?? "total",
     );
@@ -5013,6 +5070,7 @@ function BsProcessingPanel({
     manualLineOrder.forEach((lineLabel) => {
       modeByLine[lineLabel] = lineEstimationModes[lineLabel] ?? "total";
     });
+    modeByLine.TOTAL = lineEstimationModes.TOTAL ?? "total";
 
     setIsSavingEstimations(true);
     const { error } = await saveEepeManualEstimations(projectId, {
@@ -5092,6 +5150,13 @@ function BsProcessingPanel({
           ? value.toFixed(2)
           : "";
     });
+    if ((lineEstimationModes.TOTAL ?? "total") === "per-metric") {
+      const totalRow: Record<string, string> = {};
+      manualMetricOrder.forEach((metric) => {
+        totalRow[metric] = "";
+      });
+      nextMetricInputs.TOTAL = totalRow;
+    }
     nextInputs.TOTAL = "";
     setLineEstimationInputs(nextInputs);
     setLineMetricEstimationInputs((prev) => ({ ...prev, ...nextMetricInputs }));
@@ -6474,42 +6539,110 @@ function BsProcessingPanel({
               ))}
             </div>
 
-            <div className="rounded-lg border border-dashed p-3 sm:p-4">
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+              <div className="rounded-lg border border-dashed p-3 sm:p-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <p className="text-sm font-medium">TOTAL Semua Line</p>
                   <p className="text-[11px] text-muted-foreground">
                     Target global terpisah untuk row TOTAL.
                   </p>
                 </div>
-                <Badge
-                  variant="secondary"
-                  className="w-fit text-[10px] sm:text-xs"
-                >
-                  Global Target
-                </Badge>
+                <div className="w-full sm:w-[170px]">
+                  <Label className="text-[11px]">Mode TOTAL</Label>
+                  <Select
+                    value={lineEstimationModes.TOTAL ?? "total"}
+                    onValueChange={(value) =>
+                      handleLineEstimationModeChange(
+                        "TOTAL",
+                        value as EepeManualEstimationMode,
+                      )
+                    }
+                  >
+                    <SelectTrigger className="mt-1 h-8 text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="total">Total saja</SelectItem>
+                      <SelectItem value="per-metric">Isi per-metric</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {(lineEstimationModes.TOTAL ?? "total") === "per-metric" ? (
+                    <div className="mt-2 flex items-center gap-2">
+                      <Switch
+                        id={`snap-toggle-TOTAL-${source}`}
+                        checked={snapToStepByLine.TOTAL ?? false}
+                        onCheckedChange={(value) =>
+                          setSnapToStepByLine((prev) => ({
+                            ...prev,
+                            TOTAL: value,
+                          }))
+                        }
+                      />
+                      <Label
+                        htmlFor={`snap-toggle-TOTAL-${source}`}
+                        className="cursor-pointer text-xs"
+                      >
+                        Snap ke 0.05
+                      </Label>
+                    </div>
+                  ) : null}
+                </div>
               </div>
-              <div className="mt-3 max-w-sm space-y-1">
-                <Label
-                  htmlFor={`estimasi-line-${source}-TOTAL`}
-                  className="text-xs"
-                >
-                  Total BS Semua Line
-                </Label>
-                <Input
-                  id={`estimasi-line-${source}-TOTAL`}
-                  inputMode="decimal"
-                  className="h-9 text-xs"
-                  value={lineEstimationInputs.TOTAL ?? ""}
-                  onChange={(event) =>
-                    setLineEstimationInputs((prev) => ({
-                      ...prev,
-                      TOTAL: event.target.value,
-                    }))
-                  }
-                  placeholder="0.00"
-                />
-              </div>
+
+              {(lineEstimationModes.TOTAL ?? "total") === "total" ? (
+                <div className="mt-3 max-w-sm space-y-1">
+                  <Label
+                    htmlFor={`estimasi-line-${source}-TOTAL`}
+                    className="text-xs"
+                  >
+                    Total BS Semua Line
+                  </Label>
+                  <Input
+                    id={`estimasi-line-${source}-TOTAL`}
+                    inputMode="decimal"
+                    className="h-9 text-xs"
+                    value={lineEstimationInputs.TOTAL ?? ""}
+                    onChange={(event) =>
+                      handleLineEstimationTotalChange("TOTAL", event.target.value)
+                    }
+                    placeholder="0.00"
+                  />
+                </div>
+              ) : (
+                <div className="mt-3 space-y-2">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {manualMetricOrder.map((metric) => (
+                      <div
+                        key={`metric-input-TOTAL-${metric}`}
+                        className="space-y-1"
+                      >
+                        <Label className="text-[11px] leading-tight">
+                          {metric}
+                        </Label>
+                        <Input
+                          inputMode="decimal"
+                          className="h-9 text-xs"
+                          value={lineMetricEstimationInputs.TOTAL?.[metric] ?? ""}
+                          onChange={(event) =>
+                            handleMetricEstimationChange(
+                              "TOTAL",
+                              metric,
+                              event.target.value,
+                            )
+                          }
+                          placeholder="0.00"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[11px] text-muted-foreground">
+                    TOTAL BS (auto):
+                    {previewLineTotals.TOTAL > 0
+                      ? ` ${previewLineTotals.TOTAL.toFixed(2)}%`
+                      : " -"}
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">

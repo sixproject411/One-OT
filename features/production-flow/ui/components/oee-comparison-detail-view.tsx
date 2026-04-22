@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import { Check, CheckSquare, ChevronLeft, ChevronRight, Info, X } from "lucide-react"
+import { AlertTriangle, Check, CheckSquare, ChevronLeft, ChevronRight, Info, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -14,12 +14,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useIsMobile } from "@/hooks/use-mobile"
 
+import type { OeeComparisonAnomalyMarker } from "@/features/production-flow/data/oee-comparison-anomaly-firestore"
 import type { OeeCapacityComparisonRow } from "@/features/production-flow/ui/lib/oee-capacity-comparison"
 import { normalizeItemName } from "@/features/production-flow/ui/lib/oee-capacity-comparison"
 import type { ItemMetricRow, OeeComparisonMetricDetail, OeeComparisonMetricOutcome, OeeComparisonRow } from "@/features/production-flow/ui/lib/oee-comparison"
 
 interface OeeComparisonDetailViewProps {
   row: OeeComparisonRow | null
+  rowKey?: string | null
   open: boolean
   onOpenChange: (open: boolean) => void
   canNavigatePrev: boolean
@@ -30,6 +32,7 @@ interface OeeComparisonDetailViewProps {
   isRowDone: boolean
   onToggleDoneAndClose: () => void
   capacityRows: OeeCapacityComparisonRow[]
+  anomalyMarkers?: Record<string, OeeComparisonAnomalyMarker>
 }
 
 function formatComparisonDate(dateKey: string): string {
@@ -310,10 +313,12 @@ function SingleItemBody({
   row,
   itemMetric,
   capacityRows,
+  anomalyNote,
 }: {
   row: OeeComparisonRow
   itemMetric: ItemMetricRow | null
   capacityRows: OeeCapacityComparisonRow[]
+  anomalyNote: string
 }) {
   const displayRow = itemMetric ? buildItemMetricDisplayRow(row, itemMetric) : row
   const matchedCapacityRows = useMemo(() => {
@@ -773,12 +778,40 @@ function SingleItemBody({
           <p className="text-xs text-muted-foreground">Tidak ada catatan tambahan.</p>
         )}
       </div>
+
+      {anomalyNote ? (
+        <>
+          <Separator />
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium">Catatan Anomali</p>
+            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <p className="leading-relaxed">{anomalyNote}</p>
+              </div>
+            </div>
+          </div>
+        </>
+      ) : null}
     </div>
   )
 }
 
-function DetailBody({ row, capacityRows }: { row: OeeComparisonRow; capacityRows: OeeCapacityComparisonRow[] }) {
+function DetailBody({
+  row,
+  rowKey,
+  capacityRows,
+  anomalyMarkers,
+}: {
+  row: OeeComparisonRow
+  rowKey?: string | null
+  capacityRows: OeeCapacityComparisonRow[]
+  anomalyMarkers?: Record<string, OeeComparisonAnomalyMarker>
+}) {
   const itemCodes = Object.keys(row.itemMetrics ?? {})
+  const anomalyMarker = rowKey ? anomalyMarkers?.[rowKey] : undefined
+  const anomalyNote = anomalyMarker?.isAnomaly ? anomalyMarker.note : ""
 
   if (itemCodes.length >= 2) {
     return (
@@ -793,22 +826,22 @@ function DetailBody({ row, capacityRows }: { row: OeeComparisonRow; capacityRows
         </TabsList>
 
         <TabsContent value="total" className="mt-3">
-          <SingleItemBody row={row} itemMetric={null} capacityRows={capacityRows} />
+          <SingleItemBody row={row} itemMetric={null} capacityRows={capacityRows} anomalyNote={anomalyNote} />
         </TabsContent>
 
         {itemCodes.map((code) => (
           <TabsContent key={code} value={code} className="mt-3">
-            <SingleItemBody row={row} itemMetric={row.itemMetrics[code]} capacityRows={capacityRows} />
+            <SingleItemBody row={row} itemMetric={row.itemMetrics[code]} capacityRows={capacityRows} anomalyNote={anomalyNote} />
           </TabsContent>
         ))}
       </Tabs>
     )
   }
 
-  return <SingleItemBody row={row} itemMetric={null} capacityRows={capacityRows} />
+  return <SingleItemBody row={row} itemMetric={null} capacityRows={capacityRows} anomalyNote={anomalyNote} />
 }
 
-export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePrev, canNavigateNext, onNavigatePrev, onNavigateNext, navigationLabel, isRowDone, onToggleDoneAndClose, capacityRows }: OeeComparisonDetailViewProps) {
+export function OeeComparisonDetailView({ row, rowKey, open, onOpenChange, canNavigatePrev, canNavigateNext, onNavigatePrev, onNavigateNext, navigationLabel, isRowDone, onToggleDoneAndClose, capacityRows, anomalyMarkers }: OeeComparisonDetailViewProps) {
   const isMobile = useIsMobile()
 
   if (!row) return null
@@ -879,7 +912,7 @@ export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePr
             </div>
           </SheetHeader>
           <div className="mt-4">
-            <DetailBody row={row} capacityRows={capacityRows} />
+            <DetailBody row={row} rowKey={rowKey} capacityRows={capacityRows} anomalyMarkers={anomalyMarkers} />
           </div>
         </SheetContent>
       </Sheet>
@@ -897,7 +930,7 @@ export function OeeComparisonDetailView({ row, open, onOpenChange, canNavigatePr
           {navControls}
         </DialogHeader>
         <ScrollArea className="max-h-[70svh] pr-3">
-          <DetailBody row={row} capacityRows={capacityRows} />
+          <DetailBody row={row} rowKey={rowKey} capacityRows={capacityRows} anomalyMarkers={anomalyMarkers} />
         </ScrollArea>
       </DialogContent>
     </Dialog>

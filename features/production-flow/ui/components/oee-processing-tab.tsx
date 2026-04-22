@@ -2450,6 +2450,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
         <OeeComparisonDetailView
           row={selectedDetailRow}
+          rowKey={selectedDetailRowKey}
           open={Boolean(selectedDetailRow)}
           onOpenChange={handleDetailOpenChange}
           canNavigatePrev={detailNavigation ? detailNavigation.currentIndex > 0 : false}
@@ -2460,6 +2461,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           isRowDone={selectedDetailRowKey ? doneKeys.has(selectedDetailRowKey) : false}
           onToggleDoneAndClose={() => selectedDetailRowKey && handleToggleDoneAndClose(selectedDetailRowKey)}
           capacityRows={capacityComparisonRows}
+          anomalyMarkers={anomalyMarkers}
         />
 
         <Dialog open={Boolean(editingAnomalyRowKey)} onOpenChange={handleAnomalyDialogChange}>

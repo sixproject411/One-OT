@@ -1,7 +1,7 @@
 "use client"
 
 import { useMemo } from "react"
-import { AlertTriangle, Check, CheckSquare, ChevronLeft, ChevronRight, Info, X } from "lucide-react"
+import { AlertTriangle, Check, CheckSquare, ChevronLeft, ChevronRight, Info, SquarePen, X } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -33,6 +33,8 @@ interface OeeComparisonDetailViewProps {
   onToggleDoneAndClose: () => void
   capacityRows: OeeCapacityComparisonRow[]
   anomalyMarkers?: Record<string, OeeComparisonAnomalyMarker>
+  onToggleAnomaly?: (rowKey: string, isAnomaly: boolean) => void
+  onEditAnomaly?: (rowKey: string) => void
 }
 
 function formatComparisonDate(dateKey: string): string {
@@ -314,11 +316,17 @@ function SingleItemBody({
   itemMetric,
   capacityRows,
   anomalyNote,
+  rowKey,
+  onToggleAnomaly,
+  onEditAnomaly,
 }: {
   row: OeeComparisonRow
   itemMetric: ItemMetricRow | null
   capacityRows: OeeCapacityComparisonRow[]
   anomalyNote: string
+  rowKey?: string | null
+  onToggleAnomaly?: (rowKey: string, isAnomaly: boolean) => void
+  onEditAnomaly?: (rowKey: string) => void
 }) {
   const displayRow = itemMetric ? buildItemMetricDisplayRow(row, itemMetric) : row
   const matchedCapacityRows = useMemo(() => {
@@ -791,9 +799,53 @@ function SingleItemBody({
                 <p className="leading-relaxed">{anomalyNote}</p>
               </div>
             </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => rowKey && onEditAnomaly?.(rowKey)}
+                disabled={!rowKey}
+              >
+                <SquarePen className="mr-1 h-3.5 w-3.5" />
+                Edit Anomali
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs"
+                onClick={() => rowKey && onToggleAnomaly?.(rowKey, false)}
+                disabled={!rowKey}
+              >
+                <X className="mr-1 h-3.5 w-3.5" />
+                Hapus Anomali
+              </Button>
+            </div>
           </div>
         </>
-      ) : null}
+      ) : (
+        <>
+          <Separator />
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium">Catatan Anomali</p>
+            <p className="text-xs text-muted-foreground">Belum ada catatan anomali manual untuk row ini.</p>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs"
+              onClick={() => rowKey && onEditAnomaly?.(rowKey)}
+              disabled={!rowKey}
+            >
+              <AlertTriangle className="mr-1 h-3.5 w-3.5" />
+              Tandai Anomali
+            </Button>
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -803,11 +855,15 @@ function DetailBody({
   rowKey,
   capacityRows,
   anomalyMarkers,
+  onToggleAnomaly,
+  onEditAnomaly,
 }: {
   row: OeeComparisonRow
   rowKey?: string | null
   capacityRows: OeeCapacityComparisonRow[]
   anomalyMarkers?: Record<string, OeeComparisonAnomalyMarker>
+  onToggleAnomaly?: (rowKey: string, isAnomaly: boolean) => void
+  onEditAnomaly?: (rowKey: string) => void
 }) {
   const itemCodes = Object.keys(row.itemMetrics ?? {})
   const anomalyMarker = rowKey ? anomalyMarkers?.[rowKey] : undefined
@@ -826,22 +882,22 @@ function DetailBody({
         </TabsList>
 
         <TabsContent value="total" className="mt-3">
-          <SingleItemBody row={row} itemMetric={null} capacityRows={capacityRows} anomalyNote={anomalyNote} />
+          <SingleItemBody row={row} itemMetric={null} capacityRows={capacityRows} anomalyNote={anomalyNote} rowKey={rowKey} onToggleAnomaly={onToggleAnomaly} onEditAnomaly={onEditAnomaly} />
         </TabsContent>
 
         {itemCodes.map((code) => (
           <TabsContent key={code} value={code} className="mt-3">
-            <SingleItemBody row={row} itemMetric={row.itemMetrics[code]} capacityRows={capacityRows} anomalyNote={anomalyNote} />
+            <SingleItemBody row={row} itemMetric={row.itemMetrics[code]} capacityRows={capacityRows} anomalyNote={anomalyNote} rowKey={rowKey} onToggleAnomaly={onToggleAnomaly} onEditAnomaly={onEditAnomaly} />
           </TabsContent>
         ))}
       </Tabs>
     )
   }
 
-  return <SingleItemBody row={row} itemMetric={null} capacityRows={capacityRows} anomalyNote={anomalyNote} />
+  return <SingleItemBody row={row} itemMetric={null} capacityRows={capacityRows} anomalyNote={anomalyNote} rowKey={rowKey} onToggleAnomaly={onToggleAnomaly} onEditAnomaly={onEditAnomaly} />
 }
 
-export function OeeComparisonDetailView({ row, rowKey, open, onOpenChange, canNavigatePrev, canNavigateNext, onNavigatePrev, onNavigateNext, navigationLabel, isRowDone, onToggleDoneAndClose, capacityRows, anomalyMarkers }: OeeComparisonDetailViewProps) {
+export function OeeComparisonDetailView({ row, rowKey, open, onOpenChange, canNavigatePrev, canNavigateNext, onNavigatePrev, onNavigateNext, navigationLabel, isRowDone, onToggleDoneAndClose, capacityRows, anomalyMarkers, onToggleAnomaly, onEditAnomaly }: OeeComparisonDetailViewProps) {
   const isMobile = useIsMobile()
 
   if (!row) return null
@@ -912,7 +968,7 @@ export function OeeComparisonDetailView({ row, rowKey, open, onOpenChange, canNa
             </div>
           </SheetHeader>
           <div className="mt-4">
-            <DetailBody row={row} rowKey={rowKey} capacityRows={capacityRows} anomalyMarkers={anomalyMarkers} />
+            <DetailBody row={row} rowKey={rowKey} capacityRows={capacityRows} anomalyMarkers={anomalyMarkers} onToggleAnomaly={onToggleAnomaly} onEditAnomaly={onEditAnomaly} />
           </div>
         </SheetContent>
       </Sheet>
@@ -930,7 +986,7 @@ export function OeeComparisonDetailView({ row, rowKey, open, onOpenChange, canNa
           {navControls}
         </DialogHeader>
         <ScrollArea className="max-h-[70svh] pr-3">
-          <DetailBody row={row} rowKey={rowKey} capacityRows={capacityRows} anomalyMarkers={anomalyMarkers} />
+          <DetailBody row={row} rowKey={rowKey} capacityRows={capacityRows} anomalyMarkers={anomalyMarkers} onToggleAnomaly={onToggleAnomaly} onEditAnomaly={onEditAnomaly} />
         </ScrollArea>
       </DialogContent>
     </Dialog>

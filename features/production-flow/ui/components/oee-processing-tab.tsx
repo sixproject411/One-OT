@@ -2496,6 +2496,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           onToggleDoneAndClose={() => selectedDetailRowKey && handleToggleDoneAndClose(selectedDetailRowKey)}
           capacityRows={capacityComparisonRows}
           anomalyMarkers={anomalyMarkers}
+          onToggleAnomaly={handleToggleAnomaly}
+          onEditAnomaly={openAnomalyDialog}
         />
 
         <Dialog open={Boolean(editingAnomalyRowKey)} onOpenChange={handleAnomalyDialogChange}>

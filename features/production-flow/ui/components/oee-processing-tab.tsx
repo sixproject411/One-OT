@@ -24,14 +24,6 @@ import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -40,7 +32,6 @@ import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import {
   clearOeeComparisonAnomalyMarker,
@@ -104,6 +95,7 @@ import {
   type OeeComparisonStatus,
   type OeeComparisonTableRow,
 } from "@/features/production-flow/ui/lib/oee-comparison"
+import { OeeAnomalyNoteDialog } from "@/features/production-flow/ui/components/oee-anomaly-note-dialog"
 import { OeeComparisonDetailView } from "@/features/production-flow/ui/components/oee-comparison-detail-view"
 
 interface OeeProcessingTabProps {
@@ -767,7 +759,6 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     thresholdsToInputs(DEFAULT_OEE_COMPARISON_THRESHOLDS)
   )
   const [editingAnomalyRowKey, setEditingAnomalyRowKey] = useState<string | null>(null)
-  const [anomalyNoteInput, setAnomalyNoteInput] = useState("")
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
@@ -1636,18 +1627,11 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
   function openAnomalyDialog(rowKey: string) {
     setEditingAnomalyRowKey(rowKey)
-    setAnomalyNoteInput(anomalyMarkers[rowKey]?.note ?? "")
   }
 
   function handleAnomalyDialogChange(open: boolean) {
     if (!open) {
       setEditingAnomalyRowKey(null)
-      setAnomalyNoteInput("")
-      return
-    }
-
-    if (editingAnomalyRowKey) {
-      setAnomalyNoteInput(anomalyMarkers[editingAnomalyRowKey]?.note ?? "")
     }
   }
 
@@ -1678,10 +1662,10 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     toast.success("Tanda anomali dihapus")
   }
 
-  async function handleSaveAnomaly() {
+  async function handleSaveAnomaly(nextNote: string) {
     if (!editingAnomalyRowKey || !reportMonthKey) return
 
-    const note = anomalyNoteInput.trim()
+    const note = nextNote.trim()
     if (!note) {
       toast.error("Catatan anomali wajib diisi")
       return
@@ -1715,7 +1699,6 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     }
 
     setEditingAnomalyRowKey(null)
-    setAnomalyNoteInput("")
     toast.success(previousMarker?.isAnomaly ? "Catatan anomali diperbarui" : "Row ditandai anomali")
   }
 
@@ -2500,51 +2483,17 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           onEditAnomaly={openAnomalyDialog}
         />
 
-        <Dialog open={Boolean(editingAnomalyRowKey)} onOpenChange={handleAnomalyDialogChange}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>Tandai Anomali</DialogTitle>
-              <DialogDescription>
-                {editingAnomalyRow
-                  ? `${formatComparisonDate(editingAnomalyRow.dateKey)} · ${editingAnomalyRow.lineLabel} · ${editingAnomalyRow.shiftLabel} · Regu ${editingAnomalyRow.reguKey}`
-                  : "Tambahkan alasan kenapa baris ini dianggap anomali."}
-              </DialogDescription>
-            </DialogHeader>
-
-            <div className="space-y-2">
-              <Label htmlFor="oee-anomaly-note">Catatan anomali</Label>
-              <Textarea
-                id="oee-anomaly-note"
-                value={anomalyNoteInput}
-                onChange={(event) => setAnomalyNoteInput(event.target.value)}
-                placeholder="Contoh: nilai output aktual tidak masuk akal, kemungkinan salah input report."
-                className="min-h-28 text-sm"
-              />
-              <p className="text-[11px] text-muted-foreground">
-                Catatan ini manual, terpisah dari catatan sistem seperti duplikat atau item split.
-              </p>
-            </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleAnomalyDialogChange(false)}
-                disabled={isSavingAnomaly}
-              >
-                Batal
-              </Button>
-              <Button
-                type="button"
-                onClick={handleSaveAnomaly}
-                disabled={isSavingAnomaly || anomalyNoteInput.trim().length === 0}
-              >
-                {isSavingAnomaly ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                Simpan
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        {editingAnomalyRowKey ? (
+          <OeeAnomalyNoteDialog
+            key={editingAnomalyRowKey}
+            open
+            row={editingAnomalyRow}
+            initialNote={anomalyMarkers[editingAnomalyRowKey]?.note ?? ""}
+            isSaving={isSavingAnomaly}
+            onOpenChange={handleAnomalyDialogChange}
+            onSave={handleSaveAnomaly}
+          />
+        ) : null}
 
         {/* Adjustment Distribution Sheet */}
         <Sheet open={adjSheetOpen} onOpenChange={(open) => { setAdjSheetOpen(open); if (!open) setAdjShiftCount(1) }}>

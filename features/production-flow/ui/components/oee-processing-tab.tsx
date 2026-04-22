@@ -4,12 +4,34 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useVirtualizer } from "@tanstack/react-virtual"
 import * as XLSX from "xlsx-js-style"
-import { CheckCircle2, Database, FileSpreadsheet, BarChart3, Filter, Layers, List, Loader2, RotateCcw, Settings2, X } from "lucide-react"
+import {
+  AlertTriangle,
+  BarChart3,
+  CheckCircle2,
+  Database,
+  FileSpreadsheet,
+  Filter,
+  Layers,
+  List,
+  Loader2,
+  RotateCcw,
+  Settings2,
+  SquarePen,
+  X,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -18,7 +40,14 @@ import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
+import {
+  clearOeeComparisonAnomalyMarker,
+  saveOeeComparisonAnomalyMarker,
+  subscribeOeeComparisonAnomalyState,
+  type OeeComparisonAnomalyMarker,
+} from "@/features/production-flow/data/oee-comparison-anomaly-firestore"
 import {
   DEFAULT_OEE_COMPARISON_THRESHOLDS,
   sanitizeOeeComparisonThresholds,
@@ -94,6 +123,12 @@ function formatOutputNumber(value: number | null): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 3,
   }).format(value)
+}
+
+function formatAnomalyNotePreview(note: string): string {
+  const trimmed = note.trim()
+  if (!trimmed) return "-"
+  return trimmed.length > 42 ? `${trimmed.slice(0, 42).trimEnd()}...` : trimmed
 }
 
 function getStatusLabel(status: OeeComparisonStatus): string {
@@ -334,6 +369,7 @@ const OEE_TABLE_COLUMNS = [
   { key: "item-distinct", label: "Item Distinct (E/R)", className: "minmax(150px, 1.2fr)" },
   { key: "status", label: "Status", className: "minmax(138px, 1.05fr)" },
   { key: "done", label: "Done", className: "minmax(72px, 0.5fr)" },
+  { key: "anomaly", label: "Anomali", className: "minmax(230px, 1.6fr)" },
   { key: "notes", label: "Catatan", className: "minmax(220px, 1.9fr)" },
 ] as const
 
@@ -345,6 +381,9 @@ interface OeeComparisonVirtualTableProps {
   onOpenDetail: (rowKey: string) => void
   doneKeys: Set<string>
   onToggleDone: (rowKey: string, isDone: boolean) => void
+  anomalyMarkers: Record<string, OeeComparisonAnomalyMarker>
+  onToggleAnomaly: (rowKey: string, isAnomaly: boolean) => void
+  onEditAnomaly: (rowKey: string) => void
   uniqueValues: Record<ColumnFilterKey, string[]>
   columnFilters: Record<ColumnFilterKey, Set<string>>
   onColumnFilterChange: (key: ColumnFilterKey, filter: Set<string>) => void
@@ -488,6 +527,9 @@ function OeeComparisonVirtualTable({
   onOpenDetail,
   doneKeys,
   onToggleDone,
+  anomalyMarkers,
+  onToggleAnomaly,
+  onEditAnomaly,
   uniqueValues,
   columnFilters,
   onColumnFilterChange,
@@ -569,6 +611,7 @@ function OeeComparisonVirtualTable({
           <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
             {virtualRows.map((virtualRow) => {
             const row = rows[virtualRow.index]
+            const anomalyMarker = anomalyMarkers[row.key]
             return (
               <div
                 key={row.key}
@@ -628,6 +671,34 @@ function OeeComparisonVirtualTable({
                     aria-label={`Tandai done untuk ${row.lineLabel} ${row.shiftLabel}`}
                   />
                 </div>
+                <div className="flex items-center gap-2 border-r px-3 py-2">
+                  <Checkbox
+                    checked={Boolean(anomalyMarker?.isAnomaly)}
+                    onCheckedChange={(checked) => onToggleAnomaly(row.key, !!checked)}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    aria-label={`Tandai anomali untuk ${row.lineLabel} ${row.shiftLabel}`}
+                  />
+                  {anomalyMarker?.isAnomaly ? (
+                    <button
+                      type="button"
+                      className="flex min-w-0 flex-1 items-center gap-1.5 rounded-sm px-1.5 py-1 text-left text-[11px] text-amber-700 transition-colors hover:bg-amber-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onEditAnomaly(row.key)
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      title={anomalyMarker.note}
+                      aria-label={`Edit catatan anomali untuk ${row.lineLabel} ${row.shiftLabel}`}
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">{formatAnomalyNotePreview(anomalyMarker.note)}</span>
+                      <SquarePen className="h-3 w-3 shrink-0 text-muted-foreground" />
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">-</span>
+                  )}
+                </div>
                 <div className="px-3 py-2 text-muted-foreground">{row.notes.length > 0 ? row.notes.join(", ") : "-"}</div>
               </div>
             )
@@ -654,12 +725,15 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [columnFilters, setColumnFilters] = useState<Record<ColumnFilterKey, Set<string>>>(createEmptyColumnFilters)
   const [matchToggleState, setMatchToggleState] = useState<Record<string, MatchToggleState>>({})
   const [doneKeys, setDoneKeys] = useState<Set<string>>(new Set())
+  const [anomalyMarkers, setAnomalyMarkers] = useState<Record<string, OeeComparisonAnomalyMarker>>({})
   const [hideMatchedRows, setHideMatchedRows] = useState(false)
   const [hideZeroRows, setHideZeroRows] = useState(false)
+  const [showAnomalyOnly, setShowAnomalyOnly] = useState(false)
   const [mismatchMetricFilter, setMismatchMetricFilter] = useState<Set<string>>(new Set())
   const [selisihItemPopoverOpen, setSelisihItemPopoverOpen] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [isSavingAnomaly, setIsSavingAnomaly] = useState(false)
   const [summaryPage, setSummaryPage] = useState(0)
   const [adjSheetOpen, setAdjSheetOpen] = useState(false)
   const [adjShiftCount, setAdjShiftCount] = useState(1)
@@ -683,6 +757,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   const [thresholdInputs, setThresholdInputs] = useState<Record<keyof OeeComparisonThresholds, string>>(
     thresholdsToInputs(DEFAULT_OEE_COMPARISON_THRESHOLDS)
   )
+  const [editingAnomalyRowKey, setEditingAnomalyRowKey] = useState<string | null>(null)
+  const [anomalyNoteInput, setAnomalyNoteInput] = useState("")
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
@@ -773,6 +849,27 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       },
       () => {
         toast.error("Gagal memuat status done OEE")
+      }
+    )
+
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setAnomalyMarkers({})
+      return () => {}
+    }
+
+    const unsub = subscribeOeeComparisonAnomalyState(
+      projectId,
+      reportMonthKey,
+      (state) => {
+        setAnomalyMarkers(state.anomalyMarkers)
+      },
+      () => {
+        toast.error("Gagal memuat catatan anomali OEE")
       }
     )
 
@@ -951,6 +1048,10 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
         hideZero: hideZeroRows,
       })
 
+      if (showAnomalyOnly) {
+        rows = rows.filter((row) => Boolean(anomalyMarkers[row.key]?.isAnomaly))
+      }
+
       for (const key of ALL_COLUMN_FILTER_KEYS) {
         const filter = columnFilters[key]
         if (filter.size === 0) continue
@@ -978,7 +1079,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
 
       return rows
     },
-    [comparisonRows, hideMatchedRows, hideZeroRows, mismatchMetricFilter, appliedThresholds, columnFilters, doneKeys],
+    [comparisonRows, hideMatchedRows, hideZeroRows, showAnomalyOnly, anomalyMarkers, mismatchMetricFilter, appliedThresholds, columnFilters, doneKeys],
   )
 
   // Summary pages: page 0 = all lines, page 1+ = per line
@@ -1129,6 +1230,11 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           })
         : null,
     [appliedCalendarTimeRuleEnabled, appliedThresholds, comparisonBaseResult, selectedDetailRowKey]
+  )
+
+  const editingAnomalyRow = useMemo(
+    () => comparisonRows.find((row) => row.key === editingAnomalyRowKey) ?? null,
+    [comparisonRows, editingAnomalyRowKey]
   )
 
   // Adjustment Distribution Sheet helpers (component-level useMemo to avoid setState during render)
@@ -1506,10 +1612,96 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     toast.success("Status done berhasil direset")
   }
 
+  function openAnomalyDialog(rowKey: string) {
+    setEditingAnomalyRowKey(rowKey)
+    setAnomalyNoteInput(anomalyMarkers[rowKey]?.note ?? "")
+  }
+
+  function handleAnomalyDialogChange(open: boolean) {
+    if (!open) {
+      setEditingAnomalyRowKey(null)
+      setAnomalyNoteInput("")
+      return
+    }
+
+    if (editingAnomalyRowKey) {
+      setAnomalyNoteInput(anomalyMarkers[editingAnomalyRowKey]?.note ?? "")
+    }
+  }
+
+  async function handleToggleAnomaly(rowKey: string, isAnomaly: boolean) {
+    if (!reportMonthKey) return
+
+    if (isAnomaly) {
+      openAnomalyDialog(rowKey)
+      return
+    }
+
+    const previousMarker = anomalyMarkers[rowKey]
+    if (!previousMarker?.isAnomaly) return
+
+    setAnomalyMarkers((prev) => {
+      const next = { ...prev }
+      delete next[rowKey]
+      return next
+    })
+
+    const result = await clearOeeComparisonAnomalyMarker(projectId, reportMonthKey, rowKey)
+    if (result.error) {
+      setAnomalyMarkers((prev) => ({ ...prev, [rowKey]: previousMarker }))
+      toast.error(result.error)
+      return
+    }
+
+    toast.success("Tanda anomali dihapus")
+  }
+
+  async function handleSaveAnomaly() {
+    if (!editingAnomalyRowKey || !reportMonthKey) return
+
+    const note = anomalyNoteInput.trim()
+    if (!note) {
+      toast.error("Catatan anomali wajib diisi")
+      return
+    }
+
+    const rowKey = editingAnomalyRowKey
+    const previousMarker = anomalyMarkers[rowKey]
+
+    setIsSavingAnomaly(true)
+    setAnomalyMarkers((prev) => ({
+      ...prev,
+      [rowKey]: {
+        isAnomaly: true,
+        note,
+        updatedAt: prev[rowKey]?.updatedAt ?? new Date(),
+      },
+    }))
+
+    const result = await saveOeeComparisonAnomalyMarker(projectId, reportMonthKey, rowKey, note)
+    setIsSavingAnomaly(false)
+
+    if (result.error) {
+      setAnomalyMarkers((prev) => {
+        const next = { ...prev }
+        if (previousMarker?.isAnomaly) next[rowKey] = previousMarker
+        else delete next[rowKey]
+        return next
+      })
+      toast.error(result.error)
+      return
+    }
+
+    setEditingAnomalyRowKey(null)
+    setAnomalyNoteInput("")
+    toast.success(previousMarker?.isAnomaly ? "Catatan anomali diperbarui" : "Row ditandai anomali")
+  }
+
   function handleClearAllFilters() {
     setColumnFilters(createEmptyColumnFilters())
     setMismatchMetricFilter(new Set())
     setMatchToggleState({})
+    setShowAnomalyOnly(false)
   }
 
   function handleMatchToggle(columnKey: string, options: string[]) {
@@ -1530,8 +1722,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
   }
 
   const hasActiveFilters = useMemo(
-    () => ALL_COLUMN_FILTER_KEYS.some((key) => columnFilters[key].size > 0) || mismatchMetricFilter.size > 0,
-    [columnFilters, mismatchMetricFilter],
+    () => ALL_COLUMN_FILTER_KEYS.some((key) => columnFilters[key].size > 0) || mismatchMetricFilter.size > 0 || showAnomalyOnly,
+    [columnFilters, mismatchMetricFilter, showAnomalyOnly],
   )
 
   function handleThresholdInputChange(key: keyof OeeComparisonThresholds, value: string) {
@@ -1611,6 +1803,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       "Item Distinct Report",
       "Status",
       "Done",
+      "Anomali",
+      "Catatan Anomali",
       "Catatan",
       "Jumlah Row Entry",
       "Jumlah Row Report",
@@ -1633,6 +1827,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     }
 
     const rows = filteredComparisonRows.map<CellValue[]>((row) => {
+        const anomalyMarker = anomalyMarkers[row.key]
         const exportRow: CellValue[] = [
           row.dateKey,
           row.lineLabel,
@@ -1690,6 +1885,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           row.reportItemDistinctCount,
           getStatusLabel(row.status),
           doneKeys.has(row.key) ? "✓" : "✗",
+          anomalyMarker?.isAnomaly ? "✓" : "✗",
+          anomalyMarker?.note ?? "",
           row.notes.join("; "),
           row.entryRowCount,
           row.reportRowCount,
@@ -1699,7 +1896,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       })
 
     return [header, ...rows]
-  }, [appliedCalendarTimeRuleEnabled, filteredComparisonRows, doneKeys])
+  }, [appliedCalendarTimeRuleEnabled, filteredComparisonRows, doneKeys, anomalyMarkers])
 
   async function handleExportCsv() {
     if (!scopedEntryData || filteredComparisonRows.length === 0) return
@@ -1945,6 +2142,13 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                 <Switch id="hide-zero-oee-comparison" checked={hideZeroRows} onCheckedChange={setHideZeroRows} />
                 <Label htmlFor="hide-zero-oee-comparison" className="cursor-pointer text-xs leading-tight whitespace-nowrap">
                   Sembunyikan nol-nol
+                </Label>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Switch id="show-anomaly-only-oee-comparison" checked={showAnomalyOnly} onCheckedChange={setShowAnomalyOnly} />
+                <Label htmlFor="show-anomaly-only-oee-comparison" className="cursor-pointer text-xs leading-tight whitespace-nowrap">
+                  Anomali saja
                 </Label>
               </div>
 
@@ -2227,6 +2431,9 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                 onOpenDetail={handleOpenDetail}
                 doneKeys={doneKeys}
                 onToggleDone={handleToggleDone}
+                anomalyMarkers={anomalyMarkers}
+                onToggleAnomaly={handleToggleAnomaly}
+                onEditAnomaly={openAnomalyDialog}
                 uniqueValues={uniqueValues}
                 columnFilters={columnFilters}
                 onColumnFilterChange={(key, filter) => setColumnFilters((prev) => ({ ...prev, [key]: filter }))}
@@ -2254,6 +2461,52 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
           onToggleDoneAndClose={() => selectedDetailRowKey && handleToggleDoneAndClose(selectedDetailRowKey)}
           capacityRows={capacityComparisonRows}
         />
+
+        <Dialog open={Boolean(editingAnomalyRowKey)} onOpenChange={handleAnomalyDialogChange}>
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Tandai Anomali</DialogTitle>
+              <DialogDescription>
+                {editingAnomalyRow
+                  ? `${formatComparisonDate(editingAnomalyRow.dateKey)} · ${editingAnomalyRow.lineLabel} · ${editingAnomalyRow.shiftLabel} · Regu ${editingAnomalyRow.reguKey}`
+                  : "Tambahkan alasan kenapa baris ini dianggap anomali."}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-2">
+              <Label htmlFor="oee-anomaly-note">Catatan anomali</Label>
+              <Textarea
+                id="oee-anomaly-note"
+                value={anomalyNoteInput}
+                onChange={(event) => setAnomalyNoteInput(event.target.value)}
+                placeholder="Contoh: nilai output aktual tidak masuk akal, kemungkinan salah input report."
+                className="min-h-28 text-sm"
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Catatan ini manual, terpisah dari catatan sistem seperti duplikat atau item split.
+              </p>
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => handleAnomalyDialogChange(false)}
+                disabled={isSavingAnomaly}
+              >
+                Batal
+              </Button>
+              <Button
+                type="button"
+                onClick={handleSaveAnomaly}
+                disabled={isSavingAnomaly || anomalyNoteInput.trim().length === 0}
+              >
+                {isSavingAnomaly ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
+                Simpan
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {/* Adjustment Distribution Sheet */}
         <Sheet open={adjSheetOpen} onOpenChange={(open) => { setAdjSheetOpen(open); if (!open) setAdjShiftCount(1) }}>

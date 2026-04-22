@@ -271,13 +271,14 @@ type ColumnFilterKey =
   | "item-distinct"
   | "status"
   | "done"
+  | "anomaly"
   | "notes"
 
 const ALL_COLUMN_FILTER_KEYS: ColumnFilterKey[] = [
   "date", "line", "shift", "regu", "item", "item-desc",
   "calendar", "no-order", "break-time", "maintenance", "trial",
   "schedule-loss", "planned-dt", "unplanned-dt", "std-output",
-  "good-kg", "actual", "item-distinct", "status", "done", "notes",
+  "good-kg", "actual", "item-distinct", "status", "done", "anomaly", "notes",
 ]
 
 function createEmptyColumnFilters(): Record<ColumnFilterKey, Set<string>> {
@@ -288,7 +289,12 @@ function createEmptyColumnFilters(): Record<ColumnFilterKey, Set<string>> {
   return result
 }
 
-function getRowCellValue(row: OeeComparisonTableRow, columnKey: ColumnFilterKey, doneKeys: Set<string>): string {
+function getRowCellValue(
+  row: OeeComparisonTableRow,
+  columnKey: ColumnFilterKey,
+  doneKeys: Set<string>,
+  anomalyMarkers: Record<string, OeeComparisonAnomalyMarker>
+): string {
   switch (columnKey) {
     case "date":
       return row.dateKey
@@ -330,6 +336,8 @@ function getRowCellValue(row: OeeComparisonTableRow, columnKey: ColumnFilterKey,
       return row.status
     case "done":
       return doneKeys.has(row.key) ? "✓" : "✗"
+    case "anomaly":
+      return anomalyMarkers[row.key]?.isAnomaly ? "✓" : "✗"
     case "notes":
       return row.notes.length > 0 ? row.notes.join(", ") : "-"
   }
@@ -1002,6 +1010,8 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     }
     sets.done.add("✓")
     sets.done.add("✗")
+    sets.anomaly.add("✓")
+    sets.anomaly.add("✗")
     sets.status.add("ok")
     sets.status.add("mismatch")
     sets.status.add("missing-entry")
@@ -1028,6 +1038,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       sets["good-kg"].add(`${formatOutputNumber(row.entryGoodOutputKg)} / ${formatOutputNumber(row.reportGoodOutputKg)}`)
       sets.actual.add(`${formatOutputNumber(row.entryActualOutput)} / ${formatOutputNumber(row.reportActualOutput)}`)
       sets["item-distinct"].add(`${row.entryItemDistinctCount} / ${row.reportItemDistinctCount}`)
+      sets.anomaly.add(anomalyMarkers[row.key]?.isAnomaly ? "✓" : "✗")
       if (row.notes.length > 0) {
         for (const note of row.notes) sets.notes.add(note)
       } else {
@@ -1039,7 +1050,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
       result[key] = Array.from(sets[key]).sort()
     }
     return result
-  }, [comparisonRows])
+  }, [anomalyMarkers, comparisonRows])
 
   const filteredComparisonRows = useMemo(
     () => {
@@ -1062,7 +1073,7 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
             return Array.from(filter).some((f) => allCodes.has(f))
           })
         } else {
-          rows = rows.filter((row) => filter.has(getRowCellValue(row, key, doneKeys)))
+          rows = rows.filter((row) => filter.has(getRowCellValue(row, key, doneKeys, anomalyMarkers)))
         }
       }
 

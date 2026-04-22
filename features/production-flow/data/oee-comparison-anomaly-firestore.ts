@@ -141,3 +141,24 @@ export async function clearOeeComparisonAnomalyMarker(
     return { error: "Gagal menghapus tanda anomali." }
   }
 }
+
+export async function resetOeeComparisonAnomalyState(
+  projectId: string,
+  monthKey: string
+): Promise<{ error: string | null }> {
+  try {
+    await setDoc(
+      docRef(projectId, monthKey),
+      {
+        anomalyMarkers: {},
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    )
+
+    return { error: null }
+  } catch (error) {
+    console.error("resetOeeComparisonAnomalyState error:", error)
+    return { error: "Gagal mereset catatan anomali." }
+  }
+}

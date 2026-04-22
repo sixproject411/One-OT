@@ -44,6 +44,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import {
   clearOeeComparisonAnomalyMarker,
+  resetOeeComparisonAnomalyState,
   saveOeeComparisonAnomalyMarker,
   subscribeOeeComparisonAnomalyState,
   type OeeComparisonAnomalyMarker,
@@ -1612,6 +1613,16 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
     toast.success("Status done berhasil direset")
   }
 
+  async function handleResetAnomaly() {
+    const result = await resetOeeComparisonAnomalyState(projectId, reportMonthKey)
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+    setAnomalyMarkers({})
+    toast.success("Catatan anomali berhasil direset")
+  }
+
   function openAnomalyDialog(rowKey: string) {
     setEditingAnomalyRowKey(rowKey)
     setAnomalyNoteInput(anomalyMarkers[rowKey]?.note ?? "")
@@ -2422,6 +2433,18 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 <span className="text-xs">Reset Done ({doneKeys.size})</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleResetAnomaly}
+                disabled={Object.keys(anomalyMarkers).length === 0}
+                className="h-8 w-full justify-center gap-1.5 sm:w-auto"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span className="text-xs">Reset Anomali ({Object.keys(anomalyMarkers).length})</span>
               </Button>
             </div>
 

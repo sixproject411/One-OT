@@ -44,6 +44,7 @@ import type {
   DailyReportProductRow,
   DailyReportValues,
 } from "@/features/production-flow/daily-report/model/schema"
+import { DailyReportAttachmentsSection } from "@/features/production-flow/daily-report/ui/components/daily-report-attachments-section"
 import {
   DIRTY_FIELD_CLASS,
   SortableIssueItem,
@@ -132,6 +133,8 @@ const ProductRow = memo(function ProductRow({
 })
 
 interface DailyReportFormContentProps {
+  projectId: string
+  reportMonthKey: string
   values: DailyReportValues
   setValues: React.Dispatch<React.SetStateAction<DailyReportValues>>
   isDirty: boolean
@@ -190,6 +193,8 @@ interface DailyReportFormContentProps {
 }
 
 export const DailyReportFormContent = memo(function DailyReportFormContent({
+  projectId,
+  reportMonthKey,
   values,
   setValues,
   isDirty,
@@ -762,6 +767,15 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
             rows={4}
           />
         </div>
+
+        <DailyReportAttachmentsSection
+          projectId={projectId}
+          reportMonthKey={reportMonthKey}
+          values={values}
+          setValues={setValues}
+          isMobile={isMobile}
+          isDirtyPath={isDirtyPath}
+        />
 
       </CardContent>
     </Card>

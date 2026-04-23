@@ -185,6 +185,8 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
               </div>
 
               <DailyReportFormContent
+                projectId={projectId}
+                reportMonthKey={reportMonthKey}
                 values={core.values}
                 setValues={core.setValues}
                 isDirty={core.isDirty}
@@ -288,6 +290,7 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
             setDeleteSingleOpen={saved.setDeleteSingleOpen}
             isDeletingSingle={saved.isDeletingSingle}
             handleDeleteSelected={saved.handleDeleteSelected}
+            isMobile={isMobile}
             toDateLabel={toDateLabel}
             reportMonthKey={reportMonthKey}
           />

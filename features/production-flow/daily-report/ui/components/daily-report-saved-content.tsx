@@ -22,6 +22,7 @@ import { Label } from "@/components/ui/label"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
+import { DailyReportAttachmentGallery } from "@/features/production-flow/daily-report/ui/components/daily-report-attachment-gallery"
 import type {
   ProductionFlowSavedReportItem,
   ProductionFlowSavedReportListItem,
@@ -50,6 +51,7 @@ interface DailyReportSavedContentProps {
   setDeleteSingleOpen: (open: boolean) => void
   isDeletingSingle: boolean
   handleDeleteSelected: () => Promise<void>
+  isMobile: boolean
   toDateLabel: (dateKey: string) => string
   reportMonthKey: string
 }
@@ -77,6 +79,7 @@ export function DailyReportSavedContent({
   setDeleteSingleOpen,
   isDeletingSingle,
   handleDeleteSelected,
+  isMobile,
   toDateLabel,
   reportMonthKey,
 }: DailyReportSavedContentProps) {
@@ -238,6 +241,22 @@ export function DailyReportSavedContent({
                   </AlertDialog>
                 </div>
               </div>
+
+              <Separator />
+
+              <DailyReportAttachmentGallery
+                attachments={selectedReport.values.attachments.photos}
+                title="Foto"
+                emptyLabel="Tidak ada foto tersimpan."
+                isMobile={isMobile}
+              />
+
+              <DailyReportAttachmentGallery
+                attachments={selectedReport.values.attachments.videos}
+                title="Video"
+                emptyLabel="Tidak ada video tersimpan."
+                isMobile={isMobile}
+              />
 
               <Separator />
 

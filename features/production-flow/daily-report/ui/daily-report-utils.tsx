@@ -77,6 +77,39 @@ export function buildDirtyChanges(base: DailyReportValues, current: DailyReportV
     pushDirtyChange(changes, "additional-notes", "Additional Notes", "additionalNotes")
   }
 
+  const attachmentGroups = [
+    { key: "photos", label: "Foto" },
+    { key: "videos", label: "Video" },
+  ] as const
+
+  for (const group of attachmentGroups) {
+    const baseItems = new Map(base.attachments[group.key].map((item) => [item.id, item]))
+    const currentItems = new Map(current.attachments[group.key].map((item) => [item.id, item]))
+
+    current.attachments[group.key].forEach((attachment, index) => {
+      const baseAttachment = baseItems.get(attachment.id)
+      const attachmentLabel = `Dokumentasi > ${group.label} #${index + 1}`
+      if (!baseAttachment) {
+        pushDirtyChange(changes, `attachment-added-${attachment.id}`, `${attachmentLabel} > Ditambahkan`, `attachments.${group.key}.${attachment.id}`)
+        return
+      }
+
+      if (baseAttachment.caption !== attachment.caption) {
+        pushDirtyChange(changes, `attachment-caption-${attachment.id}`, `${attachmentLabel} > Caption`, `attachments.${group.key}.${attachment.id}.caption`)
+      }
+
+      if (base.attachments[group.key][index]?.id !== attachment.id) {
+        pushDirtyChange(changes, `attachment-order-${attachment.id}`, `${attachmentLabel} > Urutan`, `attachments.${group.key}.${attachment.id}.order`)
+      }
+    })
+
+    base.attachments[group.key].forEach((attachment, index) => {
+      if (!currentItems.has(attachment.id)) {
+        pushDirtyChange(changes, `attachment-removed-${attachment.id}`, `Dokumentasi > ${group.label} #${index + 1} > Dihapus`, `attachments.${group.key}.${attachment.id}`)
+      }
+    })
+  }
+
   const baseLineMap = new Map(base.lines.map((line) => [line.id, line]))
   const currentLineMap = new Map(current.lines.map((line) => [line.id, line]))
 

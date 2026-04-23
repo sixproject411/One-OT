@@ -1,5 +1,11 @@
 export const MP_CODE_REGEX = /^MP\d{2}$/
 
+export const DAILY_REPORT_ATTACHMENT_LIMITS = {
+  maxPhotos: 20,
+  maxVideos: 5,
+  maxFileSizeBytes: 10 * 1024 * 1024,
+} as const
+
 export const ISSUE_CATEGORIES = ["Oven", "Sheet", "Book", "MP", "Other"] as const
 
 export type IssueCategory = (typeof ISSUE_CATEGORIES)[number]
@@ -57,6 +63,30 @@ export interface DailyReportLine {
   notes: string
 }
 
+export type DailyReportAttachmentType = "photo" | "video"
+
+export interface DailyReportAttachment {
+  id: string
+  fileName: string
+  fileUrl: string
+  storagePath: string
+  fileType: DailyReportAttachmentType
+  mimeType: string
+  fileSize: number
+  uploadedAt: string
+  caption: string
+  thumbnailUrl?: string
+  thumbnailStoragePath?: string
+  width?: number
+  height?: number
+  duration?: number
+}
+
+export interface DailyReportAttachments {
+  photos: DailyReportAttachment[]
+  videos: DailyReportAttachment[]
+}
+
 export interface DailyReportValues {
   meta: {
     siteTitle: string
@@ -64,6 +94,7 @@ export interface DailyReportValues {
   }
   lines: DailyReportLine[]
   additionalNotes: string
+  attachments: DailyReportAttachments
 }
 
 export interface DailyReportTotals {
@@ -95,6 +126,13 @@ export function createEmptyProductRow(): DailyReportProductRow {
     name: "",
     plan: 0,
     actual: 0,
+  }
+}
+
+export function createEmptyDailyReportAttachments(): DailyReportAttachments {
+  return {
+    photos: [],
+    videos: [],
   }
 }
 
@@ -183,7 +221,12 @@ export function createDefaultDailyReportValues(): DailyReportValues {
     },
     lines: [createEmptyLine(1)],
     additionalNotes: "",
+    attachments: createEmptyDailyReportAttachments(),
   }
+}
+
+export function listDailyReportAttachments(values: DailyReportValues): DailyReportAttachment[] {
+  return [...values.attachments.photos, ...values.attachments.videos]
 }
 
 export function computeDailyReportTotals(values: DailyReportValues): DailyReportTotals {
@@ -221,6 +264,27 @@ export function validateDailyReportValues(values: DailyReportValues): string[] {
   if (!values.meta.date) errors.push("Tanggal wajib diisi.")
   if (!values.meta.siteTitle.trim()) errors.push("Judul laporan wajib diisi.")
   if (values.lines.length === 0) errors.push("Minimal ada satu line.")
+  if (values.attachments.photos.length > DAILY_REPORT_ATTACHMENT_LIMITS.maxPhotos) {
+    errors.push(`Maksimal ${DAILY_REPORT_ATTACHMENT_LIMITS.maxPhotos} foto per tanggal.`)
+  }
+  if (values.attachments.videos.length > DAILY_REPORT_ATTACHMENT_LIMITS.maxVideos) {
+    errors.push(`Maksimal ${DAILY_REPORT_ATTACHMENT_LIMITS.maxVideos} video per tanggal.`)
+  }
+
+  for (const attachment of listDailyReportAttachments(values)) {
+    if (!attachment.fileUrl.trim()) {
+      errors.push(`Lampiran ${attachment.fileName || attachment.id} belum memiliki URL file.`)
+    }
+    if (!attachment.storagePath.trim()) {
+      errors.push(`Lampiran ${attachment.fileName || attachment.id} belum memiliki path storage.`)
+    }
+    if (attachment.fileSize > DAILY_REPORT_ATTACHMENT_LIMITS.maxFileSizeBytes) {
+      errors.push(`Lampiran ${attachment.fileName || attachment.id} melebihi batas 10 MB.`)
+    }
+    if (attachment.fileType === "video" && attachment.thumbnailUrl && !attachment.thumbnailStoragePath?.trim()) {
+      errors.push(`Thumbnail video ${attachment.fileName || attachment.id} belum lengkap.`)
+    }
+  }
 
   const seen = new Set<number>()
   for (const line of values.lines) {

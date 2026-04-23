@@ -14,7 +14,8 @@ import {
   writeBatch,
 } from "firebase/firestore"
 
-import { type DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
+import { deleteDailyReportAttachments } from "@/features/production-flow/daily-report/data/storage"
+import { listDailyReportAttachments, type DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
 import {
   deserializeDailyReportValues,
   serializeDailyReportValues,
@@ -69,8 +70,23 @@ function parseDate(raw: unknown): Date | null {
   return null
 }
 
+function listAttachmentPaths(values: DailyReportValues): string[] {
+  return listDailyReportAttachments(values)
+    .flatMap((attachment) => [attachment.storagePath, attachment.thumbnailStoragePath].filter((value): value is string => Boolean(value)))
+    .sort((a, b) => a.localeCompare(b))
+}
+
+async function deleteAttachmentsForValues(values: DailyReportValues): Promise<void> {
+  await deleteDailyReportAttachments(listDailyReportAttachments(values))
+}
+
 export async function saveProductionFlowDailyReportByDate(input: SaveReportInput): Promise<{ error: string | null }> {
   try {
+    const existingSnap = await getDoc(reportDoc(input.projectId, input.dateKey))
+    const existingValues = existingSnap.exists()
+      ? deserializeDailyReportValues((existingSnap.data() as Record<string, unknown>).values)
+      : null
+
     await setDoc(
       reportDoc(input.projectId, input.dateKey),
         {
@@ -82,6 +98,15 @@ export async function saveProductionFlowDailyReportByDate(input: SaveReportInput
       },
       { merge: true },
     )
+
+    if (existingValues) {
+      const nextPaths = new Set(listAttachmentPaths(input.values))
+      const staleAttachments = listDailyReportAttachments(existingValues).filter((attachment) => !nextPaths.has(attachment.storagePath))
+      if (staleAttachments.length > 0) {
+        await deleteDailyReportAttachments(staleAttachments)
+      }
+    }
+
     return { error: null }
   } catch (error) {
     console.error("saveProductionFlowDailyReportByDate error:", error)
@@ -189,6 +214,10 @@ export async function getProductionFlowDailyReportByDate(
 
 export async function deleteProductionFlowDailyReportByDate(projectId: string, dateKey: string): Promise<{ error: string | null }> {
   try {
+    const existing = await getProductionFlowDailyReportByDate(projectId, dateKey)
+    if (existing) {
+      await deleteAttachmentsForValues(existing.values)
+    }
     await deleteDoc(reportDoc(projectId, dateKey))
     return { error: null }
   } catch (error) {
@@ -207,8 +236,15 @@ export async function deleteAllProductionFlowDailyReportReports(
     }
 
     const refs = reportsSnapshot.docs.map((item) => item.ref)
+    const valuesList = reportsSnapshot.docs
+      .map((item) => deserializeDailyReportValues((item.data() as Record<string, unknown>).values))
+      .filter((item): item is DailyReportValues => item !== null)
     const chunkSize = 450
     let deletedCount = 0
+
+    for (const values of valuesList) {
+      await deleteAttachmentsForValues(values)
+    }
 
     for (let index = 0; index < refs.length; index += chunkSize) {
       const chunk = refs.slice(index, index + chunkSize)
@@ -243,8 +279,15 @@ export async function deleteProductionFlowDailyReportReportsInRange(
     }
 
     const refs = reportsSnapshot.docs.map((item) => item.ref)
+    const valuesList = reportsSnapshot.docs
+      .map((item) => deserializeDailyReportValues((item.data() as Record<string, unknown>).values))
+      .filter((item): item is DailyReportValues => item !== null)
     const chunkSize = 450
     let deletedCount = 0
+
+    for (const values of valuesList) {
+      await deleteAttachmentsForValues(values)
+    }
 
     for (let index = 0; index < refs.length; index += chunkSize) {
       const chunk = refs.slice(index, index + chunkSize)

@@ -1,9 +1,12 @@
 import {
+  createEmptyDailyReportAttachments,
   createEmptyLine,
   createEmptyProductRow,
   createIssueEntry,
   createOvenStopEntry,
   MP_CODE_REGEX,
+  type DailyReportAttachment,
+  type DailyReportAttachments,
   type DailyReportIssue,
   type DailyReportLine,
   type DailyReportOvenStop,
@@ -43,6 +46,43 @@ function normalizeMpCodes(values: unknown): string[] {
         .filter((item) => MP_CODE_REGEX.test(item)),
     ),
   ).sort((a, b) => a.localeCompare(b))
+}
+
+function normalizeAttachment(raw: unknown, fileType: "photo" | "video"): DailyReportAttachment | null {
+  if (!raw || typeof raw !== "object") return null
+  const value = raw as Record<string, unknown>
+  const fileUrl = toStringValue(value.fileUrl)
+  const storagePath = toStringValue(value.storagePath)
+  if (!fileUrl || !storagePath) return null
+
+  return {
+    id: toStringValue(value.id) || `${fileType}-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    fileName: toStringValue(value.fileName),
+    fileUrl,
+    storagePath,
+    fileType,
+    mimeType: toStringValue(value.mimeType),
+    fileSize: toNumberOrZero(value.fileSize),
+    uploadedAt: toStringValue(value.uploadedAt),
+    caption: toStringValue(value.caption),
+    thumbnailUrl: toStringValue(value.thumbnailUrl) || undefined,
+    thumbnailStoragePath: toStringValue(value.thumbnailStoragePath) || undefined,
+    width: typeof value.width === "number" && Number.isFinite(value.width) ? value.width : undefined,
+    height: typeof value.height === "number" && Number.isFinite(value.height) ? value.height : undefined,
+    duration: typeof value.duration === "number" && Number.isFinite(value.duration) ? value.duration : undefined,
+  }
+}
+
+function normalizeAttachments(raw: unknown): DailyReportAttachments {
+  if (!raw || typeof raw !== "object") return createEmptyDailyReportAttachments()
+  const value = raw as Record<string, unknown>
+  const photosRaw = Array.isArray(value.photos) ? value.photos : []
+  const videosRaw = Array.isArray(value.videos) ? value.videos : []
+
+  return {
+    photos: photosRaw.map((item) => normalizeAttachment(item, "photo")).filter((item): item is DailyReportAttachment => item !== null),
+    videos: videosRaw.map((item) => normalizeAttachment(item, "video")).filter((item): item is DailyReportAttachment => item !== null),
+  }
 }
 
 function normalizeProductRow(raw: unknown): DailyReportProductRow {
@@ -161,6 +201,7 @@ export function deserializeDailyReportValues(raw: unknown): DailyReportValues | 
     },
     lines,
     additionalNotes: toStringValue(value.additionalNotes),
+    attachments: normalizeAttachments(value.attachments),
   }
 }
 
@@ -223,5 +264,18 @@ export function serializeDailyReportValues(values: DailyReportValues): DailyRepo
       }
     }),
     additionalNotes: values.additionalNotes,
+    attachments: {
+      photos: values.attachments.photos.map((attachment) => ({
+        ...attachment,
+        fileType: "photo" as const,
+        fileSize: toNumberOrZero(attachment.fileSize),
+      })),
+      videos: values.attachments.videos.map((attachment) => ({
+        ...attachment,
+        fileType: "video" as const,
+        fileSize: toNumberOrZero(attachment.fileSize),
+        duration: toNullableNumber(attachment.duration) ?? undefined,
+      })),
+    },
   }
 }

@@ -124,6 +124,11 @@ import {
   subscribeMppRealByMonth,
   type MppRealSavedDocument,
 } from "@/features/production-flow/data/mpp-real-firestore"
+import {
+  deleteMppTkByMonth,
+  subscribeMppTkByMonth,
+  type MppTkSavedDocument,
+} from "@/features/production-flow/data/mpp-tk-firestore"
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -209,6 +214,10 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const [mppRealData, setMppRealData] = useState<MppRealSavedDocument | null>(null)
   const [mppRealSnapshotKey, setMppRealSnapshotKey] = useState("")
 
+  // MPP TK subscription
+  const [mppTkData, setMppTkData] = useState<MppTkSavedDocument | null>(null)
+  const [mppTkSnapshotKey, setMppTkSnapshotKey] = useState("")
+
   // Downtime subscription
   const [downtimeData, setDowntimeData] = useState<DowntimeSavedDocument[]>([])
   const [downtimeSnapshotKey, setDowntimeSnapshotKey] = useState("")
@@ -275,6 +284,19 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
       reportMonthKey,
       (data) => { setMppRealData(data); setMppRealSnapshotKey(snapshotKey) },
       () => { setMppRealData(null); setMppRealSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeMppTkByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setMppTkData(data); setMppTkSnapshotKey(snapshotKey) },
+      () => { setMppTkData(null); setMppTkSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -474,6 +496,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const scopedEmployeeDatabaseData = employeeDatabaseSnapshotKey === activeMonthSnapshotKey ? employeeDatabaseData : null
   const scopedMppRencanaData = mppRencanaSnapshotKey === activeMonthSnapshotKey ? mppRencanaData : null
   const scopedMppRealData = mppRealSnapshotKey === activeMonthSnapshotKey ? mppRealData : null
+  const scopedMppTkData = mppTkSnapshotKey === activeMonthSnapshotKey ? mppTkData : null
   const scopedRpData = rpSnapshotKey === activeMonthSnapshotKey ? rpData : null
   const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
   const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
@@ -570,8 +593,9 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
   const mppRencanaLoading = Boolean(activeMonthSnapshotKey) && mppRencanaSnapshotKey !== activeMonthSnapshotKey
   const mppRealLoading = Boolean(activeMonthSnapshotKey) && mppRealSnapshotKey !== activeMonthSnapshotKey
+  const mppTkLoading = Boolean(activeMonthSnapshotKey) && mppTkSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading || mppRencanaLoading || mppRealLoading
+  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading || mppRencanaLoading || mppRealLoading || mppTkLoading
 
   const scopedLhpPershiftData = lhpPershiftSnapshotKey === activeMonthSnapshotKey ? lhpPershiftData : null
 
@@ -627,6 +651,15 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           savedData: scopedMppRealData,
           onDelete: () => deleteMppRealByMonth(projectId, reportMonthKey),
           deleteTitle: "Hapus Data MPP Real?",
+        }
+      : null,
+    scopedMppTkData
+      ? {
+          key: "mpp-tk",
+          label: "MPP TK",
+          savedData: scopedMppTkData,
+          onDelete: () => deleteMppTkByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data MPP TK?",
         }
       : null,
     scopedRpAwalData

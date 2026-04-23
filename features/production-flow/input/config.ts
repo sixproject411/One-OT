@@ -14,6 +14,7 @@ export type ProductionFlowPresetKey =
   | "oee-master-capacity"
   | "downtime"
   | "mpp"
+  | "mpp-tk"
 
 export type ProductionFlowPresetId = Exclude<ProductionFlowPresetKey, "none">
 
@@ -35,6 +36,7 @@ export type ProductionFlowBundleSlotId =
   | "oee-master-capacity"
   | "downtime"
   | "mpp"
+  | "mpp-tk"
 
 
 export const MPP_ITEM_SOURCE_LABELS = {
@@ -137,6 +139,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "oee-master-capacity": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "downtime": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     mpp: { accept: ".xlsx", multiple: true, browseLabel: "Browse .xlsx" },
+    "mpp-tk": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
   },
   pivotSchemas: {
     none: { headerRowCount: 3, metaColCount: 3 },
@@ -154,6 +157,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "oee-master-capacity": { headerRowCount: 1, metaColCount: 2 },
     "downtime": { headerRowCount: 1, metaColCount: 0 },
     mpp: { headerRowCount: 3, metaColCount: 2 },
+    "mpp-tk": { headerRowCount: 3, metaColCount: 2 },
   },
 }
 
@@ -278,6 +282,14 @@ const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfi
     uploadModeKey: "mpp",
     saveTargetLabel: "Rekap Data > MPP",
   },
+  {
+    id: "mpp-tk",
+    label: "MPP TK",
+    description: "Upload satu file MPP TK untuk menghasilkan pivot bulanan HT/HK/HL inline per line.",
+    expectedPreset: "mpp-tk",
+    uploadModeKey: "mpp-tk",
+    saveTargetLabel: "Rekap Data > MPP TK",
+  },
 ]
 
 interface PresetDisplayInfo {
@@ -342,6 +354,10 @@ const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> =
     label: "MPP",
     description: "MPP — upload satu file untuk menghasilkan pivot bulanan dengan meta kolom LINE dan ITEM.",
   },
+  "mpp-tk": {
+    label: "MPP TK",
+    description: "MPP TK — upload satu file untuk menghasilkan pivot bulanan HT, HK, dan HL inline per line.",
+  },
 }
 
 const ORDERED_PRESET_IDS: ProductionFlowPresetId[] = [
@@ -359,6 +375,7 @@ const ORDERED_PRESET_IDS: ProductionFlowPresetId[] = [
   "oee-master-capacity",
   "downtime",
   "mpp",
+  "mpp-tk",
 ]
 
 const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIG_BY_ID = Object.fromEntries(

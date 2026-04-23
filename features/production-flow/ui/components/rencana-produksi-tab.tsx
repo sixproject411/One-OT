@@ -19,6 +19,7 @@ import { saveAttendanceManualByMonth } from "@/features/production-flow/data/att
 import { saveEmployeeDatabaseByMonth } from "@/features/production-flow/data/employee-database-firestore"
 import { saveMppRencanaByMonth } from "@/features/production-flow/data/mpp-rencana-firestore"
 import { saveMppRealByMonth } from "@/features/production-flow/data/mpp-real-firestore"
+import { saveMppTkByMonth } from "@/features/production-flow/data/mpp-tk-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee-entry-firestore"
 import { saveOeeCapacityByMonth } from "@/features/production-flow/data/oee-capacity-firestore"
 import { saveOeeReportByMonth } from "@/features/production-flow/data/oee-report-firestore"
@@ -60,6 +61,7 @@ import {
   type EepeWeeklyOptions,
 } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
 import { buildMppMonthlyPivot, extractMppMonthlyRows, type MppExtractResult } from "@/features/production-flow/model/presets/mpp-preset"
+import { buildMppTkMonthlyPivot, extractMppTkMonthlyRows } from "@/features/production-flow/model/presets/mpp-tk-preset"
 import { buildEepePreviewTableModel } from "@/features/production-flow/model/presets/eepe-preset"
 import {
   buildBpRekapBsPreviewTableModel,
@@ -2060,6 +2062,55 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         colCount: aoa[0]?.length ?? 0,
         savedCount: aoa.length - 1,
         message: `Employee Database tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
+    if (slotId === "mpp-tk") {
+      const file = slotState.files[0]
+      if (!file) {
+        throw new Error("Tidak ada file MPP TK dipilih")
+      }
+
+      const workbookForRun = await readWorkbookFile(file)
+      const detected = detectPreset(workbookForRun)
+      if (detected !== "mpp-tk") {
+        throw new Error(`Preset terdeteksi ${detected}, bukan mpp-tk`)
+      }
+
+      const monthKey = resolveVerifiedMonth([parseMonthFromFilename(file.name) ?? ""], "MPP TK")
+      const extracted = extractMppTkMonthlyRows(workbookForRun, monthKey)
+      const pivot = buildMppTkMonthlyPivot(extracted)
+
+      if (!hasMonthlyDataRows("mpp-tk", pivot.aoa)) {
+        throw new Error(`Tidak ada data MPP TK untuk bulan ${monthKey}`)
+      }
+
+      const saveResult = await saveMppTkByMonth(projectId, monthKey, {
+        aoa: serializeAoa(pivot.aoa as unknown[][]),
+        metadata: {
+          fileName: file.name,
+          presetId: "mpp-tk",
+          monthKey,
+          weekMode: "auto",
+          customEndDays: [],
+          sheetName: extracted.sheetNames.join(", "),
+          rowCount: pivot.rowCount,
+          colCount: pivot.colCount,
+        },
+        savedBy,
+      })
+
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+
+      return {
+        detectedPreset: "mpp-tk",
+        monthKey,
+        rowCount: pivot.rowCount,
+        colCount: pivot.colCount,
+        savedCount: pivot.rowCount - 3,
+        message: `MPP TK tersimpan ke ${slotConfig.saveTargetLabel}`,
       }
     }
 

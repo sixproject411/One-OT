@@ -45,6 +45,11 @@ function getTotalLineCount(aoa: (string | number | boolean | Date | null)[][] | 
   return aoa.slice(3).filter((row) => String(row[0] ?? "").startsWith("TOTAL LINE ")).length
 }
 
+function getSummaryRowCount(aoa: (string | number | boolean | Date | null)[][] | null, label: string): number {
+  if (!aoa) return 0
+  return aoa.slice(3).filter((row) => String(row[0] ?? "") === label).length
+}
+
 export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const [mppTkData, setMppTkData] = useState<MppTkSavedDocument | null>(null)
@@ -92,6 +97,8 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
   )
 
   const totalDataRows = Math.max(0, (scopedData?.aoa.length ?? 0) - 3)
+  const totalTklRows = getSummaryRowCount(displayAoa, "TKL")
+  const totalBoronganRows = getSummaryRowCount(displayAoa, "Borongan")
   const totalLineRows = getTotalLineCount(displayAoa)
   const savedAtLabel = scopedData?.savedAt ? formatDateTimeIndonesia(scopedData.savedAt) : "-"
   const savedByLabel = scopedData?.savedBy?.fullName ?? scopedData?.savedBy?.uid ?? "-"
@@ -103,6 +110,8 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
       if (rowIndex <= 1) return "bg-slate-50 font-semibold dark:bg-slate-900/50"
       if (rowIndex === 2) return "bg-slate-100 font-semibold dark:bg-slate-900/70"
       if (firstCell === "TOTAL") return "bg-blue-200 font-semibold dark:bg-blue-900/60"
+      if (firstCell === "TKL") return "bg-amber-100 font-medium dark:bg-amber-900/30"
+      if (firstCell === "Borongan") return "bg-violet-100 font-medium dark:bg-violet-900/30"
       if (firstCell.startsWith("TOTAL LINE ")) return "bg-blue-100 font-medium dark:bg-blue-900/40"
       return ""
     },
@@ -157,6 +166,8 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
       const isHeaderLight = rowIndex <= 1
       const isHeaderMedium = rowIndex === 2
       const isTotal = firstCell === "TOTAL"
+      const isTkl = firstCell === "TKL"
+      const isBorongan = firstCell === "Borongan"
       const isSubtotal = firstCell.startsWith("TOTAL LINE ")
 
       for (let colIndex = 0; colIndex < cols; colIndex += 1) {
@@ -173,7 +184,7 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
           },
           alignment: { horizontal: "center", vertical: "center", wrapText: true },
           font: {
-            bold: isHeaderLight || isHeaderMedium || isSubtotal || isTotal,
+            bold: isHeaderLight || isHeaderMedium || isTkl || isBorongan || isSubtotal || isTotal,
             color: { rgb: "1E3A5F" },
           },
           fill: isHeaderLight
@@ -182,9 +193,13 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
               ? { patternType: "solid", fgColor: { rgb: "DBEAFE" } }
               : isTotal
                 ? { patternType: "solid", fgColor: { rgb: "BFDBFE" } }
-                : isSubtotal
-                  ? { patternType: "solid", fgColor: { rgb: "DBEAFE" } }
-                  : undefined,
+                : isTkl
+                  ? { patternType: "solid", fgColor: { rgb: "FEF3C7" } }
+                  : isBorongan
+                    ? { patternType: "solid", fgColor: { rgb: "EDE9FE" } }
+                  : isSubtotal
+                    ? { patternType: "solid", fgColor: { rgb: "DBEAFE" } }
+                    : undefined,
         }
       }
     }
@@ -240,6 +255,8 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
           <div className="flex flex-wrap gap-2">
             <Badge variant="secondary">Month: {reportMonthKey}</Badge>
             <Badge variant="outline">Rows Data: {totalDataRows}</Badge>
+            <Badge variant="outline">TKL: {totalTklRows}</Badge>
+            <Badge variant="outline">Borongan: {totalBoronganRows}</Badge>
             <Badge variant="outline">Subtotal: {totalLineRows}</Badge>
           </div>
         </div>

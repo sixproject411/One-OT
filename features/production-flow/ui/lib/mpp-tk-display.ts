@@ -5,6 +5,9 @@ export interface MppTkDisplayModel {
   metaCount: number
 }
 
+const TKL_ITEMS = new Set(["In line HT", "In line HK", "Alokasi HT", "Alokasi HK"])
+const BORONGAN_ITEMS = new Set(["In line HL", "Alokasi HL"])
+
 function buildSummaryRow(label: string, rows: CellValue[][], colCount: number, metaCount: number): CellValue[] {
   const row: CellValue[] = new Array(colCount).fill(null)
   row[0] = label
@@ -36,6 +39,25 @@ function buildSummaryRow(label: string, rows: CellValue[][], colCount: number, m
   return row
 }
 
+function filterRowsByItems(rows: CellValue[][], items: Set<string>): CellValue[][] {
+  return rows.filter((row) => items.has(String(row[2] ?? "").trim()))
+}
+
+function appendLineSummaries(result: CellValue[][], line: string, rows: CellValue[][], colCount: number, metaCount: number): void {
+  const tklRows = filterRowsByItems(rows, TKL_ITEMS)
+  const boronganRows = filterRowsByItems(rows, BORONGAN_ITEMS)
+
+  if (tklRows.length > 0) {
+    result.push(buildSummaryRow("TKL", tklRows, colCount, metaCount))
+  }
+
+  if (boronganRows.length > 0) {
+    result.push(buildSummaryRow("Borongan", boronganRows, colCount, metaCount))
+  }
+
+  result.push(buildSummaryRow(`TOTAL LINE ${line}`, rows, colCount, metaCount))
+}
+
 export function buildMppTkDisplayAoa(aoa: CellValue[][] | null, metaCount: number = 3): CellValue[][] | null {
   if (!aoa || aoa.length === 0) return null
   if (aoa.length <= 3) return aoa
@@ -52,7 +74,7 @@ export function buildMppTkDisplayAoa(aoa: CellValue[][] | null, metaCount: numbe
 
     if (line !== currentLine && currentGroup.length > 0) {
       result.push(...currentGroup)
-      result.push(buildSummaryRow(`TOTAL LINE ${currentLine}`, currentGroup, colCount, metaCount))
+      appendLineSummaries(result, currentLine, currentGroup, colCount, metaCount)
       currentGroup = []
     }
 
@@ -62,7 +84,7 @@ export function buildMppTkDisplayAoa(aoa: CellValue[][] | null, metaCount: numbe
 
   if (currentGroup.length > 0) {
     result.push(...currentGroup)
-    result.push(buildSummaryRow(`TOTAL LINE ${currentLine}`, currentGroup, colCount, metaCount))
+    appendLineSummaries(result, currentLine, currentGroup, colCount, metaCount)
   }
 
   result.push(buildSummaryRow("TOTAL", dataRows, colCount, metaCount))

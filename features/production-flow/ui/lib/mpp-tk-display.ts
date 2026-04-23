@@ -5,8 +5,10 @@ export interface MppTkDisplayModel {
   metaCount: number
 }
 
-const TKL_ITEMS = new Set(["In line HT", "In line HK", "Alokasi HT", "Alokasi HK"])
-const BORONGAN_ITEMS = new Set(["In line HL", "Alokasi HL"])
+const TKL_INLINE_ITEMS = new Set(["In line HT", "In line HK"])
+const BORONGAN_INLINE_ITEMS = new Set(["In line HL"])
+const TKL_ALOKASI_ITEMS = new Set(["Alokasi HT", "Alokasi HK"])
+const BORONGAN_ALOKASI_ITEMS = new Set(["Alokasi HL"])
 
 function buildSummaryRow(label: string, rows: CellValue[][], colCount: number, metaCount: number): CellValue[] {
   const row: CellValue[] = new Array(colCount).fill(null)
@@ -43,17 +45,43 @@ function filterRowsByItems(rows: CellValue[][], items: Set<string>): CellValue[]
   return rows.filter((row) => items.has(String(row[2] ?? "").trim()))
 }
 
-function appendLineSummaries(result: CellValue[][], line: string, rows: CellValue[][], colCount: number, metaCount: number): void {
-  const tklRows = filterRowsByItems(rows, TKL_ITEMS)
-  const boronganRows = filterRowsByItems(rows, BORONGAN_ITEMS)
+function appendSummaryIfAny(
+  result: CellValue[][],
+  label: string,
+  rows: CellValue[][],
+  colCount: number,
+  metaCount: number,
+  collector?: CellValue[][],
+): void {
+  if (rows.length === 0) return
+  collector?.push(...rows)
+  result.push(buildSummaryRow(label, rows, colCount, metaCount))
+}
 
-  if (tklRows.length > 0) {
-    result.push(buildSummaryRow("TKL", tklRows, colCount, metaCount))
-  }
+function appendLineSummaries(
+  result: CellValue[][],
+  line: string,
+  rows: CellValue[][],
+  colCount: number,
+  metaCount: number,
+  allTklInlineRows: CellValue[][],
+  allBoronganInlineRows: CellValue[][],
+  allTklAlokasiRows: CellValue[][],
+  allBoronganAlokasiRows: CellValue[][],
+): void {
+  const tklInlineRows = filterRowsByItems(rows, TKL_INLINE_ITEMS)
+  const boronganInlineRows = filterRowsByItems(rows, BORONGAN_INLINE_ITEMS)
+  const tklAlokasiRows = filterRowsByItems(rows, TKL_ALOKASI_ITEMS)
+  const boronganAlokasiRows = filterRowsByItems(rows, BORONGAN_ALOKASI_ITEMS)
+  const tklTotalRows = [...tklInlineRows, ...tklAlokasiRows]
+  const boronganTotalRows = [...boronganInlineRows, ...boronganAlokasiRows]
 
-  if (boronganRows.length > 0) {
-    result.push(buildSummaryRow("Borongan", boronganRows, colCount, metaCount))
-  }
+  appendSummaryIfAny(result, "TKL In Line", tklInlineRows, colCount, metaCount, allTklInlineRows)
+  appendSummaryIfAny(result, "Borongan In Line", boronganInlineRows, colCount, metaCount, allBoronganInlineRows)
+  appendSummaryIfAny(result, "TKL Alokasi", tklAlokasiRows, colCount, metaCount, allTklAlokasiRows)
+  appendSummaryIfAny(result, "Borongan Alokasi", boronganAlokasiRows, colCount, metaCount, allBoronganAlokasiRows)
+  appendSummaryIfAny(result, "TKL Total", tklTotalRows, colCount, metaCount)
+  appendSummaryIfAny(result, "Borongan Total", boronganTotalRows, colCount, metaCount)
 
   result.push(buildSummaryRow(`TOTAL LINE ${line}`, rows, colCount, metaCount))
 }
@@ -66,6 +94,10 @@ export function buildMppTkDisplayAoa(aoa: CellValue[][] | null, metaCount: numbe
   const dataRows = aoa.slice(3)
   const colCount = aoa[0]?.length ?? 0
   const result: CellValue[][] = [...headers]
+  const allTklInlineRows: CellValue[][] = []
+  const allBoronganInlineRows: CellValue[][] = []
+  const allTklAlokasiRows: CellValue[][] = []
+  const allBoronganAlokasiRows: CellValue[][] = []
   let currentLine = ""
   let currentGroup: CellValue[][] = []
 
@@ -74,7 +106,17 @@ export function buildMppTkDisplayAoa(aoa: CellValue[][] | null, metaCount: numbe
 
     if (line !== currentLine && currentGroup.length > 0) {
       result.push(...currentGroup)
-      appendLineSummaries(result, currentLine, currentGroup, colCount, metaCount)
+      appendLineSummaries(
+        result,
+        currentLine,
+        currentGroup,
+        colCount,
+        metaCount,
+        allTklInlineRows,
+        allBoronganInlineRows,
+        allTklAlokasiRows,
+        allBoronganAlokasiRows,
+      )
       currentGroup = []
     }
 
@@ -84,8 +126,25 @@ export function buildMppTkDisplayAoa(aoa: CellValue[][] | null, metaCount: numbe
 
   if (currentGroup.length > 0) {
     result.push(...currentGroup)
-    appendLineSummaries(result, currentLine, currentGroup, colCount, metaCount)
+    appendLineSummaries(
+      result,
+      currentLine,
+      currentGroup,
+      colCount,
+      metaCount,
+      allTklInlineRows,
+      allBoronganInlineRows,
+      allTklAlokasiRows,
+      allBoronganAlokasiRows,
+    )
   }
+
+  appendSummaryIfAny(result, "TOTAL TKL In Line", allTklInlineRows, colCount, metaCount)
+  appendSummaryIfAny(result, "TOTAL Borongan In Line", allBoronganInlineRows, colCount, metaCount)
+  appendSummaryIfAny(result, "TOTAL TKL Alokasi", allTklAlokasiRows, colCount, metaCount)
+  appendSummaryIfAny(result, "TOTAL Borongan Alokasi", allBoronganAlokasiRows, colCount, metaCount)
+  appendSummaryIfAny(result, "TOTAL TKL", [...allTklInlineRows, ...allTklAlokasiRows], colCount, metaCount)
+  appendSummaryIfAny(result, "TOTAL Borongan", [...allBoronganInlineRows, ...allBoronganAlokasiRows], colCount, metaCount)
 
   result.push(buildSummaryRow("TOTAL", dataRows, colCount, metaCount))
   return result

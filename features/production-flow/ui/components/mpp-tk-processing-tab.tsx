@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import * as XLSX from "xlsx-js-style"
-import { Database, FileSpreadsheet, Loader2, Rows3 } from "lucide-react"
+import { AlertTriangle, Database, FileSpreadsheet, Loader2, Rows3 } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { buildMppTkClusterAoa } from "@/features/production-flow/data/mpp-tk-cluster-builder"
+import { buildMppTkClusterAoa, type MppTkClusterBuildResult } from "@/features/production-flow/data/mpp-tk-cluster-builder"
 import {
   subscribeItemMappingGroups,
   type ItemMappingByLine,
@@ -21,6 +21,7 @@ import {
   subscribeItemMappingClusters,
   type ItemMappingCluster,
 } from "@/features/production-flow/data/item-mapping-cluster-firestore"
+import { subscribeLhpInputFgByMonth, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { subscribeMppTkByMonth, type MppTkSavedDocument } from "@/features/production-flow/data/mpp-tk-firestore"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -168,6 +169,8 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
   const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
   const [clusters, setClusters] = useState<ItemMappingCluster[]>([])
   const [clustersSnapshotKey, setClustersSnapshotKey] = useState("")
+  const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
+  const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
   const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("day")
@@ -222,6 +225,26 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
     return unsubscribe
   }, [projectId, reportMonthKey])
 
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    const unsubscribe = subscribeLhpInputFgByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => {
+        setLhpData(data)
+        setLhpSnapshotKey(currentSnapshotKey)
+      },
+      () => {
+        setLhpData(null)
+        setLhpSnapshotKey(currentSnapshotKey)
+      },
+    )
+
+    return unsubscribe
+  }, [projectId, reportMonthKey])
+
   const scopedData = useMemo(
     () => (mppTkSnapshotKey === snapshotKey ? mppTkData : null),
     [mppTkData, mppTkSnapshotKey, snapshotKey],
@@ -234,17 +257,25 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
     () => (clustersSnapshotKey === snapshotKey ? clusters : []),
     [clusters, clustersSnapshotKey, snapshotKey],
   )
+  const scopedLhpData = useMemo(
+    () => (lhpSnapshotKey === snapshotKey ? lhpData : null),
+    [lhpData, lhpSnapshotKey, snapshotKey],
+  )
 
   const loading = Boolean(snapshotKey) && mppTkSnapshotKey !== snapshotKey
   const clusterLoading =
-    activeTab === "cluster" && Boolean(snapshotKey) && (mappingsSnapshotKey !== snapshotKey || clustersSnapshotKey !== snapshotKey)
+    activeTab === "cluster" &&
+    Boolean(snapshotKey) &&
+    (mappingsSnapshotKey !== snapshotKey || clustersSnapshotKey !== snapshotKey || lhpSnapshotKey !== snapshotKey)
 
   const rawDisplayModel = useMemo(() => buildMppTkDisplayModel(scopedData?.aoa ?? null), [scopedData])
   const rawDisplayAoa = rawDisplayModel.displayAoa
-  const clusterDisplayAoa = useMemo(
-    () => buildMppTkClusterAoa(scopedData?.aoa ?? null, scopedMappings, scopedClusters),
-    [scopedData, scopedMappings, scopedClusters],
+  const clusterBuildResult = useMemo<MppTkClusterBuildResult>(
+    () => buildMppTkClusterAoa(scopedData?.aoa ?? null, scopedMappings, scopedClusters, scopedLhpData?.aoa ?? null, reportMonthKey),
+    [scopedData, scopedMappings, scopedClusters, scopedLhpData, reportMonthKey],
   )
+  const clusterDisplayAoa = clusterBuildResult.aoa
+  const clusterWarnings = clusterBuildResult.warnings
   const activeDisplayAoa = activeTab === "cluster" ? clusterDisplayAoa : rawDisplayAoa
   const activePreviewModel = useMemo(
     () => (activeDisplayAoa ? buildLightweightSheetPreviewModel(activeDisplayAoa, buildSheetName(activeTab)) : { preview: null, tableModel: null }),
@@ -349,6 +380,18 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
     toast.success(`Excel ${buildExportFileBaseName(activeTab)} berhasil di-export`)
   }
 
+  async function handleCopyClusterWarnings() {
+    if (clusterWarnings.length === 0) return
+
+    try {
+      await navigator.clipboard.writeText(clusterWarnings.join("\n"))
+      toast.success("Peringatan alokasi TK berhasil disalin")
+    } catch (error) {
+      console.error(error)
+      toast.error("Gagal menyalin peringatan alokasi TK")
+    }
+  }
+
   if (loading) {
     return (
       <Card>
@@ -433,6 +476,25 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
             <TabsTrigger value="cluster" className="px-3 py-1.5 text-[10px] sm:text-xs">Cluster</TabsTrigger>
           </TabsList>
         </Tabs>
+
+        {activeTab === "cluster" && clusterWarnings.length > 0 ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/30">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400">
+                <AlertTriangle className="h-3.5 w-3.5" />
+                {clusterWarnings.length} peringatan alokasi TK
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={handleCopyClusterWarnings} className="h-7 border-amber-300 bg-transparent px-2 text-[11px] text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/40">
+                Copy
+              </Button>
+            </div>
+            <ul className="max-h-48 space-y-0.5 overflow-y-auto pr-1 text-xs text-amber-600 dark:text-amber-300">
+              {clusterWarnings.map((warning, index) => (
+                <li key={`${warning}-${index}`}>{warning}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
 
         <div className="grid gap-3 rounded-lg border bg-muted/20 p-3 md:grid-cols-2 xl:grid-cols-6">
           <div className="space-y-1">

@@ -1,0 +1,40 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isUnderDailyReportLimit() {
+      return request.resource.size <= 10 * 1024 * 1024;
+    }
+
+    function isImageUpload() {
+      return request.resource.contentType.matches('image/.*');
+    }
+
+    function isVideoUpload() {
+      return request.resource.contentType.matches('video/.*');
+    }
+
+    match /projects/{projectId}/daily-report/{monthKey}/{dateKey}/photos/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && isUnderDailyReportLimit() && isImageUpload();
+    }
+
+    match /projects/{projectId}/daily-report/{monthKey}/{dateKey}/videos/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && isUnderDailyReportLimit() && isVideoUpload();
+    }
+
+    match /projects/{projectId}/daily-report/{monthKey}/{dateKey}/thumbnails/{fileName} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && isUnderDailyReportLimit() && isImageUpload();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

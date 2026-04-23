@@ -1,18 +1,32 @@
 import * as XLSX from "xlsx-js-style"
 
 const DAILY_SHEET_PATTERN = /^\d{1,2}\s+(jan|feb|mar|apr|mei|jun|jul|agu|agt|sep|okt|nov|des)$/i
-const INLINE_SUMMARY_START_COL = 14
 const DEFAULT_LINE_NUMBERS = [9, 18, 19, 20, 21, 22, 23, 24] as const
-const METRIC_KEYS = ["HT", "HK", "HL"] as const
+const DEFAULT_SHIFT_NUMBERS = [1, 2, 3] as const
 const DAY_CODES = ["MIN", "SEN", "SEL", "RAB", "KAM", "JUM", "SAB"] as const
 
-type MppTkMetricKey = (typeof METRIC_KEYS)[number]
+const COL_LINE = 1
+const COL_SHIFT = 2
+const OUTLINE_LINE_NUMBER = 0
+const OUTLINE_SHIFT_NUMBER = 0
+
+const METRIC_CONFIGS = [
+  { key: "IN_LINE_HT", label: "In line HT", colIndex: 5 },
+  { key: "IN_LINE_HK", label: "In line HK", colIndex: 6 },
+  { key: "IN_LINE_HL", label: "In line HL", colIndex: 7 },
+  { key: "ALOKASI_HT", label: "Alokasi HT", colIndex: 8 },
+  { key: "ALOKASI_HK", label: "Alokasi HK", colIndex: 9 },
+  { key: "ALOKASI_HL", label: "Alokasi HL", colIndex: 10 },
+] as const
+
+type MppTkMetricKey = (typeof METRIC_CONFIGS)[number]["key"]
 
 export interface MppTkExtractRow {
   sheetName: string
   monthKey: string
   dateKey: string
   lineNumber: number
+  shift: number
   metricKey: MppTkMetricKey
   value: number
 }
@@ -30,18 +44,6 @@ export interface MppTkPivotBuildResult {
   rowCount: number
   colCount: number
   dateKeys: string[]
-}
-
-interface InlineTotals {
-  HT: number
-  HK: number
-  HL: number
-}
-
-interface LineSection {
-  lineNumber: number
-  headerRowIndex: number
-  nextSectionRowIndex: number
 }
 
 function normalizeText(value: unknown): string {
@@ -70,86 +72,9 @@ function readCellValue(worksheet: XLSX.WorkSheet, rowIndex: number, colIndex: nu
   return worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })]?.v
 }
 
-function readCellText(worksheet: XLSX.WorkSheet, rowIndex: number, colIndex: number): string {
-  const value = readCellValue(worksheet, rowIndex, colIndex)
-  return typeof value === "string" ? value.trim() : ""
-}
-
 function getWorksheetRowCount(worksheet: XLSX.WorkSheet): number {
   if (!worksheet["!ref"]) return 0
   return XLSX.utils.decode_range(worksheet["!ref"]).e.r + 1
-}
-
-function parseLineNumber(label: string): number | null {
-  const match = label.match(/^line\s*(\d{1,2})$/i)
-  if (!match) return null
-  const parsed = Number(match[1])
-  return Number.isInteger(parsed) ? parsed : null
-}
-
-function isMetricHeaderRow(worksheet: XLSX.WorkSheet, rowIndex: number): boolean {
-  return METRIC_KEYS.every((metricKey, metricIndex) => normalizeText(readCellValue(worksheet, rowIndex, INLINE_SUMMARY_START_COL + metricIndex)) === metricKey)
-}
-
-function findLineSections(worksheet: XLSX.WorkSheet): LineSection[] {
-  const rowCount = getWorksheetRowCount(worksheet)
-  const lineStartRows: Array<{ lineNumber: number; rowIndex: number }> = []
-
-  for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
-    const lineNumber = parseLineNumber(readCellText(worksheet, rowIndex, INLINE_SUMMARY_START_COL))
-    if (lineNumber !== null) {
-      lineStartRows.push({ lineNumber, rowIndex })
-    }
-  }
-
-  return lineStartRows
-    .map(({ lineNumber, rowIndex }, index) => {
-      let headerRowIndex = -1
-      const nextSectionRowIndex = lineStartRows[index + 1]?.rowIndex ?? rowCount
-
-      for (let cursor = rowIndex + 1; cursor < nextSectionRowIndex; cursor += 1) {
-        if (isMetricHeaderRow(worksheet, cursor)) {
-          headerRowIndex = cursor
-          break
-        }
-      }
-
-      if (headerRowIndex < 0) {
-        return null
-      }
-
-      return {
-        lineNumber,
-        headerRowIndex,
-        nextSectionRowIndex,
-      }
-    })
-    .filter((section): section is LineSection => section !== null)
-}
-
-function extractLineTotals(worksheet: XLSX.WorkSheet, section: LineSection): InlineTotals {
-  const totals: InlineTotals = { HT: 0, HK: 0, HL: 0 }
-
-  for (let rowIndex = section.headerRowIndex + 1; rowIndex < section.nextSectionRowIndex; rowIndex += 1) {
-    const leadingLabel = normalizeText(readCellValue(worksheet, rowIndex, INLINE_SUMMARY_START_COL))
-    if (leadingLabel === "TOTAL") {
-      break
-    }
-
-    let hasAnyNumeric = false
-    METRIC_KEYS.forEach((metricKey, metricIndex) => {
-      const numericValue = toNumericValue(readCellValue(worksheet, rowIndex, INLINE_SUMMARY_START_COL + metricIndex))
-      if (numericValue === null) return
-      totals[metricKey] += numericValue
-      hasAnyNumeric = true
-    })
-
-    if (!hasAnyNumeric && leadingLabel === "") {
-      continue
-    }
-  }
-
-  return totals
 }
 
 function getDailySheetNames(workbook: XLSX.WorkBook): string[] {
@@ -176,7 +101,21 @@ function parseMonthKey(monthKey: string): { year: number; monthOneBased: number 
 }
 
 function formatLineLabel(lineNumber: number): string {
+  if (lineNumber === OUTLINE_LINE_NUMBER) return "OUTLINE"
   return `LINE ${String(lineNumber).padStart(2, "0")}`
+}
+
+function formatShiftLabel(shift: number): string | number {
+  if (shift === OUTLINE_SHIFT_NUMBER) return "-"
+  return shift
+}
+
+function getMetricLabel(metricKey: MppTkMetricKey): string {
+  return METRIC_CONFIGS.find((metric) => metric.key === metricKey)?.label ?? metricKey
+}
+
+function isPositiveIntegerCell(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value > 0
 }
 
 export function isMppTkWorkbook(workbook: XLSX.WorkBook): boolean {
@@ -190,7 +129,6 @@ export function extractMppTkMonthlyRows(workbook: XLSX.WorkBook, monthKey: strin
   }
 
   const rows: MppTkExtractRow[] = []
-  const expectedLineNumbers = new Set<number>(DEFAULT_LINE_NUMBERS)
 
   for (const sheetName of dailySheetNames) {
     const worksheet = workbook.Sheets[sheetName]
@@ -200,33 +138,71 @@ export function extractMppTkMonthlyRows(workbook: XLSX.WorkBook, monthKey: strin
     if (!day) continue
 
     const dateKey = `${monthKey}-${String(day).padStart(2, "0")}`
-    const sections = findLineSections(worksheet)
-    const totalsByLine = new Map<number, InlineTotals>()
+    const rowCount = getWorksheetRowCount(worksheet)
+    const totalsByLineShift = new Map<string, number>()
+    let hasSeenLineShiftRow = false
 
-    sections.forEach((section) => {
-      totalsByLine.set(section.lineNumber, extractLineTotals(worksheet, section))
-      expectedLineNumbers.add(section.lineNumber)
-    })
+    for (let rowIndex = 0; rowIndex < rowCount; rowIndex += 1) {
+      const lineValue = readCellValue(worksheet, rowIndex, COL_LINE)
+      if (normalizeText(lineValue) === "TOTAL") {
+        break
+      }
 
-    Array.from(expectedLineNumbers)
-      .sort((left, right) => left - right)
-      .forEach((lineNumber) => {
-        const totals = totalsByLine.get(lineNumber) ?? { HT: 0, HK: 0, HL: 0 }
-        METRIC_KEYS.forEach((metricKey) => {
+      const shiftValue = readCellValue(worksheet, rowIndex, COL_SHIFT)
+      const hasLineShiftRow = isPositiveIntegerCell(lineValue) && isPositiveIntegerCell(shiftValue)
+      if (hasLineShiftRow) {
+        hasSeenLineShiftRow = true
+      }
+
+      // Skip the sheet header area before the first real Line/Shift row.
+      if (!hasSeenLineShiftRow) {
+        continue
+      }
+
+      const targetLineNumber = hasLineShiftRow ? lineValue : OUTLINE_LINE_NUMBER
+      const targetShift = hasLineShiftRow ? shiftValue : OUTLINE_SHIFT_NUMBER
+
+      METRIC_CONFIGS.forEach(({ key, colIndex }) => {
+        const numericValue = toNumericValue(readCellValue(worksheet, rowIndex, colIndex))
+        if (numericValue === null) return
+        const totalsKey = `${targetLineNumber}|${targetShift}|${key}`
+        totalsByLineShift.set(totalsKey, (totalsByLineShift.get(totalsKey) ?? 0) + numericValue)
+      })
+    }
+
+    DEFAULT_LINE_NUMBERS.forEach((lineNumber) => {
+      DEFAULT_SHIFT_NUMBERS.forEach((shift) => {
+        METRIC_CONFIGS.forEach(({ key }) => {
+          const totalsKey = `${lineNumber}|${shift}|${key}`
           rows.push({
             sheetName,
             monthKey,
             dateKey,
             lineNumber,
-            metricKey,
-            value: totals[metricKey],
+            shift,
+            metricKey: key,
+            value: totalsByLineShift.get(totalsKey) ?? 0,
           })
         })
       })
+    })
+
+    METRIC_CONFIGS.forEach(({ key }) => {
+      const totalsKey = `${OUTLINE_LINE_NUMBER}|${OUTLINE_SHIFT_NUMBER}|${key}`
+      rows.push({
+        sheetName,
+        monthKey,
+        dateKey,
+        lineNumber: OUTLINE_LINE_NUMBER,
+        shift: OUTLINE_SHIFT_NUMBER,
+        metricKey: key,
+        value: totalsByLineShift.get(totalsKey) ?? 0,
+      })
+    })
   }
 
   if (rows.length === 0) {
-    throw new Error(`Tidak ada data inline MPP TK yang valid untuk bulan ${monthKey}`)
+    throw new Error(`Tidak ada data MPP TK yang valid untuk bulan ${monthKey}`)
   }
 
   return {
@@ -243,18 +219,20 @@ export function buildMppTkMonthlyPivot(extracted: MppTkExtractResult): MppTkPivo
   const dateKeys = Array.from({ length: dayCount }, (_, index) => `${extracted.monthKey}-${String(index + 1).padStart(2, "0")}`)
   const grouped = new Map<string, Map<string, number>>()
   const lineNumbers = new Set<number>()
+  const shifts = new Set<number>()
 
   extracted.rows.forEach((row) => {
-    const key = `${row.lineNumber}||${row.metricKey}`
+    const key = `${row.lineNumber}||${row.shift}||${row.metricKey}`
     const rowValues = grouped.get(key) ?? new Map<string, number>()
     rowValues.set(row.dateKey, (rowValues.get(row.dateKey) ?? 0) + row.value)
     grouped.set(key, rowValues)
     lineNumbers.add(row.lineNumber)
+    shifts.add(row.shift)
   })
 
-  const headerRow: Array<string | number | Date | null> = ["TGL", null]
-  const dayRow: Array<string | number | Date | null> = ["HARI", null]
-  const labelRow: Array<string | number | Date | null> = ["LINE", "ITEM"]
+  const headerRow: Array<string | number | Date | null> = ["TGL", null, null]
+  const dayRow: Array<string | number | Date | null> = ["HARI", null, null]
+  const labelRow: Array<string | number | Date | null> = ["LINE", "SHIFT", "ITEM"]
 
   for (let day = 1; day <= dayCount; day += 1) {
     const date = new Date(Date.UTC(year, monthIndex, day))
@@ -266,18 +244,36 @@ export function buildMppTkMonthlyPivot(extracted: MppTkExtractResult): MppTkPivo
   const dataRows: Array<Array<string | number | Date | null>> = []
 
   Array.from(lineNumbers)
+    .filter((lineNumber) => lineNumber !== OUTLINE_LINE_NUMBER)
     .sort((left, right) => left - right)
     .forEach((lineNumber) => {
-      METRIC_KEYS.forEach((metricKey) => {
-        const key = `${lineNumber}||${metricKey}`
-        const values = grouped.get(key) ?? new Map<string, number>()
-        dataRows.push([
-          formatLineLabel(lineNumber),
-          metricKey,
-          ...dateKeys.map((dateKey) => values.get(dateKey) ?? 0),
-        ])
-      })
+      Array.from(shifts)
+        .filter((shift) => shift !== OUTLINE_SHIFT_NUMBER)
+        .sort((left, right) => left - right)
+        .forEach((shift) => {
+          METRIC_CONFIGS.forEach(({ key }) => {
+            const groupedKey = `${lineNumber}||${shift}||${key}`
+            const values = grouped.get(groupedKey) ?? new Map<string, number>()
+            dataRows.push([
+              formatLineLabel(lineNumber),
+              formatShiftLabel(shift),
+              getMetricLabel(key),
+              ...dateKeys.map((dateKey) => values.get(dateKey) ?? 0),
+            ])
+          })
+        })
     })
+
+  METRIC_CONFIGS.forEach(({ key }) => {
+    const groupedKey = `${OUTLINE_LINE_NUMBER}||${OUTLINE_SHIFT_NUMBER}||${key}`
+    const values = grouped.get(groupedKey) ?? new Map<string, number>()
+    dataRows.push([
+      formatLineLabel(OUTLINE_LINE_NUMBER),
+      formatShiftLabel(OUTLINE_SHIFT_NUMBER),
+      getMetricLabel(key),
+      ...dateKeys.map((dateKey) => values.get(dateKey) ?? 0),
+    ])
+  })
 
   const aoa = [headerRow, dayRow, labelRow, ...dataRows]
   const worksheet = XLSX.utils.aoa_to_sheet(aoa)

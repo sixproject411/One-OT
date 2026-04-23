@@ -18,11 +18,17 @@ import {
   type ItemMappingByLine,
 } from "@/features/production-flow/data/item-mapping-by-line-firestore"
 import {
+  subscribeLhpInputFgByMonth,
+  type LhpInputFgSavedDocument,
+} from "@/features/production-flow/data/lhp-input-fg-firestore"
+import {
   subscribeItemMappingClusters,
   type ItemMappingCluster,
 } from "@/features/production-flow/data/item-mapping-cluster-firestore"
-import { subscribeLhpInputFgByMonth, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import { subscribeMppTkByMonth, type MppTkSavedDocument } from "@/features/production-flow/data/mpp-tk-firestore"
+import { buildPlanVsActualAoaDualPlan } from "@/features/production-flow/data/plan-vs-actual-builder"
+import { subscribeRpWaferAwalByMonth, type RpWaferAwalSavedDocument } from "@/features/production-flow/data/rp-wafer-awal-firestore"
+import { subscribeRpWaferByMonth, type RpWaferSavedDocument } from "@/features/production-flow/data/rp-wafer-firestore"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
   buildDateFormattedAoA,
@@ -169,6 +175,10 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
   const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
   const [clusters, setClusters] = useState<ItemMappingCluster[]>([])
   const [clustersSnapshotKey, setClustersSnapshotKey] = useState("")
+  const [rpUpdateData, setRpUpdateData] = useState<RpWaferSavedDocument | null>(null)
+  const [rpUpdateSnapshotKey, setRpUpdateSnapshotKey] = useState("")
+  const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
+  const [rpAwalSnapshotKey, setRpAwalSnapshotKey] = useState("")
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
   const [density, setDensity] = useState<Density>("compact")
@@ -195,6 +205,46 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
       () => {
         setMppTkData(null)
         setMppTkSnapshotKey(currentSnapshotKey)
+      },
+    )
+
+    return unsubscribe
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    const unsubscribe = subscribeRpWaferByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => {
+        setRpUpdateData(data)
+        setRpUpdateSnapshotKey(currentSnapshotKey)
+      },
+      () => {
+        setRpUpdateData(null)
+        setRpUpdateSnapshotKey(currentSnapshotKey)
+      },
+    )
+
+    return unsubscribe
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    const unsubscribe = subscribeRpWaferAwalByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => {
+        setRpAwalData(data)
+        setRpAwalSnapshotKey(currentSnapshotKey)
+      },
+      () => {
+        setRpAwalData(null)
+        setRpAwalSnapshotKey(currentSnapshotKey)
       },
     )
 
@@ -257,22 +307,48 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
     () => (clustersSnapshotKey === snapshotKey ? clusters : []),
     [clusters, clustersSnapshotKey, snapshotKey],
   )
+  const scopedRpUpdateData = useMemo(
+    () => (rpUpdateSnapshotKey === snapshotKey ? rpUpdateData : null),
+    [rpUpdateData, rpUpdateSnapshotKey, snapshotKey],
+  )
+  const scopedRpAwalData = useMemo(
+    () => (rpAwalSnapshotKey === snapshotKey ? rpAwalData : null),
+    [rpAwalData, rpAwalSnapshotKey, snapshotKey],
+  )
   const scopedLhpData = useMemo(
     () => (lhpSnapshotKey === snapshotKey ? lhpData : null),
     [lhpData, lhpSnapshotKey, snapshotKey],
   )
+  const mergedAoa = useMemo(() => {
+    if (!scopedLhpData && !scopedRpAwalData && !scopedRpUpdateData) return null
+    const result = buildPlanVsActualAoaDualPlan(
+      scopedRpAwalData?.aoa ?? [],
+      scopedRpUpdateData?.aoa ?? [],
+      scopedLhpData?.aoa ?? [],
+      scopedMappings,
+      undefined,
+      reportMonthKey,
+    )
+    return result.length > 0 ? result : null
+  }, [reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
 
   const loading = Boolean(snapshotKey) && mppTkSnapshotKey !== snapshotKey
   const clusterLoading =
     activeTab === "cluster" &&
     Boolean(snapshotKey) &&
-    (mappingsSnapshotKey !== snapshotKey || clustersSnapshotKey !== snapshotKey || lhpSnapshotKey !== snapshotKey)
+    (
+      mappingsSnapshotKey !== snapshotKey ||
+      clustersSnapshotKey !== snapshotKey ||
+      lhpSnapshotKey !== snapshotKey ||
+      rpAwalSnapshotKey !== snapshotKey ||
+      rpUpdateSnapshotKey !== snapshotKey
+    )
 
   const rawDisplayModel = useMemo(() => buildMppTkDisplayModel(scopedData?.aoa ?? null), [scopedData])
   const rawDisplayAoa = rawDisplayModel.displayAoa
   const clusterBuildResult = useMemo<MppTkClusterBuildResult>(
-    () => buildMppTkClusterAoa(scopedData?.aoa ?? null, scopedMappings, scopedClusters, scopedLhpData?.aoa ?? null, reportMonthKey),
-    [scopedData, scopedMappings, scopedClusters, scopedLhpData, reportMonthKey],
+    () => buildMppTkClusterAoa(scopedData?.aoa ?? null, scopedMappings, scopedClusters, mergedAoa, reportMonthKey),
+    [scopedData, scopedMappings, scopedClusters, mergedAoa, reportMonthKey],
   )
   const clusterDisplayAoa = clusterBuildResult.aoa
   const clusterWarnings = clusterBuildResult.warnings

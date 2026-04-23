@@ -73,25 +73,34 @@ function buildDayToColIndex(headerRow: CellValue[]): Map<number, number> {
   return map
 }
 
-// ─── LHP actual extraction ────────────────────────────────────────────────────
+// ─── PvA actual extraction ────────────────────────────────────────────────────
 
-function buildLhpActualIndex(
-  lhpAoa: CellValue[][],
+function buildPvaActualIndex(
+  mergedAoa: CellValue[][],
 ): Map<string, Map<number, number>> {
   const index = new Map<string, Map<number, number>>()
-  if (lhpAoa.length < 4) return index
+  if (mergedAoa.length < 4) return index
 
-  const headerRow = lhpAoa[0]
-  if (!headerRow) return index
+  const tglRow = mergedAoa[0]
+  const labelRow = mergedAoa[2]
+  if (!tglRow || !labelRow) return index
 
-  const dayToCol = buildDayToColIndex(headerRow)
+  const actualDailyCols = new Map<number, number>()
+  for (let col = 7; col < labelRow.length; col += 1) {
+    const day = parseDayFromCellValue(tglRow[col])
+    if (day === null) continue
+    if (String(labelRow[col] ?? "").trim() !== "Actual") continue
+    if (!actualDailyCols.has(day)) {
+      actualDailyCols.set(day, col)
+    }
+  }
 
-  for (let rowIdx = 3; rowIdx < lhpAoa.length; rowIdx += 1) {
-    const row = lhpAoa[rowIdx]
+  for (let rowIdx = 3; rowIdx < mergedAoa.length; rowIdx += 1) {
+    const row = mergedAoa[rowIdx]
     if (!row) continue
 
     const lineCode = normalizeLineCode(String(row[0] ?? ""))
-    const itemNo = String(row[1] ?? "").trim()
+    const itemNo = String(row[5] ?? "").trim()
     if (!lineCode || !itemNo) continue
 
     const key = `${lineCode}::${itemNo}`
@@ -101,7 +110,7 @@ function buildLhpActualIndex(
       index.set(key, dayMap)
     }
 
-    for (const [day, col] of dayToCol) {
+    for (const [day, col] of actualDailyCols) {
       const raw = row[col]
       if (raw === null || raw === "") continue
       const qty = typeof raw === "number" ? raw : Number(raw)
@@ -168,7 +177,7 @@ function buildMppTkLineDayTotals(
 function computeClusterWeights(
   clusters: ItemMappingCluster[],
   mappings: ItemMappingByLine[],
-  lhpActualIndex: Map<string, Map<number, number>>,
+  pvaActualIndex: Map<string, Map<number, number>>,
   dailyDays: number[],
   mppTkLineDayTotals: Map<string, Map<number, number>>,
 ): { weightsByClusterId: Map<string, ClusterWeight>; warnings: string[] } {
@@ -207,10 +216,10 @@ function computeClusterWeights(
         const itemNos = clusterLhpItems.get(cluster.id) ?? []
         let clusterSum = 0
         for (const itemNo of itemNos) {
-          const key = `${lineCode}::${itemNo}`
-          const dayMap = lhpActualIndex.get(key)
-          clusterSum += dayMap?.get(day) ?? 0
-        }
+            const key = `${lineCode}::${itemNo}`
+            const dayMap = pvaActualIndex.get(key)
+            clusterSum += dayMap?.get(day) ?? 0
+          }
         clusterActuals.set(cluster.id, clusterSum)
         lineTotal += clusterSum
       }
@@ -225,7 +234,7 @@ function computeClusterWeights(
         if (lineMppTkTotal > 0) {
           const expectedItems = Array.from(new Set(lineClusters.flatMap((cluster) => clusterLhpItems.get(cluster.id) ?? []))).filter(Boolean)
           warnings.push(
-            `LINE ${lineCode} hari ${day}: TK=${formatNumericDiagnosticValue(lineMppTkTotal)}, LHP actual=0 (items: ${formatExpectedItems(expectedItems)})`,
+            `LINE ${lineCode} hari ${day}: TK=${formatNumericDiagnosticValue(lineMppTkTotal)}, PvA actual=0 (items: ${formatExpectedItems(expectedItems)})`,
           )
         }
       } else {
@@ -368,7 +377,7 @@ export function buildMppTkClusterAoa(
   mppTkAoa: CellValue[][] | null,
   mappings: ItemMappingByLine[],
   clusters: ItemMappingCluster[],
-  lhpAoa: CellValue[][] | null,
+  mergedAoa: CellValue[][] | null,
   _reportMonthKey: string,
 ): MppTkClusterBuildResult {
   const empty: MppTkClusterBuildResult = { aoa: null, warnings: [] }
@@ -394,7 +403,7 @@ export function buildMppTkClusterAoa(
     rowsByLine.set(lineCode, current)
   }
 
-  const lhpActualIndex = lhpAoa ? buildLhpActualIndex(lhpAoa) : new Map<string, Map<number, number>>()
+  const pvaActualIndex = mergedAoa ? buildPvaActualIndex(mergedAoa) : new Map<string, Map<number, number>>()
   const dayToCol = buildDayToColIndex(mppTkHeaderRow)
   const dailyDays = getDailyDays(mppTkHeaderRow)
   const mppTkLineDayTotals = buildMppTkLineDayTotals(rowsByLine, dayToCol)
@@ -402,7 +411,7 @@ export function buildMppTkClusterAoa(
   const { weightsByClusterId, warnings } = computeClusterWeights(
     clusters,
     mappings,
-    lhpActualIndex,
+    pvaActualIndex,
     dailyDays,
     mppTkLineDayTotals,
   )

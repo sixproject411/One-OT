@@ -11,6 +11,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { buildMppTkClusterAoa } from "@/features/production-flow/data/mpp-tk-cluster-builder"
+import {
+  subscribeItemMappingGroups,
+  type ItemMappingByLine,
+} from "@/features/production-flow/data/item-mapping-by-line-firestore"
+import {
+  subscribeItemMappingClusters,
+  type ItemMappingCluster,
+} from "@/features/production-flow/data/item-mapping-cluster-firestore"
 import { subscribeMppTkByMonth, type MppTkSavedDocument } from "@/features/production-flow/data/mpp-tk-firestore"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import {
@@ -20,6 +30,7 @@ import {
   downloadTextFile,
   pxToWch,
   sanitizeSheetNameForExcel,
+  type CellValue,
   type Density,
   type HeaderMode,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
@@ -36,25 +47,31 @@ interface MppTkProcessingTabProps {
   reportMonthKey: string
 }
 
-function buildExportFileBaseName(): string {
-  return "MPP TK"
+type MppTkViewTab = "raw" | "cluster"
+
+function buildExportFileBaseName(view: MppTkViewTab): string {
+  return view === "cluster" ? "MPP TK Cluster" : "MPP TK"
 }
 
-function getTotalLineCount(aoa: (string | number | boolean | Date | null)[][] | null): number {
+function buildSheetName(view: MppTkViewTab): string {
+  return view === "cluster" ? "Pengolahan MPP TK Cluster" : "Pengolahan MPP TK"
+}
+
+function getTotalLineCount(aoa: CellValue[][] | null): number {
   if (!aoa) return 0
   return aoa.slice(3).filter((row) => String(row[0] ?? "").startsWith("TOTAL LINE ")).length
 }
 
-function getSummaryRowCount(aoa: (string | number | boolean | Date | null)[][] | null, label: string): number {
+function getSummaryRowCount(aoa: CellValue[][] | null, label: string): number {
   if (!aoa) return 0
   return aoa.slice(3).filter((row) => String(row[0] ?? "") === label).length
 }
 
-function isAmberRow(label: string): boolean {
+function isAmberItemLabel(label: string): boolean {
   return label === "TKL In Line" || label === "TKL Alokasi" || label === "TKL Total"
 }
 
-function isVioletRow(label: string): boolean {
+function isVioletItemLabel(label: string): boolean {
   return label === "Borongan In Line" || label === "Borongan Alokasi" || label === "Borongan Total"
 }
 
@@ -66,10 +83,91 @@ function isVioletGrandTotalRow(label: string): boolean {
   return label === "TOTAL Borongan In Line" || label === "TOTAL Borongan Alokasi" || label === "TOTAL Borongan"
 }
 
+function getRawRowClassName(aoa: CellValue[][] | null, rowIndex: number): string {
+  const firstCell = String(aoa?.[rowIndex]?.[0] ?? "")
+  if (rowIndex <= 1) return "bg-slate-50 font-semibold dark:bg-slate-900/50"
+  if (rowIndex === 2) return "bg-slate-100 font-semibold dark:bg-slate-900/70"
+  if (firstCell === "TOTAL") return "bg-blue-200 font-semibold dark:bg-blue-900/60"
+  if (isAmberGrandTotalRow(firstCell)) return "bg-amber-200 font-semibold dark:bg-amber-900/45"
+  if (isVioletGrandTotalRow(firstCell)) return "bg-violet-200 font-semibold dark:bg-violet-900/45"
+  if (isAmberItemLabel(firstCell)) return "bg-amber-100 font-medium dark:bg-amber-900/30"
+  if (isVioletItemLabel(firstCell)) return "bg-violet-100 font-medium dark:bg-violet-900/30"
+  if (firstCell.startsWith("TOTAL LINE ")) return "bg-blue-100 font-medium dark:bg-blue-900/40"
+  return ""
+}
+
+function getClusterRowClassName(aoa: CellValue[][] | null, rowIndex: number): string {
+  const lineLabel = String(aoa?.[rowIndex]?.[0] ?? "")
+  const itemLabel = String(aoa?.[rowIndex]?.[2] ?? "")
+  if (rowIndex <= 1) return "bg-slate-50 font-semibold dark:bg-slate-900/50"
+  if (rowIndex === 2) return "bg-slate-100 font-semibold dark:bg-slate-900/70"
+  if (lineLabel === "OUTLINE") {
+    if (isAmberItemLabel(itemLabel)) return "bg-amber-200/80 font-medium dark:bg-amber-900/40"
+    if (isVioletItemLabel(itemLabel)) return "bg-violet-200/80 font-medium dark:bg-violet-900/40"
+    return "bg-slate-100 font-medium dark:bg-slate-900/60"
+  }
+  if (isAmberItemLabel(itemLabel)) return "bg-amber-100 font-medium dark:bg-amber-900/30"
+  if (isVioletItemLabel(itemLabel)) return "bg-violet-100 font-medium dark:bg-violet-900/30"
+  return ""
+}
+
+interface ExportRowStyle {
+  fillColor?: string
+  isBold: boolean
+}
+
+function getExportRowStyle(view: MppTkViewTab, aoa: CellValue[][], rowIndex: number): ExportRowStyle {
+  const firstCell = String(aoa[rowIndex]?.[0] ?? "")
+  const itemLabel = String(aoa[rowIndex]?.[2] ?? "")
+
+  if (rowIndex <= 1) return { fillColor: "EBF5FF", isBold: true }
+  if (rowIndex === 2) return { fillColor: "DBEAFE", isBold: true }
+
+  if (view === "raw") {
+    if (firstCell === "TOTAL") return { fillColor: "BFDBFE", isBold: true }
+    if (isAmberGrandTotalRow(firstCell)) return { fillColor: "FDE68A", isBold: true }
+    if (isVioletGrandTotalRow(firstCell)) return { fillColor: "DDD6FE", isBold: true }
+    if (isAmberItemLabel(firstCell)) return { fillColor: "FEF3C7", isBold: true }
+    if (isVioletItemLabel(firstCell)) return { fillColor: "EDE9FE", isBold: true }
+    if (firstCell.startsWith("TOTAL LINE ")) return { fillColor: "DBEAFE", isBold: true }
+    return { isBold: false }
+  }
+
+  if (firstCell === "OUTLINE") {
+    if (isAmberItemLabel(itemLabel)) return { fillColor: "FDE68A", isBold: true }
+    if (isVioletItemLabel(itemLabel)) return { fillColor: "DDD6FE", isBold: true }
+    return { fillColor: "E2E8F0", isBold: true }
+  }
+  if (isAmberItemLabel(itemLabel)) return { fillColor: "FEF3C7", isBold: true }
+  if (isVioletItemLabel(itemLabel)) return { fillColor: "EDE9FE", isBold: true }
+  return { isBold: false }
+}
+
+function getUniqueClusterCount(aoa: CellValue[][] | null): number {
+  if (!aoa) return 0
+  return new Set(
+    aoa
+      .slice(3)
+      .map((row) => ({ line: String(row[0] ?? ""), cluster: String(row[1] ?? "") }))
+      .filter((entry) => entry.line !== "OUTLINE" && entry.cluster && entry.cluster !== "-")
+      .map((entry) => `${entry.line}::${entry.cluster}`),
+  ).size
+}
+
+function getOutlineClusterRowCount(aoa: CellValue[][] | null): number {
+  if (!aoa) return 0
+  return aoa.slice(3).filter((row) => String(row[0] ?? "") === "OUTLINE").length
+}
+
 export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
+  const [activeTab, setActiveTab] = useState<MppTkViewTab>("raw")
   const [mppTkData, setMppTkData] = useState<MppTkSavedDocument | null>(null)
   const [mppTkSnapshotKey, setMppTkSnapshotKey] = useState("")
+  const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
+  const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
+  const [clusters, setClusters] = useState<ItemMappingCluster[]>([])
+  const [clustersSnapshotKey, setClustersSnapshotKey] = useState("")
   const [density, setDensity] = useState<Density>("compact")
   const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
   const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("day")
@@ -100,56 +198,91 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
     return unsubscribe
   }, [projectId, reportMonthKey])
 
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    const unsubscribe = subscribeItemMappingGroups(projectId, reportMonthKey, (data) => {
+      setMappings(data)
+      setMappingsSnapshotKey(currentSnapshotKey)
+    })
+
+    return unsubscribe
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    const unsubscribe = subscribeItemMappingClusters(projectId, reportMonthKey, (data) => {
+      setClusters(data)
+      setClustersSnapshotKey(currentSnapshotKey)
+    })
+
+    return unsubscribe
+  }, [projectId, reportMonthKey])
+
   const scopedData = useMemo(
     () => (mppTkSnapshotKey === snapshotKey ? mppTkData : null),
     [mppTkData, mppTkSnapshotKey, snapshotKey],
   )
-  const loading = Boolean(snapshotKey) && mppTkSnapshotKey !== snapshotKey
-  const displayModel = useMemo(() => buildMppTkDisplayModel(scopedData?.aoa ?? null), [scopedData])
-  const displayAoa = displayModel.displayAoa
-  const previewModel = useMemo(
-    () => (displayAoa ? buildLightweightSheetPreviewModel(displayAoa, "Pengolahan MPP TK") : { preview: null, tableModel: null }),
-    [displayAoa],
+  const scopedMappings = useMemo(
+    () => (mappingsSnapshotKey === snapshotKey ? mappings : []),
+    [mappings, mappingsSnapshotKey, snapshotKey],
+  )
+  const scopedClusters = useMemo(
+    () => (clustersSnapshotKey === snapshotKey ? clusters : []),
+    [clusters, clustersSnapshotKey, snapshotKey],
   )
 
+  const loading = Boolean(snapshotKey) && mppTkSnapshotKey !== snapshotKey
+  const clusterLoading =
+    activeTab === "cluster" && Boolean(snapshotKey) && (mappingsSnapshotKey !== snapshotKey || clustersSnapshotKey !== snapshotKey)
+
+  const rawDisplayModel = useMemo(() => buildMppTkDisplayModel(scopedData?.aoa ?? null), [scopedData])
+  const rawDisplayAoa = rawDisplayModel.displayAoa
+  const clusterDisplayAoa = useMemo(
+    () => buildMppTkClusterAoa(scopedData?.aoa ?? null, scopedMappings, scopedClusters),
+    [scopedData, scopedMappings, scopedClusters],
+  )
+  const activeDisplayAoa = activeTab === "cluster" ? clusterDisplayAoa : rawDisplayAoa
+  const activePreviewModel = useMemo(
+    () => (activeDisplayAoa ? buildLightweightSheetPreviewModel(activeDisplayAoa, buildSheetName(activeTab)) : { preview: null, tableModel: null }),
+    [activeDisplayAoa, activeTab],
+  )
+  const activePreview = activePreviewModel.preview
+  const activeTableModel = activePreviewModel.tableModel
+
   const totalDataRows = Math.max(0, (scopedData?.aoa.length ?? 0) - 3)
-  const totalTklInlineRows = getSummaryRowCount(displayAoa, "TKL In Line")
-  const totalBoronganInlineRows = getSummaryRowCount(displayAoa, "Borongan In Line")
-  const totalTklAlokasiRows = getSummaryRowCount(displayAoa, "TKL Alokasi")
-  const totalBoronganAlokasiRows = getSummaryRowCount(displayAoa, "Borongan Alokasi")
-  const totalTklRows = getSummaryRowCount(displayAoa, "TKL Total")
-  const totalBoronganRows = getSummaryRowCount(displayAoa, "Borongan Total")
-  const totalGrandTklRows = getSummaryRowCount(displayAoa, "TOTAL TKL")
-  const totalGrandBoronganRows = getSummaryRowCount(displayAoa, "TOTAL Borongan")
-  const totalLineRows = getTotalLineCount(displayAoa)
+  const totalTklInlineRows = getSummaryRowCount(rawDisplayAoa, "TKL In Line")
+  const totalBoronganInlineRows = getSummaryRowCount(rawDisplayAoa, "Borongan In Line")
+  const totalTklAlokasiRows = getSummaryRowCount(rawDisplayAoa, "TKL Alokasi")
+  const totalBoronganAlokasiRows = getSummaryRowCount(rawDisplayAoa, "Borongan Alokasi")
+  const totalTklRows = getSummaryRowCount(rawDisplayAoa, "TKL Total")
+  const totalBoronganRows = getSummaryRowCount(rawDisplayAoa, "Borongan Total")
+  const totalGrandTklRows = getSummaryRowCount(rawDisplayAoa, "TOTAL TKL")
+  const totalGrandBoronganRows = getSummaryRowCount(rawDisplayAoa, "TOTAL Borongan")
+  const totalLineRows = getTotalLineCount(rawDisplayAoa)
+  const clusterRowCount = Math.max(0, (clusterDisplayAoa?.length ?? 0) - 3)
+  const clusterCount = getUniqueClusterCount(clusterDisplayAoa)
+  const outlineClusterRowCount = getOutlineClusterRowCount(clusterDisplayAoa)
   const savedAtLabel = scopedData?.savedAt ? formatDateTimeIndonesia(scopedData.savedAt) : "-"
   const savedByLabel = scopedData?.savedBy?.fullName ?? scopedData?.savedBy?.uid ?? "-"
-  const effectiveColumnWidths = columnWidths.length === (displayAoa?.[0]?.length ?? 0) ? columnWidths : []
+  const effectiveColumnWidths = columnWidths.length === (activeDisplayAoa?.[0]?.length ?? 0) ? columnWidths : []
 
   const getRowClassName = useCallback(
-    (rowIndex: number): string => {
-      const firstCell = String(displayAoa?.[rowIndex]?.[0] ?? "")
-      if (rowIndex <= 1) return "bg-slate-50 font-semibold dark:bg-slate-900/50"
-      if (rowIndex === 2) return "bg-slate-100 font-semibold dark:bg-slate-900/70"
-      if (firstCell === "TOTAL") return "bg-blue-200 font-semibold dark:bg-blue-900/60"
-      if (isAmberGrandTotalRow(firstCell)) return "bg-amber-200 font-semibold dark:bg-amber-900/45"
-      if (isVioletGrandTotalRow(firstCell)) return "bg-violet-200 font-semibold dark:bg-violet-900/45"
-      if (isAmberRow(firstCell)) return "bg-amber-100 font-medium dark:bg-amber-900/30"
-      if (isVioletRow(firstCell)) return "bg-violet-100 font-medium dark:bg-violet-900/30"
-      if (firstCell.startsWith("TOTAL LINE ")) return "bg-blue-100 font-medium dark:bg-blue-900/40"
-      return ""
-    },
-    [displayAoa],
+    (rowIndex: number): string => (activeTab === "cluster" ? getClusterRowClassName(activeDisplayAoa, rowIndex) : getRawRowClassName(activeDisplayAoa, rowIndex)),
+    [activeDisplayAoa, activeTab],
   )
 
   async function handleAutoFit() {
-    if (!previewModel.preview || !previewModel.tableModel) return
+    if (!activePreviewModel.preview || !activePreviewModel.tableModel) return
 
     setIsAutoFitting(true)
     await new Promise((resolve) => setTimeout(resolve, 50))
     const widths = await computeAutoFitColumnWidths(
-      previewModel.preview,
-      previewModel.tableModel,
+      activePreviewModel.preview,
+      activePreviewModel.tableModel,
       density,
       () => {},
       headerMode,
@@ -160,24 +293,24 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
   }
 
   async function handleExportCsv() {
-    if (!displayAoa) return
+    if (!activeDisplayAoa) return
 
     setIsExportingCsv(true)
     await new Promise((resolve) => setTimeout(resolve, 50))
-    const csv = buildSanitizedCsv(displayAoa, dateDisplayMode)
-    downloadTextFile(`${buildExportFileBaseName()}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
+    const csv = buildSanitizedCsv(activeDisplayAoa, dateDisplayMode)
+    downloadTextFile(`${buildExportFileBaseName(activeTab)}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
     setIsExportingCsv(false)
-    toast.success("CSV Pengolahan MPP TK berhasil di-export")
+    toast.success(`CSV ${buildExportFileBaseName(activeTab)} berhasil di-export`)
   }
 
   async function handleExportExcel() {
-    if (!displayAoa) return
+    if (!activeDisplayAoa) return
 
     setIsExportingExcel(true)
     await new Promise((resolve) => setTimeout(resolve, 50))
 
     const workbook = XLSX.utils.book_new()
-    const exportAoa = buildDateFormattedAoA(displayAoa, dateDisplayMode)
+    const exportAoa = buildDateFormattedAoA(activeDisplayAoa, dateDisplayMode)
     const worksheet = XLSX.utils.aoa_to_sheet(exportAoa)
     const rows = exportAoa.length
     const cols = exportAoa[0]?.length ?? 0
@@ -186,15 +319,7 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
     worksheet["!cols"] = (effectiveColumnWidths.length > 0 ? effectiveColumnWidths : Array.from({ length: cols }, () => 120)).map((width) => ({ wch: pxToWch(width) }))
 
     for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
-      const firstCell = String(displayAoa[rowIndex]?.[0] ?? "")
-      const isHeaderLight = rowIndex <= 1
-      const isHeaderMedium = rowIndex === 2
-      const isTotal = firstCell === "TOTAL"
-      const isTotalTkl = isAmberGrandTotalRow(firstCell)
-      const isTotalBorongan = isVioletGrandTotalRow(firstCell)
-      const isTkl = isAmberRow(firstCell)
-      const isBorongan = isVioletRow(firstCell)
-      const isSubtotal = firstCell.startsWith("TOTAL LINE ")
+      const rowStyle = getExportRowStyle(activeTab, activeDisplayAoa, rowIndex)
 
       for (let colIndex = 0; colIndex < cols; colIndex += 1) {
         const address = XLSX.utils.encode_cell({ r: rowIndex, c: colIndex })
@@ -210,34 +335,18 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
           },
           alignment: { horizontal: "center", vertical: "center", wrapText: true },
           font: {
-            bold: isHeaderLight || isHeaderMedium || isTotalTkl || isTotalBorongan || isTkl || isBorongan || isSubtotal || isTotal,
+            bold: rowStyle.isBold,
             color: { rgb: "1E3A5F" },
           },
-          fill: isHeaderLight
-            ? { patternType: "solid", fgColor: { rgb: "EBF5FF" } }
-            : isHeaderMedium
-              ? { patternType: "solid", fgColor: { rgb: "DBEAFE" } }
-              : isTotal
-                ? { patternType: "solid", fgColor: { rgb: "BFDBFE" } }
-                : isTotalTkl
-                  ? { patternType: "solid", fgColor: { rgb: "FDE68A" } }
-                  : isTotalBorongan
-                    ? { patternType: "solid", fgColor: { rgb: "DDD6FE" } }
-                : isTkl
-                  ? { patternType: "solid", fgColor: { rgb: "FEF3C7" } }
-                  : isBorongan
-                    ? { patternType: "solid", fgColor: { rgb: "EDE9FE" } }
-                    : isSubtotal
-                      ? { patternType: "solid", fgColor: { rgb: "DBEAFE" } }
-                      : undefined,
+          fill: rowStyle.fillColor ? { patternType: "solid", fgColor: { rgb: rowStyle.fillColor } } : undefined,
         }
       }
     }
 
-    XLSX.utils.book_append_sheet(workbook, worksheet, sanitizeSheetNameForExcel("Pengolahan MPP TK"))
-    XLSX.writeFile(workbook, `${buildExportFileBaseName()}.xlsx`)
+    XLSX.utils.book_append_sheet(workbook, worksheet, sanitizeSheetNameForExcel(buildSheetName(activeTab)))
+    XLSX.writeFile(workbook, `${buildExportFileBaseName(activeTab)}.xlsx`)
     setIsExportingExcel(false)
-    toast.success("Excel Pengolahan MPP TK berhasil di-export")
+    toast.success(`Excel ${buildExportFileBaseName(activeTab)} berhasil di-export`)
   }
 
   if (loading) {
@@ -253,7 +362,7 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
     )
   }
 
-  if (!displayAoa || !previewModel.preview || !previewModel.tableModel || !scopedData) {
+  if (!rawDisplayAoa || !scopedData) {
     return (
       <Card>
         <CardHeader>
@@ -269,6 +378,8 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
     )
   }
 
+  const showGrid = Boolean(activeDisplayAoa && activePreview && activeTableModel)
+
   return (
     <Card>
       <CardHeader className="gap-3">
@@ -279,31 +390,50 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
               Pengolahan MPP TK
             </CardTitle>
             <CardDescription>
-              Menampilkan tabel MPP TK dengan subtotal per line dan total keseluruhan seperti pola Plan vs Actual.
+              {activeTab === "cluster"
+                ? "Menampilkan data MPP TK yang direplikasi ke cluster PvA berdasarkan line. OUTLINE tetap berdiri sendiri."
+                : "Menampilkan tabel MPP TK dengan subtotal per line dan total keseluruhan seperti pola Plan vs Actual."}
             </CardDescription>
           </div>
           <div className="flex flex-wrap gap-2">
             <Badge variant="secondary">Month: {reportMonthKey}</Badge>
-            <Badge variant="outline">Rows Data: {totalDataRows}</Badge>
-            <Badge variant="outline">TKL In Line: {totalTklInlineRows}</Badge>
-            <Badge variant="outline">Bor. In Line: {totalBoronganInlineRows}</Badge>
-            <Badge variant="outline">TKL Alokasi: {totalTklAlokasiRows}</Badge>
-            <Badge variant="outline">Bor. Alokasi: {totalBoronganAlokasiRows}</Badge>
-            <Badge variant="outline">TKL: {totalTklRows}</Badge>
-            <Badge variant="outline">Borongan: {totalBoronganRows}</Badge>
-            <Badge variant="outline">Total TKL: {totalGrandTklRows}</Badge>
-            <Badge variant="outline">Total Borongan: {totalGrandBoronganRows}</Badge>
-            <Badge variant="outline">Subtotal: {totalLineRows}</Badge>
+            {activeTab === "cluster" ? (
+              <>
+                <Badge variant="outline">Rows Cluster: {clusterRowCount}</Badge>
+                <Badge variant="outline">Clusters: {clusterCount}</Badge>
+                <Badge variant="outline">Outline Rows: {outlineClusterRowCount}</Badge>
+              </>
+            ) : (
+              <>
+                <Badge variant="outline">Rows Data: {totalDataRows}</Badge>
+                <Badge variant="outline">TKL In Line: {totalTklInlineRows}</Badge>
+                <Badge variant="outline">Bor. In Line: {totalBoronganInlineRows}</Badge>
+                <Badge variant="outline">TKL Alokasi: {totalTklAlokasiRows}</Badge>
+                <Badge variant="outline">Bor. Alokasi: {totalBoronganAlokasiRows}</Badge>
+                <Badge variant="outline">TKL: {totalTklRows}</Badge>
+                <Badge variant="outline">Borongan: {totalBoronganRows}</Badge>
+                <Badge variant="outline">Total TKL: {totalGrandTklRows}</Badge>
+                <Badge variant="outline">Total Borongan: {totalGrandBoronganRows}</Badge>
+                <Badge variant="outline">Subtotal: {totalLineRows}</Badge>
+              </>
+            )}
           </div>
         </div>
         <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-2 lg:grid-cols-4">
           <div>Source: {scopedData.metadata.fileName || "MPP TK"}</div>
-          <div>Sheet: {scopedData.metadata.sheetName || "Pengolahan MPP TK"}</div>
+          <div>Sheet: {buildSheetName(activeTab)}</div>
           <div>Saved At: {savedAtLabel}</div>
           <div>Saved By: {savedByLabel}</div>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
+        <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as MppTkViewTab)}>
+          <TabsList className="h-auto w-full justify-start overflow-x-auto rounded-xl border border-border/60 bg-muted/40 p-1">
+            <TabsTrigger value="raw" className="px-3 py-1.5 text-[10px] sm:text-xs">Raw Data</TabsTrigger>
+            <TabsTrigger value="cluster" className="px-3 py-1.5 text-[10px] sm:text-xs">Cluster</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
         <div className="grid gap-3 rounded-lg border bg-muted/20 p-3 md:grid-cols-2 xl:grid-cols-6">
           <div className="space-y-1">
             <Label className="text-xs">Density</Label>
@@ -347,34 +477,47 @@ export function MppTkProcessingTab({ projectId, reportMonthKey }: MppTkProcessin
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-8 gap-1.5 px-3">
+          <Button type="button" variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting || !showGrid} className="h-8 gap-1.5 px-3">
             {isAutoFitting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
             <span className="text-xs">Auto-fit</span>
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={() => setColumnWidths([])} className="h-8 gap-1.5 px-3">
             <span className="text-xs">Reset</span>
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv} className="h-8 gap-1.5 px-3">
+          <Button type="button" variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv || !showGrid} className="h-8 gap-1.5 px-3">
             {isExportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
             <span className="text-xs">Export CSV</span>
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel} className="h-8 gap-1.5 px-3">
+          <Button type="button" variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel || !showGrid} className="h-8 gap-1.5 px-3">
             {isExportingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
             <span className="text-xs">Export Excel</span>
           </Button>
         </div>
 
-        <VirtualizedGrid
-          preview={previewModel.preview}
-          density={density}
-          jumpRowInput={jumpRowInput}
-          jumpColInput={jumpColInput}
-          headerMode={headerMode}
-          dateDisplayMode={dateDisplayMode}
-          columnWidths={effectiveColumnWidths}
-          tableModel={previewModel.tableModel}
-          getRowClassName={getRowClassName}
-        />
+        {activeTab === "cluster" && clusterLoading ? (
+          <div className="flex min-h-[220px] items-center justify-center rounded-lg border text-sm text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Memuat mapping dan cluster PvA...
+            </div>
+          </div>
+        ) : showGrid ? (
+          <VirtualizedGrid
+            preview={activePreview!}
+            density={density}
+            jumpRowInput={jumpRowInput}
+            jumpColInput={jumpColInput}
+            headerMode={headerMode}
+            dateDisplayMode={dateDisplayMode}
+            columnWidths={effectiveColumnWidths}
+            tableModel={activeTableModel!}
+            getRowClassName={getRowClassName}
+          />
+        ) : activeTab === "cluster" ? (
+          <div className="flex min-h-[220px] items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
+            Belum ada cluster PvA aktif untuk dijadikan referensi MPP TK pada bulan ini.
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   )

@@ -26,11 +26,13 @@ import { subscribeOeeReportMonthKeys } from "@/features/production-flow/data/oee
 import { subscribeRpWaferAwalMonthKeys } from "@/features/production-flow/data/rp-wafer-awal-firestore"
 import { subscribeRpWaferMonthKeys } from "@/features/production-flow/data/rp-wafer-firestore"
 import { subscribeDowntimeMonthKeys } from "@/features/production-flow/data/downtime-firestore"
+import { subscribeMppTkMonthKeys } from "@/features/production-flow/data/mpp-tk-firestore"
 import { DowntimeProcessingTab } from "@/features/production-flow/ui/components/downtime-processing-tab"
 import { ItemDatabaseTab } from "@/features/production-flow/ui/components/item-database-tab"
 import { MasterItemTab } from "@/features/production-flow/ui/components/master-item-tab"
 import { MasterLineTab } from "@/features/production-flow/ui/components/master-line-tab"
 import { MasterMesinTab } from "@/features/production-flow/ui/components/master-mesin-tab"
+import { MppTkProcessingTab } from "@/features/production-flow/ui/components/mpp-tk-processing-tab"
 import { AnalisaProcessingTab } from "@/features/production-flow/ui/components/analisa-processing-tab"
 import { AttendanceProcessingTab } from "@/features/production-flow/ui/components/attendance-processing-tab"
 import { PlanVsActualTab } from "@/features/production-flow/ui/components/plan-vs-actual-tab"
@@ -58,7 +60,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const { hasLines, activeLineNumbers, activeLineLabels, loading: linesLoading } = useMasterLines(projectId)
   const [masterView, setMasterView] = useState<"line" | "item" | "mesin">("line")
   const [reportView, setReportView] = useState<"database" | "item-database" | "data-processing" | "sic" | "daily-report">("database")
-  const [processingView, setProcessingView] = useState<"plan-vs-actual" | "attendance-processing" | "bs-processing" | "oee-processing" | "downtime-processing" | "analysis">("plan-vs-actual")
+  const [processingView, setProcessingView] = useState<"plan-vs-actual" | "attendance-processing" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis">("plan-vs-actual")
   const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
   const { month: reportMonthKey, setMonth: setReportMonthKey } = useSharedMonth(projectId)
   const [reportMonthsLoading, setReportMonthsLoading] = useState(true)
@@ -98,6 +100,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       { value: "bs-processing" as const, label: "BS", fullLabel: "Pengolahan BS", icon: ClipboardList },
       { value: "oee-processing" as const, label: "OEE", fullLabel: "Pengolahan OEE", icon: Timer },
       { value: "downtime-processing" as const, label: "Downtime", fullLabel: "Pengolahan Downtime", icon: Database },
+      { value: "mpp-tk-processing" as const, label: "MPP TK", fullLabel: "Pengolahan MPP TK", icon: Database },
       { value: "analysis" as const, label: "Analisa", fullLabel: "Analisa", icon: ListChecks },
     ],
     [],
@@ -113,7 +116,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     setMountedReportViews((prev) => ({ ...prev, [value]: true }))
   }
 
-  const handleProcessingViewChange = (value: "plan-vs-actual" | "attendance-processing" | "bs-processing" | "oee-processing" | "downtime-processing" | "analysis") => {
+  const handleProcessingViewChange = (value: "plan-vs-actual" | "attendance-processing" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis") => {
     setProcessingView(value)
   }
 
@@ -132,9 +135,10 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       eepeManualPpicPershift: [] as string[],
       bp: [] as string[],
       oee: [] as string[],
-      oeeReport: [] as string[],
-      downtime: [] as string[],
-    }
+        oeeReport: [] as string[],
+        downtime: [] as string[],
+        mppTk: [] as string[],
+      }
 
     const buildAndSet = () => {
       const merged = Array.from(
@@ -154,6 +158,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
           ...sourceMonths.oee,
           ...sourceMonths.oeeReport,
           ...sourceMonths.downtime,
+          ...sourceMonths.mppTk,
         ]),
       ).sort((left, right) => right.localeCompare(left))
       setReportMonthOptions(merged)
@@ -223,6 +228,10 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       sourceMonths.downtime = months
       buildAndSet()
     })
+    const unsubMppTk = subscribeMppTkMonthKeys(projectId, (months) => {
+      sourceMonths.mppTk = months
+      buildAndSet()
+    })
 
     return () => {
       unsubRpUpdate()
@@ -240,6 +249,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       unsubOee()
       unsubOeeReport()
       unsubDowntime()
+      unsubMppTk()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId])
@@ -520,6 +530,11 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                         reportMonthKey={reportMonthKey}
                         activeLineNumbers={activeLineNumbers}
                       />
+                    </div>
+                  ) : null}
+                  {processingView === "mpp-tk-processing" ? (
+                    <div>
+                      <MppTkProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
                     </div>
                   ) : null}
                   {processingView === "analysis" ? (

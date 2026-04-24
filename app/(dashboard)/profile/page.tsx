@@ -1,5 +1,6 @@
 import { AISettings } from "@/components/profile/ai-settings"
 import { ChangePasswordForm } from "@/components/profile/change-password-form"
+import { FontSizeSettings } from "@/components/profile/font-size-settings"
 import { ProfileEditForm } from "@/components/profile/profile-edit-form"
 import { ProfileView } from "@/components/profile/profile-view"
 
@@ -24,6 +25,7 @@ export default function ProfilePage() {
         </div>
         <div className="w-full space-y-6">
           <ProfileEditForm />
+          <FontSizeSettings />
           <AISettings />
           <ChangePasswordForm />
         </div>

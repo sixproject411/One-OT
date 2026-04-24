@@ -204,13 +204,10 @@ export function AISettings() {
                 </SelectItem>
               ) : (
                 modelOptions.map((model) => (
-                  <SelectItem key={model.id} value={model.id}>
-                    <div className="flex flex-col">
-                      <span>{model.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {model.description}
-                      </span>
-                    </div>
+                  <SelectItem key={model.id} value={model.id} textValue={model.name}>
+                    <span className="truncate" title={model.description || model.name}>
+                      {model.name}
+                    </span>
                   </SelectItem>
                 ))
               )}

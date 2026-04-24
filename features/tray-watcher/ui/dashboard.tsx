@@ -131,6 +131,18 @@ const ONLINE_THRESHOLD_MS = 120_000
 const ITEMS_PER_PAGE = 8
 const HISTORY_DAYS_PER_PAGE = 7
 
+function getShiftTimeLabel(shiftNum: 1 | 2 | 3) {
+  if (shiftNum === 1) {
+    return "06:00 - 14:00"
+  }
+
+  if (shiftNum === 2) {
+    return "14:00 - 22:00"
+  }
+
+  return "22:00 - 06:00"
+}
+
 function formatTimestamp(timestamp?: number) {
   if (!timestamp) {
     return "Waiting for sync"
@@ -223,7 +235,7 @@ function DeviceCard({ device, isSelected, onSelect, now, updateState }: DeviceCa
   return (
     <Card
       className={cn(
-        "border-border/60 transition",
+        "border-border/60 min-w-0 transition",
         "transition-colors transition-shadow duration-500 ease-out motion-reduce:transition-none",
         "data-[update=flash]:bg-primary/10 data-[update=flash]:ring-2 data-[update=flash]:ring-primary/60",
         isSelected && "border-primary/50 shadow-sm",
@@ -231,10 +243,13 @@ function DeviceCard({ device, isSelected, onSelect, now, updateState }: DeviceCa
       )}
       data-update={updateState ?? undefined}
     >
-      <CardHeader className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle className="text-base font-semibold">{name}</CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
+      <CardHeader className="space-y-3 p-4 sm:p-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 space-y-1">
+            <CardTitle className="break-words text-base font-semibold">{name}</CardTitle>
+            <p className="break-all text-xs text-muted-foreground">ID: {device.id}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
             <Badge
               variant={isOnline ? "secondary" : "outline"}
               className={cn(!isOnline && "text-muted-foreground")}
@@ -246,28 +261,101 @@ function DeviceCard({ device, isSelected, onSelect, now, updateState }: DeviceCa
             </Badge>
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">ID: {device.id}</p>
       </CardHeader>
-      <CardContent className="space-y-3 text-sm">
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">Location</span>
-          <span className="font-medium text-foreground">
+      <CardContent className="space-y-3 p-4 pt-0 text-sm sm:p-6 sm:pt-0">
+        <div className="grid gap-1 sm:grid-cols-[100px_1fr] sm:items-start sm:gap-3">
+          <span className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground sm:pt-1">
+            Location
+          </span>
+          <span className="break-words font-medium text-foreground sm:text-right">
             {device.info?.location || "-"}
           </span>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">Firmware</span>
-          <span className="font-medium text-foreground">
+        <div className="grid gap-1 sm:grid-cols-[100px_1fr] sm:items-start sm:gap-3">
+          <span className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground sm:pt-1">
+            Firmware
+          </span>
+          <span className="break-all font-medium text-foreground sm:text-right">
             {device.info?.firmware || "-"}
           </span>
         </div>
-        <div className="flex items-center justify-between">
-          <span className="text-muted-foreground">Last Update</span>
-          <span className="font-medium text-foreground">{lastUpdate}</span>
+        <div className="grid gap-1 sm:grid-cols-[100px_1fr] sm:items-start sm:gap-3">
+          <span className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground sm:pt-1">
+            Last Update
+          </span>
+          <span className="break-words font-medium text-foreground sm:text-right">{lastUpdate}</span>
         </div>
-        <Button className="w-full" onClick={() => onSelect(device.id)}>
+        <Button className="mt-2 h-11 w-full" onClick={() => onSelect(device.id)}>
           Open Device
         </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+function HistoryEventCard({
+  event,
+  isAdmin,
+  onEdit,
+  onDelete,
+}: {
+  event: TrayWatcherHistoryEvent
+  isAdmin: boolean
+  onEdit: (event: TrayWatcherHistoryEvent) => void
+  onDelete: (eventId: string) => void
+}) {
+  const isOverdue = event.alarmLevel >= 15
+
+  return (
+    <Card className="border-border/60 md:hidden">
+      <CardContent className="space-y-4 p-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <p className="break-all text-sm font-semibold text-foreground">{event.deviceId}</p>
+            <p className="text-xs text-muted-foreground">{formatHistoryTimestamp(event.eventAt)}</p>
+          </div>
+          <Badge variant={isOverdue ? "destructive" : "secondary"} className="shrink-0">
+            {isOverdue ? "OVERDUE" : `Level ${event.alarmLevel}`}
+          </Badge>
+        </div>
+
+        <div className="grid gap-3 text-sm sm:grid-cols-2">
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Location</p>
+            <p className="break-words font-medium text-foreground">{event.location || "-"}</p>
+          </div>
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Firmware</p>
+            <p className="break-all font-medium text-foreground">{event.firmware || "-"}</p>
+          </div>
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Alarm Level</p>
+            <p className="font-medium text-foreground">Level {event.alarmLevel}</p>
+          </div>
+          <div className="space-y-1">
+            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Sensor State</p>
+            <p className="font-medium text-foreground">
+              {event.sensorPressed ? "Pressed" : "Released"}
+            </p>
+          </div>
+        </div>
+
+        {isAdmin && (
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button variant="outline" className="h-11 w-full" onClick={() => onEdit(event)}>
+              <Pencil className="mr-2 h-4 w-4" />
+              Edit Event
+            </Button>
+            <Button
+              variant="destructive"
+              className="h-11 w-full"
+              onClick={() => onDelete(event.id)}
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              Delete Event
+            </Button>
+          </div>
+        )}
       </CardContent>
     </Card>
   )
@@ -291,40 +379,48 @@ function TrayWatcherDeviceDetail({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0 space-y-2">
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
             Device Detail
           </p>
-          <h2 className="text-2xl font-semibold text-foreground">
+          <h2 className="break-words text-2xl font-semibold text-foreground">
             {info?.name || device.id}
           </h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="break-words text-sm text-muted-foreground">
             {info?.location || "Unknown location"} • Firmware {info?.firmware || "-"}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={isContinuousMode ? "destructive" : "outline"}>
+        <div className="flex w-full flex-col gap-2 lg:w-auto lg:min-w-[260px] lg:items-end">
+          <Badge
+            variant={isContinuousMode ? "destructive" : "outline"}
+            className="w-fit max-w-full self-start whitespace-normal text-left lg:self-end"
+          >
             {isContinuousMode ? "CRITICAL: QUALITY RISK" : "QUALITY SECURE"}
           </Badge>
-          <Button onClick={onBack}>Back to Devices</Button>
-          <Button
-            variant={isAdmin ? "destructive" : "outline"}
-            disabled={!isAdmin || isDeleting}
-            title={
-              isAdmin
-                ? undefined
-                : "Admin only - Contact administrator to delete devices"
-            }
-            onClick={() => onDelete(device.id)}
-          >
-            <Trash2 className="mr-2 h-4 w-4" />
-            {isDeleting ? "Deleting..." : "Delete Device"}
-          </Button>
+          <div className="grid gap-2 sm:grid-cols-2 lg:w-full">
+            <Button className="h-11 w-full" onClick={onBack}>
+              Back to Devices
+            </Button>
+            <Button
+              variant={isAdmin ? "destructive" : "outline"}
+              className="h-11 w-full"
+              disabled={!isAdmin || isDeleting}
+              title={
+                isAdmin
+                  ? undefined
+                  : "Admin only - Contact administrator to delete devices"
+              }
+              onClick={() => onDelete(device.id)}
+            >
+              <Trash2 className="mr-2 h-4 w-4" />
+              {isDeleting ? "Deleting..." : "Delete Device"}
+            </Button>
+          </div>
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Card className="border-border/60">
           <CardHeader className="space-y-1">
             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -386,7 +482,7 @@ function TrayWatcherDeviceDetail({
         </Card>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
+      <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
         <Card className="border-border/60">
           <CardHeader>
             <CardTitle className="text-base font-semibold">Milestone Ladder</CardTitle>
@@ -396,7 +492,7 @@ function TrayWatcherDeviceDetail({
               Risk level increases every 3 seconds of exposure.
               Level 15 indicates high risk of texture loss.
             </p>
-              <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
                 {MILESTONE_SECONDS.map((seconds, index) => {
                   const level = index + 1
                   const isActive = alarmLevel >= level
@@ -454,31 +550,31 @@ function TrayWatcherDeviceDetail({
               </span>
             </div>
             <Separator />
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
+            <div className="space-y-3">
+              <div className="grid gap-1 sm:grid-cols-[120px_1fr] sm:items-start sm:gap-3">
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <Activity className="h-4 w-4" />
                   Device Name
                 </span>
-                <span className="font-semibold text-foreground">
+                <span className="break-words font-semibold text-foreground sm:text-right">
                   {info?.name || "-"}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="grid gap-1 sm:grid-cols-[120px_1fr] sm:items-start sm:gap-3">
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <Radio className="h-4 w-4" />
                   Location
                 </span>
-                <span className="font-semibold text-foreground">
+                <span className="break-words font-semibold text-foreground sm:text-right">
                   {info?.location || "-"}
                 </span>
               </div>
-              <div className="flex items-center justify-between">
+              <div className="grid gap-1 sm:grid-cols-[120px_1fr] sm:items-start sm:gap-3">
                 <span className="flex items-center gap-2 text-muted-foreground">
                   <Timer className="h-4 w-4" />
                   Firmware
                 </span>
-                <span className="font-semibold text-foreground">
+                <span className="break-all font-semibold text-foreground sm:text-right">
                   {info?.firmware || "-"}
                 </span>
               </div>
@@ -499,19 +595,19 @@ function SettingsPlaceholder() {
           Device Settings
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4 text-sm text-muted-foreground">
+      <CardContent className="space-y-5 text-sm text-muted-foreground">
         <p>
           Configuration tools for device thresholds, alerting rules, and operational preferences
           will be available here.
         </p>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 lg:grid-cols-2">
           {[
             "Threshold calibration",
             "Alert recipients",
             "Maintenance windows",
             "Device metadata",
           ].map((item) => (
-            <div key={item} className="rounded-lg border p-3">
+            <div key={item} className="rounded-xl border p-4">
               <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Planned</p>
               <p className="mt-2 text-sm font-medium text-foreground">{item}</p>
               <p className="text-xs text-muted-foreground">Awaiting configuration</p>
@@ -934,7 +1030,7 @@ export function TrayWatcherDashboard({
           iconContainerClassName={accent.bg}
           eyebrow="Tray Watcher Control"
           rightContent={
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">
               <Badge variant="outline">Devices: {devices.length}</Badge>
               <Badge variant="outline">Realtime RTDB</Badge>
             </div>
@@ -951,10 +1047,16 @@ export function TrayWatcherDashboard({
         )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-          <TabsList className="w-full justify-start sm:w-auto">
-            <TabsTrigger value="devices">Devices</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
-            <TabsTrigger value="settings">Settings</TabsTrigger>
+          <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl p-1 sm:inline-flex sm:h-10 sm:w-auto sm:gap-0">
+            <TabsTrigger value="devices" className="min-w-0 px-3 py-2 text-xs sm:text-sm">
+              Devices
+            </TabsTrigger>
+            <TabsTrigger value="history" className="min-w-0 px-3 py-2 text-xs sm:text-sm">
+              History
+            </TabsTrigger>
+            <TabsTrigger value="settings" className="min-w-0 px-3 py-2 text-xs sm:text-sm">
+              Settings
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="devices" className="space-y-6">
@@ -980,19 +1082,19 @@ export function TrayWatcherDashboard({
                 now={now}
               />
             ) : (
-              <div className="space-y-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="relative w-full max-w-md">
-                    <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      placeholder="Search devices by name, ID, location..."
+                <div className="space-y-4">
+                 <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                   <div className="relative w-full lg:max-w-md">
+                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                     <Input
+                       placeholder="Search devices by name, ID, location..."
                       value={deviceSearchQuery}
                       onChange={(event) => {
                         setDeviceSearchQuery(event.target.value)
                         setDevicePage(1)
-                      }}
-                      className="pl-9 pr-9"
-                    />
+                       }}
+                       className="h-11 pl-9 pr-9"
+                     />
                     {deviceSearchQuery && (
                       <button
                         type="button"
@@ -1007,10 +1109,10 @@ export function TrayWatcherDashboard({
                       </button>
                     )}
                   </div>
-                  <p className="text-sm text-muted-foreground">
-                    {deviceSearchQuery
-                      ? `Showing ${filteredDevices.length} of ${devices.length} devices`
-                      : `${devices.length} devices`}
+                   <p className="text-sm text-muted-foreground lg:text-right">
+                     {deviceSearchQuery
+                       ? `Showing ${filteredDevices.length} of ${devices.length} devices`
+                       : `${devices.length} devices`}
                   </p>
                 </div>
 
@@ -1031,7 +1133,7 @@ export function TrayWatcherDashboard({
                     </CardContent>
                   </Card>
                 ) : (
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {paginatedDevices.map((device) => (
                       <DeviceCard
                         key={device.id}
@@ -1049,7 +1151,7 @@ export function TrayWatcherDashboard({
                 )}
 
                 {filteredDevices.length > 0 && totalDevicePages > 1 && (
-                  <div className="flex justify-center">
+                  <div className="flex justify-center overflow-x-auto pb-1">
                     <Pagination>
                       <PaginationContent>
                         <PaginationItem>
@@ -1122,50 +1224,62 @@ export function TrayWatcherDashboard({
 
           <TabsContent value="history" className="space-y-6">
             <Card className="border-border/60">
-              <CardHeader className="flex flex-col gap-4 space-y-0 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-2">
-                  <CardTitle className="flex items-center gap-2 text-base">
-                    <History className="h-4 w-4" />
-                    History & Loss Events
-                  </CardTitle>
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-6 w-6 rounded-full">
-                        <Info className="h-4 w-4 text-muted-foreground" />
-                        <span className="sr-only">Shift Info</span>
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-80 p-4" align="start">
-                      <div className="space-y-3">
-                        <h4 className="font-semibold leading-none">Operational Shifts</h4>
-                        <p className="text-sm text-muted-foreground">
-                          Events are grouped by production day shifts:
-                        </p>
-                        <div className="grid gap-2 text-sm">
-                          <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border p-2">
-                            <span className="font-medium text-foreground">Shift 1</span>
-                            <span className="text-muted-foreground">06:00 - 14:00</span>
-                          </div>
-                          <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border p-2">
-                            <span className="font-medium text-foreground">Shift 2</span>
-                            <span className="text-muted-foreground">14:00 - 22:00</span>
-                          </div>
-                          <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border border-primary/20 bg-primary/5 p-2">
-                            <span className="font-medium text-foreground">Shift 3</span>
-                            <div className="flex flex-col">
-                              <span className="text-muted-foreground">22:00 - 06:00</span>
-                              <span className="text-[10px] text-muted-foreground/80">
-                                *Cross-day shift counts towards the starting day
-                              </span>
+              <CardHeader className="space-y-4">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="flex min-w-0 items-start gap-2">
+                    <CardTitle className="flex min-w-0 items-center gap-2 text-base">
+                     <History className="h-4 w-4" />
+                     History & Loss Events
+                    </CardTitle>
+                    <Popover>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="mt-[-2px] h-8 w-8 shrink-0 rounded-full"
+                        >
+                          <Info className="h-4 w-4 text-muted-foreground" />
+                          <span className="sr-only">Shift Info</span>
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent
+                        align="start"
+                        sideOffset={8}
+                        avoidCollisions
+                        collisionPadding={16}
+                        className="w-[min(22rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] p-4"
+                      >
+                        <div className="space-y-3">
+                          <h4 className="font-semibold leading-none">Operational Shifts</h4>
+                          <p className="text-sm text-muted-foreground">
+                            Events are grouped by production day shifts:
+                          </p>
+                          <div className="grid gap-2 text-sm">
+                            <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border p-2">
+                              <span className="font-medium text-foreground">Shift 1</span>
+                              <span className="text-muted-foreground">06:00 - 14:00</span>
+                            </div>
+                            <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border p-2">
+                              <span className="font-medium text-foreground">Shift 2</span>
+                              <span className="text-muted-foreground">14:00 - 22:00</span>
+                            </div>
+                            <div className="grid grid-cols-[60px_1fr] items-center gap-2 rounded-md border border-primary/20 bg-primary/5 p-2">
+                              <span className="font-medium text-foreground">Shift 3</span>
+                              <div className="flex flex-col">
+                                <span className="text-muted-foreground">22:00 - 06:00</span>
+                                <span className="text-[10px] text-muted-foreground/80">
+                                  *Cross-day shift counts towards the starting day
+                                </span>
+                              </div>
                             </div>
                           </div>
                         </div>
-                      </div>
-                    </PopoverContent>
-                  </Popover>
-                </div>
-                <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center sm:flex-wrap">
-                  <div className="relative w-full sm:w-[240px]">
+                      </PopoverContent>
+                    </Popover>
+                  </div>
+
+                  <div className="flex w-full min-w-0 flex-col gap-2 lg:w-auto lg:flex-row lg:items-center lg:flex-wrap lg:justify-end">
+                  <div className="relative w-full lg:w-[260px]">
                     <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                       placeholder="Search history..."
@@ -1174,7 +1288,7 @@ export function TrayWatcherDashboard({
                         setHistorySearchQuery(event.target.value)
                         setHistoryPage(1)
                       }}
-                      className="pl-9 pr-9"
+                      className="h-11 pl-9 pr-9"
                     />
                     {historySearchQuery && (
                       <button
@@ -1192,7 +1306,7 @@ export function TrayWatcherDashboard({
                   </div>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="outline" disabled={exportLoading} className="w-full sm:w-auto">
+                      <Button variant="outline" disabled={exportLoading} className="h-11 w-full lg:w-auto">
                         {exportLoading ? (
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                         ) : (
@@ -1216,7 +1330,7 @@ export function TrayWatcherDashboard({
                         id="date"
                         variant={"outline"}
                         className={cn(
-                          "w-full justify-start text-left font-normal sm:w-[260px]",
+                          "h-11 w-full justify-start text-left font-normal lg:w-[260px]",
                           !dateRange && "text-muted-foreground"
                         )}
                       >
@@ -1234,7 +1348,13 @@ export function TrayWatcherDashboard({
                         )}
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0" align="end">
+                    <PopoverContent
+                      align="end"
+                      sideOffset={8}
+                      avoidCollisions
+                      collisionPadding={16}
+                      className="w-auto max-w-[calc(100vw-2rem)] overflow-auto p-0"
+                    >
                       <Calendar
                         initialFocus
                         mode="range"
@@ -1244,10 +1364,11 @@ export function TrayWatcherDashboard({
                           setDateRange(range)
                           setHistoryPage(1)
                         }}
-                        numberOfMonths={2}
+                        numberOfMonths={1}
                       />
                     </PopoverContent>
                   </Popover>
+                </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-4 text-sm">
@@ -1334,11 +1455,7 @@ export function TrayWatcherDashboard({
                                           Shift {shiftNum}
                                         </h4>
                                         <p className="text-xs text-muted-foreground">
-                                          {shiftNum === 1
-                                            ? "06:00 - 14:00"
-                                            : shiftNum === 2
-                                              ? "14:00 - 22:00"
-                                              : "22:00 - 06:00"}
+                                          {getShiftTimeLabel(shiftNum)}
                                         </p>
                                       </div>
                                       <Badge variant="secondary" className="font-mono tabular-nums">
@@ -1346,14 +1463,26 @@ export function TrayWatcherDashboard({
                                       </Badge>
                                     </div>
 
-                                    <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
+                                    <div className="grid gap-3 md:hidden">
+                                      {events.map((event) => (
+                                        <HistoryEventCard
+                                          key={event.id}
+                                          event={event}
+                                          isAdmin={isAdmin}
+                                          onEdit={setEditingEvent}
+                                          onDelete={setDeletingEventId}
+                                        />
+                                      ))}
+                                    </div>
+
+                                    <div className="-mx-3 hidden overflow-x-auto px-3 md:block">
                                     <Table className="min-w-[640px]">
                                       <TableHeader>
                                         <TableRow className="hover:bg-transparent">
                                           <TableHead className="w-[180px]">Time</TableHead>
                                           <TableHead>Device</TableHead>
-                                          <TableHead className="hidden md:table-cell">Location</TableHead>
-                                          <TableHead className="hidden md:table-cell">Firmware</TableHead>
+                                          <TableHead className="hidden lg:table-cell">Location</TableHead>
+                                          <TableHead className="hidden lg:table-cell">Firmware</TableHead>
                                           <TableHead>Alarm</TableHead>
                                           {isAdmin && <TableHead className="w-[50px]"></TableHead>}
                                         </TableRow>
@@ -1367,10 +1496,10 @@ export function TrayWatcherDashboard({
                                             <TableCell className="text-sm font-medium text-foreground">
                                               {event.deviceId}
                                             </TableCell>
-                                            <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
+                                            <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                                               {event.location || "-"}
                                             </TableCell>
-                                            <TableCell className="hidden text-sm text-muted-foreground md:table-cell">
+                                            <TableCell className="hidden text-sm text-muted-foreground lg:table-cell">
                                               {event.firmware || "-"}
                                             </TableCell>
                                             <TableCell>
@@ -1425,7 +1554,7 @@ export function TrayWatcherDashboard({
                     </Accordion>
 
                     {historyDays.length > 0 && totalHistoryPages > 1 && (
-                      <div className="flex justify-center">
+                      <div className="flex justify-center overflow-x-auto pb-1">
                         <Pagination>
                           <PaginationContent>
                             <PaginationItem>
@@ -1505,7 +1634,7 @@ export function TrayWatcherDashboard({
       </div>
 
       <Dialog open={!!editingEvent} onOpenChange={(open) => !open && setEditingEvent(null)}>
-        <DialogContent>
+        <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Edit Event</DialogTitle>
             <DialogDescription>
@@ -1514,8 +1643,8 @@ export function TrayWatcherDashboard({
           </DialogHeader>
           <form onSubmit={handleUpdateEvent}>
             <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="location" className="text-right">
+              <div className="grid gap-2 sm:grid-cols-[120px_1fr] sm:items-center sm:gap-4">
+                <Label htmlFor="location">
                   Location
                 </Label>
                 <Input
@@ -1526,11 +1655,11 @@ export function TrayWatcherDashboard({
                       prev ? { ...prev, location: e.target.value } : null
                     )
                   }
-                  className="col-span-3"
+                  className="h-11"
                 />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="firmware" className="text-right">
+              <div className="grid gap-2 sm:grid-cols-[120px_1fr] sm:items-center sm:gap-4">
+                <Label htmlFor="firmware">
                   Firmware
                 </Label>
                 <Input
@@ -1541,11 +1670,11 @@ export function TrayWatcherDashboard({
                       prev ? { ...prev, firmware: e.target.value } : null
                     )
                   }
-                  className="col-span-3"
+                  className="h-11"
                 />
               </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="alarmLevel" className="text-right">
+              <div className="grid gap-2 sm:grid-cols-[120px_1fr] sm:items-center sm:gap-4">
+                <Label htmlFor="alarmLevel">
                   Alarm Level
                 </Label>
                 <Input
@@ -1557,11 +1686,11 @@ export function TrayWatcherDashboard({
                       prev ? { ...prev, alarmLevel: Number(e.target.value) } : null
                     )
                   }
-                  className="col-span-3"
+                  className="h-11"
                 />
               </div>
             </div>
-            <DialogFooter>
+            <DialogFooter className="[&>button]:w-full sm:[&>button]:w-auto">
               <Button type="submit">Save changes</Button>
             </DialogFooter>
           </form>
@@ -1572,7 +1701,7 @@ export function TrayWatcherDashboard({
         open={!!deletingEventId}
         onOpenChange={(open) => !open && setDeletingEventId(null)}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto">
           <AlertDialogHeader>
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1580,7 +1709,7 @@ export function TrayWatcherDashboard({
               history log.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="[&>button]:w-full sm:[&>button]:w-auto">
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteEvent}
@@ -1600,7 +1729,7 @@ export function TrayWatcherDashboard({
           }
         }}
       >
-        <AlertDialogContent>
+        <AlertDialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete device?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1613,26 +1742,26 @@ export function TrayWatcherDashboard({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
-            <div className="flex items-center justify-between gap-3">
+            <div className="grid gap-1 sm:grid-cols-[90px_1fr] sm:items-start sm:gap-3">
               <span className="text-muted-foreground">Device ID</span>
-              <span className="font-medium text-foreground">
+              <span className="break-all font-medium text-foreground sm:text-right">
                 {selectedDevice?.id || deletingDeviceId}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-3">
+            <div className="grid gap-1 sm:grid-cols-[90px_1fr] sm:items-start sm:gap-3">
               <span className="text-muted-foreground">Location</span>
-              <span className="font-medium text-foreground">
+              <span className="break-words font-medium text-foreground sm:text-right">
                 {selectedDevice?.info?.location || "-"}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-3">
+            <div className="grid gap-1 sm:grid-cols-[90px_1fr] sm:items-start sm:gap-3">
               <span className="text-muted-foreground">Firmware</span>
-              <span className="font-medium text-foreground">
+              <span className="break-all font-medium text-foreground sm:text-right">
                 {selectedDevice?.info?.firmware || "-"}
               </span>
             </div>
           </div>
-          <AlertDialogFooter>
+          <AlertDialogFooter className="[&>button]:w-full sm:[&>button]:w-auto">
             <AlertDialogCancel disabled={deleteDeviceLoading}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={handleDeleteDevice}

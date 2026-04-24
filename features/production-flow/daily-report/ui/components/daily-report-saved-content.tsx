@@ -84,23 +84,23 @@ export function DailyReportSavedContent({
   reportMonthKey,
 }: DailyReportSavedContentProps) {
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-      <Card>
-        <CardHeader>
+    <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+      <Card className="py-4 sm:py-6">
+        <CardHeader className="px-4 sm:px-6">
           <CardTitle>Saved Reports</CardTitle>
           <CardDescription>Pilih laporan yang sudah disimpan lalu muat kembali ke form.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <CardContent className="space-y-3 px-4 sm:px-6">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
             <Input
               value={savedSearch}
               onChange={(event) => setSavedSearch(event.target.value)}
               placeholder="Cari tanggal / nama"
-              className="flex-1 min-w-[200px]"
+              className="min-w-0 flex-1"
             />
             <AlertDialog open={deleteAllOpen} onOpenChange={setDeleteAllOpen}>
               <AlertDialogTrigger asChild>
-                <Button type="button" variant="destructive" disabled={savedReports.length === 0}>
+                <Button type="button" variant="destructive" className="w-full sm:w-auto" disabled={savedReports.length === 0}>
                   <Trash2 className="mr-2 h-4 w-4" /> Delete Bulan
                 </Button>
               </AlertDialogTrigger>
@@ -182,12 +182,12 @@ export function DailyReportSavedContent({
         </CardContent>
       </Card>
 
-      <Card>
-        <CardHeader>
+      <Card className="py-4 sm:py-6">
+        <CardHeader className="px-4 sm:px-6">
           <CardTitle>Detail Laporan</CardTitle>
           <CardDescription>Preview dan aksi untuk laporan yang dipilih.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-3 px-4 sm:px-6">
           {!selectedDateKey ? (
             <p className="text-sm text-muted-foreground">Pilih laporan di daftar sebelah kiri.</p>
           ) : isLoadingDetail ? (
@@ -201,21 +201,21 @@ export function DailyReportSavedContent({
             </Alert>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <div>
                   <p className="text-sm font-medium">{selectedReport.dateKey}</p>
                   <p className="text-xs text-muted-foreground">
                     Updated by {selectedReport.updatedBy?.fullName || selectedReport.updatedBy?.uid || "-"}
                   </p>
                 </div>
-                <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" onClick={() => void handleLoadSelected()} disabled={isLoadingToForm}>
+                <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+                  <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => void handleLoadSelected()} disabled={isLoadingToForm}>
                     {isLoadingToForm ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                     {isLoadingToForm ? "Memuat ke Form..." : "Load ke Form"}
                   </Button>
                   <AlertDialog open={deleteSingleOpen} onOpenChange={setDeleteSingleOpen}>
                     <AlertDialogTrigger asChild>
-                      <Button type="button" variant="destructive">
+                      <Button type="button" variant="destructive" className="w-full sm:w-auto">
                         <Trash2 className="mr-2 h-4 w-4" /> Delete
                       </Button>
                     </AlertDialogTrigger>

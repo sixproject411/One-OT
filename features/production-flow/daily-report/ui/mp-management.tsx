@@ -130,8 +130,8 @@ export function MpManagement({
   }
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="py-4 sm:py-6">
+      <CardHeader className="px-4 sm:px-6">
         <CardTitle className="flex flex-wrap items-center justify-between gap-2">
           <span>MP Management</span>
           <div className="flex flex-wrap items-center gap-2">
@@ -144,7 +144,7 @@ export function MpManagement({
         </CardDescription>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-3 px-4 sm:space-y-4 sm:px-6">
         <Alert>
           <AlertTitle>Single Source of Truth</AlertTitle>
           <AlertDescription>
@@ -152,7 +152,7 @@ export function MpManagement({
           </AlertDescription>
         </Alert>
 
-        <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="grid gap-3 sm:gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
           <div className="space-y-3">
             <div className="space-y-2">
               <label className="text-sm font-medium">Pilih LINE</label>
@@ -202,15 +202,15 @@ export function MpManagement({
           </div>
 
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <p className="text-sm font-medium">
                 MP aktif LINE {selectedLineNumber > 0 ? String(selectedLineNumber).padStart(2, "0") : "--"}
               </p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" size="sm" onClick={handleSelectAll} disabled={selectedLineNumber <= 0 || masterMpCodes.length === 0}>
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={handleSelectAll} disabled={selectedLineNumber <= 0 || masterMpCodes.length === 0}>
                   Pilih Semua
                 </Button>
-                <Button type="button" variant="outline" size="sm" onClick={handleClear} disabled={selectedLineNumber <= 0 || selectedLineMpCodes.length === 0}>
+                <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={handleClear} disabled={selectedLineNumber <= 0 || selectedLineMpCodes.length === 0}>
                   Kosongkan
                 </Button>
               </div>
@@ -226,7 +226,7 @@ export function MpManagement({
               />
             </div>
 
-            <ScrollArea className="h-[320px] rounded-md border p-3 sm:h-[360px]">
+            <ScrollArea className="h-[320px] rounded-md border p-2 sm:h-[360px] sm:p-3">
               {filteredMasterMpCodes.length > 0 ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
                   {filteredMasterMpCodes.map((mpCode) => {
@@ -251,7 +251,7 @@ export function MpManagement({
               )}
             </ScrollArea>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div className="flex flex-wrap gap-2">
                 {selectedLineMpCodes.length > 0 ? (
                   selectedLineMpCodes.map((mpCode) => (
@@ -263,7 +263,7 @@ export function MpManagement({
                   <p className="text-xs text-muted-foreground">Belum ada MP aktif untuk LINE ini.</p>
                 )}
               </div>
-              <Button type="button" onClick={() => void handleSave()} disabled={!isDirty || saving}>
+              <Button type="button" className="w-full sm:w-auto" onClick={() => void handleSave()} disabled={!isDirty || saving}>
                 <Save className="mr-2 h-4 w-4" />
                 {saving ? "Menyimpan..." : "Simpan Setting MP"}
               </Button>

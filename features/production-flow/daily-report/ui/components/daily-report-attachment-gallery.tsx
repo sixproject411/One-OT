@@ -58,7 +58,7 @@ export function DailyReportAttachmentGallery({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Label>{title}</Label>
         <Badge variant="outline">{attachments.length}</Badge>
       </div>
@@ -66,13 +66,13 @@ export function DailyReportAttachmentGallery({
       {attachments.length === 0 ? (
         <div className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">{emptyLabel}</div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {attachments.map((attachment, index) => {
             const previewUrl = attachment.fileType === "video" ? attachment.thumbnailUrl || attachment.fileUrl : attachment.fileUrl
             const captionPath = dirtyPrefix ? `${dirtyPrefix}.${attachment.id}.caption` : ""
 
             return (
-              <Card key={attachment.id} className="overflow-hidden">
+              <Card key={attachment.id} className="gap-0 overflow-hidden py-0">
                 <button
                   type="button"
                   className="group relative block aspect-video w-full overflow-hidden bg-muted"
@@ -93,7 +93,7 @@ export function DailyReportAttachmentGallery({
                   ) : null}
                 </button>
 
-                <CardContent className="space-y-3 p-3">
+                <CardContent className="space-y-2 p-3 sm:space-y-3">
                   <div className="space-y-1">
                     <p className="truncate text-sm font-medium">{attachment.fileName}</p>
                     <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
@@ -117,21 +117,24 @@ export function DailyReportAttachmentGallery({
                     <p className="text-sm text-muted-foreground">{attachment.caption}</p>
                   ) : null}
 
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" size="sm" variant="outline" asChild>
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                    <Button type="button" size="sm" variant="outline" className="w-full justify-center sm:w-auto" asChild>
                       <a href={attachment.fileUrl} download={attachment.fileName} target="_blank" rel="noreferrer">
-                        <Download className="mr-2 h-4 w-4" /> Download
+                        <Download className="h-4 w-4 sm:mr-2" />
+                        <span className="hidden sm:inline">Download</span>
                       </a>
                     </Button>
                     {editable ? (
                       <>
-                        <Button type="button" size="icon" variant="outline" onClick={() => onMove?.(attachment.id, "left")} disabled={index === 0}>
+                        <Button type="button" size="sm" variant="outline" className="w-full justify-center sm:size-icon sm:w-auto" onClick={() => onMove?.(attachment.id, "left")} disabled={index === 0}>
                           <ArrowLeft className="h-4 w-4" />
+                          <span className="ml-2 sm:hidden">Geser Kiri</span>
                         </Button>
-                        <Button type="button" size="icon" variant="outline" onClick={() => onMove?.(attachment.id, "right")} disabled={index === attachments.length - 1}>
+                        <Button type="button" size="sm" variant="outline" className="w-full justify-center sm:size-icon sm:w-auto" onClick={() => onMove?.(attachment.id, "right")} disabled={index === attachments.length - 1}>
                           <ArrowRight className="h-4 w-4" />
+                          <span className="ml-2 sm:hidden">Geser Kanan</span>
                         </Button>
-                        <Button type="button" size="sm" variant="destructive" onClick={() => onDelete?.(attachment.id)}>
+                        <Button type="button" size="sm" variant="destructive" className="col-span-2 w-full justify-center sm:col-span-1 sm:w-auto" onClick={() => onDelete?.(attachment.id)}>
                           <Trash2 className="mr-2 h-4 w-4" /> Hapus
                         </Button>
                       </>
@@ -146,7 +149,7 @@ export function DailyReportAttachmentGallery({
 
       {isMobile ? (
         <Sheet open={Boolean(activeAttachment)} onOpenChange={(open) => !open && setActiveAttachmentId(null)}>
-          <SheetContent side="bottom" className="max-h-[92svh] overflow-y-auto">
+          <SheetContent side="bottom" className="max-h-[92svh] overflow-y-auto px-0">
             {activeAttachment ? (
               <>
                 <SheetHeader>

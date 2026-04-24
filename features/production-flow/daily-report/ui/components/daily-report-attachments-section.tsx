@@ -177,23 +177,23 @@ export function DailyReportAttachmentsSection({
   }
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="py-4 sm:py-6">
+      <CardHeader className="gap-2 px-4 sm:px-6">
         <CardTitle>Dokumentasi</CardTitle>
         <CardDescription>Upload foto dan video untuk tanggal report aktif. Video hanya tampil saat diputar manual, tanpa autoplay.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-3 px-4 sm:space-y-4 sm:px-6">
         <div className="grid gap-3 lg:grid-cols-2">
-          <div className="rounded-lg border p-4">
+          <div className="rounded-lg border p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">Foto</p>
                 <p className="text-xs text-muted-foreground">Maks. {DAILY_REPORT_ATTACHMENT_LIMITS.maxPhotos} per tanggal, 10 MB per file.</p>
               </div>
               <Badge variant="secondary">Sisa {Math.max(0, uploadSummary.photosRemaining)}</Badge>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => photoInputRef.current?.click()} disabled={uploadSummary.photosRemaining <= 0 || busy}>
+              <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => photoInputRef.current?.click()} disabled={uploadSummary.photosRemaining <= 0 || busy}>
                 {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />} Upload Foto
               </Button>
               <input
@@ -210,16 +210,16 @@ export function DailyReportAttachmentsSection({
             </div>
           </div>
 
-          <div className="rounded-lg border p-4">
+          <div className="rounded-lg border p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium">Video</p>
                 <p className="text-xs text-muted-foreground">Maks. {DAILY_REPORT_ATTACHMENT_LIMITS.maxVideos} per tanggal, 10 MB per file.</p>
               </div>
               <Badge variant="secondary">Sisa {Math.max(0, uploadSummary.videosRemaining)}</Badge>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="button" variant="outline" onClick={() => videoInputRef.current?.click()} disabled={uploadSummary.videosRemaining <= 0 || busy}>
+              <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => videoInputRef.current?.click()} disabled={uploadSummary.videosRemaining <= 0 || busy}>
                 {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Upload className="mr-2 h-4 w-4" />} Upload Video
               </Button>
               <input

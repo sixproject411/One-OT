@@ -80,13 +80,13 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
   }
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader className="pb-4">
+    <div className="space-y-3 sm:space-y-4">
+      <Card className="py-4 sm:py-6">
+        <CardHeader className="gap-2 px-4 pb-3 sm:px-6 sm:pb-4">
           <CardTitle>Daily Report</CardTitle>
           <CardDescription>Form ringkasan harian mandiri untuk Production Flow (tanpa import Excel sementara).</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap items-center gap-2">
+        <CardContent className="flex flex-wrap items-center gap-2 px-4 sm:px-6">
           <Badge variant="secondary">Tanggal: {core.values.meta.date}</Badge>
           <Badge variant="secondary">Plan: {core.totals.totalPlan}</Badge>
           <Badge variant="secondary">Actual: {core.totals.totalActual}</Badge>
@@ -110,8 +110,8 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
         </Alert>
       ) : null}
 
-      <Tabs value={core.activeTab} onValueChange={handleTabChange} className="gap-4">
-        <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
+      <Tabs value={core.activeTab} onValueChange={handleTabChange} className="gap-3 sm:gap-4">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:inline-flex sm:w-fit sm:justify-start sm:overflow-x-auto">
           <TabsTrigger value="form">Form</TabsTrigger>
           <TabsTrigger value="preview" disabled={core.formMode === "chooser"}>
             Preview
@@ -120,17 +120,17 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
           <TabsTrigger value="mp-management">MP Management</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="form" className="space-y-4">
+        <TabsContent value="form" className="space-y-3 sm:space-y-4">
           {core.formMode === "chooser" ? (
-            <Card>
-              <CardHeader className="space-y-2">
+            <Card className="py-4 sm:py-6">
+              <CardHeader className="space-y-2 px-4 sm:px-6">
                 <CardTitle>Mulai Form Daily Report</CardTitle>
                 <CardDescription>
                   Pilih untuk memuat report yang sudah disimpan atau buat form baru dengan data master line aktif.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="grid gap-4 md:grid-cols-2">
-                <Card className="gap-4 border-dashed py-5 shadow-none">
+              <CardContent className="grid gap-3 px-4 sm:gap-4 sm:px-6 md:grid-cols-2">
+                <Card className="gap-3 border-dashed py-4 shadow-none sm:gap-4 sm:py-5">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                       <FolderOpen className="h-5 w-5 text-primary" />
@@ -150,7 +150,7 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
                   </CardContent>
                 </Card>
 
-                <Card className="gap-4 py-5 shadow-none">
+                <Card className="gap-3 py-4 shadow-none sm:gap-4 sm:py-5">
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                       <FilePlus2 className="h-5 w-5 text-primary" />
@@ -262,7 +262,7 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
           )}
         </TabsContent>
 
-        <TabsContent value="preview" className="space-y-4">
+        <TabsContent value="preview" className="space-y-3 sm:space-y-4">
           <DailyReportPreviewContent previewText={core.previewText} onExportXlsx={actions.exportPreviewXlsx} />
         </TabsContent>
 
@@ -296,7 +296,7 @@ export function DailyReportTab({ projectId, reportMonthKey }: DailyReportTabProp
           />
         </TabsContent>
 
-        <TabsContent value="mp-management" className="space-y-4">
+        <TabsContent value="mp-management" className="space-y-3 sm:space-y-4">
           <MpManagement
             masterMpCodes={core.masterMpCodes}
             lineOptions={core.activeLines.map((line) => ({

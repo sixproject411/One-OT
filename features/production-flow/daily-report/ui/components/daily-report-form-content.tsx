@@ -63,6 +63,18 @@ interface ProductRowProps {
   setLine: (lineId: string, updater: (line: DailyReportLine) => DailyReportLine) => void
 }
 
+function updateProductField(
+  lineId: string,
+  productId: string,
+  setLine: (lineId: string, updater: (line: DailyReportLine) => DailyReportLine) => void,
+  updater: (row: DailyReportProductRow) => DailyReportProductRow,
+) {
+  setLine(lineId, (item) => ({
+    ...item,
+    products: item.products.map((row) => (row.id === productId ? updater(row) : row)),
+  }))
+}
+
 const ProductRow = memo(function ProductRow({
   product,
   lineId,
@@ -81,10 +93,7 @@ const ProductRow = memo(function ProductRow({
           value={product.name}
           onChange={(event) => {
             const name = event.target.value
-            setLine(lineId, (item) => ({
-              ...item,
-              products: item.products.map((row) => (row.id === product.id ? { ...row, name } : row)),
-            }))
+            updateProductField(lineId, product.id, setLine, (row) => ({ ...row, name }))
           }}
           placeholder="Nama produk"
         />
@@ -96,10 +105,7 @@ const ProductRow = memo(function ProductRow({
           value={product.plan}
           onChange={(event) => {
             const plan = parseNumber(event.target.value)
-            setLine(lineId, (item) => ({
-              ...item,
-              products: item.products.map((row) => (row.id === product.id ? { ...row, plan } : row)),
-            }))
+            updateProductField(lineId, product.id, setLine, (row) => ({ ...row, plan }))
           }}
         />
       </TableCell>
@@ -110,10 +116,7 @@ const ProductRow = memo(function ProductRow({
           value={product.actual}
           onChange={(event) => {
             const actual = parseNumber(event.target.value)
-            setLine(lineId, (item) => ({
-              ...item,
-              products: item.products.map((row) => (row.id === product.id ? { ...row, actual } : row)),
-            }))
+            updateProductField(lineId, product.id, setLine, (row) => ({ ...row, actual }))
           }}
         />
       </TableCell>
@@ -129,6 +132,80 @@ const ProductRow = memo(function ProductRow({
         </Button>
       </TableCell>
     </TableRow>
+  )
+})
+
+const MobileProductRow = memo(function MobileProductRow({
+  product,
+  lineId,
+  lineDatalistId,
+  isOnlyProduct,
+  isDirtyPath,
+  parseNumber,
+  setLine,
+}: ProductRowProps) {
+  return (
+    <div className="space-y-3 rounded-lg border p-3">
+      <div className="space-y-1.5">
+        <Label htmlFor={`product-name-${product.id}`} className="text-xs text-muted-foreground">
+          Produk
+        </Label>
+        <Input
+          id={`product-name-${product.id}`}
+          className={cn(isDirtyPath(`lines.${lineId}.products.${product.id}.name`) && DIRTY_FIELD_CLASS)}
+          list={lineDatalistId}
+          value={product.name}
+          onChange={(event) => {
+            const name = event.target.value
+            updateProductField(lineId, product.id, setLine, (row) => ({ ...row, name }))
+          }}
+          placeholder="Nama produk"
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <div className="space-y-1.5">
+          <Label htmlFor={`product-plan-${product.id}`} className="text-xs text-muted-foreground">
+            Plan
+          </Label>
+          <Input
+            id={`product-plan-${product.id}`}
+            type="number"
+            className={cn("text-right tabular-nums", isDirtyPath(`lines.${lineId}.products.${product.id}.plan`) && DIRTY_FIELD_CLASS)}
+            value={product.plan}
+            onChange={(event) => {
+              const plan = parseNumber(event.target.value)
+              updateProductField(lineId, product.id, setLine, (row) => ({ ...row, plan }))
+            }}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`product-actual-${product.id}`} className="text-xs text-muted-foreground">
+            Actual
+          </Label>
+          <Input
+            id={`product-actual-${product.id}`}
+            type="number"
+            className={cn("text-right tabular-nums", isDirtyPath(`lines.${lineId}.products.${product.id}.actual`) && DIRTY_FIELD_CLASS)}
+            value={product.actual}
+            onChange={(event) => {
+              const actual = parseNumber(event.target.value)
+              updateProductField(lineId, product.id, setLine, (row) => ({ ...row, actual }))
+            }}
+          />
+        </div>
+      </div>
+
+      <Button
+        type="button"
+        variant="ghost"
+        className="h-8 w-full justify-center text-destructive hover:text-destructive"
+        disabled={isOnlyProduct}
+        onClick={() => setLine(lineId, (item) => ({ ...item, products: item.products.filter((row) => row.id !== product.id) }))}
+      >
+        <Trash2 className="mr-2 h-4 w-4" /> Hapus Produk
+      </Button>
+    </div>
   )
 })
 
@@ -257,9 +334,9 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
   }
 
   return (
-    <Card>
-      <CardContent className="space-y-4 pt-6">
-        <div className="grid gap-3 md:grid-cols-4">
+    <Card className="py-4 sm:py-6">
+      <CardContent className="space-y-3 px-4 pt-4 sm:space-y-4 sm:px-6 sm:pt-6">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <div className="space-y-1.5">
             <Label>Judul</Label>
             <Input
@@ -372,16 +449,16 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
           </Alert>
         ) : null}
 
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={handleUndo} disabled={!canUndo}>
+        <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap">
+          <Button type="button" variant="outline" size="sm" className="w-full justify-center lg:w-auto" onClick={handleUndo} disabled={!canUndo}>
             <RotateCcw className="h-4 w-4 sm:mr-2" />
             <span className="hidden sm:inline">Undo</span>
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={handleRedo} disabled={!canRedo}>
+          <Button type="button" variant="outline" size="sm" className="w-full justify-center lg:w-auto" onClick={handleRedo} disabled={!canRedo}>
             <RotateCw className="h-4 w-4 sm:mr-2" />
             <span className="hidden sm:inline">Redo</span>
           </Button>
-          <Button type="button" variant="outline" size="sm" onClick={() => setChangesOpen(true)}>
+          <Button type="button" variant="outline" size="sm" className="w-full justify-center lg:w-auto" onClick={() => setChangesOpen(true)}>
             <Copy className="h-4 w-4 sm:mr-2" />
             <span className="hidden sm:inline">Perubahan Input</span>
             {isDirty ? <span className="ml-2 h-2 w-2 rounded-full bg-amber-500" /> : null}
@@ -389,10 +466,10 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
               {dirtyChangesCount}
             </Badge>
           </Button>
-          <Button type="button" onClick={() => void handleSaveReport()} disabled={isSavingReport || activeLines.length === 0}>
+          <Button type="button" className="w-full justify-center lg:w-auto" onClick={() => void handleSaveReport()} disabled={isSavingReport || activeLines.length === 0}>
             <Save className="mr-2 h-4 w-4" /> {isSavingReport ? "Menyimpan..." : "Simpan Report"}
           </Button>
-          <Button type="button" variant="outline" onClick={() => void handleLoadProdukFromRekap()} disabled={isLoadingProdukFromRekap || rekapStatus !== "ready"}>
+          <Button type="button" variant="outline" className="w-full justify-center lg:w-auto" onClick={() => void handleLoadProdukFromRekap()} disabled={isLoadingProdukFromRekap || rekapStatus !== "ready"}>
             {isLoadingProdukFromRekap ? (
               <span className="inline-flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" /> Memuat Produk
@@ -401,7 +478,7 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
               "Load Produk"
             )}
           </Button>
-          <Button type="button" variant="outline" onClick={() => void handleLoadBsFromRekap()} disabled={isLoadingBsFromRekap}>
+          <Button type="button" variant="outline" className="w-full justify-center lg:w-auto" onClick={() => void handleLoadBsFromRekap()} disabled={isLoadingBsFromRekap}>
             {isLoadingBsFromRekap ? (
               <span className="inline-flex items-center gap-2">
                 <Loader2 className="h-4 w-4 animate-spin" /> Memuat BS
@@ -414,7 +491,7 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
 
         {isMobile ? (
           <Sheet open={changesOpen} onOpenChange={setChangesOpen}>
-            <SheetContent side="bottom" className="h-[90svh] overflow-y-auto">
+              <SheetContent side="bottom" className="h-[90svh] overflow-y-auto px-0">
               <SheetHeader>
                 <SheetTitle>Perubahan Input</SheetTitle>
                 <SheetDescription>Perubahan sejak terakhir simpan report.</SheetDescription>
@@ -435,24 +512,24 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
         )}
 
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/30 p-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Badge variant="secondary">LINE {activeLine ? padLineNumber(activeLine.lineNumber) : "-"}</Badge>
-              {activeLine ? <span className="text-sm text-muted-foreground">{lineNameMap.get(activeLine.lineNumber) || "-"}</span> : null}
+              {activeLine ? <span className="min-w-0 text-sm text-muted-foreground">{lineNameMap.get(activeLine.lineNumber) || "-"}</span> : null}
               <Badge variant="outline">
                 {activeLineIndex >= 0 ? activeLineIndex + 1 : 0} / {values.lines.length}
               </Badge>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={handlePrevLine} disabled={activeLineIndex <= 0}>
+            <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Button type="button" variant="outline" size="sm" className="w-full justify-center sm:w-auto" onClick={handlePrevLine} disabled={activeLineIndex <= 0}>
                 <ChevronLeft className="h-4 w-4 sm:mr-2" />
                 <span className="hidden sm:inline">Prev</span>
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={handleNextLine} disabled={activeLineIndex < 0 || activeLineIndex >= values.lines.length - 1}>
+              <Button type="button" variant="outline" size="sm" className="w-full justify-center sm:w-auto" onClick={handleNextLine} disabled={activeLineIndex < 0 || activeLineIndex >= values.lines.length - 1}>
                 <ChevronRight className="h-4 w-4 sm:mr-2" />
                 <span className="hidden sm:inline">Next</span>
               </Button>
-              <Button type="button" variant="outline" size="sm" onClick={() => handleLineSwitcherOpenChange(true)}>
+              <Button type="button" variant="outline" size="sm" className="w-full justify-center sm:w-auto" onClick={() => handleLineSwitcherOpenChange(true)}>
                 <List className="h-4 w-4 sm:mr-2" />
                 <span className="hidden sm:inline">Pilih LINE</span>
               </Button>
@@ -461,7 +538,7 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
 
           {isMobile ? (
             <Sheet open={lineSwitcherOpen} onOpenChange={handleLineSwitcherOpenChange}>
-              <SheetContent side="bottom" className="max-h-[85vh]">
+              <SheetContent side="bottom" className="max-h-[85vh] px-0">
                 <SheetHeader>
                   <SheetTitle>Pilih LINE</SheetTitle>
                   <SheetDescription>Pilih line yang ingin diisi.</SheetDescription>
@@ -532,8 +609,8 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
           )}
 
           {activeLine ? (
-            <Card>
-              <CardHeader className="pb-3">
+            <Card className="py-4 sm:py-6">
+              <CardHeader className="px-4 pb-3 sm:px-6">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <CardTitle className="text-base">LINE {padLineNumber(activeLine.lineNumber)}</CardTitle>
@@ -545,20 +622,20 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-3">
+              <CardContent className="space-y-3 px-4 sm:px-6">
                 {activeLine.isOff ? (
                   <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground">Line ini OFF. Ubah ke ON untuk menampilkan dan mengedit produk, BS, dan catatan.</div>
                 ) : (
                   <>
-                    <div className="space-y-2 rounded-md p-2">
+                    <div className="space-y-2 rounded-md border bg-muted/20 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Label>MP Code LINE</Label>
                           {isDirtyPath(`lines.${activeLine.id}.mpCodes`) ? <span className="h-2 w-2 rounded-full bg-amber-500" /> : null}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Badge variant="outline">{activeLine.mpCodes.length} dipilih</Badge>
-                          <Button type="button" variant="outline" size="sm" onClick={() => setActiveTab("mp-management")}>Atur di MP Management</Button>
+                          <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setActiveTab("mp-management")}>Atur di MP Management</Button>
                         </div>
                       </div>
                       {activeLine.mpCodes.length > 0 ? (
@@ -576,7 +653,7 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
 
                     <Separator />
 
-                    <div className="space-y-2 rounded-md p-2">
+                    <div className="space-y-2 rounded-md border bg-muted/20 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Label>Produk (Plan/Actual)</Label>
@@ -586,13 +663,28 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
                           type="button"
                           variant="outline"
                           size="sm"
+                          className="w-full sm:w-auto"
                           disabled={isLoadingProdukFromRekap}
                           onClick={() => setLine(activeLine.id, (item) => ({ ...item, products: [...item.products, createEmptyProductRow()] }))}
                         >
                           <Plus className="mr-2 h-4 w-4" /> Tambah Produk
                         </Button>
                       </div>
-                      <ScrollArea className="w-full">
+                      <div className="space-y-3 sm:hidden">
+                        {activeLine.products.map((product) => (
+                          <MobileProductRow
+                            key={product.id}
+                            product={product}
+                            lineId={activeLine.id}
+                            lineDatalistId={`product-list-${activeLine.id}`}
+                            isOnlyProduct={activeLine.products.length <= 1}
+                            isDirtyPath={isDirtyPath}
+                            parseNumber={parseNumber}
+                            setLine={setLine}
+                          />
+                        ))}
+                      </div>
+                      <ScrollArea className="hidden w-full sm:block">
                         <Table className="w-full table-fixed">
                           <colgroup>
                             <col className="w-[320px] sm:w-[420px] lg:w-[560px]" />
@@ -633,7 +725,7 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
 
                     <Separator />
 
-                    <div className="grid gap-3 rounded-md p-2 sm:grid-cols-2 md:grid-cols-3">
+                    <div className="grid gap-3 rounded-md border bg-muted/20 p-3 sm:grid-cols-2 md:grid-cols-3">
                       <div className="space-y-1">
                         <Label>BS BB (%)</Label>
                         <Input
@@ -683,7 +775,7 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
 
                     <Separator />
 
-                    <div className="space-y-3 rounded-md p-2">
+                    <div className="space-y-3 rounded-md border bg-muted/20 p-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
                           <Label>Kendala</Label>
@@ -764,7 +856,7 @@ export const DailyReportFormContent = memo(function DailyReportFormContent({
             className={cn(isDirtyPath("additionalNotes") && DIRTY_FIELD_CLASS)}
             value={values.additionalNotes}
             onChange={(event) => setValues((prev) => ({ ...prev, additionalNotes: event.target.value }))}
-            rows={4}
+            rows={3}
           />
         </div>
 

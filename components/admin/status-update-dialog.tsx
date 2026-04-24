@@ -29,12 +29,14 @@ const STATUS_LABELS: Record<ProjectStatus, string> = {
   active: "Active",
   maintenance: "Maintenance",
   inactive: "Inactive",
+  archived: "Archived",
 }
 
 const STATUS_VARIANTS: Record<ProjectStatus, "default" | "secondary" | "outline"> = {
   active: "default",
   maintenance: "secondary",
   inactive: "outline",
+  archived: "outline",
 }
 
 export function StatusUpdateDialog({

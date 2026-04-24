@@ -16,12 +16,14 @@ const STATUS_LABELS: Record<Project["status"], string> = {
   active: "Active",
   maintenance: "Maintenance",
   inactive: "Inactive",
+  archived: "Archived",
 }
 
 const STATUS_VARIANTS: Record<Project["status"], "default" | "secondary" | "outline"> = {
   active: "default",
   maintenance: "secondary",
   inactive: "outline",
+  archived: "outline",
 }
 
 export function ProjectCard({ project }: ProjectCardProps) {

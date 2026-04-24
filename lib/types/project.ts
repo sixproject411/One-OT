@@ -2,7 +2,7 @@ import type { Timestamp } from "firebase/firestore"
 import type { LucideIcon } from "lucide-react"
 import type { PROJECT_CATEGORIES, ACCENT_COLORS } from "@/lib/constants/project-config"
 
-export const PROJECT_STATUSES = ["active", "maintenance", "inactive"] as const
+export const PROJECT_STATUSES = ["active", "maintenance", "inactive", "archived"] as const
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
 
 export type ProjectCategory = (typeof PROJECT_CATEGORIES)[number]

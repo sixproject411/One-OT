@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import {
+  Archive,
   AlertTriangle,
   Ban,
   ExternalLink,
@@ -66,12 +67,14 @@ const STATUS_LABELS: Record<ProjectStatus, string> = {
   active: "Active",
   maintenance: "Maintenance",
   inactive: "Inactive",
+  archived: "Archived",
 }
 
 const STATUS_VARIANTS: Record<ProjectStatus, "default" | "secondary" | "outline"> = {
   active: "default",
   maintenance: "secondary",
   inactive: "outline",
+  archived: "outline",
 }
 
 const ITEMS_PER_PAGE = 6
@@ -104,7 +107,7 @@ function ProjectsContent() {
   const [processingFavorites, setProcessingFavorites] = useState<Set<string>>(new Set())
   const [accessDialogOpen, setAccessDialogOpen] = useState(false)
   const [dialogConfig, setDialogConfig] = useState<{
-    type: "maintenance" | "inactive" | "access"
+    type: "maintenance" | "inactive" | "archived" | "access"
     projectName: string
     reason?: string
   } | null>(null)
@@ -221,6 +224,16 @@ function ProjectsContent() {
       return
     }
 
+    if (!isAdmin && project.status === "archived") {
+      setDialogConfig({
+        type: "archived",
+        projectName: project.name,
+        reason: project.statusReason || undefined,
+      })
+      setAccessDialogOpen(true)
+      return
+    }
+
     const returnPath = `${window.location.pathname}${window.location.search}`
     const query = new URLSearchParams({ from: returnPath })
     router.push(`/projects/${project.id}?${query.toString()}`)
@@ -234,15 +247,23 @@ function ProjectsContent() {
     currentPage,
     setCurrentPage,
     totalPages,
+    archivedCurrentPage,
+    setArchivedCurrentPage,
+    archivedTotalPages,
     paginatedProjects,
+    paginatedArchivedProjects,
     filteredCount,
     totalCount,
+    archivedCount,
     hasActiveFilters,
     clearFilters,
   } = useProjectsFilter(projects, {
     perPage: ITEMS_PER_PAGE,
     favoriteProjectIds: userProfile?.favoriteProjectIds || [],
+    separateArchived: true,
   })
+
+  const visibleCount = filteredCount + archivedCount
 
   const favoriteProjects = paginatedProjects.filter((project) =>
     localFavorites.has(project.id)
@@ -319,7 +340,7 @@ function ProjectsContent() {
 
           <p className="text-sm text-muted-foreground">
             {hasActiveFilters
-              ? `Showing ${filteredCount} of ${totalCount} projects`
+              ? `Showing ${visibleCount} of ${totalCount} projects`
               : `${totalCount} projects`}
           </p>
         </div>
@@ -349,7 +370,7 @@ function ProjectsContent() {
        )}
 
        {/* Empty State - Search not found */}
-       {totalCount > 0 && !showFavoritesOnly && paginatedProjects.length === 0 && (
+       {totalCount > 0 && !showFavoritesOnly && visibleCount === 0 && (
          <div className="flex min-h-[300px] flex-col items-center justify-center rounded-lg border border-dashed p-8">
            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-muted">
              <Search className="h-8 w-8 text-muted-foreground" />
@@ -366,7 +387,7 @@ function ProjectsContent() {
       )}
 
        {/* Projects Grid */}
-      {paginatedProjects.length > 0 && (
+       {(paginatedProjects.length > 0 || paginatedArchivedProjects.length > 0) && (
         <>
            {favoriteProjects.length > 0 && (
              <div className="space-y-3">
@@ -491,10 +512,10 @@ function ProjectsContent() {
              <Separator className="my-6" />
            )}
 
-           {!showFavoritesOnly && otherProjects.length > 0 && (
-             <div className="space-y-3">
-               <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                 All Projects
+            {!showFavoritesOnly && otherProjects.length > 0 && (
+              <div className="space-y-3">
+                <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                  All Projects
                </h2>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3">
                   {otherProjects.map((project) => {
@@ -601,14 +622,146 @@ function ProjectsContent() {
                 </Card>
               )
                  })}
-               </div>
-             </div>
-           )}
+                </div>
+              </div>
+            )}
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="mt-8 flex justify-center">
-              <Pagination>
+            {!showFavoritesOnly && paginatedArchivedProjects.length > 0 && (
+              <>
+                <Separator className="my-6" />
+                <div className="space-y-3">
+                  <div className="space-y-1">
+                    <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                      Archived Projects
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Archived dashboards stay visible for reference, but only administrators can open them.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3">
+                    {paginatedArchivedProjects.map((project) => {
+                      const Icon = getIconComponent(project.iconName)
+                      const accentClasses = getAccentClasses(project.accentColor)
+
+                      return (
+                        <Card
+                          key={project.id}
+                          className="flex h-full flex-col border-dashed border-border/70 bg-muted/20"
+                        >
+                          <CardContent className="flex flex-1 flex-col gap-4 p-4 sm:p-6">
+                            <div className="flex items-start justify-between">
+                              <div
+                                className={cn(
+                                  "flex h-10 w-10 items-center justify-center rounded-xl opacity-70 sm:h-12 sm:w-12 sm:rounded-2xl",
+                                  accentClasses.bg
+                                )}
+                              >
+                                <Icon className={cn("h-5 w-5 sm:h-6 sm:w-6", accentClasses.text)} />
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Badge variant={STATUS_VARIANTS[project.status]}>
+                                  {STATUS_LABELS[project.status]}
+                                </Badge>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8"
+                                      aria-label="Project actions"
+                                    >
+                                      <MoreVertical className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end" sideOffset={6}>
+                                    <DropdownMenuItem
+                                      disabled={!isAdmin}
+                                      onSelect={(event) => {
+                                        event.preventDefault()
+                                        handleOpenDashboard(project)
+                                      }}
+                                    >
+                                      <ExternalLink className="mr-2 h-4 w-4" />
+                                      Open Dashboard
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem
+                                      disabled={!userProfile || processingFavorites.has(project.id)}
+                                      onSelect={(event) => {
+                                        event.preventDefault()
+                                        handleFavoriteToggle(project.id)
+                                      }}
+                                    >
+                                      <Star
+                                        className={cn(
+                                          "mr-2 h-4 w-4",
+                                          localFavorites.has(project.id) &&
+                                            "fill-amber-500 text-amber-500"
+                                        )}
+                                      />
+                                      {localFavorites.has(project.id)
+                                        ? "Remove from favorites"
+                                        : "Add to favorites"}
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      onSelect={(event) => {
+                                        event.preventDefault()
+                                        handleCopyLink(project.id, project.name)
+                                      }}
+                                    >
+                                      <Link2 className="mr-2 h-4 w-4" />
+                                      Copy Link
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                                {project.statusReason && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <button
+                                        type="button"
+                                        className="text-muted-foreground transition hover:text-foreground"
+                                      >
+                                        <Info className="h-4 w-4" />
+                                      </button>
+                                    </TooltipTrigger>
+                                    <TooltipContent className="max-w-xs">
+                                      <p>{project.statusReason}</p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )}
+                              </div>
+                            </div>
+                            <div className="space-y-2">
+                              <h3 className="line-clamp-1 text-base font-semibold tracking-tight text-foreground sm:text-lg">
+                                {project.name}
+                              </h3>
+                              <p className="line-clamp-2 text-xs text-muted-foreground sm:text-sm">
+                                {project.description}
+                              </p>
+                            </div>
+                          </CardContent>
+                          <CardFooter className="p-4 pt-0 sm:p-6">
+                            <Button
+                              className="w-full"
+                              variant={isAdmin ? "default" : "outline"}
+                              disabled={!isAdmin}
+                              onClick={() => handleOpenDashboard(project)}
+                            >
+                              {isAdmin ? "Open Dashboard" : "Admin Only"}
+                            </Button>
+                          </CardFooter>
+                        </Card>
+                      )
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+
+           {/* Pagination */}
+           {totalPages > 1 && (
+             <div className="mt-8 flex justify-center">
+               <Pagination>
                 <PaginationContent>
                   <PaginationItem>
                     <PaginationPrevious
@@ -672,6 +825,73 @@ function ProjectsContent() {
               </Pagination>
             </div>
           )}
+          {!showFavoritesOnly && archivedTotalPages > 1 && (
+            <div className="mt-8 flex justify-center">
+              <Pagination>
+                <PaginationContent>
+                  <PaginationItem>
+                    <PaginationPrevious
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        if (archivedCurrentPage > 1) {
+                          setArchivedCurrentPage(archivedCurrentPage - 1)
+                        }
+                      }}
+                      className={cn(
+                        archivedCurrentPage <= 1 && "pointer-events-none opacity-50"
+                      )}
+                      aria-disabled={archivedCurrentPage <= 1}
+                    />
+                  </PaginationItem>
+
+                  <div className="hidden sm:contents">
+                    {generatePageNumbers(archivedCurrentPage, archivedTotalPages).map(
+                      (pageNum, idx) =>
+                        pageNum === "..." ? (
+                          <PaginationItem key={`archived-ellipsis-${idx}`}>
+                            <PaginationEllipsis />
+                          </PaginationItem>
+                        ) : (
+                          <PaginationItem key={`archived-${pageNum}`}>
+                            <PaginationLink
+                              href="#"
+                              onClick={(e) => {
+                                e.preventDefault()
+                                setArchivedCurrentPage(pageNum as number)
+                              }}
+                              isActive={archivedCurrentPage === pageNum}
+                            >
+                              {pageNum}
+                            </PaginationLink>
+                          </PaginationItem>
+                        )
+                    )}
+                  </div>
+
+                  <div className="flex items-center px-2 text-sm text-muted-foreground sm:hidden">
+                    Archived page {archivedCurrentPage} of {archivedTotalPages}
+                  </div>
+
+                  <PaginationItem>
+                    <PaginationNext
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault()
+                        if (archivedCurrentPage < archivedTotalPages) {
+                          setArchivedCurrentPage(archivedCurrentPage + 1)
+                        }
+                      }}
+                      className={cn(
+                        archivedCurrentPage >= archivedTotalPages && "pointer-events-none opacity-50"
+                      )}
+                      aria-disabled={archivedCurrentPage >= archivedTotalPages}
+                    />
+                  </PaginationItem>
+                </PaginationContent>
+              </Pagination>
+            </div>
+          )}
           <AlertDialog
             open={accessDialogOpen}
             onOpenChange={(open) => {
@@ -696,6 +916,12 @@ function ProjectsContent() {
                       Project Inactive
                     </>
                   )}
+                  {dialogConfig?.type === "archived" && (
+                    <>
+                      <Archive className="h-5 w-5 text-muted-foreground" />
+                      Project Archived
+                    </>
+                  )}
                   {dialogConfig?.type === "access" && (
                     <>
                       <Lock className="h-5 w-5 text-muted-foreground" />
@@ -709,6 +935,8 @@ function ProjectsContent() {
                       `"${dialogConfig.projectName}" is currently under maintenance.`}
                     {dialogConfig?.type === "inactive" &&
                       `"${dialogConfig.projectName}" is temporarily unavailable.`}
+                    {dialogConfig?.type === "archived" &&
+                      `"${dialogConfig.projectName}" has been archived and can only be opened by administrators.`}
                     {dialogConfig?.type === "access" &&
                       `You do not have access to "${dialogConfig.projectName}". Contact an administrator.`}
                   </span>

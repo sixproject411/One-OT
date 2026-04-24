@@ -8,6 +8,7 @@ import type { ProjectFirestore } from "@/lib/types/project"
 interface UseProjectsFilterOptions {
   perPage?: number
   favoriteProjectIds?: string[]
+  separateArchived?: boolean
 }
 
 interface UseProjectsFilterReturn {
@@ -23,11 +24,16 @@ interface UseProjectsFilterReturn {
   currentPage: number
   setCurrentPage: (page: number) => void
   totalPages: number
+  archivedCurrentPage: number
+  setArchivedCurrentPage: (page: number) => void
+  archivedTotalPages: number
 
   // Results
   paginatedProjects: ProjectFirestore[]
+  paginatedArchivedProjects: ProjectFirestore[]
   filteredCount: number
   totalCount: number
+  archivedCount: number
 
   // Utils
   hasActiveFilters: boolean
@@ -38,7 +44,7 @@ export function useProjectsFilter(
   projects: ProjectFirestore[],
   options: UseProjectsFilterOptions = {}
 ): UseProjectsFilterReturn {
-  const { perPage = 6 } = options
+  const { perPage = 6, separateArchived = false } = options
 
   const router = useRouter()
   const pathname = usePathname()
@@ -47,6 +53,10 @@ export function useProjectsFilter(
   // Read from URL
   const searchQuery = searchParams.get("q") || ""
   const currentPage = Math.max(1, Number(searchParams.get("page")) || 1)
+  const archivedCurrentPage = Math.max(
+    1,
+    Number(searchParams.get("archivedPage")) || 1
+  )
   const [showFavoritesOnly, setShowFavoritesOnlyState] = useState(() => {
     if (typeof window === "undefined") return false
     return localStorage.getItem("upa-insight-show-favorites-only") === "true"
@@ -54,7 +64,10 @@ export function useProjectsFilter(
 
   // URL update helper
   const updateURL = useCallback(
-    (params: { q?: string; page?: number }, mode: "push" | "replace" = "push") => {
+    (
+      params: { q?: string; page?: number; archivedPage?: number },
+      mode: "push" | "replace" = "push"
+    ) => {
       const newParams = new URLSearchParams(searchParams.toString())
 
       if (params.q !== undefined) {
@@ -65,6 +78,7 @@ export function useProjectsFilter(
         }
         // Reset to page 1 when search changes
         newParams.delete("page")
+        newParams.delete("archivedPage")
       }
 
       if (params.page !== undefined) {
@@ -72,6 +86,14 @@ export function useProjectsFilter(
           newParams.set("page", String(params.page))
         } else {
           newParams.delete("page")
+        }
+      }
+
+      if (params.archivedPage !== undefined) {
+        if (params.archivedPage > 1) {
+          newParams.set("archivedPage", String(params.archivedPage))
+        } else {
+          newParams.delete("archivedPage")
         }
       }
 
@@ -115,10 +137,15 @@ export function useProjectsFilter(
     [updateURL]
   )
 
+  const setArchivedCurrentPage = useCallback(
+    (page: number) => updateURL({ archivedPage: page }),
+    [updateURL]
+  )
+
   const setShowFavoritesOnly = useCallback(
     (show: boolean) => {
       setShowFavoritesOnlyState(show)
-      updateURL({ page: 1 }, "replace")
+      updateURL({ page: 1, archivedPage: 1 }, "replace")
     },
     [updateURL]
   )
@@ -153,10 +180,26 @@ export function useProjectsFilter(
     return result
   }, [projects, searchQuery, showFavoritesOnly, options.favoriteProjectIds])
 
+  const mainProjects = useMemo(() => {
+    if (!separateArchived) {
+      return filteredProjects
+    }
+
+    return filteredProjects.filter((project) => project.status !== "archived")
+  }, [filteredProjects, separateArchived])
+
+  const archivedProjects = useMemo(() => {
+    if (!separateArchived) {
+      return []
+    }
+
+    return filteredProjects.filter((project) => project.status === "archived")
+  }, [filteredProjects, separateArchived])
+
   // Sort favorites first, then by order field
   const sortedProjects = useMemo(() => {
     const favoriteSet = new Set(options.favoriteProjectIds || [])
-    return [...filteredProjects].sort((a, b) => {
+    return [...mainProjects].sort((a, b) => {
       const aIsFavorite = favoriteSet.has(a.id)
       const bIsFavorite = favoriteSet.has(b.id)
 
@@ -167,16 +210,31 @@ export function useProjectsFilter(
       // Then sort by order field
       return (a.order ?? 0) - (b.order ?? 0)
     })
-  }, [filteredProjects, options.favoriteProjectIds])
+  }, [mainProjects, options.favoriteProjectIds])
+
+  const sortedArchivedProjects = useMemo(
+    () => [...archivedProjects].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [archivedProjects]
+  )
 
   // Pagination calculations
   const totalPages = Math.max(1, Math.ceil(sortedProjects.length / perPage))
   const safePage = Math.min(currentPage, totalPages)
+  const archivedTotalPages = Math.max(
+    1,
+    Math.ceil(sortedArchivedProjects.length / perPage)
+  )
+  const safeArchivedPage = Math.min(archivedCurrentPage, archivedTotalPages)
 
   const paginatedProjects = useMemo(() => {
     const startIndex = (safePage - 1) * perPage
     return sortedProjects.slice(startIndex, startIndex + perPage)
   }, [sortedProjects, safePage, perPage])
+
+  const paginatedArchivedProjects = useMemo(() => {
+    const startIndex = (safeArchivedPage - 1) * perPage
+    return sortedArchivedProjects.slice(startIndex, startIndex + perPage)
+  }, [sortedArchivedProjects, safeArchivedPage, perPage])
 
   // Utils
   const hasActiveFilters = Boolean(searchQuery || showFavoritesOnly)
@@ -193,9 +251,14 @@ export function useProjectsFilter(
     currentPage: safePage,
     setCurrentPage,
     totalPages,
+    archivedCurrentPage: safeArchivedPage,
+    setArchivedCurrentPage,
+    archivedTotalPages,
     paginatedProjects,
+    paginatedArchivedProjects,
     filteredCount: sortedProjects.length,
     totalCount: projects.length,
+    archivedCount: sortedArchivedProjects.length,
     hasActiveFilters,
     clearFilters,
   }

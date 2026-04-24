@@ -136,6 +136,7 @@ export default async function ProjectDetailPage({
 
   return (
     <ProjectAccessRoute
+      adminOnly={project.status === "archived"}
       allowedUserIds={project.allowedUserIds}
       projectName={project.name}
     >

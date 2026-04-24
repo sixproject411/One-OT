@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import {
+  Archive,
   AlertTriangle,
   Ban,
   Check,
@@ -75,12 +76,14 @@ const STATUS_LABELS: Record<ProjectStatus, string> = {
   active: "Active",
   maintenance: "Maintenance",
   inactive: "Inactive",
+  archived: "Archived",
 }
 
 const STATUS_VARIANTS: Record<ProjectStatus, "default" | "secondary" | "outline"> = {
   active: "default",
   maintenance: "secondary",
   inactive: "outline",
+  archived: "outline",
 }
 
 const ITEMS_PER_PAGE = 8
@@ -411,6 +414,12 @@ export function ProjectStatusTable({
                                   <span className="flex items-center gap-2">
                                     <Ban className="h-4 w-4 text-muted-foreground" />
                                     Inactive
+                                  </span>
+                                </SelectItem>
+                                <SelectItem value="archived">
+                                  <span className="flex items-center gap-2">
+                                    <Archive className="h-4 w-4 text-muted-foreground" />
+                                    Archived
                                   </span>
                                 </SelectItem>
                               </SelectContent>

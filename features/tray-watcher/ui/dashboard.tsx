@@ -89,7 +89,11 @@ import {
   updateTrayWatcherHistoryEvent,
   type TrayWatcherHistoryEvent,
 } from "@/features/tray-watcher/data/history"
-import { subscribeTrayWatcherDevices } from "@/features/tray-watcher/data/realtime"
+import {
+  deleteTrayWatcherDevice,
+  deleteTrayWatcherDeviceHistory,
+  subscribeTrayWatcherDevices,
+} from "@/features/tray-watcher/data/realtime"
 import { useRole } from "@/lib/hooks/use-role"
 import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
 import { exportToExcel } from "@/lib/utils/excel"
@@ -111,6 +115,15 @@ interface DeviceCardProps {
   onSelect: (deviceId: string) => void
   now: number
   updateState: "flash" | null
+}
+
+interface TrayWatcherDeviceDetailProps {
+  device: TrayWatcherDeviceSnapshot
+  isAdmin: boolean
+  isDeleting: boolean
+  onBack: () => void
+  onDelete: (deviceId: string) => void
+  now: number
 }
 
 const MILESTONE_SECONDS = Array.from({ length: 15 }, (_, index) => (index + 1) * 3)
@@ -262,13 +275,12 @@ function DeviceCard({ device, isSelected, onSelect, now, updateState }: DeviceCa
 
 function TrayWatcherDeviceDetail({
   device,
+  isAdmin,
+  isDeleting,
   onBack,
+  onDelete,
   now,
-}: {
-  device: TrayWatcherDeviceSnapshot
-  onBack: () => void
-  now: number
-}) {
+}: TrayWatcherDeviceDetailProps) {
   const status = device.status
   const info = device.info
   const alarmLevel = status?.alarmLevel ?? 0
@@ -295,8 +307,19 @@ function TrayWatcherDeviceDetail({
           <Badge variant={isContinuousMode ? "destructive" : "outline"}>
             {isContinuousMode ? "CRITICAL: QUALITY RISK" : "QUALITY SECURE"}
           </Badge>
-          <Button onClick={onBack}>
-            Back to Devices
+          <Button onClick={onBack}>Back to Devices</Button>
+          <Button
+            variant={isAdmin ? "destructive" : "outline"}
+            disabled={!isAdmin || isDeleting}
+            title={
+              isAdmin
+                ? undefined
+                : "Admin only - Contact administrator to delete devices"
+            }
+            onClick={() => onDelete(device.id)}
+          >
+            <Trash2 className="mr-2 h-4 w-4" />
+            {isDeleting ? "Deleting..." : "Delete Device"}
           </Button>
         </div>
       </div>
@@ -527,6 +550,8 @@ export function TrayWatcherDashboard({
   const [exportLoading, setExportLoading] = useState(false)
   const [editingEvent, setEditingEvent] = useState<TrayWatcherHistoryEvent | null>(null)
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null)
+  const [deletingDeviceId, setDeletingDeviceId] = useState<string | null>(null)
+  const [deleteDeviceLoading, setDeleteDeviceLoading] = useState(false)
 
   // Refs for realtime notification logic
   const lastHistoryEventIdRef = useRef<string | null>(null)
@@ -644,6 +669,25 @@ export function TrayWatcherDashboard({
     } catch (error) {
       console.error("Delete failed:", error)
       toast.error("Failed to delete event")
+    }
+  }
+
+  const handleDeleteDevice = async () => {
+    if (!deletingDeviceId) return
+
+    try {
+      setDeleteDeviceLoading(true)
+      await deleteTrayWatcherDeviceHistory("tray-watcher", deletingDeviceId)
+      await deleteTrayWatcherDevice(deletingDeviceId)
+      toast.success("Device deleted successfully")
+      setDeletingDeviceId(null)
+      setSelectedDeviceId(null)
+      setActiveTab("devices")
+    } catch (error) {
+      console.error("Delete device failed:", error)
+      toast.error("Failed to delete device")
+    } finally {
+      setDeleteDeviceLoading(false)
     }
   }
 
@@ -929,7 +973,10 @@ export function TrayWatcherDashboard({
             ) : selectedDevice ? (
               <TrayWatcherDeviceDetail
                 device={selectedDevice}
+                isAdmin={isAdmin}
+                isDeleting={deleteDeviceLoading && deletingDeviceId === selectedDevice.id}
                 onBack={() => setSelectedDeviceId(null)}
+                onDelete={setDeletingDeviceId}
                 now={now}
               />
             ) : (
@@ -1540,6 +1587,59 @@ export function TrayWatcherDashboard({
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={!!deletingDeviceId}
+        onOpenChange={(open) => {
+          if (!open && !deleteDeviceLoading) {
+            setDeletingDeviceId(null)
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete device?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete the device
+              {" "}
+              <span className="font-semibold text-foreground">
+                {selectedDevice?.info?.name || deletingDeviceId}
+              </span>
+              {" "}and all of its history events.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Device ID</span>
+              <span className="font-medium text-foreground">
+                {selectedDevice?.id || deletingDeviceId}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Location</span>
+              <span className="font-medium text-foreground">
+                {selectedDevice?.info?.location || "-"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted-foreground">Firmware</span>
+              <span className="font-medium text-foreground">
+                {selectedDevice?.info?.firmware || "-"}
+              </span>
+            </div>
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteDeviceLoading}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleDeleteDevice}
+              disabled={deleteDeviceLoading}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleteDeviceLoading ? "Deleting..." : "Delete Device"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

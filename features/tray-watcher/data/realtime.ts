@@ -1,5 +1,14 @@
-import { onValue, ref } from "firebase/database"
+import {
+  collection,
+  documentId,
+  getDocs,
+  query,
+  where,
+  writeBatch,
+} from "firebase/firestore"
+import { onValue, ref, remove } from "firebase/database"
 
+import { db } from "@/lib/firebase/config"
 import { rtdb } from "@/lib/firebase/rtdb"
 
 export interface TrayWatcherStatus {
@@ -95,4 +104,37 @@ export function subscribeTrayWatcherDevices(
       onError?.(error)
     }
   )
+}
+
+export async function deleteTrayWatcherDevice(deviceId: string): Promise<void> {
+  const deviceRef = ref(rtdb, `/projects/UPATrayWatcher/devices/${deviceId}`)
+  await remove(deviceRef)
+}
+
+export async function deleteTrayWatcherDeviceHistory(
+  projectId: string,
+  deviceId: string
+): Promise<void> {
+  const historyCollection = collection(db, "projects", projectId, "history")
+  const snapshot = await getDocs(query(historyCollection, where("deviceId", "==", deviceId)))
+
+  if (snapshot.empty) {
+    return
+  }
+
+  const ids = snapshot.docs.map((doc) => doc.id)
+
+  for (let index = 0; index < ids.length; index += 500) {
+    const batch = writeBatch(db)
+    const chunk = ids.slice(index, index + 500)
+    const chunkSnapshot = await getDocs(
+      query(historyCollection, where(documentId(), "in", chunk))
+    )
+
+    chunkSnapshot.docs.forEach((doc) => {
+      batch.delete(doc.ref)
+    })
+
+    await batch.commit()
+  }
 }

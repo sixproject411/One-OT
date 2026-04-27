@@ -1,16 +1,3 @@
-const unsigned long buzzerPattern[BUZZER_PATTERN_LEN] = {
-  BUZZER_PATTERN_ON_1_MS,
-  BUZZER_PATTERN_OFF_1_MS,
-  BUZZER_PATTERN_ON_2_MS,
-  BUZZER_PATTERN_OFF_2_MS,
-  BUZZER_PATTERN_ON_3_MS,
-  BUZZER_PATTERN_OFF_3_MS,
-};
-
-bool alarmActive = false;
-uint8_t buzzerPatternIndex = 0;
-unsigned long buzzerStepStartedAt = 0;
-
 void initAlarm() {
   alarmActive = false;
   buzzerPatternIndex = 0;

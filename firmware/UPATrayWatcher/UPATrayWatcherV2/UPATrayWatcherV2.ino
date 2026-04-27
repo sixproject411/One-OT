@@ -26,8 +26,21 @@ bool distance2TimedOut = false;
 unsigned long lastDHTReadAt = 0;
 unsigned long lastDistanceReadAt = 0;
 unsigned long trayDetectedSince = 0;
+unsigned long buzzerStepStartedAt = 0;
 
 bool trayDetectionActive = false;
+bool alarmActive = false;
+
+uint8_t buzzerPatternIndex = 0;
+
+const unsigned long buzzerPattern[BUZZER_PATTERN_LEN] = {
+  BUZZER_PATTERN_ON_1_MS,
+  BUZZER_PATTERN_OFF_1_MS,
+  BUZZER_PATTERN_ON_2_MS,
+  BUZZER_PATTERN_OFF_2_MS,
+  BUZZER_PATTERN_ON_3_MS,
+  BUZZER_PATTERN_OFF_3_MS,
+};
 
 void printSensorLine() {
   if (dhtReadOk) {

@@ -25,6 +25,9 @@ bool distance2TimedOut = false;
 
 unsigned long lastDHTReadAt = 0;
 unsigned long lastDistanceReadAt = 0;
+unsigned long trayDetectedSince = 0;
+
+bool trayDetectionActive = false;
 
 void printSensorLine() {
   if (dhtReadOk) {
@@ -65,9 +68,33 @@ void printSensorLine() {
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
+  initRelay();
+  initAlarm();
   initDHT22();
   distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, SDA_1, SCL_1);
   distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, SDA_2, SCL_2);
+}
+
+bool isTrayDetected() {
+  const bool sensor1Detected = distanceSensor1Ok && distance1ReadOk && currentDistance1Mm < TRAY_DETECT_THRESHOLD_MM;
+  const bool sensor2Detected = distanceSensor2Ok && distance2ReadOk && currentDistance2Mm < TRAY_DETECT_THRESHOLD_MM;
+
+  return sensor1Detected || sensor2Detected;
+}
+
+void updateTrayAlarm(unsigned long now) {
+  if (isTrayDetected()) {
+    if (!trayDetectionActive) {
+      trayDetectionActive = true;
+      trayDetectedSince = now;
+    } else if (!isAlarmActive() && now - trayDetectedSince >= TRAY_HOLD_MS) {
+      startAlarm();
+    }
+  } else {
+    trayDetectionActive = false;
+    trayDetectedSince = 0;
+    stopAlarm();
+  }
 }
 
 void loop() {
@@ -105,4 +132,7 @@ void loop() {
   if (shouldPrint) {
     printSensorLine();
   }
+
+  updateTrayAlarm(now);
+  updateAlarm();
 }

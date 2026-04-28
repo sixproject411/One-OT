@@ -1,4 +1,35 @@
+void printSlotState(const char *label, bool occupied, unsigned long startedAt, unsigned long now) {
+  Serial.print("| ");
+  Serial.print(label);
+  Serial.print(":");
+
+  if (occupied) {
+    Serial.print((now - startedAt) / 1000.0, 1);
+    Serial.print("s");
+  } else {
+    Serial.print("empty");
+  }
+}
+
+void printAlarmState() {
+  Serial.print(" [");
+
+  if (activeAlarmPattern == ALARM_PATTERN_S1) {
+    Serial.print("S1");
+  } else if (activeAlarmPattern == ALARM_PATTERN_S2) {
+    Serial.print("S2");
+  } else if (activeAlarmPattern == ALARM_PATTERN_ALL) {
+    Serial.print("ALL");
+  } else {
+    Serial.print("OFF");
+  }
+
+  Serial.println("]");
+}
+
 void printSensorLine() {
+  const unsigned long now = millis();
+
   if (temperatureReadOk) {
     Serial.print("Temp: ");
     Serial.print(currentTemperature, 1);
@@ -31,13 +62,17 @@ void printSensorLine() {
   Serial.print("| distance2: ");
 
   if (!distanceSensor2Ok) {
-    Serial.println("ERROR");
+    Serial.print("ERROR");
   } else if (distance2TimedOut) {
-    Serial.println("TIMEOUT");
+    Serial.print("TIMEOUT");
   } else if (distance2ReadOk) {
     Serial.print(currentDistance2Mm);
-    Serial.println(" mm");
+    Serial.print(" mm");
   } else {
-    Serial.println("ERROR");
+    Serial.print("ERROR");
   }
+
+  printSlotState("S1", slotS1Occupied, slotS1StartedAt, now);
+  printSlotState("S2", slotS2Occupied, slotS2StartedAt, now);
+  printAlarmState();
 }

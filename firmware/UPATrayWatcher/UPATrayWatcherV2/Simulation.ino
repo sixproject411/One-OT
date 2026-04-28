@@ -10,6 +10,22 @@ void initSimulation() {
   distance2TimedOut = false;
 }
 
+void printSimulationHelp() {
+  Serial.println("Simulation commands:");
+  Serial.println("help");
+  Serial.println("rst");
+  Serial.println("temp:<value>");
+  Serial.println("hum:<value>");
+  Serial.println("s1:<distance_mm>");
+  Serial.println("s2:<distance_mm>");
+  Serial.println("temp:24 hum:58 s1:150 s2:42");
+  Serial.println("s1:150");
+  Serial.println("s1:250");
+  Serial.println("s2:42");
+  Serial.println("s2:250");
+  Serial.println("distance < TRAY_DETECT_THRESHOLD_MM means tray detected");
+}
+
 bool parseSimulationToken(const char *line, const char *key, float &value) {
   const char *start = strstr(line, key);
 
@@ -43,6 +59,18 @@ bool parseSimulationToken(const char *line, const char *key, uint16_t &value) {
 
 bool applySimulationInput() {
   bool updated = false;
+
+  if (strcmp(simulationInputBuffer, "help") == 0) {
+    printSimulationHelp();
+    return true;
+  }
+
+  if (strcmp(simulationInputBuffer, "rst") == 0) {
+    Serial.println("Restarting ESP32");
+    Serial.flush();
+    ESP.restart();
+    return true;
+  }
 
   if (parseSimulationToken(simulationInputBuffer, "temp:", currentTemperature)) {
     temperatureReadOk = true;

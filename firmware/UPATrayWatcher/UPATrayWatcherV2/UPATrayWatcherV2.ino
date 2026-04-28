@@ -29,6 +29,7 @@ bool humidityReadOk = false;
 
 unsigned long lastDHTReadAt = 0;
 unsigned long lastDistanceReadAt = 0;
+unsigned long lastSimulationStatusPrintedAt = 0;
 unsigned long buzzerStepStartedAt = 0;
 unsigned long slotS1StartedAt = 0;
 unsigned long slotS2StartedAt = 0;
@@ -153,10 +154,20 @@ void loop() {
   }
 #endif
 
+  updateTrayAlarm(now);
+
+#if SIMULATION_MODE
+  if (now - lastSimulationStatusPrintedAt >= SIMULATION_STATUS_INTERVAL_MS) {
+    shouldPrint = true;
+  }
+#endif
+
   if (shouldPrint) {
+#if SIMULATION_MODE
+    lastSimulationStatusPrintedAt = now;
+#endif
     printSensorLine();
   }
 
-  updateTrayAlarm(now);
   updateAlarm();
 }

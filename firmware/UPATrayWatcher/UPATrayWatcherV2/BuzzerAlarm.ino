@@ -81,6 +81,14 @@ bool isSensor2Detected() {
 }
 
 void updateDebouncedSensor(bool rawDetected, bool &stableDetected, bool &candidateDetected, bool &debouncing, unsigned long &debounceStartedAt, unsigned long now) {
+#if SIMULATION_MODE
+  stableDetected = rawDetected;
+  candidateDetected = rawDetected;
+  debouncing = false;
+  debounceStartedAt = 0;
+  return;
+#endif
+
   if (rawDetected == stableDetected) {
     debouncing = false;
     candidateDetected = rawDetected;

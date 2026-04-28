@@ -46,6 +46,7 @@ Nilai utama ada di `Config.h`.
 | `VL53L0X_READ_INTERVAL_MS` | Interval baca VL53L0X |
 | `DHT_READ_INTERVAL_MS` | Interval baca DHT22 |
 | `SIMULATION_MODE` | `1` untuk simulasi serial, `0` untuk sensor asli |
+| `SIMULATION_STATUS_INTERVAL_MS` | Interval cetak status otomatis saat simulation mode |
 
 Dengan konfigurasi saat ini, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, perubahan sensor harus stabil selama `100 ms`, dan alarm aktif setelah tray berada di slot selama `5000 ms`.
 
@@ -451,10 +452,23 @@ Pattern akan terus berulang selama kondisi timeout masih ada. Jika tray keluar a
 Format output serial:
 
 ```text
-Temp: 22.0*c| Hum: 60.0| distance1: 150 mm| distance2: 42 mm
+Temp: 22.0*c| Hum: 60.0| distance1: 150 mm| distance2: 42 mm| S1:empty| S2:empty [OFF]
 ```
 
 Jika sensor error atau timeout, output akan menampilkan `ERROR` atau `TIMEOUT` pada bagian sensor tersebut.
+
+Bagian akhir output adalah indikator software untuk simulasi atau debug tanpa LED built-in.
+
+| Output | Arti |
+| --- | --- |
+| `S1:empty` | Slot S1 kosong |
+| `S1:3.2s` | Slot S1 terisi dan timer berjalan 3.2 detik |
+| `S2:empty` | Slot S2 kosong |
+| `S2:5.1s` | Slot S2 terisi dan timer berjalan 5.1 detik |
+| `[OFF]` | Alarm mati |
+| `[S1]` | Alarm pattern S1 aktif |
+| `[S2]` | Alarm pattern S2 aktif |
+| `[ALL]` | Alarm pattern all aktif |
 
 ## Simulation Mode
 
@@ -466,6 +480,28 @@ Input serial bisa berisi sebagian atau semua nilai:
 temp:22 hum:60 s1:150 s2:42
 ```
 
+Ketik `help` di serial monitor untuk menampilkan daftar command simulasi langsung dari firmware.
+
+Output `help`:
+
+```text
+Simulation commands:
+help
+rst
+temp:<value>
+hum:<value>
+s1:<distance_mm>
+s2:<distance_mm>
+temp:24 hum:58 s1:150 s2:42
+s1:150
+s1:250
+s2:42
+s2:250
+distance < TRAY_DETECT_THRESHOLD_MM means tray detected
+```
+
+Command `rst` akan mencetak `Restarting ESP32`, flush serial, lalu menjalankan `ESP.restart()`.
+
 Contoh input parsial:
 
 ```text
@@ -476,3 +512,21 @@ hum:58
 ```
 
 Nilai yang tidak dikirim akan memakai nilai terakhir. Deteksi tray tetap memakai threshold yang sama, yaitu `distance < TRAY_DETECT_THRESHOLD_MM`.
+
+Saat simulation mode aktif, status serial dicetak otomatis setiap `SIMULATION_STATUS_INTERVAL_MS`. Jadi timeout dan perubahan alarm tetap terlihat walaupun tidak ada input serial baru.
+
+Contoh simulasi tanpa hardware:
+
+```text
+input : s1:150 temp:24 hum:58
+output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:0.0s| S2:empty [OFF]
+
+tunggu sampai timeout
+output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:5.0s| S2:empty [S1]
+
+input : s2:42
+output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: 42 mm| S1:5.2s| S2:empty [S1]
+
+input : s1:250
+output: Temp: 24.0*c| Hum: 58.0| distance1: 250 mm| distance2: 42 mm| S1:empty| S2:5.4s [S2]
+```

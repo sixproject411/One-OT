@@ -15,6 +15,8 @@ float currentHumidity = 0.0;
 uint16_t currentDistance1Mm = 0;
 uint16_t currentDistance2Mm = 0;
 
+char simulationInputBuffer[SIMULATION_INPUT_BUFFER_SIZE];
+
 bool dhtReadOk = false;
 bool distanceSensor1Ok = false;
 bool distanceSensor2Ok = false;
@@ -22,101 +24,99 @@ bool distance1ReadOk = false;
 bool distance2ReadOk = false;
 bool distance1TimedOut = false;
 bool distance2TimedOut = false;
+bool temperatureReadOk = false;
+bool humidityReadOk = false;
 
 unsigned long lastDHTReadAt = 0;
 unsigned long lastDistanceReadAt = 0;
-unsigned long trayDetectedSince = 0;
 unsigned long buzzerStepStartedAt = 0;
+unsigned long slotS1StartedAt = 0;
+unsigned long slotS2StartedAt = 0;
 
-bool trayDetectionActive = false;
 bool alarmActive = false;
+bool previousSensor1Detected = false;
+bool previousSensor2Detected = false;
+bool slotS1Occupied = false;
+bool slotS2Occupied = false;
 
+uint8_t simulationInputLength = 0;
 uint8_t buzzerPatternIndex = 0;
+uint8_t activeAlarmPattern = ALARM_PATTERN_NONE;
+uint8_t activeBuzzerPatternLength = 0;
 
-const unsigned long buzzerPattern[BUZZER_PATTERN_LEN] = {
-  BUZZER_PATTERN_ON_1_MS,
-  BUZZER_PATTERN_OFF_1_MS,
-  BUZZER_PATTERN_ON_2_MS,
-  BUZZER_PATTERN_OFF_2_MS,
-  BUZZER_PATTERN_ON_3_MS,
-  BUZZER_PATTERN_OFF_3_MS,
+const unsigned long *activeBuzzerPattern = nullptr;
+const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
+  150UL,
+  150UL,
+  150UL,
+  150UL,
+  150UL,
+  800UL,
 };
-
-void printSensorLine() {
-  if (dhtReadOk) {
-    Serial.print("Temp: ");
-    Serial.print(currentTemperature, 1);
-    Serial.print("*c| Hum: ");
-    Serial.print(currentHumidity, 1);
-  } else {
-    Serial.print("Temp: ERROR| Hum: ERROR");
-  }
-
-  Serial.print("| distance1: ");
-
-  if (!distanceSensor1Ok) {
-    Serial.print("ERROR");
-  } else if (distance1TimedOut) {
-    Serial.print("TIMEOUT");
-  } else if (distance1ReadOk) {
-    Serial.print(currentDistance1Mm);
-    Serial.print(" mm");
-  } else {
-    Serial.print("ERROR");
-  }
-
-  Serial.print("| distance2: ");
-
-  if (!distanceSensor2Ok) {
-    Serial.println("ERROR");
-  } else if (distance2TimedOut) {
-    Serial.println("TIMEOUT");
-  } else if (distance2ReadOk) {
-    Serial.print(currentDistance2Mm);
-    Serial.println(" mm");
-  } else {
-    Serial.println("ERROR");
-  }
-}
+const unsigned long buzzerPatternS2[BUZZER_PATTERN_S2_LEN] = {
+  150UL,
+  50UL,
+  150UL,
+  300UL,
+  150UL,
+  50UL,
+  150UL,
+  300UL,
+  150UL,
+  50UL,
+  150UL,
+  800UL,
+};
+const unsigned long buzzerPatternAll[BUZZER_PATTERN_ALL_LEN] = {
+  150UL,
+  100UL,
+  150UL,
+  100UL,
+  150UL,
+  300UL,
+  150UL,
+  100UL,
+  150UL,
+  100UL,
+  150UL,
+  300UL,
+  150UL,
+  100UL,
+  150UL,
+  100UL,
+  150UL,
+  800UL,
+};
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
   initRelay();
   initAlarm();
+#if SIMULATION_MODE
+  initSimulation();
+  distanceSensor1Ok = true;
+  distanceSensor2Ok = true;
+#else
   initDHT22();
   distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, SDA_1, SCL_1);
   distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, SDA_2, SCL_2);
-}
-
-bool isTrayDetected() {
-  const bool sensor1Detected = distanceSensor1Ok && distance1ReadOk && currentDistance1Mm < TRAY_DETECT_THRESHOLD_MM;
-  const bool sensor2Detected = distanceSensor2Ok && distance2ReadOk && currentDistance2Mm < TRAY_DETECT_THRESHOLD_MM;
-
-  return sensor1Detected || sensor2Detected;
-}
-
-void updateTrayAlarm(unsigned long now) {
-  if (isTrayDetected()) {
-    if (!trayDetectionActive) {
-      trayDetectionActive = true;
-      trayDetectedSince = now;
-    } else if (!isAlarmActive() && now - trayDetectedSince >= TRAY_HOLD_MS) {
-      startAlarm();
-    }
-  } else {
-    trayDetectionActive = false;
-    trayDetectedSince = 0;
-    stopAlarm();
-  }
+#endif
 }
 
 void loop() {
   const unsigned long now = millis();
   bool shouldPrint = false;
 
+#if SIMULATION_MODE
+  if (processSimulation()) {
+    shouldPrint = true;
+  }
+#else
   if (now - lastDHTReadAt >= DHT_READ_INTERVAL_MS) {
     lastDHTReadAt = now;
     dhtReadOk = readDHT22(currentTemperature, currentHumidity);
+    temperatureReadOk = dhtReadOk;
+    humidityReadOk = dhtReadOk;
     shouldPrint = true;
   }
 
@@ -141,6 +141,7 @@ void loop() {
 
     shouldPrint = true;
   }
+#endif
 
   if (shouldPrint) {
     printSensorLine();

@@ -4,7 +4,7 @@
 
 #include "Config.h"
 
-DHT dht(DHT_PIN, DHT_TYPE);
+DHT dht(PIN_DHT, DHT_TYPE);
 TwoWire I2C_A = TwoWire(0);
 TwoWire I2C_B = TwoWire(1);
 VL53L0X distanceSensor1;
@@ -109,8 +109,8 @@ void setup() {
   distanceSensor2Ok = true;
 #else
   initDHT22();
-  distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, SDA_1, SCL_1);
-  distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, SDA_2, SCL_2);
+  distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1);
+  distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2);
 #endif
 }
 

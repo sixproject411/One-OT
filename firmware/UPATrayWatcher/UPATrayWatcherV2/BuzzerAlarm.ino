@@ -5,6 +5,16 @@ void initAlarm() {
   activeBuzzerPatternLength = 0;
   buzzerPatternIndex = 0;
   buzzerStepStartedAt = 0;
+  sensor1RawDetected = false;
+  sensor2RawDetected = false;
+  sensor1StableDetected = false;
+  sensor2StableDetected = false;
+  sensor1CandidateDetected = false;
+  sensor2CandidateDetected = false;
+  sensor1Debouncing = false;
+  sensor2Debouncing = false;
+  sensor1DebounceStartedAt = 0;
+  sensor2DebounceStartedAt = 0;
   previousSensor1Detected = false;
   previousSensor2Detected = false;
   slotS1Occupied = false;
@@ -63,20 +73,57 @@ bool isAlarmActive() {
 }
 
 bool isSensor1Detected() {
-  return distanceSensor1Ok && distance1ReadOk && currentDistance1Mm < TRAY_DETECT_THRESHOLD_MM;
+  return sensor1StableDetected;
 }
 
 bool isSensor2Detected() {
-  return distanceSensor2Ok && distance2ReadOk && currentDistance2Mm < TRAY_DETECT_THRESHOLD_MM;
+  return sensor2StableDetected;
+}
+
+void updateDebouncedSensor(bool rawDetected, bool &stableDetected, bool &candidateDetected, bool &debouncing, unsigned long &debounceStartedAt, unsigned long now) {
+  if (rawDetected == stableDetected) {
+    debouncing = false;
+    candidateDetected = rawDetected;
+    debounceStartedAt = 0;
+    return;
+  }
+
+  if (!debouncing || rawDetected != candidateDetected) {
+    debouncing = true;
+    candidateDetected = rawDetected;
+    debounceStartedAt = now;
+    return;
+  }
+
+  if (now - debounceStartedAt >= SENSOR_DEBOUNCE_MS) {
+    stableDetected = candidateDetected;
+    debouncing = false;
+    debounceStartedAt = 0;
+  }
+}
+
+void updateDebouncedSensors(unsigned long now) {
+  sensor1RawDetected = distanceSensor1Ok && distance1ReadOk && currentDistance1Mm < TRAY_DETECT_THRESHOLD_MM;
+  sensor2RawDetected = distanceSensor2Ok && distance2ReadOk && currentDistance2Mm < TRAY_DETECT_THRESHOLD_MM;
+
+  updateDebouncedSensor(sensor1RawDetected, sensor1StableDetected, sensor1CandidateDetected, sensor1Debouncing, sensor1DebounceStartedAt, now);
+  updateDebouncedSensor(sensor2RawDetected, sensor2StableDetected, sensor2CandidateDetected, sensor2Debouncing, sensor2DebounceStartedAt, now);
 }
 
 void updateTraySlots(unsigned long now) {
+  updateDebouncedSensors(now);
+
   const bool sensor1Detected = isSensor1Detected();
   const bool sensor2Detected = isSensor2Detected();
 
   if (sensor1Detected && !previousSensor1Detected) {
     slotS1Occupied = true;
     slotS1StartedAt = now;
+  }
+
+  if (sensor2Detected && !previousSensor2Detected && !slotS2Occupied && !slotS1Occupied) {
+    slotS2Occupied = true;
+    slotS2StartedAt = now;
   }
 
   if (!sensor1Detected && previousSensor1Detected) {

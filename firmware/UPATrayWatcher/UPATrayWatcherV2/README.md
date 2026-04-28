@@ -42,11 +42,12 @@ Nilai utama ada di `Config.h`.
 | --- | --- |
 | `TRAY_DETECT_THRESHOLD_MM` | Batas jarak agar sensor dianggap mendeteksi tray |
 | `TRAY_HOLD_MS` | Durasi maksimal tray boleh berada di slot sebelum alarm aktif |
+| `SENSOR_DEBOUNCE_MS` | Waktu minimal sensor harus stabil sebelum dianggap berubah |
 | `VL53L0X_READ_INTERVAL_MS` | Interval baca VL53L0X |
 | `DHT_READ_INTERVAL_MS` | Interval baca DHT22 |
 | `SIMULATION_MODE` | `1` untuk simulasi serial, `0` untuk sensor asli |
 
-Dengan konfigurasi saat ini, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, dan alarm aktif setelah tray berada di slot selama `5000 ms`.
+Dengan konfigurasi saat ini, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, perubahan sensor harus stabil selama `100 ms`, dan alarm aktif setelah tray berada di slot selama `5000 ms`.
 
 ## Cara Kerja Slot
 
@@ -58,6 +59,8 @@ Firmware tidak hanya melihat sensor mana yang aktif. Firmware melacak tray sebag
 | Slot S2 | Tray yang sudah pindah dari S1 ke S2 |
 
 Timer mengikuti tray, bukan sensor. Jika tray dari S1 pindah ke S2, timer yang dimulai di S1 dilanjutkan di S2.
+
+Sensor memakai debounce. Artinya perubahan ON atau OFF tidak langsung dipakai. Firmware menunggu perubahan itu stabil selama `SENSOR_DEBOUNCE_MS` agar noise pendek tidak menghapus timer tray.
 
 ## Alur Deteksi
 
@@ -301,9 +304,111 @@ S1 berubah ON -> OFF dan S2 sedang ON
 S1 berubah ON -> OFF dan S2 sedang OFF
   Slot S1 dikosongkan
 
+S2 berubah OFF -> ON dan Slot S1 kosong
+  Slot S2 terisi
+  Timer Slot S2 mulai dari sekarang
+
+S2 berubah OFF -> ON dan Slot S1 terisi
+  Ditunggu sebagai transfer normal dari S1 ke S2
+
 S2 berubah ON -> OFF
   Slot S2 dikosongkan
 ```
+
+## Penanganan Kasus Khusus
+
+### 1. Sensor Noise atau Kedip-kedip
+
+Sensor bisa membaca OFF sebentar karena getaran, pantulan, atau noise listrik. Tanpa debounce, timer bisa hilang padahal tray masih ada.
+
+```text
+tanpa debounce
+
+          S1
+     +----------+
+-----+  Tray 1  +------
+     +----------+
+
+S1 raw: ON -> OFF 20ms -> ON
+Akibat lama: timer reset atau slot kosong
+
+
+dengan debounce
+
+S1 raw   : ON -> OFF 20ms -> ON
+S1 stable: ON ----------------
+
+Akibat baru: timer tetap jalan
+```
+
+Debounce berlaku untuk S1 dan S2. Perubahan sensor baru diterima jika stabil minimal `SENSOR_DEBOUNCE_MS`.
+
+### 2. Tray Muncul Langsung di S2
+
+Kadang tray bisa muncul di S2 tanpa lewat S1, misalnya ditaruh manual oleh operator atau terjadi kondisi abnormal. Firmware sekarang tetap melacak tray itu agar wafer yang timeout tetap bisa dibuang.
+
+```text
+arah tray --->
+
+          S1                          S2
+     +----------+                +----------+
+     |          |                |  Tray X  |
+-----+  kosong  +----------------+ timer 0s +-------> OUT
+     |          |                |          |
+     +----------+                +----------+
+
+Event  : S2 OFF -> ON, Slot S1 kosong
+Slot S2: Tray X, timer mulai dari sekarang
+Buzzer : Pattern S2 jika timer >= TRAY_HOLD_MS
+```
+
+Jika S1 sedang terisi lalu S2 ikut ON, firmware tidak langsung membuat tray baru di S2. Kondisi itu dianggap bagian dari transfer normal S1 ke S2, lalu timer dipindahkan saat S1 benar-benar OFF.
+
+```text
+transfer normal
+
+          S1                          S2
+     +----------+                +----------+
+     |  Tray 1  |                |  Tray 1  |
+-----+ timer 2s +----------------+   ON     +-------> OUT
+     |          |                |          |
+     +----------+                +----------+
+
+Event  : S2 OFF -> ON, Slot S1 masih terisi
+Action : tunggu S1 ON -> OFF
+Hasil  : timer S1 dipindahkan ke S2
+```
+
+### 3. Tray Baru Keluar dari S1 Saat S2 Masih Terisi
+
+Jika Tray A sudah di S2 dan Tray B masuk S1, lalu Tray B keluar lagi dari S1, firmware menghapus Slot S1. Ini disengaja karena Tray B sudah keluar dari alur dan tidak boleh dilanjutkan sebagai tray di S2.
+
+```text
+sebelum Tray B keluar
+
+          S1                          S2
+     +----------+                +----------+
+     |  Tray B  |                |  Tray A  |
+-----+ timer 1s +----------------+ timer 4s +-------> OUT
+     |          |                |          |
+     +----------+                +----------+
+
+
+setelah Tray B keluar dari S1
+
+          S1                          S2
+     +----------+                +----------+
+     |          |                |  Tray A  |
+-----+  kosong  +----------------+ timer 4s +-------> OUT
+     |          |                |          |
+     +----------+                +----------+
+
+Event  : S1 ON -> OFF, Slot S2 sudah terisi
+Slot S1: dikosongkan
+Slot S2: tetap Tray A, timer tidak berubah
+```
+
+Dengan cara ini, tray yang sudah timeout dan akan dibuang tidak membuat timer tray lain kacau.
 
 ## Contoh Dua Tray
 

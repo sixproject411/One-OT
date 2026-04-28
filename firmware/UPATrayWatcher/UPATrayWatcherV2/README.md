@@ -515,6 +515,158 @@ Nilai yang tidak dikirim akan memakai nilai terakhir. Deteksi tray tetap memakai
 
 Saat simulation mode aktif, status serial dicetak otomatis setiap `SIMULATION_STATUS_INTERVAL_MS`. Jadi timeout dan perubahan alarm tetap terlihat walaupun tidak ada input serial baru.
 
+## Skenario Simulasi yang Benar
+
+Gunakan nilai jarak di atas threshold untuk kondisi kosong. Dengan konfigurasi saat ini, `400` berarti tidak ada tray dan `40` berarti ada tray.
+
+### 1. Satu Tray Normal Tanpa Timeout
+
+Skenario ini menggambarkan tray masuk dari S1, sempat menyentuh S1 dan S2 bersamaan, pindah ke S2, lalu keluar.
+
+| Step | Input Serial | Tunggu | Hasil yang Diharapkan |
+| --- | --- | --- | --- |
+| 1 | `s1:400 s2:400` | 1 detik | `S1:empty`, `S2:empty`, `[OFF]` |
+| 2 | `s1:40 s2:400` | 2 detik | Slot S1 mulai, `[OFF]` |
+| 3 | `s1:40 s2:40` | 1 detik | Masih dianggap transfer, slot S1 tetap aktif |
+| 4 | `s1:400 s2:40` | 1 detik | Timer S1 pindah ke S2, `[OFF]` jika belum timeout |
+| 5 | `s1:400 s2:400` | 1 detik | Slot S2 kosong, `[OFF]` |
+
+Urutan command:
+
+```text
+s1:400 s2:400
+s1:40 s2:400
+s1:40 s2:40
+s1:400 s2:40
+s1:400 s2:400
+```
+
+### 2. Timeout di S1
+
+Skenario ini memastikan pattern S1 aktif ketika tray terlalu lama berhenti di S1.
+
+| Step | Input Serial | Tunggu | Hasil yang Diharapkan |
+| --- | --- | --- | --- |
+| 1 | `s1:400 s2:400` | 1 detik | Kondisi awal kosong, `[OFF]` |
+| 2 | `s1:40 s2:400` | Lebih dari `TRAY_HOLD_MS` | Slot S1 timeout, `[S1]` |
+| 3 | `s1:400 s2:400` | 1 detik | Slot S1 kosong, alarm mati `[OFF]` |
+
+Urutan command:
+
+```text
+s1:400 s2:400
+s1:40 s2:400
+tunggu lebih dari 5 detik
+s1:400 s2:400
+```
+
+### 3. Timeout di S2
+
+Skenario ini memastikan timer tray lanjut dari S1 ke S2. Jika total waktu sejak tray masuk S1 melewati `TRAY_HOLD_MS`, alarm S2 aktif.
+
+| Step | Input Serial | Tunggu | Hasil yang Diharapkan |
+| --- | --- | --- | --- |
+| 1 | `s1:400 s2:400` | 1 detik | Kondisi awal kosong, `[OFF]` |
+| 2 | `s1:40 s2:400` | 3 detik | Slot S1 berjalan 3 detik, `[OFF]` |
+| 3 | `s1:40 s2:40` | 1 detik | Transfer overlap, slot S1 tetap aktif |
+| 4 | `s1:400 s2:40` | 2 detik | Timer pindah ke S2, total waktu lewat 5 detik, `[S2]` |
+| 5 | `s1:400 s2:400` | 1 detik | Slot S2 kosong, `[OFF]` |
+
+Urutan command:
+
+```text
+s1:400 s2:400
+s1:40 s2:400
+tunggu 3 detik
+s1:40 s2:40
+tunggu 1 detik
+s1:400 s2:40
+tunggu 2 detik
+s1:400 s2:400
+```
+
+### 4. Dua Tray Berurutan
+
+Skenario ini memastikan tray pertama bisa lanjut di S2, sementara tray kedua mulai timer baru di S1.
+
+| Step | Input Serial | Tunggu | Hasil yang Diharapkan |
+| --- | --- | --- | --- |
+| 1 | `s1:400 s2:400` | 1 detik | Kondisi awal kosong, `[OFF]` |
+| 2 | `s1:40 s2:400` | 2 detik | Tray A masuk S1 |
+| 3 | `s1:40 s2:40` | 1 detik | Tray A overlap S1 dan S2 |
+| 4 | `s1:400 s2:40` | 1 detik | Tray A pindah ke S2 |
+| 5 | `s1:40 s2:40` | 2 detik | Tray B masuk S1, Tray A tetap di S2 |
+| 6 | Biarkan tanpa input | Sampai total Tray A lebih dari `TRAY_HOLD_MS` | Alarm `[S2]` jika hanya Tray A timeout |
+| 7 | Biarkan tanpa input | Sampai Tray B juga lebih dari `TRAY_HOLD_MS` | Alarm `[ALL]` |
+| 8 | `s1:400 s2:400` | 1 detik | Semua slot kosong, `[OFF]` |
+
+Urutan command:
+
+```text
+s1:400 s2:400
+s1:40 s2:400
+tunggu 2 detik
+s1:40 s2:40
+tunggu 1 detik
+s1:400 s2:40
+tunggu 1 detik
+s1:40 s2:40
+tunggu sampai [S2]
+tunggu sampai [ALL]
+s1:400 s2:400
+```
+
+### 5. Tray Langsung Muncul di S2
+
+Skenario ini untuk kondisi abnormal saat tray muncul di S2 tanpa melewati S1.
+
+| Step | Input Serial | Tunggu | Hasil yang Diharapkan |
+| --- | --- | --- | --- |
+| 1 | `s1:400 s2:400` | 1 detik | Kondisi awal kosong, `[OFF]` |
+| 2 | `s1:400 s2:40` | Lebih dari `TRAY_HOLD_MS` | Slot S2 mulai dari nol lalu timeout, `[S2]` |
+| 3 | `s1:400 s2:400` | 1 detik | Slot S2 kosong, `[OFF]` |
+
+Urutan command:
+
+```text
+s1:400 s2:400
+s1:400 s2:40
+tunggu lebih dari 5 detik
+s1:400 s2:400
+```
+
+### 6. Tray Keluar dari S1 Saat S2 Masih Terisi
+
+Skenario ini memastikan tray di S1 yang batal lanjut tidak mengganggu tray yang sedang berada di S2.
+
+| Step | Input Serial | Tunggu | Hasil yang Diharapkan |
+| --- | --- | --- | --- |
+| 1 | `s1:400 s2:400` | 1 detik | Kondisi awal kosong, `[OFF]` |
+| 2 | `s1:40 s2:400` | 2 detik | Tray A masuk S1 |
+| 3 | `s1:40 s2:40` | 1 detik | Tray A overlap |
+| 4 | `s1:400 s2:40` | 1 detik | Tray A pindah ke S2 |
+| 5 | `s1:40 s2:40` | 1 detik | Tray B masuk S1, Tray A tetap di S2 |
+| 6 | `s1:400 s2:40` | 1 detik | Tray B keluar dari S1, Slot S1 kosong, Slot S2 tetap lanjut |
+| 7 | `s1:400 s2:400` | 1 detik | Tray A keluar dari S2, `[OFF]` |
+
+Urutan command:
+
+```text
+s1:400 s2:400
+s1:40 s2:400
+tunggu 2 detik
+s1:40 s2:40
+tunggu 1 detik
+s1:400 s2:40
+tunggu 1 detik
+s1:40 s2:40
+tunggu 1 detik
+s1:400 s2:40
+s1:400 s2:400
+```
+
+Catatan: debounce sensor tidak disimulasikan. Di simulation mode, perubahan `s1` dan `s2` diterapkan langsung agar pengujian serial lebih cepat.
+
 Contoh simulasi tanpa hardware:
 
 ```text

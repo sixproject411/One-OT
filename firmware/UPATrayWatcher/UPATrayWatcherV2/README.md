@@ -25,10 +25,10 @@ S2 = VL53L0X sensor 2
 | Hardware | Pin |
 | --- | --- |
 | DHT22 data | GPIO25 |
-| VL53L0X S1 SDA | GPIO21 |
-| VL53L0X S1 SCL | GPIO22 |
-| VL53L0X S2 SDA | GPIO16 |
-| VL53L0X S2 SCL | GPIO17 |
+| VL53L0X S1 SDA | GPIO16 |
+| VL53L0X S1 SCL | GPIO17 |
+| VL53L0X S2 SDA | GPIO21 |
+| VL53L0X S2 SCL | GPIO22 |
 | Relay buzzer | GPIO33 |
 | Relay spare | GPIO32 |
 
@@ -58,9 +58,9 @@ Nilai utama ada di `Config.h`.
 | `WARN_BEEP_OFF_MS` | Jarak OFF antar beep warning |
 | `WARN_BEEP_END_GAP_MS` | Jeda akhir setelah warning selesai |
 
-Dengan konfigurasi saat ini, `ACTIVE_PRESET` bernilai `1`, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, nilai VL53L0X valid jika `> 5 mm` dan `< 2000 mm`, perubahan sensor harus stabil selama `100 ms`, alarm final aktif setelah tray berada di slot selama `60000 ms` atau 1 menit, dan transfer lambat dari S1 ke S2 masih diterima selama `15000 ms`.
+Dengan konfigurasi saat ini, `ACTIVE_PRESET` bernilai `2`, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, nilai VL53L0X valid jika `> 5 mm` dan `< 2000 mm`, perubahan sensor harus stabil selama `100 ms`, alarm final aktif setelah tray berada di slot selama `720000 ms` atau 12 menit, dan transfer lambat dari S1 ke S2 masih diterima selama `15000 ms`.
 
-Warning bertahap aktif untuk S2 dan nonaktif untuk S1. Warning akan berbunyi 1 kali di 10 detik, 2 kali di 20 detik, 3 kali di 30 detik, 4 kali di 40 detik, dan 5 kali di 50 detik. Saat 60 detik, alarm final berjalan looping seperti pattern S1, S2, atau all.
+Warning bertahap aktif untuk S2 dan nonaktif untuk S1. Warning akan berbunyi 1 kali di 7 menit, 2 kali di 8 menit, 3 kali di 9 menit, 4 kali di 10 menit, dan 5 kali di 11 menit. Saat 12 menit, alarm final berjalan looping seperti pattern S1, S2, atau all.
 
 ### Preset Timer
 
@@ -498,11 +498,11 @@ Tray 2 masuk S1
 S1 timer = 0s untuk Tray 2
 S2 timer = 3s untuk Tray 1
 
-waktu 60s
-Tray 1 di S2 timeout jika TRAY_HOLD_MS = 60000
+waktu 12m
+Tray 1 di S2 timeout jika TRAY_HOLD_MS = 720000
 Pattern S2 aktif
 
-waktu 63s
+waktu 12m 3s
 Tray 2 di S1 juga timeout
 Pattern all aktif karena S1 dan S2 sama-sama timeout
 ```
@@ -527,12 +527,12 @@ Warning hanya berbunyi satu kali pada setiap threshold. Pattern final akan terus
 
 | Waktu sejak tray masuk slot | Pattern |
 | --- | --- |
-| `WARN_THRESHOLD_1_MS` atau 10 detik | 1 beep |
-| `WARN_THRESHOLD_2_MS` atau 20 detik | 2 beep |
-| `WARN_THRESHOLD_3_MS` atau 30 detik | 3 beep |
-| `WARN_THRESHOLD_4_MS` atau 40 detik | 4 beep |
-| `WARN_THRESHOLD_5_MS` atau 50 detik | 5 beep |
-| `TRAY_HOLD_MS` atau 60 detik | Alarm final looping |
+| `WARN_THRESHOLD_1_MS` atau 7 menit | 1 beep |
+| `WARN_THRESHOLD_2_MS` atau 8 menit | 2 beep |
+| `WARN_THRESHOLD_3_MS` atau 9 menit | 3 beep |
+| `WARN_THRESHOLD_4_MS` atau 10 menit | 4 beep |
+| `WARN_THRESHOLD_5_MS` atau 11 menit | 5 beep |
+| `TRAY_HOLD_MS` atau 12 menit | Alarm final looping |
 
 Threshold warning bisa diubah di `Config.h`. Warning S1 dan S2 juga bisa dimatikan terpisah lewat `WARN_ENABLED_SLOT_S1` dan `WARN_ENABLED_SLOT_S2`.
 
@@ -649,7 +649,7 @@ Urutan command:
 ```text
 s1:400 s2:400
 s1:40 s2:400
-tunggu lebih dari 1 menit
+tunggu lebih dari 12 menit
 s1:400 s2:400
 ```
 
@@ -739,7 +739,7 @@ Urutan command:
 ```text
 s1:400 s2:400
 s1:400 s2:40
-tunggu lebih dari 1 menit
+tunggu lebih dari 12 menit
 s1:400 s2:400
 ```
 
@@ -790,7 +790,7 @@ Urutan command:
 ```text
 s1:400 s2:400
 s1:40 s2:40
-tunggu lebih dari 1 menit
+tunggu lebih dari 12 menit
 s1:400 s2:40
 s1:400 s2:400
 ```
@@ -804,11 +804,11 @@ input : s1:150 temp:24 hum:58
 output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:0.0s| S2:empty [OFF]
 
 tunggu sampai timeout
-output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:60.0s| S2:empty [S1]
+output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:720.0s| S2:empty [S1]
 
 input : s2:42
-output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: 42 mm| S1:60.2s| S2:empty [S1]
+output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: 42 mm| S1:720.2s| S2:empty [S1]
 
 input : s1:250
-output: Temp: 24.0*c| Hum: 58.0| distance1: 250 mm| distance2: 42 mm| S1:empty| S2:60.4s [S2]
+output: Temp: 24.0*c| Hum: 58.0| distance1: 250 mm| distance2: 42 mm| S1:empty| S2:720.4s [S2]
 ```

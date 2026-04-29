@@ -48,6 +48,9 @@ Nilai utama ada di `Config.h`.
 | `VL53L0X_READ_INTERVAL_MS` | Interval baca VL53L0X |
 | `VL53L0X_MIN_SIGNAL_MM` | Batas bawah sinyal VL53L0X yang dianggap valid |
 | `VL53L0X_MAX_SIGNAL_MM` | Batas atas sinyal VL53L0X yang dianggap valid |
+| `I2C_WIRE_TIMEOUT_MS` | Timeout transaksi I2C ESP32 |
+| `I2C_RECOVERY_THRESHOLD` | Jumlah gagal beruntun sebelum recovery I2C |
+| `I2C_RECOVERY_MAX_ATTEMPTS` | Batas percobaan recovery sebelum I2C dianggap dead |
 | `DHT_READ_INTERVAL_MS` | Interval baca DHT22 |
 | `SIMULATION_MODE` | `1` untuk simulasi serial, `0` untuk sensor asli |
 | `SIMULATION_STATUS_INTERVAL_MS` | Interval cetak status otomatis saat simulation mode |
@@ -57,6 +60,7 @@ Nilai utama ada di `Config.h`.
 | `WARN_BEEP_ON_MS` | Durasi ON tiap beep warning |
 | `WARN_BEEP_OFF_MS` | Jarak OFF antar beep warning |
 | `WARN_BEEP_END_GAP_MS` | Jeda akhir setelah warning selesai |
+| `INDICATOR_ENABLED` | Mengaktifkan atau mematikan relay indikator spare |
 | `INDICATOR_ON_MS` | Durasi ON relay indikator |
 | `INDICATOR_OFF_MS` | Jeda OFF pattern indikator S1 |
 | `INDICATOR_DOUBLE_OFF_MS` | Jeda pendek antar dua kedip indikator S2 |
@@ -65,6 +69,8 @@ Nilai utama ada di `Config.h`.
 Dengan konfigurasi saat ini, `ACTIVE_PRESET` bernilai `2`, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, nilai VL53L0X valid jika `> 5 mm` dan `< 2000 mm`, perubahan sensor harus stabil selama `100 ms`, alarm final aktif setelah tray berada di slot selama `720000 ms` atau 12 menit, dan transfer lambat dari S1 ke S2 masih diterima selama `15000 ms`.
 
 Warning bertahap aktif untuk S2 dan nonaktif untuk S1. Warning akan berbunyi 1 kali di 7 menit, 2 kali di 8 menit, 3 kali di 9 menit, 4 kali di 10 menit, dan 5 kali di 11 menit. Saat 12 menit, alarm final berjalan looping seperti pattern S1, S2, atau all.
+
+Firmware memakai timeout Wire, clear bus, dan re-init VL53L0X jika I2C gagal beruntun. Jika recovery gagal sampai batas maksimum, status serial menampilkan `[I2C DEAD]` dan pembacaan sensor jarak dihentikan sampai alat di-reset atau masalah hardware I2C diperbaiki.
 
 ### Preset Timer
 
@@ -579,6 +585,7 @@ Bagian akhir output adalah indikator software untuk simulasi atau debug tanpa LE
 | `[S2]` | Alarm pattern S2 aktif |
 | `[ALL]` | Alarm pattern all aktif |
 | `[WARN]` | Warning one-shot sedang berbunyi |
+| `[I2C DEAD]` | Recovery I2C gagal sampai batas maksimum |
 
 ## Simulation Mode
 

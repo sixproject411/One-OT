@@ -15,6 +15,11 @@ void setSpareRelay(bool on) {
 }
 
 void stopIndicator() {
+#if !INDICATOR_ENABLED
+  setSpareRelay(false);
+  return;
+#endif
+
   activeIndicatorPatternId = INDICATOR_PATTERN_IDLE;
   activeIndicatorPattern = nullptr;
   activeIndicatorPatternLength = 0;
@@ -24,6 +29,11 @@ void stopIndicator() {
 }
 
 void startIndicatorPattern(const unsigned long *pattern, uint8_t patternLength, uint8_t patternId) {
+#if !INDICATOR_ENABLED
+  setSpareRelay(false);
+  return;
+#endif
+
   if (activeIndicatorPatternId == patternId) {
     return;
   }
@@ -37,6 +47,11 @@ void startIndicatorPattern(const unsigned long *pattern, uint8_t patternLength, 
 }
 
 void updateIndicator() {
+#if !INDICATOR_ENABLED
+  setSpareRelay(false);
+  return;
+#endif
+
   if (slotS2Occupied) {
     startIndicatorPattern(indicatorPatternS2, INDICATOR_PATTERN_S2_LEN, INDICATOR_PATTERN_S2);
   } else if (slotS1Occupied) {

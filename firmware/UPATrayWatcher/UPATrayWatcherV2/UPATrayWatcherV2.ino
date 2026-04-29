@@ -185,8 +185,6 @@ void setup() {
 }
 
 void loop() {
-  ESP.wdtFeed();
-
   const unsigned long now = millis();
   bool shouldPrint = false;
 

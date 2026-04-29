@@ -30,7 +30,7 @@ S2 = VL53L0X sensor 2
 | VL53L0X S2 SDA | GPIO21 |
 | VL53L0X S2 SCL | GPIO22 |
 | Relay buzzer | GPIO33 |
-| Relay spare | GPIO32 |
+| Relay indikator | GPIO32 |
 
 Kedua VL53L0X memakai alamat default `0x29`, tetapi dipasang di bus I2C berbeda. Jadi tidak perlu `XSHUT` atau perubahan address.
 
@@ -57,6 +57,10 @@ Nilai utama ada di `Config.h`.
 | `WARN_BEEP_ON_MS` | Durasi ON tiap beep warning |
 | `WARN_BEEP_OFF_MS` | Jarak OFF antar beep warning |
 | `WARN_BEEP_END_GAP_MS` | Jeda akhir setelah warning selesai |
+| `INDICATOR_ON_MS` | Durasi ON relay indikator |
+| `INDICATOR_OFF_MS` | Jeda OFF pattern indikator S1 |
+| `INDICATOR_DOUBLE_OFF_MS` | Jeda pendek antar dua kedip indikator S2 |
+| `INDICATOR_END_GAP_MS` | Jeda akhir pattern indikator S2 |
 
 Dengan konfigurasi saat ini, `ACTIVE_PRESET` bernilai `2`, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, nilai VL53L0X valid jika `> 5 mm` dan `< 2000 mm`, perubahan sensor harus stabil selama `100 ms`, alarm final aktif setelah tray berada di slot selama `720000 ms` atau 12 menit, dan transfer lambat dari S1 ke S2 masih diterima selama `15000 ms`.
 
@@ -522,6 +526,19 @@ Pattern all aktif karena S1 dan S2 sama-sama timeout
 | Tidak ada timeout | Buzzer mati |
 
 Warning hanya berbunyi satu kali pada setiap threshold. Pattern final akan terus berulang selama kondisi timeout masih ada. Jika tray keluar atau kondisi timeout hilang, buzzer mati.
+
+## Pola Relay Indikator
+
+Relay indikator memakai `PIN_RELAY_SPARE` atau GPIO32. Pattern indikator berjalan terpisah dari buzzer.
+
+| Kondisi | Pattern indikator |
+| --- | --- |
+| Tidak ada tray di S1 dan S2 | Mati |
+| Slot S1 terisi saja | Nyala 1 kali, mati 1 kali, ulang |
+| Slot S2 terisi | Nyala 2 kali, mati 1 kali, ulang |
+| Slot S1 dan S2 terisi | Mengikuti pattern S2 |
+
+S2 memiliki prioritas karena tray di S2 berada lebih dekat ke akhir proses.
 
 ## Warning Bertahap
 

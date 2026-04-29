@@ -39,6 +39,7 @@ unsigned long pendingTransferTrayStartedAt = 0;
 unsigned long pendingTransferCreatedAt = 0;
 unsigned long sensor1DebounceStartedAt = 0;
 unsigned long sensor2DebounceStartedAt = 0;
+unsigned long indicatorStepStartedAt = 0;
 
 bool alarmActive = false;
 bool sensor1RawDetected = false;
@@ -63,8 +64,12 @@ uint8_t simulationInputLength = 0;
 uint8_t buzzerPatternIndex = 0;
 uint8_t activeAlarmPattern = ALARM_PATTERN_NONE;
 uint8_t activeBuzzerPatternLength = 0;
+uint8_t indicatorPatternIndex = 0;
+uint8_t activeIndicatorPatternId = INDICATOR_PATTERN_IDLE;
+uint8_t activeIndicatorPatternLength = 0;
 
 const unsigned long *activeBuzzerPattern = nullptr;
+const unsigned long *activeIndicatorPattern = nullptr;
 const unsigned long warningThresholds[WARN_STAGE_COUNT] = {
   WARN_THRESHOLD_1_MS,
   WARN_THRESHOLD_2_MS,
@@ -168,6 +173,16 @@ const uint8_t warningPatternLengths[WARN_STAGE_COUNT] = {
   BUZZER_PATTERN_WARN_4_LEN,
   BUZZER_PATTERN_WARN_5_LEN,
 };
+const unsigned long indicatorPatternS1[INDICATOR_PATTERN_S1_LEN] = {
+  INDICATOR_ON_MS,
+  INDICATOR_OFF_MS,
+};
+const unsigned long indicatorPatternS2[INDICATOR_PATTERN_S2_LEN] = {
+  INDICATOR_ON_MS,
+  INDICATOR_DOUBLE_OFF_MS,
+  INDICATOR_ON_MS,
+  INDICATOR_END_GAP_MS,
+};
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
@@ -252,4 +267,5 @@ void loop() {
   }
 
   updateAlarm();
+  updateIndicator();
 }

@@ -1,5 +1,6 @@
 void initAlarm() {
   alarmActive = false;
+  alarmOneShot = false;
   activeAlarmPattern = ALARM_PATTERN_NONE;
   activeBuzzerPattern = nullptr;
   activeBuzzerPatternLength = 0;
@@ -21,15 +22,18 @@ void initAlarm() {
   slotS2Occupied = false;
   slotS1StartedAt = 0;
   slotS2StartedAt = 0;
+  resetWarningFlags(slotS1WarningFired);
+  resetWarningFlags(slotS2WarningFired);
   setBuzzer(false);
 }
 
-void startAlarm(const unsigned long *pattern, uint8_t patternLength, uint8_t patternId) {
+void startAlarm(const unsigned long *pattern, uint8_t patternLength, uint8_t patternId, bool oneShot) {
   if (alarmActive && activeAlarmPattern == patternId) {
     return;
   }
 
   alarmActive = true;
+  alarmOneShot = oneShot;
   activeAlarmPattern = patternId;
   activeBuzzerPattern = pattern;
   activeBuzzerPatternLength = patternLength;
@@ -44,6 +48,7 @@ void stopAlarm() {
   }
 
   alarmActive = false;
+  alarmOneShot = false;
   activeAlarmPattern = ALARM_PATTERN_NONE;
   activeBuzzerPattern = nullptr;
   activeBuzzerPatternLength = 0;
@@ -63,7 +68,17 @@ void updateAlarm() {
     return;
   }
 
-  buzzerPatternIndex = (buzzerPatternIndex + 1) % activeBuzzerPatternLength;
+  if (buzzerPatternIndex + 1 >= activeBuzzerPatternLength) {
+    if (alarmOneShot) {
+      stopAlarm();
+      return;
+    }
+
+    buzzerPatternIndex = 0;
+  } else {
+    buzzerPatternIndex++;
+  }
+
   buzzerStepStartedAt = now;
   setBuzzer((buzzerPatternIndex % 2) == 0);
 }
@@ -78,6 +93,36 @@ bool isSensor1Detected() {
 
 bool isSensor2Detected() {
   return sensor2StableDetected;
+}
+
+void resetWarningFlags(bool warningFired[]) {
+  for (uint8_t index = 0; index < WARN_STAGE_COUNT; index++) {
+    warningFired[index] = false;
+  }
+}
+
+void copyWarningFlags(bool targetWarningFired[], const bool sourceWarningFired[]) {
+  for (uint8_t index = 0; index < WARN_STAGE_COUNT; index++) {
+    targetWarningFired[index] = sourceWarningFired[index];
+  }
+}
+
+bool tryFireWarning(bool occupied, unsigned long startedAt, bool enabled, bool warningFired[], unsigned long now) {
+  if (!enabled || !occupied || alarmActive) {
+    return false;
+  }
+
+  const unsigned long elapsed = now - startedAt;
+
+  for (uint8_t index = 0; index < WARN_STAGE_COUNT; index++) {
+    if (!warningFired[index] && elapsed >= warningThresholds[index]) {
+      warningFired[index] = true;
+      startAlarm(warningPatterns[index], warningPatternLengths[index], ALARM_PATTERN_WARN, true);
+      return true;
+    }
+  }
+
+  return false;
 }
 
 void updateDebouncedSensor(bool rawDetected, bool &stableDetected, bool &candidateDetected, bool &debouncing, unsigned long &debounceStartedAt, unsigned long now) {
@@ -127,6 +172,7 @@ void updateTraySlots(unsigned long now) {
   if (sensor1Detected && !previousSensor1Detected) {
     slotS1Occupied = true;
     slotS1StartedAt = now;
+    resetWarningFlags(slotS1WarningFired);
   }
 
   if (sensor2Detected && !previousSensor2Detected && !slotS2Occupied) {
@@ -135,6 +181,7 @@ void updateTraySlots(unsigned long now) {
     if (bothSensorsNewlyDetected || !slotS1Occupied) {
       slotS2Occupied = true;
       slotS2StartedAt = now;
+      resetWarningFlags(slotS2WarningFired);
     }
   }
 
@@ -142,15 +189,18 @@ void updateTraySlots(unsigned long now) {
     if (sensor2Detected && slotS1Occupied && !slotS2Occupied) {
       slotS2Occupied = true;
       slotS2StartedAt = slotS1StartedAt;
+      copyWarningFlags(slotS2WarningFired, slotS1WarningFired);
     }
 
     slotS1Occupied = false;
     slotS1StartedAt = 0;
+    resetWarningFlags(slotS1WarningFired);
   }
 
   if (!sensor2Detected && previousSensor2Detected) {
     slotS2Occupied = false;
     slotS2StartedAt = 0;
+    resetWarningFlags(slotS2WarningFired);
   }
 
   previousSensor1Detected = sensor1Detected;
@@ -164,12 +214,12 @@ void updateTrayAlarm(unsigned long now) {
   const bool slotS2TimedOut = slotS2Occupied && now - slotS2StartedAt >= TRAY_HOLD_MS;
 
   if (slotS1TimedOut && slotS2TimedOut) {
-    startAlarm(buzzerPatternAll, BUZZER_PATTERN_ALL_LEN, ALARM_PATTERN_ALL);
+    startAlarm(buzzerPatternAll, BUZZER_PATTERN_ALL_LEN, ALARM_PATTERN_ALL, false);
   } else if (slotS2TimedOut) {
-    startAlarm(buzzerPatternS2, BUZZER_PATTERN_S2_LEN, ALARM_PATTERN_S2);
+    startAlarm(buzzerPatternS2, BUZZER_PATTERN_S2_LEN, ALARM_PATTERN_S2, false);
   } else if (slotS1TimedOut) {
-    startAlarm(buzzerPatternS1, BUZZER_PATTERN_S1_LEN, ALARM_PATTERN_S1);
-  } else {
+    startAlarm(buzzerPatternS1, BUZZER_PATTERN_S1_LEN, ALARM_PATTERN_S1, false);
+  } else if (!tryFireWarning(slotS2Occupied, slotS2StartedAt, WARN_ENABLED_SLOT_S2, slotS2WarningFired, now) && !tryFireWarning(slotS1Occupied, slotS1StartedAt, WARN_ENABLED_SLOT_S1, slotS1WarningFired, now) && alarmActive && activeAlarmPattern != ALARM_PATTERN_WARN) {
     stopAlarm();
   }
 }

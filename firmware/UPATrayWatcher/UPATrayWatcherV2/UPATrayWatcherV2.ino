@@ -49,6 +49,9 @@ bool previousSensor1Detected = false;
 bool previousSensor2Detected = false;
 bool slotS1Occupied = false;
 bool slotS2Occupied = false;
+bool alarmOneShot = false;
+bool slotS1WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
+bool slotS2WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
 
 uint8_t simulationInputLength = 0;
 uint8_t buzzerPatternIndex = 0;
@@ -56,6 +59,13 @@ uint8_t activeAlarmPattern = ALARM_PATTERN_NONE;
 uint8_t activeBuzzerPatternLength = 0;
 
 const unsigned long *activeBuzzerPattern = nullptr;
+const unsigned long warningThresholds[WARN_STAGE_COUNT] = {
+  WARN_THRESHOLD_1_MS,
+  WARN_THRESHOLD_2_MS,
+  WARN_THRESHOLD_3_MS,
+  WARN_THRESHOLD_4_MS,
+  WARN_THRESHOLD_5_MS,
+};
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
   150UL,
   150UL,
@@ -97,6 +107,60 @@ const unsigned long buzzerPatternAll[BUZZER_PATTERN_ALL_LEN] = {
   100UL,
   150UL,
   800UL,
+};
+const unsigned long buzzerPatternWarn1[BUZZER_PATTERN_WARN_1_LEN] = {
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_END_GAP_MS,
+};
+const unsigned long buzzerPatternWarn2[BUZZER_PATTERN_WARN_2_LEN] = {
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_END_GAP_MS,
+};
+const unsigned long buzzerPatternWarn3[BUZZER_PATTERN_WARN_3_LEN] = {
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_END_GAP_MS,
+};
+const unsigned long buzzerPatternWarn4[BUZZER_PATTERN_WARN_4_LEN] = {
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_END_GAP_MS,
+};
+const unsigned long buzzerPatternWarn5[BUZZER_PATTERN_WARN_5_LEN] = {
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_END_GAP_MS,
+};
+const unsigned long *warningPatterns[WARN_STAGE_COUNT] = {
+  buzzerPatternWarn1,
+  buzzerPatternWarn2,
+  buzzerPatternWarn3,
+  buzzerPatternWarn4,
+  buzzerPatternWarn5,
+};
+const uint8_t warningPatternLengths[WARN_STAGE_COUNT] = {
+  BUZZER_PATTERN_WARN_1_LEN,
+  BUZZER_PATTERN_WARN_2_LEN,
+  BUZZER_PATTERN_WARN_3_LEN,
+  BUZZER_PATTERN_WARN_4_LEN,
+  BUZZER_PATTERN_WARN_5_LEN,
 };
 
 void setup() {

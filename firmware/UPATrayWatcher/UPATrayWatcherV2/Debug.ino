@@ -20,6 +20,8 @@ void printAlarmState() {
     Serial.print("S2");
   } else if (activeAlarmPattern == ALARM_PATTERN_ALL) {
     Serial.print("ALL");
+  } else if (activeAlarmPattern == ALARM_PATTERN_WARN) {
+    Serial.print("WARN");
   } else {
     Serial.print("OFF");
   }

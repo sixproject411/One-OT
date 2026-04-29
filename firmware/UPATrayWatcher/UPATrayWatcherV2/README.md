@@ -47,8 +47,16 @@ Nilai utama ada di `Config.h`.
 | `DHT_READ_INTERVAL_MS` | Interval baca DHT22 |
 | `SIMULATION_MODE` | `1` untuk simulasi serial, `0` untuk sensor asli |
 | `SIMULATION_STATUS_INTERVAL_MS` | Interval cetak status otomatis saat simulation mode |
+| `WARN_ENABLED_SLOT_S1` | Mengaktifkan atau mematikan warning bertahap untuk slot S1 |
+| `WARN_ENABLED_SLOT_S2` | Mengaktifkan atau mematikan warning bertahap untuk slot S2 |
+| `WARN_THRESHOLD_1_MS` sampai `WARN_THRESHOLD_5_MS` | Waktu warning 1 sampai 5 beep |
+| `WARN_BEEP_ON_MS` | Durasi ON tiap beep warning |
+| `WARN_BEEP_OFF_MS` | Jarak OFF antar beep warning |
+| `WARN_BEEP_END_GAP_MS` | Jeda akhir setelah warning selesai |
 
-Dengan konfigurasi saat ini, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, perubahan sensor harus stabil selama `100 ms`, dan alarm aktif setelah tray berada di slot selama `5000 ms`.
+Dengan konfigurasi saat ini, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, perubahan sensor harus stabil selama `100 ms`, dan alarm final aktif setelah tray berada di slot selama `120000 ms` atau 2 menit.
+
+Warning bertahap aktif untuk S1 dan S2. Warning akan berbunyi 1 kali di 60 detik, 2 kali di 80 detik, 3 kali di 90 detik, 4 kali di 100 detik, dan 5 kali di 110 detik. Saat 120 detik, alarm final berjalan looping seperti pattern S1, S2, atau all.
 
 ## Cara Kerja Slot
 
@@ -458,11 +466,14 @@ Tray 2 masuk S1
 S1 timer = 0s untuk Tray 2
 S2 timer = 3s untuk Tray 1
 
-waktu 5s
-Tray 1 di S2 sudah 5s total sejak S1
-Pattern S2 aktif jika TRAY_HOLD_MS = 5000
+waktu 60s
+Tray 1 di S2 belum timeout, warning pertama sudah berbunyi jika warning S2 aktif
 
-waktu 8s
+waktu 120s
+Tray 1 di S2 sudah 120s total sejak S1
+Pattern S2 aktif jika TRAY_HOLD_MS = 120000
+
+waktu 123s
 Tray 2 di S1 juga timeout
 Pattern all aktif karena S1 dan S2 sama-sama timeout
 ```
@@ -471,12 +482,32 @@ Pattern all aktif karena S1 dan S2 sama-sama timeout
 
 | Kondisi | Pattern |
 | --- | --- |
+| Warning 1 | `beep` sekali, lalu berhenti |
+| Warning 2 | `beep, beep` sekali, lalu berhenti |
+| Warning 3 | `beep, beep, beep` sekali, lalu berhenti |
+| Warning 4 | `beep, beep, beep, beep` sekali, lalu berhenti |
+| Warning 5 | `beep, beep, beep, beep, beep` sekali, lalu berhenti |
 | S1 timeout saja | `beep, beep, beep, sleep 800ms` |
 | S2 timeout saja | `beep-beep, beep-beep, beep-beep, sleep 800ms` |
 | S1 dan S2 timeout | `beep-beep-beep` diulang 3 grup, lalu `sleep 800ms` |
 | Tidak ada timeout | Buzzer mati |
 
-Pattern akan terus berulang selama kondisi timeout masih ada. Jika tray keluar atau kondisi timeout hilang, buzzer mati.
+Warning hanya berbunyi satu kali pada setiap threshold. Pattern final akan terus berulang selama kondisi timeout masih ada. Jika tray keluar atau kondisi timeout hilang, buzzer mati.
+
+## Warning Bertahap
+
+| Waktu sejak tray masuk slot | Pattern |
+| --- | --- |
+| `WARN_THRESHOLD_1_MS` atau 60 detik | 1 beep |
+| `WARN_THRESHOLD_2_MS` atau 80 detik | 2 beep |
+| `WARN_THRESHOLD_3_MS` atau 90 detik | 3 beep |
+| `WARN_THRESHOLD_4_MS` atau 100 detik | 4 beep |
+| `WARN_THRESHOLD_5_MS` atau 110 detik | 5 beep |
+| `TRAY_HOLD_MS` atau 120 detik | Alarm final looping |
+
+Threshold warning bisa diubah di `Config.h`. Warning S1 dan S2 juga bisa dimatikan terpisah lewat `WARN_ENABLED_SLOT_S1` dan `WARN_ENABLED_SLOT_S2`.
+
+Saat tray pindah dari S1 ke S2, timer dan status warning yang sudah berbunyi ikut pindah. Jadi warning tidak diulang dari awal setelah transfer.
 
 ## Output Serial
 
@@ -500,6 +531,7 @@ Bagian akhir output adalah indikator software untuk simulasi atau debug tanpa LE
 | `[S1]` | Alarm pattern S1 aktif |
 | `[S2]` | Alarm pattern S2 aktif |
 | `[ALL]` | Alarm pattern all aktif |
+| `[WARN]` | Warning one-shot sedang berbunyi |
 
 ## Simulation Mode
 
@@ -587,7 +619,7 @@ Urutan command:
 ```text
 s1:400 s2:400
 s1:40 s2:400
-tunggu lebih dari 5 detik
+tunggu lebih dari 2 menit
 s1:400 s2:400
 ```
 
@@ -598,9 +630,9 @@ Skenario ini memastikan timer tray lanjut dari S1 ke S2. Jika total waktu sejak 
 | Step | Input Serial | Tunggu | Hasil yang Diharapkan |
 | --- | --- | --- | --- |
 | 1 | `s1:400 s2:400` | 1 detik | Kondisi awal kosong, `[OFF]` |
-| 2 | `s1:40 s2:400` | 3 detik | Slot S1 berjalan 3 detik, `[OFF]` |
+| 2 | `s1:40 s2:400` | 60 detik | Slot S1 berjalan 60 detik, warning 1 beep `[WARN]` lalu `[OFF]` |
 | 3 | `s1:40 s2:40` | 1 detik | Transfer overlap, slot S1 tetap aktif |
-| 4 | `s1:400 s2:40` | 2 detik | Timer pindah ke S2, total waktu lewat 5 detik, `[S2]` |
+| 4 | `s1:400 s2:40` | Sampai total waktu lebih dari `TRAY_HOLD_MS` | Timer pindah ke S2, lalu `[S2]` saat timeout |
 | 5 | `s1:400 s2:400` | 1 detik | Slot S2 kosong, `[OFF]` |
 
 Urutan command:
@@ -608,11 +640,11 @@ Urutan command:
 ```text
 s1:400 s2:400
 s1:40 s2:400
-tunggu 3 detik
+tunggu 60 detik
 s1:40 s2:40
 tunggu 1 detik
 s1:400 s2:40
-tunggu 2 detik
+tunggu sampai [S2]
 s1:400 s2:400
 ```
 
@@ -662,7 +694,7 @@ Urutan command:
 ```text
 s1:400 s2:400
 s1:400 s2:40
-tunggu lebih dari 5 detik
+tunggu lebih dari 2 menit
 s1:400 s2:400
 ```
 
@@ -713,7 +745,7 @@ Urutan command:
 ```text
 s1:400 s2:400
 s1:40 s2:40
-tunggu lebih dari 5 detik
+tunggu lebih dari 2 menit
 s1:400 s2:40
 s1:400 s2:400
 ```
@@ -727,11 +759,11 @@ input : s1:150 temp:24 hum:58
 output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:0.0s| S2:empty [OFF]
 
 tunggu sampai timeout
-output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:5.0s| S2:empty [S1]
+output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:120.0s| S2:empty [S1]
 
 input : s2:42
-output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: 42 mm| S1:5.2s| S2:empty [S1]
+output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: 42 mm| S1:120.2s| S2:empty [S1]
 
 input : s1:250
-output: Temp: 24.0*c| Hum: 58.0| distance1: 250 mm| distance2: 42 mm| S1:empty| S2:5.4s [S2]
+output: Temp: 24.0*c| Hum: 58.0| distance1: 250 mm| distance2: 42 mm| S1:empty| S2:120.4s [S2]
 ```

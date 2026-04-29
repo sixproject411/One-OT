@@ -298,9 +298,18 @@ S1 berubah OFF -> ON
   Timer Slot S1 mulai
 
 S1 berubah ON -> OFF dan S2 sedang ON
-  Slot S1 dipindah ke Slot S2
+  Jika Slot S2 masih kosong, Slot S1 dipindah ke Slot S2
   Timer Slot S2 memakai start time dari Slot S1
   Slot S1 dikosongkan
+
+S1 berubah ON -> OFF dan S2 sedang ON tetapi Slot S2 sudah terisi
+  Slot S1 dikosongkan
+  Slot S2 tetap berjalan dengan timer sendiri
+
+S1 dan S2 berubah OFF -> ON pada siklus yang sama
+  Slot S1 terisi
+  Slot S2 terisi
+  Kedua timer mulai dari sekarang
 
 S1 berubah ON -> OFF dan S2 sedang OFF
   Slot S1 dikosongkan
@@ -310,7 +319,7 @@ S2 berubah OFF -> ON dan Slot S1 kosong
   Timer Slot S2 mulai dari sekarang
 
 S2 berubah OFF -> ON dan Slot S1 terisi
-  Ditunggu sebagai transfer normal dari S1 ke S2
+  Jika S1 sudah terisi dari siklus sebelumnya, ditunggu sebagai transfer normal dari S1 ke S2
 
 S2 berubah ON -> OFF
   Slot S2 dikosongkan
@@ -363,7 +372,7 @@ Slot S2: Tray X, timer mulai dari sekarang
 Buzzer : Pattern S2 jika timer >= TRAY_HOLD_MS
 ```
 
-Jika S1 sedang terisi lalu S2 ikut ON, firmware tidak langsung membuat tray baru di S2. Kondisi itu dianggap bagian dari transfer normal S1 ke S2, lalu timer dipindahkan saat S1 benar-benar OFF.
+Jika S1 sudah terisi dari siklus sebelumnya lalu S2 ikut ON, firmware tidak langsung membuat tray baru di S2. Kondisi itu dianggap bagian dari transfer normal S1 ke S2, lalu timer dipindahkan saat S1 benar-benar OFF.
 
 ```text
 transfer normal
@@ -410,6 +419,28 @@ Slot S2: tetap Tray A, timer tidak berubah
 ```
 
 Dengan cara ini, tray yang sudah timeout dan akan dibuang tidak membuat timer tray lain kacau.
+
+### 4. Power-on Saat S1 dan S2 Sudah Terisi
+
+Jika ESP32 baru menyala dan sensor S1 serta S2 sudah sama-sama mendeteksi tray, firmware menganggap ini sebagai dua slot independen. Slot S1 dan Slot S2 sama-sama mendapat timer baru dari saat firmware mulai membaca sensor.
+
+```text
+power-on
+
+          S1                          S2
+     +----------+                +----------+
+     |  Tray B  |                |  Tray A  |
+-----+ timer 0s +----------------+ timer 0s +-------> OUT
+     |          |                |          |
+     +----------+                +----------+
+
+Event  : S1 OFF -> ON dan S2 OFF -> ON pada siklus yang sama
+Slot S1: terisi, timer mulai dari sekarang
+Slot S2: terisi, timer mulai dari sekarang
+Buzzer : Pattern all jika keduanya timeout
+```
+
+Jika setelah itu tray di S1 keluar sementara S2 masih terisi, Slot S1 dikosongkan dan Slot S2 tetap memakai timer sendiri. Firmware tidak memindahkan timer S1 ke S2 karena Slot S2 sudah ditempati tray lain.
 
 ## Contoh Dua Tray
 
@@ -661,6 +692,28 @@ s1:400 s2:40
 tunggu 1 detik
 s1:40 s2:40
 tunggu 1 detik
+s1:400 s2:40
+s1:400 s2:400
+```
+
+### 7. Boot atau Start Simulasi dengan S1 dan S2 Sudah Terisi
+
+Skenario ini memastikan ketika S1 dan S2 aktif bersamaan dari awal, keduanya mendapat slot dan timer masing-masing.
+
+| Step | Input Serial | Tunggu | Hasil yang Diharapkan |
+| --- | --- | --- | --- |
+| 1 | `s1:400 s2:400` | 1 detik | Kondisi awal kosong, `[OFF]` |
+| 2 | `s1:40 s2:40` | 1 detik | Slot S1 dan Slot S2 sama-sama mulai dari nol |
+| 3 | Biarkan tanpa input | Lebih dari `TRAY_HOLD_MS` | Kedua slot timeout, `[ALL]` |
+| 4 | `s1:400 s2:40` | 1 detik | Slot S1 kosong, Slot S2 tetap berjalan |
+| 5 | `s1:400 s2:400` | 1 detik | Slot S2 kosong, `[OFF]` |
+
+Urutan command:
+
+```text
+s1:400 s2:400
+s1:40 s2:40
+tunggu lebih dari 5 detik
 s1:400 s2:40
 s1:400 s2:400
 ```

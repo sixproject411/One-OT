@@ -33,6 +33,8 @@ unsigned long lastSimulationStatusPrintedAt = 0;
 unsigned long buzzerStepStartedAt = 0;
 unsigned long slotS1StartedAt = 0;
 unsigned long slotS2StartedAt = 0;
+unsigned long pendingTransferTrayStartedAt = 0;
+unsigned long pendingTransferCreatedAt = 0;
 unsigned long sensor1DebounceStartedAt = 0;
 unsigned long sensor2DebounceStartedAt = 0;
 
@@ -50,8 +52,10 @@ bool previousSensor2Detected = false;
 bool slotS1Occupied = false;
 bool slotS2Occupied = false;
 bool alarmOneShot = false;
+bool pendingTransferActive = false;
 bool slotS1WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
 bool slotS2WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
+bool pendingTransferWarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
 
 uint8_t simulationInputLength = 0;
 uint8_t buzzerPatternIndex = 0;

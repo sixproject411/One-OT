@@ -22,8 +22,12 @@ void initAlarm() {
   slotS2Occupied = false;
   slotS1StartedAt = 0;
   slotS2StartedAt = 0;
+  pendingTransferActive = false;
+  pendingTransferTrayStartedAt = 0;
+  pendingTransferCreatedAt = 0;
   resetWarningFlags(slotS1WarningFired);
   resetWarningFlags(slotS2WarningFired);
+  resetWarningFlags(pendingTransferWarningFired);
   setBuzzer(false);
 }
 
@@ -107,6 +111,24 @@ void copyWarningFlags(bool targetWarningFired[], const bool sourceWarningFired[]
   }
 }
 
+void clearPendingTransfer() {
+  pendingTransferActive = false;
+  pendingTransferTrayStartedAt = 0;
+  pendingTransferCreatedAt = 0;
+  resetWarningFlags(pendingTransferWarningFired);
+}
+
+bool isPendingTransferValid(unsigned long now) {
+  return pendingTransferActive && now - pendingTransferCreatedAt <= TRAY_TRANSFER_GRACE_MS;
+}
+
+void startPendingTransfer(unsigned long trayStartedAt, const bool warningFired[], unsigned long now) {
+  pendingTransferActive = true;
+  pendingTransferTrayStartedAt = trayStartedAt;
+  pendingTransferCreatedAt = now;
+  copyWarningFlags(pendingTransferWarningFired, warningFired);
+}
+
 bool tryFireWarning(bool occupied, unsigned long startedAt, bool enabled, bool warningFired[], unsigned long now) {
   if (!enabled || !occupied || alarmActive) {
     return false;
@@ -166,10 +188,15 @@ void updateDebouncedSensors(unsigned long now) {
 void updateTraySlots(unsigned long now) {
   updateDebouncedSensors(now);
 
+  if (pendingTransferActive && !isPendingTransferValid(now)) {
+    clearPendingTransfer();
+  }
+
   const bool sensor1Detected = isSensor1Detected();
   const bool sensor2Detected = isSensor2Detected();
 
   if (sensor1Detected && !previousSensor1Detected) {
+    clearPendingTransfer();
     slotS1Occupied = true;
     slotS1StartedAt = now;
     resetWarningFlags(slotS1WarningFired);
@@ -178,7 +205,12 @@ void updateTraySlots(unsigned long now) {
   if (sensor2Detected && !previousSensor2Detected && !slotS2Occupied) {
     const bool bothSensorsNewlyDetected = sensor1Detected && !previousSensor1Detected;
 
-    if (bothSensorsNewlyDetected || !slotS1Occupied) {
+    if (isPendingTransferValid(now)) {
+      slotS2Occupied = true;
+      slotS2StartedAt = pendingTransferTrayStartedAt;
+      copyWarningFlags(slotS2WarningFired, pendingTransferWarningFired);
+      clearPendingTransfer();
+    } else if (bothSensorsNewlyDetected || !slotS1Occupied) {
       slotS2Occupied = true;
       slotS2StartedAt = now;
       resetWarningFlags(slotS2WarningFired);
@@ -190,6 +222,9 @@ void updateTraySlots(unsigned long now) {
       slotS2Occupied = true;
       slotS2StartedAt = slotS1StartedAt;
       copyWarningFlags(slotS2WarningFired, slotS1WarningFired);
+      clearPendingTransfer();
+    } else if (slotS1Occupied && !slotS2Occupied) {
+      startPendingTransfer(slotS1StartedAt, slotS1WarningFired, now);
     }
 
     slotS1Occupied = false;

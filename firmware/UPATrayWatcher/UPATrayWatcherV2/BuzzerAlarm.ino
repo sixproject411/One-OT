@@ -111,6 +111,16 @@ void copyWarningFlags(bool targetWarningFired[], const bool sourceWarningFired[]
   }
 }
 
+void prefillExpiredWarnings(bool warningFired[], unsigned long startedAt, unsigned long now) {
+  const unsigned long elapsed = now - startedAt;
+
+  for (uint8_t index = 0; index < WARN_STAGE_COUNT; index++) {
+    if (elapsed >= warningThresholds[index]) {
+      warningFired[index] = true;
+    }
+  }
+}
+
 void clearPendingTransfer() {
   pendingTransferActive = false;
   pendingTransferTrayStartedAt = 0;
@@ -209,6 +219,7 @@ void updateTraySlots(unsigned long now) {
       slotS2Occupied = true;
       slotS2StartedAt = pendingTransferTrayStartedAt;
       copyWarningFlags(slotS2WarningFired, pendingTransferWarningFired);
+      prefillExpiredWarnings(slotS2WarningFired, slotS2StartedAt, now);
       clearPendingTransfer();
     } else if (bothSensorsNewlyDetected || !slotS1Occupied) {
       slotS2Occupied = true;
@@ -222,6 +233,7 @@ void updateTraySlots(unsigned long now) {
       slotS2Occupied = true;
       slotS2StartedAt = slotS1StartedAt;
       copyWarningFlags(slotS2WarningFired, slotS1WarningFired);
+      prefillExpiredWarnings(slotS2WarningFired, slotS2StartedAt, now);
       clearPendingTransfer();
     } else if (slotS1Occupied && !slotS2Occupied) {
       startPendingTransfer(slotS1StartedAt, slotS1WarningFired, now);

@@ -60,6 +60,9 @@ Nilai utama ada di `Config.h`.
 | `WARN_BEEP_ON_MS` | Durasi ON tiap beep warning |
 | `WARN_BEEP_OFF_MS` | Jarak OFF antar beep warning |
 | `WARN_BEEP_END_GAP_MS` | Jeda akhir setelah warning selesai |
+| `POST_BEEP_ON_MS` | Durasi ON beep POST saat alat menyala |
+| `POST_BEEP_OFF_MS` | Jarak OFF antar beep POST gagal |
+| `POST_GAP_MS` | Jeda setelah POST selesai sebelum loop berjalan |
 | `INDICATOR_ENABLED` | Mengaktifkan atau mematikan relay indikator spare |
 | `INDICATOR_ON_MS` | Durasi ON relay indikator |
 | `INDICATOR_OFF_MS` | Jeda OFF pattern indikator S1 |
@@ -71,6 +74,8 @@ Dengan konfigurasi saat ini, `ACTIVE_PRESET` bernilai `2`, sensor dianggap mende
 Warning bertahap aktif untuk S2 dan nonaktif untuk S1. Warning akan berbunyi 1 kali di 7 menit, 2 kali di 8 menit, 3 kali di 9 menit, 4 kali di 10 menit, dan 5 kali di 11 menit. Saat 12 menit, alarm final berjalan looping seperti pattern S1, S2, atau all.
 
 Firmware memakai timeout Wire, clear bus, dan re-init VL53L0X jika I2C gagal beruntun. Jika recovery gagal sampai batas maksimum, status serial menampilkan `[I2C DEAD]` dan pembacaan sensor jarak dihentikan sampai alat di-reset atau masalah hardware I2C diperbaiki.
+
+Saat alat menyala, POST membunyikan 1 beep jika kedua VL53L0X berhasil init. Jika salah satu atau kedua VL53L0X gagal init, POST membunyikan 3 beep dan serial menampilkan `POST: FAIL`.
 
 ### Preset Timer
 

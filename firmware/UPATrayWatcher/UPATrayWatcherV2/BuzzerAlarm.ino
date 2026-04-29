@@ -87,6 +87,30 @@ void updateAlarm() {
   setBuzzer((buzzerPatternIndex % 2) == 0);
 }
 
+void performPOST() {
+  const uint8_t beepCount = distanceSensor1Ok && distanceSensor2Ok ? 1 : 3;
+
+  Serial.print("POST: ");
+
+  if (beepCount == 1) {
+    Serial.println("OK");
+  } else {
+    Serial.println("FAIL");
+  }
+
+  for (uint8_t index = 0; index < beepCount; index++) {
+    setBuzzer(true);
+    delay(POST_BEEP_ON_MS);
+    setBuzzer(false);
+
+    if (index + 1 < beepCount) {
+      delay(POST_BEEP_OFF_MS);
+    }
+  }
+
+  delay(POST_GAP_MS);
+}
+
 bool isAlarmActive() {
   return alarmActive;
 }

@@ -8,6 +8,8 @@ void initSimulation() {
   distance2ReadOk = false;
   distance1TimedOut = false;
   distance2TimedOut = false;
+  distance1OutOfRange = false;
+  distance2OutOfRange = false;
 }
 
 void printSimulationHelp() {
@@ -83,13 +85,15 @@ bool applySimulationInput() {
   }
 
   if (parseSimulationToken(simulationInputBuffer, "s1:", currentDistance1Mm)) {
-    distance1ReadOk = true;
+    distance1OutOfRange = currentDistance1Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance1Mm >= VL53L0X_MAX_SIGNAL_MM;
+    distance1ReadOk = !distance1OutOfRange;
     distance1TimedOut = false;
     updated = true;
   }
 
   if (parseSimulationToken(simulationInputBuffer, "s2:", currentDistance2Mm)) {
-    distance2ReadOk = true;
+    distance2OutOfRange = currentDistance2Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance2Mm >= VL53L0X_MAX_SIGNAL_MM;
+    distance2ReadOk = !distance2OutOfRange;
     distance2TimedOut = false;
     updated = true;
   }

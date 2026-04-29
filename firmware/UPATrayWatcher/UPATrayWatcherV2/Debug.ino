@@ -52,6 +52,8 @@ void printSensorLine() {
 
   if (!distanceSensor1Ok) {
     Serial.print("ERROR");
+  } else if (distance1OutOfRange) {
+    Serial.print("NO SIGNAL");
   } else if (distance1TimedOut) {
     Serial.print("TIMEOUT");
   } else if (distance1ReadOk) {
@@ -65,6 +67,8 @@ void printSensorLine() {
 
   if (!distanceSensor2Ok) {
     Serial.print("ERROR");
+  } else if (distance2OutOfRange) {
+    Serial.print("NO SIGNAL");
   } else if (distance2TimedOut) {
     Serial.print("TIMEOUT");
   } else if (distance2ReadOk) {

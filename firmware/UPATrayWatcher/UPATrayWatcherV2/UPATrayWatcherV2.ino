@@ -24,6 +24,8 @@ bool distance1ReadOk = false;
 bool distance2ReadOk = false;
 bool distance1TimedOut = false;
 bool distance2TimedOut = false;
+bool distance1OutOfRange = false;
+bool distance2OutOfRange = false;
 bool temperatureReadOk = false;
 bool humidityReadOk = false;
 
@@ -183,6 +185,8 @@ void setup() {
 }
 
 void loop() {
+  ESP.wdtFeed();
+
   const unsigned long now = millis();
   bool shouldPrint = false;
 
@@ -203,10 +207,17 @@ void loop() {
     lastDistanceReadAt = now;
     distance1TimedOut = false;
     distance2TimedOut = false;
+    distance1OutOfRange = false;
+    distance2OutOfRange = false;
 
     if (distanceSensor1Ok) {
       distance1ReadOk = readVL53L0X(distanceSensor1, currentDistance1Mm);
       distance1TimedOut = !distance1ReadOk;
+
+      if (distance1ReadOk && (currentDistance1Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance1Mm >= VL53L0X_MAX_SIGNAL_MM)) {
+        distance1OutOfRange = true;
+        distance1ReadOk = false;
+      }
     } else {
       distance1ReadOk = false;
     }
@@ -214,6 +225,11 @@ void loop() {
     if (distanceSensor2Ok) {
       distance2ReadOk = readVL53L0X(distanceSensor2, currentDistance2Mm);
       distance2TimedOut = !distance2ReadOk;
+
+      if (distance2ReadOk && (currentDistance2Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance2Mm >= VL53L0X_MAX_SIGNAL_MM)) {
+        distance2OutOfRange = true;
+        distance2ReadOk = false;
+      }
     } else {
       distance2ReadOk = false;
     }

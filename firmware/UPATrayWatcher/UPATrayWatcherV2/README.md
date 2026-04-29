@@ -45,6 +45,8 @@ Nilai utama ada di `Config.h`.
 | `TRAY_TRANSFER_GRACE_MS` | Waktu toleransi transfer dari S1 ke S2 setelah S1 lepas |
 | `SENSOR_DEBOUNCE_MS` | Waktu minimal sensor harus stabil sebelum dianggap berubah |
 | `VL53L0X_READ_INTERVAL_MS` | Interval baca VL53L0X |
+| `VL53L0X_MIN_SIGNAL_MM` | Batas bawah sinyal VL53L0X yang dianggap valid |
+| `VL53L0X_MAX_SIGNAL_MM` | Batas atas sinyal VL53L0X yang dianggap valid |
 | `DHT_READ_INTERVAL_MS` | Interval baca DHT22 |
 | `SIMULATION_MODE` | `1` untuk simulasi serial, `0` untuk sensor asli |
 | `SIMULATION_STATUS_INTERVAL_MS` | Interval cetak status otomatis saat simulation mode |
@@ -55,7 +57,7 @@ Nilai utama ada di `Config.h`.
 | `WARN_BEEP_OFF_MS` | Jarak OFF antar beep warning |
 | `WARN_BEEP_END_GAP_MS` | Jeda akhir setelah warning selesai |
 
-Dengan konfigurasi saat ini, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, perubahan sensor harus stabil selama `100 ms`, alarm final aktif setelah tray berada di slot selama `60000 ms` atau 1 menit, dan transfer lambat dari S1 ke S2 masih diterima selama `15000 ms`.
+Dengan konfigurasi saat ini, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, nilai VL53L0X valid jika `> 5 mm` dan `< 2000 mm`, perubahan sensor harus stabil selama `100 ms`, alarm final aktif setelah tray berada di slot selama `60000 ms` atau 1 menit, dan transfer lambat dari S1 ke S2 masih diterima selama `15000 ms`.
 
 Warning bertahap aktif untuk S2 dan nonaktif untuk S1. Warning akan berbunyi 1 kali di 10 detik, 2 kali di 20 detik, 3 kali di 30 detik, 4 kali di 40 detik, dan 5 kali di 50 detik. Saat 60 detik, alarm final berjalan looping seperti pattern S1, S2, atau all.
 
@@ -526,7 +528,7 @@ Format output serial:
 Temp: 22.0*c| Hum: 60.0| distance1: 150 mm| distance2: 42 mm| S1:empty| S2:empty [OFF]
 ```
 
-Jika sensor error atau timeout, output akan menampilkan `ERROR` atau `TIMEOUT` pada bagian sensor tersebut.
+Jika sensor error, timeout, atau sinyal di luar batas valid, output akan menampilkan `ERROR`, `TIMEOUT`, atau `NO SIGNAL` pada bagian sensor tersebut.
 
 Bagian akhir output adalah indikator software untuk simulasi atau debug tanpa LED built-in.
 
@@ -536,6 +538,7 @@ Bagian akhir output adalah indikator software untuk simulasi atau debug tanpa LE
 | `S1:3.2s` | Slot S1 terisi dan timer berjalan 3.2 detik |
 | `S2:empty` | Slot S2 kosong |
 | `S2:5.1s` | Slot S2 terisi dan timer berjalan 5.1 detik |
+| `NO SIGNAL` | Nilai VL53L0X di luar batas valid dan dianggap tidak ada objek |
 | `[OFF]` | Alarm mati |
 | `[S1]` | Alarm pattern S1 aktif |
 | `[S2]` | Alarm pattern S2 aktif |
@@ -783,11 +786,11 @@ input : s1:150 temp:24 hum:58
 output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:0.0s| S2:empty [OFF]
 
 tunggu sampai timeout
-output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:120.0s| S2:empty [S1]
+output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: ERROR| S1:60.0s| S2:empty [S1]
 
 input : s2:42
-output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: 42 mm| S1:120.2s| S2:empty [S1]
+output: Temp: 24.0*c| Hum: 58.0| distance1: 150 mm| distance2: 42 mm| S1:60.2s| S2:empty [S1]
 
 input : s1:250
-output: Temp: 24.0*c| Hum: 58.0| distance1: 250 mm| distance2: 42 mm| S1:empty| S2:120.4s [S2]
+output: Temp: 24.0*c| Hum: 58.0| distance1: 250 mm| distance2: 42 mm| S1:empty| S2:60.4s [S2]
 ```

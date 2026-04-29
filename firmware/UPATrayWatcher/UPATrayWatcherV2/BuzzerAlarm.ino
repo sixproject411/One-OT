@@ -129,9 +129,13 @@ void updateTraySlots(unsigned long now) {
     slotS1StartedAt = now;
   }
 
-  if (sensor2Detected && !previousSensor2Detected && !slotS2Occupied && !slotS1Occupied) {
-    slotS2Occupied = true;
-    slotS2StartedAt = now;
+  if (sensor2Detected && !previousSensor2Detected && !slotS2Occupied) {
+    const bool bothSensorsNewlyDetected = sensor1Detected && !previousSensor1Detected;
+
+    if (bothSensorsNewlyDetected || !slotS1Occupied) {
+      slotS2Occupied = true;
+      slotS2StartedAt = now;
+    }
   }
 
   if (!sensor1Detected && previousSensor1Detected) {

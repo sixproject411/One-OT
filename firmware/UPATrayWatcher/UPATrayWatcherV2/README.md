@@ -40,6 +40,7 @@ Nilai utama ada di `Config.h`.
 
 | Macro | Fungsi |
 | --- | --- |
+| `ACTIVE_PRESET` | Memilih preset timer aktif |
 | `TRAY_DETECT_THRESHOLD_MM` | Batas jarak agar sensor dianggap mendeteksi tray |
 | `TRAY_HOLD_MS` | Durasi maksimal tray boleh berada di slot sebelum alarm aktif |
 | `TRAY_TRANSFER_GRACE_MS` | Waktu toleransi transfer dari S1 ke S2 setelah S1 lepas |
@@ -57,9 +58,26 @@ Nilai utama ada di `Config.h`.
 | `WARN_BEEP_OFF_MS` | Jarak OFF antar beep warning |
 | `WARN_BEEP_END_GAP_MS` | Jeda akhir setelah warning selesai |
 
-Dengan konfigurasi saat ini, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, nilai VL53L0X valid jika `> 5 mm` dan `< 2000 mm`, perubahan sensor harus stabil selama `100 ms`, alarm final aktif setelah tray berada di slot selama `60000 ms` atau 1 menit, dan transfer lambat dari S1 ke S2 masih diterima selama `15000 ms`.
+Dengan konfigurasi saat ini, `ACTIVE_PRESET` bernilai `1`, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, nilai VL53L0X valid jika `> 5 mm` dan `< 2000 mm`, perubahan sensor harus stabil selama `100 ms`, alarm final aktif setelah tray berada di slot selama `60000 ms` atau 1 menit, dan transfer lambat dari S1 ke S2 masih diterima selama `15000 ms`.
 
 Warning bertahap aktif untuk S2 dan nonaktif untuk S1. Warning akan berbunyi 1 kali di 10 detik, 2 kali di 20 detik, 3 kali di 30 detik, 4 kali di 40 detik, dan 5 kali di 50 detik. Saat 60 detik, alarm final berjalan looping seperti pattern S1, S2, atau all.
+
+### Preset Timer
+
+Timer hold dan warning dipilih lewat `ACTIVE_PRESET` di `Config.h`.
+
+| Preset | Tujuan | Hold | Warning 1 | Warning 2 | Warning 3 | Warning 4 | Warning 5 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `1` | Testing | 1 menit | 10 detik | 20 detik | 30 detik | 40 detik | 50 detik |
+| `2` | Produksi | 12 menit | 7 menit | 8 menit | 9 menit | 10 menit | 11 menit |
+
+Untuk mengganti preset, ubah nilai ini lalu upload ulang firmware:
+
+```cpp
+#define ACTIVE_PRESET 2
+```
+
+Untuk menambah preset baru, tambahkan blok `#elif ACTIVE_PRESET == 3` di `Config.h`, lalu isi `TRAY_HOLD_MS` dan `WARN_THRESHOLD_1_MS` sampai `WARN_THRESHOLD_5_MS`.
 
 ## Cara Kerja Slot
 

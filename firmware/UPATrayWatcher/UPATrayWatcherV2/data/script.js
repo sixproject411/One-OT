@@ -150,6 +150,11 @@ async function loadConfig() {
 
 async function saveConfig(event) {
   event.preventDefault()
+
+  if (!window.confirm("Yakin menyimpan konfigurasi? ESP32 akan restart setelah config tersimpan.")) {
+    return
+  }
+
   const data = readConfigForm()
 
   if (!validateConfig(data)) {
@@ -174,8 +179,10 @@ async function saveConfig(event) {
     }
 
     fillConfigForm(result)
-    nodes.configMessage.textContent = "Config tersimpan. Nilai baru langsung dipakai dan tersimpan di Preferences."
+    nodes.configMessage.textContent = "Config tersimpan. ESP32 sedang restart. Tunggu beberapa detik sampai reconnect."
     setBadge(nodes.configStatus, "SAVED", "ok")
+    setBadge(nodes.connection, "RESTARTING", "bad")
+    await fetch("/api/restart", { method: "POST" })
   } catch (error) {
     console.error(error)
     nodes.configMessage.textContent = error.message

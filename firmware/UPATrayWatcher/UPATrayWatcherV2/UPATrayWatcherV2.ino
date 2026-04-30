@@ -10,7 +10,9 @@
 #include "esp_task_wdt.h"
 #include "esp_system.h"
 #include "esp_private/periph_ctrl.h"
+#include "soc/soc.h"
 #include "soc/periph_defs.h"
+#include "soc/rtc_cntl_reg.h"
 
 #include "Config.h"
 
@@ -220,6 +222,7 @@ const unsigned long indicatorPatternS2[INDICATOR_PATTERN_S2_LEN] = {
 };
 
 void setup() {
+  initPowerProtection();
   Serial.begin(SERIAL_BAUD);
   initConfig();
   initWatchdogs();

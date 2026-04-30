@@ -249,6 +249,10 @@ void updateTraySlots(unsigned long now) {
       slotS2Occupied = true;
       slotS2StartedAt = now;
       resetWarningFlags(slotS2WarningFired);
+    } else {
+      slotS2Occupied = true;
+      slotS2StartedAt = now;
+      resetWarningFlags(slotS2WarningFired);
     }
   }
 
@@ -259,6 +263,10 @@ void updateTraySlots(unsigned long now) {
       copyWarningFlags(slotS2WarningFired, slotS1WarningFired);
       prefillExpiredWarnings(slotS2WarningFired, slotS2StartedAt, now);
       clearPendingTransfer();
+    } else if (slotS1Occupied && slotS2Occupied && now - slotS2StartedAt <= TRAY_TRANSFER_GRACE_MS) {
+      slotS2StartedAt = slotS1StartedAt;
+      copyWarningFlags(slotS2WarningFired, slotS1WarningFired);
+      prefillExpiredWarnings(slotS2WarningFired, slotS2StartedAt, now);
     } else if (slotS1Occupied && !slotS2Occupied) {
       startPendingTransfer(slotS1StartedAt, slotS1WarningFired, now);
     }

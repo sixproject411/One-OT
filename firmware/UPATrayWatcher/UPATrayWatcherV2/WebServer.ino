@@ -115,7 +115,8 @@ String buildStatusJson() {
 void initWebServer() {
   LittleFS.begin(true);
   WiFi.mode(WIFI_AP);
-  WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS);
+  const String apSsid = String(WIFI_AP_SSID_PREFIX) + "-" + WiFi.macAddress();
+  WiFi.softAP(apSsid.c_str(), WIFI_AP_PASS);
 
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
     request->redirect("/index.html");

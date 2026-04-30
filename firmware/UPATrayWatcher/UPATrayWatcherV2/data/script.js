@@ -1,5 +1,5 @@
 const state = {
-  pollTimer: null,
+  source: null,
 }
 
 const nodes = {
@@ -63,8 +63,8 @@ function updateDistance(valueNode, statusNode, value, status) {
 
 function updateDashboard(data) {
   setBadge(nodes.connection, "LIVE", "ok")
-  nodes.temp.textContent = Number(data.temp).toFixed(1)
-  nodes.hum.textContent = Number(data.hum).toFixed(1)
+  nodes.temp.textContent = data.temp === null ? "--" : Number(data.temp).toFixed(1)
+  nodes.hum.textContent = data.hum === null ? "--" : Number(data.hum).toFixed(1)
   setBadge(nodes.envStatus, data.tempOk && data.humOk ? "OK" : "ERROR", data.tempOk && data.humOk ? "ok" : "bad")
 
   updateDistance(nodes.d1, nodes.d1Status, data.d1, data.d1Status)
@@ -83,23 +83,32 @@ function updateDashboard(data) {
   nodes.uptime.textContent = formatUptime(data.uptime)
 }
 
-async function fetchStatus() {
-  try {
-    const response = await fetch(`/api/status?t=${Date.now()}`, { cache: "no-store" })
-
-    if (!response.ok) {
-      throw new Error("status")
-    }
-
-    updateDashboard(await response.json())
-  } catch (error) {
-    setBadge(nodes.connection, "RETRYING", "bad")
+function connectEvents() {
+  if (!window.EventSource) {
+    setBadge(nodes.connection, "UNSUPPORTED", "bad")
+    return
   }
+
+  state.source = new EventSource("/events")
+
+  state.source.addEventListener("open", () => {
+    setBadge(nodes.connection, "CONNECTED", "ok")
+  })
+
+  state.source.addEventListener("status", (event) => {
+    try {
+      updateDashboard(JSON.parse(event.data))
+    } catch (error) {
+      console.error(error)
+      setBadge(nodes.connection, "BAD DATA", "bad")
+    }
+  })
+
+  state.source.addEventListener("error", () => {
+    if (state.source.readyState !== EventSource.OPEN) {
+      setBadge(nodes.connection, "RETRYING", "bad")
+    }
+  })
 }
 
-function startPolling() {
-  fetchStatus()
-  state.pollTimer = setInterval(fetchStatus, 500)
-}
-
-window.addEventListener("load", startPolling)
+window.addEventListener("load", connectEvents)

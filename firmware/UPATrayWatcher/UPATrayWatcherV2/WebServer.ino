@@ -48,6 +48,15 @@ void appendJsonBool(String &json, bool value) {
   json += value ? "true" : "false";
 }
 
+void appendJsonFloat(String &json, float value, unsigned int decimals) {
+  if (isnan(value) || isinf(value)) {
+    json += "null";
+    return;
+  }
+
+  json += String(value, decimals);
+}
+
 String buildStatusJson() {
   const unsigned long now = millis();
   String json;
@@ -57,9 +66,9 @@ String buildStatusJson() {
   json += "\"uptime\":";
   json += now / 1000UL;
   json += ",\"temp\":";
-  json += String(currentTemperature, 1);
+  appendJsonFloat(json, currentTemperature, 1);
   json += ",\"hum\":";
-  json += String(currentHumidity, 1);
+  appendJsonFloat(json, currentHumidity, 1);
   json += ",\"tempOk\":";
   appendJsonBool(json, temperatureReadOk);
   json += ",\"humOk\":";
@@ -108,17 +117,51 @@ void initWebServer() {
   WiFi.mode(WIFI_AP);
   WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS);
 
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
+    request->redirect("/index.html");
+  });
+
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest *request) {
     request->send(200, "application/json", buildStatusJson());
   });
 
-  server.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
+  events.onConnect([](AsyncEventSourceClient *client) {
+    webServerClientCount++;
+    String status = buildStatusJson();
+    client->send(status, "status", millis(), 1000);
+  });
+
+  events.onDisconnect([](AsyncEventSourceClient *client) {
+    if (webServerClientCount > 0) {
+      webServerClientCount--;
+    }
+  });
+
+  server.addHandler(&events);
+
+  server.serveStatic("/index.html", LittleFS, "/index.html");
+  server.serveStatic("/style.css", LittleFS, "/style.css");
+  server.serveStatic("/script.js", LittleFS, "/script.js");
 
   server.onNotFound([](AsyncWebServerRequest *request) {
     request->send(404, "text/plain", "Not found");
   });
 
   server.begin();
+}
+
+void sendWebServerStatus(unsigned long now) {
+  if (webServerClientCount == 0) {
+    return;
+  }
+
+  if (now - lastWebServerStatusSentAt < WEB_SERVER_STATUS_INTERVAL_MS) {
+    return;
+  }
+
+  lastWebServerStatusSentAt = now;
+  String status = buildStatusJson();
+  events.send(status, "status", now);
 }
 
 #endif

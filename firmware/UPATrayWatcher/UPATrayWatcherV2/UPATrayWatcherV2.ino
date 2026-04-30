@@ -20,6 +20,7 @@ VL53L0X distanceSensor1;
 VL53L0X distanceSensor2;
 hw_timer_t *secondaryWatchdogTimer = nullptr;
 AsyncWebServer server(HTTP_PORT);
+AsyncEventSource events("/events");
 
 float currentTemperature = 0.0;
 float currentHumidity = 0.0;
@@ -54,6 +55,7 @@ unsigned long sensor1DebounceStartedAt = 0;
 unsigned long sensor2DebounceStartedAt = 0;
 unsigned long indicatorStepStartedAt = 0;
 unsigned long lastI2cRecoveryAt = 0;
+unsigned long lastWebServerStatusSentAt = 0;
 
 bool alarmActive = false;
 bool sensor1RawDetected = false;
@@ -78,6 +80,7 @@ bool pendingTransferWarningFired[WARN_STAGE_COUNT] = { false, false, false, fals
 volatile uint32_t secondaryWatchdogHeartbeat = 0;
 volatile uint32_t secondaryWatchdogLastHeartbeat = 0;
 volatile uint8_t secondaryWatchdogMissCount = 0;
+volatile size_t webServerClientCount = 0;
 
 uint8_t simulationInputLength = 0;
 uint8_t buzzerPatternIndex = 0;
@@ -283,6 +286,10 @@ void loop() {
 #endif
 
   updateTrayAlarm(now);
+
+#if ENABLE_WEB_SERVER && !SIMULATION_MODE
+  sendWebServerStatus(now);
+#endif
 
 #if SIMULATION_MODE
   if (now - lastSimulationStatusPrintedAt >= SIMULATION_STATUS_INTERVAL_MS) {

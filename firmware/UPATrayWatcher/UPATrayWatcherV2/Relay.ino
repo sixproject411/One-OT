@@ -1,8 +1,8 @@
 void initRelay() {
   pinMode(PIN_RELAY_BUZZER, OUTPUT);
-  pinMode(PIN_RELAY_SPARE, OUTPUT);
+  pinMode(PIN_RELAY_INDICATOR, OUTPUT);
   digitalWrite(PIN_RELAY_BUZZER, RELAY_INACTIVE_LEVEL);
-  digitalWrite(PIN_RELAY_SPARE, RELAY_INACTIVE_LEVEL);
+  digitalWrite(PIN_RELAY_INDICATOR, RELAY_INACTIVE_LEVEL);
   stopIndicator();
 }
 
@@ -10,13 +10,13 @@ void setBuzzer(bool on) {
   digitalWrite(PIN_RELAY_BUZZER, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
 }
 
-void setSpareRelay(bool on) {
-  digitalWrite(PIN_RELAY_SPARE, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
+void setIndicatorRelay(bool on) {
+  digitalWrite(PIN_RELAY_INDICATOR, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
 }
 
 void stopIndicator() {
 #if !INDICATOR_ENABLED
-  setSpareRelay(false);
+  setIndicatorRelay(false);
   return;
 #endif
 
@@ -25,12 +25,12 @@ void stopIndicator() {
   activeIndicatorPatternLength = 0;
   indicatorPatternIndex = 0;
   indicatorStepStartedAt = 0;
-  setSpareRelay(false);
+  setIndicatorRelay(false);
 }
 
 void startIndicatorPattern(const unsigned long *pattern, uint8_t patternLength, uint8_t patternId) {
 #if !INDICATOR_ENABLED
-  setSpareRelay(false);
+  setIndicatorRelay(false);
   return;
 #endif
 
@@ -43,12 +43,12 @@ void startIndicatorPattern(const unsigned long *pattern, uint8_t patternLength, 
   activeIndicatorPatternLength = patternLength;
   indicatorPatternIndex = 0;
   indicatorStepStartedAt = millis();
-  setSpareRelay(true);
+  setIndicatorRelay(true);
 }
 
 void updateIndicator() {
 #if !INDICATOR_ENABLED
-  setSpareRelay(false);
+  setIndicatorRelay(false);
   return;
 #endif
 
@@ -73,5 +73,5 @@ void updateIndicator() {
 
   indicatorPatternIndex = (indicatorPatternIndex + 1) % activeIndicatorPatternLength;
   indicatorStepStartedAt = now;
-  setSpareRelay((indicatorPatternIndex % 2) == 0);
+  setIndicatorRelay((indicatorPatternIndex % 2) == 0);
 }

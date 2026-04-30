@@ -63,7 +63,7 @@ Nilai utama ada di `Config.h`.
 | `POST_BEEP_ON_MS` | Durasi ON beep POST saat alat menyala |
 | `POST_BEEP_OFF_MS` | Jarak OFF antar beep POST gagal |
 | `POST_GAP_MS` | Jeda setelah POST selesai sebelum loop berjalan |
-| `INDICATOR_ENABLED` | Mengaktifkan atau mematikan relay indikator spare |
+| `INDICATOR_ENABLED` | Mengaktifkan atau mematikan relay indikator |
 | `INDICATOR_ON_MS` | Durasi ON relay indikator |
 | `INDICATOR_OFF_MS` | Jeda OFF pattern indikator S1 |
 | `INDICATOR_DOUBLE_OFF_MS` | Jeda pendek antar dua kedip indikator S2 |
@@ -540,7 +540,7 @@ Warning hanya berbunyi satu kali pada setiap threshold. Pattern final akan terus
 
 ## Pola Relay Indikator
 
-Relay indikator memakai `PIN_RELAY_SPARE` atau GPIO32. Pattern indikator berjalan terpisah dari buzzer.
+Relay indikator memakai `PIN_RELAY_INDICATOR` atau GPIO32. Pattern indikator berjalan terpisah dari buzzer.
 
 | Kondisi | Pattern indikator |
 | --- | --- |

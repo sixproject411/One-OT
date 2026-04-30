@@ -6,5 +6,11 @@ bool readDHT22(float &temperature, float &humidity) {
   temperature = dht.readTemperature();
   humidity = dht.readHumidity();
 
-  return !isnan(temperature) && !isnan(humidity);
+  const bool ok = !isnan(temperature) && !isnan(humidity);
+
+  if (!ok) {
+    dht.begin();
+  }
+
+  return ok;
 }

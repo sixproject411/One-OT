@@ -2,6 +2,9 @@
 #include <DHT.h>
 #include <VL53L0X.h>
 
+#include "esp_private/periph_ctrl.h"
+#include "soc/periph_defs.h"
+
 #include "Config.h"
 
 DHT dht(PIN_DHT, DHT_TYPE);
@@ -28,6 +31,8 @@ bool distance1OutOfRange = false;
 bool distance2OutOfRange = false;
 bool temperatureReadOk = false;
 bool humidityReadOk = false;
+bool i2cBus1Irrecoverable = false;
+bool i2cBus2Irrecoverable = false;
 
 unsigned long lastDHTReadAt = 0;
 unsigned long lastDistanceReadAt = 0;
@@ -69,8 +74,10 @@ uint8_t activeBuzzerPatternLength = 0;
 uint8_t indicatorPatternIndex = 0;
 uint8_t activeIndicatorPatternId = INDICATOR_PATTERN_IDLE;
 uint8_t activeIndicatorPatternLength = 0;
-uint8_t consecutiveI2cFailCount = 0;
-uint8_t consecutiveI2cRecoveryAttempts = 0;
+uint8_t consecutiveI2cFailCount1 = 0;
+uint8_t consecutiveI2cFailCount2 = 0;
+uint8_t consecutiveI2cRecoveryAttempts1 = 0;
+uint8_t consecutiveI2cRecoveryAttempts2 = 0;
 
 const unsigned long *activeBuzzerPattern = nullptr;
 const unsigned long *activeIndicatorPattern = nullptr;
@@ -229,7 +236,7 @@ void loop() {
     distance2OutOfRange = false;
 
     if (distanceSensor1Ok) {
-      distance1ReadOk = readVL53L0X(distanceSensor1, currentDistance1Mm);
+      distance1ReadOk = readVL53L0X(distanceSensor1, currentDistance1Mm, PIN_SDA_1, PIN_SCL_1);
       distance1TimedOut = !distance1ReadOk;
 
       if (distance1ReadOk && (currentDistance1Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance1Mm >= VL53L0X_MAX_SIGNAL_MM)) {
@@ -241,7 +248,7 @@ void loop() {
     }
 
     if (distanceSensor2Ok) {
-      distance2ReadOk = readVL53L0X(distanceSensor2, currentDistance2Mm);
+      distance2ReadOk = readVL53L0X(distanceSensor2, currentDistance2Mm, PIN_SDA_2, PIN_SCL_2);
       distance2TimedOut = !distance2ReadOk;
 
       if (distance2ReadOk && (currentDistance2Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance2Mm >= VL53L0X_MAX_SIGNAL_MM)) {

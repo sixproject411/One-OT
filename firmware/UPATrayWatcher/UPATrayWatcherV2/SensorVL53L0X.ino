@@ -15,8 +15,29 @@ void clearI2CBus(uint8_t sda, uint8_t scl) {
   pinMode(scl, INPUT_PULLUP);
 }
 
+bool isI2CBusIdle(uint8_t sda, uint8_t scl) {
+  return digitalRead(sda) == HIGH && digitalRead(scl) == HIGH;
+}
+
+void forceResetI2CPeripheral(uint8_t busIndex) {
+  if (busIndex == 0) {
+    periph_module_disable(PERIPH_I2C0_MODULE);
+    delay(I2C_RECOVERY_DELAY_MS);
+    periph_module_enable(PERIPH_I2C0_MODULE);
+    return;
+  }
+
+  periph_module_disable(PERIPH_I2C1_MODULE);
+  delay(I2C_RECOVERY_DELAY_MS);
+  periph_module_enable(PERIPH_I2C1_MODULE);
+}
+
 bool beginI2CBus(TwoWire &bus, uint8_t sda, uint8_t scl) {
   clearI2CBus(sda, scl);
+
+  if (!isI2CBusIdle(sda, scl)) {
+    return false;
+  }
 
   if (!bus.begin(sda, scl, I2C_FREQUENCY)) {
     return false;
@@ -47,76 +68,127 @@ bool initVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl) {
   return true;
 }
 
-bool readVL53L0X(VL53L0X &sensor, uint16_t &distanceMm) {
+bool readVL53L0X(VL53L0X &sensor, uint16_t &distanceMm, uint8_t sda, uint8_t scl) {
+  if (!isI2CBusIdle(sda, scl)) {
+    return false;
+  }
+
   distanceMm = sensor.readRangeContinuousMillimeters();
   return !sensor.timeoutOccurred();
 }
 
-bool recoverVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl) {
+bool recoverVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl, uint8_t busIndex) {
   bus.end();
   delay(I2C_RECOVERY_DELAY_MS);
+  forceResetI2CPeripheral(busIndex);
   return initVL53L0X(sensor, bus, sda, scl);
 }
 
-void recoverI2CBus(unsigned long now) {
+void resetI2CReadState(bool &readOk, bool &timedOut, bool &outOfRange) {
+  readOk = false;
+  timedOut = false;
+  outOfRange = false;
+}
+
+void recoverI2CBus(
+  unsigned long now,
+  VL53L0X &sensor,
+  TwoWire &bus,
+  uint8_t sda,
+  uint8_t scl,
+  uint8_t busIndex,
+  bool &sensorOk,
+  bool &readOk,
+  bool &timedOut,
+  bool &outOfRange) {
   lastI2cRecoveryAt = now;
-  distanceSensor1Ok = recoverVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1);
-  distanceSensor2Ok = recoverVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2);
+  sensorOk = recoverVL53L0X(sensor, bus, sda, scl, busIndex);
 
-  if (!distanceSensor1Ok) {
-    distance1ReadOk = false;
-    distance1TimedOut = false;
-    distance1OutOfRange = false;
-  }
-
-  if (!distanceSensor2Ok) {
-    distance2ReadOk = false;
-    distance2TimedOut = false;
-    distance2OutOfRange = false;
+  if (!sensorOk) {
+    resetI2CReadState(readOk, timedOut, outOfRange);
   }
 }
 
-void disableI2CBus() {
-  i2cBusIrrecoverable = true;
-  distanceSensor1Ok = false;
-  distanceSensor2Ok = false;
-  distance1ReadOk = false;
-  distance2ReadOk = false;
-  distance1TimedOut = false;
-  distance2TimedOut = false;
-  distance1OutOfRange = false;
-  distance2OutOfRange = false;
+void disableI2CBus(bool &busIrrecoverable, bool &sensorOk, bool &readOk, bool &timedOut, bool &outOfRange) {
+  busIrrecoverable = true;
+  sensorOk = false;
+  resetI2CReadState(readOk, timedOut, outOfRange);
+  i2cBusIrrecoverable = i2cBus1Irrecoverable && i2cBus2Irrecoverable;
+}
+
+void updateI2CRecoveryForSensor(
+  unsigned long now,
+  VL53L0X &sensor,
+  TwoWire &bus,
+  uint8_t sda,
+  uint8_t scl,
+  uint8_t busIndex,
+  bool &busIrrecoverable,
+  bool &sensorOk,
+  bool &readOk,
+  bool &timedOut,
+  bool &outOfRange,
+  uint8_t &failCount,
+  uint8_t &recoveryAttempts) {
+  if (busIrrecoverable) {
+    return;
+  }
+
+  const bool sensorFailed = !sensorOk || timedOut || sensor.last_status != 0 || !isI2CBusIdle(sda, scl);
+
+  if (!sensorFailed) {
+    failCount = 0;
+    recoveryAttempts = 0;
+    return;
+  }
+
+  if (failCount < I2C_RECOVERY_THRESHOLD) {
+    failCount++;
+  }
+
+  if (failCount < I2C_RECOVERY_THRESHOLD) {
+    return;
+  }
+
+  failCount = 0;
+
+  if (recoveryAttempts >= I2C_RECOVERY_MAX_ATTEMPTS) {
+    disableI2CBus(busIrrecoverable, sensorOk, readOk, timedOut, outOfRange);
+    return;
+  }
+
+  recoveryAttempts++;
+  recoverI2CBus(now, sensor, bus, sda, scl, busIndex, sensorOk, readOk, timedOut, outOfRange);
 }
 
 void updateI2CRecovery(unsigned long now) {
-  if (i2cBusIrrecoverable) {
-    return;
-  }
-
-  const bool sensor1Failed = !distanceSensor1Ok || distance1TimedOut || distanceSensor1.last_status != 0;
-  const bool sensor2Failed = !distanceSensor2Ok || distance2TimedOut || distanceSensor2.last_status != 0;
-
-  if (!sensor1Failed && !sensor2Failed) {
-    consecutiveI2cFailCount = 0;
-    consecutiveI2cRecoveryAttempts = 0;
-    return;
-  }
-
-  if (consecutiveI2cFailCount < I2C_RECOVERY_THRESHOLD) {
-    consecutiveI2cFailCount++;
-  }
-
-  if (consecutiveI2cFailCount < I2C_RECOVERY_THRESHOLD) {
-    return;
-  }
-
-  consecutiveI2cFailCount = 0;
-
-  if (consecutiveI2cRecoveryAttempts >= I2C_RECOVERY_MAX_ATTEMPTS) {
-    disableI2CBus();
-    return;
-  }
-
-  consecutiveI2cRecoveryAttempts++;
-  recoverI2CBus(now);
+  updateI2CRecoveryForSensor(
+    now,
+    distanceSensor1,
+    I2C_A,
+    PIN_SDA_1,
+    PIN_SCL_1,
+    0,
+    i2cBus1Irrecoverable,
+    distanceSensor1Ok,
+    distance1ReadOk,
+    distance1TimedOut,
+    distance1OutOfRange,
+    consecutiveI2cFailCount1,
+    consecutiveI2cRecoveryAttempts1);
+  updateI2CRecoveryForSensor(
+    now,
+    distanceSensor2,
+    I2C_B,
+    PIN_SDA_2,
+    PIN_SCL_2,
+    1,
+    i2cBus2Irrecoverable,
+    distanceSensor2Ok,
+    distance2ReadOk,
+    distance2TimedOut,
+    distance2OutOfRange,
+    consecutiveI2cFailCount2,
+    consecutiveI2cRecoveryAttempts2);
+  i2cBusIrrecoverable = i2cBus1Irrecoverable && i2cBus2Irrecoverable;
 }

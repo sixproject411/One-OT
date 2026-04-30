@@ -24,6 +24,7 @@ const nodes = {
   configStatus: document.getElementById("config-status"),
   configForm: document.getElementById("config-form"),
   configReset: document.getElementById("config-reset"),
+  espRestart: document.getElementById("esp-restart"),
   configMessage: document.getElementById("config-message"),
   hold: document.getElementById("hold"),
   warn1: document.getElementById("warn1"),
@@ -199,6 +200,20 @@ async function resetConfig() {
   }
 }
 
+async function restartEsp() {
+  if (!window.confirm("Yakin restart ESP32 sekarang?")) {
+    return
+  }
+
+  try {
+    setBadge(nodes.connection, "RESTARTING", "bad")
+    nodes.configMessage.textContent = "ESP32 sedang restart. Tunggu beberapa detik sampai reconnect."
+    await fetch("/api/restart", { method: "POST" })
+  } catch (error) {
+    console.error(error)
+  }
+}
+
 function connectEvents() {
   if (!window.EventSource) {
     setBadge(nodes.connection, "UNSUPPORTED", "bad")
@@ -232,4 +247,5 @@ window.addEventListener("load", () => {
   loadConfig()
   nodes.configForm.addEventListener("submit", saveConfig)
   nodes.configReset.addEventListener("click", resetConfig)
+  nodes.espRestart.addEventListener("click", restartEsp)
 })

@@ -1,6 +1,10 @@
 #include <Wire.h>
 #include <DHT.h>
 #include <VL53L0X.h>
+#include <WiFi.h>
+#include <AsyncTCP.h>
+#include <ESPAsyncWebServer.h>
+#include <LittleFS.h>
 
 #include "esp_task_wdt.h"
 #include "esp_system.h"
@@ -15,6 +19,8 @@ TwoWire I2C_B = TwoWire(1);
 VL53L0X distanceSensor1;
 VL53L0X distanceSensor2;
 hw_timer_t *secondaryWatchdogTimer = nullptr;
+AsyncWebServer server(HTTP_PORT);
+AsyncWebSocket ws("/ws");
 
 float currentTemperature = 0.0;
 float currentHumidity = 0.0;
@@ -205,6 +211,9 @@ const unsigned long indicatorPatternS2[INDICATOR_PATTERN_S2_LEN] = {
 void setup() {
   Serial.begin(SERIAL_BAUD);
   initWatchdogs();
+#if !SIMULATION_MODE
+  initWebServer();
+#endif
   initRelay();
   initAlarm();
 #if SIMULATION_MODE
@@ -223,6 +232,11 @@ void loop() {
   feedWatchdogs();
   const unsigned long now = millis();
   bool shouldPrint = false;
+  bool shouldBroadcast = false;
+
+#if !SIMULATION_MODE
+  handleWebServer();
+#endif
 
 #if SIMULATION_MODE
   if (processSimulation()) {
@@ -235,6 +249,7 @@ void loop() {
     temperatureReadOk = dhtReadOk;
     humidityReadOk = dhtReadOk;
     shouldPrint = true;
+    shouldBroadcast = true;
   }
 
   if (now - lastDistanceReadAt >= VL53L0X_READ_INTERVAL_MS) {
@@ -271,10 +286,17 @@ void loop() {
     updateI2CRecovery(now);
 
     shouldPrint = true;
+    shouldBroadcast = true;
   }
 #endif
 
   updateTrayAlarm(now);
+
+#if !SIMULATION_MODE
+  if (shouldBroadcast) {
+    broadcastStatus();
+  }
+#endif
 
 #if SIMULATION_MODE
   if (now - lastSimulationStatusPrintedAt >= SIMULATION_STATUS_INTERVAL_MS) {

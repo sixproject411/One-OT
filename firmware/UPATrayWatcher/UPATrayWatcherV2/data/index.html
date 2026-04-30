@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>UPA Tray Watcher</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">UPA Tray Watcher V2</p>
+        <h1>Realtime Monitoring</h1>
+      </div>
+      <div class="connection" id="connection">CONNECTING</div>
+    </section>
+
+    <section class="grid">
+      <article class="card span-2">
+        <div class="card-head">
+          <span>Environment</span>
+          <strong id="env-status">WAITING</strong>
+        </div>
+        <div class="metrics two">
+          <div>
+            <p>Temperature</p>
+            <h2><span id="temp">--</span><small> C</small></h2>
+          </div>
+          <div>
+            <p>Humidity</p>
+            <h2><span id="hum">--</span><small> %</small></h2>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span>Distance S1</span>
+          <strong id="d1-status">WAITING</strong>
+        </div>
+        <div class="metric">
+          <h2><span id="d1">--</span><small> mm</small></h2>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <span>Distance S2</span>
+          <strong id="d2-status">WAITING</strong>
+        </div>
+        <div class="metric">
+          <h2><span id="d2">--</span><small> mm</small></h2>
+        </div>
+      </article>
+
+      <article class="card slot" id="slot-s1-card">
+        <div class="card-head">
+          <span>Slot S1</span>
+          <strong id="s1-status">EMPTY</strong>
+        </div>
+        <div class="metric">
+          <h2 id="s1-time">00:00</h2>
+        </div>
+      </article>
+
+      <article class="card slot" id="slot-s2-card">
+        <div class="card-head">
+          <span>Slot S2</span>
+          <strong id="s2-status">EMPTY</strong>
+        </div>
+        <div class="metric">
+          <h2 id="s2-time">00:00</h2>
+        </div>
+      </article>
+
+      <article class="card span-2">
+        <div class="card-head">
+          <span>Alarm</span>
+          <strong id="alarm-status">OFF</strong>
+        </div>
+        <div class="health-row">
+          <span>Pattern</span>
+          <b id="alarm-pattern">OFF</b>
+        </div>
+        <div class="health-row">
+          <span>I2C Bus</span>
+          <b id="i2c-status">WAITING</b>
+        </div>
+        <div class="health-row">
+          <span>Uptime</span>
+          <b id="uptime">--</b>
+        </div>
+      </article>
+    </section>
+  </main>
+  <script src="/script.js"></script>
+</body>
+</html>

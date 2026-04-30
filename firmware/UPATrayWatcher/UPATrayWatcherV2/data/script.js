@@ -46,25 +46,32 @@ function formatUptime(seconds) {
 }
 
 function updateDistance(valueNode, statusNode, value, status) {
-  valueNode.textContent = value
-
   if (status === "OK") {
+    valueNode.textContent = `${value} mm`
     setBadge(statusNode, "OK", "ok")
     return
   }
 
   if (status === "NO_SIGNAL") {
+    valueNode.textContent = "NO SIGNAL"
     setBadge(statusNode, "NO SIGNAL", "")
     return
   }
 
-  setBadge(statusNode, status, "bad")
+  if (status === "TIMEOUT") {
+    valueNode.textContent = "TIMEOUT"
+    setBadge(statusNode, "TIMEOUT", "bad")
+    return
+  }
+
+  valueNode.textContent = "ERROR"
+  setBadge(statusNode, "ERROR", "bad")
 }
 
 function updateDashboard(data) {
   setBadge(nodes.connection, "LIVE", "ok")
-  nodes.temp.textContent = data.temp === null ? "--" : Number(data.temp).toFixed(1)
-  nodes.hum.textContent = data.hum === null ? "--" : Number(data.hum).toFixed(1)
+  nodes.temp.textContent = data.tempOk && data.temp !== null ? `${Number(data.temp).toFixed(1)}*c` : "ERROR"
+  nodes.hum.textContent = data.humOk && data.hum !== null ? Number(data.hum).toFixed(1) : "ERROR"
   setBadge(nodes.envStatus, data.tempOk && data.humOk ? "OK" : "ERROR", data.tempOk && data.humOk ? "ok" : "bad")
 
   updateDistance(nodes.d1, nodes.d1Status, data.d1, data.d1Status)

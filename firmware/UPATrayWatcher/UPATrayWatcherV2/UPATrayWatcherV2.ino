@@ -54,6 +54,8 @@ unsigned long pendingTransferCreatedAt = 0;
 unsigned long sensor1DebounceStartedAt = 0;
 unsigned long sensor2DebounceStartedAt = 0;
 unsigned long indicatorStepStartedAt = 0;
+unsigned long lamp1StepStartedAt = 0;
+unsigned long lamp2StepStartedAt = 0;
 unsigned long lastI2cRecoveryAt = 0;
 unsigned long lastWebServerStatusSentAt = 0;
 
@@ -73,6 +75,8 @@ bool slotS2Occupied = false;
 bool alarmOneShot = false;
 bool pendingTransferActive = false;
 bool i2cBusIrrecoverable = false;
+bool lamp1Active = false;
+bool lamp2Active = false;
 bool slotS1WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
 bool slotS2WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
 bool pendingTransferWarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
@@ -89,6 +93,8 @@ uint8_t activeBuzzerPatternLength = 0;
 uint8_t indicatorPatternIndex = 0;
 uint8_t activeIndicatorPatternId = INDICATOR_PATTERN_IDLE;
 uint8_t activeIndicatorPatternLength = 0;
+uint8_t lamp1PatternIndex = 0;
+uint8_t lamp2PatternIndex = 0;
 uint8_t consecutiveI2cFailCount1 = 0;
 uint8_t consecutiveI2cFailCount2 = 0;
 uint8_t consecutiveI2cRecoveryAttempts1 = 0;
@@ -286,6 +292,7 @@ void loop() {
 #endif
 
   updateTrayAlarm(now);
+  updateLamps(now);
 
 #if ENABLE_WEB_SERVER && !SIMULATION_MODE
   sendWebServerStatus(now);

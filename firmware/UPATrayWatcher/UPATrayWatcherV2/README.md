@@ -31,6 +31,8 @@ S2 = VL53L0X sensor 2
 | VL53L0X S2 SCL | GPIO22 |
 | Relay buzzer | GPIO33 |
 | Relay indikator | GPIO32 |
+| Relay lampu 1 | GPIO26 |
+| Relay lampu 2 | GPIO27 |
 
 Kedua VL53L0X memakai alamat default `0x29`, tetapi dipasang di bus I2C berbeda. Jadi tidak perlu `XSHUT` atau perubahan address.
 
@@ -541,6 +543,7 @@ Warning hanya berbunyi satu kali pada setiap threshold. Pattern final akan terus
 ## Pola Relay Indikator
 
 Relay indikator memakai `PIN_RELAY_INDICATOR` atau GPIO32. Pattern indikator berjalan terpisah dari buzzer.
+Relay lampu 1 memakai `PIN_RELAY_LAMP_1` atau GPIO26 dan mengikuti pola timeout S1. Relay lampu 2 memakai `PIN_RELAY_LAMP_2` atau GPIO27 dan mengikuti pola timeout S2.
 
 | Kondisi | Pattern indikator |
 | --- | --- |

@@ -112,6 +112,24 @@ String buildStatusJson() {
   return json;
 }
 
+bool getPostedULong(AsyncWebServerRequest *request, const char *name, unsigned long &value) {
+  if (!request->hasParam(name, true)) {
+    return false;
+  }
+
+  value = strtoul(request->getParam(name, true)->value().c_str(), nullptr, 10);
+  return true;
+}
+
+String buildErrorJson(const String &error) {
+  String json;
+  json.reserve(80 + error.length());
+  json += "{\"error\":\"";
+  json += error;
+  json += "\"}";
+  return json;
+}
+
 void initWebServer() {
   LittleFS.begin(true);
   WiFi.mode(WIFI_AP);
@@ -124,6 +142,45 @@ void initWebServer() {
 
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest *request) {
     request->send(200, "application/json", buildStatusJson());
+  });
+
+  server.on("/api/config", HTTP_GET, [](AsyncWebServerRequest *request) {
+    request->send(200, "application/json", buildConfigJson());
+  });
+
+  server.on("/api/config", HTTP_POST, [](AsyncWebServerRequest *request) {
+    unsigned long holdMs = 0;
+    unsigned long warn1Ms = 0;
+    unsigned long warn2Ms = 0;
+    unsigned long warn3Ms = 0;
+    unsigned long warn4Ms = 0;
+    unsigned long warn5Ms = 0;
+
+    if (!getPostedULong(request, "trayHoldMs", holdMs) || !getPostedULong(request, "warnThreshold1Ms", warn1Ms) || !getPostedULong(request, "warnThreshold2Ms", warn2Ms) || !getPostedULong(request, "warnThreshold3Ms", warn3Ms) || !getPostedULong(request, "warnThreshold4Ms", warn4Ms) || !getPostedULong(request, "warnThreshold5Ms", warn5Ms)) {
+      request->send(400, "application/json", buildErrorJson("missing config value"));
+      return;
+    }
+
+    String error;
+    if (!isTimerConfigValid(holdMs, warn1Ms, warn2Ms, warn3Ms, warn4Ms, warn5Ms, error)) {
+      request->send(400, "application/json", buildErrorJson(error));
+      return;
+    }
+
+    applyTimerConfig(holdMs, warn1Ms, warn2Ms, warn3Ms, warn4Ms, warn5Ms);
+    saveTimerConfig();
+    request->send(200, "application/json", buildConfigJson());
+  });
+
+  server.on("/api/config/reset", HTTP_POST, [](AsyncWebServerRequest *request) {
+    resetTimerConfigToDefaults();
+    request->send(200, "application/json", buildConfigJson());
+  });
+
+  server.on("/api/restart", HTTP_POST, [](AsyncWebServerRequest *request) {
+    request->send(200, "text/plain", "restarting");
+    delay(100);
+    ESP.restart();
   });
 
   events.onConnect([](AsyncEventSourceClient *client) {

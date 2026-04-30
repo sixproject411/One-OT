@@ -92,8 +92,28 @@
           <b id="uptime">--</b>
         </div>
       </article>
+
+      <article class="card span-2 config-card">
+        <div class="card-head">
+          <span>Timer Config</span>
+          <strong id="config-status">WAITING</strong>
+        </div>
+        <form id="config-form" class="config-form">
+          <label>Warn 1 menit<input id="warn1" name="warnThreshold1Ms" type="number" min="1" step="1" required></label>
+          <label>Warn 2 menit<input id="warn2" name="warnThreshold2Ms" type="number" min="1" step="1" required></label>
+          <label>Warn 3 menit<input id="warn3" name="warnThreshold3Ms" type="number" min="1" step="1" required></label>
+          <label>Warn 4 menit<input id="warn4" name="warnThreshold4Ms" type="number" min="1" step="1" required></label>
+          <label>Warn 5 menit<input id="warn5" name="warnThreshold5Ms" type="number" min="1" step="1" required></label>
+          <label>Hold menit<input id="hold" name="trayHoldMs" type="number" min="1" step="1" required></label>
+          <div class="config-actions">
+            <button type="submit">Save</button>
+            <button type="button" id="config-reset">Reset Default</button>
+          </div>
+          <p id="config-message">hold harus lebih besar dari warn 5, warn 5 lebih besar dari warn 4, dan seterusnya.</p>
+        </form>
+      </article>
     </section>
   </main>
-  <script src="/script.js?v=4"></script>
+  <script src="/script.js?v=5"></script>
 </body>
 </html>

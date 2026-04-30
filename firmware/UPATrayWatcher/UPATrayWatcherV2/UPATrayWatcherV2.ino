@@ -5,6 +5,7 @@
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
+#include <Preferences.h>
 
 #include "esp_task_wdt.h"
 #include "esp_system.h"
@@ -21,6 +22,7 @@ VL53L0X distanceSensor2;
 hw_timer_t *secondaryWatchdogTimer = nullptr;
 AsyncWebServer server(HTTP_PORT);
 AsyncEventSource events("/events");
+Preferences configPrefs;
 
 float currentTemperature = 0.0;
 float currentHumidity = 0.0;
@@ -58,6 +60,7 @@ unsigned long lamp1StepStartedAt = 0;
 unsigned long lamp2StepStartedAt = 0;
 unsigned long lastI2cRecoveryAt = 0;
 unsigned long lastWebServerStatusSentAt = 0;
+unsigned long trayHoldMs = DEFAULT_TRAY_HOLD_MS;
 
 bool alarmActive = false;
 bool sensor1RawDetected = false;
@@ -102,12 +105,12 @@ uint8_t consecutiveI2cRecoveryAttempts2 = 0;
 
 const unsigned long *activeBuzzerPattern = nullptr;
 const unsigned long *activeIndicatorPattern = nullptr;
-const unsigned long warningThresholds[WARN_STAGE_COUNT] = {
-  WARN_THRESHOLD_1_MS,
-  WARN_THRESHOLD_2_MS,
-  WARN_THRESHOLD_3_MS,
-  WARN_THRESHOLD_4_MS,
-  WARN_THRESHOLD_5_MS,
+unsigned long warningThresholds[WARN_STAGE_COUNT] = {
+  DEFAULT_WARN_THRESHOLD_1_MS,
+  DEFAULT_WARN_THRESHOLD_2_MS,
+  DEFAULT_WARN_THRESHOLD_3_MS,
+  DEFAULT_WARN_THRESHOLD_4_MS,
+  DEFAULT_WARN_THRESHOLD_5_MS,
 };
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
   150UL,
@@ -218,6 +221,7 @@ const unsigned long indicatorPatternS2[INDICATOR_PATTERN_S2_LEN] = {
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
+  initConfig();
   initWatchdogs();
 #if ENABLE_WEB_SERVER && !SIMULATION_MODE
   initWebServer();

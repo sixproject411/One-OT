@@ -42,9 +42,8 @@ Nilai utama ada di `Config.h`.
 
 | Macro | Fungsi |
 | --- | --- |
-| `ACTIVE_PRESET` | Memilih preset timer aktif |
 | `TRAY_DETECT_THRESHOLD_MM` | Batas jarak agar sensor dianggap mendeteksi tray |
-| `TRAY_HOLD_MS` | Durasi maksimal tray boleh berada di slot sebelum alarm aktif |
+| `DEFAULT_TRAY_HOLD_MS` | Nilai default hold timer jika Preferences kosong atau invalid |
 | `TRAY_TRANSFER_GRACE_MS` | Waktu toleransi transfer dari S1 ke S2 setelah S1 lepas |
 | `SENSOR_DEBOUNCE_MS` | Waktu minimal sensor harus stabil sebelum dianggap berubah |
 | `VL53L0X_READ_INTERVAL_MS` | Interval baca VL53L0X |
@@ -58,7 +57,7 @@ Nilai utama ada di `Config.h`.
 | `SIMULATION_STATUS_INTERVAL_MS` | Interval cetak status otomatis saat simulation mode |
 | `WARN_ENABLED_SLOT_S1` | Mengaktifkan atau mematikan warning bertahap untuk slot S1 |
 | `WARN_ENABLED_SLOT_S2` | Mengaktifkan atau mematikan warning bertahap untuk slot S2 |
-| `WARN_THRESHOLD_1_MS` sampai `WARN_THRESHOLD_5_MS` | Waktu warning 1 sampai 5 beep |
+| `DEFAULT_WARN_THRESHOLD_1_MS` sampai `DEFAULT_WARN_THRESHOLD_5_MS` | Nilai default warning 1 sampai 5 jika Preferences kosong atau invalid |
 | `WARN_BEEP_ON_MS` | Durasi ON tiap beep warning |
 | `WARN_BEEP_OFF_MS` | Jarak OFF antar beep warning |
 | `WARN_BEEP_END_GAP_MS` | Jeda akhir setelah warning selesai |
@@ -71,7 +70,7 @@ Nilai utama ada di `Config.h`.
 | `INDICATOR_DOUBLE_OFF_MS` | Jeda pendek antar dua kedip indikator S2 |
 | `INDICATOR_END_GAP_MS` | Jeda akhir pattern indikator S2 |
 
-Dengan konfigurasi saat ini, `ACTIVE_PRESET` bernilai `2`, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, nilai VL53L0X valid jika `> 5 mm` dan `< 2000 mm`, perubahan sensor harus stabil selama `100 ms`, alarm final aktif setelah tray berada di slot selama `720000 ms` atau 12 menit, dan transfer lambat dari S1 ke S2 masih diterima selama `15000 ms`.
+Dengan konfigurasi default produksi, sensor dianggap mendeteksi tray jika jarak `< 200 mm`, nilai VL53L0X valid jika `> 5 mm` dan `< 2000 mm`, perubahan sensor harus stabil selama `100 ms`, alarm final aktif setelah tray berada di slot selama `720000 ms` atau 12 menit, dan transfer lambat dari S1 ke S2 masih diterima selama `15000 ms`.
 
 Warning bertahap aktif untuk S2 dan nonaktif untuk S1. Warning akan berbunyi 1 kali di 7 menit, 2 kali di 8 menit, 3 kali di 9 menit, 4 kali di 10 menit, dan 5 kali di 11 menit. Saat 12 menit, alarm final berjalan looping seperti pattern S1, S2, atau all.
 
@@ -79,22 +78,20 @@ Firmware memakai timeout Wire, clear bus, dan re-init VL53L0X jika I2C gagal ber
 
 Saat alat menyala, POST membunyikan 1 beep jika kedua VL53L0X berhasil init. Jika salah satu atau kedua VL53L0X gagal init, POST membunyikan 3 beep dan serial menampilkan `POST: FAIL`.
 
-### Preset Timer
+### Timer Runtime
 
-Timer hold dan warning dipilih lewat `ACTIVE_PRESET` di `Config.h`.
+Timer hold dan warning bisa diubah dari halaman web dan disimpan di Preferences ESP32. Nilai default produksi dipakai saat Preferences masih kosong atau invalid.
 
-| Preset | Tujuan | Hold | Warning 1 | Warning 2 | Warning 3 | Warning 4 | Warning 5 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| `1` | Testing | 1 menit | 10 detik | 20 detik | 30 detik | 40 detik | 50 detik |
-| `2` | Produksi | 12 menit | 7 menit | 8 menit | 9 menit | 10 menit | 11 menit |
+| Nilai | Default |
+| --- | --- |
+| Hold | 12 menit |
+| Warning 1 | 7 menit |
+| Warning 2 | 8 menit |
+| Warning 3 | 9 menit |
+| Warning 4 | 10 menit |
+| Warning 5 | 11 menit |
 
-Untuk mengganti preset, ubah nilai ini lalu upload ulang firmware:
-
-```cpp
-#define ACTIVE_PRESET 2
-```
-
-Untuk menambah preset baru, tambahkan blok `#elif ACTIVE_PRESET == 3` di `Config.h`, lalu isi `TRAY_HOLD_MS` dan `WARN_THRESHOLD_1_MS` sampai `WARN_THRESHOLD_5_MS`.
+Urutan wajib valid: `hold > warning 5 > warning 4 > warning 3 > warning 2 > warning 1`. Jika nilai dari Preferences melanggar urutan ini saat boot, firmware mengembalikan timer ke default produksi.
 
 ## Cara Kerja Slot
 

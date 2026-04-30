@@ -156,6 +156,62 @@ small {
   color: var(--text);
 }
 
+.config-card {
+  min-height: 0;
+}
+
+.config-form {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 22px;
+}
+
+.config-form label {
+  color: var(--muted);
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.config-form input {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--text);
+  font-size: 18px;
+  padding: 12px;
+}
+
+.config-actions {
+  display: flex;
+  gap: 10px;
+  grid-column: 1 / -1;
+}
+
+.config-actions button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--blue);
+  color: #02111c;
+  cursor: pointer;
+  font-weight: 800;
+  padding: 12px 16px;
+}
+
+.config-actions button + button {
+  background: transparent;
+  color: var(--text);
+}
+
+#config-message {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+}
+
 @media (max-width: 820px) {
   .grid {
     grid-template-columns: 1fr;
@@ -171,6 +227,10 @@ small {
   }
 
   .metrics.two {
+    grid-template-columns: 1fr;
+  }
+
+  .config-form {
     grid-template-columns: 1fr;
   }
 }

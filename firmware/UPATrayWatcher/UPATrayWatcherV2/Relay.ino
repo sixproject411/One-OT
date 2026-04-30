@@ -59,8 +59,8 @@ void updateLampPattern(bool &active, uint8_t &patternIndex, unsigned long &stepS
 }
 
 void updateLamps(unsigned long now) {
-  const bool slotS1TimedOut = slotS1Occupied && now - slotS1StartedAt >= TRAY_HOLD_MS;
-  const bool slotS2TimedOut = slotS2Occupied && now - slotS2StartedAt >= TRAY_HOLD_MS;
+  const bool slotS1TimedOut = slotS1Occupied && now - slotS1StartedAt >= trayHoldMs;
+  const bool slotS2TimedOut = slotS2Occupied && now - slotS2StartedAt >= trayHoldMs;
 
   if (slotS1TimedOut) {
     updateLampPattern(lamp1Active, lamp1PatternIndex, lamp1StepStartedAt, buzzerPatternS1, BUZZER_PATTERN_S1_LEN, setRelayLamp1, now);

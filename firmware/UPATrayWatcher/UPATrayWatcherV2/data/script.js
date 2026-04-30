@@ -21,6 +21,16 @@ const nodes = {
   alarmPattern: document.getElementById("alarm-pattern"),
   i2cStatus: document.getElementById("i2c-status"),
   uptime: document.getElementById("uptime"),
+  configStatus: document.getElementById("config-status"),
+  configForm: document.getElementById("config-form"),
+  configReset: document.getElementById("config-reset"),
+  configMessage: document.getElementById("config-message"),
+  hold: document.getElementById("hold"),
+  warn1: document.getElementById("warn1"),
+  warn2: document.getElementById("warn2"),
+  warn3: document.getElementById("warn3"),
+  warn4: document.getElementById("warn4"),
+  warn5: document.getElementById("warn5"),
 }
 
 function setBadge(node, text, type) {
@@ -43,6 +53,14 @@ function formatUptime(seconds) {
   const minutes = Math.floor((seconds % 3600) / 60)
   const remain = seconds % 60
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(remain).padStart(2, "0")}`
+}
+
+function msToMinutes(value) {
+  return Math.round(value / 60000)
+}
+
+function minutesToMs(value) {
+  return Math.round(Number(value) * 60000)
 }
 
 function updateDistance(valueNode, statusNode, value, status) {
@@ -90,6 +108,97 @@ function updateDashboard(data) {
   nodes.uptime.textContent = formatUptime(data.uptime)
 }
 
+function fillConfigForm(data) {
+  nodes.hold.value = msToMinutes(data.trayHoldMs)
+  nodes.warn1.value = msToMinutes(data.warnThreshold1Ms)
+  nodes.warn2.value = msToMinutes(data.warnThreshold2Ms)
+  nodes.warn3.value = msToMinutes(data.warnThreshold3Ms)
+  nodes.warn4.value = msToMinutes(data.warnThreshold4Ms)
+  nodes.warn5.value = msToMinutes(data.warnThreshold5Ms)
+  setBadge(nodes.configStatus, "LOADED", "ok")
+}
+
+function readConfigForm() {
+  return {
+    trayHoldMs: minutesToMs(nodes.hold.value),
+    warnThreshold1Ms: minutesToMs(nodes.warn1.value),
+    warnThreshold2Ms: minutesToMs(nodes.warn2.value),
+    warnThreshold3Ms: minutesToMs(nodes.warn3.value),
+    warnThreshold4Ms: minutesToMs(nodes.warn4.value),
+    warnThreshold5Ms: minutesToMs(nodes.warn5.value),
+  }
+}
+
+function validateConfig(data) {
+  return data.trayHoldMs > data.warnThreshold5Ms && data.warnThreshold5Ms > data.warnThreshold4Ms && data.warnThreshold4Ms > data.warnThreshold3Ms && data.warnThreshold3Ms > data.warnThreshold2Ms && data.warnThreshold2Ms > data.warnThreshold1Ms && data.warnThreshold1Ms > 0
+}
+
+async function loadConfig() {
+  try {
+    const response = await fetch("/api/config", { cache: "no-store" })
+    if (!response.ok) {
+      throw new Error("config load failed")
+    }
+
+    fillConfigForm(await response.json())
+  } catch (error) {
+    console.error(error)
+    setBadge(nodes.configStatus, "ERROR", "bad")
+  }
+}
+
+async function saveConfig(event) {
+  event.preventDefault()
+  const data = readConfigForm()
+
+  if (!validateConfig(data)) {
+    setBadge(nodes.configStatus, "INVALID", "bad")
+    nodes.configMessage.textContent = "Urutan harus: hold > warn 5 > warn 4 > warn 3 > warn 2 > warn 1."
+    return
+  }
+
+  const body = new URLSearchParams()
+  Object.entries(data).forEach(([key, value]) => body.set(key, String(value)))
+
+  try {
+    const response = await fetch("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    })
+    const result = await response.json()
+
+    if (!response.ok) {
+      throw new Error(result.error || "config save failed")
+    }
+
+    fillConfigForm(result)
+    nodes.configMessage.textContent = "Config tersimpan. Nilai baru langsung dipakai dan tersimpan di Preferences."
+    setBadge(nodes.configStatus, "SAVED", "ok")
+  } catch (error) {
+    console.error(error)
+    nodes.configMessage.textContent = error.message
+    setBadge(nodes.configStatus, "ERROR", "bad")
+  }
+}
+
+async function resetConfig() {
+  try {
+    const response = await fetch("/api/config/reset", { method: "POST" })
+    if (!response.ok) {
+      throw new Error("config reset failed")
+    }
+
+    fillConfigForm(await response.json())
+    nodes.configMessage.textContent = "Config dikembalikan ke default produksi."
+    setBadge(nodes.configStatus, "DEFAULT", "ok")
+  } catch (error) {
+    console.error(error)
+    nodes.configMessage.textContent = error.message
+    setBadge(nodes.configStatus, "ERROR", "bad")
+  }
+}
+
 function connectEvents() {
   if (!window.EventSource) {
     setBadge(nodes.connection, "UNSUPPORTED", "bad")
@@ -118,4 +227,9 @@ function connectEvents() {
   })
 }
 
-window.addEventListener("load", connectEvents)
+window.addEventListener("load", () => {
+  connectEvents()
+  loadConfig()
+  nodes.configForm.addEventListener("submit", saveConfig)
+  nodes.configReset.addEventListener("click", resetConfig)
+})

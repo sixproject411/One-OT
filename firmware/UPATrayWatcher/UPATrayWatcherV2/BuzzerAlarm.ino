@@ -289,8 +289,8 @@ void updateTraySlots(unsigned long now) {
 void updateTrayAlarm(unsigned long now) {
   updateTraySlots(now);
 
-  const bool slotS1TimedOut = slotS1Occupied && now - slotS1StartedAt >= TRAY_HOLD_MS;
-  const bool slotS2TimedOut = slotS2Occupied && now - slotS2StartedAt >= TRAY_HOLD_MS;
+  const bool slotS1TimedOut = slotS1Occupied && now - slotS1StartedAt >= trayHoldMs;
+  const bool slotS2TimedOut = slotS2Occupied && now - slotS2StartedAt >= trayHoldMs;
 
   if (slotS1TimedOut && slotS2TimedOut) {
     startAlarm(buzzerPatternAll, BUZZER_PATTERN_ALL_LEN, ALARM_PATTERN_ALL, false);

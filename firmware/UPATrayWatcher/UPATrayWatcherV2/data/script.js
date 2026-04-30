@@ -1,6 +1,5 @@
 const state = {
-  socket: null,
-  reconnectTimer: null,
+  pollTimer: null,
 }
 
 const nodes = {
@@ -63,6 +62,7 @@ function updateDistance(valueNode, statusNode, value, status) {
 }
 
 function updateDashboard(data) {
+  setBadge(nodes.connection, "LIVE", "ok")
   nodes.temp.textContent = Number(data.temp).toFixed(1)
   nodes.hum.textContent = Number(data.hum).toFixed(1)
   setBadge(nodes.envStatus, data.tempOk && data.humOk ? "OK" : "ERROR", data.tempOk && data.humOk ? "ok" : "bad")
@@ -83,28 +83,23 @@ function updateDashboard(data) {
   nodes.uptime.textContent = formatUptime(data.uptime)
 }
 
-function connectWebSocket() {
-  const gateway = `ws://${window.location.hostname}/ws`
-  state.socket = new WebSocket(gateway)
+async function fetchStatus() {
+  try {
+    const response = await fetch(`/api/status?t=${Date.now()}`, { cache: "no-store" })
 
-  state.socket.onopen = () => {
-    setBadge(nodes.connection, "CONNECTED", "ok")
-    state.socket.send("status")
-  }
+    if (!response.ok) {
+      throw new Error("status")
+    }
 
-  state.socket.onmessage = (event) => {
-    updateDashboard(JSON.parse(event.data))
-  }
-
-  state.socket.onclose = () => {
-    setBadge(nodes.connection, "RECONNECTING", "bad")
-    clearTimeout(state.reconnectTimer)
-    state.reconnectTimer = setTimeout(connectWebSocket, 1500)
-  }
-
-  state.socket.onerror = () => {
-    state.socket.close()
+    updateDashboard(await response.json())
+  } catch (error) {
+    setBadge(nodes.connection, "RETRYING", "bad")
   }
 }
 
-window.addEventListener("load", connectWebSocket)
+function startPolling() {
+  fetchStatus()
+  state.pollTimer = setInterval(fetchStatus, 500)
+}
+
+window.addEventListener("load", startPolling)

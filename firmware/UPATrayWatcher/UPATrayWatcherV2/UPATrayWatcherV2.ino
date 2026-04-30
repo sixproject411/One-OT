@@ -20,7 +20,6 @@ VL53L0X distanceSensor1;
 VL53L0X distanceSensor2;
 hw_timer_t *secondaryWatchdogTimer = nullptr;
 AsyncWebServer server(HTTP_PORT);
-AsyncWebSocket ws("/ws");
 
 float currentTemperature = 0.0;
 float currentHumidity = 0.0;
@@ -232,11 +231,6 @@ void loop() {
   feedWatchdogs();
   const unsigned long now = millis();
   bool shouldPrint = false;
-  bool shouldBroadcast = false;
-
-#if ENABLE_WEB_SERVER && !SIMULATION_MODE
-  handleWebServer();
-#endif
 
 #if SIMULATION_MODE
   if (processSimulation()) {
@@ -249,7 +243,6 @@ void loop() {
     temperatureReadOk = dhtReadOk;
     humidityReadOk = dhtReadOk;
     shouldPrint = true;
-    shouldBroadcast = true;
   }
 
   if (now - lastDistanceReadAt >= VL53L0X_READ_INTERVAL_MS) {
@@ -286,17 +279,10 @@ void loop() {
     updateI2CRecovery(now);
 
     shouldPrint = true;
-    shouldBroadcast = true;
   }
 #endif
 
   updateTrayAlarm(now);
-
-#if ENABLE_WEB_SERVER && !SIMULATION_MODE
-  if (shouldBroadcast) {
-    broadcastStatus();
-  }
-#endif
 
 #if SIMULATION_MODE
   if (now - lastSimulationStatusPrintedAt >= SIMULATION_STATUS_INTERVAL_MS) {

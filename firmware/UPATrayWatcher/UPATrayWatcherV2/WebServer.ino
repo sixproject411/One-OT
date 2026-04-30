@@ -103,34 +103,10 @@ String buildStatusJson() {
   return json;
 }
 
-void onWebSocketEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *arg, uint8_t *data, size_t len) {
-  if (type == WS_EVT_CONNECT) {
-    client->text(buildStatusJson());
-    return;
-  }
-
-  if (type != WS_EVT_DATA) {
-    return;
-  }
-
-  AwsFrameInfo *info = (AwsFrameInfo *)arg;
-
-  if (!info->final || info->index != 0 || info->len != len || info->opcode != WS_TEXT) {
-    return;
-  }
-
-  if (len == 6 && memcmp(data, "status", 6) == 0) {
-    client->text(buildStatusJson());
-  }
-}
-
 void initWebServer() {
   LittleFS.begin(true);
   WiFi.mode(WIFI_AP);
   WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASS);
-
-  ws.onEvent(onWebSocketEvent);
-  server.addHandler(&ws);
 
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest *request) {
     request->send(200, "application/json", buildStatusJson());
@@ -143,14 +119,6 @@ void initWebServer() {
   });
 
   server.begin();
-}
-
-void handleWebServer() {
-  ws.cleanupClients();
-}
-
-void broadcastStatus() {
-  ws.textAll(buildStatusJson());
 }
 
 #endif

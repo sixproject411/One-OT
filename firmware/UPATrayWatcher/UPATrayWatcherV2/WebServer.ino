@@ -1,3 +1,5 @@
+#if ENABLE_WEB_SERVER
+
 const char *getAlarmPatternName() {
   if (i2cBusIrrecoverable) {
     return "I2C_DEAD";
@@ -150,3 +152,5 @@ void handleWebServer() {
 void broadcastStatus() {
   ws.textAll(buildStatusJson());
 }
+
+#endif

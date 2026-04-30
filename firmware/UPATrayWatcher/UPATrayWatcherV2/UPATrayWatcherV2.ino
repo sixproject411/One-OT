@@ -211,7 +211,7 @@ const unsigned long indicatorPatternS2[INDICATOR_PATTERN_S2_LEN] = {
 void setup() {
   Serial.begin(SERIAL_BAUD);
   initWatchdogs();
-#if !SIMULATION_MODE
+#if ENABLE_WEB_SERVER && !SIMULATION_MODE
   initWebServer();
 #endif
   initRelay();
@@ -234,7 +234,7 @@ void loop() {
   bool shouldPrint = false;
   bool shouldBroadcast = false;
 
-#if !SIMULATION_MODE
+#if ENABLE_WEB_SERVER && !SIMULATION_MODE
   handleWebServer();
 #endif
 
@@ -292,7 +292,7 @@ void loop() {
 
   updateTrayAlarm(now);
 
-#if !SIMULATION_MODE
+#if ENABLE_WEB_SERVER && !SIMULATION_MODE
   if (shouldBroadcast) {
     broadcastStatus();
   }

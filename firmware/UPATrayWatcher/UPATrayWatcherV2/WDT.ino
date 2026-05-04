@@ -35,6 +35,12 @@ void initTaskWatchdog() {
   esp_task_wdt_add(NULL);
 }
 
+void initInterruptWatchdogCheck() {
+#if defined(CONFIG_ESP_INT_WDT) && !CONFIG_ESP_INT_WDT
+  Serial.println("IWDT disabled by core config");
+#endif
+}
+
 void initSecondaryWatchdog() {
   secondaryWatchdogTimer = timerBegin(SECONDARY_WATCHDOG_TIMER_HZ);
 
@@ -47,6 +53,7 @@ void initSecondaryWatchdog() {
 }
 
 void initWatchdogs() {
+  initInterruptWatchdogCheck();
   initTaskWatchdog();
   initSecondaryWatchdog();
   feedWatchdogs();

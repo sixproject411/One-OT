@@ -19,20 +19,7 @@ bool isI2CBusIdle(uint8_t sda, uint8_t scl) {
   return digitalRead(sda) == HIGH && digitalRead(scl) == HIGH;
 }
 
-void forceResetI2CPeripheral(uint8_t busIndex) {
-  if (busIndex == 0) {
-    periph_module_disable(PERIPH_I2C0_MODULE);
-    delay(I2C_RECOVERY_DELAY_MS);
-    periph_module_enable(PERIPH_I2C0_MODULE);
-    return;
-  }
-
-  periph_module_disable(PERIPH_I2C1_MODULE);
-  delay(I2C_RECOVERY_DELAY_MS);
-  periph_module_enable(PERIPH_I2C1_MODULE);
-}
-
-bool beginI2CBus(TwoWire &bus, uint8_t sda, uint8_t scl) {
+bool beginI2CBus(SoftWire &bus, uint8_t sda, uint8_t scl) {
   clearI2CBus(sda, scl);
 
   if (!isI2CBusIdle(sda, scl)) {
@@ -43,11 +30,10 @@ bool beginI2CBus(TwoWire &bus, uint8_t sda, uint8_t scl) {
     return false;
   }
 
-  bus.setTimeOut(I2C_WIRE_TIMEOUT_MS);
   return true;
 }
 
-bool initVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl) {
+bool initVL53L0X(VL53L0XSoft &sensor, SoftWire &bus, uint8_t sda, uint8_t scl) {
   if (!beginI2CBus(bus, sda, scl)) {
     return false;
   }
@@ -68,7 +54,7 @@ bool initVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl) {
   return true;
 }
 
-bool readVL53L0X(VL53L0X &sensor, uint16_t &distanceMm, uint8_t sda, uint8_t scl) {
+bool readVL53L0X(VL53L0XSoft &sensor, uint16_t &distanceMm, uint8_t sda, uint8_t scl) {
   if (!isI2CBusIdle(sda, scl)) {
     return false;
   }
@@ -77,10 +63,8 @@ bool readVL53L0X(VL53L0X &sensor, uint16_t &distanceMm, uint8_t sda, uint8_t scl
   return !sensor.timeoutOccurred();
 }
 
-bool recoverVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl, uint8_t busIndex) {
-  bus.end();
+bool recoverVL53L0X(VL53L0XSoft &sensor, SoftWire &bus, uint8_t sda, uint8_t scl) {
   delay(I2C_RECOVERY_DELAY_MS);
-  forceResetI2CPeripheral(busIndex);
   return initVL53L0X(sensor, bus, sda, scl);
 }
 
@@ -92,17 +76,16 @@ void resetI2CReadState(bool &readOk, bool &timedOut, bool &outOfRange) {
 
 void recoverI2CBus(
   unsigned long now,
-  VL53L0X &sensor,
-  TwoWire &bus,
+  VL53L0XSoft &sensor,
+  SoftWire &bus,
   uint8_t sda,
   uint8_t scl,
-  uint8_t busIndex,
   bool &sensorOk,
   bool &readOk,
   bool &timedOut,
   bool &outOfRange) {
   lastI2cRecoveryAt = now;
-  sensorOk = recoverVL53L0X(sensor, bus, sda, scl, busIndex);
+  sensorOk = recoverVL53L0X(sensor, bus, sda, scl);
 
   if (!sensorOk) {
     resetI2CReadState(readOk, timedOut, outOfRange);
@@ -118,11 +101,10 @@ void disableI2CBus(bool &busIrrecoverable, bool &sensorOk, bool &readOk, bool &t
 
 void updateI2CRecoveryForSensor(
   unsigned long now,
-  VL53L0X &sensor,
-  TwoWire &bus,
+  VL53L0XSoft &sensor,
+  SoftWire &bus,
   uint8_t sda,
   uint8_t scl,
-  uint8_t busIndex,
   bool &busIrrecoverable,
   bool &sensorOk,
   bool &readOk,
@@ -158,7 +140,7 @@ void updateI2CRecoveryForSensor(
   }
 
   recoveryAttempts++;
-  recoverI2CBus(now, sensor, bus, sda, scl, busIndex, sensorOk, readOk, timedOut, outOfRange);
+  recoverI2CBus(now, sensor, bus, sda, scl, sensorOk, readOk, timedOut, outOfRange);
 }
 
 void updateI2CRecovery(unsigned long now) {
@@ -168,7 +150,6 @@ void updateI2CRecovery(unsigned long now) {
     I2C_A,
     PIN_SDA_1,
     PIN_SCL_1,
-    0,
     i2cBus1Irrecoverable,
     distanceSensor1Ok,
     distance1ReadOk,
@@ -182,7 +163,6 @@ void updateI2CRecovery(unsigned long now) {
     I2C_B,
     PIN_SDA_2,
     PIN_SCL_2,
-    1,
     i2cBus2Irrecoverable,
     distanceSensor2Ok,
     distance2ReadOk,

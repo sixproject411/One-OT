@@ -3,6 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  ChevronsUpDown,
   Edit,
   Loader2,
   PackagePlus,
@@ -36,6 +39,15 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Pagination,
+  PaginationContent,
+  PaginationEllipsis,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
 import {
   Select,
   SelectContent,
@@ -85,6 +97,7 @@ import {
   subscribeProductionLines,
   type ProductionLine,
 } from "@/features/quick-attendance/data/production-line-firestore"
+import { generatePageNumbers } from "@/lib/hooks/use-projects-filter"
 import { cn } from "@/lib/utils"
 
 interface MasterDataTabProps {
@@ -93,6 +106,14 @@ interface MasterDataTabProps {
 
 type EmployeeTypeFilter = "all" | EmployeeType
 type ActivityFilter = "all" | "active" | "inactive"
+type EmployeeSortColumn =
+  | "employeeNo"
+  | "employeeName"
+  | "employeeType"
+  | "employmentStatus"
+  | "isActive"
+
+const ITEMS_PER_PAGE = 10
 
 const INITIAL_FORM: AttendanceEmployeeFormData = {
   employeeNo: "",
@@ -141,6 +162,9 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
   const [searchQuery, setSearchQuery] = useState("")
   const [typeFilter, setTypeFilter] = useState<EmployeeTypeFilter>("all")
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all")
+  const [currentPage, setCurrentPage] = useState(1)
+  const [sortColumn, setSortColumn] = useState<EmployeeSortColumn>("employeeNo")
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc")
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingEmployee, setEditingEmployee] = useState<AttendanceEmployee | null>(null)
@@ -193,6 +217,49 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
     })
   }, [activityFilter, employees, searchQuery, typeFilter])
 
+  const sortedEmployees = useMemo(() => {
+    const direction = sortDirection === "asc" ? 1 : -1
+    return [...filteredEmployees].sort((first, second) => {
+      switch (sortColumn) {
+        case "employeeName":
+          return direction * first.employeeName.localeCompare(second.employeeName)
+        case "employeeType":
+          return direction * first.employeeType.localeCompare(second.employeeType)
+        case "employmentStatus":
+          return direction * first.employmentStatus.localeCompare(second.employmentStatus)
+        case "isActive":
+          return direction * Number(first.isActive) - direction * Number(second.isActive)
+        default:
+          return direction * first.employeeNo.localeCompare(second.employeeNo)
+      }
+    })
+  }, [filteredEmployees, sortColumn, sortDirection])
+
+  const totalPages = Math.max(1, Math.ceil(sortedEmployees.length / ITEMS_PER_PAGE))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedEmployees = useMemo(() => {
+    const startIndex = (safePage - 1) * ITEMS_PER_PAGE
+    return sortedEmployees.slice(startIndex, startIndex + ITEMS_PER_PAGE)
+  }, [safePage, sortedEmployees])
+
+  const handleSearchChange = useCallback(
+    (value: string) => {
+      setSearchQuery(value)
+      setCurrentPage(1)
+    },
+    [],
+  )
+
+  const handleTypeFilterChange = useCallback((value: EmployeeTypeFilter) => {
+    setTypeFilter(value)
+    setCurrentPage(1)
+  }, [])
+
+  const handleActivityFilterChange = useCallback((value: ActivityFilter) => {
+    setActivityFilter(value)
+    setCurrentPage(1)
+  }, [])
+
   const totalActiveEmployees = useMemo(
     () => employees.filter((employee) => employee.isActive).length,
     [employees],
@@ -221,6 +288,31 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
     setFormError(null)
     setDialogOpen(true)
   }, [])
+
+  const handleSort = useCallback((column: EmployeeSortColumn) => {
+    setSortColumn((current) => {
+      if (current === column) {
+        setSortDirection((direction) => (direction === "asc" ? "desc" : "asc"))
+        return current
+      }
+      setSortDirection("asc")
+      return column
+    })
+  }, [])
+
+  const renderSortIcon = useCallback(
+    (column: EmployeeSortColumn) => {
+      if (sortColumn !== column) {
+        return <ChevronsUpDown className="h-3.5 w-3.5 text-muted-foreground" />
+      }
+      return sortDirection === "asc" ? (
+        <ArrowUp className="h-3.5 w-3.5 text-muted-foreground" />
+      ) : (
+        <ArrowDown className="h-3.5 w-3.5 text-muted-foreground" />
+      )
+    },
+    [sortColumn, sortDirection],
+  )
 
   const handleSave = useCallback(async () => {
     if (!form.employeeNo.trim()) {
@@ -340,12 +432,17 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
               <Input
                 placeholder="Cari nomor TK, nama, tipe, atau status..."
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onChange={(event) => handleSearchChange(event.target.value)}
                 className="pl-9 text-sm"
               />
             </div>
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row">
-              <Select value={typeFilter} onValueChange={(value) => setTypeFilter(value as EmployeeTypeFilter)}>
+              <Select
+                value={typeFilter}
+                onValueChange={(value) =>
+                  handleTypeFilterChange(value as EmployeeTypeFilter)
+                }
+              >
                 <SelectTrigger className="w-full sm:w-[140px]">
                   <SelectValue placeholder="Tipe TK" />
                 </SelectTrigger>
@@ -358,7 +455,9 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
               </Select>
               <Select
                 value={activityFilter}
-                onValueChange={(value) => setActivityFilter(value as ActivityFilter)}
+                onValueChange={(value) =>
+                  handleActivityFilterChange(value as ActivityFilter)
+                }
               >
                 <SelectTrigger className="w-full sm:w-[140px]">
                   <SelectValue placeholder="Aktif" />
@@ -372,7 +471,7 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
             </div>
           </div>
 
-          {filteredEmployees.length === 0 ? (
+          {sortedEmployees.length === 0 ? (
             <div className="rounded-lg border border-dashed px-4 py-10 text-center">
               <Users className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
               <p className="text-sm font-medium">Belum ada data TK yang cocok</p>
@@ -386,16 +485,66 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>No TK</TableHead>
-                      <TableHead>Nama</TableHead>
-                      <TableHead>Tipe</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Aktif</TableHead>
+                      <TableHead>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
+                          onClick={() => handleSort("employeeNo")}
+                        >
+                          No TK
+                          {renderSortIcon("employeeNo")}
+                        </Button>
+                      </TableHead>
+                      <TableHead>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
+                          onClick={() => handleSort("employeeName")}
+                        >
+                          Nama
+                          {renderSortIcon("employeeName")}
+                        </Button>
+                      </TableHead>
+                      <TableHead>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
+                          onClick={() => handleSort("employeeType")}
+                        >
+                          Tipe
+                          {renderSortIcon("employeeType")}
+                        </Button>
+                      </TableHead>
+                      <TableHead>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
+                          onClick={() => handleSort("employmentStatus")}
+                        >
+                          Status
+                          {renderSortIcon("employmentStatus")}
+                        </Button>
+                      </TableHead>
+                      <TableHead>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
+                          onClick={() => handleSort("isActive")}
+                        >
+                          Aktif
+                          {renderSortIcon("isActive")}
+                        </Button>
+                      </TableHead>
                       <TableHead className="w-[120px] text-right">Aksi</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {filteredEmployees.map((employee) => (
+                    {paginatedEmployees.map((employee) => (
                       <TableRow key={employee.id}>
                         <TableCell className="font-medium">{employee.employeeNo}</TableCell>
                         <TableCell>{employee.employeeName}</TableCell>
@@ -438,7 +587,7 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
               </div>
 
               <div className="flex flex-col gap-2 sm:hidden">
-                {filteredEmployees.map((employee) => (
+                {paginatedEmployees.map((employee) => (
                   <div key={employee.id} className="rounded-lg border p-3">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 space-y-1">
@@ -480,6 +629,44 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
               </div>
             </>
           )}
+          {sortedEmployees.length > 0 && totalPages > 1 ? (
+            <Pagination>
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                    className={cn(
+                      safePage === 1 && "pointer-events-none opacity-50",
+                    )}
+                  />
+                </PaginationItem>
+                {generatePageNumbers(safePage, totalPages).map((page, index) => (
+                  <PaginationItem key={`${page}-${index}`}>
+                    {page === "..." ? (
+                      <PaginationEllipsis />
+                    ) : (
+                      <PaginationLink
+                        isActive={page === safePage}
+                        onClick={() => setCurrentPage(page)}
+                      >
+                        {page}
+                      </PaginationLink>
+                    )}
+                  </PaginationItem>
+                ))}
+                <PaginationItem>
+                  <PaginationNext
+                    onClick={() =>
+                      setCurrentPage(Math.min(totalPages, currentPage + 1))
+                    }
+                    className={cn(
+                      safePage === totalPages && "pointer-events-none opacity-50",
+                    )}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
+          ) : null}
         </CardContent>
       </Card>
 

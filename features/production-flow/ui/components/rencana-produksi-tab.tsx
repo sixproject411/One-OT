@@ -318,6 +318,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [lhpPershiftRows, setLhpPershiftRows] = useState<LhpInputFgPershiftRow[]>([])
   const reportMonthOptions = useMemo(() => buildReportMonthOptions(new Date()), [])
   const [weekGroupingConfig, setWeekGroupingConfig] = useState<ProductionFlowWeekGroupingConfig>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG)
+  const [weekGroupingMonth, setWeekGroupingMonth] = useState(reportMonth)
   const [weekGroupingDraftMode, setWeekGroupingDraftMode] = useState<GlobalWeekGroupingMode>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG.mode)
   const [weekGroupingDraftInput, setWeekGroupingDraftInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
   const [isSavingWeekGroupingConfig, setIsSavingWeekGroupingConfig] = useState(false)
@@ -2626,11 +2627,11 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }
 
   useEffect(() => {
-    if (!reportMonth) return
+    if (!weekGroupingMonth) return
 
     const unsubscribe = subscribeProductionFlowWeekGroupingConfig(
       projectId,
-      reportMonth,
+      weekGroupingMonth,
       (config) => {
         setWeekGroupingConfig(config)
         setWeekGroupingDraftMode(config.mode)
@@ -2642,7 +2643,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     )
 
     return unsubscribe
-  }, [projectId, reportMonth])
+  }, [projectId, weekGroupingMonth])
 
   const handleResetWeekGroupingDraft = useCallback(() => {
     setWeekGroupingDraftMode(weekGroupingConfig.mode)
@@ -2659,13 +2660,13 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       return
     }
 
-    if (!reportMonth) {
+    if (!weekGroupingMonth) {
       toast.error("Pilih bulan terlebih dahulu")
       return
     }
 
     setIsSavingWeekGroupingConfig(true)
-    const result = await saveProductionFlowWeekGroupingConfig(projectId, reportMonth, {
+    const result = await saveProductionFlowWeekGroupingConfig(projectId, weekGroupingMonth, {
       mode: weekGroupingDraftMode,
       customEndDays: globalCustomEndDays,
       updatedBy: {
@@ -2681,7 +2682,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     }
 
     toast.success("Konfigurasi week grouping berhasil disimpan")
-  }, [globalCustomEndDays, projectId, user, userProfile?.fullName, weekGroupingDraftMode, reportMonth])
+  }, [globalCustomEndDays, projectId, user, userProfile?.fullName, weekGroupingDraftMode, weekGroupingMonth])
 
   useEffect(() => {
     const unsubscribe = subscribePresetVisibilityConfig(
@@ -3095,7 +3096,9 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         />
 
       <WeekGroupingSettings
-        reportMonth={reportMonth}
+        reportMonthOptions={reportMonthOptions}
+        weekGroupingMonth={weekGroupingMonth}
+        onWeekGroupingMonthChange={setWeekGroupingMonth}
         weekGroupingMode={weekGroupingDraftMode}
           setWeekGroupingMode={setWeekGroupingDraftMode}
           weekGroupingCustomEndDaysInput={weekGroupingDraftInput}

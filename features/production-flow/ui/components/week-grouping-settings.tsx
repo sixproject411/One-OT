@@ -20,8 +20,25 @@ const WEEK_GROUPING_SUPPORTED_LABELS = [
   "BP",
 ]
 
+const MONTH_SELECT_OPTIONS = [
+  { value: "01", label: "Januari" },
+  { value: "02", label: "Februari" },
+  { value: "03", label: "Maret" },
+  { value: "04", label: "April" },
+  { value: "05", label: "Mei" },
+  { value: "06", label: "Juni" },
+  { value: "07", label: "Juli" },
+  { value: "08", label: "Agustus" },
+  { value: "09", label: "September" },
+  { value: "10", label: "Oktober" },
+  { value: "11", label: "November" },
+  { value: "12", label: "Desember" },
+] as const
+
 interface WeekGroupingSettingsProps {
-  reportMonth: string
+  reportMonthOptions: string[]
+  weekGroupingMonth: string
+  onWeekGroupingMonthChange: (value: string) => void
   weekGroupingMode: GlobalWeekGroupingMode
   setWeekGroupingMode: (value: GlobalWeekGroupingMode) => void
   weekGroupingCustomEndDaysInput: string
@@ -35,7 +52,9 @@ interface WeekGroupingSettingsProps {
 }
 
 export function WeekGroupingSettings({
-  reportMonth,
+  reportMonthOptions,
+  weekGroupingMonth,
+  onWeekGroupingMonthChange,
   weekGroupingMode,
   setWeekGroupingMode,
   weekGroupingCustomEndDaysInput,
@@ -54,6 +73,28 @@ export function WeekGroupingSettings({
       }).format(weekGroupingUpdatedAt)
     : "Belum pernah disimpan"
 
+  const [selectedYear = "", selectedMonthNumber = ""] =
+    weekGroupingMonth.split("-")
+  const reportYearOptions = Array.from(
+    new Set(
+      reportMonthOptions
+        .map((option) => option.split("-")[0])
+        .filter((year): year is string => Boolean(year)),
+    ),
+  ).sort()
+
+  const handleReportYearChange = (year: string) => {
+    onWeekGroupingMonthChange(
+      year && selectedMonthNumber ? `${year}-${selectedMonthNumber}` : "",
+    )
+  }
+
+  const handleReportMonthNumberChange = (monthNumber: string) => {
+    onWeekGroupingMonthChange(
+      selectedYear && monthNumber ? `${selectedYear}-${monthNumber}` : "",
+    )
+  }
+
   return (
     <TabsContent value="settings" className="space-y-4">
       <Card className="border-dashed bg-muted/20">
@@ -68,6 +109,43 @@ export function WeekGroupingSettings({
               </CardDescription>
             </div>
           </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,180px)_minmax(0,220px)]">
+            <div className="min-w-0 space-y-1">
+              <Label>Tahun</Label>
+              <Select value={selectedYear} onValueChange={handleReportYearChange}>
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Pilih tahun" />
+                </SelectTrigger>
+                <SelectContent>
+                  {reportYearOptions.map((year) => (
+                    <SelectItem key={year} value={year}>
+                      {year}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="min-w-0 space-y-1">
+              <Label>Bulan</Label>
+              <Select
+                value={selectedMonthNumber}
+                onValueChange={handleReportMonthNumberChange}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Pilih bulan" />
+                </SelectTrigger>
+                <SelectContent>
+                  {MONTH_SELECT_OPTIONS.map((month) => (
+                    <SelectItem key={month.value} value={month.value}>
+                      {month.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span>Terakhir simpan: {weekGroupingUpdatedText}</span>
             <span>
@@ -76,9 +154,6 @@ export function WeekGroupingSettings({
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <p className="text-sm text-muted-foreground">
-            Konfigurasi untuk bulan: <span className="font-medium text-foreground">{reportMonth || "-"}</span>
-          </p>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,180px)_minmax(0,1fr)]">
             <div className="min-w-0 space-y-1">
               <Label>Week Grouping</Label>

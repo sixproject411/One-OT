@@ -133,7 +133,8 @@ String buildErrorJson(const String &error) {
 void initWebServer() {
   LittleFS.begin(true);
   WiFi.mode(WIFI_AP);
-  const String apSsid = String(WIFI_AP_SSID_PREFIX) + "-" + WiFi.macAddress();
+  delay(100);
+  const String apSsid = String(WIFI_AP_SSID_PREFIX) + "-" + WiFi.softAPmacAddress();
   WiFi.softAP(apSsid.c_str(), WIFI_AP_PASS);
 
   server.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {

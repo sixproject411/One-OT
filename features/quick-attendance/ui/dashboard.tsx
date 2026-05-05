@@ -88,16 +88,25 @@ export function QuickAttendanceDashboard({
         </Card>
 
         <Tabs defaultValue="master-data" className="space-y-4">
-          <TabsList className="grid h-auto w-full grid-cols-1 gap-1 bg-muted/50 p-1 sm:grid-cols-3">
-            <TabsTrigger value="master-data" className="gap-2 text-xs sm:text-sm">
+          <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto bg-muted/50 p-1 sm:w-fit">
+            <TabsTrigger
+              value="master-data"
+              className="shrink-0 gap-2 whitespace-nowrap text-xs sm:text-sm"
+            >
               <Database className="h-4 w-4" />
               Master Data
             </TabsTrigger>
-            <TabsTrigger value="input-absensi" className="gap-2 text-xs sm:text-sm">
+            <TabsTrigger
+              value="input-absensi"
+              className="shrink-0 gap-2 whitespace-nowrap text-xs sm:text-sm"
+            >
               <ClipboardList className="h-4 w-4" />
               Input Absensi
             </TabsTrigger>
-            <TabsTrigger value="rekap" className="gap-2 text-xs sm:text-sm">
+            <TabsTrigger
+              value="rekap"
+              className="shrink-0 gap-2 whitespace-nowrap text-xs sm:text-sm"
+            >
               <FileSpreadsheet className="h-4 w-4" />
               Rekap
             </TabsTrigger>

@@ -125,6 +125,13 @@ type EmployeeSortColumn =
 type EmployeeColumnFilterMap = Partial<Record<EmployeeSortColumn, string[]>>
 
 const ITEMS_PER_PAGE = 10
+const COLUMN_LABELS: Record<EmployeeSortColumn, string> = {
+  employeeNo: "No TK",
+  employeeName: "Nama",
+  employeeType: "Tipe",
+  employmentStatus: "Status",
+  isActive: "Aktif",
+}
 
 const INITIAL_FORM: AttendanceEmployeeFormData = {
   employeeNo: "",
@@ -379,12 +386,27 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
     setCurrentPage(1)
   }, [])
 
+  const handleSortColumnChange = useCallback((column: EmployeeSortColumn) => {
+    setSortColumn(column)
+    setCurrentPage(1)
+  }, [])
+
+  const handleSortDirectionToggle = useCallback(() => {
+    setSortDirection((direction) => (direction === "asc" ? "desc" : "asc"))
+    setCurrentPage(1)
+  }, [])
+
   const clearColumnFilter = useCallback((column: EmployeeSortColumn) => {
     setColumnFilters((current) => {
       const next = { ...current }
       delete next[column]
       return next
     })
+    setCurrentPage(1)
+  }, [])
+
+  const clearAllColumnFilters = useCallback(() => {
+    setColumnFilters({})
     setCurrentPage(1)
   }, [])
 
@@ -498,6 +520,16 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
     },
     [clearColumnFilter, columnFilterOptions, columnFilters, handleSort, renderColumnFilterLabel, renderSortIcon, toggleColumnFilterValue],
   )
+
+  const activeColumnFilters = useMemo(() => {
+    return (Object.keys(columnFilters) as EmployeeSortColumn[])
+      .map((column) => {
+        const values = columnFilters[column]
+        if (!values || values.length === 0) return null
+        return { column, values }
+      })
+      .filter((item): item is { column: EmployeeSortColumn; values: string[] } => Boolean(item))
+  }, [columnFilters])
 
   const handleSave = useCallback(async () => {
     if (!form.employeeNo.trim()) {
@@ -722,6 +754,111 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
               </div>
 
               <div className="flex flex-col gap-2 sm:hidden">
+                <div className="rounded-lg border bg-muted/20 p-3">
+                  <div className="grid grid-cols-2 gap-2">
+                    <Select
+                      value={sortColumn}
+                      onValueChange={(value) =>
+                        handleSortColumnChange(value as EmployeeSortColumn)
+                      }
+                    >
+                      <SelectTrigger className="w-full min-h-11 text-xs">
+                        <SelectValue placeholder="Urutkan" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {Object.entries(COLUMN_LABELS).map(([column, label]) => (
+                          <SelectItem key={column} value={column}>
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11 justify-between gap-2 text-xs"
+                      onClick={handleSortDirectionToggle}
+                    >
+                      {sortDirection === "asc" ? "A-Z" : "Z-A"}
+                      {sortDirection === "asc" ? (
+                        <ArrowUp className="h-4 w-4" />
+                      ) : (
+                        <ArrowDown className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button type="button" variant="outline" className="min-h-11 text-xs">
+                          Filter Kolom
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="w-72">
+                        <div className="max-h-72 overflow-y-auto p-1">
+                          {(Object.keys(COLUMN_LABELS) as EmployeeSortColumn[]).map((column, index) => (
+                            <div key={column} className="space-y-1">
+                              {index > 0 ? <DropdownMenuSeparator /> : null}
+                              <DropdownMenuLabel className="flex items-center justify-between gap-2">
+                                {COLUMN_LABELS[column]}
+                                {(columnFilters[column] ?? []).length > 0 ? (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-auto px-2 py-0.5 text-[11px]"
+                                    onClick={() => clearColumnFilter(column)}
+                                  >
+                                    Clear
+                                  </Button>
+                                ) : null}
+                              </DropdownMenuLabel>
+                              <div className="max-h-40 overflow-y-auto">
+                                {columnFilterOptions[column].map((value) => (
+                                  <DropdownMenuCheckboxItem
+                                    key={`${column}-mobile-${value}`}
+                                    checked={
+                                      (columnFilters[column] ?? []).length === 0 ||
+                                      (columnFilters[column] ?? []).includes(value)
+                                    }
+                                    onSelect={(event) => event.preventDefault()}
+                                    onCheckedChange={() => toggleColumnFilterValue(column, value)}
+                                    className="text-xs"
+                                  >
+                                    {renderColumnFilterLabel(column, value)}
+                                  </DropdownMenuCheckboxItem>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    {activeColumnFilters.map((filter) => (
+                      <Badge key={filter.column} variant="secondary" className="gap-1 text-[11px]">
+                        {COLUMN_LABELS[filter.column]} · {filter.values.length}
+                        <button
+                          type="button"
+                          className="ml-1 rounded-full px-1 text-[10px]"
+                          onClick={() => clearColumnFilter(filter.column)}
+                        >
+                          ×
+                        </button>
+                      </Badge>
+                    ))}
+                    {activeColumnFilters.length > 0 ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 px-2 text-[11px]"
+                        onClick={clearAllColumnFilters}
+                      >
+                        Hapus semua
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
                 {paginatedEmployees.map((employee) => (
                   <div key={employee.id} className="rounded-lg border p-3">
                     <div className="flex items-start justify-between gap-3">

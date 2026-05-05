@@ -28,6 +28,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogClose,
@@ -64,6 +65,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
@@ -188,6 +198,7 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
   const [sortColumn, setSortColumn] = useState<EmployeeSortColumn>("employeeNo")
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc")
   const [columnFilters, setColumnFilters] = useState<EmployeeColumnFilterMap>({})
+  const [sheetFilterQuery, setSheetFilterQuery] = useState("")
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingEmployee, setEditingEmployee] = useState<AttendanceEmployee | null>(null)
@@ -445,6 +456,33 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
     },
     [],
   )
+
+  const normalizeFilterSearch = useCallback((value: string) => value.trim().toLowerCase(), [])
+
+  const filteredSheetOptions = useMemo(() => {
+    const query = normalizeFilterSearch(sheetFilterQuery)
+    if (!query) {
+      return columnFilterOptions
+    }
+
+    const matchesQuery = (column: EmployeeSortColumn, value: string) => {
+      const label = renderColumnFilterLabel(column, value)
+      return (
+        normalizeFilterSearch(String(value)).includes(query) ||
+        normalizeFilterSearch(String(label)).includes(query)
+      )
+    }
+
+    return (Object.keys(columnFilterOptions) as EmployeeSortColumn[]).reduce(
+      (acc, column) => {
+        acc[column] = columnFilterOptions[column].filter((value) =>
+          matchesQuery(column, value),
+        )
+        return acc
+      },
+      {} as Record<EmployeeSortColumn, string[]>,
+    )
+  }, [columnFilterOptions, normalizeFilterSearch, renderColumnFilterLabel, sheetFilterQuery])
 
   const renderSortIcon = useCallback(
     (column: EmployeeSortColumn) => {
@@ -788,52 +826,97 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
                     </Button>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
+                    <Sheet>
+                      <SheetTrigger asChild>
                         <Button type="button" variant="outline" className="min-h-11 text-xs">
                           Filter Kolom
                         </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start" className="w-72">
-                        <div className="max-h-72 overflow-y-auto p-1">
-                          {(Object.keys(COLUMN_LABELS) as EmployeeSortColumn[]).map((column, index) => (
-                            <div key={column} className="space-y-1">
-                              {index > 0 ? <DropdownMenuSeparator /> : null}
-                              <DropdownMenuLabel className="flex items-center justify-between gap-2">
-                                {COLUMN_LABELS[column]}
+                      </SheetTrigger>
+                    <SheetContent side="bottom" className="max-h-[80vh] gap-0 overflow-y-auto">
+                      <SheetHeader>
+                        <SheetTitle>Filter Kolom</SheetTitle>
+                      </SheetHeader>
+                      <div className="space-y-4 px-4 pb-4">
+                        <div className="relative">
+                          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                          <Input
+                            value={sheetFilterQuery}
+                            onChange={(event) => setSheetFilterQuery(event.target.value)}
+                            placeholder="Cari nilai filter..."
+                            className="pl-9 text-sm"
+                          />
+                        </div>
+                        {(Object.keys(COLUMN_LABELS) as EmployeeSortColumn[]).map((column, index) => {
+                          const sectionOptions = filteredSheetOptions[column]
+                          if (!sectionOptions || sectionOptions.length === 0) return null
+
+                          return (
+                            <div key={column} className="space-y-3">
+                              {index > 0 ? <div className="h-px bg-border" /> : null}
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="text-sm font-medium">{COLUMN_LABELS[column]}</p>
                                 {(columnFilters[column] ?? []).length > 0 ? (
                                   <Button
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    className="h-auto px-2 py-0.5 text-[11px]"
+                                    className="h-auto px-2 py-0.5 text-xs"
                                     onClick={() => clearColumnFilter(column)}
                                   >
                                     Clear
                                   </Button>
                                 ) : null}
-                              </DropdownMenuLabel>
-                              <div className="max-h-40 overflow-y-auto">
-                                {columnFilterOptions[column].map((value) => (
-                                  <DropdownMenuCheckboxItem
-                                    key={`${column}-mobile-${value}`}
-                                    checked={
-                                      (columnFilters[column] ?? []).length === 0 ||
-                                      (columnFilters[column] ?? []).includes(value)
-                                    }
-                                    onSelect={(event) => event.preventDefault()}
-                                    onCheckedChange={() => toggleColumnFilterValue(column, value)}
-                                    className="text-xs"
-                                  >
-                                    {renderColumnFilterLabel(column, value)}
-                                  </DropdownMenuCheckboxItem>
-                                ))}
+                              </div>
+                              <div className="max-h-44 space-y-2 overflow-y-auto pr-1">
+                                {sectionOptions.map((value) => {
+                                  const checked =
+                                    (columnFilters[column] ?? []).length === 0 ||
+                                    (columnFilters[column] ?? []).includes(value)
+                                  const id = `qa-filter-${column}-${value}`
+
+                                  return (
+                                    <label
+                                      key={`${column}-mobile-${value}`}
+                                      htmlFor={id}
+                                      className="flex min-h-11 items-center gap-3 rounded-md border px-3 py-2"
+                                    >
+                                      <Checkbox
+                                        id={id}
+                                        checked={checked}
+                                        onCheckedChange={() =>
+                                          toggleColumnFilterValue(column, value)
+                                        }
+                                      />
+                                      <span className="text-sm">
+                                        {renderColumnFilterLabel(column, value)}
+                                      </span>
+                                    </label>
+                                  )
+                                })}
                               </div>
                             </div>
-                          ))}
-                        </div>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                          )
+                        })}
+                      </div>
+                        <SheetFooter className="gap-2">
+                          {activeColumnFilters.length > 0 ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              className="w-full sm:w-auto"
+                              onClick={clearAllColumnFilters}
+                            >
+                              Hapus semua filter
+                            </Button>
+                          ) : null}
+                          <SheetClose asChild>
+                            <Button type="button" className="w-full sm:w-auto">
+                              Tutup
+                            </Button>
+                          </SheetClose>
+                        </SheetFooter>
+                      </SheetContent>
+                    </Sheet>
                     {activeColumnFilters.map((filter) => (
                       <Badge key={filter.column} variant="secondary" className="gap-1 text-[11px]">
                         {COLUMN_LABELS[filter.column]} · {filter.values.length}

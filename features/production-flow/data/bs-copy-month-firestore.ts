@@ -47,6 +47,54 @@ type BsCopyScope =
   | "eepe-manual-pershift"
   | "eepe-manual-per-gramasi"
 
+type BsCopyDocumentId =
+  | "bp-data"
+  | "bp-estimation"
+  | "bp-metric-visibility"
+  | "bp-table-config"
+  | "eepe-manual-data"
+  | "eepe-manual-estimation"
+  | "eepe-manual-table-config"
+  | "eepe-manual-pershift-data"
+  | "eepe-manual-pershift-table-config"
+  | "eepe-manual-per-gramasi-ppic-data"
+  | "eepe-manual-per-gramasi-data"
+  | "eepe-manual-per-gramasi-table-config"
+
+interface BsCopyDocumentOption {
+  id: BsCopyDocumentId
+  label: string
+}
+
+const BS_COPY_DOCUMENT_OPTIONS: Record<BsCopyScope, BsCopyDocumentOption[]> = {
+  bp: [
+    { id: "bp-data", label: "Data BP Rekap BS" },
+    { id: "bp-estimation", label: "Estimasi BP" },
+    { id: "bp-metric-visibility", label: "Visibility metric BP" },
+    { id: "bp-table-config", label: "Konfigurasi tabel BP" },
+  ],
+  "eepe-manual": [
+    { id: "eepe-manual-data", label: "Data EEPE Manual" },
+    { id: "eepe-manual-estimation", label: "Estimasi EEPE Manual" },
+    { id: "eepe-manual-table-config", label: "Konfigurasi tabel EEPE Manual" },
+  ],
+  "eepe-manual-pershift": [
+    { id: "eepe-manual-pershift-data", label: "Data EEPE Manual Pershift" },
+    {
+      id: "eepe-manual-pershift-table-config",
+      label: "Konfigurasi tabel EEPE Manual Pershift",
+    },
+  ],
+  "eepe-manual-per-gramasi": [
+    { id: "eepe-manual-per-gramasi-ppic-data", label: "Data PPIC Pershift" },
+    { id: "eepe-manual-per-gramasi-data", label: "Data EEPE Per Gramasi" },
+    {
+      id: "eepe-manual-per-gramasi-table-config",
+      label: "Konfigurasi tabel Per Gramasi",
+    },
+  ],
+}
+
 interface BsCopyUpdatedBy {
   uid: string
   fullName?: string
@@ -58,6 +106,7 @@ interface CopyBsMonthDataParams {
   sourceMonthKey: string
   targetMonthKeys: string[]
   updatedBy: BsCopyUpdatedBy
+  selectedDocumentIds?: BsCopyDocumentId[]
 }
 
 interface CopyBsMonthDataResult {
@@ -66,17 +115,35 @@ interface CopyBsMonthDataResult {
   copiedDocumentCount: number
 }
 
-type CopyOperation = (projectId: string, sourceMonthKey: string, targetMonthKey: string, updatedBy: BsCopyUpdatedBy) => Promise<number>
+type CopyDocumentSelection = ReadonlySet<BsCopyDocumentId> | null
+
+type CopyOperation = (
+  projectId: string,
+  sourceMonthKey: string,
+  targetMonthKey: string,
+  updatedBy: BsCopyUpdatedBy,
+  selectedDocumentIds: CopyDocumentSelection,
+) => Promise<number>
+
+function shouldCopyDocument(
+  selectedDocumentIds: CopyDocumentSelection,
+  documentId: BsCopyDocumentId,
+): boolean {
+  return !selectedDocumentIds || selectedDocumentIds.has(documentId)
+}
 
 const copyBpMonth: CopyOperation = async (
   projectId,
   sourceMonthKey,
   targetMonthKey,
   updatedBy,
+  selectedDocumentIds,
 ) => {
   let copiedCount = 0
 
-  const bpDoc = await getBpRekapBsByMonth(projectId, sourceMonthKey)
+  const bpDoc = shouldCopyDocument(selectedDocumentIds, "bp-data")
+    ? await getBpRekapBsByMonth(projectId, sourceMonthKey)
+    : null
   if (bpDoc) {
     const result = await saveBpRekapBsByMonth(projectId, targetMonthKey, {
       aoa: bpDoc.aoa,
@@ -87,7 +154,9 @@ const copyBpMonth: CopyOperation = async (
     copiedCount += 1
   }
 
-  const estimationDoc = await getBpBsEstimations(projectId, sourceMonthKey)
+  const estimationDoc = shouldCopyDocument(selectedDocumentIds, "bp-estimation")
+    ? await getBpBsEstimations(projectId, sourceMonthKey)
+    : null
   if (estimationDoc) {
     const result = await saveBpBsEstimations(projectId, {
       monthKey: targetMonthKey,
@@ -99,7 +168,9 @@ const copyBpMonth: CopyOperation = async (
     copiedCount += 1
   }
 
-  const metricVisibilityDoc = await getBpMetricVisibility(projectId, sourceMonthKey)
+  const metricVisibilityDoc = shouldCopyDocument(selectedDocumentIds, "bp-metric-visibility")
+    ? await getBpMetricVisibility(projectId, sourceMonthKey)
+    : null
   if (metricVisibilityDoc) {
     const result = await saveBpMetricVisibility(
       projectId,
@@ -111,7 +182,9 @@ const copyBpMonth: CopyOperation = async (
     copiedCount += 1
   }
 
-  const tableConfigDoc = await getBsBpTableConfig(projectId, sourceMonthKey)
+  const tableConfigDoc = shouldCopyDocument(selectedDocumentIds, "bp-table-config")
+    ? await getBsBpTableConfig(projectId, sourceMonthKey)
+    : null
   if (tableConfigDoc) {
     const result = await saveBsBpTableConfig(projectId, {
       monthKey: targetMonthKey,
@@ -130,10 +203,13 @@ const copyEepeManualMonth: CopyOperation = async (
   sourceMonthKey,
   targetMonthKey,
   updatedBy,
+  selectedDocumentIds,
 ) => {
   let copiedCount = 0
 
-  const manualDoc = await getEepeManualMonthlyByMonth(projectId, sourceMonthKey)
+  const manualDoc = shouldCopyDocument(selectedDocumentIds, "eepe-manual-data")
+    ? await getEepeManualMonthlyByMonth(projectId, sourceMonthKey)
+    : null
   if (manualDoc) {
     const result = await saveEepeManualMonthlyByMonth(projectId, targetMonthKey, {
       aoa: manualDoc.aoa,
@@ -144,7 +220,9 @@ const copyEepeManualMonth: CopyOperation = async (
     copiedCount += 1
   }
 
-  const estimationDoc = await getEepeManualEstimations(projectId, sourceMonthKey)
+  const estimationDoc = shouldCopyDocument(selectedDocumentIds, "eepe-manual-estimation")
+    ? await getEepeManualEstimations(projectId, sourceMonthKey)
+    : null
   if (estimationDoc) {
     const result = await saveEepeManualEstimations(projectId, {
       monthKey: targetMonthKey,
@@ -159,7 +237,9 @@ const copyEepeManualMonth: CopyOperation = async (
     copiedCount += 1
   }
 
-  const tableConfigDoc = await getBsEepeTableConfig(projectId, sourceMonthKey, "eepe-manual")
+  const tableConfigDoc = shouldCopyDocument(selectedDocumentIds, "eepe-manual-table-config")
+    ? await getBsEepeTableConfig(projectId, sourceMonthKey, "eepe-manual")
+    : null
   if (tableConfigDoc) {
     const result = await saveBsEepeTableConfig(projectId, {
       sourceKey: "eepe-manual",
@@ -179,10 +259,13 @@ const copyEepeManualPershiftMonth: CopyOperation = async (
   sourceMonthKey,
   targetMonthKey,
   updatedBy,
+  selectedDocumentIds,
 ) => {
   let copiedCount = 0
 
-  const pershiftDoc = await getEepeManualPershiftMonthlyByMonth(projectId, sourceMonthKey)
+  const pershiftDoc = shouldCopyDocument(selectedDocumentIds, "eepe-manual-pershift-data")
+    ? await getEepeManualPershiftMonthlyByMonth(projectId, sourceMonthKey)
+    : null
   if (pershiftDoc) {
     const result = await saveEepeManualPershiftMonthlyByMonth(projectId, targetMonthKey, {
       aoa: pershiftDoc.aoa,
@@ -193,7 +276,9 @@ const copyEepeManualPershiftMonth: CopyOperation = async (
     copiedCount += 1
   }
 
-  const tableConfigDoc = await getBsEepeTableConfig(projectId, sourceMonthKey, "eepe-manual-pershift")
+  const tableConfigDoc = shouldCopyDocument(selectedDocumentIds, "eepe-manual-pershift-table-config")
+    ? await getBsEepeTableConfig(projectId, sourceMonthKey, "eepe-manual-pershift")
+    : null
   if (tableConfigDoc) {
     const result = await saveBsEepeTableConfig(projectId, {
       sourceKey: "eepe-manual-pershift",
@@ -213,10 +298,13 @@ const copyEepeManualPerGramasiMonth: CopyOperation = async (
   sourceMonthKey,
   targetMonthKey,
   updatedBy,
+  selectedDocumentIds,
 ) => {
   let copiedCount = 0
 
-  const ppicDoc = await getEepeManualPpicPershiftMonthlyByMonth(projectId, sourceMonthKey)
+  const ppicDoc = shouldCopyDocument(selectedDocumentIds, "eepe-manual-per-gramasi-ppic-data")
+    ? await getEepeManualPpicPershiftMonthlyByMonth(projectId, sourceMonthKey)
+    : null
   if (ppicDoc) {
     const result = await saveEepeManualPpicPershiftMonthlyByMonth(projectId, targetMonthKey, {
       aoa: ppicDoc.aoa,
@@ -227,7 +315,9 @@ const copyEepeManualPerGramasiMonth: CopyOperation = async (
     copiedCount += 1
   }
 
-  const gramasiDoc = await getEepePerGramasiMonthlyByMonth(projectId, sourceMonthKey)
+  const gramasiDoc = shouldCopyDocument(selectedDocumentIds, "eepe-manual-per-gramasi-data")
+    ? await getEepePerGramasiMonthlyByMonth(projectId, sourceMonthKey)
+    : null
   if (gramasiDoc) {
     const result = await saveEepePerGramasiMonthlyByMonth(projectId, targetMonthKey, {
       aoa: gramasiDoc.aoa,
@@ -238,7 +328,9 @@ const copyEepeManualPerGramasiMonth: CopyOperation = async (
     copiedCount += 1
   }
 
-  const tableConfigDoc = await getBsEepePerGramasiTableConfig(projectId, sourceMonthKey)
+  const tableConfigDoc = shouldCopyDocument(selectedDocumentIds, "eepe-manual-per-gramasi-table-config")
+    ? await getBsEepePerGramasiTableConfig(projectId, sourceMonthKey)
+    : null
   if (tableConfigDoc) {
     const result = await saveBsEepePerGramasiTableConfig(projectId, {
       monthKey: targetMonthKey,
@@ -265,6 +357,7 @@ async function copyBsMonthData({
   sourceMonthKey,
   targetMonthKeys,
   updatedBy,
+  selectedDocumentIds,
 }: CopyBsMonthDataParams): Promise<CopyBsMonthDataResult> {
   const normalizedSourceMonthKey = sanitizeMonthKey(sourceMonthKey)
   if (!normalizedSourceMonthKey) {
@@ -288,6 +381,18 @@ async function copyBsMonthData({
   const skippedMonthKeys: string[] = []
   let copiedDocumentCount = 0
   const copyOperation = COPY_OPERATIONS[scope]
+  const validDocumentIds = new Set(
+    BS_COPY_DOCUMENT_OPTIONS[scope].map((option) => option.id),
+  )
+  const documentSelection = selectedDocumentIds
+    ? new Set(
+        selectedDocumentIds.filter((documentId) => validDocumentIds.has(documentId)),
+      )
+    : null
+
+  if (documentSelection && documentSelection.size === 0) {
+    throw new Error("Pilih minimal satu dokumen untuk disalin.")
+  }
 
   for (const targetMonthKey of normalizedTargets) {
     const copiedCount = await copyOperation(
@@ -295,6 +400,7 @@ async function copyBsMonthData({
       normalizedSourceMonthKey,
       targetMonthKey,
       updatedBy,
+      documentSelection,
     )
 
     if (copiedCount > 0) {
@@ -312,5 +418,11 @@ async function copyBsMonthData({
   }
 }
 
-export { copyBsMonthData }
-export type { BsCopyScope, BsCopyUpdatedBy, CopyBsMonthDataResult }
+export { BS_COPY_DOCUMENT_OPTIONS, copyBsMonthData }
+export type {
+  BsCopyDocumentId,
+  BsCopyDocumentOption,
+  BsCopyScope,
+  BsCopyUpdatedBy,
+  CopyBsMonthDataResult,
+}

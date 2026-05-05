@@ -10,7 +10,7 @@ import {
   useState,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import type { Alignment, Borders, Fill, Font } from "exceljs";
+import type { Alignment, Borders, Fill, Font, Workbook } from "exceljs";
 import * as XLSX from "xlsx-js-style";
 import { Copy, Database, FileSpreadsheet, Loader2, Palette } from "lucide-react";
 import { toast } from "sonner";
@@ -62,7 +62,9 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import {
+  BS_COPY_DOCUMENT_OPTIONS,
   copyBsMonthData,
+  type BsCopyDocumentId,
   type BsCopyScope,
 } from "@/features/production-flow/data/bs-copy-month-firestore";
 import {
@@ -77,29 +79,34 @@ import {
 } from "@/features/production-flow/data/bs-processing-style-firestore";
 import {
   DEFAULT_BS_BP_TABLE_CONFIG,
+  getBsBpTableConfig,
   saveBsBpTableConfig,
   subscribeBsBpTableConfig,
   type BsBpTableConfig,
 } from "@/features/production-flow/data/bs-bp-table-config-firestore";
 import {
   DEFAULT_BS_EEPE_TABLE_CONFIG,
+  getBsEepeTableConfig,
   saveBsEepeTableConfig,
   subscribeBsEepeTableConfig,
   type BsEepeTableConfig,
 } from "@/features/production-flow/data/bs-eepe-table-config-firestore";
 import {
   DEFAULT_BS_EEPE_PER_GRAMASI_TABLE_CONFIG,
+  getBsEepePerGramasiTableConfig,
   saveBsEepePerGramasiTableConfig,
   subscribeBsEepePerGramasiTableConfig,
   type BsEepePerGramasiTableConfig,
   type PerGramasiCoverageFilter,
 } from "@/features/production-flow/data/bs-eepe-per-gramasi-table-config-firestore";
 import {
+  getBpBsEstimations,
   saveBpBsEstimations,
   subscribeBpBsEstimations,
   type BpBsEstimationDocument,
 } from "@/features/production-flow/data/bp-bs-estimation-firestore";
 import {
+  getBpMetricVisibility,
   saveBpMetricVisibility,
   subscribeBpMetricVisibility,
 } from "@/features/production-flow/data/bp-metric-visibility-firestore";
@@ -109,22 +116,27 @@ import {
   type BpMetricGroup,
 } from "@/features/production-flow/ui/lib/bp-metric-filter";
 import {
+  getBpRekapBsByMonth,
   subscribeBpRekapBsByMonth,
   type BpRekapBsSavedDocument,
 } from "@/features/production-flow/data/bp-rekap-bs-firestore";
 import {
+  getEepeManualMonthlyByMonth,
   subscribeEepeManualMonthlyByMonth,
   type EepeManualSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-monthly-firestore";
 import {
+  getEepeManualPershiftMonthlyByMonth,
   subscribeEepeManualPershiftMonthlyByMonth,
   type EepeManualPershiftSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore";
 import {
+  getEepeManualPpicPershiftMonthlyByMonth,
   subscribeEepeManualPpicPershiftMonthlyByMonth,
   type EepeManualPpicPershiftSavedDocument,
 } from "@/features/production-flow/data/eepe-manual-ppic-pershift-monthly-firestore";
 import {
+  getEepePerGramasiMonthlyByMonth,
   subscribeEepePerGramasiMonthlyByMonth,
   type EepePerGramasiSavedDocument,
 } from "@/features/production-flow/data/eepe-per-gramasi-monthly-firestore";
@@ -133,6 +145,7 @@ import {
   type OeeEntrySavedDocument,
 } from "@/features/production-flow/data/oee-entry-firestore";
 import {
+  getEepeManualEstimations,
   saveEepeManualEstimations,
   subscribeEepeManualEstimations,
   type EepeManualEstimationDocument,
@@ -279,35 +292,6 @@ function getBsCopyScopeLabel(scope: BsCopyScope): string {
   }
 }
 
-function getBsCopyDocumentLabels(scope: BsCopyScope): string[] {
-  switch (scope) {
-    case "bp":
-      return [
-        "Data BP Rekap BS",
-        "Estimasi BP",
-        "Visibility metric BP",
-        "Konfigurasi tabel BP",
-      ];
-    case "eepe-manual":
-      return [
-        "Data EEPE Manual",
-        "Estimasi EEPE Manual",
-        "Konfigurasi tabel EEPE Manual",
-      ];
-    case "eepe-manual-pershift":
-      return [
-        "Data EEPE Manual Pershift",
-        "Konfigurasi tabel EEPE Manual Pershift",
-      ];
-    default:
-      return [
-        "Data PPIC Pershift",
-        "Data EEPE Per Gramasi",
-        "Konfigurasi tabel Per Gramasi",
-      ];
-  }
-}
-
 interface BsMonthCopyDialogProps {
   projectId: string;
   sourceMonthKey: string;
@@ -331,6 +315,9 @@ function BsMonthCopyDialog({
   const [open, setOpen] = useState(false);
   const [copyMode, setCopyMode] = useState<"single" | "all">("single");
   const [targetMonthKey, setTargetMonthKey] = useState("");
+  const [selectedDocumentIds, setSelectedDocumentIds] = useState<
+    BsCopyDocumentId[]
+  >([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const normalizedSourceMonthKey = sanitizeMonthKey(sourceMonthKey) ?? "";
@@ -343,7 +330,15 @@ function BsMonthCopyDialog({
   );
 
   const scopeLabel = getBsCopyScopeLabel(scope);
-  const documentLabels = getBsCopyDocumentLabels(scope);
+  const documentOptions = BS_COPY_DOCUMENT_OPTIONS[scope];
+  const allDocumentIds = useMemo(
+    () => documentOptions.map((option) => option.id),
+    [documentOptions],
+  );
+  const selectedDocumentIdSet = useMemo(
+    () => new Set(selectedDocumentIds),
+    [selectedDocumentIds],
+  );
   const normalizedTargetMonthKey = sanitizeMonthKey(targetMonthKey) ?? "";
   const canSubmitSingle =
     Boolean(normalizedSourceMonthKey) &&
@@ -356,8 +351,37 @@ function BsMonthCopyDialog({
     if (!open) {
       setCopyMode("single");
       setTargetMonthKey("");
+      setSelectedDocumentIds(allDocumentIds);
+      return;
     }
-  }, [open]);
+
+    setSelectedDocumentIds((current) =>
+      current.length > 0 ? current : allDocumentIds,
+    );
+  }, [allDocumentIds, open]);
+
+  const toggleDocumentSelection = (
+    documentId: BsCopyDocumentId,
+    checked: boolean,
+  ) => {
+    setSelectedDocumentIds((current) => {
+      if (checked) {
+        return current.includes(documentId) ? current : [...current, documentId];
+      }
+
+      return current.filter((currentDocumentId) => currentDocumentId !== documentId);
+    });
+  };
+
+  const handleSelectAllDocuments = () => {
+    setSelectedDocumentIds(allDocumentIds);
+  };
+
+  const handleClearDocuments = () => {
+    setSelectedDocumentIds([]);
+  };
+
+  const hasSelectedDocuments = selectedDocumentIds.length > 0;
 
   const handleSubmit = async () => {
     if (!updatedBy?.uid) {
@@ -373,6 +397,11 @@ function BsMonthCopyDialog({
       return;
     }
 
+    if (!hasSelectedDocuments) {
+      toast.error("Pilih minimal satu dokumen untuk disalin");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const result = await copyBsMonthData({
@@ -381,6 +410,7 @@ function BsMonthCopyDialog({
         sourceMonthKey: normalizedSourceMonthKey,
         targetMonthKeys,
         updatedBy,
+        selectedDocumentIds,
       });
 
       if (result.copiedMonthKeys.length === 0) {
@@ -421,7 +451,7 @@ function BsMonthCopyDialog({
         Salin
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto p-4 sm:max-w-lg sm:p-6">
           <DialogHeader>
             <DialogTitle>Salin {scopeLabel} ke bulan lain</DialogTitle>
             <DialogDescription>
@@ -489,13 +519,57 @@ function BsMonthCopyDialog({
             )}
 
             <div className="rounded-lg border bg-muted/20 p-3">
-              <p className="text-sm font-medium">Dokumen yang akan disalin</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {documentLabels.map((label) => (
-                  <Badge key={label} variant="secondary" className="text-[11px]">
-                    {label}
-                  </Badge>
-                ))}
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-sm font-medium">Dokumen yang akan disalin</p>
+                  <p className="text-xs text-muted-foreground">
+                    Pilih bagian yang ingin disalin ke bulan tujuan.
+                  </p>
+                </div>
+                <div className="flex gap-1.5">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-[11px]"
+                    onClick={handleSelectAllDocuments}
+                  >
+                    Semua
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 text-[11px]"
+                    onClick={handleClearDocuments}
+                  >
+                    Kosongkan
+                  </Button>
+                </div>
+              </div>
+
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {documentOptions.map((option) => {
+                  const checkboxId = `bs-copy-document-${scope}-${option.id}`;
+
+                  return (
+                    <label
+                      key={option.id}
+                      htmlFor={checkboxId}
+                      className="flex min-h-10 cursor-pointer items-start gap-2 rounded-md border bg-background/70 p-2 text-xs leading-snug transition-colors hover:bg-background"
+                    >
+                      <Checkbox
+                        id={checkboxId}
+                        checked={selectedDocumentIdSet.has(option.id)}
+                        onCheckedChange={(checked) =>
+                          toggleDocumentSelection(option.id, checked === true)
+                        }
+                        className="mt-0.5 shrink-0"
+                      />
+                      <span>{option.label}</span>
+                    </label>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -507,7 +581,11 @@ function BsMonthCopyDialog({
             <Button
               type="button"
               onClick={handleSubmit}
-              disabled={isSubmitting || (copyMode === "single" ? !canSubmitSingle : !canSubmitAll)}
+              disabled={
+                isSubmitting ||
+                !hasSelectedDocuments ||
+                (copyMode === "single" ? !canSubmitSingle : !canSubmitAll)
+              }
             >
               {isSubmitting ? (
                 <>
@@ -880,26 +958,30 @@ interface StyledBsExcelExportOptions {
   fixedDataColumnWidth?: number;
   alignDataCells?: boolean;
   maxWidth?: number;
+  skipBodyTintOnEmptyCells?: boolean;
 }
 
-async function exportStyledBsExcel({
-  unitCol,
-  freezeCols = 0,
-  exportAoa,
-  activeTableStyle,
-  sheetName,
-  baseFileName,
-  headerRows,
-  getRowTint,
-  getCellTint,
-  getExtraFontColorArgb,
-  dataStartCol,
-  fixedDataColumnWidth,
-  alignDataCells = false,
-  maxWidth = 40,
-}: StyledBsExcelExportOptions): Promise<void> {
-  const ExcelJS = await import("exceljs");
-  const wb = new ExcelJS.Workbook();
+type StyledBsWorkbookSheet = Omit<StyledBsExcelExportOptions, "baseFileName">;
+
+function addStyledBsWorksheet(
+  wb: Workbook,
+  {
+    unitCol,
+    freezeCols = 0,
+    exportAoa,
+    activeTableStyle,
+    sheetName,
+    headerRows,
+    getRowTint,
+    getCellTint,
+    getExtraFontColorArgb,
+    dataStartCol,
+    fixedDataColumnWidth,
+    alignDataCells = false,
+    maxWidth = 40,
+    skipBodyTintOnEmptyCells = false,
+  }: StyledBsWorkbookSheet,
+): void {
   const rows = exportAoa.length;
   const cols = exportAoa[0]?.length ?? 0;
   const xSplit = freezeCols ?? 0;
@@ -997,6 +1079,10 @@ async function exportStyledBsExcel({
       const value = exportAoa[r]?.[c];
       const cellTint = getCellTint(r, c);
       const isDataCell = r >= headerRows && dataStartCol !== undefined && c >= dataStartCol;
+      const isBlankBodyCell =
+        skipBodyTintOnEmptyCells &&
+        r >= headerRows &&
+        (value === "" || value === null || value === undefined);
 
       cell.value =
         value === null || value === undefined ? null : (value as string | number | boolean | Date);
@@ -1010,30 +1096,30 @@ async function exportStyledBsExcel({
         cell.fill = fillHeaderM;
         cell.font = { ...headerFont, color: { argb: headerMediumTextArgb } };
         cell.alignment = centerAlign;
-      } else if (rowTint === "total") {
+      } else if (rowTint === "total" && !isBlankBodyCell) {
         cell.fill = fillTotal;
         cell.font = { bold: true, size: 10, color: { argb: totalTextArgb } };
-      } else if (rowTint === "subtotal") {
+      } else if (rowTint === "subtotal" && !isBlankBodyCell) {
         cell.fill = fillSubtotal;
         cell.font = { bold: true, size: 10, color: { argb: subtotalTextArgb } };
       }
 
-      if (cellTint === "period") {
+      if (!isBlankBodyCell && cellTint === "period") {
         cell.fill = fillPeriod;
         cell.font = { ...(cell.font ?? {}), color: { argb: periodTextArgb } };
-      } else if (cellTint === "ytd") {
+      } else if (!isBlankBodyCell && cellTint === "ytd") {
         cell.fill = fillYtd;
         cell.font = { ...(cell.font ?? {}), color: { argb: ytdTextArgb } };
-      } else if (cellTint === "grand") {
+      } else if (!isBlankBodyCell && cellTint === "grand") {
         cell.fill = fillGrand;
         cell.font = { ...(cell.font ?? {}), color: { argb: grandTextArgb } };
-      } else if (cellTint === "pct-bad") {
+      } else if (!isBlankBodyCell && cellTint === "pct-bad") {
         cell.fill = fillPctBad;
         cell.font = { ...(cell.font ?? {}), color: { argb: pctBadTextArgb } };
-      } else if (cellTint === "pct-equal") {
+      } else if (!isBlankBodyCell && cellTint === "pct-equal") {
         cell.fill = fillPctEqual;
         cell.font = { ...(cell.font ?? {}), color: { argb: pctEqualTextArgb } };
-      } else if (cellTint === "pct-good") {
+      } else if (!isBlankBodyCell && cellTint === "pct-good") {
         cell.fill = fillPctGood;
         cell.font = { ...(cell.font ?? {}), color: { argb: pctGoodTextArgb } };
       }
@@ -1047,12 +1133,10 @@ async function exportStyledBsExcel({
         cell.alignment = centerAlign;
       }
 
-      // Center LINE (c=0) and SATUAN (unitCol)
       if (unitCol !== undefined && r >= headerRows && (c === 0 || c === unitCol)) {
         cell.alignment = centerAlign;
       }
 
-      // Numeric formatting for data cells
       if (unitCol !== undefined && r >= headerRows && c >= (dataStartCol ?? 0)) {
         const unit = String(exportAoa[r]?.[unitCol] ?? "").trim();
         if (unit === "%") {
@@ -1061,8 +1145,8 @@ async function exportStyledBsExcel({
           cell.numFmt = "[$-en-US]#,##0.00";
         }
       }
-      }
     }
+  }
 
   for (let c = 0; c < cols; c += 1) {
     if (
@@ -1081,6 +1165,18 @@ async function exportStyledBsExcel({
     }
     ws.getColumn(c + 1).width = Math.min(max, maxWidth);
   }
+}
+
+async function exportStyledBsWorkbook(
+  baseFileName: string,
+  sheets: StyledBsWorkbookSheet[],
+): Promise<void> {
+  const ExcelJS = await import("exceljs");
+  const wb = new ExcelJS.Workbook();
+
+  sheets.forEach((sheet) => {
+    addStyledBsWorksheet(wb, sheet);
+  });
 
   const buffer = await wb.xlsx.writeBuffer();
   downloadBlobFile(
@@ -1089,6 +1185,33 @@ async function exportStyledBsExcel({
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }),
   );
+}
+
+function buildEmptyBsWorkbookSheet(
+  sheetName: string,
+  activeTableStyle: BsProcessingTableStyleConfig,
+  message: string,
+): StyledBsWorkbookSheet {
+  return {
+    exportAoa: [
+      ["BULAN", sheetName],
+      ["STATUS", message],
+    ],
+    activeTableStyle,
+    sheetName,
+    headerRows: 1,
+    freezeCols: 0,
+    getRowTint: (rowIndex) => (rowIndex === 0 ? "header-medium" : "none"),
+    getCellTint: () => "none",
+    maxWidth: 48,
+  };
+}
+
+async function exportStyledBsExcel({
+  baseFileName,
+  ...sheet
+}: StyledBsExcelExportOptions): Promise<void> {
+  await exportStyledBsWorkbook(baseFileName, [sheet]);
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -2078,6 +2201,7 @@ function BsProcessingPerGramasiPanel({
   const [isAutoFitting, setIsAutoFitting] = useState(false);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [isExportingAllExcel, setIsExportingAllExcel] = useState(false);
   const tableConfigSkipSaveRef = useRef(false);
   const tableConfigLastAppliedSignatureRef = useRef<string | null>(null);
   const tableConfigLastSavedSignatureRef = useRef<string | null>(null);
@@ -2087,6 +2211,16 @@ function BsProcessingPerGramasiPanel({
   const [tableConfigSnapshotKey, setTableConfigSnapshotKey] = useState("");
   const preferredMonth = Number.parseInt(reportMonthKey.split("-")[1] ?? "", 10);
   const hasAnyData = Boolean(manualData || ppicData || gramasiData);
+  const exportMonthKeys = useMemo(() => {
+    const unique = new Set<string>();
+    monthOptions.forEach((monthKey) => {
+      const normalized = sanitizeMonthKey(monthKey);
+      if (normalized) unique.add(normalized);
+    });
+    const activeMonth = sanitizeMonthKey(reportMonthKey);
+    if (activeMonth) unique.add(activeMonth);
+    return [...unique];
+  }, [monthOptions, reportMonthKey]);
 
   const persistedTableConfig = useMemo<BsEepePerGramasiTableConfig>(
     () => ({
@@ -2482,6 +2616,209 @@ function BsProcessingPerGramasiPanel({
     );
     setColumnWidths(widths);
     setIsAutoFitting(false);
+  }
+
+  async function handleExportAllExcel() {
+    if (exportMonthKeys.length === 0) {
+      toast.error("Belum ada bulan untuk di-export");
+      return;
+    }
+
+    setIsExportingAllExcel(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    try {
+      const sheets: StyledBsWorkbookSheet[] = [];
+
+      for (const monthKey of exportMonthKeys) {
+        const [monthManualData, monthPpicData, monthGramasiData, tableConfigDoc] =
+          await Promise.all([
+            getEepeManualPershiftMonthlyByMonth(projectId, monthKey),
+            getEepeManualPpicPershiftMonthlyByMonth(projectId, monthKey),
+            getEepePerGramasiMonthlyByMonth(projectId, monthKey),
+            getBsEepePerGramasiTableConfig(projectId, monthKey),
+          ]);
+
+        if (!monthManualData && !monthPpicData && !monthGramasiData) {
+          sheets.push(
+            buildEmptyBsWorkbookSheet(
+              monthKey,
+              activeTableStyle,
+              "Data EEPE Manual Per Gramasi belum tersedia untuk bulan ini.",
+            ),
+          );
+          continue;
+        }
+
+        const tableConfig =
+          tableConfigDoc?.config ?? DEFAULT_BS_EEPE_PER_GRAMASI_TABLE_CONFIG;
+        const monthPreferred = Number.parseInt(monthKey.split("-")[1] ?? "", 10);
+        const derivedResult = buildEepeManualPerGramasiDerivedResult({
+          manualAoa: monthManualData?.aoa ?? [],
+          ppicAoa: monthPpicData?.aoa ?? [],
+          gramasiAoa: monthGramasiData?.aoa ?? [],
+          cutoffDay: tableConfig.cutoffDay,
+          preferredMonth: Number.isFinite(monthPreferred) ? monthPreferred : undefined,
+          columnVisibility: tableConfig.columnVisibility,
+          hideEmptyRows: tableConfig.hideEmptyRows,
+        });
+
+        const headers = derivedResult.filteredAoa.slice(0, 6);
+        const body = derivedResult.filteredAoa.slice(6).filter((row) => {
+          const line = String(row[0] ?? "").trim().toUpperCase();
+          const rasa = String(row[1] ?? "").trim().toUpperCase();
+          const gramasi = String(row[2] ?? "").trim().toUpperCase();
+          const rawMetric = String(row[3] ?? "").trim();
+          const metric = stripBsPercentMetricSuffix(rawMetric).toUpperCase();
+          const isPercentRow = isBsPercentMetric(rawMetric);
+
+          if (tableConfig.eepeRasaMode === "total" && rasa !== "TOTAL") return false;
+          if (
+            !tableConfig.showEepeInputOutput &&
+            (metric === "INPUT" || metric === "OUTPUT")
+          ) {
+            return false;
+          }
+          if (tableConfig.eepeDisplayMode === "values" && isPercentRow) return false;
+          if (tableConfig.eepeDisplayMode === "percent" && !isPercentRow) return false;
+
+          if (tableConfig.coverageFilter === "tandem") {
+            const rowKey = [line, rasa, gramasi, metric].join("|");
+            for (
+              let colIndex = EEPE_MANUAL_PER_GRAMASI_DATA_START_COL;
+              colIndex < row.length;
+              colIndex += 1
+            ) {
+              const primaryHeader = String(headers[0]?.[colIndex] ?? "").trim();
+              const secondaryHeader = String(headers[2]?.[colIndex] ?? "").trim();
+              const signature = secondaryHeader
+                ? `${primaryHeader}|${secondaryHeader}`
+                : `${primaryHeader}|TOTAL`;
+              if (derivedResult.tandemCellKeys.has(`${rowKey}::${signature}`)) {
+                return true;
+              }
+            }
+            return false;
+          }
+
+          return true;
+        });
+
+        const reordered = reorderPerGramasiTotalRows(
+          [...headers, ...body],
+          tableConfig.eepeTotalPlacement,
+        );
+        const monthFilteredAoa = tableConfig.showEepeLineSeparator
+          ? insertBlankRowBetweenPerGramasiLines(reordered)
+          : reordered;
+
+        const displayHeaderRow = monthFilteredAoa[5] ?? [];
+        const displayColumnIndexByHeader = new Map<string, number>();
+        displayHeaderRow.forEach((cell, index) => {
+          const header = String(cell ?? "").trim().toUpperCase();
+          if (header) displayColumnIndexByHeader.set(header, index);
+        });
+        const monthDisplayMetricCol = displayColumnIndexByHeader.get("METRIC") ?? 3;
+        const monthDisplayDataStartCol = (() => {
+          const row0 = monthFilteredAoa[0] ?? [];
+          const row2 = monthFilteredAoa[2] ?? [];
+          const row5 = monthFilteredAoa[5] ?? [];
+          return row5.findIndex((cell, index) => {
+            if (index <= monthDisplayMetricCol) return false;
+            if (String(cell ?? "").trim() !== "") return false;
+            return (
+              String(row0[index] ?? "").trim() !== "" ||
+              String(row2[index] ?? "").trim() !== ""
+            );
+          });
+        })();
+
+        const exportAoa = buildNumericBsExcelExportAoa(
+          monthFilteredAoa,
+          tableConfig.dateDisplayMode,
+          4,
+          {
+            headerRowKeep: 5,
+            leftColKeep: monthDisplayDataStartCol >= 0 ? monthDisplayDataStartCol : 5,
+          },
+        );
+
+        sheets.push({
+          exportAoa,
+          unitCol: 4,
+          freezeCols: 5,
+          activeTableStyle,
+          sheetName: monthKey,
+          headerRows: 6,
+          dataStartCol:
+            monthDisplayDataStartCol < 0 ? undefined : monthDisplayDataStartCol,
+          fixedDataColumnWidth: 10,
+          alignDataCells: true,
+          maxWidth: 44,
+          getRowTint: (rowIndex) => {
+            if (rowIndex < 5) return "header-light";
+            if (rowIndex === 5) return "header-medium";
+            const row = monthFilteredAoa[rowIndex];
+            if (row) {
+              const lineLabel = String(row[0] ?? "").trim().toUpperCase();
+              if (lineLabel === "TOTAL") return "total";
+              const rasa = String(row[1] ?? "").trim().toUpperCase();
+              if (rasa === "TOTAL") return "subtotal";
+            }
+            return "none";
+          },
+          getCellTint: (_rowIndex, colIndex) => {
+            if (monthDisplayDataStartCol < 0 || colIndex < monthDisplayDataStartCol) {
+              return "none";
+            }
+            const primaryHeader = String(monthFilteredAoa[0]?.[colIndex] ?? "").trim();
+            if (isPeriodLabel(primaryHeader)) return "period";
+            if (primaryHeader.startsWith("YTD")) return "ytd";
+            if (primaryHeader === "GRAND") return "grand";
+            return "none";
+          },
+          getExtraFontColorArgb: (rowIndex, colIndex) => {
+            if (
+              rowIndex < 6 ||
+              monthDisplayDataStartCol < 0 ||
+              colIndex < monthDisplayDataStartCol
+            ) {
+              return null;
+            }
+
+            const primaryHeader = String(monthFilteredAoa[0]?.[colIndex] ?? "").trim();
+            const secondaryHeader = String(monthFilteredAoa[2]?.[colIndex] ?? "").trim();
+            const signature = secondaryHeader
+              ? `${primaryHeader}|${secondaryHeader}`
+              : `${primaryHeader}|TOTAL`;
+            const row = monthFilteredAoa[rowIndex] ?? [];
+            const rowKey = [
+              String(row[0] ?? "").trim().toUpperCase(),
+              String(row[1] ?? "").trim().toUpperCase(),
+              String(row[2] ?? "").trim().toUpperCase(),
+              stripBsPercentMetricSuffix(
+                String(row[monthDisplayMetricCol] ?? ""),
+              ).toUpperCase(),
+            ].join("|");
+
+            return derivedResult.tandemCellKeys.has(`${rowKey}::${signature}`)
+              ? "FF2563EB"
+              : null;
+          },
+        });
+      }
+
+      await exportStyledBsWorkbook(
+        buildEepeExportFileName("eepe-manual-per-gramasi-all-months"),
+        sheets,
+      );
+      toast.success("Excel semua bulan berhasil di-export");
+    } catch (error) {
+      console.error(error);
+      toast.error("Gagal export Excel semua bulan");
+    } finally {
+      setIsExportingAllExcel(false);
+    }
   }
 
   async function handleExportCsv() {
@@ -3045,6 +3382,21 @@ function BsProcessingPerGramasiPanel({
           >
             {isExportingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
             <span className="text-xs">Export CSV</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportAllExcel}
+            disabled={isExportingAllExcel}
+            className="h-8 gap-1.5 px-2 sm:px-3"
+          >
+            {isExportingAllExcel ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+            )}
+            <span className="text-xs">Download All</span>
           </Button>
           <Button
             type="button"
@@ -3781,6 +4133,7 @@ function BsProcessingPanel({
   const [isAutoFitting, setIsAutoFitting] = useState(false);
   const [isExportingCsv, setIsExportingCsv] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [isExportingAllExcel, setIsExportingAllExcel] = useState(false);
   const [isExportingComparisonCsv, setIsExportingComparisonCsv] =
     useState(false);
   const [isExportingComparisonExcel, setIsExportingComparisonExcel] =
@@ -3926,6 +4279,16 @@ function BsProcessingPanel({
 
   const activeTableStyle =
     source === "bp" ? styleConfig.bp : styleConfig.eepeManual;
+  const exportMonthKeys = useMemo(() => {
+    const unique = new Set<string>();
+    monthOptions.forEach((monthKey) => {
+      const normalized = sanitizeMonthKey(monthKey);
+      if (normalized) unique.add(normalized);
+    });
+    const activeMonth = sanitizeMonthKey(reportMonthKey);
+    if (activeMonth) unique.add(activeMonth);
+    return [...unique];
+  }, [monthOptions, reportMonthKey]);
   const defaultTableStyle =
     source === "bp"
       ? DEFAULT_BS_PROCESSING_STYLE_CONFIG.bp
@@ -5695,6 +6058,302 @@ function BsProcessingPanel({
       `Style ${getBsSourceLabel(source)} berhasil disimpan.`,
     );
     setIsStyleOpen(false);
+  }
+
+  async function handleExportAllExcel() {
+    if (exportMonthKeys.length === 0) {
+      toast.error("Belum ada bulan untuk di-export");
+      return;
+    }
+
+    setIsExportingAllExcel(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    try {
+      const sheets: StyledBsWorkbookSheet[] = [];
+
+      for (const monthKey of exportMonthKeys) {
+        const preferredMonthForExport = Number.parseInt(
+          monthKey.split("-")[1] ?? "",
+          10,
+        );
+
+        if (source === "bp") {
+          const [monthData, tableConfigDoc, estimationDoc, metricVisibilityDoc] =
+            await Promise.all([
+              getBpRekapBsByMonth(projectId, monthKey),
+              getBsBpTableConfig(projectId, monthKey),
+              getBpBsEstimations(projectId, monthKey),
+              getBpMetricVisibility(projectId, monthKey),
+            ]);
+
+          if (!monthData) {
+            sheets.push(
+              buildEmptyBsWorkbookSheet(
+                monthKey,
+                activeTableStyle,
+                "Data BP Rekap BS belum tersedia untuk bulan ini.",
+              ),
+            );
+            continue;
+          }
+
+          const tableConfig = tableConfigDoc?.config ?? DEFAULT_BS_BP_TABLE_CONFIG;
+          const derived = buildBpProcessingDerivedResult({
+            sourceAoa: monthData.aoa,
+            cutoffDay: tableConfig.cutoffDay,
+            preferredMonth: Number.isFinite(preferredMonthForExport)
+              ? preferredMonthForExport
+              : undefined,
+            previewBpThresholds: {
+              allu: estimationDoc?.alluThresholdPct ?? 3,
+              nonAllu: estimationDoc?.nonAlluThresholdPct ?? 0.5,
+            },
+            columnVisibility: tableConfig.columnVisibility,
+            hideEmptyRows: tableConfig.hideEmptyRows,
+            bpDisplayMode: tableConfig.bpDisplayMode,
+            sectionModeLine: tableConfig.sectionModeLine,
+            sectionModeTotal: tableConfig.sectionModeTotal,
+            showBpSummaryMetrics: tableConfig.showBpSummaryMetrics,
+            showBpLineSeparator: tableConfig.showBpLineSeparator,
+            filterBpTitleRows: insertBpTitleRows,
+            insertBlankRowBetweenBpLines,
+            disabledMetrics:
+              metricVisibilityDoc && metricVisibilityDoc.disabledMetrics.length > 0
+                ? new Set(metricVisibilityDoc.disabledMetrics)
+                : undefined,
+          });
+
+          const monthFilteredAoa = derived.filteredAoa;
+          const monthBpMetricHeaderRowIndex = findBpMetricHeaderRowIndex(monthFilteredAoa);
+          const monthBpHeaderRows = Math.max(3, monthBpMetricHeaderRowIndex + 1);
+          const monthGrandColIndex = (monthFilteredAoa[0] ?? []).findIndex(
+            (value) => String(value ?? "").trim() === "GRAND",
+          );
+          const exportAoa = buildNumericBpExcelExportAoa(
+            monthFilteredAoa,
+            tableConfig.dateDisplayMode,
+            monthBpMetricHeaderRowIndex,
+          );
+
+          sheets.push({
+            exportAoa,
+            unitCol: 1,
+            freezeCols: Math.min(5, Math.max((exportAoa[0]?.length ?? 0) - 1, 0)),
+            activeTableStyle,
+            sheetName: monthKey,
+            headerRows: monthBpHeaderRows,
+            dataStartCol: 4,
+            fixedDataColumnWidth: 10,
+            skipBodyTintOnEmptyCells: true,
+            getRowTint: (rowIndex) =>
+              rowIndex < monthBpMetricHeaderRowIndex
+                ? "header-light"
+                : rowIndex === monthBpMetricHeaderRowIndex
+                  ? "header-medium"
+                  : getBsDataRowTint(monthFilteredAoa[rowIndex] ?? []),
+            getCellTint: (rowIndex, colIndex) =>
+              getBpCellTint(
+                monthFilteredAoa,
+                rowIndex,
+                colIndex,
+                monthGrandColIndex,
+                monthBpMetricHeaderRowIndex,
+              ),
+          });
+
+          continue;
+        }
+
+        const [monthData, tableConfigDoc, estimationDoc] = await Promise.all([
+          source === "eepe-manual"
+            ? getEepeManualMonthlyByMonth(projectId, monthKey)
+            : getEepeManualPershiftMonthlyByMonth(projectId, monthKey),
+          getBsEepeTableConfig(projectId, monthKey, source),
+          source === "eepe-manual"
+            ? getEepeManualEstimations(projectId, monthKey)
+            : Promise.resolve(null),
+        ]);
+
+        if (!monthData) {
+          sheets.push(
+            buildEmptyBsWorkbookSheet(
+              monthKey,
+              activeTableStyle,
+              `Data ${getBsSourceLabel(source)} belum tersedia untuk bulan ini.`,
+            ),
+          );
+          continue;
+        }
+
+        const tableConfig = tableConfigDoc?.config ?? DEFAULT_BS_EEPE_TABLE_CONFIG;
+        const fallbackMode = estimationDoc?.mode ?? "total";
+        const lineModes: EepeManualModeByLine = { ...defaultModeByLine };
+        manualLineOrder.forEach((lineLabel) => {
+          lineModes[lineLabel] = estimationDoc?.modeByLine?.[lineLabel] ?? fallbackMode;
+        });
+        lineModes.TOTAL = estimationDoc?.modeByLine?.TOTAL ?? "total";
+
+        const lineTotals: EepeManualLineTotals = { ...defaultLineTotals };
+        if (estimationDoc?.totalsByLine) {
+          Object.entries(estimationDoc.totalsByLine).forEach(([line, value]) => {
+            if (typeof value === "number" && Number.isFinite(value)) {
+              lineTotals[line] = value;
+            }
+          });
+        }
+
+        const metricsByLine: EepeManualMetricsByLine = {};
+        if (estimationDoc?.metricsByLine) {
+          Object.entries(estimationDoc.metricsByLine).forEach(([line, metrics]) => {
+            metricsByLine[line] = { ...(metrics ?? {}) };
+          });
+        }
+
+        const totalModeConfigByLine: EepeManualTotalModeConfigByLine = {};
+        manualLineOrder.forEach((lineLabel) => {
+          const savedConfig = estimationDoc?.totalModeConfigByLine?.[lineLabel];
+          totalModeConfigByLine[lineLabel] = {
+            autoAdjust: sanitizeEepeAutoAdjustConfig(savedConfig?.autoAdjust),
+            maxByMetric: { ...(savedConfig?.maxByMetric ?? {}) },
+            fixedByMetric: { ...(savedConfig?.fixedByMetric ?? {}) },
+          };
+        });
+
+        const derived = buildEepeProcessingDerivedResult({
+          sourceAoa: monthData.aoa,
+          cutoffDay: tableConfig.cutoffDay,
+          preferredMonth: Number.isFinite(preferredMonthForExport)
+            ? preferredMonthForExport
+            : undefined,
+          previewLineTotals: lineTotals,
+          lineEstimationModes: lineModes,
+          previewMetricsByLine: metricsByLine,
+          previewTotalModeConfigByLine: totalModeConfigByLine,
+          snapEnabledByLine: {},
+          columnVisibility: tableConfig.columnVisibility,
+          hideEmptyRows: tableConfig.hideEmptyRows,
+          eepeDisplayMode: tableConfig.eepeDisplayMode,
+          eepeRasaMode: tableConfig.eepeRasaMode,
+          showEepeInputOutput: tableConfig.showEepeInputOutput,
+          eepeTotalPlacement: tableConfig.eepeTotalPlacement,
+          showEepeLineSeparator: tableConfig.showEepeLineSeparator,
+          includeEstimasi: source === "eepe-manual",
+          transformEepeAoaForDisplay,
+          reorderEepeTotalRows,
+          insertBlankRowBetweenEepeLines,
+          insertEepeTitleRows,
+        });
+
+        const nextAoa = derived.filteredAoa ?? [];
+        const pershiftPivotSourceAoa = derived.aoaWithTotalGroup ?? nextAoa;
+        const monthFilteredAoa =
+          source === "eepe-manual-pershift"
+            ? pivotEepeManualPershiftDisplayAoa(pershiftPivotSourceAoa)
+            : nextAoa;
+        const monthEepeSchema = resolveEepeManualSchema(monthFilteredAoa);
+        const unitCol = monthEepeSchema.unitCol ?? 1;
+        const metricHeaderRowIndex = monthEepeSchema.headerRows - 1;
+        const exportAoa = buildNumericBsExcelExportAoa(
+          monthFilteredAoa,
+          tableConfig.dateDisplayMode,
+          unitCol,
+          {
+            headerRowKeep: metricHeaderRowIndex,
+            leftColKeep: monthEepeSchema.dataStartCol,
+          },
+        );
+
+        sheets.push({
+          exportAoa,
+          unitCol,
+          freezeCols: 5,
+          activeTableStyle,
+          sheetName: monthKey,
+          headerRows: monthEepeSchema.headerRows,
+          dataStartCol: monthEepeSchema.dataStartCol,
+          fixedDataColumnWidth: 10,
+          alignDataCells: true,
+          getRowTint: (rowIndex) => {
+            if (rowIndex < monthEepeSchema.headerRows - 1) return "header-light";
+            if (rowIndex === monthEepeSchema.headerRows - 1) return "header-medium";
+            if (monthEepeSchema.rasaCol !== null) {
+              const lineLabel = String(
+                monthFilteredAoa[rowIndex]?.[monthEepeSchema.lineCol] ?? "",
+              )
+                .trim()
+                .toUpperCase();
+              if (lineLabel === "TOTAL") return "total";
+              const rasaLabel = String(
+                monthFilteredAoa[rowIndex]?.[monthEepeSchema.rasaCol] ?? "",
+              )
+                .trim()
+                .toUpperCase();
+              if (rasaLabel === "TOTAL") return "subtotal";
+            }
+            return "none";
+          },
+          getCellTint: (rowIndex, colIndex) => {
+            if (colIndex < monthEepeSchema.dataStartCol) return "none";
+
+            if (rowIndex < monthEepeSchema.headerRows) {
+              if (rowIndex < metricHeaderRowIndex) return "none";
+              const headerVal = String(
+                monthFilteredAoa[metricHeaderRowIndex]?.[colIndex] ?? "",
+              ).trim();
+              if (isPeriodLabel(headerVal)) return "period";
+              if (headerVal.startsWith("YTD")) return "ytd";
+              if (headerVal === "GRAND") return "grand";
+              return "none";
+            }
+
+            if (
+              source !== "eepe-manual" ||
+              monthEepeSchema.rasaCol === null ||
+              monthEepeSchema.estimasiCol === null
+            ) {
+              return "none";
+            }
+
+            const rasa = String(
+              monthFilteredAoa[rowIndex]?.[monthEepeSchema.rasaCol] ?? "",
+            )
+              .trim()
+              .toUpperCase();
+            const unit =
+              monthEepeSchema.unitCol !== null
+                ? String(monthFilteredAoa[rowIndex]?.[monthEepeSchema.unitCol] ?? "")
+                    .trim()
+                    .toUpperCase()
+                : "";
+            if (rasa !== "TOTAL" || unit !== "%") return "none";
+
+            const estimasi = parsePercentValue(
+              monthFilteredAoa[rowIndex]?.[monthEepeSchema.estimasiCol] ?? null,
+            );
+            const actual = parsePercentValue(monthFilteredAoa[rowIndex]?.[colIndex] ?? null);
+            return getEstimasiComparisonTint(actual, estimasi);
+          },
+        });
+      }
+
+      await exportStyledBsWorkbook(
+        buildEepeExportFileName(
+          source === "bp"
+            ? "bs-bp-all-months"
+            : source === "eepe-manual-pershift"
+              ? "eepe-manual-pershift-all-months"
+              : "eepe-manual-all-months",
+        ),
+        sheets,
+      );
+      toast.success("Excel semua bulan berhasil di-export");
+    } catch (error) {
+      console.error(error);
+      toast.error("Gagal export Excel semua bulan");
+    } finally {
+      setIsExportingAllExcel(false);
+    }
   }
 
   async function handleExportCsv() {
@@ -7469,6 +8128,23 @@ function BsProcessingPanel({
               )}
               <span className="hidden text-xs sm:inline">Export</span>{" "}
               <span className="text-xs">CSV</span>
+            </Button>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleExportAllExcel}
+              disabled={isExportingAllExcel}
+              className="h-8 gap-1.5 px-2 sm:px-3"
+            >
+              {isExportingAllExcel ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden text-xs sm:inline">Download</span>{" "}
+              <span className="text-xs">All</span>
             </Button>
 
             <Button

@@ -1,3 +1,7 @@
+#include "Config.h"
+
+#if USE_SOFTWARE_I2C
+
 #include <Wire.h>
 #include <ESP32_SoftWire.h>
 #include "VL53L0XSoft.h"
@@ -11,3 +15,5 @@ extern SoftWire I2C_A;
 #undef Wire
 #undef TwoWire
 #undef VL53L0X
+
+#endif

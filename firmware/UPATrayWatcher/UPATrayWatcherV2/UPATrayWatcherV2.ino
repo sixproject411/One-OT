@@ -1,5 +1,4 @@
 #include <DHT.h>
-#include <ESP32_SoftWire.h>
 #include <WiFi.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
@@ -12,13 +11,29 @@
 #include "soc/rtc_cntl_reg.h"
 
 #include "Config.h"
+
+#if USE_SOFTWARE_I2C
+#include <ESP32_SoftWire.h>
 #include "VL53L0XSoft.h"
+#else
+#include <Wire.h>
+#include <VL53L0X.h>
+#include "esp_private/periph_ctrl.h"
+#include "soc/periph_defs.h"
+#endif
 
 DHT dht(PIN_DHT, DHT_TYPE);
+#if USE_SOFTWARE_I2C
 SoftWire I2C_A;
 SoftWire I2C_B;
 VL53L0XSoft distanceSensor1;
 VL53L0XSoft distanceSensor2;
+#else
+TwoWire I2C_A = TwoWire(0);
+TwoWire I2C_B = TwoWire(1);
+VL53L0X distanceSensor1;
+VL53L0X distanceSensor2;
+#endif
 hw_timer_t *secondaryWatchdogTimer = nullptr;
 AsyncWebServer server(HTTP_PORT);
 AsyncEventSource events("/events");

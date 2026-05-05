@@ -511,7 +511,11 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                   ) : null}
                   {processingView === "bs-processing" ? (
                     <div>
-                      <BsProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
+                      <BsProcessingTab
+                        projectId={projectId}
+                        reportMonthKey={reportMonthKey}
+                        monthOptions={reportMonthOptions}
+                      />
                     </div>
                   ) : null}
                   {processingView === "oee-processing" ? (

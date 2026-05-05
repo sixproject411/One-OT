@@ -12,7 +12,7 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Alignment, Borders, Fill, Font } from "exceljs";
 import * as XLSX from "xlsx-js-style";
-import { Database, FileSpreadsheet, Loader2, Palette } from "lucide-react";
+import { Copy, Database, FileSpreadsheet, Loader2, Palette } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/firebase/auth-context";
 
@@ -32,6 +32,14 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -53,6 +61,10 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
+import {
+  copyBsMonthData,
+  type BsCopyScope,
+} from "@/features/production-flow/data/bs-copy-month-firestore";
 import {
   DEFAULT_BS_PROCESSING_STYLE_CONFIG,
   saveBsProcessingStyleConfig,
@@ -125,6 +137,7 @@ import {
   subscribeEepeManualEstimations,
   type EepeManualEstimationDocument,
 } from "@/features/production-flow/data/eepe-manual-estimation-firestore";
+import { sanitizeMonthKey } from "@/features/production-flow/data/month-key-utils";
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines";
 import { type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer";
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid";
@@ -196,6 +209,7 @@ import {
 interface BsProcessingTabProps {
   projectId: string;
   reportMonthKey: string;
+  monthOptions: string[];
 }
 
 type BsDataSource = "bp" | "eepe-manual" | "eepe-manual-pershift";
@@ -250,6 +264,267 @@ function getBsPanelTitle(source: BsDataSource): string {
     default:
       return "Pengolahan BS - EEPE Manual";
   }
+}
+
+function getBsCopyScopeLabel(scope: BsCopyScope): string {
+  switch (scope) {
+    case "bp":
+      return "BP Rekap BS";
+    case "eepe-manual":
+      return "EEPE Manual";
+    case "eepe-manual-pershift":
+      return "EEPE Manual Pershift";
+    default:
+      return "EEPE Manual Per Gramasi";
+  }
+}
+
+function getBsCopyDocumentLabels(scope: BsCopyScope): string[] {
+  switch (scope) {
+    case "bp":
+      return [
+        "Data BP Rekap BS",
+        "Estimasi BP",
+        "Visibility metric BP",
+        "Konfigurasi tabel BP",
+      ];
+    case "eepe-manual":
+      return [
+        "Data EEPE Manual",
+        "Estimasi EEPE Manual",
+        "Konfigurasi tabel EEPE Manual",
+      ];
+    case "eepe-manual-pershift":
+      return [
+        "Data EEPE Manual Pershift",
+        "Konfigurasi tabel EEPE Manual Pershift",
+      ];
+    default:
+      return [
+        "Data PPIC Pershift",
+        "Data EEPE Per Gramasi",
+        "Konfigurasi tabel Per Gramasi",
+      ];
+  }
+}
+
+interface BsMonthCopyDialogProps {
+  projectId: string;
+  sourceMonthKey: string;
+  monthOptions: string[];
+  scope: BsCopyScope;
+  disabled?: boolean;
+  updatedBy: {
+    uid: string;
+    fullName?: string;
+  } | null;
+}
+
+function BsMonthCopyDialog({
+  projectId,
+  sourceMonthKey,
+  monthOptions,
+  scope,
+  disabled = false,
+  updatedBy,
+}: BsMonthCopyDialogProps) {
+  const [open, setOpen] = useState(false);
+  const [copyMode, setCopyMode] = useState<"single" | "all">("single");
+  const [targetMonthKey, setTargetMonthKey] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const normalizedSourceMonthKey = sanitizeMonthKey(sourceMonthKey) ?? "";
+  const availableMonthOptions = useMemo(
+    () =>
+      monthOptions.filter(
+        (monthKey) => sanitizeMonthKey(monthKey) !== normalizedSourceMonthKey,
+      ),
+    [monthOptions, normalizedSourceMonthKey],
+  );
+
+  const scopeLabel = getBsCopyScopeLabel(scope);
+  const documentLabels = getBsCopyDocumentLabels(scope);
+  const normalizedTargetMonthKey = sanitizeMonthKey(targetMonthKey) ?? "";
+  const canSubmitSingle =
+    Boolean(normalizedSourceMonthKey) &&
+    Boolean(normalizedTargetMonthKey) &&
+    normalizedTargetMonthKey !== normalizedSourceMonthKey;
+  const canSubmitAll =
+    Boolean(normalizedSourceMonthKey) && availableMonthOptions.length > 0;
+
+  useEffect(() => {
+    if (!open) {
+      setCopyMode("single");
+      setTargetMonthKey("");
+    }
+  }, [open]);
+
+  const handleSubmit = async () => {
+    if (!updatedBy?.uid) {
+      toast.error("User belum tersedia untuk menyimpan riwayat copy");
+      return;
+    }
+
+    const targetMonthKeys =
+      copyMode === "all" ? availableMonthOptions : [normalizedTargetMonthKey];
+
+    if (targetMonthKeys.length === 0 || (copyMode === "single" && !canSubmitSingle)) {
+      toast.error("Pilih bulan tujuan yang valid");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const result = await copyBsMonthData({
+        projectId,
+        scope,
+        sourceMonthKey: normalizedSourceMonthKey,
+        targetMonthKeys,
+        updatedBy,
+      });
+
+      if (result.copiedMonthKeys.length === 0) {
+        toast.error("Tidak ada bulan tujuan yang disalin");
+        return;
+      }
+
+      const monthSummary =
+        result.copiedMonthKeys.length === 1
+          ? result.copiedMonthKeys[0]
+          : `${result.copiedMonthKeys.length} bulan`;
+
+      toast.success(
+        `${scopeLabel} berhasil disalin ke ${monthSummary} (${result.copiedDocumentCount} dokumen)`,
+      );
+      setOpen(false);
+    } catch (error) {
+      console.error(error);
+      toast.error(
+        error instanceof Error ? error.message : "Gagal menyalin data bulan BS",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="h-8 gap-1.5 text-xs"
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      >
+        <Copy className="h-3.5 w-3.5" />
+        Salin
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Salin {scopeLabel} ke bulan lain</DialogTitle>
+            <DialogDescription>
+              Data sumber dari bulan <strong>{normalizedSourceMonthKey || "-"}</strong> akan
+              disalin tanpa mengubah perhitungan atau format tabel.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="grid gap-2">
+              <Label htmlFor={`bs-copy-mode-${scope}`}>Mode salin</Label>
+              <Select
+                value={copyMode}
+                onValueChange={(value) => setCopyMode(value as "single" | "all")}
+              >
+                <SelectTrigger id={`bs-copy-mode-${scope}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="single">Ke satu bulan</SelectItem>
+                  <SelectItem value="all">Ke semua bulan lain</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {copyMode === "single" ? (
+              <div className="grid gap-2">
+                <Label htmlFor={`bs-copy-target-${scope}`}>Bulan tujuan</Label>
+                <Input
+                  id={`bs-copy-target-${scope}`}
+                  placeholder="YYYY-MM"
+                  value={targetMonthKey}
+                  onChange={(event) => setTargetMonthKey(event.target.value)}
+                />
+                {availableMonthOptions.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {availableMonthOptions.slice(0, 12).map((monthKey) => (
+                      <Button
+                        key={monthKey}
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="h-7 text-[11px]"
+                        onClick={() => setTargetMonthKey(monthKey)}
+                      >
+                        {monthKey}
+                      </Button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Belum ada opsi bulan lain. Anda tetap bisa mengetik bulan baru.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-lg border bg-muted/30 p-3 text-sm">
+                <p className="font-medium">Target copy</p>
+                <p className="mt-1 text-muted-foreground">
+                  {availableMonthOptions.length > 0
+                    ? `${availableMonthOptions.length} bulan lain akan ditimpa sesuai data sumber.`
+                    : "Belum ada bulan lain untuk disalin."}
+                </p>
+              </div>
+            )}
+
+            <div className="rounded-lg border bg-muted/20 p-3">
+              <p className="text-sm font-medium">Dokumen yang akan disalin</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {documentLabels.map((label) => (
+                  <Badge key={label} variant="secondary" className="text-[11px]">
+                    {label}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              Batal
+            </Button>
+            <Button
+              type="button"
+              onClick={handleSubmit}
+              disabled={isSubmitting || (copyMode === "single" ? !canSubmitSingle : !canSubmitAll)}
+            >
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Menyalin...
+                </>
+              ) : copyMode === "single" ? (
+                "Konfirmasi Salin"
+              ) : (
+                "Konfirmasi Salin Semua"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }
 
 interface BsStyleItem<T extends string> {
@@ -1514,6 +1789,7 @@ function insertBlankRowBetweenBpLines(aoa: CellValue[][]): CellValue[][] {
 export function BsProcessingTab({
   projectId,
   reportMonthKey,
+  monthOptions,
 }: BsProcessingTabProps) {
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null);
   const [bpSnapshotKey, setBpSnapshotKey] = useState("");
@@ -1715,6 +1991,7 @@ export function BsProcessingTab({
         loading={bpLoading}
         projectId={projectId}
         reportMonthKey={reportMonthKey}
+        monthOptions={monthOptions}
         styleConfig={scopedStyleConfig}
       />
       <BsProcessingPanel
@@ -1723,6 +2000,7 @@ export function BsProcessingTab({
         loading={eepeManualLoading}
         projectId={projectId}
         reportMonthKey={reportMonthKey}
+        monthOptions={monthOptions}
         styleConfig={scopedStyleConfig}
         oeeData={scopedOeeData}
         oeeLoading={oeeLoading}
@@ -1734,6 +2012,7 @@ export function BsProcessingTab({
         loading={eepeManualPershiftLoading}
         projectId={projectId}
         reportMonthKey={reportMonthKey}
+        monthOptions={monthOptions}
         styleConfig={scopedStyleConfig}
       />
       <BsProcessingPerGramasiPanel
@@ -1745,6 +2024,7 @@ export function BsProcessingTab({
         }
         projectId={projectId}
         reportMonthKey={reportMonthKey}
+        monthOptions={monthOptions}
         styleConfig={scopedStyleConfig}
       />
     </div>
@@ -1758,6 +2038,7 @@ interface BsProcessingPerGramasiPanelProps {
   loading: boolean;
   projectId: string;
   reportMonthKey: string;
+  monthOptions: string[];
   styleConfig: BsProcessingStyleConfig;
 }
 
@@ -1768,6 +2049,7 @@ function BsProcessingPerGramasiPanel({
   loading,
   projectId,
   reportMonthKey,
+  monthOptions,
   styleConfig,
 }: BsProcessingPerGramasiPanelProps) {
   const activeTableStyle = styleConfig.eepeManual;
@@ -2345,15 +2627,33 @@ function BsProcessingPerGramasiPanel({
   return (
     <Card>
       <CardHeader className="space-y-3 pb-4">
-        <div className="space-y-1">
-          <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">
-            Pengolahan BS - EEPE Manual Per Gramasi
-          </CardTitle>
-          <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
-            Backbone nilai BS diambil dari EEPE Manual Pershift. PPIC hanya dipakai
-            sebagai acuan gramasi terdekat dan penanda tandem, lalu detail gramasi
-            diambil dari Rekap Data EEPE Per Gramasi.
-          </CardDescription>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <CardTitle className="break-words text-sm leading-snug sm:text-base lg:text-lg">
+              Pengolahan BS - EEPE Manual Per Gramasi
+            </CardTitle>
+            <CardDescription className="break-words text-[11px] leading-relaxed sm:text-xs">
+              Backbone nilai BS diambil dari EEPE Manual Pershift. PPIC hanya dipakai
+              sebagai acuan gramasi terdekat dan penanda tandem, lalu detail gramasi
+              diambil dari Rekap Data EEPE Per Gramasi.
+            </CardDescription>
+          </div>
+
+          <BsMonthCopyDialog
+            projectId={projectId}
+            sourceMonthKey={reportMonthKey}
+            monthOptions={monthOptions}
+            scope="eepe-manual-per-gramasi"
+            disabled={!hasAnyData}
+            updatedBy={
+              user
+                ? {
+                    uid: user.uid,
+                    fullName: userProfile?.fullName || user.displayName || undefined,
+                  }
+                : null
+            }
+          />
         </div>
 
         <div className="flex flex-wrap gap-1 sm:gap-1.5">
@@ -2788,6 +3088,7 @@ interface BsProcessingPanelProps {
   loading: boolean;
   projectId: string;
   reportMonthKey: string;
+  monthOptions: string[];
   styleConfig: BsProcessingStyleConfig;
   oeeData?: OeeEntrySavedDocument | null;
   oeeLoading?: boolean;
@@ -3463,6 +3764,7 @@ function BsProcessingPanel({
   loading,
   projectId,
   reportMonthKey,
+  monthOptions,
   styleConfig,
   oeeData = null,
   oeeLoading = false,
@@ -5884,6 +6186,21 @@ function BsProcessingPanel({
               Disimpan {savedAtLabel} oleh {savedByLabel}
             </CardDescription>
           </div>
+
+          <BsMonthCopyDialog
+            projectId={projectId}
+            sourceMonthKey={reportMonthKey}
+            monthOptions={monthOptions}
+            scope={source}
+            updatedBy={
+              user
+                ? {
+                    uid: user.uid,
+                    fullName: userProfile?.fullName || user.displayName || undefined,
+                  }
+                : null
+            }
+          />
         </div>
 
         <div className="flex flex-wrap gap-1 sm:gap-1.5">

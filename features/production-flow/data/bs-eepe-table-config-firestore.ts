@@ -3,6 +3,7 @@ import {
   type Unsubscribe,
   Timestamp,
   doc,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -307,8 +308,33 @@ function subscribeBsEepeTableConfig(
   )
 }
 
+async function getBsEepeTableConfig(
+  projectId: string,
+  monthKey: string,
+  sourceKey?: string,
+): Promise<BsEepeTableConfigDocument | null> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  const normalizedSourceKey = normalizeSourceKey(sourceKey)
+  if (!normalizedMonthKey) {
+    return null
+  }
+
+  const snapshot = await getDoc(docRef(projectId, normalizedMonthKey, normalizedSourceKey))
+  if (!snapshot.exists()) {
+    return null
+  }
+
+  return parseDocument(
+    snapshot.data(),
+    normalizedMonthKey,
+    snapshot.metadata.hasPendingWrites,
+    snapshot.metadata.fromCache,
+  )
+}
+
 export {
   DEFAULT_BS_EEPE_TABLE_CONFIG,
+  getBsEepeTableConfig,
   saveBsEepeTableConfig,
   subscribeBsEepeTableConfig,
 }

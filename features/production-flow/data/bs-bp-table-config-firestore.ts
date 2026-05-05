@@ -3,6 +3,7 @@ import {
   type Unsubscribe,
   Timestamp,
   doc,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -247,8 +248,31 @@ function subscribeBsBpTableConfig(
   )
 }
 
+async function getBsBpTableConfig(
+  projectId: string,
+  monthKey: string,
+): Promise<BsBpTableConfigDocument | null> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) {
+    return null
+  }
+
+  const snapshot = await getDoc(docRef(projectId, normalizedMonthKey))
+  if (!snapshot.exists()) {
+    return null
+  }
+
+  return parseDocument(
+    snapshot.data(),
+    normalizedMonthKey,
+    snapshot.metadata.hasPendingWrites,
+    snapshot.metadata.fromCache,
+  )
+}
+
 export {
   DEFAULT_BS_BP_TABLE_CONFIG,
+  getBsBpTableConfig,
   saveBsBpTableConfig,
   subscribeBsBpTableConfig,
 }

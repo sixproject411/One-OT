@@ -1,5 +1,6 @@
 import {
   doc,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -64,6 +65,18 @@ export function subscribeBpMetricVisibility(
       callback(null)
     },
   )
+}
+
+export async function getBpMetricVisibility(
+  projectId: string,
+  monthKey: string,
+): Promise<BpMetricVisibilityDoc | null> {
+  const snap = await getDoc(docRef(projectId, monthKey))
+  if (!snap.exists()) {
+    return null
+  }
+
+  return fromFirestore(snap.data() as Record<string, unknown>)
 }
 
 export async function saveBpMetricVisibility(

@@ -37,6 +37,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -113,6 +122,8 @@ type EmployeeSortColumn =
   | "employmentStatus"
   | "isActive"
 
+type EmployeeColumnFilterMap = Partial<Record<EmployeeSortColumn, string[]>>
+
 const ITEMS_PER_PAGE = 10
 
 const INITIAL_FORM: AttendanceEmployeeFormData = {
@@ -147,6 +158,10 @@ function formatEmploymentStatusLabel(status: EmployeeEmploymentStatus): string {
   }
 }
 
+function formatEmployeeActiveLabel(isActive: boolean): string {
+  return isActive ? "Active" : "Inactive"
+}
+
 export function MasterDataTab({ projectId }: MasterDataTabProps) {
   const [employees, setEmployees] = useState<AttendanceEmployee[]>([])
   const [employeesLoading, setEmployeesLoading] = useState(true)
@@ -165,6 +180,7 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
   const [currentPage, setCurrentPage] = useState(1)
   const [sortColumn, setSortColumn] = useState<EmployeeSortColumn>("employeeNo")
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("asc")
+  const [columnFilters, setColumnFilters] = useState<EmployeeColumnFilterMap>({})
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingEmployee, setEditingEmployee] = useState<AttendanceEmployee | null>(null)
@@ -199,6 +215,32 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
   useEffect(() => subscribeAllocationTypes(projectId, setAllocationTypes), [projectId])
   useEffect(() => subscribeEmployeeAssignments(projectId, setAssignments), [projectId])
 
+  const columnFilterOptions = useMemo(() => {
+    const employeeNo = Array.from(new Set(employees.map((employee) => employee.employeeNo))).sort(
+      (first, second) => first.localeCompare(second),
+    )
+    const employeeName = Array.from(
+      new Set(employees.map((employee) => employee.employeeName)),
+    ).sort((first, second) => first.localeCompare(second))
+    const employeeType = Array.from(
+      new Set(employees.map((employee) => employee.employeeType)),
+    ).sort((first, second) => first.localeCompare(second))
+    const employmentStatus = Array.from(
+      new Set(employees.map((employee) => employee.employmentStatus)),
+    ).sort((first, second) => first.localeCompare(second))
+    const isActive = Array.from(
+      new Set(employees.map((employee) => formatEmployeeActiveLabel(employee.isActive))),
+    ).sort((first, second) => first.localeCompare(second))
+
+    return {
+      employeeNo,
+      employeeName,
+      employeeType,
+      employmentStatus,
+      isActive,
+    } satisfies Record<EmployeeSortColumn, string[]>
+  }, [employees])
+
   const filteredEmployees = useMemo(() => {
     return employees.filter((employee) => {
       if (typeFilter !== "all" && employee.employeeType !== typeFilter) {
@@ -213,9 +255,38 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
         return false
       }
 
+      const matchesColumnFilter = (column: EmployeeSortColumn, value: string): boolean => {
+        const selectedValues = columnFilters[column]
+        if (!selectedValues || selectedValues.length === 0) {
+          return true
+        }
+
+        return selectedValues.includes(value)
+      }
+
+      if (!matchesColumnFilter("employeeNo", employee.employeeNo)) {
+        return false
+      }
+
+      if (!matchesColumnFilter("employeeName", employee.employeeName)) {
+        return false
+      }
+
+      if (!matchesColumnFilter("employeeType", employee.employeeType)) {
+        return false
+      }
+
+      if (!matchesColumnFilter("employmentStatus", employee.employmentStatus)) {
+        return false
+      }
+
+      if (!matchesColumnFilter("isActive", formatEmployeeActiveLabel(employee.isActive))) {
+        return false
+      }
+
       return matchesEmployeeSearch(searchQuery, employee)
     })
-  }, [activityFilter, employees, searchQuery, typeFilter])
+  }, [activityFilter, columnFilters, employees, searchQuery, typeFilter])
 
   const sortedEmployees = useMemo(() => {
     const direction = sortDirection === "asc" ? 1 : -1
@@ -289,7 +360,14 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
     setDialogOpen(true)
   }, [])
 
-  const handleSort = useCallback((column: EmployeeSortColumn) => {
+  const handleSort = useCallback((column: EmployeeSortColumn, direction?: "asc" | "desc") => {
+    if (direction) {
+      setSortColumn(column)
+      setSortDirection(direction)
+      setCurrentPage(1)
+      return
+    }
+
     setSortColumn((current) => {
       if (current === column) {
         setSortDirection((direction) => (direction === "asc" ? "desc" : "asc"))
@@ -298,7 +376,53 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
       setSortDirection("asc")
       return column
     })
+    setCurrentPage(1)
   }, [])
+
+  const clearColumnFilter = useCallback((column: EmployeeSortColumn) => {
+    setColumnFilters((current) => {
+      const next = { ...current }
+      delete next[column]
+      return next
+    })
+    setCurrentPage(1)
+  }, [])
+
+  const toggleColumnFilterValue = useCallback(
+    (column: EmployeeSortColumn, value: string) => {
+      setColumnFilters((current) => {
+        const allValues = columnFilterOptions[column]
+        const currentValues = current[column] ?? []
+        const normalizedCurrentValues =
+          currentValues.length === 0 ? allValues : currentValues
+        const nextValues = normalizedCurrentValues.includes(value)
+          ? normalizedCurrentValues.filter((item) => item !== value)
+          : [...normalizedCurrentValues, value]
+
+        const next = { ...current }
+        if (nextValues.length === 0 || nextValues.length === allValues.length) {
+          delete next[column]
+        } else {
+          next[column] = nextValues
+        }
+
+        return next
+      })
+      setCurrentPage(1)
+    },
+    [columnFilterOptions],
+  )
+
+  const renderColumnFilterLabel = useCallback(
+    (column: EmployeeSortColumn, value: string) => {
+      if (column === "employmentStatus") {
+        return formatEmploymentStatusLabel(value as EmployeeEmploymentStatus)
+      }
+
+      return value
+    },
+    [],
+  )
 
   const renderSortIcon = useCallback(
     (column: EmployeeSortColumn) => {
@@ -312,6 +436,67 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
       )
     },
     [sortColumn, sortDirection],
+  )
+
+  const renderColumnHeaderMenu = useCallback(
+    (column: EmployeeSortColumn, title: string) => {
+      const selectedValues = columnFilters[column] ?? []
+      const options = columnFilterOptions[column]
+
+      return (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
+            >
+              {title}
+              {renderSortIcon(column)}
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-56">
+            <DropdownMenuItem onClick={() => handleSort(column, "asc")}>
+              <ArrowUp className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+              Sort A-Z
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => handleSort(column, "desc")}>
+              <ArrowDown className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
+              Sort Z-A
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="flex items-center justify-between gap-2">
+              Filter
+              {selectedValues.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-auto px-2 py-0.5 text-[11px]"
+                  onClick={() => clearColumnFilter(column)}
+                >
+                  Clear
+                </Button>
+              ) : null}
+            </DropdownMenuLabel>
+            <div className="max-h-60 overflow-y-auto p-1">
+              {options.map((value) => (
+                <DropdownMenuCheckboxItem
+                  key={`${column}-${value}`}
+                  checked={selectedValues.length === 0 || selectedValues.includes(value)}
+                  onSelect={(event) => event.preventDefault()}
+                  onCheckedChange={() => toggleColumnFilterValue(column, value)}
+                  className="text-xs"
+                >
+                  {renderColumnFilterLabel(column, value)}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </div>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )
+    },
+    [clearColumnFilter, columnFilterOptions, columnFilters, handleSort, renderColumnFilterLabel, renderSortIcon, toggleColumnFilterValue],
   )
 
   const handleSave = useCallback(async () => {
@@ -485,61 +670,11 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
-                          onClick={() => handleSort("employeeNo")}
-                        >
-                          No TK
-                          {renderSortIcon("employeeNo")}
-                        </Button>
-                      </TableHead>
-                      <TableHead>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
-                          onClick={() => handleSort("employeeName")}
-                        >
-                          Nama
-                          {renderSortIcon("employeeName")}
-                        </Button>
-                      </TableHead>
-                      <TableHead>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
-                          onClick={() => handleSort("employeeType")}
-                        >
-                          Tipe
-                          {renderSortIcon("employeeType")}
-                        </Button>
-                      </TableHead>
-                      <TableHead>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
-                          onClick={() => handleSort("employmentStatus")}
-                        >
-                          Status
-                          {renderSortIcon("employmentStatus")}
-                        </Button>
-                      </TableHead>
-                      <TableHead>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className="-ml-2 h-8 gap-2 px-2 text-xs font-semibold"
-                          onClick={() => handleSort("isActive")}
-                        >
-                          Aktif
-                          {renderSortIcon("isActive")}
-                        </Button>
-                      </TableHead>
+                        <TableHead>{renderColumnHeaderMenu("employeeNo", "No TK")}</TableHead>
+                        <TableHead>{renderColumnHeaderMenu("employeeName", "Nama")}</TableHead>
+                        <TableHead>{renderColumnHeaderMenu("employeeType", "Tipe")}</TableHead>
+                        <TableHead>{renderColumnHeaderMenu("employmentStatus", "Status")}</TableHead>
+                        <TableHead>{renderColumnHeaderMenu("isActive", "Aktif")}</TableHead>
                       <TableHead className="w-[120px] text-right">Aksi</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -554,7 +689,7 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
                         <TableCell>{formatEmploymentStatusLabel(employee.employmentStatus)}</TableCell>
                         <TableCell>
                           <Badge variant={formatReferenceBadgeTone(employee.isActive)}>
-                            {employee.isActive ? "Active" : "Inactive"}
+                            {formatEmployeeActiveLabel(employee.isActive)}
                           </Badge>
                         </TableCell>
                         <TableCell>
@@ -595,7 +730,7 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
                         <p className="text-xs text-muted-foreground">{employee.employeeNo}</p>
                       </div>
                       <Badge variant={formatReferenceBadgeTone(employee.isActive)}>
-                        {employee.isActive ? "Active" : "Inactive"}
+                        {formatEmployeeActiveLabel(employee.isActive)}
                       </Badge>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-2">

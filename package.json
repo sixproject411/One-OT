@@ -8,7 +8,8 @@
     "start": "next start -p 3114",
     "lint": "eslint",
     "migrate:projects": "tsx scripts/migrate-projects.ts",
-    "migrate:production-flow-monthly": "tsx scripts/migrate-production-flow-monthly.ts"
+    "migrate:production-flow-monthly": "tsx scripts/migrate-production-flow-monthly.ts",
+    "seed:quick-attendance": "tsx scripts/seed-quick-attendance.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.36",

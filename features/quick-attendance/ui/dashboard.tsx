@@ -7,6 +7,7 @@ import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-da
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { MasterDataTab } from "@/features/quick-attendance/ui/master-data-tab"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
 import { cn } from "@/lib/utils"
@@ -52,7 +53,7 @@ function PlaceholderPanel({ title, description, checklist }: PlaceholderPanelPro
 }
 
 export function QuickAttendanceDashboard({
-  projectId: _projectId,
+  projectId,
   projectName,
   projectDescription,
   iconName,
@@ -100,19 +101,7 @@ export function QuickAttendanceDashboard({
           </TabsList>
 
           <TabsContent value="master-data">
-            <PlaceholderPanel
-              title="Master Data Foundation"
-              description="Master data inti berdiri sendiri: line, TK, regu, shift, status absensi, kategori kegiatan, dan assignment."
-              checklist={[
-                "Production Lines",
-                "Employees",
-                "Teams",
-                "Shifts",
-                "Attendance Statuses",
-                "Allocation Types",
-                "Employee Assignments",
-              ]}
-            />
+            <MasterDataTab projectId={projectId} />
           </TabsContent>
 
           <TabsContent value="input-absensi">

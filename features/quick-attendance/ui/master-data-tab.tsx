@@ -1,0 +1,730 @@
+"use client"
+
+import { useCallback, useEffect, useMemo, useState } from "react"
+import {
+  AlertCircle,
+  Edit,
+  Loader2,
+  PackagePlus,
+  Search,
+  Trash2,
+  Users,
+} from "lucide-react"
+import { toast } from "sonner"
+
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  subscribeAllocationTypes,
+  type AllocationType,
+} from "@/features/quick-attendance/data/allocation-type-firestore"
+import {
+  subscribeAttendanceShifts,
+  type AttendanceShift,
+} from "@/features/quick-attendance/data/attendance-shift-firestore"
+import {
+  subscribeAttendanceStatuses,
+  type AttendanceStatus,
+} from "@/features/quick-attendance/data/attendance-status-firestore"
+import {
+  subscribeAttendanceTeams,
+  type AttendanceTeam,
+} from "@/features/quick-attendance/data/attendance-team-firestore"
+import {
+  deleteAttendanceEmployee,
+  saveAttendanceEmployee,
+  subscribeAttendanceEmployees,
+  type AttendanceEmployee,
+  type AttendanceEmployeeFormData,
+  type EmployeeEmploymentStatus,
+  type EmployeeType,
+} from "@/features/quick-attendance/data/employee-firestore"
+import {
+  subscribeEmployeeAssignments,
+  type EmployeeAssignment,
+} from "@/features/quick-attendance/data/employee-assignment-firestore"
+import {
+  subscribeProductionLines,
+  type ProductionLine,
+} from "@/features/quick-attendance/data/production-line-firestore"
+import { cn } from "@/lib/utils"
+
+interface MasterDataTabProps {
+  projectId: string
+}
+
+type EmployeeTypeFilter = "all" | EmployeeType
+type ActivityFilter = "all" | "active" | "inactive"
+
+const INITIAL_FORM: AttendanceEmployeeFormData = {
+  employeeNo: "",
+  employeeName: "",
+  employeeType: "HK",
+  employmentStatus: "ACTIVE",
+  isActive: true,
+}
+
+function matchesEmployeeSearch(query: string, employee: AttendanceEmployee): boolean {
+  if (!query) return true
+  const lower = query.toLowerCase()
+  return [employee.employeeNo, employee.employeeName, employee.employeeType, employee.employmentStatus]
+    .some((value) => value.toLowerCase().includes(lower))
+}
+
+function formatReferenceBadgeTone(isActive: boolean): "secondary" | "outline" {
+  return isActive ? "secondary" : "outline"
+}
+
+function formatEmploymentStatusLabel(status: EmployeeEmploymentStatus): string {
+  switch (status) {
+    case "ACTIVE":
+      return "Active"
+    case "RESIGN":
+      return "Resign"
+    case "MUTATION":
+      return "Mutation"
+    default:
+      return "Inactive"
+  }
+}
+
+export function MasterDataTab({ projectId }: MasterDataTabProps) {
+  const [employees, setEmployees] = useState<AttendanceEmployee[]>([])
+  const [employeesLoading, setEmployeesLoading] = useState(true)
+  const [employeesError, setEmployeesError] = useState<string | null>(null)
+
+  const [lines, setLines] = useState<ProductionLine[]>([])
+  const [teams, setTeams] = useState<AttendanceTeam[]>([])
+  const [shifts, setShifts] = useState<AttendanceShift[]>([])
+  const [statuses, setStatuses] = useState<AttendanceStatus[]>([])
+  const [allocationTypes, setAllocationTypes] = useState<AllocationType[]>([])
+  const [assignments, setAssignments] = useState<EmployeeAssignment[]>([])
+
+  const [searchQuery, setSearchQuery] = useState("")
+  const [typeFilter, setTypeFilter] = useState<EmployeeTypeFilter>("all")
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all")
+
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [editingEmployee, setEditingEmployee] = useState<AttendanceEmployee | null>(null)
+  const [form, setForm] = useState<AttendanceEmployeeFormData>(INITIAL_FORM)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  const [deleteTarget, setDeleteTarget] = useState<AttendanceEmployee | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  useEffect(() => {
+    const unsubscribe = subscribeAttendanceEmployees(
+      projectId,
+      (nextEmployees) => {
+        setEmployees(nextEmployees)
+        setEmployeesLoading(false)
+        setEmployeesError(null)
+      },
+      (error) => {
+        setEmployeesError(error.message || "Gagal memuat master TK.")
+        setEmployeesLoading(false)
+      },
+    )
+
+    return unsubscribe
+  }, [projectId])
+
+  useEffect(() => subscribeProductionLines(projectId, setLines), [projectId])
+  useEffect(() => subscribeAttendanceTeams(projectId, setTeams), [projectId])
+  useEffect(() => subscribeAttendanceShifts(projectId, setShifts), [projectId])
+  useEffect(() => subscribeAttendanceStatuses(projectId, setStatuses), [projectId])
+  useEffect(() => subscribeAllocationTypes(projectId, setAllocationTypes), [projectId])
+  useEffect(() => subscribeEmployeeAssignments(projectId, setAssignments), [projectId])
+
+  const filteredEmployees = useMemo(() => {
+    return employees.filter((employee) => {
+      if (typeFilter !== "all" && employee.employeeType !== typeFilter) {
+        return false
+      }
+
+      if (activityFilter === "active" && !employee.isActive) {
+        return false
+      }
+
+      if (activityFilter === "inactive" && employee.isActive) {
+        return false
+      }
+
+      return matchesEmployeeSearch(searchQuery, employee)
+    })
+  }, [activityFilter, employees, searchQuery, typeFilter])
+
+  const totalActiveEmployees = useMemo(
+    () => employees.filter((employee) => employee.isActive).length,
+    [employees],
+  )
+  const totalActiveAssignments = useMemo(
+    () => assignments.filter((assignment) => assignment.isActive).length,
+    [assignments],
+  )
+
+  const openAddDialog = useCallback(() => {
+    setEditingEmployee(null)
+    setForm(INITIAL_FORM)
+    setFormError(null)
+    setDialogOpen(true)
+  }, [])
+
+  const openEditDialog = useCallback((employee: AttendanceEmployee) => {
+    setEditingEmployee(employee)
+    setForm({
+      employeeNo: employee.employeeNo,
+      employeeName: employee.employeeName,
+      employeeType: employee.employeeType,
+      employmentStatus: employee.employmentStatus,
+      isActive: employee.isActive,
+    })
+    setFormError(null)
+    setDialogOpen(true)
+  }, [])
+
+  const handleSave = useCallback(async () => {
+    if (!form.employeeNo.trim()) {
+      setFormError("Nomor TK wajib diisi.")
+      return
+    }
+
+    if (!form.employeeName.trim()) {
+      setFormError("Nama TK wajib diisi.")
+      return
+    }
+
+    setSaving(true)
+    setFormError(null)
+
+    const result = await saveAttendanceEmployee(projectId, form)
+
+    if (result.error) {
+      setFormError(result.error)
+      setSaving(false)
+      return
+    }
+
+    toast.success(
+      editingEmployee
+        ? `TK ${form.employeeNo.trim().toUpperCase()} berhasil diperbarui.`
+        : `TK ${form.employeeNo.trim().toUpperCase()} berhasil ditambahkan.`,
+    )
+    setSaving(false)
+    setDialogOpen(false)
+  }, [editingEmployee, form, projectId])
+
+  const handleDelete = useCallback(async () => {
+    if (!deleteTarget) return
+
+    setDeleting(true)
+    const result = await deleteAttendanceEmployee(projectId, deleteTarget.employeeNo)
+
+    if (result.error) {
+      toast.error(result.error)
+    } else {
+      toast.success(`TK ${deleteTarget.employeeNo} berhasil dihapus.`)
+    }
+
+    setDeleting(false)
+    setDeleteTarget(null)
+  }, [deleteTarget, projectId])
+
+  if (employeesLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="mr-2 h-5 w-5 animate-spin text-muted-foreground" />
+        <span className="text-sm text-muted-foreground">Memuat master data TK...</span>
+      </div>
+    )
+  }
+
+  if (employeesError) {
+    return (
+      <Card>
+        <CardContent className="flex items-center gap-3 py-8">
+          <AlertCircle className="h-5 w-5 text-destructive" />
+          <p className="text-sm text-destructive">{employeesError}</p>
+        </CardContent>
+      </Card>
+    )
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Card className="gap-3 py-4">
+          <CardHeader className="px-4 pb-0 sm:px-6">
+            <CardDescription>Total TK</CardDescription>
+            <CardTitle className="text-2xl">{employees.length}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className="gap-3 py-4">
+          <CardHeader className="px-4 pb-0 sm:px-6">
+            <CardDescription>TK Active</CardDescription>
+            <CardTitle className="text-2xl">{totalActiveEmployees}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className="gap-3 py-4">
+          <CardHeader className="px-4 pb-0 sm:px-6">
+            <CardDescription>Assignment Active</CardDescription>
+            <CardTitle className="text-2xl">{totalActiveAssignments}</CardTitle>
+          </CardHeader>
+        </Card>
+        <Card className="gap-3 py-4">
+          <CardHeader className="px-4 pb-0 sm:px-6">
+            <CardDescription>Referensi Aktif</CardDescription>
+            <CardTitle className="text-2xl">
+              {lines.filter((item) => item.isActive).length + teams.filter((item) => item.isActive).length + shifts.filter((item) => item.isActive).length}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1">
+            <CardTitle className="text-base sm:text-lg">Master Employee</CardTitle>
+            <CardDescription>
+              Kelola data TK inti untuk fondasi Quick Attendance. Data ini akan dipakai saat generate Data TK.
+            </CardDescription>
+          </div>
+          <Button type="button" onClick={openAddDialog} className="w-full sm:w-auto">
+            <PackagePlus className="mr-1.5 h-4 w-4" />
+            Tambah TK
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+            <div className="relative flex-1">
+              <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Cari nomor TK, nama, tipe, atau status..."
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                className="pl-9 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-row">
+              <Select value={typeFilter} onValueChange={(value) => setTypeFilter(value as EmployeeTypeFilter)}>
+                <SelectTrigger className="w-full sm:w-[140px]">
+                  <SelectValue placeholder="Tipe TK" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua Tipe</SelectItem>
+                  <SelectItem value="HK">HK</SelectItem>
+                  <SelectItem value="HL">HL</SelectItem>
+                  <SelectItem value="HT">HT</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select
+                value={activityFilter}
+                onValueChange={(value) => setActivityFilter(value as ActivityFilter)}
+              >
+                <SelectTrigger className="w-full sm:w-[140px]">
+                  <SelectValue placeholder="Aktif" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {filteredEmployees.length === 0 ? (
+            <div className="rounded-lg border border-dashed px-4 py-10 text-center">
+              <Users className="mx-auto mb-3 h-8 w-8 text-muted-foreground" />
+              <p className="text-sm font-medium">Belum ada data TK yang cocok</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Ubah filter pencarian atau tambahkan master TK baru.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="hidden overflow-x-auto rounded-lg border sm:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>No TK</TableHead>
+                      <TableHead>Nama</TableHead>
+                      <TableHead>Tipe</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Aktif</TableHead>
+                      <TableHead className="w-[120px] text-right">Aksi</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredEmployees.map((employee) => (
+                      <TableRow key={employee.id}>
+                        <TableCell className="font-medium">{employee.employeeNo}</TableCell>
+                        <TableCell>{employee.employeeName}</TableCell>
+                        <TableCell>
+                          <Badge variant="secondary">{employee.employeeType}</Badge>
+                        </TableCell>
+                        <TableCell>{formatEmploymentStatusLabel(employee.employmentStatus)}</TableCell>
+                        <TableCell>
+                          <Badge variant={formatReferenceBadgeTone(employee.isActive)}>
+                            {employee.isActive ? "Active" : "Inactive"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              onClick={() => openEditDialog(employee)}
+                            >
+                              <Edit className="h-4 w-4" />
+                              <span className="sr-only">Edit TK</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="text-destructive hover:text-destructive"
+                              onClick={() => setDeleteTarget(employee)}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                              <span className="sr-only">Hapus TK</span>
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="flex flex-col gap-2 sm:hidden">
+                {filteredEmployees.map((employee) => (
+                  <div key={employee.id} className="rounded-lg border p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <p className="text-sm font-semibold">{employee.employeeName}</p>
+                        <p className="text-xs text-muted-foreground">{employee.employeeNo}</p>
+                      </div>
+                      <Badge variant={formatReferenceBadgeTone(employee.isActive)}>
+                        {employee.isActive ? "Active" : "Inactive"}
+                      </Badge>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Badge variant="secondary">{employee.employeeType}</Badge>
+                      <Badge variant="outline">
+                        {formatEmploymentStatusLabel(employee.employmentStatus)}
+                      </Badge>
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="flex-1 min-h-11"
+                        onClick={() => openEditDialog(employee)}
+                      >
+                        <Edit className="mr-1.5 h-4 w-4" />
+                        Edit
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="flex-1 min-h-11 text-destructive hover:text-destructive"
+                        onClick={() => setDeleteTarget(employee)}
+                      >
+                        <Trash2 className="mr-1.5 h-4 w-4" />
+                        Hapus
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Referensi Line, Regu, dan Shift</CardTitle>
+            <CardDescription>Snapshot master pendukung yang sudah siap dipakai pada workflow absensi.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Line</p>
+              <div className="flex flex-wrap gap-2">
+                {lines.map((line) => (
+                  <Badge
+                    key={line.id}
+                    variant={formatReferenceBadgeTone(line.isActive)}
+                    className="max-w-[160px] truncate text-[11px] sm:text-xs"
+                  >
+                    {line.lineCode} · {line.lineName}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Regu</p>
+              <div className="flex flex-wrap gap-2">
+                {teams.map((team) => (
+                  <Badge
+                    key={team.id}
+                    variant={formatReferenceBadgeTone(team.isActive)}
+                    className="max-w-[160px] truncate text-[11px] sm:text-xs"
+                  >
+                    {team.teamCode} · {team.teamName}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Shift</p>
+              <div className="flex flex-wrap gap-2">
+                {shifts.map((shift) => (
+                  <Badge
+                    key={shift.id}
+                    variant={formatReferenceBadgeTone(shift.isActive)}
+                    className="max-w-[200px] truncate text-[11px] sm:text-xs"
+                  >
+                    {shift.shiftName} · {shift.startTime}-{shift.endTime}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Status, Alokasi, dan Assignment</CardTitle>
+            <CardDescription>Referensi exception yang akan dipakai saat supervisor mengubah default hadir + in line.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Status Absensi</p>
+              <div className="flex flex-wrap gap-2">
+                {statuses.map((status) => (
+                  <Badge
+                    key={status.id}
+                    variant={formatReferenceBadgeTone(status.isActive)}
+                    className="max-w-[180px] truncate text-[11px] sm:text-xs"
+                  >
+                    {status.code} · {status.label}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Kategori Alokasi</p>
+              <div className="flex flex-wrap gap-2">
+                {allocationTypes.map((allocation) => (
+                  <Badge
+                    key={allocation.id}
+                    variant={formatReferenceBadgeTone(allocation.isActive)}
+                    className="max-w-[200px] truncate text-[11px] sm:text-xs"
+                  >
+                    {allocation.code} · {allocation.label}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            <div className="rounded-lg border border-dashed bg-muted/20 p-3 text-sm text-muted-foreground">
+              Total assignment aktif saat ini: <span className="font-medium text-foreground">{totalActiveAssignments}</span>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editingEmployee ? "Edit Master TK" : "Tambah Master TK"}</DialogTitle>
+            <DialogDescription>
+              Lengkapi data TK yang akan dipakai pada Quick Attendance.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="grid gap-2">
+              <Label htmlFor="qa-employee-no">Nomor TK</Label>
+              <Input
+                id="qa-employee-no"
+                value={form.employeeNo}
+                disabled={Boolean(editingEmployee)}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    employeeNo: event.target.value.toUpperCase(),
+                  }))
+                }
+                placeholder="Contoh: TK021"
+              />
+            </div>
+
+            <div className="grid gap-2">
+              <Label htmlFor="qa-employee-name">Nama TK</Label>
+              <Input
+                id="qa-employee-name"
+                value={form.employeeName}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    employeeName: event.target.value,
+                  }))
+                }
+                placeholder="Nama karyawan"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label>Tipe TK</Label>
+                <Select
+                  value={form.employeeType}
+                  onValueChange={(value) =>
+                    setForm((current) => ({
+                      ...current,
+                      employeeType: value as EmployeeType,
+                    }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Pilih tipe" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="HK">HK</SelectItem>
+                    <SelectItem value="HL">HL</SelectItem>
+                    <SelectItem value="HT">HT</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid gap-2">
+                <Label>Status Kepegawaian</Label>
+                <Select
+                  value={form.employmentStatus}
+                  onValueChange={(value) =>
+                    setForm((current) => ({
+                      ...current,
+                      employmentStatus: value as EmployeeEmploymentStatus,
+                    }))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Pilih status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ACTIVE">Active</SelectItem>
+                    <SelectItem value="RESIGN">Resign</SelectItem>
+                    <SelectItem value="MUTATION">Mutation</SelectItem>
+                    <SelectItem value="INACTIVE">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+              <div>
+                <p className="text-sm font-medium">Aktif untuk Quick Attendance</p>
+                <p className="text-xs text-muted-foreground">Matikan jika TK tidak lagi dipakai pada workflow harian.</p>
+              </div>
+              <Switch
+                checked={form.isActive}
+                onCheckedChange={(checked) =>
+                  setForm((current) => ({
+                    ...current,
+                    isActive: checked,
+                  }))
+                }
+              />
+            </div>
+
+            {formError ? (
+              <div className={cn("rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive")}>
+                {formError}
+              </div>
+            ) : null}
+          </div>
+
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline" disabled={saving}>
+                Batal
+              </Button>
+            </DialogClose>
+            <Button type="button" onClick={handleSave} disabled={saving}>
+              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {editingEmployee ? "Simpan Perubahan" : "Tambah TK"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hapus master TK?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteTarget
+                ? `Data ${deleteTarget.employeeNo} - ${deleteTarget.employeeName} akan dihapus dari Quick Attendance.`
+                : "Data TK akan dihapus."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              type="button"
+              onClick={handleDelete}
+              disabled={deleting}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Hapus
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}

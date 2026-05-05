@@ -577,7 +577,7 @@ export function MasterDataTab({ projectId }: MasterDataTabProps) {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent onOpenAutoFocus={(event) => event.preventDefault()}>
           <DialogHeader>
             <DialogTitle>{editingEmployee ? "Edit Master TK" : "Tambah Master TK"}</DialogTitle>
             <DialogDescription>

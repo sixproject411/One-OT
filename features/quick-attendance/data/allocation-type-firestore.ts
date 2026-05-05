@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -139,6 +140,19 @@ export async function getAllocationTypes(projectId: string): Promise<AllocationT
   return snapshot.docs.map((item) =>
     fromFirestore(item.id, item.data() as AllocationTypeFirestore),
   )
+}
+
+export async function deleteAllocationType(
+  projectId: string,
+  code: string,
+): Promise<{ error: string | null }> {
+  try {
+    await deleteDoc(docRef(projectId, code))
+    return { error: null }
+  } catch (error) {
+    console.error("deleteAllocationType error:", error)
+    return { error: "Gagal menghapus kategori kegiatan." }
+  }
 }
 
 export function subscribeAllocationTypes(

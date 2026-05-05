@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -137,6 +138,19 @@ export async function getAttendanceStatuses(projectId: string): Promise<Attendan
   return snapshot.docs.map((item) =>
     fromFirestore(item.id, item.data() as AttendanceStatusFirestore),
   )
+}
+
+export async function deleteAttendanceStatus(
+  projectId: string,
+  code: string,
+): Promise<{ error: string | null }> {
+  try {
+    await deleteDoc(docRef(projectId, code))
+    return { error: null }
+  } catch (error) {
+    console.error("deleteAttendanceStatus error:", error)
+    return { error: "Gagal menghapus status absensi." }
+  }
 }
 
 export function subscribeAttendanceStatuses(

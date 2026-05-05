@@ -154,6 +154,7 @@ import {
 } from "@/features/production-flow/input/config"
 import { BundleSlotGroupingSettings } from "@/features/production-flow/ui/components/bundle-slot-grouping-settings"
 import { PresetVisibilitySettings } from "@/features/production-flow/ui/components/preset-visibility-settings"
+import { WeekGroupingSettings } from "@/features/production-flow/ui/components/week-grouping-settings"
 import {
   buildExportBaseFilename,
   buildAoAFromPreview,
@@ -3057,16 +3058,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         reportMonth={reportMonth}
         setReportMonth={setReportMonth}
         reportMonthOptions={reportMonthOptions}
-        weekGroupingMode={weekGroupingDraftMode}
-        setWeekGroupingMode={setWeekGroupingDraftMode}
-        weekGroupingCustomEndDaysInput={weekGroupingDraftInput}
-        setWeekGroupingCustomEndDaysInput={setWeekGroupingDraftInput}
-        weekGroupingUpdatedAt={weekGroupingConfig.updatedAt}
-        weekGroupingUpdatedByName={weekGroupingConfig.updatedBy?.fullName ?? null}
-        isSavingWeekGroupingConfig={isSavingWeekGroupingConfig}
-        isWeekGroupingDirty={isWeekGroupingDirty}
-        saveWeekGroupingConfig={handleSaveWeekGroupingConfig}
-        resetWeekGroupingConfig={handleResetWeekGroupingDraft}
         eepeFiles={eepeFiles}
         eepeFileSummaries={eepeFileSummaries}
         eepePerGramasiSheetNames={eepePerGramasiSheetNames}
@@ -3088,34 +3079,50 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         enabledPresets={presetVisibilityDraft}
       />
 
-      <PresetVisibilitySettings
-        draftEnabledPresets={presetVisibilityDraft}
-        onToggle={handleTogglePreset}
-        onSelectAll={handleSelectAllPresets}
-        onDeselectAll={handleDeselectAllPresets}
-        onSave={handleSavePresetVisibility}
-        onReset={handleResetPresetVisibility}
-        isSaving={isSavingPresetVisibility}
-        isDirty={isPresetVisibilityDirty}
-        updatedAt={presetVisibilityConfig.updatedAt}
-        updatedBy={presetVisibilityConfig.updatedBy}
-        user={user}
-      />
+      <div className="space-y-4">
+        <PresetVisibilitySettings
+          draftEnabledPresets={presetVisibilityDraft}
+          onToggle={handleTogglePreset}
+          onSelectAll={handleSelectAllPresets}
+          onDeselectAll={handleDeselectAllPresets}
+          onSave={handleSavePresetVisibility}
+          onReset={handleResetPresetVisibility}
+          isSaving={isSavingPresetVisibility}
+          isDirty={isPresetVisibilityDirty}
+          updatedAt={presetVisibilityConfig.updatedAt}
+          updatedBy={presetVisibilityConfig.updatedBy}
+          user={user}
+        />
 
-      <BundleSlotGroupingSettings
-        draftGroups={bundleSlotGroupingDraft}
-        onCreateGroup={handleCreateBundleSlotGroup}
-        onDeleteGroup={handleDeleteBundleSlotGroup}
-        onRenameGroup={handleRenameBundleSlotGroup}
-        onMoveSlot={handleMoveBundleSlotToGroup}
-        onSave={handleSaveBundleSlotGrouping}
-        onReset={handleResetBundleSlotGrouping}
-        isSaving={isSavingBundleSlotGrouping}
-        isDirty={isBundleSlotGroupingDirty}
-        updatedAt={bundleSlotGroupingConfig.updatedAt}
-        updatedBy={bundleSlotGroupingConfig.updatedBy}
-        user={user}
-      />
+      <WeekGroupingSettings
+        reportMonth={reportMonth}
+        weekGroupingMode={weekGroupingDraftMode}
+          setWeekGroupingMode={setWeekGroupingDraftMode}
+          weekGroupingCustomEndDaysInput={weekGroupingDraftInput}
+          setWeekGroupingCustomEndDaysInput={setWeekGroupingDraftInput}
+          weekGroupingUpdatedAt={weekGroupingConfig.updatedAt}
+          weekGroupingUpdatedByName={weekGroupingConfig.updatedBy?.fullName ?? null}
+          isSavingWeekGroupingConfig={isSavingWeekGroupingConfig}
+          isWeekGroupingDirty={isWeekGroupingDirty}
+          saveWeekGroupingConfig={handleSaveWeekGroupingConfig}
+          resetWeekGroupingConfig={handleResetWeekGroupingDraft}
+        />
+
+        <BundleSlotGroupingSettings
+          draftGroups={bundleSlotGroupingDraft}
+          onCreateGroup={handleCreateBundleSlotGroup}
+          onDeleteGroup={handleDeleteBundleSlotGroup}
+          onRenameGroup={handleRenameBundleSlotGroup}
+          onMoveSlot={handleMoveBundleSlotToGroup}
+          onSave={handleSaveBundleSlotGrouping}
+          onReset={handleResetBundleSlotGrouping}
+          isSaving={isSavingBundleSlotGrouping}
+          isDirty={isBundleSlotGroupingDirty}
+          updatedAt={bundleSlotGroupingConfig.updatedAt}
+          updatedBy={bundleSlotGroupingConfig.updatedBy}
+          user={user}
+        />
+      </div>
 
       {uploadMode === "single" ? (
         <RencanaProduksiPreviewPane

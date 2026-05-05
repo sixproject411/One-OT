@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  writeBatch,
   where,
   type Unsubscribe,
 } from "firebase/firestore"
@@ -53,6 +54,17 @@ export interface EmployeeAssignmentFormData {
   startDate: string
   endDate?: string | null
   isActive: boolean
+}
+
+export interface BulkEmployeeAssignmentInput {
+  employeeNo: string
+  employeeName: string
+  employeeType: EmployeeType
+  lineCode: string
+  teamCode: string
+  startDate: string
+  endDate?: string | null
+  isActive?: boolean
 }
 
 const COLLECTION_NAME = "quickAttendanceEmployeeAssignments"
@@ -141,6 +153,75 @@ export async function saveEmployeeAssignment(
   } catch (error) {
     console.error("saveEmployeeAssignment error:", error)
     return { id: null, error: "Gagal menyimpan assignment TK." }
+  }
+}
+
+export async function bulkSaveEmployeeAssignments(
+  projectId: string,
+  items: BulkEmployeeAssignmentInput[],
+): Promise<{ createdCount: number; error: string | null }> {
+  if (items.length === 0) {
+    return { createdCount: 0, error: "Pilih minimal satu TK untuk di-assign." }
+  }
+
+  if (items.length > 500) {
+    return { createdCount: 0, error: "Maksimal 500 assignment dalam satu batch." }
+  }
+
+  try {
+    const batch = writeBatch(db)
+
+    for (const item of items) {
+      if (!item.employeeNo.trim()) {
+        return { createdCount: 0, error: "Nomor TK wajib diisi." }
+      }
+      if (!item.lineCode.trim()) {
+        return { createdCount: 0, error: "Line wajib diisi." }
+      }
+      if (!item.teamCode.trim()) {
+        return { createdCount: 0, error: "Regu wajib diisi." }
+      }
+      if (!isValidDateString(item.startDate)) {
+        return { createdCount: 0, error: "Tanggal mulai assignment tidak valid." }
+      }
+      if (item.endDate && !isValidDateString(item.endDate)) {
+        return { createdCount: 0, error: "Tanggal akhir assignment tidak valid." }
+      }
+
+      const assignmentId = buildEmployeeAssignmentId({
+        employeeNo: item.employeeNo,
+        lineCode: item.lineCode,
+        teamCode: item.teamCode,
+        startDate: item.startDate,
+      })
+
+      batch.set(
+        docRef(projectId, assignmentId),
+        {
+          employeeNo: item.employeeNo.trim().toUpperCase(),
+          employeeName: item.employeeName.trim(),
+          employeeType: item.employeeType,
+          lineCode: item.lineCode.trim().toUpperCase(),
+          teamCode: item.teamCode.trim().toUpperCase(),
+          startDate: item.startDate.trim(),
+          endDate: item.endDate?.trim() || null,
+          isActive: item.isActive ?? true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      )
+    }
+
+    await batch.commit()
+
+    return {
+      createdCount: items.length,
+      error: null,
+    }
+  } catch (error) {
+    console.error("bulkSaveEmployeeAssignments error:", error)
+    return { createdCount: 0, error: "Gagal menyimpan assignment TK secara bulk." }
   }
 }
 

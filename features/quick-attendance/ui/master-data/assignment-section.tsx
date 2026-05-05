@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { AlertCircle, Edit, Loader2, PackagePlus, Search, Trash2 } from "lucide-react"
+import { AlertCircle, Edit, Loader2, PackagePlus, Search, Trash2, Users } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Dialog,
@@ -28,6 +29,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import {
   Select,
   SelectContent,
@@ -35,6 +37,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
@@ -53,6 +63,7 @@ import {
   type AttendanceEmployee,
 } from "@/features/quick-attendance/data/employee-firestore"
 import {
+  bulkSaveEmployeeAssignments,
   deleteEmployeeAssignment,
   saveEmployeeAssignment,
   subscribeEmployeeAssignments,
@@ -63,6 +74,7 @@ import {
   subscribeProductionLines,
   type ProductionLine,
 } from "@/features/quick-attendance/data/production-line-firestore"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 
 interface AssignmentSectionProps {
@@ -96,7 +108,25 @@ function matchesAssignmentSearch(query: string, assignment: EmployeeAssignment):
   ].some((value) => value.toLowerCase().includes(lower))
 }
 
+function matchesEmployeeSearch(query: string, employee: AttendanceEmployee): boolean {
+  if (!query) return true
+  const lower = query.toLowerCase()
+  return [employee.employeeNo, employee.employeeName, employee.employeeType].some((value) =>
+    value.toLowerCase().includes(lower),
+  )
+}
+
+function isAssignmentActiveForDate(assignment: EmployeeAssignment, dateKey: string): boolean {
+  return assignment.isActive && assignment.startDate <= dateKey && (!assignment.endDate || assignment.endDate >= dateKey)
+}
+
+function formatAssignmentSummary(assignment: EmployeeAssignment | null): string {
+  if (!assignment) return "Belum ada assignment aktif"
+  return `${assignment.lineCode} · ${assignment.teamCode}`
+}
+
 export function AssignmentSection({ projectId }: AssignmentSectionProps) {
+  const isMobile = useIsMobile()
   const [assignments, setAssignments] = useState<EmployeeAssignment[]>([])
   const [employees, setEmployees] = useState<AttendanceEmployee[]>([])
   const [lines, setLines] = useState<ProductionLine[]>([])
@@ -114,6 +144,16 @@ export function AssignmentSection({ projectId }: AssignmentSectionProps) {
 
   const [deleteTarget, setDeleteTarget] = useState<EmployeeAssignment | null>(null)
   const [deleting, setDeleting] = useState(false)
+
+  const [bulkOpen, setBulkOpen] = useState(false)
+  const [bulkLineCode, setBulkLineCode] = useState("")
+  const [bulkTeamCode, setBulkTeamCode] = useState("")
+  const [bulkStartDate, setBulkStartDate] = useState("")
+  const [bulkEndDate, setBulkEndDate] = useState("")
+  const [bulkSearchQuery, setBulkSearchQuery] = useState("")
+  const [selectedEmployeeNos, setSelectedEmployeeNos] = useState<Set<string>>(new Set())
+  const [bulkSaving, setBulkSaving] = useState(false)
+  const [bulkError, setBulkError] = useState<string | null>(null)
 
   useEffect(() => {
     const unsubscribeAssignments = subscribeEmployeeAssignments(
@@ -162,12 +202,109 @@ export function AssignmentSection({ projectId }: AssignmentSectionProps) {
     [assignments],
   )
 
+  const assignmentReferenceDate = bulkStartDate || new Date().toISOString().slice(0, 10)
+
+  const currentAssignmentByEmployeeNo = useMemo(() => {
+    const grouped = new Map<string, EmployeeAssignment[]>()
+
+    assignments.forEach((assignment) => {
+      if (!isAssignmentActiveForDate(assignment, assignmentReferenceDate)) return
+      const current = grouped.get(assignment.employeeNo) ?? []
+      current.push(assignment)
+      grouped.set(assignment.employeeNo, current)
+    })
+
+    const result = new Map<string, EmployeeAssignment>()
+    grouped.forEach((items, employeeNo) => {
+      const current = [...items].sort((first, second) => second.startDate.localeCompare(first.startDate))[0]
+      if (current) {
+        result.set(employeeNo, current)
+      }
+    })
+    return result
+  }, [assignmentReferenceDate, assignments])
+
+  const exactExistingAssignmentEmployeeNos = useMemo(() => {
+    if (!bulkLineCode || !bulkTeamCode || !bulkStartDate) {
+      return new Set<string>()
+    }
+
+    return new Set(
+      assignments
+        .filter(
+          (assignment) =>
+            assignment.employeeNo &&
+            assignment.lineCode === bulkLineCode &&
+            assignment.teamCode === bulkTeamCode &&
+            assignment.startDate === bulkStartDate,
+        )
+        .map((assignment) => assignment.employeeNo),
+    )
+  }, [assignments, bulkLineCode, bulkStartDate, bulkTeamCode])
+
+  const bulkAvailableEmployees = useMemo(
+    () => activeEmployees.filter((employee) => !exactExistingAssignmentEmployeeNos.has(employee.employeeNo)),
+    [activeEmployees, exactExistingAssignmentEmployeeNos],
+  )
+
+  const filteredBulkEmployees = useMemo(
+    () => bulkAvailableEmployees.filter((employee) => matchesEmployeeSearch(bulkSearchQuery, employee)),
+    [bulkAvailableEmployees, bulkSearchQuery],
+  )
+
+  const selectedBulkEmployees = useMemo(
+    () => bulkAvailableEmployees.filter((employee) => selectedEmployeeNos.has(employee.employeeNo)),
+    [bulkAvailableEmployees, selectedEmployeeNos],
+  )
+
+  const allFilteredEmployeesSelected = useMemo(
+    () =>
+      filteredBulkEmployees.length > 0 &&
+      filteredBulkEmployees.every((employee) => selectedEmployeeNos.has(employee.employeeNo)),
+    [filteredBulkEmployees, selectedEmployeeNos],
+  )
+
+  const someFilteredEmployeesSelected = useMemo(
+    () =>
+      filteredBulkEmployees.some((employee) => selectedEmployeeNos.has(employee.employeeNo)) &&
+      !allFilteredEmployeesSelected,
+    [allFilteredEmployeesSelected, filteredBulkEmployees, selectedEmployeeNos],
+  )
+
+  const selectableEmployeeCount = filteredBulkEmployees.length
+
   const openAddDialog = useCallback(() => {
     setEditingAssignment(null)
     setForm(INITIAL_FORM)
     setFormError(null)
     setDialogOpen(true)
   }, [])
+
+  const resetBulkState = useCallback(() => {
+    setBulkLineCode("")
+    setBulkTeamCode("")
+    setBulkStartDate("")
+    setBulkEndDate("")
+    setBulkSearchQuery("")
+    setSelectedEmployeeNos(new Set())
+    setBulkError(null)
+    setBulkSaving(false)
+  }, [])
+
+  const handleBulkOpenChange = useCallback(
+    (open: boolean) => {
+      setBulkOpen(open)
+      if (!open) {
+        resetBulkState()
+      }
+    },
+    [resetBulkState],
+  )
+
+  const openBulkDialog = useCallback(() => {
+    resetBulkState()
+    setBulkOpen(true)
+  }, [resetBulkState])
 
   const openEditDialog = useCallback((assignment: EmployeeAssignment) => {
     setEditingAssignment(assignment)
@@ -260,6 +397,91 @@ export function AssignmentSection({ projectId }: AssignmentSectionProps) {
     setDeleteTarget(null)
   }, [deleteTarget, projectId])
 
+  const toggleBulkEmployee = useCallback((employeeNo: string, checked: boolean) => {
+    setSelectedEmployeeNos((current) => {
+      const next = new Set(current)
+      if (checked) {
+        next.add(employeeNo)
+      } else {
+        next.delete(employeeNo)
+      }
+      return next
+    })
+  }, [])
+
+  const handleToggleSelectAllBulk = useCallback(
+    (checked: boolean) => {
+      setSelectedEmployeeNos((current) => {
+        const next = new Set(current)
+        if (checked) {
+          filteredBulkEmployees.forEach((employee) => {
+            next.add(employee.employeeNo)
+          })
+        } else {
+          filteredBulkEmployees.forEach((employee) => {
+            next.delete(employee.employeeNo)
+          })
+        }
+        return next
+      })
+    },
+    [filteredBulkEmployees],
+  )
+
+  const handleBulkSave = useCallback(async () => {
+    if (!bulkLineCode.trim()) {
+      setBulkError("Line wajib dipilih.")
+      return
+    }
+    if (!bulkTeamCode.trim()) {
+      setBulkError("Regu wajib dipilih.")
+      return
+    }
+    if (!bulkStartDate.trim()) {
+      setBulkError("Tanggal mulai wajib diisi.")
+      return
+    }
+    if (selectedBulkEmployees.length === 0) {
+      setBulkError("Pilih minimal satu TK.")
+      return
+    }
+
+    setBulkSaving(true)
+    setBulkError(null)
+
+    const result = await bulkSaveEmployeeAssignments(
+      projectId,
+      selectedBulkEmployees.map((employee) => ({
+        employeeNo: employee.employeeNo,
+        employeeName: employee.employeeName,
+        employeeType: employee.employeeType,
+        lineCode: bulkLineCode,
+        teamCode: bulkTeamCode,
+        startDate: bulkStartDate,
+        endDate: bulkEndDate || null,
+        isActive: true,
+      })),
+    )
+
+    if (result.error) {
+      setBulkError(result.error)
+      setBulkSaving(false)
+      return
+    }
+
+    toast.success(`${result.createdCount} assignment berhasil dibuat.`)
+    setBulkSaving(false)
+    handleBulkOpenChange(false)
+  }, [
+    bulkEndDate,
+    bulkLineCode,
+    bulkStartDate,
+    bulkTeamCode,
+    handleBulkOpenChange,
+    projectId,
+    selectedBulkEmployees,
+  ])
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -279,6 +501,145 @@ export function AssignmentSection({ projectId }: AssignmentSectionProps) {
       </Card>
     )
   }
+
+  const bulkSelectionContent = (
+    <>
+      <div className="space-y-4 px-4 pb-4 sm:px-0 sm:pb-0">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid gap-2">
+            <Label>Line</Label>
+            <Select value={bulkLineCode} onValueChange={setBulkLineCode}>
+              <SelectTrigger>
+                <SelectValue placeholder="Pilih line" />
+              </SelectTrigger>
+              <SelectContent>
+                {activeLines.map((line) => (
+                  <SelectItem key={line.id} value={line.lineCode}>
+                    {line.lineCode} - {line.lineName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid gap-2">
+            <Label>Regu</Label>
+            <Select value={bulkTeamCode} onValueChange={setBulkTeamCode}>
+              <SelectTrigger>
+                <SelectValue placeholder="Pilih regu" />
+              </SelectTrigger>
+              <SelectContent>
+                {activeTeams.map((team) => (
+                  <SelectItem key={team.id} value={team.teamCode}>
+                    {team.teamCode} - {team.teamName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid gap-2">
+            <Label htmlFor="qa-bulk-start-date">Tanggal Mulai</Label>
+            <Input
+              id="qa-bulk-start-date"
+              type="date"
+              value={bulkStartDate}
+              onChange={(event) => setBulkStartDate(event.target.value)}
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor="qa-bulk-end-date">Tanggal Akhir</Label>
+            <Input
+              id="qa-bulk-end-date"
+              type="date"
+              value={bulkEndDate}
+              onChange={(event) => setBulkEndDate(event.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="relative">
+          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Cari TK, nama, atau tipe..."
+            value={bulkSearchQuery}
+            onChange={(event) => setBulkSearchQuery(event.target.value)}
+            className="pl-9 text-sm"
+          />
+        </div>
+
+        <div className="flex items-center justify-between rounded-lg border px-3 py-2">
+          <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-3 text-sm font-medium">
+            <Checkbox
+              checked={
+                allFilteredEmployeesSelected
+                  ? true
+                  : someFilteredEmployeesSelected
+                    ? "indeterminate"
+                    : false
+              }
+              onCheckedChange={(checked) => handleToggleSelectAllBulk(Boolean(checked))}
+            />
+            <span>
+              Select All ({selectedEmployeeNos.size}/{selectableEmployeeCount})
+            </span>
+          </label>
+          <Badge variant="secondary">{selectedBulkEmployees.length} dipilih</Badge>
+        </div>
+
+        <ScrollArea className="h-[45vh] rounded-lg border">
+          <div className="space-y-2 p-3">
+            {filteredBulkEmployees.length === 0 ? (
+              <div className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+                Tidak ada TK yang bisa dipilih untuk line dan regu ini.
+              </div>
+            ) : (
+              filteredBulkEmployees.map((employee) => {
+                const currentAssignment = currentAssignmentByEmployeeNo.get(employee.employeeNo) ?? null
+
+                return (
+                  <label
+                    key={employee.id}
+                    className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border px-3 py-3"
+                  >
+                    <Checkbox
+                      checked={selectedEmployeeNos.has(employee.employeeNo)}
+                      onCheckedChange={(checked) =>
+                        toggleBulkEmployee(employee.employeeNo, Boolean(checked))
+                      }
+                      className="mt-0.5"
+                    />
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-sm font-medium">
+                          {employee.employeeNo} - {employee.employeeName}
+                        </p>
+                        <Badge variant="outline">{employee.employeeType}</Badge>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Current: {formatAssignmentSummary(currentAssignment)}
+                      </p>
+                    </div>
+                  </label>
+                )
+              })
+            )}
+          </div>
+        </ScrollArea>
+
+        {bulkError ? (
+          <div
+            className={cn(
+              "rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive",
+            )}
+          >
+            {bulkError}
+          </div>
+        ) : null}
+      </div>
+    </>
+  )
 
   return (
     <div className="space-y-4">
@@ -311,10 +672,16 @@ export function AssignmentSection({ projectId }: AssignmentSectionProps) {
               Hubungkan TK ke line dan regu dengan rentang tanggal aktif assignment.
             </CardDescription>
           </div>
-          <Button type="button" onClick={openAddDialog} className="w-full sm:w-auto">
-            <PackagePlus className="mr-1.5 h-4 w-4" />
-            Tambah Assignment
-          </Button>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <Button type="button" variant="outline" onClick={openBulkDialog} className="w-full sm:w-auto">
+              <Users className="mr-1.5 h-4 w-4" />
+              Bulk Assign
+            </Button>
+            <Button type="button" onClick={openAddDialog} className="w-full sm:w-auto">
+              <PackagePlus className="mr-1.5 h-4 w-4" />
+              Tambah Assignment
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="relative">
@@ -444,6 +811,55 @@ export function AssignmentSection({ projectId }: AssignmentSectionProps) {
           )}
         </CardContent>
       </Card>
+
+      {isMobile ? (
+        <Sheet open={bulkOpen} onOpenChange={handleBulkOpenChange}>
+          <SheetContent side="bottom" className="max-h-[85vh] gap-0 overflow-y-auto px-0">
+            <SheetHeader>
+              <SheetTitle>Bulk Assign TK</SheetTitle>
+              <SheetDescription>
+                Pilih line, regu, tanggal, lalu centang banyak TK sekaligus.
+              </SheetDescription>
+            </SheetHeader>
+            {bulkSelectionContent}
+            <SheetFooter>
+              <Button type="button" variant="outline" onClick={() => handleBulkOpenChange(false)} disabled={bulkSaving}>
+                Batal
+              </Button>
+              <Button type="button" onClick={handleBulkSave} disabled={bulkSaving || selectedBulkEmployees.length === 0}>
+                {bulkSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Assign {selectedBulkEmployees.length} TK
+              </Button>
+            </SheetFooter>
+          </SheetContent>
+        </Sheet>
+      ) : (
+        <Dialog open={bulkOpen} onOpenChange={handleBulkOpenChange}>
+          <DialogContent
+            onOpenAutoFocus={(event) => event.preventDefault()}
+            className="sm:max-w-2xl"
+          >
+            <DialogHeader>
+              <DialogTitle>Bulk Assign TK</DialogTitle>
+              <DialogDescription>
+                Pilih line, regu, tanggal, lalu centang banyak TK sekaligus.
+              </DialogDescription>
+            </DialogHeader>
+            {bulkSelectionContent}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline" disabled={bulkSaving}>
+                  Batal
+                </Button>
+              </DialogClose>
+              <Button type="button" onClick={handleBulkSave} disabled={bulkSaving || selectedBulkEmployees.length === 0}>
+                {bulkSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Assign {selectedBulkEmployees.length} TK
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent onOpenAutoFocus={(event) => event.preventDefault()} className="sm:max-w-2xl">

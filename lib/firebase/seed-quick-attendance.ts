@@ -1,6 +1,5 @@
+import type { Firestore } from "firebase/firestore"
 import { doc, serverTimestamp, writeBatch } from "firebase/firestore"
-
-import { db } from "@/lib/firebase/config"
 
 const QUICK_ATTENDANCE_COLLECTIONS = {
   lines: "quickAttendanceProductionLines",
@@ -235,6 +234,7 @@ export interface SeedQuickAttendanceResult {
 }
 
 export async function seedQuickAttendanceMasterData(
+  db: Firestore,
   projectId: string,
   adminEmail: string,
 ): Promise<SeedQuickAttendanceResult> {

@@ -27,22 +27,24 @@ interface PlaceholderPanelProps {
 
 function PlaceholderPanel({ title, description, checklist }: PlaceholderPanelProps) {
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
+    <Card className="gap-4 py-4 sm:gap-6 sm:py-6">
+      <CardHeader className="gap-1.5 px-4 sm:px-6">
+        <CardTitle className="text-base sm:text-lg">{title}</CardTitle>
+        <CardDescription className="text-xs leading-relaxed sm:text-sm">
+          {description}
+        </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-2 px-4 sm:space-y-3 sm:px-6">
         <div className="flex flex-wrap gap-2">
           {checklist.map((item) => (
-            <Badge key={item} variant="secondary">
+            <Badge key={item} variant="secondary" className="text-[11px] sm:text-xs">
               {item}
             </Badge>
           ))}
         </div>
-        <div className="rounded-lg border border-dashed bg-muted/20 p-4 text-sm text-muted-foreground">
-          Fondasi feature sudah terpasang. Tahap berikutnya adalah membangun CRUD
-          master data dan workflow absensi exception-based.
+        <div className="rounded-lg border border-dashed bg-muted/20 p-3 text-xs leading-relaxed text-muted-foreground sm:p-4 sm:text-sm">
+          Fondasi sudah siap. Berikutnya tinggal bangun CRUD master data dan alur
+          absensi exception-based.
         </div>
       </CardContent>
     </Card>
@@ -50,7 +52,7 @@ function PlaceholderPanel({ title, description, checklist }: PlaceholderPanelPro
 }
 
 export function QuickAttendanceDashboard({
-  projectId,
+  projectId: _projectId,
   projectName,
   projectDescription,
   iconName,
@@ -63,51 +65,36 @@ export function QuickAttendanceDashboard({
 
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 sm:gap-6">
         <ProjectDashboardHeader
           projectName={projectName}
           projectDescription={projectDescription}
           iconElement={iconElement}
           iconContainerClassName={cn(accent.bg, accent.border)}
           eyebrow="Quick Attendance"
-          rightContent={
-            <Badge variant="outline" className="text-xs">
-              Project ID: {projectId}
-            </Badge>
-          }
         />
-
-        <Card className="border-emerald-200 bg-emerald-50/50 dark:border-emerald-900 dark:bg-emerald-950/20">
-          <CardHeader>
-            <CardTitle className="text-base">Foundation Ready</CardTitle>
-            <CardDescription>
-              Seed master data, Firestore collections, dan dashboard shell untuk Quick
-              Attendance sudah siap dipakai sebagai fondasi implementasi berikutnya.
-            </CardDescription>
-          </CardHeader>
-        </Card>
 
         <Tabs defaultValue="master-data" className="space-y-4">
           <TabsList className="h-auto w-full justify-start gap-1 overflow-x-auto bg-muted/50 p-1 sm:w-fit">
             <TabsTrigger
               value="master-data"
-              className="shrink-0 gap-2 whitespace-nowrap text-xs sm:text-sm"
+              className="min-h-11 shrink-0 gap-2 whitespace-nowrap px-3 py-2 text-xs sm:text-sm"
             >
-              <Database className="h-4 w-4" />
+              <Database className="hidden h-4 w-4 sm:block" />
               Master Data
             </TabsTrigger>
             <TabsTrigger
               value="input-absensi"
-              className="shrink-0 gap-2 whitespace-nowrap text-xs sm:text-sm"
+              className="min-h-11 shrink-0 gap-2 whitespace-nowrap px-3 py-2 text-xs sm:text-sm"
             >
-              <ClipboardList className="h-4 w-4" />
+              <ClipboardList className="hidden h-4 w-4 sm:block" />
               Input Absensi
             </TabsTrigger>
             <TabsTrigger
               value="rekap"
-              className="shrink-0 gap-2 whitespace-nowrap text-xs sm:text-sm"
+              className="min-h-11 shrink-0 gap-2 whitespace-nowrap px-3 py-2 text-xs sm:text-sm"
             >
-              <FileSpreadsheet className="h-4 w-4" />
+              <FileSpreadsheet className="hidden h-4 w-4 sm:block" />
               Rekap
             </TabsTrigger>
           </TabsList>
@@ -115,7 +102,7 @@ export function QuickAttendanceDashboard({
           <TabsContent value="master-data">
             <PlaceholderPanel
               title="Master Data Foundation"
-              description="Collection mandiri untuk line, TK, regu, shift, status absensi, kategori kegiatan, dan assignment sudah dirancang terpisah dari production-flow."
+              description="Master data inti berdiri sendiri: line, TK, regu, shift, status absensi, kategori kegiatan, dan assignment."
               checklist={[
                 "Production Lines",
                 "Employees",
@@ -131,7 +118,7 @@ export function QuickAttendanceDashboard({
           <TabsContent value="input-absensi">
             <PlaceholderPanel
               title="Input Absensi Cepat"
-              description="Workflow exception-based akan dibangun di tahap berikutnya: generate data TK otomatis, edit exception saja, lalu hitung summary secara realtime."
+              description="Alur mobile-first: data TK otomatis muncul, supervisor cukup ubah exception lalu cek summary realtime."
               checklist={[
                 "Generate Data TK",
                 "Default Hadir + In Line",
@@ -145,7 +132,7 @@ export function QuickAttendanceDashboard({
           <TabsContent value="rekap">
             <PlaceholderPanel
               title="Rekap & Export"
-              description="Dashboard rekap harian dan export Excel 3 sheet akan mengikuti hasil input absensi exception-based."
+              description="Rekap harian dan export Excel akan mengikuti hasil input exception-based yang sama."
               checklist={[
                 "Absensi Detail",
                 "Rekap MPP",

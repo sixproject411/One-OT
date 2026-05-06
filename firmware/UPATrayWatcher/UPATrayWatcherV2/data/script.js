@@ -1,5 +1,5 @@
 const state = {
-  source: null,
+  pollTimer: null,
 }
 
 const nodes = {
@@ -221,36 +221,32 @@ async function restartEsp() {
   }
 }
 
-function connectEvents() {
-  if (!window.EventSource) {
-    setBadge(nodes.connection, "UNSUPPORTED", "bad")
-    return
+async function fetchStatus() {
+  try {
+    const response = await fetch(`/api/status?t=${Date.now()}`, { cache: "no-store" })
+    if (!response.ok) {
+      throw new Error("status fetch failed")
+    }
+
+    updateDashboard(await response.json())
+  } catch (error) {
+    console.error(error)
+    setBadge(nodes.connection, "RETRYING", "bad")
+  }
+}
+
+function startPolling() {
+  fetchStatus()
+
+  if (state.pollTimer !== null) {
+    window.clearInterval(state.pollTimer)
   }
 
-  state.source = new EventSource("/events")
-
-  state.source.addEventListener("open", () => {
-    setBadge(nodes.connection, "CONNECTED", "ok")
-  })
-
-  state.source.addEventListener("status", (event) => {
-    try {
-      updateDashboard(JSON.parse(event.data))
-    } catch (error) {
-      console.error(error)
-      setBadge(nodes.connection, "BAD DATA", "bad")
-    }
-  })
-
-  state.source.addEventListener("error", () => {
-    if (state.source.readyState !== EventSource.OPEN) {
-      setBadge(nodes.connection, "RETRYING", "bad")
-    }
-  })
+  state.pollTimer = window.setInterval(fetchStatus, 1000)
 }
 
 window.addEventListener("load", () => {
-  connectEvents()
+  startPolling()
   loadConfig()
   nodes.configForm.addEventListener("submit", saveConfig)
   nodes.configReset.addEventListener("click", resetConfig)

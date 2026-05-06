@@ -1,5 +1,7 @@
 #if ENABLE_WEB_SERVER
 
+const size_t STATUS_JSON_BUFFER_SIZE = 768;
+
 const char *getAlarmPatternName() {
   if (i2cBusIrrecoverable) {
     return "I2C_DEAD";
@@ -44,72 +46,53 @@ const char *getDistanceStatus(bool sensorOk, bool readOk, bool timedOut, bool ou
   return "ERROR";
 }
 
-void appendJsonBool(String &json, bool value) {
-  json += value ? "true" : "false";
+const char *getJsonBool(bool value) {
+  return value ? "true" : "false";
 }
 
-void appendJsonFloat(String &json, float value, unsigned int decimals) {
+void writeJsonFloat(char *buffer, size_t size, float value, unsigned int decimals) {
   if (isnan(value) || isinf(value)) {
-    json += "null";
+    snprintf(buffer, size, "null");
     return;
   }
 
-  json += String(value, decimals);
+  dtostrf(value, 0, decimals, buffer);
 }
 
-String buildStatusJson() {
+void buildStatusJson(char *json, size_t size) {
   const unsigned long now = millis();
-  String json;
-  json.reserve(720);
+  char tempBuffer[24];
+  char humBuffer[24];
 
-  json += "{";
-  json += "\"uptime\":";
-  json += now / 1000UL;
-  json += ",\"temp\":";
-  appendJsonFloat(json, currentTemperature, 1);
-  json += ",\"hum\":";
-  appendJsonFloat(json, currentHumidity, 1);
-  json += ",\"tempOk\":";
-  appendJsonBool(json, temperatureReadOk);
-  json += ",\"humOk\":";
-  appendJsonBool(json, humidityReadOk);
-  json += ",\"d1\":";
-  json += currentDistance1Mm;
-  json += ",\"d2\":";
-  json += currentDistance2Mm;
-  json += ",\"d1Ok\":";
-  appendJsonBool(json, distanceSensor1Ok && distance1ReadOk && !distance1TimedOut && !distance1OutOfRange);
-  json += ",\"d2Ok\":";
-  appendJsonBool(json, distanceSensor2Ok && distance2ReadOk && !distance2TimedOut && !distance2OutOfRange);
-  json += ",\"d1Status\":\"";
-  json += getDistanceStatus(distanceSensor1Ok, distance1ReadOk, distance1TimedOut, distance1OutOfRange);
-  json += "\",\"d2Status\":\"";
-  json += getDistanceStatus(distanceSensor2Ok, distance2ReadOk, distance2TimedOut, distance2OutOfRange);
-  json += "\",\"s1\":";
-  appendJsonBool(json, slotS1Occupied);
-  json += ",\"s2\":";
-  appendJsonBool(json, slotS2Occupied);
-  json += ",\"s1sec\":";
-  json += slotS1Occupied ? (now - slotS1StartedAt) / 1000UL : 0UL;
-  json += ",\"s2sec\":";
-  json += slotS2Occupied ? (now - slotS2StartedAt) / 1000UL : 0UL;
-  json += ",\"alarm\":\"";
-  json += getAlarmPatternName();
-  json += "\",\"alarmOn\":";
-  appendJsonBool(json, alarmActive);
-  json += ",\"i2cDead\":";
-  appendJsonBool(json, i2cBusIrrecoverable);
-  json += ",\"i2c1Dead\":";
-  appendJsonBool(json, i2cBus1Irrecoverable);
-  json += ",\"i2c2Dead\":";
-  appendJsonBool(json, i2cBus2Irrecoverable);
-  json += ",\"sensor1Detected\":";
-  appendJsonBool(json, sensor1StableDetected);
-  json += ",\"sensor2Detected\":";
-  appendJsonBool(json, sensor2StableDetected);
-  json += "}";
+  writeJsonFloat(tempBuffer, sizeof(tempBuffer), currentTemperature, 1);
+  writeJsonFloat(humBuffer, sizeof(humBuffer), currentHumidity, 1);
 
-  return json;
+  snprintf(
+    json,
+    size,
+    "{\"uptime\":%lu,\"temp\":%s,\"hum\":%s,\"tempOk\":%s,\"humOk\":%s,\"d1\":%u,\"d2\":%u,\"d1Ok\":%s,\"d2Ok\":%s,\"d1Status\":\"%s\",\"d2Status\":\"%s\",\"s1\":%s,\"s2\":%s,\"s1sec\":%lu,\"s2sec\":%lu,\"alarm\":\"%s\",\"alarmOn\":%s,\"i2cDead\":%s,\"i2c1Dead\":%s,\"i2c2Dead\":%s,\"sensor1Detected\":%s,\"sensor2Detected\":%s}",
+    now / 1000UL,
+    tempBuffer,
+    humBuffer,
+    getJsonBool(temperatureReadOk),
+    getJsonBool(humidityReadOk),
+    currentDistance1Mm,
+    currentDistance2Mm,
+    getJsonBool(distanceSensor1Ok && distance1ReadOk && !distance1TimedOut && !distance1OutOfRange),
+    getJsonBool(distanceSensor2Ok && distance2ReadOk && !distance2TimedOut && !distance2OutOfRange),
+    getDistanceStatus(distanceSensor1Ok, distance1ReadOk, distance1TimedOut, distance1OutOfRange),
+    getDistanceStatus(distanceSensor2Ok, distance2ReadOk, distance2TimedOut, distance2OutOfRange),
+    getJsonBool(slotS1Occupied),
+    getJsonBool(slotS2Occupied),
+    slotS1Occupied ? (now - slotS1StartedAt) / 1000UL : 0UL,
+    slotS2Occupied ? (now - slotS2StartedAt) / 1000UL : 0UL,
+    getAlarmPatternName(),
+    getJsonBool(alarmActive),
+    getJsonBool(i2cBusIrrecoverable),
+    getJsonBool(i2cBus1Irrecoverable),
+    getJsonBool(i2cBus2Irrecoverable),
+    getJsonBool(sensor1StableDetected),
+    getJsonBool(sensor2StableDetected));
 }
 
 bool getPostedULong(AsyncWebServerRequest *request, const char *name, unsigned long &value) {
@@ -142,7 +125,9 @@ void initWebServer() {
   });
 
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest *request) {
-    request->send(200, "application/json", buildStatusJson());
+    char json[STATUS_JSON_BUFFER_SIZE];
+    buildStatusJson(json, sizeof(json));
+    request->send(200, "application/json", json);
   });
 
   server.on("/api/config", HTTP_GET, [](AsyncWebServerRequest *request) {
@@ -184,20 +169,6 @@ void initWebServer() {
     ESP.restart();
   });
 
-  events.onConnect([](AsyncEventSourceClient *client) {
-    webServerClientCount++;
-    String status = buildStatusJson();
-    client->send(status, "status", millis(), 1000);
-  });
-
-  events.onDisconnect([](AsyncEventSourceClient *client) {
-    if (webServerClientCount > 0) {
-      webServerClientCount--;
-    }
-  });
-
-  server.addHandler(&events);
-
   server.serveStatic("/index.html", LittleFS, "/index.html");
   server.serveStatic("/style.css", LittleFS, "/style.css");
   server.serveStatic("/script.js", LittleFS, "/script.js");
@@ -207,20 +178,6 @@ void initWebServer() {
   });
 
   server.begin();
-}
-
-void sendWebServerStatus(unsigned long now) {
-  if (webServerClientCount == 0) {
-    return;
-  }
-
-  if (now - lastWebServerStatusSentAt < WEB_SERVER_STATUS_INTERVAL_MS) {
-    return;
-  }
-
-  lastWebServerStatusSentAt = now;
-  String status = buildStatusJson();
-  events.send(status, "status", now);
 }
 
 #endif

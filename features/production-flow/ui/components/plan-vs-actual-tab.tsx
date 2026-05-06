@@ -42,6 +42,10 @@ import {
   subscribeLhpInputFgByMonth,
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import {
+  subscribeLhpCodingGrByMonth,
+  type LhpCodingGrSavedDocument,
+} from "@/features/production-flow/data/lhp-coding-gr-firestore"
 import { buildPlanVsActualAoaDualPlan } from "@/features/production-flow/data/plan-vs-actual-builder"
 import { buildPlanVsActualClusterAoa } from "@/features/production-flow/data/plan-vs-actual-cluster-builder"
 import { buildPlanVsActualGramasiAoa } from "@/features/production-flow/data/plan-vs-actual-gramasi-builder"
@@ -192,7 +196,9 @@ function downloadBlobFile(fileName: string, blob: Blob): void {
 
 type PvaRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
 type PvaCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
-type PvaViewTab = "pva" | "cluster" | "gramasi"
+type PvaViewTab = "pva" | "cluster" | "gramasi" | "berat"
+
+const CHECK_CODING_LABEL = "Check Coding"
 
 type PvaRowStyleKey = keyof PvaRowStyleConfig
 type PvaCellStyleKey = keyof PvaCellStyleConfig
@@ -382,6 +388,80 @@ function buildVisibleDisplayCols(
 function buildFilteredDisplayAoa(displayAoa: CellValue[][] | null, visibleCols: number[]): CellValue[][] | null {
   if (!displayAoa || displayAoa.length === 0) return null
   return displayAoa.map((row) => visibleCols.map((colIndex) => row[colIndex] ?? null))
+}
+
+function normalizeCodingLookupKey(value: CellValue): string {
+  return String(value ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase()
+}
+
+function hasLhpMetaValue(row: CellValue[]): boolean {
+  const actualItemNo = String(row[5] ?? "").trim()
+  return actualItemNo !== "" && actualItemNo !== "—"
+}
+
+function pickBeratLookupKey(row: CellValue[]): string | null {
+  const candidates = [row[6], row[4], row[2]]
+    .map((value) => normalizeCodingLookupKey(value))
+    .filter((value) => value && value !== "—" && value !== "(TANPA PASANGAN)")
+
+  return candidates[0] ?? null
+}
+
+function buildCodingGrLookup(aoa: (string | number | null)[][] | null | undefined): Map<string, number> {
+  const lookup = new Map<string, number>()
+  if (!aoa || aoa.length <= 1) return lookup
+
+  for (const row of aoa.slice(1)) {
+    const kgCtn = row[4]
+    if (typeof kgCtn !== "number" || !Number.isFinite(kgCtn)) continue
+
+    const namaBarangToBe = normalizeCodingLookupKey(row[0] ?? "")
+    const description = normalizeCodingLookupKey(row[1] ?? "")
+
+    if (namaBarangToBe) lookup.set(namaBarangToBe, kgCtn)
+    if (description) lookup.set(description, kgCtn)
+  }
+
+  return lookup
+}
+
+function buildBeratMergedAoa(
+  mergedAoa: CellValue[][] | null,
+  codingGrLookup: Map<string, number>,
+): CellValue[][] | null {
+  if (!mergedAoa || mergedAoa.length === 0) return null
+
+  const headers = mergedAoa.slice(0, 3).map((row) => [...row])
+  const dataRows = mergedAoa.slice(3).filter(hasLhpMetaValue)
+
+  if (dataRows.length === 0) return headers
+
+  const convertedRows = dataRows.map((row) => {
+    const nextRow = [...row]
+    const lookupKey = pickBeratLookupKey(row)
+    const kgCtn = lookupKey ? codingGrLookup.get(lookupKey) : undefined
+
+    if (kgCtn == null || !Number.isFinite(kgCtn)) {
+      for (let colIndex = 7; colIndex < nextRow.length; colIndex += 1) {
+        nextRow[colIndex] = CHECK_CODING_LABEL
+      }
+      return nextRow
+    }
+
+    for (let colIndex = 7; colIndex < nextRow.length; colIndex += 1) {
+      const value = nextRow[colIndex]
+      if (typeof value === "number" && Number.isFinite(value)) {
+        nextRow[colIndex] = value * kgCtn
+      }
+    }
+
+    return nextRow
+  })
+
+  return [...headers, ...convertedRows]
 }
 
 async function exportPvaExcelFile({
@@ -616,9 +696,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [rpUpdateData, setRpUpdateData] = useState<RpWaferSavedDocument | null>(null)
   const [rpAwalData, setRpAwalData] = useState<RpWaferAwalSavedDocument | null>(null)
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
+  const [codingGrData, setCodingGrData] = useState<LhpCodingGrSavedDocument | null>(null)
   const [rpUpdateSnapshotKey, setRpUpdateSnapshotKey] = useState("")
   const [rpAwalSnapshotKey, setRpAwalSnapshotKey] = useState("")
   const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
+  const [codingGrSnapshotKey, setCodingGrSnapshotKey] = useState("")
   const [mappings, setMappings] = useState<ItemMappingByLine[]>([])
   const [mappingsSnapshotKey, setMappingsSnapshotKey] = useState("")
   const [clusters, setClusters] = useState<ItemMappingCluster[]>([])
@@ -651,6 +733,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [percentDecimalPlaces, setPercentDecimalPlaces] = useState(2)
   const [isExportingGramasiCsv, setIsExportingGramasiCsv] = useState(false)
   const [isExportingGramasiExcel, setIsExportingGramasiExcel] = useState(false)
+  const [isExportingBeratCsv, setIsExportingBeratCsv] = useState(false)
+  const [isExportingBeratExcel, setIsExportingBeratExcel] = useState(false)
   const [gramasiConfig, setGramasiConfig] = useState<PvaGramasiConfig>(DEFAULT_PVA_GRAMASI_CONFIG)
   const [gramasiConfigSnapshotKey, setGramasiConfigSnapshotKey] = useState("")
   const [allowedGramasisInput, setAllowedGramasisInput] = useState(DEFAULT_PVA_GRAMASI_CONFIG.allowedGramasis.join(", "))
@@ -725,6 +809,19 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       reportMonthKey,
       (data) => { setRpUpdateData(data); setRpUpdateSnapshotKey(snapshotKey) },
       () => { setRpUpdateData(null); setRpUpdateSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeLhpCodingGrByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setCodingGrData(data); setCodingGrSnapshotKey(snapshotKey) },
+      () => { setCodingGrData(null); setCodingGrSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -883,6 +980,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const scopedRpUpdateData = rpUpdateSnapshotKey === activeMonthSnapshotKey ? rpUpdateData : null
   const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
   const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
+  const scopedCodingGrData = codingGrSnapshotKey === activeMonthSnapshotKey ? codingGrData : null
   const scopedMappings = useMemo(
     () => (mappingsSnapshotKey === activeMappingsSnapshotKey ? mappings : []),
     [activeMappingsSnapshotKey, mappings, mappingsSnapshotKey],
@@ -894,6 +992,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const scopedPvaStyle = useMemo(
     () => (pvaStyleSnapshotKey === activePvaStyleSnapshotKey ? pvaStyleConfig : DEFAULT_PVA_STYLE_CONFIG),
     [activePvaStyleSnapshotKey, pvaStyleConfig, pvaStyleSnapshotKey],
+  )
+  const codingGrLookup = useMemo(
+    () => buildCodingGrLookup(scopedCodingGrData?.aoa),
+    [scopedCodingGrData?.aoa],
   )
 
   useEffect(() => {
@@ -1026,6 +1128,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     return result.length > 0 ? result : null
   }, [cutoffDay, reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
 
+  const beratMergedAoa = useMemo(
+    () => buildBeratMergedAoa(mergedAoa, codingGrLookup),
+    [codingGrLookup, mergedAoa],
+  )
+
   const pvaDisplayModel = useMemo(
     () =>
       buildPlanVsActualDisplayModel(mergedAoa, {
@@ -1074,6 +1181,18 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
 
   const gramasiDisplayAoa = gramasiDisplayModel.displayAoa
 
+  const beratDisplayModel = useMemo(
+    () =>
+      buildPlanVsActualDisplayModel(beratMergedAoa, {
+        hideAwalMeta,
+        hideUpdateMeta,
+        hideLhpMeta,
+      }),
+    [beratMergedAoa, hideAwalMeta, hideLhpMeta, hideUpdateMeta],
+  )
+
+  const beratDisplayAoa = beratDisplayModel.displayAoa
+
   // Reset column widths when hide-meta toggles or cutoff change
   useEffect(() => {
     setColumnWidths([])
@@ -1101,6 +1220,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const gramasiMetaCount = useMemo(
     () => gramasiDisplayModel.metaCount,
     [gramasiDisplayModel.metaCount],
+  )
+
+  const beratMetaCount = useMemo(
+    () => beratDisplayModel.metaCount,
+    [beratDisplayModel.metaCount],
   )
 
   const visibleDisplayCols = useMemo(
@@ -1199,6 +1323,38 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     [gramasiDisplayAoa, gramasiVisibleDisplayCols],
   )
 
+  const beratVisibleDisplayCols = useMemo(
+    () => buildVisibleDisplayCols(
+      beratDisplayAoa,
+      beratMetaCount,
+      hideDailyAwalColumns,
+      hideDailyUpdateColumns,
+      hideDailyActualColumns,
+      hideDailyPctAwalColumns,
+      hideDailyPctUpdateColumns,
+      hidePeriodColumns,
+      hideYtdColumns,
+      hideGrandColumns,
+    ),
+    [
+      beratDisplayAoa,
+      beratMetaCount,
+      hideDailyActualColumns,
+      hideDailyAwalColumns,
+      hideDailyPctAwalColumns,
+      hideDailyPctUpdateColumns,
+      hideDailyUpdateColumns,
+      hideGrandColumns,
+      hidePeriodColumns,
+      hideYtdColumns,
+    ],
+  )
+
+  const beratFilteredDisplayAoa = useMemo(
+    () => buildFilteredDisplayAoa(beratDisplayAoa, beratVisibleDisplayCols),
+    [beratDisplayAoa, beratVisibleDisplayCols],
+  )
+
   const pvaPreview = useMemo((): SanitizedSheetPreview | null => {
     return buildPvaPreview("Plan vs Actual", filteredDisplayAoa)
   }, [filteredDisplayAoa])
@@ -1211,6 +1367,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     return buildPvaPreview("Plan vs Actual Gramasi", gramasiFilteredDisplayAoa)
   }, [gramasiFilteredDisplayAoa])
 
+  const beratPreview = useMemo((): SanitizedSheetPreview | null => {
+    return buildPvaPreview("Plan vs Actual Berat", beratFilteredDisplayAoa)
+  }, [beratFilteredDisplayAoa])
+
   const pvaTableModel = useMemo((): PreviewTableModel | null => {
     return buildPvaTableModel(filteredDisplayAoa)
   }, [filteredDisplayAoa])
@@ -1222,6 +1382,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const gramasiTableModel = useMemo((): PreviewTableModel | null => {
     return buildPvaTableModel(gramasiFilteredDisplayAoa)
   }, [gramasiFilteredDisplayAoa])
+
+  const beratTableModel = useMemo((): PreviewTableModel | null => {
+    return buildPvaTableModel(beratFilteredDisplayAoa)
+  }, [beratFilteredDisplayAoa])
 
   const pvaRowClassName = useCallback(
     (rowIndex: number) => getPvaRowTintClass(getPvaRowTint(filteredDisplayAoa, rowIndex)),
@@ -1256,6 +1420,17 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     [gramasiFilteredDisplayAoa, gramasiMetaCount],
   )
 
+  const beratRowClassName = useCallback(
+    (rowIndex: number) => getPvaRowTintClass(getPvaRowTint(beratFilteredDisplayAoa, rowIndex)),
+    [beratFilteredDisplayAoa],
+  )
+
+  const beratCellClassName = useCallback(
+    (rowIndex: number, colIndex: number) =>
+      getPvaCellTintClass(getPvaCellTint(beratFilteredDisplayAoa, rowIndex, colIndex, beratMetaCount)),
+    [beratFilteredDisplayAoa, beratMetaCount],
+  )
+
   // Stats
   const rpAwalItemCount = rpAwalData ? rpAwalData.aoa.length - 3 : 0
   const rpUpdateItemCount = rpUpdateData ? rpUpdateData.aoa.length - 3 : 0
@@ -1270,6 +1445,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
           ? { preview: pvaClusterPreview, tableModel: pvaClusterTableModel }
           : activeTab === "gramasi"
             ? { preview: gramasiPreview, tableModel: gramasiTableModel }
+            : activeTab === "berat"
+              ? { preview: beratPreview, tableModel: beratTableModel }
             : { preview: pvaPreview, tableModel: pvaTableModel }
 
       if (!target.preview || !target.tableModel) return
@@ -1443,6 +1620,35 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       })
     } finally {
       setIsExportingGramasiExcel(false)
+    }
+  }
+
+  async function handleExportBeratCsv() {
+    if (!beratTableModel) return
+    setIsExportingBeratCsv(true)
+    try {
+      const csv = buildSanitizedCsv(beratTableModel.aoa, dateDisplayMode)
+      downloadTextFile("plan-vs-actual-berat.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
+    } finally {
+      setIsExportingBeratCsv(false)
+    }
+  }
+
+  async function handleExportBeratExcel() {
+    if (!beratFilteredDisplayAoa) return
+    setIsExportingBeratExcel(true)
+    try {
+      await exportPvaExcelFile({
+        displayAoa: beratFilteredDisplayAoa,
+        dateDisplayMode,
+        metaCount: beratMetaCount,
+        fileName: "plan-vs-actual-berat.xlsx",
+        scopedPvaStyle,
+        decimalPlaces,
+        percentDecimalPlaces,
+      })
+    } finally {
+      setIsExportingBeratExcel(false)
     }
   }
 
@@ -2012,6 +2218,23 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                 >
                   Gramasi Excel
                 </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportBeratCsv()
+                  }}
+                  disabled={isExportingBeratCsv}
+                >
+                  Berat CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportBeratExcel()
+                  }}
+                  disabled={isExportingBeratExcel}
+                >
+                  Berat Excel
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -2022,6 +2245,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
             <TabsTrigger value="pva" className="px-3 py-1.5 text-[10px] sm:text-xs">Plan vs Actual</TabsTrigger>
             <TabsTrigger value="cluster" className="px-3 py-1.5 text-[10px] sm:text-xs">PvA Cluster</TabsTrigger>
             <TabsTrigger value="gramasi" className="px-3 py-1.5 text-[10px] sm:text-xs">PvA per Gramasi</TabsTrigger>
+            <TabsTrigger value="berat" className="px-3 py-1.5 text-[10px] sm:text-xs">PvA Berat</TabsTrigger>
           </TabsList>
 
           <TabsContent value="pva" className="mt-0">
@@ -2218,6 +2442,48 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                 ) : (
                   <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
                     Belum ada data gramasi yang bisa ditampilkan.
+                  </div>
+                )}
+              </div>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="berat" className="mt-0">
+            <div className="space-y-3 rounded-lg border border-border/60 bg-muted/10 p-3 sm:space-y-4 sm:p-4">
+              <div className="space-y-1">
+                <p className="text-sm font-semibold">PvA Berat</p>
+                <p className="text-[11px] text-muted-foreground sm:text-xs">
+                  Versi Kg dari PvA utama. Hanya menampilkan group yang punya LHP, dengan rumus <code>Qty × Kg/Ctn</code> dari data coding gr.
+                </p>
+              </div>
+
+              <PlanVsActualVisualization
+                title="Visualisasi PvA Berat"
+                description="Grouped bar chart berbasis data berat (Kg) hasil konversi Qty × Kg/Ctn. Item tanpa coding gr ditandai Check Coding."
+                displayAoa={beratFilteredDisplayAoa ?? []}
+                metaCount={beratMetaCount}
+              />
+
+              <div style={pvaStyleCssVars}>
+                {beratPreview && beratTableModel ? (
+                  <VirtualizedGrid
+                    preview={beratPreview}
+                    density={density}
+                    jumpRowInput={jumpRowInput}
+                    jumpColInput={jumpColInput}
+                    headerMode={headerMode}
+                    dateDisplayMode={dateDisplayMode}
+                    columnWidths={columnWidths}
+                    tableModel={beratTableModel}
+                    getRowClassName={beratRowClassName}
+                    getCellClassName={beratCellClassName}
+                    centerAlignAllContent
+                    decimalPlaces={decimalPlaces}
+                    percentDecimalPlaces={percentDecimalPlaces}
+                  />
+                ) : (
+                  <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
+                    Belum ada data berat yang bisa ditampilkan.
                   </div>
                 )}
               </div>

@@ -234,6 +234,9 @@ const unsigned long indicatorPatternS2[INDICATOR_PATTERN_S2_LEN] = {
 void setup() {
   initPowerProtection();
   Serial.begin(SERIAL_BAUD);
+#if USE_DUMMY_DHT
+  randomSeed(esp_random());
+#endif
   initConfig();
   initWatchdogs();
 #if ENABLE_WEB_SERVER && !SIMULATION_MODE

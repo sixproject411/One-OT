@@ -398,17 +398,47 @@ function normalizeCodingLookupKey(value: CellValue): string {
     .toUpperCase()
 }
 
+function normalizeGroupDisplayKey(value: CellValue): string {
+  return String(value ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase()
+}
+
+function normalizePlanVsActualLineCode(value: CellValue): string {
+  const normalized = String(value ?? "").trim().toUpperCase()
+  const match = normalized.match(/LINE\s*0*(\d{1,2})/) ?? normalized.match(/^0*(\d{1,2})$/)
+  if (!match) return normalized || "ZZZ"
+  return String(Number(match[1])).padStart(2, "0")
+}
+
+function toFiniteNumber(value: CellValue): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null
+  }
+
+  if (typeof value !== "string") {
+    return null
+  }
+
+  const trimmed = value.trim()
+  if (!trimmed || trimmed === "—") {
+    return null
+  }
+
+  const normalized = trimmed.replaceAll(",", "")
+  const parsed = Number(normalized)
+  return Number.isFinite(parsed) ? parsed : null
+}
+
+function formatPercentage(actual: number | null, plan: number | null): CellValue {
+  if (actual === null || plan === null || plan === 0) return ""
+  return `${(actual / plan) * 100}%`
+}
+
 function hasLhpMetaValue(row: CellValue[]): boolean {
   const actualItemNo = String(row[5] ?? "").trim()
   return actualItemNo !== "" && actualItemNo !== "—"
-}
-
-function pickBeratLookupKey(row: CellValue[]): string | null {
-  const candidates = [row[5], row[3], row[1]]
-    .map((value) => normalizeCodingLookupKey(value))
-    .filter((value) => value && value !== "—" && value !== "(TANPA PASANGAN)")
-
-  return candidates[0] ?? null
 }
 
 function buildCodingGrLookup(aoa: (string | number | null)[][] | null | undefined): Map<string, number> {
@@ -427,23 +457,145 @@ function buildCodingGrLookup(aoa: (string | number | null)[][] | null | undefine
   return lookup
 }
 
+function buildActualGroupItemNosLookup(mappings: ItemMappingByLine[]): Map<string, string[]> {
+  const lookup = new Map<string, string[]>()
+
+  for (const mapping of mappings) {
+    const lineCode = normalizePlanVsActualLineCode(mapping.lineCode || mapping.lhpLines?.[0] || mapping.rpLines?.[0] || "")
+    const itemNos = mapping.lhpItemNos.filter(Boolean)
+    if (itemNos.length === 0) continue
+
+    const firstNo = itemNos[0]
+    const displayNo = itemNos.length > 1 ? `${firstNo} (+${itemNos.length - 1})` : firstNo
+    lookup.set(`${lineCode}|${normalizeGroupDisplayKey(displayNo)}`, itemNos.map((itemNo) => normalizeCodingLookupKey(itemNo)))
+  }
+
+  return lookup
+}
+
+function buildLhpSourceRowLookup(aoa: CellValue[][] | null): Map<string, CellValue[]> {
+  const lookup = new Map<string, CellValue[]>()
+  if (!aoa || aoa.length <= 3) return lookup
+
+  for (const row of aoa.slice(3)) {
+    const lineCode = normalizePlanVsActualLineCode(row[0])
+    const itemNo = normalizeCodingLookupKey(row[1])
+    if (!lineCode || !itemNo) continue
+    lookup.set(`${lineCode}|${itemNo}`, row)
+  }
+
+  return lookup
+}
+
+function resolveBeratRowActualItemNos(
+  row: CellValue[],
+  actualGroupItemNosLookup: Map<string, string[]>,
+): string[] {
+  const lineCode = normalizePlanVsActualLineCode(row[0])
+  const actualDisplayNo = normalizeGroupDisplayKey(row[5])
+  const groupedItemNos = actualGroupItemNosLookup.get(`${lineCode}|${actualDisplayNo}`)
+  if (groupedItemNos && groupedItemNos.length > 0) return groupedItemNos
+
+  const fallback = normalizeCodingLookupKey(row[5])
+  return fallback ? [fallback] : []
+}
+
+function buildExactActualKgValuesByMergedCol(
+  row: CellValue[],
+  mergedAoa: CellValue[][],
+  codingGrLookup: Map<string, number>,
+  actualGroupItemNosLookup: Map<string, string[]>,
+  lhpSourceRowLookup: Map<string, CellValue[]>,
+): { exactActualByCol: Map<number, CellValue>; rowFactor: number | null; missingCoding: boolean } {
+  const itemNos = resolveBeratRowActualItemNos(row, actualGroupItemNosLookup)
+  if (itemNos.length === 0) {
+    return { exactActualByCol: new Map<number, CellValue>(), rowFactor: null, missingCoding: true }
+  }
+
+  const lineCode = normalizePlanVsActualLineCode(row[0])
+  const rowFactorNumeratorDenominator = itemNos.reduce(
+    (acc, itemNo) => {
+      const kgCtn = codingGrLookup.get(itemNo)
+      if (kgCtn == null || !Number.isFinite(kgCtn)) {
+        acc.missingCoding = true
+        return acc
+      }
+
+      const sourceRow = lhpSourceRowLookup.get(`${lineCode}|${itemNo}`)
+      if (!sourceRow) return acc
+
+      const grandQty = toFiniteNumber(sourceRow[sourceRow.length - 1])
+      if (grandQty !== null) {
+        acc.numerator += grandQty * kgCtn
+        acc.denominator += grandQty
+      }
+
+      return acc
+    },
+    { numerator: 0, denominator: 0, missingCoding: false },
+  )
+
+  if (rowFactorNumeratorDenominator.missingCoding) {
+    return { exactActualByCol: new Map<number, CellValue>(), rowFactor: null, missingCoding: true }
+  }
+
+  const exactActualByCol = new Map<number, CellValue>()
+  for (let colIndex = 7; colIndex < row.length; colIndex += 1) {
+    const detailLabel = String(mergedAoa[2]?.[colIndex] ?? "").trim().toUpperCase()
+    if (detailLabel !== "ACTUAL") continue
+
+    const sourceColIndex = 3 + Math.floor((colIndex - 7) / 5)
+    let sum = 0
+    let hasValue = false
+
+    for (const itemNo of itemNos) {
+      const kgCtn = codingGrLookup.get(itemNo)
+      const sourceRow = lhpSourceRowLookup.get(`${lineCode}|${itemNo}`)
+      if (kgCtn == null || !Number.isFinite(kgCtn) || !sourceRow) continue
+
+      const qty = toFiniteNumber(sourceRow[sourceColIndex])
+      if (qty === null) continue
+      sum += qty * kgCtn
+      hasValue = true
+    }
+
+    exactActualByCol.set(colIndex, hasValue ? sum : row[colIndex] ?? "")
+  }
+
+  const rowFactor =
+    rowFactorNumeratorDenominator.denominator > 0
+      ? rowFactorNumeratorDenominator.numerator / rowFactorNumeratorDenominator.denominator
+      : null
+
+  return { exactActualByCol, rowFactor, missingCoding: false }
+}
+
 function buildBeratMergedAoa(
   mergedAoa: CellValue[][] | null,
   codingGrLookup: Map<string, number>,
+  lhpAoa: CellValue[][] | null,
+  mappings: ItemMappingByLine[],
 ): CellValue[][] | null {
   if (!mergedAoa || mergedAoa.length === 0) return null
 
   const headers = mergedAoa.slice(0, 3).map((row) => [...row])
   const dataRows = mergedAoa.slice(3).filter(hasLhpMetaValue)
+  const actualGroupItemNosLookup = buildActualGroupItemNosLookup(mappings)
+  const lhpSourceRowLookup = buildLhpSourceRowLookup(lhpAoa)
 
   if (dataRows.length === 0) return headers
 
   const convertedRows = dataRows.map((row) => {
     const nextRow = [...row]
-    const lookupKey = pickBeratLookupKey(row)
-    const kgCtn = lookupKey ? codingGrLookup.get(lookupKey) : undefined
+    const { exactActualByCol, rowFactor, missingCoding } = buildExactActualKgValuesByMergedCol(
+      row,
+      mergedAoa,
+      codingGrLookup,
+      actualGroupItemNosLookup,
+      lhpSourceRowLookup,
+    )
 
-    if (kgCtn == null || !Number.isFinite(kgCtn)) {
+    if (missingCoding || rowFactor === null || !Number.isFinite(rowFactor)) {
       for (let colIndex = 7; colIndex < nextRow.length; colIndex += 1) {
         nextRow[colIndex] = CHECK_CODING_LABEL
       }
@@ -452,8 +604,34 @@ function buildBeratMergedAoa(
 
     for (let colIndex = 7; colIndex < nextRow.length; colIndex += 1) {
       const value = nextRow[colIndex]
-      if (typeof value === "number" && Number.isFinite(value)) {
-        nextRow[colIndex] = value * kgCtn
+      const detailLabel = String(mergedAoa[2]?.[colIndex] ?? "").trim().toUpperCase()
+
+      if (detailLabel === "ACTUAL") {
+        nextRow[colIndex] = exactActualByCol.get(colIndex) ?? value
+        continue
+      }
+
+      if (detailLabel === "AWAL" || detailLabel === "UPDATE") {
+        const numericValue = toFiniteNumber(value)
+        if (numericValue !== null) {
+          nextRow[colIndex] = numericValue * rowFactor
+        }
+        continue
+      }
+
+      if (detailLabel === "% AWAL") {
+        nextRow[colIndex] = formatPercentage(
+          toFiniteNumber(nextRow[colIndex - 1] ?? null),
+          toFiniteNumber(nextRow[colIndex - 3] ?? null),
+        )
+        continue
+      }
+
+      if (detailLabel === "% UPDATE") {
+        nextRow[colIndex] = formatPercentage(
+          toFiniteNumber(nextRow[colIndex - 2] ?? null),
+          toFiniteNumber(nextRow[colIndex - 3] ?? null),
+        )
       }
     }
 
@@ -1128,8 +1306,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   }, [cutoffDay, reportMonthKey, scopedLhpData, scopedMappings, scopedRpAwalData, scopedRpUpdateData])
 
   const beratMergedAoa = useMemo(
-    () => buildBeratMergedAoa(mergedAoa, codingGrLookup),
-    [codingGrLookup, mergedAoa],
+    () => buildBeratMergedAoa(mergedAoa, codingGrLookup, scopedLhpData?.aoa ?? null, scopedMappings),
+    [codingGrLookup, mergedAoa, scopedLhpData?.aoa, scopedMappings],
   )
 
   const pvaDisplayModel = useMemo(

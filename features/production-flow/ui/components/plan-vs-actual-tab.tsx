@@ -393,6 +393,7 @@ function buildFilteredDisplayAoa(displayAoa: CellValue[][] | null, visibleCols: 
 function normalizeCodingLookupKey(value: CellValue): string {
   return String(value ?? "")
     .trim()
+    .replace(/\s*\(\+\d+\)\s*$/i, "")
     .replace(/\s+/g, " ")
     .toUpperCase()
 }
@@ -403,7 +404,7 @@ function hasLhpMetaValue(row: CellValue[]): boolean {
 }
 
 function pickBeratLookupKey(row: CellValue[]): string | null {
-  const candidates = [row[6], row[4], row[2]]
+  const candidates = [row[5], row[3], row[1]]
     .map((value) => normalizeCodingLookupKey(value))
     .filter((value) => value && value !== "—" && value !== "(TANPA PASANGAN)")
 
@@ -419,10 +420,8 @@ function buildCodingGrLookup(aoa: (string | number | null)[][] | null | undefine
     if (typeof kgCtn !== "number" || !Number.isFinite(kgCtn)) continue
 
     const namaBarangToBe = normalizeCodingLookupKey(row[0] ?? "")
-    const description = normalizeCodingLookupKey(row[1] ?? "")
 
     if (namaBarangToBe) lookup.set(namaBarangToBe, kgCtn)
-    if (description) lookup.set(description, kgCtn)
   }
 
   return lookup

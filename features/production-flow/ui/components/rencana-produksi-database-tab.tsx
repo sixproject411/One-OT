@@ -30,6 +30,11 @@ import {
   type LhpInputFgSavedDocument,
 } from "@/features/production-flow/data/lhp-input-fg-firestore"
 import {
+  deleteLhpCodingGrByMonth,
+  subscribeLhpCodingGrByMonth,
+  type LhpCodingGrSavedDocument,
+} from "@/features/production-flow/data/lhp-coding-gr-firestore"
+import {
   deleteLhpInputFgPershiftByMonth,
   subscribeLhpInputFgPershiftByMonth,
   type LhpInputFgPershiftSavedDocument,
@@ -159,6 +164,8 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   // LHP Input FG subscription
   const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
   const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
+  const [lhpCodingGrData, setLhpCodingGrData] = useState<LhpCodingGrSavedDocument | null>(null)
+  const [lhpCodingGrSnapshotKey, setLhpCodingGrSnapshotKey] = useState("")
   const [lhpPershiftData, setLhpPershiftData] = useState<LhpInputFgPershiftSavedDocument | null>(null)
   const [lhpPershiftSnapshotKey, setLhpPershiftSnapshotKey] = useState("")
 
@@ -234,6 +241,19 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
       reportMonthKey,
       (data) => { setRpData(data); setRpSnapshotKey(snapshotKey) },
       () => { setRpData(null); setRpSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeLhpCodingGrByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setLhpCodingGrData(data); setLhpCodingGrSnapshotKey(snapshotKey) },
+      () => { setLhpCodingGrData(null); setLhpCodingGrSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -500,6 +520,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const scopedRpData = rpSnapshotKey === activeMonthSnapshotKey ? rpData : null
   const scopedRpAwalData = rpAwalSnapshotKey === activeMonthSnapshotKey ? rpAwalData : null
   const scopedLhpData = lhpSnapshotKey === activeMonthSnapshotKey ? lhpData : null
+  const scopedLhpCodingGrData = lhpCodingGrSnapshotKey === activeMonthSnapshotKey ? lhpCodingGrData : null
   const scopedEepeData = eepeSnapshotKey === activeMonthSnapshotKey ? eepeData : null
   const scopedEepePerGramasiData = eepePerGramasiSnapshotKey === activeMonthSnapshotKey ? eepePerGramasiData : null
   const scopedEepeManualData = eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null
@@ -577,6 +598,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const rpLoading = Boolean(activeMonthSnapshotKey) && rpSnapshotKey !== activeMonthSnapshotKey
   const rpAwalLoading = Boolean(activeMonthSnapshotKey) && rpAwalSnapshotKey !== activeMonthSnapshotKey
   const lhpLoading = Boolean(activeMonthSnapshotKey) && lhpSnapshotKey !== activeMonthSnapshotKey
+  const lhpCodingGrLoading = Boolean(activeMonthSnapshotKey) && lhpCodingGrSnapshotKey !== activeMonthSnapshotKey
   const lhpPershiftLoading = Boolean(activeMonthSnapshotKey) && lhpPershiftSnapshotKey !== activeMonthSnapshotKey
   const eepeLoading = Boolean(activeMonthSnapshotKey) && eepeSnapshotKey !== activeMonthSnapshotKey
   const eepePerGramasiLoading = Boolean(activeMonthSnapshotKey) && eepePerGramasiSnapshotKey !== activeMonthSnapshotKey
@@ -595,7 +617,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const mppRealLoading = Boolean(activeMonthSnapshotKey) && mppRealSnapshotKey !== activeMonthSnapshotKey
   const mppTkLoading = Boolean(activeMonthSnapshotKey) && mppTkSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading || mppRencanaLoading || mppRealLoading || mppTkLoading
+  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpCodingGrLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading || mppRencanaLoading || mppRealLoading || mppTkLoading
 
   const scopedLhpPershiftData = lhpPershiftSnapshotKey === activeMonthSnapshotKey ? lhpPershiftData : null
 
@@ -690,6 +712,15 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           onDelete: () => deleteLhpInputFgByMonth(projectId, reportMonthKey),
           deleteTitle: "Hapus Data LHP Input FG?",
           colorized: true,
+        }
+      : null,
+    scopedLhpCodingGrData
+      ? {
+          key: "lhp-coding-gr",
+          label: "LHP Coding GR",
+          savedData: scopedLhpCodingGrData,
+          onDelete: () => deleteLhpCodingGrByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data LHP Coding GR?",
         }
       : null,
     scopedLhpPershiftData
@@ -1062,7 +1093,7 @@ interface DatabasePresetCardData {
   metadata: {
     fileName: string
     monthKey: string | null
-    weekMode: string
+    weekMode?: string
     rowCount: number
     colCount: number
     sheetName: string
@@ -1404,7 +1435,7 @@ function DatabasePresetCard({ label, savedData, onDelete, deleteTitle, colorized
 
         <div className="flex flex-wrap gap-1 sm:gap-1.5">
           {meta.monthKey ? <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.monthKey}</Badge> : null}
-          <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.weekMode === "auto" ? "Auto" : "Custom"}</Badge>
+          {meta.weekMode ? <Badge variant="secondary" className="text-[10px] sm:text-xs">{meta.weekMode === "auto" ? "Auto" : "Custom"}</Badge> : null}
           <Badge variant="outline" className="text-[10px] sm:text-xs">{meta.rowCount}&times;{meta.colCount}</Badge>
           {meta.sheetName ? <Badge variant="outline" className="max-w-[10rem] truncate text-[10px] sm:max-w-none sm:text-xs">{meta.sheetName}</Badge> : null}
         </div>

@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch"
 import { TabsContent } from "@/components/ui/tabs"
 import { type GlobalWeekGroupingMode } from "@/features/production-flow/data/week-grouping-config-firestore"
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { saveLhpCodingGrByMonth } from "@/features/production-flow/data/lhp-coding-gr-firestore"
 import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import { saveEepePerGramasiMonthlyByMonth } from "@/features/production-flow/data/eepe-per-gramasi-monthly-firestore"
 import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-monthly-firestore"
@@ -46,6 +47,7 @@ import { parseMonthFromFilename } from "@/features/production-flow/model/presets
 import { buildDowntimeAoA, type DowntimeSheetData } from "@/features/production-flow/model/presets/downtime-utils"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
 import { buildMppMonthlyPivot, type MppExtractResult } from "@/features/production-flow/model/presets/mpp-preset"
+import { buildAoAFromLhpCodingGrRows, extractLhpCodingGrRows } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { VirtualizedGrid } from "@/features/production-flow/ui/components/virtualized-grid"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, hasMonthlyDataRows } from "@/features/production-flow/input/config"
@@ -100,6 +102,7 @@ interface RencanaProduksiPreviewPaneProps {
   weekGroupingUpdatedByName: string | null
   isWeekGroupingDirty: boolean
   reportMonth: string
+  workbook: XLSX.WorkBook | null
   lhpPershiftTableData: {
     preview: SanitizedSheetPreview
     aoa: CellValue[][]
@@ -165,6 +168,7 @@ export function RencanaProduksiPreviewPane({
   weekGroupingUpdatedByName,
   isWeekGroupingDirty,
   reportMonth,
+  workbook,
   lhpPershiftTableData,
   eepeManualDisplayMode,
   eepeManualPershiftTableData,
@@ -671,7 +675,11 @@ export function RencanaProduksiPreviewPane({
                         setIsSavingToDb(false)
                         return
                       }
-                      const [{ error }, pershiftResult] = await Promise.all([
+                      const savedBy = {
+                        uid: user.uid,
+                        fullName: userProfile?.fullName ?? undefined,
+                      }
+                      const saveOperations = [
                         saveLhpInputFgByMonth(projectId, reportMonth, {
                           aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
                           metadata: {
@@ -684,10 +692,7 @@ export function RencanaProduksiPreviewPane({
                             rowCount: tablePreviewModel.aoa.length,
                             colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
                           },
-                          savedBy: {
-                            uid: user.uid,
-                            fullName: userProfile?.fullName ?? undefined,
-                          },
+                          savedBy,
                         }),
                         saveLhpInputFgPershiftByMonth(projectId, reportMonth, {
                           aoa: serializeAoa(lhpPershiftTableData.aoa as unknown[][]),
@@ -701,23 +706,42 @@ export function RencanaProduksiPreviewPane({
                             rowCount: lhpPershiftTableData.aoa.length,
                             colCount: lhpPershiftTableData.aoa[0]?.length ?? 0,
                           },
-                          savedBy: {
-                            uid: user.uid,
-                            fullName: userProfile?.fullName ?? undefined,
-                          },
+                          savedBy,
                         }),
-                      ])
+                      ]
+                      if (workbook) {
+                        const codingGrRows = await extractLhpCodingGrRows(workbook)
+                        if (codingGrRows.length > 0) {
+                          const codingGrAoa = buildAoAFromLhpCodingGrRows(codingGrRows)
+                          saveOperations.push(
+                            saveLhpCodingGrByMonth(projectId, reportMonth, {
+                              aoa: codingGrAoa,
+                              metadata: {
+                                fileName,
+                                presetId: activePreset,
+                                monthKey: reportMonth,
+                                sheetName: "coding gr",
+                                rowCount: codingGrAoa.length,
+                                colCount: codingGrAoa[0]?.length ?? 0,
+                              },
+                              savedBy,
+                            }),
+                          )
+                        }
+                      }
+                      const results = await Promise.all(saveOperations)
                       setIsSavingToDb(false)
-                      if (error || pershiftResult.error) {
-                        toast.error("Gagal menyimpan ke database", { description: error ?? pershiftResult.error ?? undefined })
+                      const saveError = results.find((result) => result.error)?.error
+                      if (saveError) {
+                        toast.error("Gagal menyimpan ke database", { description: saveError })
                       } else {
-                        toast.success("Data LHP Input FG dan LHP Input FG Pershift berhasil disimpan ke database")
+                        toast.success("Data LHP Input FG, Pershift, dan Coding GR berhasil disimpan ke Rekap Data")
                         const serializedAoaData = serializeAoa(tablePreviewModel.aoa as unknown[][])
                         const items = extractUniqueItems(serializedAoaData)
                         saveLhpInputFgItems(projectId, {
                           items,
-                            metadata: { presetId: activePreset, fileName, monthKey: reportMonth, itemCount: items.length },
-                          savedBy: { uid: user.uid, fullName: userProfile?.fullName ?? undefined },
+                          metadata: { presetId: activePreset, fileName, monthKey: reportMonth, itemCount: items.length },
+                          savedBy,
                         }).catch(() => toast.error("Gagal menyimpan item database"))
                       }
                     }}

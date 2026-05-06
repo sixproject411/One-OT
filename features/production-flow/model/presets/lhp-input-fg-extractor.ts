@@ -5,6 +5,8 @@ import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow
 import { resolveLhpInputFgLayout } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
 
 const INPUT_FG_SHEET_NAME = "Input FG"
+const CODING_GR_SHEET_NAME = "coding gr"
+
 export interface LhpInputFgRow {
   dateKey: string
   lineLabel: string
@@ -24,6 +26,14 @@ export interface LhpInputFgPershiftRow {
   itemNo: string
   description: string
   actualQty: number | null
+}
+
+export interface LhpCodingGrRow {
+  namaBarangToBe: string
+  description: string
+  gramasi: number | null
+  packCtn: number | null
+  kgCtn: number | null
 }
 
 export interface LhpInputFgValuesSnapshot {
@@ -201,6 +211,49 @@ export async function extractInputFgValuesSnapshot(
     rowCount: aoa.length,
     colCount: aoa[0]?.length ?? 0,
   }
+}
+
+export async function extractLhpCodingGrRows(workbook: XLSX.WorkBook): Promise<LhpCodingGrRow[]> {
+  const worksheet = workbook.Sheets[CODING_GR_SHEET_NAME]
+  if (!worksheet) {
+    return []
+  }
+
+  const range = XLSX.utils.decode_range(worksheet["!ref"] ?? "A1:E1")
+  const result: LhpCodingGrRow[] = []
+
+  for (let rowIndex = 1; rowIndex <= range.e.r; rowIndex += 1) {
+    const namaBarangToBe = normalizeText(getCell(worksheet, rowIndex, 0))
+    const description = normalizeText(getCell(worksheet, rowIndex, 1))
+    const gramasi = parseActualQty(getCell(worksheet, rowIndex, 2))
+    const packCtn = parseActualQty(getCell(worksheet, rowIndex, 3))
+    const kgCtn = parseActualQty(getCell(worksheet, rowIndex, 4))
+
+    if (!namaBarangToBe && !description && gramasi === null && packCtn === null && kgCtn === null) {
+      continue
+    }
+
+    result.push({
+      namaBarangToBe,
+      description,
+      gramasi,
+      packCtn,
+      kgCtn,
+    })
+
+    if ((rowIndex + 1) % 1000 === 0) {
+      await waitForYield()
+    }
+  }
+
+  return result
+}
+
+export function buildAoAFromLhpCodingGrRows(rows: LhpCodingGrRow[]): (string | number | null)[][] {
+  return [
+    ["Nama Barang To Be", "Deskripsi", "Gramasi", "Pack/Ctn", "Kg/Ctn"],
+    ...rows.map((row) => [row.namaBarangToBe, row.description, row.gramasi, row.packCtn, row.kgCtn]),
+  ]
 }
 
 export function pickDominantMonth(rows: LhpInputFgRow[]) {

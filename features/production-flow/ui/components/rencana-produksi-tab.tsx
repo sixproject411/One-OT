@@ -13,6 +13,7 @@ import { saveEepeManualPpicPershiftMonthlyByMonth } from "@/features/production-
 import { saveEepeManualPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-manual-pershift-monthly-firestore"
 import { saveEepePershiftMonthlyByMonth } from "@/features/production-flow/data/eepe-pershift-monthly-firestore"
 import { saveLhpInputFgByMonth } from "@/features/production-flow/data/lhp-input-fg-firestore"
+import { saveLhpCodingGrByMonth } from "@/features/production-flow/data/lhp-coding-gr-firestore"
 import { saveLhpInputFgPershiftByMonth } from "@/features/production-flow/data/lhp-input-fg-pershift-firestore"
 import { saveAttendanceByMonth } from "@/features/production-flow/data/attendance-firestore"
 import { saveAttendanceManualByMonth } from "@/features/production-flow/data/attendance-manual-firestore"
@@ -71,6 +72,8 @@ import {
 import {
   buildPivotPreviewFromInputFgPershiftRows,
   buildPivotPreviewFromInputFgRows,
+  buildAoAFromLhpCodingGrRows,
+  extractLhpCodingGrRows,
   extractInputFgPershiftRows,
   extractInputFgRows,
   listMonthOptions,
@@ -1307,12 +1310,14 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           allowedLines: activeLineNumbers.size > 0 ? activeLineNumbers : undefined,
         }),
       ])
+      const codingGrRows = await extractLhpCodingGrRows(workbookForRun)
       const monthOptions = listMonthOptions(rows)
       const monthKey = resolveVerifiedMonth(monthOptions, "LHP Input FG")
       const preview = buildPivotPreviewFromInputFgRows(rows, monthKey, lhpWeeklyOptions)
       const aoa = buildRoundedAoAWithDateSum(preview).aoa
       const pershiftPreview = buildLhpPershiftPreview(pershiftRows, monthKey)
       const pershiftAoa = buildAoAFromPreview(pershiftPreview).aoa
+      const codingGrAoa = buildAoAFromLhpCodingGrRows(codingGrRows)
       if (!hasMonthlyDataRows("lhp-input-fg", aoa)) {
         throw new Error("Tidak ada data LHP untuk bulan terdeteksi")
       }
@@ -1355,6 +1360,24 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         throw new Error(pershiftSaveResult.error)
       }
 
+      if (codingGrRows.length > 0) {
+        const codingGrSaveResult = await saveLhpCodingGrByMonth(projectId, monthKey, {
+          aoa: codingGrAoa,
+          metadata: {
+            fileName: file.name,
+            presetId: "lhp-input-fg",
+            monthKey,
+            sheetName: "coding gr",
+            rowCount: codingGrAoa.length,
+            colCount: codingGrAoa[0]?.length ?? 0,
+          },
+          savedBy,
+        })
+        if (codingGrSaveResult.error) {
+          throw new Error(codingGrSaveResult.error)
+        }
+      }
+
       const items = extractUniqueItems(serializedAoa)
       const itemResult = await saveLhpInputFgItems(projectId, {
         items,
@@ -1371,7 +1394,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         rowCount: aoa.length,
         colCount: aoa[0]?.length ?? 0,
         savedCount: 1,
-        message: `${slotConfig.label} dan LHP Input FG Pershift tersimpan ke Rekap Data`,
+        message: `${slotConfig.label}, LHP Input FG Pershift, dan Coding GR tersimpan ke Rekap Data`,
       }
     }
 
@@ -3161,6 +3184,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
           weekGroupingUpdatedByName={weekGroupingConfig.updatedBy?.fullName ?? null}
           isWeekGroupingDirty={isWeekGroupingDirty}
           reportMonth={reportMonth}
+          workbook={workbook}
           lhpPershiftTableData={lhpPershiftTableData}
           eepeManualDisplayMode={eepeManualDisplayMode}
           eepeManualPershiftTableData={eepeManualPershiftTableData}

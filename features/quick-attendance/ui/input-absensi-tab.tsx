@@ -659,20 +659,39 @@ export function InputAbsensiTab({ projectId }: InputAbsensiTabProps) {
         </CardContent>
       </Card>
 
-      {currentHeaderId ? (
-        <div className="sticky top-0 z-10 -mx-4 bg-background/95 px-4 pb-2 pt-1 backdrop-blur sm:mx-0 sm:px-0">
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
-            <SummaryCard label="Total TK" value={summary.totalTk} />
-            <SummaryCard label="Hadir" value={summary.totalHadir} />
-            <SummaryCard label="Tidak Hadir" value={summary.totalTidakHadir} />
-            <SummaryCard label="HK Hadir" value={summary.totalHkHadir} />
-            <SummaryCard label="HL Hadir" value={summary.totalHlHadir} />
-            <SummaryCard label="HT Hadir" value={summary.totalHtHadir} />
-            <SummaryCard label="In Line" value={summary.totalInLine} />
-            <SummaryCard label="Alokasi Lain" value={summary.totalAlokasiLain} />
-          </div>
-        </div>
-      ) : null}
+       {currentHeaderId ? (
+         <div className="sticky top-0 z-10 -mx-4 bg-background/95 px-4 pb-2 pt-1 backdrop-blur sm:mx-0 sm:px-0">
+           <div className="grid grid-cols-2 gap-px rounded-lg border bg-border sm:hidden">
+             {[
+               { label: "Total TK", value: summary.totalTk },
+               { label: "Hadir", value: summary.totalHadir },
+               { label: "Tidak Hadir", value: summary.totalTidakHadir },
+               { label: "HK Hadir", value: summary.totalHkHadir },
+               { label: "HL Hadir", value: summary.totalHlHadir },
+               { label: "HT Hadir", value: summary.totalHtHadir },
+               { label: "In Line", value: summary.totalInLine },
+               { label: "Alokasi Lain", value: summary.totalAlokasiLain },
+             ].map((item) => (
+               <div key={item.label} className="flex flex-col gap-0.5 bg-card px-2.5 py-2">
+                 <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                   {item.label}
+                 </span>
+                 <span className="text-sm font-semibold tabular-nums">{item.value}</span>
+               </div>
+             ))}
+           </div>
+           <div className="hidden gap-3 sm:grid sm:grid-cols-4 xl:grid-cols-8">
+             <SummaryCard label="Total TK" value={summary.totalTk} />
+             <SummaryCard label="Hadir" value={summary.totalHadir} />
+             <SummaryCard label="Tidak Hadir" value={summary.totalTidakHadir} />
+             <SummaryCard label="HK Hadir" value={summary.totalHkHadir} />
+             <SummaryCard label="HL Hadir" value={summary.totalHlHadir} />
+             <SummaryCard label="HT Hadir" value={summary.totalHtHadir} />
+             <SummaryCard label="In Line" value={summary.totalInLine} />
+             <SummaryCard label="Alokasi Lain" value={summary.totalAlokasiLain} />
+           </div>
+         </div>
+       ) : null}
 
       {currentHeaderId ? (
         <Card>

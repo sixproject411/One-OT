@@ -241,7 +241,21 @@ export function StatusSection({ projectId }: StatusSectionProps) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-3 gap-px rounded-lg border bg-border sm:hidden">
+        {[
+          { label: "Total Status", value: statuses.length },
+          { label: "Status Active", value: totalActiveStatuses },
+          { label: "Counts As Present", value: presentStatuses },
+        ].map((item) => (
+          <div key={item.label} className="flex flex-col gap-0.5 bg-card px-2.5 py-2">
+            <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              {item.label}
+            </span>
+            <span className="text-sm font-semibold tabular-nums">{item.value}</span>
+          </div>
+        ))}
+      </div>
+      <div className="hidden gap-3 sm:grid sm:grid-cols-3">
         <Card className="gap-3 py-4">
           <CardHeader className="px-4 pb-0 sm:px-6">
             <CardDescription>Total Status</CardDescription>

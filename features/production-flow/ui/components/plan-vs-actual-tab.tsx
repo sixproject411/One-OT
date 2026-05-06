@@ -431,11 +431,6 @@ function toFiniteNumber(value: CellValue): number | null {
   return Number.isFinite(parsed) ? parsed : null
 }
 
-function formatPercentage(actual: number | null, plan: number | null): CellValue {
-  if (actual === null || plan === null || plan === 0) return ""
-  return `${(actual / plan) * 100}%`
-}
-
 function hasLhpMetaValue(row: CellValue[]): boolean {
   const actualItemNo = String(row[5] ?? "").trim()
   return actualItemNo !== "" && actualItemNo !== "—"
@@ -500,16 +495,15 @@ function resolveBeratRowActualItemNos(
   return fallback ? [fallback] : []
 }
 
-function buildExactActualKgValuesByMergedCol(
+function buildBeratRowFactor(
   row: CellValue[],
-  mergedAoa: CellValue[][],
   codingGrLookup: Map<string, number>,
   actualGroupItemNosLookup: Map<string, string[]>,
   lhpSourceRowLookup: Map<string, CellValue[]>,
-): { exactActualByCol: Map<number, CellValue>; rowFactor: number | null; missingCoding: boolean } {
+): { rowFactor: number | null; missingCoding: boolean } {
   const itemNos = resolveBeratRowActualItemNos(row, actualGroupItemNosLookup)
   if (itemNos.length === 0) {
-    return { exactActualByCol: new Map<number, CellValue>(), rowFactor: null, missingCoding: true }
+    return { rowFactor: null, missingCoding: true }
   }
 
   const lineCode = normalizePlanVsActualLineCode(row[0])
@@ -536,30 +530,7 @@ function buildExactActualKgValuesByMergedCol(
   )
 
   if (rowFactorNumeratorDenominator.missingCoding) {
-    return { exactActualByCol: new Map<number, CellValue>(), rowFactor: null, missingCoding: true }
-  }
-
-  const exactActualByCol = new Map<number, CellValue>()
-  for (let colIndex = 7; colIndex < row.length; colIndex += 1) {
-    const detailLabel = String(mergedAoa[2]?.[colIndex] ?? "").trim().toUpperCase()
-    if (detailLabel !== "ACTUAL") continue
-
-    const sourceColIndex = 3 + Math.floor((colIndex - 7) / 5)
-    let sum = 0
-    let hasValue = false
-
-    for (const itemNo of itemNos) {
-      const kgCtn = codingGrLookup.get(itemNo)
-      const sourceRow = lhpSourceRowLookup.get(`${lineCode}|${itemNo}`)
-      if (kgCtn == null || !Number.isFinite(kgCtn) || !sourceRow) continue
-
-      const qty = toFiniteNumber(sourceRow[sourceColIndex])
-      if (qty === null) continue
-      sum += qty * kgCtn
-      hasValue = true
-    }
-
-    exactActualByCol.set(colIndex, hasValue ? sum : row[colIndex] ?? "")
+    return { rowFactor: null, missingCoding: true }
   }
 
   const rowFactor =
@@ -567,7 +538,7 @@ function buildExactActualKgValuesByMergedCol(
       ? rowFactorNumeratorDenominator.numerator / rowFactorNumeratorDenominator.denominator
       : null
 
-  return { exactActualByCol, rowFactor, missingCoding: false }
+  return { rowFactor, missingCoding: false }
 }
 
 function buildBeratMergedAoa(
@@ -587,13 +558,7 @@ function buildBeratMergedAoa(
 
   const convertedRows = dataRows.map((row) => {
     const nextRow = [...row]
-    const { exactActualByCol, rowFactor, missingCoding } = buildExactActualKgValuesByMergedCol(
-      row,
-      mergedAoa,
-      codingGrLookup,
-      actualGroupItemNosLookup,
-      lhpSourceRowLookup,
-    )
+    const { rowFactor, missingCoding } = buildBeratRowFactor(row, codingGrLookup, actualGroupItemNosLookup, lhpSourceRowLookup)
 
     if (missingCoding || rowFactor === null || !Number.isFinite(rowFactor)) {
       for (let colIndex = 7; colIndex < nextRow.length; colIndex += 1) {
@@ -606,32 +571,11 @@ function buildBeratMergedAoa(
       const value = nextRow[colIndex]
       const detailLabel = String(mergedAoa[2]?.[colIndex] ?? "").trim().toUpperCase()
 
-      if (detailLabel === "ACTUAL") {
-        nextRow[colIndex] = exactActualByCol.get(colIndex) ?? value
-        continue
-      }
-
-      if (detailLabel === "AWAL" || detailLabel === "UPDATE") {
+      if (detailLabel === "AWAL" || detailLabel === "UPDATE" || detailLabel === "ACTUAL") {
         const numericValue = toFiniteNumber(value)
         if (numericValue !== null) {
           nextRow[colIndex] = numericValue * rowFactor
         }
-        continue
-      }
-
-      if (detailLabel === "% AWAL") {
-        nextRow[colIndex] = formatPercentage(
-          toFiniteNumber(nextRow[colIndex - 1] ?? null),
-          toFiniteNumber(nextRow[colIndex - 3] ?? null),
-        )
-        continue
-      }
-
-      if (detailLabel === "% UPDATE") {
-        nextRow[colIndex] = formatPercentage(
-          toFiniteNumber(nextRow[colIndex - 2] ?? null),
-          toFiniteNumber(nextRow[colIndex - 3] ?? null),
-        )
       }
     }
 

@@ -206,6 +206,7 @@ export function InputAbsensiTab({ projectId }: InputAbsensiTabProps) {
 
   const [searchQuery, setSearchQuery] = useState("")
   const [exceptionsOnly, setExceptionsOnly] = useState(false)
+  const [statusFilters, setStatusFilters] = useState<Set<string>>(new Set())
   const [selectedEmployeeNos, setSelectedEmployeeNos] = useState<Set<string>>(new Set())
   const [bulkDraft, setBulkDraft] = useState<BulkDraft>(INITIAL_BULK)
   const [bulkOpen, setBulkOpen] = useState(false)
@@ -306,14 +307,17 @@ export function InputAbsensiTab({ projectId }: InputAbsensiTabProps) {
     [normalizedDraftDetails, ruleMaps],
   )
 
+  const activeStatusFilters = useMemo(() => new Set(statusFilters), [statusFilters])
+
   const visibleDetails = useMemo(
     () =>
       normalizedDraftDetails.filter((detail) => {
         if (!matchesDraftSearch(searchQuery, detail)) return false
         if (exceptionsOnly && !detail.isException) return false
+        if (activeStatusFilters.size > 0 && !activeStatusFilters.has(detail.attendanceStatusCode)) return false
         return true
       }),
-    [exceptionsOnly, normalizedDraftDetails, searchQuery],
+    [activeStatusFilters, exceptionsOnly, normalizedDraftDetails, searchQuery],
   )
 
   const allVisibleSelected = useMemo(() => {
@@ -375,6 +379,22 @@ export function InputAbsensiTab({ projectId }: InputAbsensiTabProps) {
 
   function applyQuickStatus(employeeNo: string, statusCode: string) {
     updateDetail(employeeNo, (detail) => ({ ...detail, attendanceStatusCode: statusCode }))
+  }
+
+  function toggleStatusFilter(code: string) {
+    setStatusFilters((current) => {
+      const next = new Set(current)
+      if (next.has(code)) {
+        next.delete(code)
+      } else {
+        next.add(code)
+      }
+      return next
+    })
+  }
+
+  function clearStatusFilters() {
+    setStatusFilters(new Set())
   }
 
   function openMobileEditor(detail: DailyAttendanceDetailFormData) {
@@ -719,6 +739,23 @@ export function InputAbsensiTab({ projectId }: InputAbsensiTabProps) {
                   <Filter className="h-4 w-4" />
                   Exception Only
                 </Button>
+                <div className="hidden items-center gap-2 md:flex">
+                  <Button type="button" variant={statusFilters.size === 0 ? "default" : "outline"} size="sm" className="min-h-11" onClick={clearStatusFilters}>
+                    All Status
+                  </Button>
+                  {statuses.map((status) => (
+                    <Button
+                      key={status.code}
+                      type="button"
+                      variant={statusFilters.has(status.code) ? "default" : "outline"}
+                      size="sm"
+                      className="min-h-11"
+                      onClick={() => toggleStatusFilter(status.code)}
+                    >
+                      {status.label}
+                    </Button>
+                  ))}
+                </div>
                 <Button type="button" variant="outline" size="sm" className="min-h-11 gap-2" onClick={() => setDraftDetails(persistedDetails)} disabled={!isDirty}>
                   <RefreshCw className="h-4 w-4" />
                   Reset Draft
@@ -727,6 +764,23 @@ export function InputAbsensiTab({ projectId }: InputAbsensiTabProps) {
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2 md:hidden">
+              <Button type="button" variant={statusFilters.size === 0 ? "default" : "outline"} size="sm" className="min-h-11" onClick={clearStatusFilters}>
+                Semua Status
+              </Button>
+              {statuses.map((status) => (
+                <Button
+                  key={status.code}
+                  type="button"
+                  variant={statusFilters.has(status.code) ? "default" : "outline"}
+                  size="sm"
+                  className="min-h-11"
+                  onClick={() => toggleStatusFilter(status.code)}
+                >
+                  {status.label}
+                </Button>
+              ))}
+            </div>
             {selectedEmployeeNos.size > 0 ? (
               <Card className="border-primary/30 bg-primary/5">
                 <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end sm:justify-between">
@@ -895,6 +949,9 @@ export function InputAbsensiTab({ projectId }: InputAbsensiTabProps) {
                 <div className="space-y-3 md:hidden">
                   {visibleDetails.map((detail) => {
                     const rowErrors = validationState.errorsByEmployeeNo[detail.employeeNo] ?? []
+                    const statusLabel = formatStatusLabel(detail.attendanceStatusCode, statuses)
+                    const allocationLabel = formatAllocationLabel(detail.allocationCode, allocationTypes)
+                    const lineLabel = formatLineLabel(detail.targetLineCode, lines)
                     return (
                       <Card key={detail.employeeNo} className={cn(detail.isException ? "border-amber-300 bg-amber-50/60" : undefined, rowErrors.length > 0 && submitAttempted ? "border-destructive" : undefined)}>
                         <CardContent className="space-y-3 p-4">
@@ -909,28 +966,12 @@ export function InputAbsensiTab({ projectId }: InputAbsensiTabProps) {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-2 gap-3 text-sm">
-                            <div>
-                              <div className="text-xs text-muted-foreground">Status</div>
-                              <div>{formatStatusLabel(detail.attendanceStatusCode, statuses)}</div>
-                            </div>
-                            <div>
-                              <div className="text-xs text-muted-foreground">Kegiatan</div>
-                              <div>{formatAllocationLabel(detail.allocationCode, allocationTypes)}</div>
-                            </div>
-                            <div>
-                              <div className="text-xs text-muted-foreground">Line Tujuan</div>
-                              <div>{formatLineLabel(detail.targetLineCode, lines)}</div>
-                            </div>
-                            <div>
-                              <div className="text-xs text-muted-foreground">Jam</div>
-                              <div>{detail.workingHours}</div>
-                            </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge>{statusLabel}</Badge>
+                            <Badge variant="secondary">{allocationLabel}</Badge>
+                            {lineLabel !== "-" ? <Badge variant="outline">{lineLabel}</Badge> : null}
+                            <span className="text-xs text-muted-foreground">{detail.workingHours} jam</span>
                           </div>
-
-                          {detail.note ? (
-                            <div className="rounded-md bg-muted/60 px-3 py-2 text-sm text-muted-foreground">{detail.note}</div>
-                          ) : null}
 
                           {rowErrors.length > 0 && submitAttempted ? (
                             <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
@@ -939,12 +980,7 @@ export function InputAbsensiTab({ projectId }: InputAbsensiTabProps) {
                             </div>
                           ) : null}
 
-                          <div className="flex flex-wrap gap-2">
-                            {QUICK_STATUS_OPTIONS.map((option) => (
-                              <Button key={option.code} type="button" variant={detail.attendanceStatusCode === option.code ? "default" : "outline"} size="sm" className="min-h-11 px-3" onClick={() => applyQuickStatus(detail.employeeNo, option.code)} disabled={isSubmitted}>
-                                {option.label}
-                              </Button>
-                            ))}
+                          <div>
                             <Button type="button" variant="outline" size="sm" className="min-h-11 px-3" onClick={() => openMobileEditor(detail)} disabled={isSubmitted}>
                               <Pencil className="mr-1.5 h-4 w-4" />
                               Edit Exception

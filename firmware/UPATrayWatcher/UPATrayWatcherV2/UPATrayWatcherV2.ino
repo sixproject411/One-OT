@@ -250,8 +250,13 @@ void setup() {
   distanceSensor2Ok = true;
 #else
   initDHT22();
+#if USE_SOFTWARE_I2C
   distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1);
   distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2);
+#else
+  distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1, 0);
+  distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2, 1);
+#endif
 #endif
   performPOST();
 }

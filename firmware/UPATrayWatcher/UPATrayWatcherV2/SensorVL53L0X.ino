@@ -185,10 +185,21 @@ void forceResetI2CPeripheral(uint8_t busIndex) {
   periph_module_enable(PERIPH_I2C1_MODULE);
 }
 
-bool beginI2CBus(TwoWire &bus, uint8_t sda, uint8_t scl) {
+bool beginI2CBus(TwoWire &bus, uint8_t sda, uint8_t scl, uint8_t busIndex) {
   delay(I2C_INIT_SETTLE_DELAY_MS);
 
+  if (busIndex == 0) {
+    periph_module_disable(PERIPH_I2C0_MODULE);
+  } else {
+    periph_module_disable(PERIPH_I2C1_MODULE);
+  }
+
   if (!clearI2CBusForInit(sda, scl)) {
+    if (busIndex == 0) {
+      periph_module_enable(PERIPH_I2C0_MODULE);
+    } else {
+      periph_module_enable(PERIPH_I2C1_MODULE);
+    }
     return false;
   }
 
@@ -200,8 +211,8 @@ bool beginI2CBus(TwoWire &bus, uint8_t sda, uint8_t scl) {
   return true;
 }
 
-bool initVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl) {
-  if (!beginI2CBus(bus, sda, scl)) {
+bool initVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl, uint8_t busIndex) {
+  if (!beginI2CBus(bus, sda, scl, busIndex)) {
     return false;
   }
 
@@ -235,7 +246,7 @@ bool recoverVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl, uin
   bus.end();
   delay(I2C_RECOVERY_DELAY_MS);
   forceResetI2CPeripheral(busIndex);
-  return initVL53L0X(sensor, bus, sda, scl);
+  return initVL53L0X(sensor, bus, sda, scl, busIndex);
 }
 
 void recoverI2CBus(

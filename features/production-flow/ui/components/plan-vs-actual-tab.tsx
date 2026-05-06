@@ -2,17 +2,35 @@
 
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Alignment, Borders, Fill, Font } from "exceljs"
-import { AlertCircle, ArrowLeftRight, Check, FileSpreadsheet, Link2, Loader2, Palette, Settings2 } from "lucide-react"
+import {
+  AlertCircle,
+  ArrowLeftRight,
+  Check,
+  FileSpreadsheet,
+  Link2,
+  Loader2,
+  Palette,
+  Settings2,
+  SlidersHorizontal,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG,
@@ -1554,419 +1572,449 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       </CardHeader>
       <CardContent className="space-y-3 sm:space-y-4">
         {/* Toolbar */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {/* Density */}
-          <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
-            <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="compact">Compact</SelectItem>
-              <SelectItem value="comfortable">Comfortable</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {/* Header mode */}
-          <Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}>
-            <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="excel">Excel Header</SelectItem>
-              <SelectItem value="sequential">Sequential</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
-            <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          {/* Auto-fit */}
-          <Button variant="outline" size="sm" onClick={handleAutoFit} disabled={isAutoFitting} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-            {isAutoFitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowLeftRight className="h-3 w-3" />}
-            <span className="hidden sm:inline">Auto-Fit</span>
-          </Button>
-
-          {/* Hide meta toggles */}
-          <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-awal-meta"
-                checked={hideAwalMeta}
-                onCheckedChange={setHideAwalMeta}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-awal-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">Awal</span>
-                <span className="hidden sm:inline">Hide Awal</span>
-              </Label>
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-update-meta"
-                checked={hideUpdateMeta}
-                onCheckedChange={setHideUpdateMeta}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-update-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">Upd</span>
-                <span className="hidden sm:inline">Hide Update</span>
-              </Label>
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-lhp-meta"
-                checked={hideLhpMeta}
-                onCheckedChange={setHideLhpMeta}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-lhp-meta" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">LHP</span>
-                <span className="hidden sm:inline">Hide LHP</span>
-              </Label>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-period-columns"
-                checked={hidePeriodColumns}
-                onCheckedChange={setHidePeriodColumns}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-period-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">P</span>
-                <span className="hidden sm:inline">Hide P</span>
-              </Label>
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-ytd-columns"
-                checked={hideYtdColumns}
-                onCheckedChange={setHideYtdColumns}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-ytd-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">YTD</span>
-                <span className="hidden sm:inline">Hide YTD</span>
-              </Label>
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-grand-columns"
-                checked={hideGrandColumns}
-                onCheckedChange={setHideGrandColumns}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-grand-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">GRD</span>
-                <span className="hidden sm:inline">Hide GRAND</span>
-              </Label>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-4 sm:px-3 sm:py-1.5">
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-daily-awal-columns"
-                checked={hideDailyAwalColumns}
-                onCheckedChange={setHideDailyAwalColumns}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-daily-awal-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">A-H</span>
-                <span className="hidden sm:inline">Hide Daily Awal</span>
-              </Label>
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-daily-update-columns"
-                checked={hideDailyUpdateColumns}
-                onCheckedChange={setHideDailyUpdateColumns}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-daily-update-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">U-H</span>
-                <span className="hidden sm:inline">Hide Daily Update</span>
-              </Label>
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-daily-actual-columns"
-                checked={hideDailyActualColumns}
-                onCheckedChange={setHideDailyActualColumns}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-daily-actual-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">LHP-H</span>
-                <span className="hidden sm:inline">Hide Daily Actual</span>
-              </Label>
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-daily-pct-awal-columns"
-                checked={hideDailyPctAwalColumns}
-                onCheckedChange={setHideDailyPctAwalColumns}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-daily-pct-awal-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">%A-H</span>
-                <span className="hidden sm:inline">Hide Daily % Awal</span>
-              </Label>
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              <Switch
-                id="hide-daily-pct-update-columns"
-                checked={hideDailyPctUpdateColumns}
-                onCheckedChange={setHideDailyPctUpdateColumns}
-                className="scale-75 sm:scale-90"
-              />
-              <Label htmlFor="hide-daily-pct-update-columns" className="cursor-pointer text-[10px] leading-none sm:text-xs">
-                <span className="sm:hidden">%U-H</span>
-                <span className="hidden sm:inline">Hide Daily % Update</span>
-              </Label>
-            </div>
-          </div>
-
-          {/* Cut-off day */}
-          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
-            <Label htmlFor="cutoff-day" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
-              <span className="sm:hidden">s/d</span>
-              <span className="hidden sm:inline">Cut-Off s/d tgl</span>
-            </Label>
-            <Input
-              id="cutoff-day"
-              type="number"
-              min={1}
-              max={31}
-              placeholder="—"
-              value={cutoffDay ?? ''}
-              onChange={(e) => {
-                const val = e.target.value
-                if (val === '') { setCutoffDay(null); return }
-                const n = parseInt(val, 10)
-                if (!isNaN(n) && n >= 1 && n <= 31) setCutoffDay(n)
-              }}
-              className="h-6 w-10 px-1 text-center text-[10px] sm:h-7 sm:w-12 sm:px-2 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 rounded-md border border-border/60 bg-muted/30 px-2 py-1 sm:gap-2 sm:px-3 sm:py-1.5">
-            <Label htmlFor="decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
-              <span className="sm:hidden">Des</span>
-              <span className="hidden sm:inline">Decimal</span>
-            </Label>
-            <Select value={String(decimalPlaces)} onValueChange={(v) => setDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
-              <SelectTrigger id="decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            {/* Density */}
+            <Select value={density} onValueChange={(v) => setDensity(v as Density)}>
+              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="0">0</SelectItem>
-                <SelectItem value="1">1</SelectItem>
-                <SelectItem value="2">2</SelectItem>
-                <SelectItem value="3">3</SelectItem>
-                <SelectItem value="4">4</SelectItem>
-                <SelectItem value="5">5</SelectItem>
-                <SelectItem value="6">6</SelectItem>
+                <SelectItem value="compact">Compact</SelectItem>
+                <SelectItem value="comfortable">Comfortable</SelectItem>
               </SelectContent>
             </Select>
-            <Label htmlFor="percent-decimal-places" className="cursor-pointer whitespace-nowrap text-[10px] leading-none sm:text-xs">
-              <span className="sm:hidden">%Des</span>
-              <span className="hidden sm:inline">% Decimal</span>
-            </Label>
-            <Select value={String(percentDecimalPlaces)} onValueChange={(v) => setPercentDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}>
-              <SelectTrigger id="percent-decimal-places" className="h-6 w-12 px-1 text-center text-[10px] sm:h-7 sm:w-14 sm:px-2 sm:text-xs">
+
+            {/* Header mode */}
+            <Select value={headerMode} onValueChange={(v) => setHeaderMode(v as HeaderMode)}>
+              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="0">0</SelectItem>
-                <SelectItem value="1">1</SelectItem>
-                <SelectItem value="2">2</SelectItem>
-                <SelectItem value="3">3</SelectItem>
-                <SelectItem value="4">4</SelectItem>
-                <SelectItem value="5">5</SelectItem>
-                <SelectItem value="6">6</SelectItem>
+                <SelectItem value="excel">Excel Header</SelectItem>
+                <SelectItem value="sequential">Sequential</SelectItem>
               </SelectContent>
             </Select>
+
+            <Select value={dateDisplayMode} onValueChange={(value) => setDateDisplayMode(value as DateDisplayMode)}>
+              <SelectTrigger className="h-7 w-auto gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {DATE_DISPLAY_MODE_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            {/* Auto-fit */}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleAutoFit}
+              disabled={isAutoFitting}
+              className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs"
+            >
+              {isAutoFitting ? <Loader2 className="h-3 w-3 animate-spin" /> : <ArrowLeftRight className="h-3 w-3" />}
+              <span className="hidden sm:inline">Auto-Fit</span>
+            </Button>
+
+            <div className="flex-1" />
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                  <SlidersHorizontal className="h-3 w-3" />
+                  <span className="hidden sm:inline">Columns</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel>Meta Columns</DropdownMenuLabel>
+                <DropdownMenuCheckboxItem
+                  checked={!hideAwalMeta}
+                  onCheckedChange={(value) => setHideAwalMeta(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  Awal
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={!hideUpdateMeta}
+                  onCheckedChange={(value) => setHideUpdateMeta(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  Update
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={!hideLhpMeta}
+                  onCheckedChange={(value) => setHideLhpMeta(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  LHP
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Daily Columns</DropdownMenuLabel>
+                <DropdownMenuCheckboxItem
+                  checked={!hideDailyAwalColumns}
+                  onCheckedChange={(value) => setHideDailyAwalColumns(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  Awal
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={!hideDailyUpdateColumns}
+                  onCheckedChange={(value) => setHideDailyUpdateColumns(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  Update
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={!hideDailyActualColumns}
+                  onCheckedChange={(value) => setHideDailyActualColumns(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  Actual
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={!hideDailyPctAwalColumns}
+                  onCheckedChange={(value) => setHideDailyPctAwalColumns(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  % Awal
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={!hideDailyPctUpdateColumns}
+                  onCheckedChange={(value) => setHideDailyPctUpdateColumns(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  % Update
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={(event) => {
+                    event.preventDefault()
+                    setHideDailyAwalColumns(false)
+                    setHideDailyUpdateColumns(false)
+                    setHideDailyActualColumns(false)
+                    setHideDailyPctAwalColumns(false)
+                    setHideDailyPctUpdateColumns(false)
+                  }}
+                >
+                  Reset Daily Columns
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Period Groups</DropdownMenuLabel>
+                <DropdownMenuCheckboxItem
+                  checked={!hidePeriodColumns}
+                  onCheckedChange={(value) => setHidePeriodColumns(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  Period
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={!hideYtdColumns}
+                  onCheckedChange={(value) => setHideYtdColumns(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  YTD
+                </DropdownMenuCheckboxItem>
+                <DropdownMenuCheckboxItem
+                  checked={!hideGrandColumns}
+                  onCheckedChange={(value) => setHideGrandColumns(!value)}
+                  onSelect={(event) => event.preventDefault()}
+                >
+                  GRAND
+                </DropdownMenuCheckboxItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                  <Settings2 className="h-3 w-3" />
+                  <span className="hidden sm:inline">Settings</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-[min(92vw,360px)]">
+                <DropdownMenuLabel>Filters</DropdownMenuLabel>
+                <DropdownMenuItem className="flex flex-col items-start gap-2" onSelect={(event) => event.preventDefault()}>
+                  <Label htmlFor="cutoff-day" className="text-xs text-muted-foreground">Cut-Off s/d tgl</Label>
+                  <Input
+                    id="cutoff-day"
+                    type="number"
+                    min={1}
+                    max={31}
+                    placeholder="—"
+                    value={cutoffDay ?? ""}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      if (val === "") {
+                        setCutoffDay(null)
+                        return
+                      }
+                      const n = parseInt(val, 10)
+                      if (!isNaN(n) && n >= 1 && n <= 31) setCutoffDay(n)
+                    }}
+                    className="h-8 w-24 px-2 text-xs"
+                  />
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Decimals</DropdownMenuLabel>
+                <DropdownMenuItem className="flex flex-col items-start gap-3" onSelect={(event) => event.preventDefault()}>
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="decimal-places" className="w-20 text-xs text-muted-foreground">
+                      Decimal
+                    </Label>
+                    <Select
+                      value={String(decimalPlaces)}
+                      onValueChange={(v) => setDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}
+                    >
+                      <SelectTrigger id="decimal-places" className="h-8 w-16 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="0">0</SelectItem>
+                        <SelectItem value="1">1</SelectItem>
+                        <SelectItem value="2">2</SelectItem>
+                        <SelectItem value="3">3</SelectItem>
+                        <SelectItem value="4">4</SelectItem>
+                        <SelectItem value="5">5</SelectItem>
+                        <SelectItem value="6">6</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="percent-decimal-places" className="w-20 text-xs text-muted-foreground">
+                      % Decimal
+                    </Label>
+                    <Select
+                      value={String(percentDecimalPlaces)}
+                      onValueChange={(v) => setPercentDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}
+                    >
+                      <SelectTrigger id="percent-decimal-places" className="h-8 w-16 text-xs">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="0">0</SelectItem>
+                        <SelectItem value="1">1</SelectItem>
+                        <SelectItem value="2">2</SelectItem>
+                        <SelectItem value="3">3</SelectItem>
+                        <SelectItem value="4">4</SelectItem>
+                        <SelectItem value="5">5</SelectItem>
+                        <SelectItem value="6">6</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Navigation</DropdownMenuLabel>
+                <DropdownMenuItem className="flex flex-col items-start gap-2" onSelect={(event) => event.preventDefault()}>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-20 text-xs text-muted-foreground">Jump Row</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      placeholder="Row"
+                      value={jumpRowInput}
+                      onChange={(e) => setJumpRowInput(e.target.value)}
+                      className="h-8 w-20 px-2 text-xs"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Label className="w-20 text-xs text-muted-foreground">Jump Col</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      placeholder="Col"
+                      value={jumpColInput}
+                      onChange={(e) => setJumpColInput(e.target.value)}
+                      className="h-8 w-20 px-2 text-xs"
+                    />
+                  </div>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel>Appearance</DropdownMenuLabel>
+                <DropdownMenuItem onSelect={(event) => event.preventDefault()} className="flex items-center gap-2">
+                  <Popover open={isPvaStyleOpen} onOpenChange={setIsPvaStyleOpen}>
+                    <PopoverTrigger asChild>
+                      <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                        <Palette className="h-3 w-3" />
+                        <span className="hidden sm:inline">Style PvA</span>
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold">Pengaturan Warna PvA</p>
+                        <p className="text-xs text-muted-foreground">Mendukung HEX (#RRGGBB) atau RGB (rgb(r,g,b)).</p>
+                      </div>
+
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold tracking-wide text-muted-foreground">Header & Total</p>
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                          {ROW_STYLE_ITEMS.map((item) => (
+                            <div key={item.key} className="space-y-2 rounded-md border p-2.5">
+                              <p className="text-xs font-medium">{item.label}</p>
+                              <div className="space-y-1">
+                                <Label className="text-[11px] text-muted-foreground">Background</Label>
+                                <div className="flex items-center gap-2">
+                                  <Input
+                                    type="color"
+                                    value={toColorInputHex(pvaStyleDraft.row[item.key].bg, scopedPvaStyle.row[item.key].bg)}
+                                    onChange={(e) => updatePvaStyleDraftRow(item.key, "bg", e.target.value)}
+                                    className="h-8 w-10 shrink-0 p-1"
+                                  />
+                                  <Input
+                                    value={pvaStyleDraft.row[item.key].bg}
+                                    onChange={(e) => updatePvaStyleDraftRow(item.key, "bg", e.target.value)}
+                                    placeholder={DEFAULT_PVA_STYLE_CONFIG.row[item.key].bg}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
+                              </div>
+                              <div className="space-y-1">
+                                <Label className="text-[11px] text-muted-foreground">Font</Label>
+                                <div className="flex items-center gap-2">
+                                  <Input
+                                    type="color"
+                                    value={toColorInputHex(pvaStyleDraft.row[item.key].text, scopedPvaStyle.row[item.key].text)}
+                                    onChange={(e) => updatePvaStyleDraftRow(item.key, "text", e.target.value)}
+                                    className="h-8 w-10 shrink-0 p-1"
+                                  />
+                                  <Input
+                                    value={pvaStyleDraft.row[item.key].text}
+                                    onChange={(e) => updatePvaStyleDraftRow(item.key, "text", e.target.value)}
+                                    placeholder={DEFAULT_PVA_STYLE_CONFIG.row[item.key].text}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold tracking-wide text-muted-foreground">Period, YTD, GRAND, Persentase</p>
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                          {CELL_STYLE_ITEMS.map((item) => (
+                            <div key={item.key} className="space-y-2 rounded-md border p-2.5">
+                              <p className="text-xs font-medium">{item.label}</p>
+                              <div className="space-y-1">
+                                <Label className="text-[11px] text-muted-foreground">Background</Label>
+                                <div className="flex items-center gap-2">
+                                  <Input
+                                    type="color"
+                                    value={toColorInputHex(pvaStyleDraft.cell[item.key].bg, scopedPvaStyle.cell[item.key].bg)}
+                                    onChange={(e) => updatePvaStyleDraftCell(item.key, "bg", e.target.value)}
+                                    className="h-8 w-10 shrink-0 p-1"
+                                  />
+                                  <Input
+                                    value={pvaStyleDraft.cell[item.key].bg}
+                                    onChange={(e) => updatePvaStyleDraftCell(item.key, "bg", e.target.value)}
+                                    placeholder={DEFAULT_PVA_STYLE_CONFIG.cell[item.key].bg}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
+                              </div>
+                              <div className="space-y-1">
+                                <Label className="text-[11px] text-muted-foreground">Font</Label>
+                                <div className="flex items-center gap-2">
+                                  <Input
+                                    type="color"
+                                    value={toColorInputHex(pvaStyleDraft.cell[item.key].text, scopedPvaStyle.cell[item.key].text)}
+                                    onChange={(e) => updatePvaStyleDraftCell(item.key, "text", e.target.value)}
+                                    className="h-8 w-10 shrink-0 p-1"
+                                  />
+                                  <Input
+                                    value={pvaStyleDraft.cell[item.key].text}
+                                    onChange={(e) => updatePvaStyleDraftCell(item.key, "text", e.target.value)}
+                                    placeholder={DEFAULT_PVA_STYLE_CONFIG.cell[item.key].text}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Button variant="outline" size="sm" onClick={resetPvaStyleDraft} className="h-8 text-xs">
+                          Default
+                        </Button>
+                        <Button size="sm" onClick={handleSavePvaStyle} disabled={isSavingPvaStyle} className="h-8 text-xs">
+                          {isSavingPvaStyle ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
+                          Simpan
+                        </Button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
+                  <FileSpreadsheet className="h-3 w-3" />
+                  <span className="hidden sm:inline">Export</span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportCsv()
+                  }}
+                  disabled={isExportingCsv}
+                >
+                  CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportExcel()
+                  }}
+                  disabled={isExportingExcel}
+                >
+                  PvA Excel
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportClusterCsv()
+                  }}
+                  disabled={isExportingClusterCsv}
+                >
+                  Cluster CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportClusterExcel()
+                  }}
+                  disabled={isExportingClusterExcel}
+                >
+                  Cluster Excel
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportGramasiCsv()
+                  }}
+                  disabled={isExportingGramasiCsv}
+                >
+                  Gramasi CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportGramasiExcel()
+                  }}
+                  disabled={isExportingGramasiExcel}
+                >
+                  Gramasi Excel
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
-
-          <Popover open={isPvaStyleOpen} onOpenChange={setIsPvaStyleOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-                <Palette className="h-3 w-3" />
-                <span className="hidden sm:inline">Style PvA</span>
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
-              <div className="space-y-1">
-                <p className="text-sm font-semibold">Pengaturan Warna PvA</p>
-                <p className="text-xs text-muted-foreground">Mendukung HEX (#RRGGBB) atau RGB (rgb(r,g,b)).</p>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-semibold tracking-wide text-muted-foreground">Header & Total</p>
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {ROW_STYLE_ITEMS.map((item) => (
-                    <div key={item.key} className="space-y-2 rounded-md border p-2.5">
-                      <p className="text-xs font-medium">{item.label}</p>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Background</Label>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="color"
-                            value={toColorInputHex(pvaStyleDraft.row[item.key].bg, scopedPvaStyle.row[item.key].bg)}
-                            onChange={(e) => updatePvaStyleDraftRow(item.key, "bg", e.target.value)}
-                            className="h-8 w-10 shrink-0 p-1"
-                          />
-                          <Input
-                            value={pvaStyleDraft.row[item.key].bg}
-                            onChange={(e) => updatePvaStyleDraftRow(item.key, "bg", e.target.value)}
-                            placeholder={DEFAULT_PVA_STYLE_CONFIG.row[item.key].bg}
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Font</Label>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="color"
-                            value={toColorInputHex(pvaStyleDraft.row[item.key].text, scopedPvaStyle.row[item.key].text)}
-                            onChange={(e) => updatePvaStyleDraftRow(item.key, "text", e.target.value)}
-                            className="h-8 w-10 shrink-0 p-1"
-                          />
-                          <Input
-                            value={pvaStyleDraft.row[item.key].text}
-                            onChange={(e) => updatePvaStyleDraftRow(item.key, "text", e.target.value)}
-                            placeholder={DEFAULT_PVA_STYLE_CONFIG.row[item.key].text}
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <p className="text-xs font-semibold tracking-wide text-muted-foreground">Period, YTD, GRAND, Persentase</p>
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {CELL_STYLE_ITEMS.map((item) => (
-                    <div key={item.key} className="space-y-2 rounded-md border p-2.5">
-                      <p className="text-xs font-medium">{item.label}</p>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Background</Label>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="color"
-                            value={toColorInputHex(pvaStyleDraft.cell[item.key].bg, scopedPvaStyle.cell[item.key].bg)}
-                            onChange={(e) => updatePvaStyleDraftCell(item.key, "bg", e.target.value)}
-                            className="h-8 w-10 shrink-0 p-1"
-                          />
-                          <Input
-                            value={pvaStyleDraft.cell[item.key].bg}
-                            onChange={(e) => updatePvaStyleDraftCell(item.key, "bg", e.target.value)}
-                            placeholder={DEFAULT_PVA_STYLE_CONFIG.cell[item.key].bg}
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Font</Label>
-                        <div className="flex items-center gap-2">
-                          <Input
-                            type="color"
-                            value={toColorInputHex(pvaStyleDraft.cell[item.key].text, scopedPvaStyle.cell[item.key].text)}
-                            onChange={(e) => updatePvaStyleDraftCell(item.key, "text", e.target.value)}
-                            className="h-8 w-10 shrink-0 p-1"
-                          />
-                          <Input
-                            value={pvaStyleDraft.cell[item.key].text}
-                            onChange={(e) => updatePvaStyleDraftCell(item.key, "text", e.target.value)}
-                            placeholder={DEFAULT_PVA_STYLE_CONFIG.cell[item.key].text}
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={resetPvaStyleDraft} className="h-8 text-xs">
-                  Default
-                </Button>
-                <Button size="sm" onClick={handleSavePvaStyle} disabled={isSavingPvaStyle} className="h-8 text-xs">
-                  {isSavingPvaStyle ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
-                  Simpan
-                </Button>
-              </div>
-            </PopoverContent>
-          </Popover>
-
-          {/* Spacer */}
-          <div className="flex-1" />
-
-          {/* Jump to */}
-          <Input
-            type="number"
-            min={1}
-            placeholder="Row"
-            value={jumpRowInput}
-            onChange={(e) => setJumpRowInput(e.target.value)}
-            className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs"
-          />
-          <Input
-            type="number"
-            min={1}
-            placeholder="Col"
-            value={jumpColInput}
-            onChange={(e) => setJumpColInput(e.target.value)}
-            className="h-7 w-14 px-1.5 text-[10px] sm:h-8 sm:w-16 sm:text-xs"
-          />
-
-          {/* Export CSV */}
-          <Button variant="outline" size="sm" onClick={handleExportCsv} disabled={isExportingCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-            {isExportingCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-            <span className="hidden sm:inline">CSV</span>
-          </Button>
-
-          {/* Export Excel */}
-          <Button variant="outline" size="sm" onClick={handleExportExcel} disabled={isExportingExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-            {isExportingExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-            <span className="hidden sm:inline">PvA Excel</span>
-          </Button>
-
-          <Button variant="outline" size="sm" onClick={handleExportClusterCsv} disabled={isExportingClusterCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-            {isExportingClusterCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-            <span className="hidden sm:inline">Cluster CSV</span>
-          </Button>
-
-          <Button variant="outline" size="sm" onClick={handleExportClusterExcel} disabled={isExportingClusterExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-            {isExportingClusterExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-            <span className="hidden sm:inline">Cluster Excel</span>
-          </Button>
-
-          <Button variant="outline" size="sm" onClick={handleExportGramasiCsv} disabled={isExportingGramasiCsv} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-            {isExportingGramasiCsv ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-            <span className="hidden sm:inline">Gramasi CSV</span>
-          </Button>
-
-          <Button variant="outline" size="sm" onClick={handleExportGramasiExcel} disabled={isExportingGramasiExcel} className="h-7 gap-1 px-2 text-[10px] sm:h-8 sm:px-3 sm:text-xs">
-            {isExportingGramasiExcel ? <Loader2 className="h-3 w-3 animate-spin" /> : <FileSpreadsheet className="h-3 w-3" />}
-            <span className="hidden sm:inline">Gramasi Excel</span>
-          </Button>
         </div>
 
         <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as PvaViewTab)} className="gap-3 sm:gap-4">

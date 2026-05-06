@@ -7,6 +7,7 @@ import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-da
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { InputAbsensiTab } from "@/features/quick-attendance/ui/input-absensi-tab"
 import { MasterDataTab } from "@/features/quick-attendance/ui/master-data-tab"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
@@ -105,17 +106,7 @@ export function QuickAttendanceDashboard({
           </TabsContent>
 
           <TabsContent value="input-absensi">
-            <PlaceholderPanel
-              title="Input Absensi Cepat"
-              description="Alur mobile-first: data TK otomatis muncul, supervisor cukup ubah exception lalu cek summary realtime."
-              checklist={[
-                "Generate Data TK",
-                "Default Hadir + In Line",
-                "Bulk Update",
-                "Save Draft",
-                "Submit Laporan",
-              ]}
-            />
+            <InputAbsensiTab projectId={projectId} />
           </TabsContent>
 
           <TabsContent value="rekap">

@@ -2,8 +2,8 @@
 #define CONFIG_H
 
 #define PIN_DHT 25
-#define PIN_SDA_1 16
-#define PIN_SCL_1 17
+#define PIN_SDA_1 18
+#define PIN_SCL_1 19
 #define PIN_SDA_2 21
 #define PIN_SCL_2 22
 #define PIN_RELAY_BUZZER 33
@@ -58,6 +58,7 @@
 #define TRAY_DETECT_THRESHOLD_MM 200
 #define TRAY_TRANSFER_GRACE_MS 15000UL
 #define SENSOR_DEBOUNCE_MS 100UL
+#define SENSOR_FAULT_HOLD_MS 3000UL
 
 #define WARN_ENABLED_SLOT_S1 false
 #define WARN_ENABLED_SLOT_S2 true

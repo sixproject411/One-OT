@@ -69,6 +69,8 @@ unsigned long pendingTransferTrayStartedAt = 0;
 unsigned long pendingTransferCreatedAt = 0;
 unsigned long sensor1DebounceStartedAt = 0;
 unsigned long sensor2DebounceStartedAt = 0;
+unsigned long sensor1FaultStartedAt = 0;
+unsigned long sensor2FaultStartedAt = 0;
 unsigned long indicatorStepStartedAt = 0;
 unsigned long lamp1StepStartedAt = 0;
 unsigned long lamp2StepStartedAt = 0;
@@ -281,6 +283,8 @@ void loop() {
 
   if (now - lastDistanceReadAt >= VL53L0X_READ_INTERVAL_MS) {
     lastDistanceReadAt = now;
+    distance1ReadOk = false;
+    distance2ReadOk = false;
     distance1TimedOut = false;
     distance2TimedOut = false;
     distance1OutOfRange = false;
@@ -298,6 +302,12 @@ void loop() {
       distance1ReadOk = false;
     }
 
+    if (distanceSensor1Ok && !distance1TimedOut) {
+      sensor1FaultStartedAt = 0;
+    } else if (sensor1FaultStartedAt == 0) {
+      sensor1FaultStartedAt = now;
+    }
+
     if (distanceSensor2Ok) {
       distance2ReadOk = readVL53L0X(distanceSensor2, currentDistance2Mm, PIN_SDA_2, PIN_SCL_2);
       distance2TimedOut = !distance2ReadOk;
@@ -308,6 +318,12 @@ void loop() {
       }
     } else {
       distance2ReadOk = false;
+    }
+
+    if (distanceSensor2Ok && !distance2TimedOut) {
+      sensor2FaultStartedAt = 0;
+    } else if (sensor2FaultStartedAt == 0) {
+      sensor2FaultStartedAt = now;
     }
 
     updateI2CRecovery(now);

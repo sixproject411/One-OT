@@ -1,6 +1,7 @@
 #if ENABLE_WEB_SERVER
 
 const size_t STATUS_JSON_BUFFER_SIZE = 768;
+const size_t CONFIG_JSON_BUFFER_SIZE = 192;
 
 const char *getAlarmPatternName() {
   if (i2cBusIrrecoverable) {
@@ -131,7 +132,9 @@ void initWebServer() {
   });
 
   server.on("/api/config", HTTP_GET, [](AsyncWebServerRequest *request) {
-    request->send(200, "application/json", buildConfigJson());
+    char json[CONFIG_JSON_BUFFER_SIZE];
+    buildConfigJson(json, sizeof(json));
+    request->send(200, "application/json", json);
   });
 
   server.on("/api/config", HTTP_POST, [](AsyncWebServerRequest *request) {
@@ -155,12 +158,16 @@ void initWebServer() {
 
     applyTimerConfig(holdMs, warn1Ms, warn2Ms, warn3Ms, warn4Ms, warn5Ms);
     saveTimerConfig();
-    request->send(200, "application/json", buildConfigJson());
+    char json[CONFIG_JSON_BUFFER_SIZE];
+    buildConfigJson(json, sizeof(json));
+    request->send(200, "application/json", json);
   });
 
   server.on("/api/config/reset", HTTP_POST, [](AsyncWebServerRequest *request) {
     resetTimerConfigToDefaults();
-    request->send(200, "application/json", buildConfigJson());
+    char json[CONFIG_JSON_BUFFER_SIZE];
+    buildConfigJson(json, sizeof(json));
+    request->send(200, "application/json", json);
   });
 
   server.on("/api/restart", HTTP_POST, [](AsyncWebServerRequest *request) {

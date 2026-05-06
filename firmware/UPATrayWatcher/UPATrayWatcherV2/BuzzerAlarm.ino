@@ -211,9 +211,56 @@ void updateDebouncedSensor(bool rawDetected, bool &stableDetected, bool &candida
   }
 }
 
+bool shouldKeepTrayDetectedOnFault(bool slotOccupied, bool stableDetected, unsigned long faultStartedAt, unsigned long now) {
+  if (!(slotOccupied || stableDetected) || faultStartedAt == 0) {
+    return false;
+  }
+
+  return now - faultStartedAt <= SENSOR_FAULT_HOLD_MS;
+}
+
+bool getRawTrayDetected(
+  bool sensorOk,
+  bool readOk,
+  bool timedOut,
+  bool outOfRange,
+  uint16_t distanceMm,
+  bool slotOccupied,
+  bool stableDetected,
+  unsigned long faultStartedAt,
+  unsigned long now) {
+  if (sensorOk && readOk && !timedOut && !outOfRange) {
+    return distanceMm < TRAY_DETECT_THRESHOLD_MM;
+  }
+
+  if (sensorOk && !timedOut && outOfRange) {
+    return false;
+  }
+
+  return shouldKeepTrayDetectedOnFault(slotOccupied, stableDetected, faultStartedAt, now);
+}
+
 void updateDebouncedSensors(unsigned long now) {
-  sensor1RawDetected = distanceSensor1Ok && distance1ReadOk && currentDistance1Mm < TRAY_DETECT_THRESHOLD_MM;
-  sensor2RawDetected = distanceSensor2Ok && distance2ReadOk && currentDistance2Mm < TRAY_DETECT_THRESHOLD_MM;
+  sensor1RawDetected = getRawTrayDetected(
+    distanceSensor1Ok,
+    distance1ReadOk,
+    distance1TimedOut,
+    distance1OutOfRange,
+    currentDistance1Mm,
+    slotS1Occupied,
+    sensor1StableDetected,
+    sensor1FaultStartedAt,
+    now);
+  sensor2RawDetected = getRawTrayDetected(
+    distanceSensor2Ok,
+    distance2ReadOk,
+    distance2TimedOut,
+    distance2OutOfRange,
+    currentDistance2Mm,
+    slotS2Occupied,
+    sensor2StableDetected,
+    sensor2FaultStartedAt,
+    now);
 
   updateDebouncedSensor(sensor1RawDetected, sensor1StableDetected, sensor1CandidateDetected, sensor1Debouncing, sensor1DebounceStartedAt, now);
   updateDebouncedSensor(sensor2RawDetected, sensor2StableDetected, sensor2CandidateDetected, sensor2Debouncing, sensor2DebounceStartedAt, now);

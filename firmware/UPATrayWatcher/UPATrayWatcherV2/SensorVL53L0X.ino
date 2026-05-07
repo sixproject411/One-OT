@@ -78,7 +78,7 @@ bool initVL53L0X(VL53L0XSoft &sensor, SoftWire &bus, uint8_t sda, uint8_t scl) {
   }
 
   sensor.setBus(&bus);
-  sensor.setTimeout(I2C_WIRE_TIMEOUT_MS);
+  sensor.setTimeout(VL53L0X_TIMEOUT_MS);
 
   for (uint8_t attempt = 0; attempt < 2; attempt++) {
     if (sensor.init() && sensor.setMeasurementTimingBudget(VL53L0X_TIMING_BUDGET_US)) {
@@ -98,7 +98,6 @@ bool readVL53L0X(VL53L0XSoft &sensor, uint16_t &distanceMm, uint8_t sda, uint8_t
     return false;
   }
 
-  sensor.setTimeout(I2C_WIRE_TIMEOUT_MS);
   distanceMm = sensor.readRangeContinuousMillimeters();
   return !sensor.timeoutOccurred();
 }
@@ -222,7 +221,7 @@ bool initVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl, uint8_
   }
 
   sensor.setBus(&bus);
-  sensor.setTimeout(I2C_WIRE_TIMEOUT_MS);
+  sensor.setTimeout(VL53L0X_TIMEOUT_MS);
 
   for (uint8_t attempt = 0; attempt < 2; attempt++) {
     if (sensor.init() && sensor.setMeasurementTimingBudget(VL53L0X_TIMING_BUDGET_US)) {
@@ -242,7 +241,6 @@ bool readVL53L0X(VL53L0X &sensor, uint16_t &distanceMm, uint8_t sda, uint8_t scl
     return false;
   }
 
-  sensor.setTimeout(I2C_WIRE_TIMEOUT_MS);
   distanceMm = sensor.readRangeContinuousMillimeters();
   return !sensor.timeoutOccurred();
 }

@@ -4,6 +4,7 @@ import { useMemo } from "react"
 import { AlertTriangle, Check, CheckSquare, ChevronLeft, ChevronRight, Copy, Info, SquarePen, X } from "lucide-react"
 import { toast } from "sonner"
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -134,6 +135,32 @@ function formatRatePercent(value: number | null): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value * 100)}%`
+}
+
+function buildDtWarningMessage(
+  label: string,
+  outcome: OeeComparisonMetricOutcome | undefined,
+  entryValue: number | null,
+  reportValue: number | null,
+): string | null {
+  if (!outcome || outcome === "match") return null
+
+  const safeEntryValue = entryValue ?? 0
+  const safeReportValue = reportValue ?? 0
+
+  if (outcome === "missing-report") {
+    if (safeEntryValue <= 0) return null
+    return `${label} tidak ada data Report (Entry: ${formatNumber(safeEntryValue)})`
+  }
+
+  if (outcome === "missing-entry") {
+    if (safeReportValue <= 0) return null
+    return `${label} tidak ada data Entry (Report: ${formatNumber(safeReportValue)})`
+  }
+
+  if (safeEntryValue <= 0 && safeReportValue <= 0) return null
+
+  return `${label} masih selisih: Entry ${formatNumber(safeEntryValue)} vs Report ${formatNumber(safeReportValue)}`
 }
 
 function copyToClipboard(value: string, label: string): void {
@@ -386,6 +413,21 @@ function SingleItemBody({
   onEditAnomaly?: (rowKey: string) => void
 }) {
   const displayRow = itemMetric ? buildItemMetricDisplayRow(row, itemMetric) : row
+  const plannedDtMetric = row.metricDetails.find((metric) => metric.key === "plannedDt")
+  const unplannedDtMetric = row.metricDetails.find((metric) => metric.key === "unplannedDt")
+  const plannedDtWarning = buildDtWarningMessage(
+    "Planned DT",
+    plannedDtMetric?.outcome,
+    displayRow.entryPlannedDt,
+    displayRow.reportPlannedDt,
+  )
+  const unplannedDtWarning = buildDtWarningMessage(
+    "Unplanned DT",
+    unplannedDtMetric?.outcome,
+    displayRow.entryUnplannedDt,
+    displayRow.reportUnplannedDt,
+  )
+  const showDtWarning = Boolean(plannedDtWarning || unplannedDtWarning)
   const matchedCapacityRows = useMemo(() => {
     if (capacityRows.length === 0) return []
 
@@ -404,6 +446,17 @@ function SingleItemBody({
 
   return (
     <div className="space-y-4">
+      {showDtWarning ? (
+        <Alert className="border-amber-200 bg-amber-50 text-amber-950">
+          <AlertTriangle className="h-4 w-4 text-amber-600" />
+          <AlertTitle>Warning Planned / Unplanned DT</AlertTitle>
+          <AlertDescription className="space-y-1 text-xs text-amber-900">
+            {plannedDtWarning ? <p>{plannedDtWarning}</p> : null}
+            {unplannedDtWarning ? <p>{unplannedDtWarning}</p> : null}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge variant={getStatusBadgeVariant(displayRow.status)} className="text-[10px] sm:text-xs">
           {getStatusLabel(displayRow.status)}

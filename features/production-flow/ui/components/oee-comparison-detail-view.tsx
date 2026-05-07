@@ -1,7 +1,8 @@
 "use client"
 
 import { useMemo } from "react"
-import { AlertTriangle, Check, CheckSquare, ChevronLeft, ChevronRight, Info, SquarePen, X } from "lucide-react"
+import { AlertTriangle, Check, CheckSquare, ChevronLeft, ChevronRight, Copy, Info, SquarePen, X } from "lucide-react"
+import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -13,6 +14,7 @@ import { Separator } from "@/components/ui/separator"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { cn } from "@/lib/utils"
 
 import type { OeeComparisonAnomalyMarker } from "@/features/production-flow/data/oee-comparison-anomaly-firestore"
 import type { OeeCapacityComparisonRow } from "@/features/production-flow/ui/lib/oee-capacity-comparison"
@@ -132,6 +134,61 @@ function formatRatePercent(value: number | null): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value * 100)}%`
+}
+
+function copyToClipboard(value: string, label: string): void {
+  void navigator.clipboard.writeText(value)
+    .then(() => {
+      toast.success("Tersalin ke clipboard", {
+        description: `${label}: ${value}`,
+      })
+    })
+    .catch(() => {
+      toast.error("Gagal menyalin ke clipboard", {
+        description: label,
+      })
+    })
+}
+
+interface CopyableTextProps {
+  value: string
+  label: string
+  className?: string
+  children?: React.ReactNode
+}
+
+function CopyableText({ value, label, className, children }: CopyableTextProps) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "group inline-flex w-full items-center gap-1 rounded-sm text-left transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        className,
+      )}
+      onClick={() => copyToClipboard(value, label)}
+      title={`Copy ${label}`}
+    >
+      <span className="min-w-0 flex-1 truncate">{children ?? value}</span>
+      <Copy className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60" />
+    </button>
+  )
+}
+
+interface CopyValueCellProps {
+  value: string
+  label: string
+  className?: string
+  children?: React.ReactNode
+}
+
+function CopyValueCell({ value, label, className, children }: CopyValueCellProps) {
+  return (
+    <TableCell className={cn("p-2 align-middle", className)}>
+      <CopyableText value={value} label={label} className="justify-end text-right text-xs">
+        {children}
+      </CopyableText>
+    </TableCell>
+  )
 }
 
 function getRateOutcomeLabel(
@@ -371,25 +428,45 @@ function SingleItemBody({
       {itemMetric ? (
         <div className="rounded-md border bg-muted/30 p-3">
           <p className="text-[11px] text-muted-foreground">Item Code</p>
-          <p className="text-sm font-semibold">{itemMetric.itemCode}</p>
+          <CopyableText value={itemMetric.itemCode} label="Item Code" className="text-sm font-semibold">
+            {itemMetric.itemCode}
+          </CopyableText>
           {itemMetric.itemDescription && itemMetric.itemDescription !== "-" ? (
-            <p className="text-xs text-muted-foreground">{itemMetric.itemDescription}</p>
+            <CopyableText value={itemMetric.itemDescription} label="Item Description" className="text-xs text-muted-foreground">
+              {itemMetric.itemDescription}
+            </CopyableText>
           ) : null}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-2 rounded-md border bg-muted/30 p-3 sm:grid-cols-2">
           <div>
             <p className="text-[11px] text-muted-foreground">Item (Entry)</p>
-            <p className="text-sm font-semibold">{displayRow.entryItemCodes.length > 0 ? displayRow.entryItemCodes.join(", ") : "-"}</p>
+            <CopyableText
+              value={displayRow.entryItemCodes.length > 0 ? displayRow.entryItemCodes.join(", ") : "-"}
+              label="Item Entry"
+              className="text-sm font-semibold"
+            >
+              {displayRow.entryItemCodes.length > 0 ? displayRow.entryItemCodes.join(", ") : "-"}
+            </CopyableText>
             {displayRow.entryItemDescription && displayRow.entryItemDescription !== "-" ? (
-              <p className="text-xs text-muted-foreground">{displayRow.entryItemDescription}</p>
+              <CopyableText value={displayRow.entryItemDescription} label="Item Entry Description" className="text-xs text-muted-foreground">
+                {displayRow.entryItemDescription}
+              </CopyableText>
             ) : null}
           </div>
           <div>
             <p className="text-[11px] text-muted-foreground">Item (Report)</p>
-            <p className="text-sm font-semibold">{displayRow.reportItemCodes.length > 0 ? displayRow.reportItemCodes.join(", ") : "-"}</p>
+            <CopyableText
+              value={displayRow.reportItemCodes.length > 0 ? displayRow.reportItemCodes.join(", ") : "-"}
+              label="Item Report"
+              className="text-sm font-semibold"
+            >
+              {displayRow.reportItemCodes.length > 0 ? displayRow.reportItemCodes.join(", ") : "-"}
+            </CopyableText>
             {displayRow.reportItemDescription && displayRow.reportItemDescription !== "-" ? (
-              <p className="text-xs text-muted-foreground">{displayRow.reportItemDescription}</p>
+              <CopyableText value={displayRow.reportItemDescription} label="Item Report Description" className="text-xs text-muted-foreground">
+                {displayRow.reportItemDescription}
+              </CopyableText>
             ) : null}
           </div>
         </div>
@@ -398,38 +475,48 @@ function SingleItemBody({
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <div className="rounded-md border p-2">
           <p className="text-[11px] text-muted-foreground">Matched</p>
-          <p className="text-sm font-semibold">{row.matchedMetricCount}</p>
+          <CopyableText value={String(row.matchedMetricCount)} label="Matched" className="text-sm font-semibold">
+            {String(row.matchedMetricCount)}
+          </CopyableText>
         </div>
         <div className="rounded-md border p-2">
           <p className="text-[11px] text-muted-foreground">Mismatch</p>
-          <p className="text-sm font-semibold text-destructive">{row.mismatchedMetricCount}</p>
+          <CopyableText value={String(row.mismatchedMetricCount)} label="Mismatch" className="text-sm font-semibold text-destructive">
+            {String(row.mismatchedMetricCount)}
+          </CopyableText>
         </div>
         <div className="rounded-md border p-2">
           <p className="text-[11px] text-muted-foreground">Row Entry/Report</p>
-          <p className="text-sm font-semibold">
+          <CopyableText value={`${row.entryRowCount} / ${row.reportRowCount}`} label="Row Entry/Report" className="text-sm font-semibold">
             {row.entryRowCount} / {row.reportRowCount}
-          </p>
+          </CopyableText>
         </div>
         <div className="rounded-md border p-2">
           <p className="text-[11px] text-muted-foreground">Item Distinct</p>
-          <p className="text-sm font-semibold">
+          <CopyableText value={`${row.entryItemDistinctCount} / ${row.reportItemDistinctCount}`} label="Item Distinct" className="text-sm font-semibold">
             {row.entryItemDistinctCount} / {row.reportItemDistinctCount}
-          </p>
+          </CopyableText>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <div className="rounded-md border p-2">
           <p className="text-[11px] text-muted-foreground">Rate Item</p>
-          <p className="text-sm font-semibold">{row.rateItemCount}</p>
+          <CopyableText value={String(row.rateItemCount)} label="Rate Item" className="text-sm font-semibold">
+            {String(row.rateItemCount)}
+          </CopyableText>
         </div>
         <div className="rounded-md border p-2">
           <p className="text-[11px] text-muted-foreground">Rate Mismatch Item</p>
-          <p className="text-sm font-semibold text-destructive">{row.rateMismatchItemCount}</p>
+          <CopyableText value={String(row.rateMismatchItemCount)} label="Rate Mismatch Item" className="text-sm font-semibold text-destructive">
+            {String(row.rateMismatchItemCount)}
+          </CopyableText>
         </div>
         <div className="rounded-md border p-2">
           <p className="text-[11px] text-muted-foreground">Rate Ambiguous Item</p>
-          <p className="text-sm font-semibold text-destructive">{row.rateAmbiguousItemCount}</p>
+          <CopyableText value={String(row.rateAmbiguousItemCount)} label="Rate Ambiguous Item" className="text-sm font-semibold text-destructive">
+            {String(row.rateAmbiguousItemCount)}
+          </CopyableText>
         </div>
       </div>
 
@@ -455,69 +542,69 @@ function SingleItemBody({
                 <>
                   <TableRow>
                     <TableCell className="text-xs">Calendar Time</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryCalendarTime)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportCalendarTime)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapCalendarTime)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryCalendarTime)} label="Calendar Time - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportCalendarTime)} label="Calendar Time - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapCalendarTime)} label="Calendar Time - Selisih" />
                   </TableRow>
                   <TableRow>
                     <TableCell className="text-xs">No Order</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryNoOrder)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportNoOrder)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapNoOrder)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryNoOrder)} label="No Order - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportNoOrder)} label="No Order - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapNoOrder)} label="No Order - Selisih" />
                   </TableRow>
                   <TableRow>
                     <TableCell className="text-xs">Break Time</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryBreakTime)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportBreakTime)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapBreakTime)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryBreakTime)} label="Break Time - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportBreakTime)} label="Break Time - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapBreakTime)} label="Break Time - Selisih" />
                   </TableRow>
                   <TableRow>
                     <TableCell className="text-xs">Maintenance</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryMaintenance)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportMaintenance)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapMaintenance)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryMaintenance)} label="Maintenance - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportMaintenance)} label="Maintenance - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapMaintenance)} label="Maintenance - Selisih" />
                   </TableRow>
                   <TableRow>
                     <TableCell className="text-xs">Trial</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryTrial)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportTrial)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapTrial)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryTrial)} label="Trial - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportTrial)} label="Trial - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapTrial)} label="Trial - Selisih" />
                   </TableRow>
                   <TableRow>
                     <TableCell className="text-xs">Schedule Loss</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryScheduleLoss)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportScheduleLoss)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapScheduleLoss)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryScheduleLoss)} label="Schedule Loss - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportScheduleLoss)} label="Schedule Loss - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapScheduleLoss)} label="Schedule Loss - Selisih" />
                   </TableRow>
                   <TableRow>
                     <TableCell className="text-xs">Planned DT</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryPlannedDt)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportPlannedDt)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapPlannedDt)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryPlannedDt)} label="Planned DT - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportPlannedDt)} label="Planned DT - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapPlannedDt)} label="Planned DT - Selisih" />
                   </TableRow>
                   <TableRow>
                     <TableCell className="text-xs">Unplanned DT</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryUnplannedDt)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportUnplannedDt)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapUnplannedDt)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryUnplannedDt)} label="Unplanned DT - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportUnplannedDt)} label="Unplanned DT - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapUnplannedDt)} label="Unplanned DT - Selisih" />
                   </TableRow>
                   <TableRow>
                     <TableCell className="text-xs">Standard Output</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryStandardOutput)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportStandardOutput)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapStandardOutput)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryStandardOutput)} label="Standard Output - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportStandardOutput)} label="Standard Output - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapStandardOutput)} label="Standard Output - Selisih" />
                   </TableRow>
                   <TableRow>
                     <TableCell className="text-xs">Good Output Kg</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryGoodOutputKg)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportGoodOutputKg)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapGoodOutputKg)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryGoodOutputKg)} label="Good Output Kg - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportGoodOutputKg)} label="Good Output Kg - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapGoodOutputKg)} label="Good Output Kg - Selisih" />
                   </TableRow>
                   <TableRow>
                     <TableCell className="text-xs">Actual Output</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.entryActualOutput)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.reportActualOutput)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(displayRow.gapActualOutput)}</TableCell>
+                    <CopyValueCell value={formatNumber(displayRow.entryActualOutput)} label="Actual Output - Entry" />
+                    <CopyValueCell value={formatNumber(displayRow.reportActualOutput)} label="Actual Output - Report" />
+                    <CopyValueCell value={formatNumber(displayRow.gapActualOutput)} label="Actual Output - Selisih" />
                   </TableRow>
                 </>
               ) : (
@@ -552,14 +639,16 @@ function SingleItemBody({
                         ) : null}
                       </div>
                     </TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(metric.entryValue)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(metric.reportValue)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(metric.gapValue)}</TableCell>
-                    <TableCell className="text-right text-xs">{formatNumber(metric.tolerance)}</TableCell>
+                    <CopyValueCell value={formatNumber(metric.entryValue)} label={`${metric.label} - Entry`} />
+                    <CopyValueCell value={formatNumber(metric.reportValue)} label={`${metric.label} - Report`} />
+                    <CopyValueCell value={formatNumber(metric.gapValue)} label={`${metric.label} - Selisih`} />
+                    <CopyValueCell value={formatNumber(metric.tolerance)} label={`${metric.label} - Threshold`} />
                     <TableCell>
-                      <Badge variant={getMetricOutcomeVariant(metric.outcome)} className="text-[10px] sm:text-xs">
-                        {getMetricOutcomeLabel(metric.outcome)}
-                      </Badge>
+                      <CopyableText value={getMetricOutcomeLabel(metric.outcome)} label={`${metric.label} - Hasil`} className="w-auto">
+                        <Badge variant={getMetricOutcomeVariant(metric.outcome)} className="text-[10px] sm:text-xs">
+                          {getMetricOutcomeLabel(metric.outcome)}
+                        </Badge>
+                      </CopyableText>
                     </TableCell>
                   </TableRow>
                 ))
@@ -588,51 +677,51 @@ function SingleItemBody({
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">SET UP</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(displayRow.entrySetUp)}</TableCell>
+                <CopyValueCell value={formatNumber(displayRow.entrySetUp)} label="SET UP - Entry" />
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">CHANGE OVER</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryChangeOver)}</TableCell>
+                <CopyValueCell value={formatNumber(displayRow.entryChangeOver)} label="CHANGE OVER - Entry" />
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">SHUT DOWN</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryShutDown)}</TableCell>
+                <CopyValueCell value={formatNumber(displayRow.entryShutDown)} label="SHUT DOWN - Entry" />
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs font-medium">Total Planned DT</TableCell>
-                <TableCell className="text-right text-xs font-medium">{formatNumber(displayRow.entryPlannedDt)}</TableCell>
-                <TableCell className="text-right text-xs font-medium">{formatNumber(displayRow.reportPlannedDt)}</TableCell>
+                <CopyValueCell value={formatNumber(displayRow.entryPlannedDt)} label="Total Planned DT - Entry" className="font-medium" />
+                <CopyValueCell value={formatNumber(displayRow.reportPlannedDt)} label="Total Planned DT - Report" className="font-medium" />
               </TableRow>
               <TableRow>
                 <TableCell colSpan={3} className="bg-muted/50 text-xs font-medium">Unplanned DT</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">Machine Downtime</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryMachineDowntime)}</TableCell>
+                <CopyValueCell value={formatNumber(displayRow.entryMachineDowntime)} label="Machine Downtime - Entry" />
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">Production Downtime</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryProductionDowntime)}</TableCell>
+                <CopyValueCell value={formatNumber(displayRow.entryProductionDowntime)} label="Production Downtime - Entry" />
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">Material Downtime</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryMaterialDowntime)}</TableCell>
+                <CopyValueCell value={formatNumber(displayRow.entryMaterialDowntime)} label="Material Downtime - Entry" />
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs">Other Downtime</TableCell>
-                <TableCell className="text-right text-xs">{formatNumber(displayRow.entryOtherDowntime)}</TableCell>
+                <CopyValueCell value={formatNumber(displayRow.entryOtherDowntime)} label="Other Downtime - Entry" />
                 <TableCell className="text-right text-xs text-muted-foreground">-</TableCell>
               </TableRow>
               <TableRow>
                 <TableCell className="text-xs font-medium">Total Unplanned DT</TableCell>
-                <TableCell className="text-right text-xs font-medium">{formatNumber(displayRow.entryUnplannedDt)}</TableCell>
-                <TableCell className="text-right text-xs font-medium">{formatNumber(displayRow.reportUnplannedDt)}</TableCell>
+                <CopyValueCell value={formatNumber(displayRow.entryUnplannedDt)} label="Total Unplanned DT - Entry" className="font-medium" />
+                <CopyValueCell value={formatNumber(displayRow.reportUnplannedDt)} label="Total Unplanned DT - Report" className="font-medium" />
               </TableRow>
             </TableBody>
           </Table>
@@ -678,14 +767,16 @@ function SingleItemBody({
                       {itemComparison.metrics.map((metric) => (
                         <TableRow key={`${itemComparison.itemKey}-${metric.key}`}>
                           <TableCell className="text-xs">{metric.label}</TableCell>
-                          <TableCell className="text-right text-xs">{formatRatePercent(metric.entryValue)}</TableCell>
-                          <TableCell className="text-right text-xs">{formatRatePercent(metric.reportValue)}</TableCell>
-                          <TableCell className="text-right text-xs">{formatRatePercent(metric.gapValue)}</TableCell>
-                          <TableCell className="text-right text-xs">{formatRatePercent(metric.tolerance)}</TableCell>
+                          <CopyValueCell value={formatRatePercent(metric.entryValue)} label={`${metric.label} - Entry`} />
+                          <CopyValueCell value={formatRatePercent(metric.reportValue)} label={`${metric.label} - Report`} />
+                          <CopyValueCell value={formatRatePercent(metric.gapValue)} label={`${metric.label} - Selisih`} />
+                          <CopyValueCell value={formatRatePercent(metric.tolerance)} label={`${metric.label} - Threshold`} />
                           <TableCell>
-                            <Badge variant={getRateOutcomeVariant(metric.outcome)} className="text-[10px] sm:text-xs">
-                              {getRateOutcomeLabel(metric.outcome)}
-                            </Badge>
+                            <CopyableText value={getRateOutcomeLabel(metric.outcome)} label={`${metric.label} - Hasil`} className="w-auto">
+                              <Badge variant={getRateOutcomeVariant(metric.outcome)} className="text-[10px] sm:text-xs">
+                                {getRateOutcomeLabel(metric.outcome)}
+                              </Badge>
+                            </CopyableText>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -715,11 +806,15 @@ function SingleItemBody({
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <div className="rounded-md border p-2">
             <p className="text-[11px] text-muted-foreground">Hanya di Entry</p>
-            <p className="mt-1 break-words text-xs">{row.itemBreakdown.onlyInEntryItems.join(", ") || "-"}</p>
+            <CopyableText value={row.itemBreakdown.onlyInEntryItems.join(", ") || "-"} label="Hanya di Entry" className="mt-1 break-words text-xs">
+              {row.itemBreakdown.onlyInEntryItems.join(", ") || "-"}
+            </CopyableText>
           </div>
           <div className="rounded-md border p-2">
             <p className="text-[11px] text-muted-foreground">Hanya di Report</p>
-            <p className="mt-1 break-words text-xs">{row.itemBreakdown.onlyInReportItems.join(", ") || "-"}</p>
+            <CopyableText value={row.itemBreakdown.onlyInReportItems.join(", ") || "-"} label="Hanya di Report" className="mt-1 break-words text-xs">
+              {row.itemBreakdown.onlyInReportItems.join(", ") || "-"}
+            </CopyableText>
           </div>
         </div>
       </div>
@@ -731,10 +826,14 @@ function SingleItemBody({
             {matchedCapacityRows.map((capacityRow) => (
               <div key={capacityRow.key} className="rounded-md border p-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline" className="text-[10px] sm:text-xs">
-                    {capacityRow.itemNo || "-"}
-                  </Badge>
-                  <span className="text-xs font-medium">{capacityRow.item}</span>
+                  <CopyableText value={capacityRow.itemNo || "-"} label="Capacity Item No" className="w-auto">
+                    <Badge variant="outline" className="text-[10px] sm:text-xs">
+                      {capacityRow.itemNo || "-"}
+                    </Badge>
+                  </CopyableText>
+                  <CopyableText value={capacityRow.item} label="Capacity Item" className="text-xs font-medium">
+                    {capacityRow.item}
+                  </CopyableText>
                   <Badge variant={getCapacityStatusVariant(capacityRow.status)} className="text-[10px] sm:text-xs">
                     {getCapacityStatusLabel(capacityRow.status)}
                   </Badge>
@@ -754,9 +853,9 @@ function SingleItemBody({
                       {capacityRow.metricDetails.map((metric) => (
                         <TableRow key={`${capacityRow.key}-${metric.key}`}>
                           <TableCell className="text-xs">{metric.label}</TableCell>
-                          <TableCell className="text-right text-xs">{formatNumber(metric.capacityValue)}</TableCell>
-                          <TableCell className="text-right text-xs">{formatNumber(metric.masterValue)}</TableCell>
-                          <TableCell className="text-right text-xs">{formatNumber(metric.gapValue)}</TableCell>
+                          <CopyValueCell value={formatNumber(metric.capacityValue)} label={`${metric.label} - Capacity`} />
+                          <CopyValueCell value={formatNumber(metric.masterValue)} label={`${metric.label} - Master`} />
+                          <CopyValueCell value={formatNumber(metric.gapValue)} label={`${metric.label} - Selisih`} />
                         </TableRow>
                       ))}
                     </TableBody>
@@ -764,7 +863,9 @@ function SingleItemBody({
                 </div>
 
                 {capacityRow.notes.length > 0 ? (
-                  <p className="mt-2 text-[11px] text-muted-foreground">{capacityRow.notes.join(", ")}</p>
+                  <CopyableText value={capacityRow.notes.join(", ")} label="Capacity Notes" className="mt-2 text-[11px] text-muted-foreground">
+                    {capacityRow.notes.join(", ")}
+                  </CopyableText>
                 ) : null}
               </div>
             ))}
@@ -777,11 +878,13 @@ function SingleItemBody({
       <div className="space-y-2">
         <p className="text-xs font-medium">Catatan</p>
         {row.notes.length > 0 ? (
-          <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-            {row.notes.map((note) => (
-              <li key={note}>{note}</li>
-            ))}
-          </ul>
+          <CopyableText value={row.notes.join("\n")} label="Catatan" className="text-xs text-muted-foreground">
+            <ul className="list-disc space-y-1 pl-5">
+              {row.notes.map((note) => (
+                <li key={note}>{note}</li>
+              ))}
+            </ul>
+          </CopyableText>
         ) : (
           <p className="text-xs text-muted-foreground">Tidak ada catatan tambahan.</p>
         )}
@@ -796,7 +899,9 @@ function SingleItemBody({
             <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
               <div className="flex items-start gap-2">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                <p className="leading-relaxed">{anomalyNote}</p>
+                <CopyableText value={anomalyNote} label="Catatan Anomali" className="leading-relaxed text-amber-950">
+                  {anomalyNote}
+                </CopyableText>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">

@@ -2,8 +2,8 @@
 #define CONFIG_H
 
 #define PIN_DHT 25
-#define PIN_SDA_1 18
-#define PIN_SCL_1 19
+#define PIN_SDA_1 16  // 18
+#define PIN_SCL_1 17  // 19
 #define PIN_SDA_2 21
 #define PIN_SCL_2 22
 #define PIN_RELAY_BUZZER 33
@@ -13,7 +13,7 @@
 
 #define DHT_TYPE DHT22
 #define DHT_READ_INTERVAL_MS 2000UL
-#define USE_DUMMY_DHT 1
+#define USE_DUMMY_DHT 0
 #define DUMMY_DHT_TEMP_BASE_C 25.4f
 #define DUMMY_DHT_HUM_BASE_PCT 51.0f
 #define DUMMY_DHT_TEMP_STEP_C 0.15f

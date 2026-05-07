@@ -371,7 +371,10 @@ function buildVisibleDisplayCols(
   return Array.from({ length: maxCol }, (_, colIndex) => colIndex).filter((colIndex) => {
     const columnKind = getPvaDisplayColumnKind(displayAoa, colIndex, metaCount)
     if (columnKind === "daily" && colIndex >= metaCount) {
-      const detailLabel = String(displayAoa[2]?.[colIndex] ?? "").trim().toUpperCase()
+      const detailLabel = String(displayAoa[2]?.[colIndex] ?? "")
+        .trim()
+        .toUpperCase()
+        .replace(/\s*\(KG\)\s*$/i, "")
       if (detailLabel === "AWAL" && hideDailyAwalColumns) return false
       if (detailLabel === "UPDATE" && hideDailyUpdateColumns) return false
       if (detailLabel === "ACTUAL" && hideDailyActualColumns) return false
@@ -550,6 +553,15 @@ function buildBeratMergedAoa(
   if (!mergedAoa || mergedAoa.length === 0) return null
 
   const headers = mergedAoa.slice(0, 3).map((row) => [...row])
+  const labelRow = headers[2]
+  if (labelRow) {
+    for (let colIndex = 7; colIndex < labelRow.length; colIndex += 1) {
+      const label = String(labelRow[colIndex] ?? "").trim()
+      if (label === "Awal" || label === "Update" || label === "Actual") {
+        labelRow[colIndex] = `${label} (Kg)`
+      }
+    }
+  }
   const dataRows = mergedAoa.slice(3).filter(hasLhpMetaValue)
   const actualGroupItemNosLookup = buildActualGroupItemNosLookup(mappings)
   const lhpSourceRowLookup = buildLhpSourceRowLookup(lhpAoa)

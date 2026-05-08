@@ -425,8 +425,8 @@ function getPvaRowTint(displayAoa: CellValue[][] | null, rowIndex: number): PvaR
   if (rowIndex <= 1) return "header-light"
   if (rowIndex === 2) return "header-medium"
   const firstValue = String(displayAoa?.[rowIndex]?.[0] ?? "")
-  if (firstValue === "TOTAL") return "total"
   if (firstValue.startsWith("TOTAL LINE")) return "subtotal"
+  if (firstValue.startsWith("TOTAL")) return "total"
   return "none"
 }
 

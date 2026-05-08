@@ -179,6 +179,44 @@ function buildPvaTableModel(aoa: CellValue[][] | null): PreviewTableModel | null
   }
 }
 
+function buildCombinedExportAoa(kartonAoa: CellValue[][] | null, beratAoa: CellValue[][] | null, metaCount: number): CellValue[][] | null {
+  if (!kartonAoa || !beratAoa || kartonAoa.length === 0 || beratAoa.length === 0) return null
+
+  const headers = kartonAoa.slice(0, 3).map((row) => [...row])
+  const combinedRows: CellValue[][] = []
+  const maxRows = Math.max(kartonAoa.length, beratAoa.length)
+
+  for (let rowIndex = 3; rowIndex < maxRows; rowIndex += 1) {
+    const kartonRow = kartonAoa[rowIndex]
+    const beratRow = beratAoa[rowIndex]
+
+    if (kartonRow) {
+      combinedRows.push([...kartonRow])
+    }
+
+    if (!beratRow) continue
+
+    const labeledBeratRow = [...beratRow]
+    const firstLabel = String(labeledBeratRow[0] ?? "").trim()
+    if (firstLabel) {
+      labeledBeratRow[0] = `${firstLabel} (Kg)`
+    }
+
+    for (let colIndex = 1; colIndex < Math.min(metaCount, labeledBeratRow.length); colIndex += 1) {
+      const headerLabel = String(headers[2]?.[colIndex] ?? "").trim().toUpperCase()
+      const value = String(labeledBeratRow[colIndex] ?? "").trim()
+      if (!value || value === "—") continue
+      if (headerLabel.includes("ITEM") && !headerLabel.includes("NO")) {
+        labeledBeratRow[colIndex] = `${value} (Kg)`
+      }
+    }
+
+    combinedRows.push(labeledBeratRow)
+  }
+
+  return [...headers, ...combinedRows]
+}
+
 function hexToExcelArgb(hex: string): string {
   return `FF${hexToExcelRgb(hex)}`
 }
@@ -848,6 +886,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [isAutoFitting, setIsAutoFitting] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [isExportingCombinedCsv, setIsExportingCombinedCsv] = useState(false)
+  const [isExportingCombinedExcel, setIsExportingCombinedExcel] = useState(false)
   const [isExportingClusterCsv, setIsExportingClusterCsv] = useState(false)
   const [isExportingClusterExcel, setIsExportingClusterExcel] = useState(false)
   const [hideAwalMeta, setHideAwalMeta] = useState(false)
@@ -1698,6 +1738,39 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     }
   }
 
+  async function handleExportCombinedCsv() {
+    const combinedAoa = buildCombinedExportAoa(filteredDisplayAoa, beratFilteredDisplayAoa, metaCount)
+    if (!combinedAoa) return
+
+    setIsExportingCombinedCsv(true)
+    try {
+      const csv = buildSanitizedCsv(combinedAoa, dateDisplayMode)
+      downloadTextFile("plan-vs-actual-combined.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
+    } finally {
+      setIsExportingCombinedCsv(false)
+    }
+  }
+
+  async function handleExportCombinedExcel() {
+    const combinedAoa = buildCombinedExportAoa(filteredDisplayAoa, beratFilteredDisplayAoa, metaCount)
+    if (!combinedAoa) return
+
+    setIsExportingCombinedExcel(true)
+    try {
+      await exportPvaExcelFile({
+        displayAoa: combinedAoa,
+        dateDisplayMode,
+        metaCount,
+        fileName: "plan-vs-actual-combined.xlsx",
+        scopedPvaStyle,
+        decimalPlaces,
+        percentDecimalPlaces,
+      })
+    } finally {
+      setIsExportingCombinedExcel(false)
+    }
+  }
+
   async function handleExportClusterCsv() {
     if (!pvaClusterTableModel) return
     setIsExportingClusterCsv(true)
@@ -2316,6 +2389,22 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                   disabled={isExportingExcel}
                 >
                   PvA Excel
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportCombinedCsv()
+                  }}
+                  disabled={isExportingCombinedCsv}
+                >
+                  Combined CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportCombinedExcel()
+                  }}
+                  disabled={isExportingCombinedExcel}
+                >
+                  Combined Excel
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

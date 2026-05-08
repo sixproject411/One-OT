@@ -179,7 +179,12 @@ function buildPvaTableModel(aoa: CellValue[][] | null): PreviewTableModel | null
   }
 }
 
-function buildCombinedExportAoa(kartonAoa: CellValue[][] | null, beratAoa: CellValue[][] | null, metaCount: number): CellValue[][] | null {
+function buildCombinedExportAoa(
+  kartonAoa: CellValue[][] | null,
+  beratAoa: CellValue[][] | null,
+  metaCount: number,
+  beratLabelSuffix = "Kg",
+): CellValue[][] | null {
   if (!kartonAoa || !beratAoa || kartonAoa.length === 0 || beratAoa.length === 0) return null
 
   const headers = kartonAoa.slice(0, 3).map((row) => [...row])
@@ -191,7 +196,22 @@ function buildCombinedExportAoa(kartonAoa: CellValue[][] | null, beratAoa: CellV
     const beratRow = beratAoa[rowIndex]
 
     if (kartonRow) {
-      combinedRows.push([...kartonRow])
+      const labeledKartonRow = [...kartonRow]
+      const firstLabel = String(labeledKartonRow[0] ?? "").trim()
+      if (firstLabel) {
+        labeledKartonRow[0] = `${firstLabel} (Ctn)`
+      }
+
+      for (let colIndex = 1; colIndex < Math.min(metaCount, labeledKartonRow.length); colIndex += 1) {
+        const headerLabel = String(headers[2]?.[colIndex] ?? "").trim().toUpperCase()
+        const value = String(labeledKartonRow[colIndex] ?? "").trim()
+        if (!value || value === "—") continue
+        if (headerLabel.includes("ITEM") && !headerLabel.includes("NO")) {
+          labeledKartonRow[colIndex] = `${value} (Ctn)`
+        }
+      }
+
+      combinedRows.push(labeledKartonRow)
     }
 
     if (!beratRow) continue
@@ -199,7 +219,7 @@ function buildCombinedExportAoa(kartonAoa: CellValue[][] | null, beratAoa: CellV
     const labeledBeratRow = [...beratRow]
     const firstLabel = String(labeledBeratRow[0] ?? "").trim()
     if (firstLabel) {
-      labeledBeratRow[0] = `${firstLabel} (Kg)`
+      labeledBeratRow[0] = `${firstLabel} (${beratLabelSuffix})`
     }
 
     for (let colIndex = 1; colIndex < Math.min(metaCount, labeledBeratRow.length); colIndex += 1) {
@@ -207,7 +227,7 @@ function buildCombinedExportAoa(kartonAoa: CellValue[][] | null, beratAoa: CellV
       const value = String(labeledBeratRow[colIndex] ?? "").trim()
       if (!value || value === "—") continue
       if (headerLabel.includes("ITEM") && !headerLabel.includes("NO")) {
-        labeledBeratRow[colIndex] = `${value} (Kg)`
+          labeledBeratRow[colIndex] = `${value} (${beratLabelSuffix})`
       }
     }
 
@@ -215,6 +235,43 @@ function buildCombinedExportAoa(kartonAoa: CellValue[][] | null, beratAoa: CellV
   }
 
   return [...headers, ...combinedRows]
+}
+
+function buildTonFromBeratAoa(beratAoa: CellValue[][] | null, metaCount: number): CellValue[][] | null {
+  if (!beratAoa || beratAoa.length === 0) return null
+
+  return beratAoa.map((row, rowIndex) =>
+    row.map((cell, colIndex) => {
+      if (rowIndex === 2 && colIndex >= metaCount && typeof cell === "string") {
+        return cell.replace("(Kg)", "(Ton)")
+      }
+
+      if (rowIndex < 3 || colIndex < metaCount) {
+        return cell
+      }
+
+      const headerLabel = String(beratAoa[2]?.[colIndex] ?? "").trim().toUpperCase()
+      if (headerLabel === "% AWAL" || headerLabel === "% UPDATE") {
+        return cell
+      }
+
+      if (typeof cell === "number" && Number.isFinite(cell)) {
+        return cell / 1000
+      }
+
+      if (typeof cell === "string") {
+        const trimmed = cell.trim()
+        if (!trimmed || trimmed === "—" || trimmed === CHECK_CODING_LABEL) {
+          return cell
+        }
+
+        const parsed = Number(trimmed.replaceAll(",", ""))
+        return Number.isFinite(parsed) ? parsed / 1000 : cell
+      }
+
+      return cell
+    }),
+  )
 }
 
 function hexToExcelArgb(hex: string): string {
@@ -888,6 +945,10 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [isExportingCombinedCsv, setIsExportingCombinedCsv] = useState(false)
   const [isExportingCombinedExcel, setIsExportingCombinedExcel] = useState(false)
+  const [isExportingCombinedTonCsv, setIsExportingCombinedTonCsv] = useState(false)
+  const [isExportingCombinedTonExcel, setIsExportingCombinedTonExcel] = useState(false)
+  const [isExportingTonCsv, setIsExportingTonCsv] = useState(false)
+  const [isExportingTonExcel, setIsExportingTonExcel] = useState(false)
   const [isExportingClusterCsv, setIsExportingClusterCsv] = useState(false)
   const [isExportingClusterExcel, setIsExportingClusterExcel] = useState(false)
   const [hideAwalMeta, setHideAwalMeta] = useState(false)
@@ -1771,6 +1832,41 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     }
   }
 
+  async function handleExportCombinedTonCsv() {
+    const tonAoa = buildTonFromBeratAoa(beratFilteredDisplayAoa, beratMetaCount)
+    const combinedAoa = buildCombinedExportAoa(filteredDisplayAoa, tonAoa, metaCount, "Ton")
+    if (!combinedAoa) return
+
+    setIsExportingCombinedTonCsv(true)
+    try {
+      const csv = buildSanitizedCsv(combinedAoa, dateDisplayMode)
+      downloadTextFile("plan-vs-actual-combined-ton.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
+    } finally {
+      setIsExportingCombinedTonCsv(false)
+    }
+  }
+
+  async function handleExportCombinedTonExcel() {
+    const tonAoa = buildTonFromBeratAoa(beratFilteredDisplayAoa, beratMetaCount)
+    const combinedAoa = buildCombinedExportAoa(filteredDisplayAoa, tonAoa, metaCount, "Ton")
+    if (!combinedAoa) return
+
+    setIsExportingCombinedTonExcel(true)
+    try {
+      await exportPvaExcelFile({
+        displayAoa: combinedAoa,
+        dateDisplayMode,
+        metaCount,
+        fileName: "plan-vs-actual-combined-ton.xlsx",
+        scopedPvaStyle,
+        decimalPlaces,
+        percentDecimalPlaces,
+      })
+    } finally {
+      setIsExportingCombinedTonExcel(false)
+    }
+  }
+
   async function handleExportClusterCsv() {
     if (!pvaClusterTableModel) return
     setIsExportingClusterCsv(true)
@@ -1855,6 +1951,39 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
       })
     } finally {
       setIsExportingBeratExcel(false)
+    }
+  }
+
+  async function handleExportTonCsv() {
+    const tonAoa = buildTonFromBeratAoa(beratFilteredDisplayAoa, beratMetaCount)
+    if (!tonAoa) return
+
+    setIsExportingTonCsv(true)
+    try {
+      const csv = buildSanitizedCsv(tonAoa, dateDisplayMode)
+      downloadTextFile("plan-vs-actual-ton.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
+    } finally {
+      setIsExportingTonCsv(false)
+    }
+  }
+
+  async function handleExportTonExcel() {
+    const tonAoa = buildTonFromBeratAoa(beratFilteredDisplayAoa, beratMetaCount)
+    if (!tonAoa) return
+
+    setIsExportingTonExcel(true)
+    try {
+      await exportPvaExcelFile({
+        displayAoa: tonAoa,
+        dateDisplayMode,
+        metaCount: beratMetaCount,
+        fileName: "plan-vs-actual-ton.xlsx",
+        scopedPvaStyle,
+        decimalPlaces,
+        percentDecimalPlaces,
+      })
+    } finally {
+      setIsExportingTonExcel(false)
     }
   }
 
@@ -2406,6 +2535,22 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                 >
                   Combined Excel
                 </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportCombinedTonCsv()
+                  }}
+                  disabled={isExportingCombinedTonCsv}
+                >
+                  Combined Ton CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportCombinedTonExcel()
+                  }}
+                  disabled={isExportingCombinedTonExcel}
+                >
+                  Combined Ton Excel
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onSelect={() => {
@@ -2456,6 +2601,23 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                   disabled={isExportingBeratExcel}
                 >
                   Berat Excel
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportTonCsv()
+                  }}
+                  disabled={isExportingTonCsv}
+                >
+                  Ton CSV
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void handleExportTonExcel()
+                  }}
+                  disabled={isExportingTonExcel}
+                >
+                  Ton Excel
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

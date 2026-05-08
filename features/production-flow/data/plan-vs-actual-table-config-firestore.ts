@@ -15,6 +15,10 @@ import type { DateDisplayMode } from "@/features/production-flow/ui/lib/date-dis
 
 const COLLECTION_NAME = "productionFlowPlanVsActualTableConfig"
 
+type PlanVsActualTableConfigView = "pva" | "cluster" | "gramasi" | "berat"
+
+type PlanVsActualDecimalPlacesByView = Record<PlanVsActualTableConfigView, number>
+
 interface PlanVsActualTableConfigUpdatedBy {
   uid: string
   fullName?: string
@@ -38,6 +42,8 @@ interface PlanVsActualTableConfig {
   cutoffDay: number | null
   decimalPlaces: number
   percentDecimalPlaces: number
+  decimalPlacesByView: PlanVsActualDecimalPlacesByView
+  percentDecimalPlacesByView: PlanVsActualDecimalPlacesByView
 }
 
 interface PlanVsActualTableConfigDocument {
@@ -55,6 +61,13 @@ interface SavePlanVsActualTableConfigPayload {
   monthKey: string
   config: PlanVsActualTableConfig
   updatedBy: PlanVsActualTableConfigUpdatedBy
+}
+
+const DEFAULT_DECIMAL_PLACES_BY_VIEW: PlanVsActualDecimalPlacesByView = {
+  pva: 2,
+  cluster: 2,
+  gramasi: 2,
+  berat: 2,
 }
 
 const DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG: PlanVsActualTableConfig = {
@@ -75,6 +88,8 @@ const DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG: PlanVsActualTableConfig = {
   cutoffDay: null,
   decimalPlaces: 2,
   percentDecimalPlaces: 2,
+  decimalPlacesByView: DEFAULT_DECIMAL_PLACES_BY_VIEW,
+  percentDecimalPlacesByView: DEFAULT_DECIMAL_PLACES_BY_VIEW,
 }
 
 function docRef(projectId: string, monthKey: string) {
@@ -124,8 +139,39 @@ function parseDecimalPlaces(raw: unknown, fallback: number): number {
   return normalized >= 0 && normalized <= 6 ? normalized : fallback
 }
 
+function parseDecimalPlacesByView(
+  raw: unknown,
+  fallback: PlanVsActualDecimalPlacesByView,
+  legacyFallback: number,
+): PlanVsActualDecimalPlacesByView {
+  if (!isRecord(raw)) {
+    return {
+      pva: legacyFallback,
+      cluster: legacyFallback,
+      gramasi: legacyFallback,
+      berat: legacyFallback,
+    }
+  }
+
+  return {
+    pva: parseDecimalPlaces(raw.pva, fallback.pva),
+    cluster: parseDecimalPlaces(raw.cluster, fallback.cluster),
+    gramasi: parseDecimalPlaces(raw.gramasi, fallback.gramasi),
+    berat: parseDecimalPlaces(raw.berat, fallback.berat),
+  }
+}
+
 function parseConfig(raw: unknown): PlanVsActualTableConfig {
   if (!isRecord(raw)) return DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG
+
+  const decimalPlaces = parseDecimalPlaces(
+    raw.decimalPlaces,
+    DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.decimalPlaces,
+  )
+  const percentDecimalPlaces = parseDecimalPlaces(
+    raw.percentDecimalPlaces,
+    DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.percentDecimalPlaces,
+  )
 
   return {
     density: parseDensity(raw.density),
@@ -176,13 +222,17 @@ function parseConfig(raw: unknown): PlanVsActualTableConfig {
       DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideGrandColumns,
     ),
     cutoffDay: parseCutoffDay(raw.cutoffDay),
-    decimalPlaces: parseDecimalPlaces(
-      raw.decimalPlaces,
-      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.decimalPlaces,
+    decimalPlaces,
+    percentDecimalPlaces,
+    decimalPlacesByView: parseDecimalPlacesByView(
+      raw.decimalPlacesByView,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.decimalPlacesByView,
+      decimalPlaces,
     ),
-    percentDecimalPlaces: parseDecimalPlaces(
-      raw.percentDecimalPlaces,
-      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.percentDecimalPlaces,
+    percentDecimalPlacesByView: parseDecimalPlacesByView(
+      raw.percentDecimalPlacesByView,
+      DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.percentDecimalPlacesByView,
+      percentDecimalPlaces,
     ),
   }
 }
@@ -277,7 +327,9 @@ export {
   subscribePlanVsActualTableConfig,
 }
 export type {
+  PlanVsActualDecimalPlacesByView,
   PlanVsActualTableConfig,
   PlanVsActualTableConfigDocument,
+  PlanVsActualTableConfigView,
   PlanVsActualTableConfigUpdatedBy,
 }

@@ -36,7 +36,9 @@ import {
   DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG,
   savePlanVsActualTableConfig,
   subscribePlanVsActualTableConfig,
+  type PlanVsActualDecimalPlacesByView,
   type PlanVsActualTableConfig,
+  type PlanVsActualTableConfigView,
 } from "@/features/production-flow/data/plan-vs-actual-table-config-firestore"
 import {
   subscribeLhpInputFgByMonth,
@@ -291,12 +293,22 @@ function downloadBlobFile(fileName: string, blob: Blob): void {
 
 type PvaRowTint = "none" | "header-light" | "header-medium" | "total" | "subtotal"
 type PvaCellTint = "none" | "period" | "ytd" | "grand" | "pct-bad" | "pct-good"
-type PvaViewTab = "pva" | "cluster" | "gramasi" | "berat"
+type PvaViewTab = PlanVsActualTableConfigView
 
 const CHECK_CODING_LABEL = "Check Coding"
+const PVA_TAB_LABELS: Record<PvaViewTab, string> = {
+  pva: "PvA Utama",
+  cluster: "PvA Cluster",
+  gramasi: "PvA Gramasi",
+  berat: "PvA Berat",
+}
 
 type PvaRowStyleKey = keyof PvaRowStyleConfig
 type PvaCellStyleKey = keyof PvaCellStyleConfig
+type ExportDecimalConfig = {
+  decimalPlaces: number
+  percentDecimalPlaces: number
+}
 
 interface PvaStyleItem<T extends string> {
   key: T
@@ -394,6 +406,54 @@ function toColorInputHex(value: string, fallback: string): string {
 
 function buildPlanVsActualTableConfigSignature(config: PlanVsActualTableConfig): string {
   return JSON.stringify(config)
+}
+
+function formatExportNumber(value: number, decimalPlaces: number): string {
+  return new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: decimalPlaces,
+    maximumFractionDigits: decimalPlaces,
+  }).format(value)
+}
+
+function buildFormattedCsvExportAoa({
+  displayAoa,
+  dateDisplayMode,
+  metaCount,
+  decimalPlaces,
+  percentDecimalPlaces,
+  resolveDecimalConfig,
+}: {
+  displayAoa: CellValue[][]
+  dateDisplayMode: DateDisplayMode
+  metaCount: number
+  decimalPlaces: number
+  percentDecimalPlaces: number
+  resolveDecimalConfig?: (rowIndex: number, row: CellValue[]) => ExportDecimalConfig
+}): CellValue[][] {
+  const formattedAoa = buildDateFormattedAoA(displayAoa, dateDisplayMode)
+
+  return formattedAoa.map((row, rowIndex) =>
+    row.map((cell, colIndex) => {
+      if (rowIndex < 3 || colIndex < metaCount) {
+        return cell
+      }
+
+      const config = resolveDecimalConfig?.(rowIndex, row) ?? {
+        decimalPlaces,
+        percentDecimalPlaces,
+      }
+      const headerLabel = String(formattedAoa[2]?.[colIndex] ?? "").trim()
+      const isPercent = headerLabel === "% Awal" || headerLabel === "% Update"
+
+      if (isPercent) {
+        const parsedPercent = parsePercentValue(cell)
+        return parsedPercent === null ? cell : `${parsedPercent.toFixed(config.percentDecimalPlaces)}%`
+      }
+
+      const numericValue = toFiniteNumber(cell)
+      return numericValue === null ? cell : formatExportNumber(numericValue, config.decimalPlaces)
+    }),
+  )
 }
 
 function parseAllowedGramasisInput(input: string): string[] {
@@ -700,6 +760,7 @@ async function exportPvaExcelFile({
   scopedPvaStyle,
   decimalPlaces,
   percentDecimalPlaces,
+  resolveDecimalConfig,
 }: {
   displayAoa: CellValue[][]
   dateDisplayMode: DateDisplayMode
@@ -708,6 +769,7 @@ async function exportPvaExcelFile({
   scopedPvaStyle: PvaStyleConfig
   decimalPlaces: number
   percentDecimalPlaces: number
+  resolveDecimalConfig?: (rowIndex: number, row: CellValue[]) => ExportDecimalConfig
 }): Promise<void> {
   const ExcelJS = await import("exceljs")
   const wb = new ExcelJS.Workbook()
@@ -800,7 +862,11 @@ async function exportPvaExcelFile({
       const headerLabel = String(exportAoa[2]?.[c] ?? "").trim()
       if (typeof value === "number") {
         const isPercent = headerLabel === "% Awal" || headerLabel === "% Update"
-        const dp = isPercent ? percentDecimalPlaces : decimalPlaces
+        const decimalConfig = resolveDecimalConfig?.(r, displayAoa[r] ?? []) ?? {
+          decimalPlaces,
+          percentDecimalPlaces,
+        }
+        const dp = isPercent ? decimalConfig.percentDecimalPlaces : decimalConfig.decimalPlaces
         if (dp === 0) {
           cell.numFmt = isPercent ? "[$-en-US]0%" : "[$-en-US]#,##0"
         } else {
@@ -963,8 +1029,12 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
   const [hideYtdColumns, setHideYtdColumns] = useState(false)
   const [hideGrandColumns, setHideGrandColumns] = useState(false)
   const [cutoffDay, setCutoffDay] = useState<number | null>(null)
-  const [decimalPlaces, setDecimalPlaces] = useState(2)
-  const [percentDecimalPlaces, setPercentDecimalPlaces] = useState(2)
+  const [decimalPlacesByView, setDecimalPlacesByView] = useState<PlanVsActualDecimalPlacesByView>(
+    DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.decimalPlacesByView,
+  )
+  const [percentDecimalPlacesByView, setPercentDecimalPlacesByView] = useState<PlanVsActualDecimalPlacesByView>(
+    DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.percentDecimalPlacesByView,
+  )
   const [isExportingGramasiCsv, setIsExportingGramasiCsv] = useState(false)
   const [isExportingGramasiExcel, setIsExportingGramasiExcel] = useState(false)
   const [isExportingBeratCsv, setIsExportingBeratCsv] = useState(false)
@@ -1012,12 +1082,14 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     hideYtdColumns,
     hideGrandColumns,
     cutoffDay,
-    decimalPlaces,
-    percentDecimalPlaces,
+    decimalPlaces: decimalPlacesByView.pva,
+    percentDecimalPlaces: percentDecimalPlacesByView.pva,
+    decimalPlacesByView,
+    percentDecimalPlacesByView,
   }), [
     cutoffDay,
     dateDisplayMode,
-    decimalPlaces,
+    decimalPlacesByView,
     density,
     headerMode,
     hideAwalMeta,
@@ -1031,8 +1103,43 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     hidePeriodColumns,
     hideUpdateMeta,
     hideYtdColumns,
-    percentDecimalPlaces,
+    percentDecimalPlacesByView,
   ])
+
+  const pvaDecimalConfig = useMemo<ExportDecimalConfig>(
+    () => ({
+      decimalPlaces: decimalPlacesByView.pva,
+      percentDecimalPlaces: percentDecimalPlacesByView.pva,
+    }),
+    [decimalPlacesByView.pva, percentDecimalPlacesByView.pva],
+  )
+
+  const clusterDecimalConfig = useMemo<ExportDecimalConfig>(
+    () => ({
+      decimalPlaces: decimalPlacesByView.cluster,
+      percentDecimalPlaces: percentDecimalPlacesByView.cluster,
+    }),
+    [decimalPlacesByView.cluster, percentDecimalPlacesByView.cluster],
+  )
+
+  const gramasiDecimalConfig = useMemo<ExportDecimalConfig>(
+    () => ({
+      decimalPlaces: decimalPlacesByView.gramasi,
+      percentDecimalPlaces: percentDecimalPlacesByView.gramasi,
+    }),
+    [decimalPlacesByView.gramasi, percentDecimalPlacesByView.gramasi],
+  )
+
+  const beratDecimalConfig = useMemo<ExportDecimalConfig>(
+    () => ({
+      decimalPlaces: decimalPlacesByView.berat,
+      percentDecimalPlaces: percentDecimalPlacesByView.berat,
+    }),
+    [decimalPlacesByView.berat, percentDecimalPlacesByView.berat],
+  )
+
+  const activeDecimalPlaces = decimalPlacesByView[activeTab]
+  const activePercentDecimalPlaces = percentDecimalPlacesByView[activeTab]
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -1175,8 +1282,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         setHideYtdColumns(nextConfig.hideYtdColumns)
         setHideGrandColumns(nextConfig.hideGrandColumns)
         setCutoffDay(nextConfig.cutoffDay)
-        setDecimalPlaces(nextConfig.decimalPlaces)
-        setPercentDecimalPlaces(nextConfig.percentDecimalPlaces)
+        setDecimalPlacesByView(nextConfig.decimalPlacesByView)
+        setPercentDecimalPlacesByView(nextConfig.percentDecimalPlacesByView)
         setTableConfigSnapshotKey(snapshotKey)
       },
       () => {
@@ -1200,8 +1307,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         setHideYtdColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideYtdColumns)
         setHideGrandColumns(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.hideGrandColumns)
         setCutoffDay(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.cutoffDay)
-        setDecimalPlaces(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.decimalPlaces)
-        setPercentDecimalPlaces(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.percentDecimalPlaces)
+        setDecimalPlacesByView(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.decimalPlacesByView)
+        setPercentDecimalPlacesByView(DEFAULT_PLAN_VS_ACTUAL_TABLE_CONFIG.percentDecimalPlacesByView)
         setTableConfigSnapshotKey(snapshotKey)
       },
     )
@@ -1774,7 +1881,15 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     if (!pvaTableModel) return
     setIsExportingCsv(true)
     try {
-      const csv = buildSanitizedCsv(pvaTableModel.aoa, dateDisplayMode)
+      const csv = buildSanitizedCsv(
+        buildFormattedCsvExportAoa({
+          displayAoa: pvaTableModel.aoa,
+          dateDisplayMode,
+          metaCount,
+          ...pvaDecimalConfig,
+        }),
+        dateDisplayMode,
+      )
       downloadTextFile("plan-vs-actual.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
     } finally {
       setIsExportingCsv(false)
@@ -1791,8 +1906,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         metaCount,
         fileName: "plan-vs-actual.xlsx",
         scopedPvaStyle,
-        decimalPlaces,
-        percentDecimalPlaces,
+        ...pvaDecimalConfig,
       })
     } finally {
       setIsExportingExcel(false)
@@ -1805,7 +1919,19 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
 
     setIsExportingCombinedCsv(true)
     try {
-      const csv = buildSanitizedCsv(combinedAoa, dateDisplayMode)
+      const csv = buildSanitizedCsv(
+        buildFormattedCsvExportAoa({
+          displayAoa: combinedAoa,
+          dateDisplayMode,
+          metaCount,
+          ...pvaDecimalConfig,
+          resolveDecimalConfig: (rowIndex, row) => {
+            const firstLabel = String(row[0] ?? "").trim().toUpperCase()
+            return rowIndex >= 3 && firstLabel.endsWith("(KG)") ? beratDecimalConfig : pvaDecimalConfig
+          },
+        }),
+        dateDisplayMode,
+      )
       downloadTextFile("plan-vs-actual-combined.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
     } finally {
       setIsExportingCombinedCsv(false)
@@ -1824,8 +1950,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         metaCount,
         fileName: "plan-vs-actual-combined.xlsx",
         scopedPvaStyle,
-        decimalPlaces,
-        percentDecimalPlaces,
+        ...pvaDecimalConfig,
+        resolveDecimalConfig: (rowIndex, row) => {
+          const firstLabel = String(row[0] ?? "").trim().toUpperCase()
+          return rowIndex >= 3 && firstLabel.endsWith("(KG)") ? beratDecimalConfig : pvaDecimalConfig
+        },
       })
     } finally {
       setIsExportingCombinedExcel(false)
@@ -1839,7 +1968,19 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
 
     setIsExportingCombinedTonCsv(true)
     try {
-      const csv = buildSanitizedCsv(combinedAoa, dateDisplayMode)
+      const csv = buildSanitizedCsv(
+        buildFormattedCsvExportAoa({
+          displayAoa: combinedAoa,
+          dateDisplayMode,
+          metaCount,
+          ...pvaDecimalConfig,
+          resolveDecimalConfig: (rowIndex, row) => {
+            const firstLabel = String(row[0] ?? "").trim().toUpperCase()
+            return rowIndex >= 3 && firstLabel.endsWith("(TON)") ? beratDecimalConfig : pvaDecimalConfig
+          },
+        }),
+        dateDisplayMode,
+      )
       downloadTextFile("plan-vs-actual-combined-ton.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
     } finally {
       setIsExportingCombinedTonCsv(false)
@@ -1859,8 +2000,11 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         metaCount,
         fileName: "plan-vs-actual-combined-ton.xlsx",
         scopedPvaStyle,
-        decimalPlaces,
-        percentDecimalPlaces,
+        ...pvaDecimalConfig,
+        resolveDecimalConfig: (rowIndex, row) => {
+          const firstLabel = String(row[0] ?? "").trim().toUpperCase()
+          return rowIndex >= 3 && firstLabel.endsWith("(TON)") ? beratDecimalConfig : pvaDecimalConfig
+        },
       })
     } finally {
       setIsExportingCombinedTonExcel(false)
@@ -1871,7 +2015,15 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     if (!pvaClusterTableModel) return
     setIsExportingClusterCsv(true)
     try {
-      const csv = buildSanitizedCsv(pvaClusterTableModel.aoa, dateDisplayMode)
+      const csv = buildSanitizedCsv(
+        buildFormattedCsvExportAoa({
+          displayAoa: pvaClusterTableModel.aoa,
+          dateDisplayMode,
+          metaCount,
+          ...clusterDecimalConfig,
+        }),
+        dateDisplayMode,
+      )
       downloadTextFile("plan-vs-actual-cluster.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
     } finally {
       setIsExportingClusterCsv(false)
@@ -1888,8 +2040,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         metaCount,
         fileName: "plan-vs-actual-cluster.xlsx",
         scopedPvaStyle,
-        decimalPlaces,
-        percentDecimalPlaces,
+        ...clusterDecimalConfig,
       })
     } finally {
       setIsExportingClusterExcel(false)
@@ -1900,7 +2051,15 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     if (!gramasiTableModel) return
     setIsExportingGramasiCsv(true)
     try {
-      const csv = buildSanitizedCsv(gramasiTableModel.aoa, dateDisplayMode)
+      const csv = buildSanitizedCsv(
+        buildFormattedCsvExportAoa({
+          displayAoa: gramasiTableModel.aoa,
+          dateDisplayMode,
+          metaCount: gramasiMetaCount,
+          ...gramasiDecimalConfig,
+        }),
+        dateDisplayMode,
+      )
       downloadTextFile("plan-vs-actual-gramasi.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
     } finally {
       setIsExportingGramasiCsv(false)
@@ -1917,8 +2076,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         metaCount: gramasiMetaCount,
         fileName: "plan-vs-actual-gramasi.xlsx",
         scopedPvaStyle,
-        decimalPlaces,
-        percentDecimalPlaces,
+        ...gramasiDecimalConfig,
       })
     } finally {
       setIsExportingGramasiExcel(false)
@@ -1929,7 +2087,15 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
     if (!beratTableModel) return
     setIsExportingBeratCsv(true)
     try {
-      const csv = buildSanitizedCsv(beratTableModel.aoa, dateDisplayMode)
+      const csv = buildSanitizedCsv(
+        buildFormattedCsvExportAoa({
+          displayAoa: beratTableModel.aoa,
+          dateDisplayMode,
+          metaCount: beratMetaCount,
+          ...beratDecimalConfig,
+        }),
+        dateDisplayMode,
+      )
       downloadTextFile("plan-vs-actual-berat.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
     } finally {
       setIsExportingBeratCsv(false)
@@ -1946,8 +2112,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         metaCount: beratMetaCount,
         fileName: "plan-vs-actual-berat.xlsx",
         scopedPvaStyle,
-        decimalPlaces,
-        percentDecimalPlaces,
+        ...beratDecimalConfig,
       })
     } finally {
       setIsExportingBeratExcel(false)
@@ -1960,7 +2125,15 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
 
     setIsExportingTonCsv(true)
     try {
-      const csv = buildSanitizedCsv(tonAoa, dateDisplayMode)
+      const csv = buildSanitizedCsv(
+        buildFormattedCsvExportAoa({
+          displayAoa: tonAoa,
+          dateDisplayMode,
+          metaCount: beratMetaCount,
+          ...beratDecimalConfig,
+        }),
+        dateDisplayMode,
+      )
       downloadTextFile("plan-vs-actual-ton.csv", "\uFEFF" + csv, "text/csv;charset=utf-8")
     } finally {
       setIsExportingTonCsv(false)
@@ -1979,8 +2152,7 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
         metaCount: beratMetaCount,
         fileName: "plan-vs-actual-ton.xlsx",
         scopedPvaStyle,
-        decimalPlaces,
-        percentDecimalPlaces,
+        ...beratDecimalConfig,
       })
     } finally {
       setIsExportingTonExcel(false)
@@ -2303,13 +2475,21 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel>Decimals</DropdownMenuLabel>
                 <DropdownMenuItem className="flex flex-col items-start gap-3" onSelect={(event) => event.preventDefault()}>
+                  <div className="text-[11px] font-medium text-foreground sm:text-xs">
+                    {PVA_TAB_LABELS[activeTab]}
+                  </div>
                   <div className="flex items-center gap-2">
                     <Label htmlFor="decimal-places" className="w-20 text-xs text-muted-foreground">
                       Decimal
                     </Label>
                     <Select
-                      value={String(decimalPlaces)}
-                      onValueChange={(v) => setDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}
+                      value={String(activeDecimalPlaces)}
+                      onValueChange={(v) =>
+                        setDecimalPlacesByView((prev) => ({
+                          ...prev,
+                          [activeTab]: Math.max(0, Math.min(6, parseInt(v, 10))),
+                        }))
+                      }
                     >
                       <SelectTrigger id="decimal-places" className="h-8 w-16 text-xs">
                         <SelectValue />
@@ -2330,8 +2510,13 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                       % Decimal
                     </Label>
                     <Select
-                      value={String(percentDecimalPlaces)}
-                      onValueChange={(v) => setPercentDecimalPlaces(Math.max(0, Math.min(6, parseInt(v, 10))))}
+                      value={String(activePercentDecimalPlaces)}
+                      onValueChange={(v) =>
+                        setPercentDecimalPlacesByView((prev) => ({
+                          ...prev,
+                          [activeTab]: Math.max(0, Math.min(6, parseInt(v, 10))),
+                        }))
+                      }
                     >
                       <SelectTrigger id="percent-decimal-places" className="h-8 w-16 text-xs">
                         <SelectValue />
@@ -2654,8 +2839,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                   getRowClassName={pvaRowClassName}
                   getCellClassName={pvaCellClassName}
                   centerAlignAllContent
-                  decimalPlaces={decimalPlaces}
-                  percentDecimalPlaces={percentDecimalPlaces}
+                  decimalPlaces={pvaDecimalConfig.decimalPlaces}
+                  percentDecimalPlaces={pvaDecimalConfig.percentDecimalPlaces}
                 />
               </div>
             </div>
@@ -2691,8 +2876,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                     getRowClassName={pvaClusterRowClassName}
                     getCellClassName={pvaClusterCellClassName}
                     centerAlignAllContent
-                    decimalPlaces={decimalPlaces}
-                    percentDecimalPlaces={percentDecimalPlaces}
+                    decimalPlaces={clusterDecimalConfig.decimalPlaces}
+                    percentDecimalPlaces={clusterDecimalConfig.percentDecimalPlaces}
                   />
                 ) : (
                   <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
@@ -2820,8 +3005,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                     getRowClassName={gramasiRowClassName}
                     getCellClassName={gramasiCellClassName}
                     centerAlignAllContent
-                    decimalPlaces={decimalPlaces}
-                    percentDecimalPlaces={percentDecimalPlaces}
+                    decimalPlaces={gramasiDecimalConfig.decimalPlaces}
+                    percentDecimalPlaces={gramasiDecimalConfig.percentDecimalPlaces}
                   />
                 ) : (
                   <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">
@@ -2862,8 +3047,8 @@ export function PlanVsActualTab({ projectId, reportMonthKey }: { projectId: stri
                     getRowClassName={beratRowClassName}
                     getCellClassName={beratCellClassName}
                     centerAlignAllContent
-                    decimalPlaces={decimalPlaces}
-                    percentDecimalPlaces={percentDecimalPlaces}
+                    decimalPlaces={beratDecimalConfig.decimalPlaces}
+                    percentDecimalPlaces={beratDecimalConfig.percentDecimalPlaces}
                   />
                 ) : (
                   <div className="flex h-[180px] items-center justify-center rounded-md border border-dashed text-xs text-muted-foreground sm:h-[220px]">

@@ -12,28 +12,16 @@
 
 #include "Config.h"
 
-#if USE_SOFTWARE_I2C
-#include <ESP32_SoftWire.h>
-#include "VL53L0XSoft.h"
-#else
 #include <Wire.h>
 #include <VL53L0X.h>
 #include "esp_private/periph_ctrl.h"
 #include "soc/periph_defs.h"
-#endif
 
 DHT dht(PIN_DHT, DHT_TYPE);
-#if USE_SOFTWARE_I2C
-SoftWire I2C_A;
-SoftWire I2C_B;
-VL53L0XSoft distanceSensor1;
-VL53L0XSoft distanceSensor2;
-#else
 TwoWire I2C_A = TwoWire(0);
 TwoWire I2C_B = TwoWire(1);
 VL53L0X distanceSensor1;
 VL53L0X distanceSensor2;
-#endif
 hw_timer_t *secondaryWatchdogTimer = nullptr;
 AsyncWebServer server(HTTP_PORT);
 Preferences configPrefs;
@@ -252,13 +240,8 @@ void setup() {
   distanceSensor2Ok = true;
 #else
   initDHT22();
-#if USE_SOFTWARE_I2C
-  distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1);
-  distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2);
-#else
   distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1, 0);
   distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2, 1);
-#endif
 #endif
   performPOST();
 }

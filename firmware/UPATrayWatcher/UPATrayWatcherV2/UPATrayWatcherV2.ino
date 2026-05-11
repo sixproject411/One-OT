@@ -5,10 +5,7 @@
 #include <LittleFS.h>
 #include <Preferences.h>
 
-#include "esp_task_wdt.h"
 #include "esp_system.h"
-#include "soc/soc.h"
-#include "soc/rtc_cntl_reg.h"
 
 #include "Config.h"
 
@@ -22,7 +19,6 @@ TwoWire I2C_A = TwoWire(0);
 TwoWire I2C_B = TwoWire(1);
 VL53L0X distanceSensor1;
 VL53L0X distanceSensor2;
-hw_timer_t *secondaryWatchdogTimer = nullptr;
 AsyncWebServer server(HTTP_PORT);
 Preferences configPrefs;
 
@@ -86,10 +82,6 @@ bool lamp2Active = false;
 bool slotS1WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
 bool slotS2WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
 bool pendingTransferWarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
-
-volatile uint32_t secondaryWatchdogHeartbeat = 0;
-volatile uint32_t secondaryWatchdogLastHeartbeat = 0;
-volatile uint8_t secondaryWatchdogMissCount = 0;
 
 uint8_t simulationInputLength = 0;
 uint8_t buzzerPatternIndex = 0;
@@ -222,13 +214,11 @@ const unsigned long indicatorPatternS2[INDICATOR_PATTERN_S2_LEN] = {
 };
 
 void setup() {
-  initPowerProtection();
   Serial.begin(SERIAL_BAUD);
 #if USE_DUMMY_DHT
   randomSeed(esp_random());
 #endif
   initConfig();
-  initWatchdogs();
 #if ENABLE_WEB_SERVER && !SIMULATION_MODE
   initWebServer();
 #endif
@@ -247,7 +237,6 @@ void setup() {
 }
 
 void loop() {
-  feedWatchdogs();
   const unsigned long now = millis();
   bool shouldPrint = false;
 
@@ -333,5 +322,4 @@ void loop() {
 
   updateAlarm();
   updateIndicator();
-  feedWatchdogs();
 }

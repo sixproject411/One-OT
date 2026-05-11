@@ -211,38 +211,48 @@ void updateI2CRecoveryForSensor(
 }
 
 void updateI2CRecovery(unsigned long now) {
+  bool bus1Irrecov = i2cBus1Irrecoverable;
+  bool sens1Ok = distanceSensor1Ok;
+  bool d1ReadOk = distance1ReadOk;
+  bool d1TimedOut = distance1TimedOut;
+  bool d1OutOfRange = distance1OutOfRange;
+
   updateI2CRecoveryForSensor(
-    now,
-    distanceSensor1,
-    I2C_A,
-    PIN_SDA_1,
-    PIN_SCL_1,
-    0,
-    i2cBus1Irrecoverable,
-    distanceSensor1Ok,
-    distance1ReadOk,
-    distance1TimedOut,
-    distance1OutOfRange,
-    consecutiveI2cFailCount1,
-    consecutiveI2cRecoveryAttempts1);
+    now, distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1, 0,
+    bus1Irrecov, sens1Ok, d1ReadOk, d1TimedOut, d1OutOfRange,
+    consecutiveI2cFailCount1, consecutiveI2cRecoveryAttempts1);
+
+  i2cBus1Irrecoverable = bus1Irrecov;
+  distanceSensor1Ok = sens1Ok;
+  distance1ReadOk = d1ReadOk;
+  distance1TimedOut = d1TimedOut;
+  distance1OutOfRange = d1OutOfRange;
+
+  bool bus2Irrecov = i2cBus2Irrecoverable;
+  bool sens2Ok = distanceSensor2Ok;
+  bool d2ReadOk = distance2ReadOk;
+  bool d2TimedOut = distance2TimedOut;
+  bool d2OutOfRange = distance2OutOfRange;
+
   updateI2CRecoveryForSensor(
-    now,
-    distanceSensor2,
-    I2C_B,
-    PIN_SDA_2,
-    PIN_SCL_2,
-    1,
-    i2cBus2Irrecoverable,
-    distanceSensor2Ok,
-    distance2ReadOk,
-    distance2TimedOut,
-    distance2OutOfRange,
-    consecutiveI2cFailCount2,
-    consecutiveI2cRecoveryAttempts2);
+    now, distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2, 1,
+    bus2Irrecov, sens2Ok, d2ReadOk, d2TimedOut, d2OutOfRange,
+    consecutiveI2cFailCount2, consecutiveI2cRecoveryAttempts2);
+
+  i2cBus2Irrecoverable = bus2Irrecov;
+  distanceSensor2Ok = sens2Ok;
+  distance2ReadOk = d2ReadOk;
+  distance2TimedOut = d2TimedOut;
+  distance2OutOfRange = d2OutOfRange;
+
   i2cBusIrrecoverable = i2cBus1Irrecoverable && i2cBus2Irrecoverable;
 }
 
 void vl53l0xTask(void *pvParameters) {
+  distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1, 0);
+  distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2, 1);
+  performPOST();
+
   TickType_t xLastWakeTime = xTaskGetTickCount();
 
   while (true) {
@@ -258,12 +268,17 @@ void vl53l0xTask(void *pvParameters) {
     distance2OutOfRange = false;
 
     if (distanceSensor1Ok) {
-      distance1ReadOk = readVL53L0X(distanceSensor1, currentDistance1Mm, PIN_SDA_1, PIN_SCL_1);
+      uint16_t dist1;
+      distance1ReadOk = readVL53L0X(distanceSensor1, dist1, PIN_SDA_1, PIN_SCL_1);
       distance1TimedOut = !distance1ReadOk;
 
-      if (distance1ReadOk && (currentDistance1Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance1Mm >= VL53L0X_MAX_SIGNAL_MM)) {
-        distance1OutOfRange = true;
-        distance1ReadOk = false;
+      if (distance1ReadOk) {
+        currentDistance1Mm = dist1;
+
+        if (dist1 <= VL53L0X_MIN_SIGNAL_MM || dist1 >= VL53L0X_MAX_SIGNAL_MM) {
+          distance1OutOfRange = true;
+          distance1ReadOk = false;
+        }
       }
     } else {
       distance1ReadOk = false;
@@ -276,12 +291,17 @@ void vl53l0xTask(void *pvParameters) {
     }
 
     if (distanceSensor2Ok) {
-      distance2ReadOk = readVL53L0X(distanceSensor2, currentDistance2Mm, PIN_SDA_2, PIN_SCL_2);
+      uint16_t dist2;
+      distance2ReadOk = readVL53L0X(distanceSensor2, dist2, PIN_SDA_2, PIN_SCL_2);
       distance2TimedOut = !distance2ReadOk;
 
-      if (distance2ReadOk && (currentDistance2Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance2Mm >= VL53L0X_MAX_SIGNAL_MM)) {
-        distance2OutOfRange = true;
-        distance2ReadOk = false;
+      if (distance2ReadOk) {
+        currentDistance2Mm = dist2;
+
+        if (dist2 <= VL53L0X_MIN_SIGNAL_MM || dist2 >= VL53L0X_MAX_SIGNAL_MM) {
+          distance2OutOfRange = true;
+          distance2ReadOk = false;
+        }
       }
     } else {
       distance2ReadOk = false;

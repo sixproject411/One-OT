@@ -1,3 +1,13 @@
+const RESET_REASONS = {
+  1: "Power On",
+  3: "Restart",
+  4: "Crash",
+  5: "Int WDT",
+  6: "Task WDT",
+  7: "WDT",
+  9: "Brownout",
+}
+
 const state = {
   pollTimer: null,
 }
@@ -21,6 +31,7 @@ const nodes = {
   alarmPattern: document.getElementById("alarm-pattern"),
   i2cStatus: document.getElementById("i2c-status"),
   uptime: document.getElementById("uptime"),
+  resetReason: document.getElementById("reset-reason"),
   configStatus: document.getElementById("config-status"),
   configForm: document.getElementById("config-form"),
   configReset: document.getElementById("config-reset"),
@@ -89,8 +100,8 @@ function updateDistance(valueNode, statusNode, value, status) {
 
 function updateDashboard(data) {
   setBadge(nodes.connection, "LIVE", "ok")
-  nodes.temp.textContent = data.tempOk && data.temp !== null ? `${Number(data.temp).toFixed(1)}*c` : "ERROR"
-  nodes.hum.textContent = data.humOk && data.hum !== null ? Number(data.hum).toFixed(1) : "ERROR"
+  nodes.temp.textContent = data.tempOk && data.temp !== null ? `${Number(data.temp).toFixed(1)}°C` : "ERROR"
+  nodes.hum.textContent = data.humOk && data.hum !== null ? `${Number(data.hum).toFixed(1)}%` : "ERROR"
   setBadge(nodes.envStatus, data.tempOk && data.humOk ? "OK" : "ERROR", data.tempOk && data.humOk ? "ok" : "bad")
 
   updateDistance(nodes.d1, nodes.d1Status, data.d1, data.d1Status)
@@ -107,6 +118,7 @@ function updateDashboard(data) {
   nodes.alarmPattern.textContent = data.alarm
   nodes.i2cStatus.textContent = data.i2cDead ? "DEAD" : data.i2c1Dead || data.i2c2Dead ? "PARTIAL" : "OK"
   nodes.uptime.textContent = formatUptime(data.uptime)
+  nodes.resetReason.textContent = RESET_REASONS[data.rr] || "Unknown"
 }
 
 function fillConfigForm(data) {

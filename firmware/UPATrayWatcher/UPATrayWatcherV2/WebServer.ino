@@ -1,9 +1,6 @@
 #if ENABLE_WEB_SERVER
 
-const size_t STATUS_JSON_BUFFER_SIZE = 768;
-const size_t CONFIG_JSON_BUFFER_SIZE = 192;
-
-const char *getAlarmPatternName() {
+String getAlarmPatternName() {
   if (i2cBusIrrecoverable) {
     return "I2C_DEAD";
   }
@@ -27,7 +24,7 @@ const char *getAlarmPatternName() {
   return "OFF";
 }
 
-const char *getDistanceStatus(bool sensorOk, bool readOk, bool timedOut, bool outOfRange) {
+String getDistanceStatus(bool sensorOk, bool readOk, bool timedOut, bool outOfRange) {
   if (!sensorOk) {
     return "ERROR";
   }
@@ -47,56 +44,75 @@ const char *getDistanceStatus(bool sensorOk, bool readOk, bool timedOut, bool ou
   return "ERROR";
 }
 
-const char *getJsonBool(bool value) {
+String getJsonBool(bool value) {
   return value ? "true" : "false";
 }
 
-void writeJsonFloat(char *buffer, size_t size, float value, unsigned int decimals) {
+String formatJsonFloat(float value, unsigned int decimals) {
   if (isnan(value) || isinf(value)) {
-    snprintf(buffer, size, "null");
-    return;
+    return "null";
   }
 
-  dtostrf(value, 0, decimals, buffer);
+  return String(value, decimals);
 }
 
-void buildStatusJson(char *json, size_t size) {
+String buildStatusJson() {
   const unsigned long now = millis();
-  char tempBuffer[24];
-  char humBuffer[24];
+  String json;
+  json.reserve(512);
 
-  writeJsonFloat(tempBuffer, sizeof(tempBuffer), currentTemperature, 1);
-  writeJsonFloat(humBuffer, sizeof(humBuffer), currentHumidity, 1);
+  json += "{\"uptime\":";
+  json += now / 1000UL;
+  json += ",\"temp\":";
+  json += formatJsonFloat(currentTemperature, 1);
+  json += ",\"hum\":";
+  json += formatJsonFloat(currentHumidity, 1);
+  json += ",\"tempOk\":";
+  json += getJsonBool(temperatureReadOk);
+  json += ",\"humOk\":";
+  json += getJsonBool(humidityReadOk);
+  json += ",\"d1\":";
+  json += currentDistance1Mm;
+  json += ",\"d2\":";
+  json += currentDistance2Mm;
+  json += ",\"d1Ok\":";
+  json += getJsonBool(distanceSensor1Ok && distance1ReadOk && !distance1TimedOut && !distance1OutOfRange);
+  json += ",\"d2Ok\":";
+  json += getJsonBool(distanceSensor2Ok && distance2ReadOk && !distance2TimedOut && !distance2OutOfRange);
+  json += ",\"d1Status\":\"";
+  json += getDistanceStatus(distanceSensor1Ok, distance1ReadOk, distance1TimedOut, distance1OutOfRange);
+  json += "\",\"d2Status\":\"";
+  json += getDistanceStatus(distanceSensor2Ok, distance2ReadOk, distance2TimedOut, distance2OutOfRange);
+  json += "\",\"s1\":";
+  json += getJsonBool(slotS1Occupied);
+  json += ",\"s2\":";
+  json += getJsonBool(slotS2Occupied);
+  json += ",\"s1sec\":";
+  json += slotS1Occupied ? (now - slotS1StartedAt) / 1000UL : 0UL;
+  json += ",\"s2sec\":";
+  json += slotS2Occupied ? (now - slotS2StartedAt) / 1000UL : 0UL;
+  json += ",\"alarm\":\"";
+  json += getAlarmPatternName();
+  json += "\",\"alarmOn\":";
+  json += getJsonBool(alarmActive);
+  json += ",\"i2cDead\":";
+  json += getJsonBool(i2cBusIrrecoverable);
+  json += ",\"i2c1Dead\":";
+  json += getJsonBool(i2cBus1Irrecoverable);
+  json += ",\"i2c2Dead\":";
+  json += getJsonBool(i2cBus2Irrecoverable);
+  json += ",\"sensor1Detected\":";
+  json += getJsonBool(sensor1StableDetected);
+  json += ",\"sensor2Detected\":";
+  json += getJsonBool(sensor2StableDetected);
+  json += ",\"rr\":";
+  json += lastResetReason;
+  json += "}";
 
-  snprintf(
-    json,
-    size,
-    "{\"uptime\":%lu,\"temp\":%s,\"hum\":%s,\"tempOk\":%s,\"humOk\":%s,\"d1\":%u,\"d2\":%u,\"d1Ok\":%s,\"d2Ok\":%s,\"d1Status\":\"%s\",\"d2Status\":\"%s\",\"s1\":%s,\"s2\":%s,\"s1sec\":%lu,\"s2sec\":%lu,\"alarm\":\"%s\",\"alarmOn\":%s,\"i2cDead\":%s,\"i2c1Dead\":%s,\"i2c2Dead\":%s,\"sensor1Detected\":%s,\"sensor2Detected\":%s}",
-    now / 1000UL,
-    tempBuffer,
-    humBuffer,
-    getJsonBool(temperatureReadOk),
-    getJsonBool(humidityReadOk),
-    currentDistance1Mm,
-    currentDistance2Mm,
-    getJsonBool(distanceSensor1Ok && distance1ReadOk && !distance1TimedOut && !distance1OutOfRange),
-    getJsonBool(distanceSensor2Ok && distance2ReadOk && !distance2TimedOut && !distance2OutOfRange),
-    getDistanceStatus(distanceSensor1Ok, distance1ReadOk, distance1TimedOut, distance1OutOfRange),
-    getDistanceStatus(distanceSensor2Ok, distance2ReadOk, distance2TimedOut, distance2OutOfRange),
-    getJsonBool(slotS1Occupied),
-    getJsonBool(slotS2Occupied),
-    slotS1Occupied ? (now - slotS1StartedAt) / 1000UL : 0UL,
-    slotS2Occupied ? (now - slotS2StartedAt) / 1000UL : 0UL,
-    getAlarmPatternName(),
-    getJsonBool(alarmActive),
-    getJsonBool(i2cBusIrrecoverable),
-    getJsonBool(i2cBus1Irrecoverable),
-    getJsonBool(i2cBus2Irrecoverable),
-    getJsonBool(sensor1StableDetected),
-    getJsonBool(sensor2StableDetected));
+  return json;
 }
 
-bool getPostedULong(AsyncWebServerRequest *request, const char *name, unsigned long &value) {
+bool getPostedULong(AsyncWebServerRequest *request, const String &name, unsigned long &value) {
   if (!request->hasParam(name, true)) {
     return false;
   }
@@ -107,7 +123,7 @@ bool getPostedULong(AsyncWebServerRequest *request, const char *name, unsigned l
 
 String buildErrorJson(const String &error) {
   String json;
-  json.reserve(80 + error.length());
+  json.reserve(96 + error.length());
   json += "{\"error\":\"";
   json += error;
   json += "\"}";
@@ -126,14 +142,12 @@ void initWebServer() {
   });
 
   server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest *request) {
-    char json[STATUS_JSON_BUFFER_SIZE];
-    buildStatusJson(json, sizeof(json));
+    const String json = buildStatusJson();
     request->send(200, "application/json", json);
   });
 
   server.on("/api/config", HTTP_GET, [](AsyncWebServerRequest *request) {
-    char json[CONFIG_JSON_BUFFER_SIZE];
-    buildConfigJson(json, sizeof(json));
+    const String json = buildConfigJson();
     request->send(200, "application/json", json);
   });
 
@@ -158,15 +172,13 @@ void initWebServer() {
 
     applyTimerConfig(holdMs, warn1Ms, warn2Ms, warn3Ms, warn4Ms, warn5Ms);
     saveTimerConfig();
-    char json[CONFIG_JSON_BUFFER_SIZE];
-    buildConfigJson(json, sizeof(json));
+    const String json = buildConfigJson();
     request->send(200, "application/json", json);
   });
 
   server.on("/api/config/reset", HTTP_POST, [](AsyncWebServerRequest *request) {
     resetTimerConfigToDefaults();
-    char json[CONFIG_JSON_BUFFER_SIZE];
-    buildConfigJson(json, sizeof(json));
+    const String json = buildConfigJson();
     request->send(200, "application/json", json);
   });
 

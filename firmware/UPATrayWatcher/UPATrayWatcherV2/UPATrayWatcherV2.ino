@@ -51,16 +51,18 @@ bool slotS2Occupied = false;
 bool alarmActive = false;
 
 unsigned long lastDHTReadAt = 0;
-unsigned long slotS1StartedAt = 0;
-unsigned long slotS2StartedAt = 0;
+volatile unsigned long slotS1StartedAt = 0;
+volatile unsigned long slotS2StartedAt = 0;
 volatile unsigned long sensor1FaultStartedAt = 0;
 volatile unsigned long sensor2FaultStartedAt = 0;
-unsigned long trayHoldMs = DEFAULT_TRAY_HOLD_MS;
+volatile unsigned long trayHoldMs = DEFAULT_TRAY_HOLD_MS;
 
 volatile uint8_t activeAlarmPattern = ALARM_PATTERN_NONE;
 
 volatile bool sensorDataUpdated = false;
 TaskHandle_t vl53l0xTaskHandle = NULL;
+
+uint8_t lastResetReason = ESP_RST_POWERON;
 
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
   150UL,
@@ -85,7 +87,7 @@ const unsigned long buzzerPatternS2[BUZZER_PATTERN_S2_LEN] = {
   800UL,
 };
 
-unsigned long warningThresholds[WARN_STAGE_COUNT] = {
+volatile unsigned long warningThresholds[WARN_STAGE_COUNT] = {
   DEFAULT_WARN_THRESHOLD_1_MS,
   DEFAULT_WARN_THRESHOLD_2_MS,
   DEFAULT_WARN_THRESHOLD_3_MS,
@@ -95,6 +97,8 @@ unsigned long warningThresholds[WARN_STAGE_COUNT] = {
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
+  lastResetReason = esp_reset_reason();
+  printResetReason();
   initConfig();
 #if ENABLE_WEB_SERVER
   initWebServer();
@@ -102,9 +106,6 @@ void setup() {
   initRelay();
   initAlarm();
   initDHT22();
-  distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1, 0);
-  distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2, 1);
-  performPOST();
 
   xTaskCreatePinnedToCore(vl53l0xTask, "vl53l0x", 4096, NULL, 2, &vl53l0xTaskHandle, 1);
 }
@@ -115,9 +116,14 @@ void loop() {
 
   if (now - lastDHTReadAt >= DHT_READ_INTERVAL_MS) {
     lastDHTReadAt = now;
-    dhtReadOk = readDHT22(currentTemperature, currentHumidity);
+    float temp, hum;
+    dhtReadOk = readDHT22(temp, hum);
     temperatureReadOk = dhtReadOk;
     humidityReadOk = dhtReadOk;
+    if (dhtReadOk) {
+      currentTemperature = temp;
+      currentHumidity = hum;
+    }
     shouldPrint = true;
   }
 

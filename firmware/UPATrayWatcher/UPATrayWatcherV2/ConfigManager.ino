@@ -89,15 +89,23 @@ void initConfig() {
   }
 }
 
-void buildConfigJson(char *json, size_t size) {
-  snprintf(
-    json,
-    size,
-    "{\"trayHoldMs\":%lu,\"warnThreshold1Ms\":%lu,\"warnThreshold2Ms\":%lu,\"warnThreshold3Ms\":%lu,\"warnThreshold4Ms\":%lu,\"warnThreshold5Ms\":%lu}",
-    trayHoldMs,
-    warningThresholds[0],
-    warningThresholds[1],
-    warningThresholds[2],
-    warningThresholds[3],
-    warningThresholds[4]);
+String buildConfigJson() {
+  String json;
+  json.reserve(256);
+
+  json += "{\"trayHoldMs\":";
+  json += trayHoldMs;
+  json += ",\"warnThreshold1Ms\":";
+  json += warningThresholds[0];
+  json += ",\"warnThreshold2Ms\":";
+  json += warningThresholds[1];
+  json += ",\"warnThreshold3Ms\":";
+  json += warningThresholds[2];
+  json += ",\"warnThreshold4Ms\":";
+  json += warningThresholds[3];
+  json += ",\"warnThreshold5Ms\":";
+  json += warningThresholds[4];
+  json += "}";
+
+  return json;
 }

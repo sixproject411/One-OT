@@ -7,6 +7,9 @@
 
 #include "esp_system.h"
 
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
+
 #include "Config.h"
 
 #include <Wire.h>
@@ -22,25 +25,25 @@ VL53L0X distanceSensor2;
 AsyncWebServer server(HTTP_PORT);
 Preferences configPrefs;
 
-float currentTemperature = 0.0;
-float currentHumidity = 0.0;
-uint16_t currentDistance1Mm = 0;
-uint16_t currentDistance2Mm = 0;
+volatile float currentTemperature = 0.0;
+volatile float currentHumidity = 0.0;
+volatile uint16_t currentDistance1Mm = 0;
+volatile uint16_t currentDistance2Mm = 0;
 
 bool dhtReadOk = false;
-bool distanceSensor1Ok = false;
-bool distanceSensor2Ok = false;
-bool distance1ReadOk = false;
-bool distance2ReadOk = false;
-bool distance1TimedOut = false;
-bool distance2TimedOut = false;
-bool distance1OutOfRange = false;
-bool distance2OutOfRange = false;
+volatile bool distanceSensor1Ok = false;
+volatile bool distanceSensor2Ok = false;
+volatile bool distance1ReadOk = false;
+volatile bool distance2ReadOk = false;
+volatile bool distance1TimedOut = false;
+volatile bool distance2TimedOut = false;
+volatile bool distance1OutOfRange = false;
+volatile bool distance2OutOfRange = false;
 bool temperatureReadOk = false;
 bool humidityReadOk = false;
-bool i2cBus1Irrecoverable = false;
-bool i2cBus2Irrecoverable = false;
-bool i2cBusIrrecoverable = false;
+volatile bool i2cBus1Irrecoverable = false;
+volatile bool i2cBus2Irrecoverable = false;
+volatile bool i2cBusIrrecoverable = false;
 bool sensor1StableDetected = false;
 bool sensor2StableDetected = false;
 bool slotS1Occupied = false;
@@ -48,14 +51,16 @@ bool slotS2Occupied = false;
 bool alarmActive = false;
 
 unsigned long lastDHTReadAt = 0;
-unsigned long lastDistanceReadAt = 0;
 unsigned long slotS1StartedAt = 0;
 unsigned long slotS2StartedAt = 0;
-unsigned long sensor1FaultStartedAt = 0;
-unsigned long sensor2FaultStartedAt = 0;
+volatile unsigned long sensor1FaultStartedAt = 0;
+volatile unsigned long sensor2FaultStartedAt = 0;
 unsigned long trayHoldMs = DEFAULT_TRAY_HOLD_MS;
 
-uint8_t activeAlarmPattern = ALARM_PATTERN_NONE;
+volatile uint8_t activeAlarmPattern = ALARM_PATTERN_NONE;
+
+volatile bool sensorDataUpdated = false;
+TaskHandle_t vl53l0xTaskHandle = NULL;
 
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
   150UL,
@@ -100,6 +105,8 @@ void setup() {
   distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1, 0);
   distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2, 1);
   performPOST();
+
+  xTaskCreatePinnedToCore(vl53l0xTask, "vl53l0x", 4096, NULL, 2, &vl53l0xTaskHandle, 1);
 }
 
 void loop() {
@@ -114,53 +121,8 @@ void loop() {
     shouldPrint = true;
   }
 
-  if (now - lastDistanceReadAt >= VL53L0X_READ_INTERVAL_MS) {
-    lastDistanceReadAt = now;
-    distance1ReadOk = false;
-    distance2ReadOk = false;
-    distance1TimedOut = false;
-    distance2TimedOut = false;
-    distance1OutOfRange = false;
-    distance2OutOfRange = false;
-
-    if (distanceSensor1Ok) {
-      distance1ReadOk = readVL53L0X(distanceSensor1, currentDistance1Mm, PIN_SDA_1, PIN_SCL_1);
-      distance1TimedOut = !distance1ReadOk;
-
-      if (distance1ReadOk && (currentDistance1Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance1Mm >= VL53L0X_MAX_SIGNAL_MM)) {
-        distance1OutOfRange = true;
-        distance1ReadOk = false;
-      }
-    } else {
-      distance1ReadOk = false;
-    }
-
-    if (distanceSensor1Ok && !distance1TimedOut) {
-      sensor1FaultStartedAt = 0;
-    } else if (sensor1FaultStartedAt == 0) {
-      sensor1FaultStartedAt = now;
-    }
-
-    if (distanceSensor2Ok) {
-      distance2ReadOk = readVL53L0X(distanceSensor2, currentDistance2Mm, PIN_SDA_2, PIN_SCL_2);
-      distance2TimedOut = !distance2ReadOk;
-
-      if (distance2ReadOk && (currentDistance2Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance2Mm >= VL53L0X_MAX_SIGNAL_MM)) {
-        distance2OutOfRange = true;
-        distance2ReadOk = false;
-      }
-    } else {
-      distance2ReadOk = false;
-    }
-
-    if (distanceSensor2Ok && !distance2TimedOut) {
-      sensor2FaultStartedAt = 0;
-    } else if (sensor2FaultStartedAt == 0) {
-      sensor2FaultStartedAt = now;
-    }
-
-    updateI2CRecovery(now);
-
+  if (sensorDataUpdated) {
+    sensorDataUpdated = false;
     shouldPrint = true;
   }
 

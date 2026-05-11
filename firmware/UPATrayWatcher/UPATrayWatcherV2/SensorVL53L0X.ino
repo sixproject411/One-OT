@@ -241,3 +241,60 @@ void updateI2CRecovery(unsigned long now) {
     consecutiveI2cRecoveryAttempts2);
   i2cBusIrrecoverable = i2cBus1Irrecoverable && i2cBus2Irrecoverable;
 }
+
+void vl53l0xTask(void *pvParameters) {
+  TickType_t xLastWakeTime = xTaskGetTickCount();
+
+  while (true) {
+    vTaskDelayUntil(&xLastWakeTime, pdMS_TO_TICKS(VL53L0X_READ_INTERVAL_MS));
+
+    const unsigned long now = millis();
+
+    distance1ReadOk = false;
+    distance2ReadOk = false;
+    distance1TimedOut = false;
+    distance2TimedOut = false;
+    distance1OutOfRange = false;
+    distance2OutOfRange = false;
+
+    if (distanceSensor1Ok) {
+      distance1ReadOk = readVL53L0X(distanceSensor1, currentDistance1Mm, PIN_SDA_1, PIN_SCL_1);
+      distance1TimedOut = !distance1ReadOk;
+
+      if (distance1ReadOk && (currentDistance1Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance1Mm >= VL53L0X_MAX_SIGNAL_MM)) {
+        distance1OutOfRange = true;
+        distance1ReadOk = false;
+      }
+    } else {
+      distance1ReadOk = false;
+    }
+
+    if (distanceSensor1Ok && !distance1TimedOut) {
+      sensor1FaultStartedAt = 0;
+    } else if (sensor1FaultStartedAt == 0) {
+      sensor1FaultStartedAt = now;
+    }
+
+    if (distanceSensor2Ok) {
+      distance2ReadOk = readVL53L0X(distanceSensor2, currentDistance2Mm, PIN_SDA_2, PIN_SCL_2);
+      distance2TimedOut = !distance2ReadOk;
+
+      if (distance2ReadOk && (currentDistance2Mm <= VL53L0X_MIN_SIGNAL_MM || currentDistance2Mm >= VL53L0X_MAX_SIGNAL_MM)) {
+        distance2OutOfRange = true;
+        distance2ReadOk = false;
+      }
+    } else {
+      distance2ReadOk = false;
+    }
+
+    if (distanceSensor2Ok && !distance2TimedOut) {
+      sensor2FaultStartedAt = 0;
+    } else if (sensor2FaultStartedAt == 0) {
+      sensor2FaultStartedAt = now;
+    }
+
+    updateI2CRecovery(now);
+
+    sensorDataUpdated = true;
+  }
+}

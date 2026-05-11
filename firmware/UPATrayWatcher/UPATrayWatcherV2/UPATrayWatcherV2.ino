@@ -40,68 +40,23 @@ bool temperatureReadOk = false;
 bool humidityReadOk = false;
 bool i2cBus1Irrecoverable = false;
 bool i2cBus2Irrecoverable = false;
+bool i2cBusIrrecoverable = false;
+bool sensor1StableDetected = false;
+bool sensor2StableDetected = false;
+bool slotS1Occupied = false;
+bool slotS2Occupied = false;
+bool alarmActive = false;
 
 unsigned long lastDHTReadAt = 0;
 unsigned long lastDistanceReadAt = 0;
-unsigned long buzzerStepStartedAt = 0;
 unsigned long slotS1StartedAt = 0;
 unsigned long slotS2StartedAt = 0;
-unsigned long pendingTransferTrayStartedAt = 0;
-unsigned long pendingTransferCreatedAt = 0;
-unsigned long sensor1DebounceStartedAt = 0;
-unsigned long sensor2DebounceStartedAt = 0;
 unsigned long sensor1FaultStartedAt = 0;
 unsigned long sensor2FaultStartedAt = 0;
-unsigned long indicatorStepStartedAt = 0;
-unsigned long lamp1StepStartedAt = 0;
-unsigned long lamp2StepStartedAt = 0;
-unsigned long lastI2cRecoveryAt = 0;
 unsigned long trayHoldMs = DEFAULT_TRAY_HOLD_MS;
 
-bool alarmActive = false;
-bool sensor1RawDetected = false;
-bool sensor2RawDetected = false;
-bool sensor1StableDetected = false;
-bool sensor2StableDetected = false;
-bool sensor1CandidateDetected = false;
-bool sensor2CandidateDetected = false;
-bool sensor1Debouncing = false;
-bool sensor2Debouncing = false;
-bool previousSensor1Detected = false;
-bool previousSensor2Detected = false;
-bool slotS1Occupied = false;
-bool slotS2Occupied = false;
-bool alarmOneShot = false;
-bool pendingTransferActive = false;
-bool i2cBusIrrecoverable = false;
-bool lamp1Active = false;
-bool lamp2Active = false;
-bool slotS1WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
-bool slotS2WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
-bool pendingTransferWarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
-
-uint8_t buzzerPatternIndex = 0;
 uint8_t activeAlarmPattern = ALARM_PATTERN_NONE;
-uint8_t activeBuzzerPatternLength = 0;
-uint8_t indicatorPatternIndex = 0;
-uint8_t activeIndicatorPatternId = INDICATOR_PATTERN_IDLE;
-uint8_t activeIndicatorPatternLength = 0;
-uint8_t lamp1PatternIndex = 0;
-uint8_t lamp2PatternIndex = 0;
-uint8_t consecutiveI2cFailCount1 = 0;
-uint8_t consecutiveI2cFailCount2 = 0;
-uint8_t consecutiveI2cRecoveryAttempts1 = 0;
-uint8_t consecutiveI2cRecoveryAttempts2 = 0;
 
-const unsigned long *activeBuzzerPattern = nullptr;
-const unsigned long *activeIndicatorPattern = nullptr;
-unsigned long warningThresholds[WARN_STAGE_COUNT] = {
-  DEFAULT_WARN_THRESHOLD_1_MS,
-  DEFAULT_WARN_THRESHOLD_2_MS,
-  DEFAULT_WARN_THRESHOLD_3_MS,
-  DEFAULT_WARN_THRESHOLD_4_MS,
-  DEFAULT_WARN_THRESHOLD_5_MS,
-};
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
   150UL,
   150UL,
@@ -124,89 +79,13 @@ const unsigned long buzzerPatternS2[BUZZER_PATTERN_S2_LEN] = {
   150UL,
   800UL,
 };
-const unsigned long buzzerPatternAll[BUZZER_PATTERN_ALL_LEN] = {
-  150UL,
-  100UL,
-  150UL,
-  100UL,
-  150UL,
-  300UL,
-  150UL,
-  100UL,
-  150UL,
-  100UL,
-  150UL,
-  300UL,
-  150UL,
-  100UL,
-  150UL,
-  100UL,
-  150UL,
-  800UL,
-};
-const unsigned long buzzerPatternWarn1[BUZZER_PATTERN_WARN_1_LEN] = {
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_END_GAP_MS,
-};
-const unsigned long buzzerPatternWarn2[BUZZER_PATTERN_WARN_2_LEN] = {
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_OFF_MS,
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_END_GAP_MS,
-};
-const unsigned long buzzerPatternWarn3[BUZZER_PATTERN_WARN_3_LEN] = {
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_OFF_MS,
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_OFF_MS,
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_END_GAP_MS,
-};
-const unsigned long buzzerPatternWarn4[BUZZER_PATTERN_WARN_4_LEN] = {
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_OFF_MS,
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_OFF_MS,
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_OFF_MS,
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_END_GAP_MS,
-};
-const unsigned long buzzerPatternWarn5[BUZZER_PATTERN_WARN_5_LEN] = {
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_OFF_MS,
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_OFF_MS,
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_OFF_MS,
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_OFF_MS,
-  WARN_BEEP_ON_MS,
-  WARN_BEEP_END_GAP_MS,
-};
-const unsigned long *warningPatterns[WARN_STAGE_COUNT] = {
-  buzzerPatternWarn1,
-  buzzerPatternWarn2,
-  buzzerPatternWarn3,
-  buzzerPatternWarn4,
-  buzzerPatternWarn5,
-};
-const uint8_t warningPatternLengths[WARN_STAGE_COUNT] = {
-  BUZZER_PATTERN_WARN_1_LEN,
-  BUZZER_PATTERN_WARN_2_LEN,
-  BUZZER_PATTERN_WARN_3_LEN,
-  BUZZER_PATTERN_WARN_4_LEN,
-  BUZZER_PATTERN_WARN_5_LEN,
-};
-const unsigned long indicatorPatternS1[INDICATOR_PATTERN_S1_LEN] = {
-  INDICATOR_ON_MS,
-  INDICATOR_OFF_MS,
-};
-const unsigned long indicatorPatternS2[INDICATOR_PATTERN_S2_LEN] = {
-  INDICATOR_ON_MS,
-  INDICATOR_DOUBLE_OFF_MS,
-  INDICATOR_ON_MS,
-  INDICATOR_END_GAP_MS,
+
+unsigned long warningThresholds[WARN_STAGE_COUNT] = {
+  DEFAULT_WARN_THRESHOLD_1_MS,
+  DEFAULT_WARN_THRESHOLD_2_MS,
+  DEFAULT_WARN_THRESHOLD_3_MS,
+  DEFAULT_WARN_THRESHOLD_4_MS,
+  DEFAULT_WARN_THRESHOLD_5_MS,
 };
 
 void setup() {

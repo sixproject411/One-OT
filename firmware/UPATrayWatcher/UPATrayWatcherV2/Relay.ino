@@ -1,3 +1,29 @@
+unsigned long indicatorStepStartedAt = 0;
+unsigned long lamp1StepStartedAt = 0;
+unsigned long lamp2StepStartedAt = 0;
+
+bool lamp1Active = false;
+bool lamp2Active = false;
+
+uint8_t indicatorPatternIndex = 0;
+uint8_t activeIndicatorPatternId = INDICATOR_PATTERN_IDLE;
+uint8_t activeIndicatorPatternLength = 0;
+uint8_t lamp1PatternIndex = 0;
+uint8_t lamp2PatternIndex = 0;
+
+const unsigned long *activeIndicatorPattern = nullptr;
+
+const unsigned long indicatorPatternS1[INDICATOR_PATTERN_S1_LEN] = {
+  INDICATOR_ON_MS,
+  INDICATOR_OFF_MS,
+};
+const unsigned long indicatorPatternS2[INDICATOR_PATTERN_S2_LEN] = {
+  INDICATOR_ON_MS,
+  INDICATOR_DOUBLE_OFF_MS,
+  INDICATOR_ON_MS,
+  INDICATOR_END_GAP_MS,
+};
+
 void initRelay() {
   pinMode(PIN_RELAY_BUZZER, OUTPUT);
   pinMode(PIN_RELAY_INDICATOR, OUTPUT);

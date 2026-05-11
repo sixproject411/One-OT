@@ -1,3 +1,103 @@
+unsigned long buzzerStepStartedAt = 0;
+unsigned long pendingTransferTrayStartedAt = 0;
+unsigned long pendingTransferCreatedAt = 0;
+unsigned long sensor1DebounceStartedAt = 0;
+unsigned long sensor2DebounceStartedAt = 0;
+
+bool sensor1RawDetected = false;
+bool sensor2RawDetected = false;
+bool sensor1CandidateDetected = false;
+bool sensor2CandidateDetected = false;
+bool sensor1Debouncing = false;
+bool sensor2Debouncing = false;
+bool previousSensor1Detected = false;
+bool previousSensor2Detected = false;
+bool alarmOneShot = false;
+bool pendingTransferActive = false;
+bool slotS1WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
+bool slotS2WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
+bool pendingTransferWarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
+
+uint8_t buzzerPatternIndex = 0;
+uint8_t activeBuzzerPatternLength = 0;
+
+const unsigned long *activeBuzzerPattern = nullptr;
+
+const unsigned long buzzerPatternAll[BUZZER_PATTERN_ALL_LEN] = {
+  150UL,
+  100UL,
+  150UL,
+  100UL,
+  150UL,
+  300UL,
+  150UL,
+  100UL,
+  150UL,
+  100UL,
+  150UL,
+  300UL,
+  150UL,
+  100UL,
+  150UL,
+  100UL,
+  150UL,
+  800UL,
+};
+const unsigned long buzzerPatternWarn1[BUZZER_PATTERN_WARN_1_LEN] = {
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_END_GAP_MS,
+};
+const unsigned long buzzerPatternWarn2[BUZZER_PATTERN_WARN_2_LEN] = {
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_END_GAP_MS,
+};
+const unsigned long buzzerPatternWarn3[BUZZER_PATTERN_WARN_3_LEN] = {
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_END_GAP_MS,
+};
+const unsigned long buzzerPatternWarn4[BUZZER_PATTERN_WARN_4_LEN] = {
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_END_GAP_MS,
+};
+const unsigned long buzzerPatternWarn5[BUZZER_PATTERN_WARN_5_LEN] = {
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_OFF_MS,
+  WARN_BEEP_ON_MS,
+  WARN_BEEP_END_GAP_MS,
+};
+const unsigned long *warningPatterns[WARN_STAGE_COUNT] = {
+  buzzerPatternWarn1,
+  buzzerPatternWarn2,
+  buzzerPatternWarn3,
+  buzzerPatternWarn4,
+  buzzerPatternWarn5,
+};
+const uint8_t warningPatternLengths[WARN_STAGE_COUNT] = {
+  BUZZER_PATTERN_WARN_1_LEN,
+  BUZZER_PATTERN_WARN_2_LEN,
+  BUZZER_PATTERN_WARN_3_LEN,
+  BUZZER_PATTERN_WARN_4_LEN,
+  BUZZER_PATTERN_WARN_5_LEN,
+};
+
 void initAlarm() {
   alarmActive = false;
   alarmOneShot = false;

@@ -1,3 +1,10 @@
+unsigned long lastI2cRecoveryAt = 0;
+
+uint8_t consecutiveI2cFailCount1 = 0;
+uint8_t consecutiveI2cFailCount2 = 0;
+uint8_t consecutiveI2cRecoveryAttempts1 = 0;
+uint8_t consecutiveI2cRecoveryAttempts2 = 0;
+
 void clearI2CBusWithCount(uint8_t sda, uint8_t scl, uint16_t clockCount) {
   pinMode(sda, INPUT_PULLUP);
   pinMode(scl, INPUT_PULLUP);

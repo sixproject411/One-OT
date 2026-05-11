@@ -27,8 +27,6 @@ float currentHumidity = 0.0;
 uint16_t currentDistance1Mm = 0;
 uint16_t currentDistance2Mm = 0;
 
-char simulationInputBuffer[SIMULATION_INPUT_BUFFER_SIZE];
-
 bool dhtReadOk = false;
 bool distanceSensor1Ok = false;
 bool distanceSensor2Ok = false;
@@ -45,7 +43,6 @@ bool i2cBus2Irrecoverable = false;
 
 unsigned long lastDHTReadAt = 0;
 unsigned long lastDistanceReadAt = 0;
-unsigned long lastSimulationStatusPrintedAt = 0;
 unsigned long buzzerStepStartedAt = 0;
 unsigned long slotS1StartedAt = 0;
 unsigned long slotS2StartedAt = 0;
@@ -83,7 +80,6 @@ bool slotS1WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false 
 bool slotS2WarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
 bool pendingTransferWarningFired[WARN_STAGE_COUNT] = { false, false, false, false, false };
 
-uint8_t simulationInputLength = 0;
 uint8_t buzzerPatternIndex = 0;
 uint8_t activeAlarmPattern = ALARM_PATTERN_NONE;
 uint8_t activeBuzzerPatternLength = 0;
@@ -215,24 +211,15 @@ const unsigned long indicatorPatternS2[INDICATOR_PATTERN_S2_LEN] = {
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
-#if USE_DUMMY_DHT
-  randomSeed(esp_random());
-#endif
   initConfig();
-#if ENABLE_WEB_SERVER && !SIMULATION_MODE
+#if ENABLE_WEB_SERVER
   initWebServer();
 #endif
   initRelay();
   initAlarm();
-#if SIMULATION_MODE
-  initSimulation();
-  distanceSensor1Ok = true;
-  distanceSensor2Ok = true;
-#else
   initDHT22();
   distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1, 0);
   distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2, 1);
-#endif
   performPOST();
 }
 
@@ -240,11 +227,6 @@ void loop() {
   const unsigned long now = millis();
   bool shouldPrint = false;
 
-#if SIMULATION_MODE
-  if (processSimulation()) {
-    shouldPrint = true;
-  }
-#else
   if (now - lastDHTReadAt >= DHT_READ_INTERVAL_MS) {
     lastDHTReadAt = now;
     dhtReadOk = readDHT22(currentTemperature, currentHumidity);
@@ -302,21 +284,11 @@ void loop() {
 
     shouldPrint = true;
   }
-#endif
 
   updateTrayAlarm(now);
   updateLamps(now);
 
-#if SIMULATION_MODE
-  if (now - lastSimulationStatusPrintedAt >= SIMULATION_STATUS_INTERVAL_MS) {
-    shouldPrint = true;
-  }
-#endif
-
   if (shouldPrint) {
-#if SIMULATION_MODE
-    lastSimulationStatusPrintedAt = now;
-#endif
     printSensorLine();
   }
 

@@ -9,6 +9,7 @@
 
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
+#include "esp_task_wdt.h"
 
 #include "Config.h"
 
@@ -118,6 +119,13 @@ void setup() {
   initDHT22();
 
   xTaskCreatePinnedToCore(vl53l0xTask, "vl53l0x", 4096, NULL, 2, &vl53l0xTaskHandle, 1);
+
+  esp_task_wdt_config_t twdtConfig = {
+    .timeout_ms = 30000,
+    .idle_core_mask = 0,
+    .trigger_panic = false,
+  };
+  esp_task_wdt_reconfigure(&twdtConfig);
 }
 
 void loop() {

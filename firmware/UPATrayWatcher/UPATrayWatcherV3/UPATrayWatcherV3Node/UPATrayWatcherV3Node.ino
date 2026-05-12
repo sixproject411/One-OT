@@ -57,6 +57,7 @@ TaskHandle_t vl53l0xTaskHandle = NULL;
 
 uint8_t lastResetReason = ESP_RST_POWERON;
 RTC_DATA_ATTR uint32_t bootCount = 0;
+bool resetReasonSent = false;
 
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
   150UL,
@@ -99,11 +100,16 @@ String formatJsonFloat(float value, unsigned int decimals) {
 void sendNodeStatus() {
   const unsigned long now = millis();
   String json;
-  json.reserve(256);
+  json.reserve(270);
   json += "{\"id\":";
   json += mesh.getNodeId();
   json += ",\"b\":";
   json += bootCount;
+  if (!resetReasonSent) {
+    json += ",\"rr\":";
+    json += lastResetReason;
+    resetReasonSent = true;
+  }
   json += ",\"t\":";
   json += formatJsonFloat(currentTemperature, 1);
   json += ",\"h\":";

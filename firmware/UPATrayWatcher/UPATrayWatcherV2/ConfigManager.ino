@@ -1,5 +1,3 @@
-#include <ArduinoJson.h>
-
 void setDefaultTimerConfig() {
   trayHoldMs = DEFAULT_TRAY_HOLD_MS;
   warningThresholds[0] = DEFAULT_WARN_THRESHOLD_1_MS;
@@ -123,58 +121,89 @@ String getResetReasonString(uint8_t reason) {
     case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
     case ESP_RST_BROWNOUT: return "BROWNOUT";
     case ESP_RST_SDIO: return "SDIO";
+    case ESP_RST_USB: return "USB";
+    case ESP_RST_JTAG: return "JTAG";
+    case ESP_RST_EFUSE: return "EFUSE";
+    case ESP_RST_PWR_GLITCH: return "PWR_GLITCH";
+    case ESP_RST_CPU_LOCKUP: return "CPU_LOCKUP";
     default: return "UNKNOWN";
   }
 }
 
 void resetHistoryAddRecord(uint8_t reason, uint32_t uptimeSec) {
   Serial.printf("[RH] addRecord: boot=%lu uptime=%lu reason=%u\n", bootCount, uptimeSec, reason);
-  JsonDocument doc;
-  JsonArray records;
+
+  String records[RESET_HISTORY_MAX];
+  int count = 0;
 
   File file = LittleFS.open(RESET_HISTORY_FILE, "r");
   if (file) {
-    Serial.printf("[RH] file exists, size=%u\n", file.size());
-    deserializeJson(doc, file);
+    while (file.available() && count < RESET_HISTORY_MAX) {
+      String line = file.readStringUntil('\n');
+      line.trim();
+      if (line.length() > 0) {
+        records[count++] = line;
+      }
+    }
     file.close();
+    Serial.printf("[RH] read %u existing lines\n", count);
   } else {
     Serial.println("[RH] file not found, starting fresh");
   }
 
-  records = doc["r"].as<JsonArray>();
-  if (records.isNull()) {
-    records = doc["r"].to<JsonArray>();
+  int keepStart = 0;
+  if (count >= RESET_HISTORY_MAX) {
+    keepStart = count - (RESET_HISTORY_MAX - 1);
   }
-
-  while (records.size() >= RESET_HISTORY_MAX) {
-    records.remove(0);
-  }
-
-  JsonObject rec = records.add();
-  rec["b"] = bootCount;
-  rec["u"] = uptimeSec;
-  rec["rs"] = getResetReasonString(reason);
-
-  Serial.printf("[RH] saving %u records\n", records.size());
 
   file = LittleFS.open(RESET_HISTORY_FILE, "w");
   if (file) {
-    serializeJson(doc, file);
+    for (int i = keepStart; i < count; i++) {
+      file.println(records[i]);
+    }
+    file.print(bootCount);
+    file.print(',');
+    file.print(uptimeSec);
+    file.print(',');
+    file.println(getResetReasonString(reason));
     file.close();
-    Serial.println("[RH] write OK");
+    Serial.printf("[RH] wrote %u records OK\n", count - keepStart + 1);
   } else {
     Serial.println("[RH] write FAILED");
   }
 }
 
 void resetHistoryGetJson(String &output) {
+  output = "{\"r\":[";
+
   File file = LittleFS.open(RESET_HISTORY_FILE, "r");
   if (file) {
-    output = file.readString();
-    Serial.printf("[RH] getJson: %u bytes\n", output.length());
+    bool first = true;
+    while (file.available()) {
+      String line = file.readStringUntil('\n');
+      line.trim();
+      if (line.length() == 0) continue;
+
+      int c1 = line.indexOf(',');
+      int c2 = line.indexOf(',', c1 + 1);
+      if (c1 < 0 || c2 < 0) continue;
+
+      if (!first) output += ',';
+      first = false;
+
+      output += "{\"b\":";
+      output += line.substring(0, c1);
+      output += ",\"u\":";
+      output += line.substring(c1 + 1, c2);
+      output += ",\"rs\":\"";
+      output += line.substring(c2 + 1);
+      output += "\"}";
+    }
     file.close();
+    Serial.printf("[RH] getJson: %u bytes\n", output.length() + 2);
   } else {
-    output = "{\"r\":[]}";
     Serial.println("[RH] getJson: file not found");
   }
+
+  output += "]}";
 }

@@ -1,11 +1,20 @@
 const RESET_REASONS = {
-  1: "Power On",
-  3: "Restart",
-  4: "Crash",
-  5: "Int WDT",
-  6: "Task WDT",
-  7: "WDT",
-  9: "Brownout",
+  0: "Reset reason can not be determined",
+  1: "Reset due to power-on event",
+  2: "Reset by external pin (not applicable for ESP32)",
+  3: "Software reset via esp_restart",
+  4: "Software reset due to exception/panic",
+  5: "Reset (software or hardware) due to interrupt watchdog",
+  6: "Reset due to task watchdog",
+  7: "Reset due to other watchdogs",
+  8: "Reset after exiting deep sleep mode",
+  9: "Brownout reset (software or hardware)",
+  10: "Reset over SDIO",
+  11: "Reset by USB peripheral",
+  12: "Reset by JTAG",
+  13: "Reset due to efuse error",
+  14: "Reset due to power glitch detected",
+  15: "Reset due to CPU lock up (double exception)",
 }
 
 const state = {

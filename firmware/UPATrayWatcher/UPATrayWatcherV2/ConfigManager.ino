@@ -1,3 +1,5 @@
+#include <ArduinoJson.h>
+
 void setDefaultTimerConfig() {
   trayHoldMs = DEFAULT_TRAY_HOLD_MS;
   warningThresholds[0] = DEFAULT_WARN_THRESHOLD_1_MS;
@@ -108,4 +110,71 @@ String buildConfigJson() {
   json += "}";
 
   return json;
+}
+
+String getResetReasonString(uint8_t reason) {
+  switch (reason) {
+    case ESP_RST_POWERON: return "POWERON";
+    case ESP_RST_SW: return "SW_RESET";
+    case ESP_RST_PANIC: return "PANIC";
+    case ESP_RST_INT_WDT: return "INT_WDT";
+    case ESP_RST_TASK_WDT: return "TASK_WDT";
+    case ESP_RST_WDT: return "HW_WDT";
+    case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
+    case ESP_RST_BROWNOUT: return "BROWNOUT";
+    case ESP_RST_SDIO: return "SDIO";
+    default: return "UNKNOWN";
+  }
+}
+
+void resetHistoryAddRecord(uint8_t reason, uint32_t uptimeSec) {
+  Serial.printf("[RH] addRecord: boot=%lu uptime=%lu reason=%u\n", bootCount, uptimeSec, reason);
+  JsonDocument doc;
+  JsonArray records;
+
+  File file = LittleFS.open(RESET_HISTORY_FILE, "r");
+  if (file) {
+    Serial.printf("[RH] file exists, size=%u\n", file.size());
+    deserializeJson(doc, file);
+    file.close();
+  } else {
+    Serial.println("[RH] file not found, starting fresh");
+  }
+
+  records = doc["r"].as<JsonArray>();
+  if (records.isNull()) {
+    records = doc["r"].to<JsonArray>();
+  }
+
+  while (records.size() >= RESET_HISTORY_MAX) {
+    records.remove(0);
+  }
+
+  JsonObject rec = records.add();
+  rec["b"] = bootCount;
+  rec["u"] = uptimeSec;
+  rec["rs"] = getResetReasonString(reason);
+
+  Serial.printf("[RH] saving %u records\n", records.size());
+
+  file = LittleFS.open(RESET_HISTORY_FILE, "w");
+  if (file) {
+    serializeJson(doc, file);
+    file.close();
+    Serial.println("[RH] write OK");
+  } else {
+    Serial.println("[RH] write FAILED");
+  }
+}
+
+void resetHistoryGetJson(String &output) {
+  File file = LittleFS.open(RESET_HISTORY_FILE, "r");
+  if (file) {
+    output = file.readString();
+    Serial.printf("[RH] getJson: %u bytes\n", output.length());
+    file.close();
+  } else {
+    output = "{\"r\":[]}";
+    Serial.println("[RH] getJson: file not found");
+  }
 }

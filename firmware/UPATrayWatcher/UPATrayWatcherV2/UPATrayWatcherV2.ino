@@ -63,6 +63,8 @@ volatile bool sensorDataUpdated = false;
 TaskHandle_t vl53l0xTaskHandle = NULL;
 
 uint8_t lastResetReason = ESP_RST_POWERON;
+RTC_DATA_ATTR uint32_t bootCount = 0;
+RTC_DATA_ATTR uint32_t lastCleanUptimeSec = 0;
 
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
   150UL,
@@ -100,8 +102,16 @@ void setup() {
   lastResetReason = esp_reset_reason();
   printResetReason();
   initConfig();
+
 #if ENABLE_WEB_SERVER
   initWebServer();
+  bootCount++;
+  Serial.printf("[RH] setup: bootCount=%lu reason=%u uptime=%lu\n", bootCount, lastResetReason, lastCleanUptimeSec);
+  resetHistoryAddRecord(lastResetReason, lastCleanUptimeSec);
+#else
+  bootCount++;
+  Serial.printf("[RH] setup: bootCount=%lu reason=%u uptime=%lu\n", bootCount, lastResetReason, lastCleanUptimeSec);
+  resetHistoryAddRecord(lastResetReason, lastCleanUptimeSec);
 #endif
   initRelay();
   initAlarm();
@@ -141,4 +151,10 @@ void loop() {
 
   updateAlarm();
   updateIndicator();
+
+  static uint32_t lastUptimeSave = 0;
+  if (now - lastUptimeSave >= RESET_HISTORY_UPTIME_SAVE_MS) {
+    lastUptimeSave = now;
+    lastCleanUptimeSec = now / 1000;
+  }
 }

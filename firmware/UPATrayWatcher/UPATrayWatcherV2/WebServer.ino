@@ -182,6 +182,12 @@ void initWebServer() {
     request->send(200, "application/json", json);
   });
 
+  server.on("/api/reset-history", HTTP_GET, [](AsyncWebServerRequest *request) {
+    String json;
+    resetHistoryGetJson(json);
+    request->send(200, "application/json", json);
+  });
+
   server.on("/api/restart", HTTP_POST, [](AsyncWebServerRequest *request) {
     request->send(200, "text/plain", "restarting");
     delay(100);

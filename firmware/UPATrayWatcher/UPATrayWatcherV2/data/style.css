@@ -212,6 +212,59 @@ small {
   margin: 0;
 }
 
+.health-details {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.health-details summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--blue);
+}
+
+.reset-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  font-size: 12px;
+}
+
+.reset-table th {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.reset-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text);
+}
+
+.reset-table tr.alt td {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.health-btn {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 14px;
+  margin-top: 8px;
+}
+
+.health-btn:hover {
+  background: var(--panel-2);
+}
+
 @media (max-width: 820px) {
   .grid {
     grid-template-columns: 1fr;

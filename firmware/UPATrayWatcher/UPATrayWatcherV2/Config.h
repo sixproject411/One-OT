@@ -93,4 +93,8 @@
 
 #define SERIAL_BAUD 115200
 
+#define RESET_HISTORY_FILE "/reset_history.json"
+#define RESET_HISTORY_MAX 50
+#define RESET_HISTORY_UPTIME_SAVE_MS 60000UL
+
 #endif

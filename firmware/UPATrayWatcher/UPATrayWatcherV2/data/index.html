@@ -95,6 +95,14 @@
           <span>Last Reset</span>
           <b id="reset-reason">--</b>
         </div>
+        <details class="health-details" id="reset-history-details">
+          <summary>Reset History (<span id="reset-count">0</span>)</summary>
+          <table class="reset-table">
+            <thead><tr><th>No</th><th>Uptime</th><th>Reason</th></tr></thead>
+            <tbody id="reset-history-body"></tbody>
+          </table>
+          <button type="button" id="reset-history-refresh" class="health-btn">Refresh</button>
+        </details>
       </article>
 
       <article class="card span-2 config-card">
@@ -119,6 +127,6 @@
       </article>
     </section>
   </main>
-  <script src="/script.js?v=9"></script>
+  <script src="/script.js?v=10"></script>
 </body>
 </html>

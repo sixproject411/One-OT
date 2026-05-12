@@ -89,13 +89,13 @@ void printResetReason() {
   Serial.print("Reset reason: ");
 
   switch (lastResetReason) {
-    case ESP_RST_POWERON:  Serial.println("POWER_ON"); break;
+    case ESP_RST_POWERON: Serial.println("POWER_ON"); break;
     case ESP_RST_BROWNOUT: Serial.println("BROWNOUT (power drop)"); break;
     case ESP_RST_TASK_WDT: Serial.println("TASK_WDT (task hang)"); break;
-    case ESP_RST_PANIC:    Serial.println("PANIC (exception)"); break;
-    case ESP_RST_SW:       Serial.println("SOFTWARE (ESP.restart)"); break;
-    case ESP_RST_INT_WDT:  Serial.println("INT_WDT (ISR hang)"); break;
-    case ESP_RST_WDT:      Serial.println("HW_WDT"); break;
-    default:               Serial.println(lastResetReason); break;
+    case ESP_RST_PANIC: Serial.println("PANIC (exception)"); break;
+    case ESP_RST_SW: Serial.println("SOFTWARE (ESP.restart)"); break;
+    case ESP_RST_INT_WDT: Serial.println("INT_WDT (ISR hang)"); break;
+    case ESP_RST_WDT: Serial.println("HW_WDT"); break;
+    default: Serial.println(lastResetReason); break;
   }
 }

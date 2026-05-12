@@ -37,6 +37,8 @@ const nodes = {
   configReset: document.getElementById("config-reset"),
   espRestart: document.getElementById("esp-restart"),
   configMessage: document.getElementById("config-message"),
+  resetCount: document.getElementById("reset-count"),
+  resetHistoryBody: document.getElementById("reset-history-body"),
   hold: document.getElementById("hold"),
   warn1: document.getElementById("warn1"),
   warn2: document.getElementById("warn2"),
@@ -247,6 +249,25 @@ async function fetchStatus() {
   }
 }
 
+async function loadResetHistory() {
+  try {
+    const response = await fetch("/api/reset-history", { cache: "no-store" })
+    if (!response.ok) throw new Error("history fetch failed")
+    const data = await response.json()
+    const records = data.r || []
+    nodes.resetCount.textContent = records.length
+    nodes.resetHistoryBody.innerHTML = ""
+    for (const rec of records) {
+      const tr = document.createElement("tr")
+      if (nodes.resetHistoryBody.children.length % 2) tr.classList.add("alt")
+      tr.innerHTML = `<td>${rec.b}</td><td>${formatUptime(rec.u)}</td><td>${rec.rs}</td>`
+      nodes.resetHistoryBody.appendChild(tr)
+    }
+  } catch (error) {
+    console.error(error)
+  }
+}
+
 function startPolling() {
   fetchStatus()
 
@@ -260,7 +281,9 @@ function startPolling() {
 window.addEventListener("load", () => {
   startPolling()
   loadConfig()
+  loadResetHistory()
   nodes.configForm.addEventListener("submit", saveConfig)
   nodes.configReset.addEventListener("click", resetConfig)
   nodes.espRestart.addEventListener("click", restartEsp)
+  document.getElementById("reset-history-refresh").addEventListener("click", loadResetHistory)
 })

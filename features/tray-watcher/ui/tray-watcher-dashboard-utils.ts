@@ -148,3 +148,19 @@ export function getJourneyCaption(status: TrayWatcherNodeStatus | null): string 
 
   return "Semua sensor utama merespons normal"
 }
+
+export function getJourneyStage(status: TrayWatcherNodeStatus | null): number {
+  if (!status) {
+    return 0
+  }
+
+  if (status.s2) {
+    return 3
+  }
+
+  if (status.s1) {
+    return 2
+  }
+
+  return 1
+}

@@ -1,4 +1,4 @@
-import { Cpu, Radio } from "lucide-react"
+import { Dot, Radio } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -22,18 +22,13 @@ export function TrayWatcherNodeSelector({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.28em] text-muted-foreground">
-            Mesh Nodes
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Pilih node untuk melihat tray table secara detail.
-          </p>
-        </div>
-        <Badge variant="outline">{nodes.length} connected</Badge>
+        <p className="text-xs font-semibold uppercase tracking-[0.28em] text-muted-foreground">
+          Active Mesh Nodes
+        </p>
+        <Badge variant="outline">{nodes.length} nodes</Badge>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {nodes.map((node) => {
           const isSelected = node.id === selectedNodeId
           const isOnline = isNodeOnline(node, now)
@@ -47,16 +42,14 @@ export function TrayWatcherNodeSelector({
             >
               <Card
                 className={cn(
-                  "h-full border-border/60 transition-colors transition-shadow hover:border-primary/40 hover:shadow-sm",
+                  "h-full border-border/60 bg-card/70 transition-colors hover:border-primary/40",
                   isSelected && "border-primary/50 bg-primary/5 shadow-sm"
                 )}
               >
-                <CardContent className="flex h-full flex-col gap-4 p-4">
+                <CardContent className="flex h-full flex-col gap-3 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="space-y-1">
-                      <p className="text-xs uppercase tracking-[0.24em] text-muted-foreground">
-                        Node ID
-                      </p>
+                      <p className="text-xs uppercase tracking-[0.24em] text-muted-foreground">Node</p>
                       <p className="text-lg font-semibold text-foreground">{node.id}</p>
                     </div>
                     <Badge variant={isOnline ? "secondary" : "outline"}>
@@ -64,25 +57,18 @@ export function TrayWatcherNodeSelector({
                     </Badge>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-xl border border-border/60 bg-background/70 p-3">
-                      <div className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                        <Cpu className="h-3.5 w-3.5" />
-                        Uptime
-                      </div>
-                      <p className="mt-2 text-sm font-semibold text-foreground">
-                        {formatTimer(node.status?.up ?? 0)}
-                      </p>
-                    </div>
-                    <div className="rounded-xl border border-border/60 bg-background/70 p-3">
-                      <div className="flex items-center gap-2 text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                        <Radio className="h-3.5 w-3.5" />
-                        Slots
-                      </div>
-                      <p className="mt-2 text-sm font-semibold text-foreground">
-                        S1 {node.status?.s1 ? "ON" : "OFF"} · S2 {node.status?.s2 ? "ON" : "OFF"}
-                      </p>
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <span className="inline-flex items-center rounded-full bg-muted px-3 py-1.5">
+                      Uptime {formatTimer(node.status?.up ?? 0)}
+                    </span>
+                    <span className="inline-flex items-center rounded-full bg-muted px-3 py-1.5">
+                      <Radio className="mr-1.5 h-3.5 w-3.5" />
+                      S1 {node.status?.s1 ? "ON" : "OFF"}
+                    </span>
+                    <span className="inline-flex items-center rounded-full bg-muted px-3 py-1.5">
+                      <Dot className="mr-1 h-4 w-4" />
+                      S2 {node.status?.s2 ? "ON" : "OFF"}
+                    </span>
                   </div>
                 </CardContent>
               </Card>

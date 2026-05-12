@@ -4,6 +4,7 @@
 
 #include <UPAMesh.h>
 #include <FirebaseClient.h>
+#include <WiFiClientSecure.h>
 #include <WiFi.h>
 #include "Config.h"
 
@@ -17,7 +18,8 @@ static void setSsl(SSL_CLIENT &ssl) {
 UPAMesh mesh;
 
 SSL_CLIENT ssl_client;
-AsyncClient aClient(ssl_client);
+using FirebaseAsyncClient = AsyncClientClass;
+FirebaseAsyncClient aClient(ssl_client);
 UserAuth userAuth(FIREBASE_API_KEY, FIREBASE_AUTH_EMAIL, FIREBASE_AUTH_PASSWORD, FIREBASE_AUTH_EXPIRE_PERIOD);
 FirebaseApp app;
 RealtimeDatabase Database;

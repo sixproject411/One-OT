@@ -1,9 +1,12 @@
 #include "UPAMesh.h"
 
 UPAMesh::UPAMesh()
-    : role(UPA_MESH_NODE),
+    : mesh(),
+      role(UPA_MESH_NODE),
       started(false),
       hasStationConfig(false),
+      stationSsid(),
+      stationPassword(),
       announceMessage("__bridge__"),
       announceIntervalMs(2000),
       lastAnnounceAt(0),
@@ -11,7 +14,9 @@ UPAMesh::UPAMesh()
       receiveCallback(nullptr),
       newConnectionCallback(nullptr),
       droppedConnectionCallback(nullptr),
-      changedConnectionsCallback(nullptr) {}
+      changedConnectionsCallback(nullptr),
+      nodeDelayCallback(nullptr),
+      timeAdjustedCallback(nullptr) {}
 
 void UPAMesh::setStationConfig(const char* ssid, const char* password) {
   stationSsid = ssid ? ssid : "";
@@ -54,6 +59,12 @@ void UPAMesh::begin(UPAMeshRole meshRole, const char* prefix,
   mesh.onDroppedConnection(
       [this](uint32_t nodeId) { handleDroppedConnection(nodeId); });
   mesh.onChangedConnections([this]() { handleChangedConnections(); });
+  mesh.onNodeDelayReceived([this](uint32_t nodeId, int32_t delay) {
+    if (nodeDelayCallback) nodeDelayCallback(nodeId, delay);
+  });
+  mesh.onNodeTimeAdjusted([this](int32_t offset) {
+    if (timeAdjustedCallback) timeAdjustedCallback(offset);
+  });
 
   started = true;
 }
@@ -109,6 +120,22 @@ void UPAMesh::onDroppedConnection(UPAMeshConnectionCallback callback) {
 
 void UPAMesh::onChangedConnections(UPAMeshChangedConnectionsCallback callback) {
   changedConnectionsCallback = callback;
+}
+
+void UPAMesh::onNodeDelayReceived(UPAMeshDelayCallback callback) {
+  nodeDelayCallback = callback;
+}
+
+void UPAMesh::onNodeTimeAdjusted(UPAMeshTimeAdjustedCallback callback) {
+  timeAdjustedCallback = callback;
+}
+
+void UPAMesh::setDebugMsgTypes(uint16_t types) {
+  mesh.setDebugMsgTypes(types);
+}
+
+void UPAMesh::setHostname(const char* hostname) {
+  mesh.setHostname(hostname);
 }
 
 UPAMeshRole UPAMesh::getRole() const {

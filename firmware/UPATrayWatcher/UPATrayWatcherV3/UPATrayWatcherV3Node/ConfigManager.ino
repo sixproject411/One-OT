@@ -42,10 +42,6 @@ bool isTimerConfigValid(unsigned long holdMs, unsigned long warn1Ms, unsigned lo
   return true;
 }
 
-bool isCurrentTimerConfigValid(String &error) {
-  return isTimerConfigValid(trayHoldMs, warningThresholds[0], warningThresholds[1], warningThresholds[2], warningThresholds[3], warningThresholds[4], error);
-}
-
 void applyTimerConfig(unsigned long holdMs, unsigned long warn1Ms, unsigned long warn2Ms, unsigned long warn3Ms, unsigned long warn4Ms, unsigned long warn5Ms) {
   trayHoldMs = holdMs;
   warningThresholds[0] = warn1Ms;
@@ -84,30 +80,9 @@ void initConfig() {
   configPrefs.end();
 
   String error;
-  if (!isCurrentTimerConfigValid(error)) {
+  if (!isTimerConfigValid(trayHoldMs, warningThresholds[0], warningThresholds[1], warningThresholds[2], warningThresholds[3], warningThresholds[4], error)) {
     resetTimerConfigToDefaults();
   }
-}
-
-String buildConfigJson() {
-  String json;
-  json.reserve(256);
-
-  json += "{\"trayHoldMs\":";
-  json += trayHoldMs;
-  json += ",\"warnThreshold1Ms\":";
-  json += warningThresholds[0];
-  json += ",\"warnThreshold2Ms\":";
-  json += warningThresholds[1];
-  json += ",\"warnThreshold3Ms\":";
-  json += warningThresholds[2];
-  json += ",\"warnThreshold4Ms\":";
-  json += warningThresholds[3];
-  json += ",\"warnThreshold5Ms\":";
-  json += warningThresholds[4];
-  json += "}";
-
-  return json;
 }
 
 String getResetReasonString(uint8_t reason) {
@@ -128,82 +103,4 @@ String getResetReasonString(uint8_t reason) {
     case ESP_RST_CPU_LOCKUP: return "CPU_LOCKUP";
     default: return "UNKNOWN";
   }
-}
-
-void resetHistoryAddRecord(uint8_t reason, uint32_t uptimeSec) {
-  Serial.printf("[RH] addRecord: boot=%lu uptime=%lu reason=%u\n", bootCount, uptimeSec, reason);
-
-  String records[RESET_HISTORY_MAX];
-  int count = 0;
-
-  File file = LittleFS.open(RESET_HISTORY_FILE, "r");
-  if (file) {
-    while (file.available() && count < RESET_HISTORY_MAX) {
-      String line = file.readStringUntil('\n');
-      line.trim();
-      if (line.length() > 0) {
-        records[count++] = line;
-      }
-    }
-    file.close();
-    Serial.printf("[RH] read %u existing lines\n", count);
-  } else {
-    Serial.println("[RH] file not found, starting fresh");
-  }
-
-  int keepStart = 0;
-  if (count >= RESET_HISTORY_MAX) {
-    keepStart = count - (RESET_HISTORY_MAX - 1);
-  }
-
-  file = LittleFS.open(RESET_HISTORY_FILE, "w");
-  if (file) {
-    for (int i = keepStart; i < count; i++) {
-      file.println(records[i]);
-    }
-    file.print(bootCount);
-    file.print(',');
-    file.print(uptimeSec);
-    file.print(',');
-    file.println(getResetReasonString(reason));
-    file.close();
-    Serial.printf("[RH] wrote %u records OK\n", count - keepStart + 1);
-  } else {
-    Serial.println("[RH] write FAILED");
-  }
-}
-
-void resetHistoryGetJson(String &output) {
-  output = "{\"r\":[";
-
-  File file = LittleFS.open(RESET_HISTORY_FILE, "r");
-  if (file) {
-    bool first = true;
-    while (file.available()) {
-      String line = file.readStringUntil('\n');
-      line.trim();
-      if (line.length() == 0) continue;
-
-      int c1 = line.indexOf(',');
-      int c2 = line.indexOf(',', c1 + 1);
-      if (c1 < 0 || c2 < 0) continue;
-
-      if (!first) output += ',';
-      first = false;
-
-      output += "{\"b\":";
-      output += line.substring(0, c1);
-      output += ",\"u\":";
-      output += line.substring(c1 + 1, c2);
-      output += ",\"rs\":\"";
-      output += line.substring(c2 + 1);
-      output += "\"}";
-    }
-    file.close();
-    Serial.printf("[RH] getJson: %u bytes\n", output.length() + 2);
-  } else {
-    Serial.println("[RH] getJson: file not found");
-  }
-
-  output += "]}";
 }

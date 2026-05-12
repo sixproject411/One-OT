@@ -1,9 +1,11 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+#define _TASK_THREAD_SAFE 1
+
 #define PIN_DHT 25
-#define PIN_SDA_1 16  // 18
-#define PIN_SCL_1 17  // 19
+#define PIN_SDA_1 16
+#define PIN_SCL_1 17
 #define PIN_SDA_2 21
 #define PIN_SCL_2 22
 #define PIN_RELAY_BUZZER 33
@@ -31,12 +33,10 @@
 #define VL53L0X_MIN_SIGNAL_MM 5
 #define VL53L0X_MAX_SIGNAL_MM 2000
 
-
-#define WIFI_AP_SSID_PREFIX "UPA-TrayWatcher"
-#define WIFI_AP_PASS ""
-#define HTTP_PORT 80
-#define ENABLE_WEB_SERVER 1
-#define WEB_SERVER_STATUS_INTERVAL_MS 1000UL
+#define MESH_PREFIX "UPA-TrayWatcher"
+#define MESH_PASSWORD "12345678"
+#define MESH_PORT 5555
+#define NODE_SEND_INTERVAL_MS 5000UL
 
 #define RELAY_ACTIVE_LEVEL LOW
 #define RELAY_INACTIVE_LEVEL HIGH
@@ -92,9 +92,5 @@
 #define INDICATOR_END_GAP_MS 500UL
 
 #define SERIAL_BAUD 115200
-
-#define RESET_HISTORY_FILE "/reset_history.csv"
-#define RESET_HISTORY_MAX 50
-#define RESET_HISTORY_UPTIME_SAVE_MS 60000UL
 
 #endif

@@ -4,7 +4,7 @@
 #define MESH_PREFIX "UPA-TrayWatcher"
 #define MESH_PASSWORD "12345678"
 #define MESH_PORT 5555
-#define MESH_CHANNEL 6
+#define MESH_CHANNEL 1
 
 #define STATION_SSID "A71"
 #define STATION_PASSWORD "00000000"

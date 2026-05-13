@@ -103,6 +103,9 @@ void sendNodeStatus() {
   json.reserve(270);
   json += "{\"id\":";
   json += mesh.getNodeId();
+  json += ",\"did\":\"";
+  json += DEVICE_ID;
+  json += "\"";
   json += ",\"b\":";
   json += bootCount;
   if (!resetReasonSent) {

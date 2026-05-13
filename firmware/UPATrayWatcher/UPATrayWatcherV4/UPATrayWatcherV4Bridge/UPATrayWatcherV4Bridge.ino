@@ -3,6 +3,7 @@
 #define _TASK_THREAD_SAFE 1
 
 #include <WiFi.h>
+#include <FirebaseJson.h>
 #include <UPAMesh.h>
 #include "ExampleFunctions.h"
 #include "Config.h"
@@ -79,9 +80,17 @@ void handleReceive(uint32_t from, const String &msg) {
   json += ",\"ts\":{\".sv\":\"timestamp\"}";
   json += "}";
 
-  String path = String("/projects/UPATrayWatcher/devices/") + from + "/status";
+  String deviceId = String(from);
+  FirebaseJson fJson(msg);
+  FirebaseJsonData fData;
+  if (fJson.get(fData, "did") && fData.success) {
+    String did = fData.to<String>();
+    if (did.length() > 0) deviceId = did;
+  }
+
+  String path = String("/projects/UPATrayWatcher/devices/") + deviceId + "/status";
   Database.set<object_t>(aClient, path, object_t(json), fbResult);
-  Serial.println("FB set OK");
+  Serial.printf("FB set %s OK\n", path.c_str());
 }
 
 void setup() {

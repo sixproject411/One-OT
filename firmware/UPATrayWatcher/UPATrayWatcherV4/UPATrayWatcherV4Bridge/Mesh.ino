@@ -27,11 +27,47 @@ void handleReceive(uint32_t from, const String &msg) {
 
   FirebaseJson fJson(msg);
   FirebaseJsonData fData;
+  String messageType = "";
+  bool hasType = fJson.get(fData, "type") && fData.success;
+  if (hasType) {
+    messageType = fData.to<String>();
+  }
 
   String deviceId = String(from);
   if (fJson.get(fData, "did") && fData.success) {
     String did = fData.to<String>();
     if (did.length() > 0) deviceId = did;
+  } else if (fJson.get(fData, "deviceId") && fData.success) {
+    String namedDeviceId = fData.to<String>();
+    if (namedDeviceId.length() > 0) deviceId = namedDeviceId;
+  }
+
+  DeviceEntry *device = getOrCreateDevice(deviceId, from);
+  if (device == nullptr) {
+    return;
+  }
+
+  if (hasType && messageType == "ack") {
+    if (!device->pendingActive) {
+      return;
+    }
+
+    if (!(fJson.get(fData, "msgId") && fData.success)) {
+      return;
+    }
+
+    String msgId = fData.to<String>();
+    if (msgId != device->pendingMsgId) {
+      return;
+    }
+
+    device->lastAckedRequestedAt = device->pendingRequestedAt;
+    if (canEnqueue()) {
+      Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), fbResult);
+    }
+    clearPendingControl(device);
+    Serial.printf("CFG ack %s req=%llu\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
+    return;
   }
 
   if (fJson.get(fData, "rr") && fData.success) {

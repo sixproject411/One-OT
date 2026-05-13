@@ -1,3 +1,5 @@
+"use client"
+
 import type { ReactNode } from "react"
 
 import {
@@ -22,6 +24,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import type { TrayWatcherNodeSnapshot } from "@/features/tray-watcher/data/realtime"
+import { TrayWatcherConfigDialog } from "@/features/tray-watcher/ui/tray-watcher-config-dialog"
 import {
   formatConfigMs,
   formatDistance,
@@ -32,6 +35,7 @@ import {
   getResetReasonLabel,
   isNodeOnline,
 } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
+import { useRole } from "@/lib/hooks/use-role"
 
 interface TrayWatcherDetailSheetProps {
   node: TrayWatcherNodeSnapshot
@@ -41,6 +45,7 @@ interface TrayWatcherDetailSheetProps {
 export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProps) {
   const status = node.status
   const online = isNodeOnline(node, now)
+  const { isAdmin } = useRole()
 
   return (
     <Sheet>
@@ -112,6 +117,7 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
             <SectionCard
               title="Config"
               icon={<Settings className="h-4 w-4" />}
+              action={isAdmin ? <TrayWatcherConfigDialog nodeId={node.id} status={status} /> : null}
               items={[
                 { label: "Hold Timer", value: formatConfigMs(status.holdMs) },
                 { label: "Warn 1", value: formatConfigMs(status.w1 ?? 0) },
@@ -162,21 +168,26 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
 function SectionCard({
   title,
   icon,
+  action,
   items,
 }: {
   title: string
   icon: ReactNode
+  action?: ReactNode
   items: { label: string; value: string }[]
 }) {
   return (
     <Card className="border-border/60">
       <CardContent className="space-y-4 p-4">
-        <div className="flex items-center gap-2 text-foreground">
-          <div className="rounded-xl bg-primary/10 p-2 text-primary">{icon}</div>
-          <div>
-            <p className="text-sm font-medium">{title}</p>
-            <p className="text-xs text-muted-foreground">Secondary telemetry and diagnostics</p>
+        <div className="flex items-start justify-between gap-3 text-foreground">
+          <div className="flex items-center gap-2">
+            <div className="rounded-xl bg-primary/10 p-2 text-primary">{icon}</div>
+            <div>
+              <p className="text-sm font-medium">{title}</p>
+              <p className="text-xs text-muted-foreground">Secondary telemetry and diagnostics</p>
+            </div>
           </div>
+          {action}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {items.map((item) => (

@@ -15,6 +15,20 @@ struct DeviceAlarmState {
   uint8_t lastAlarm;
 };
 
+struct DeviceEntry {
+  bool active;
+  String deviceId;
+  uint32_t nodeId;
+  unsigned long lastControlPollMs;
+  uint64_t lastAckedRequestedAt;
+  uint64_t pendingRequestedAt;
+  String pendingMsgId;
+  String pendingPayload;
+  unsigned long pendingSentMs;
+  uint8_t pendingRetryCount;
+  bool pendingActive;
+};
+
 UPAMesh mesh;
 
 SSL_CLIENT ssl_client;
@@ -25,11 +39,15 @@ FirebaseApp app;
 RealtimeDatabase Database;
 Firestore::Documents Docs;
 AsyncResult fbResult;
+AsyncResult controlResult;
 
 bool fbInitialized = false;
 bool timeReady = false;
 DeviceAlarmState deviceAlarmStates[FIREBASE_ASYNC_QUEUE_LIMIT];
 size_t deviceAlarmStateCount = 0;
+DeviceEntry devices[FIREBASE_ASYNC_QUEUE_LIMIT];
+size_t deviceCount = 0;
+String pendingControlDeviceId = "";
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
@@ -42,14 +60,7 @@ void setup() {
 
 void loop() {
   mesh.loop();
-  initFirebase();
-  if (fbInitialized) {
-    app.loop();
-    processResult(fbResult);
-    if (WiFi.status() != WL_CONNECTED) {
-      aClient.stopAsync(true);
-    }
-  }
+  handleFirebaseTasks();
 
   static unsigned long lastStatusLogAt = 0;
   unsigned long nowMs = millis();

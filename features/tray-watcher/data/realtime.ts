@@ -1,4 +1,4 @@
-import { onValue, ref, remove, set } from "firebase/database"
+import { onValue, ref, remove, set, update } from "firebase/database"
 
 import { rtdb } from "@/lib/firebase/rtdb"
 
@@ -40,6 +40,17 @@ export interface TrayWatcherNodeSnapshot {
   receivedAt: number | null
 }
 
+export interface TrayWatcherControlPayload {
+  holdMs: number
+  w1: number
+  w2: number
+  w3: number
+  w4: number
+  w5: number
+  lastRequestedAt: number
+  lastAckedAt?: number
+}
+
 interface RawNodeEntry {
   status?: Partial<TrayWatcherNodeStatus>
   info?: TrayWatcherDeviceInfo
@@ -47,6 +58,10 @@ interface RawNodeEntry {
 
 function getDevicesPath(): string {
   return "/projects/UPATrayWatcher/devices"
+}
+
+function getDeviceControlPath(deviceId: string): string {
+  return `${getDevicesPath()}/${deviceId}/control`
 }
 
 function toFiniteNumber(value: unknown, fallback = 0): number {
@@ -218,4 +233,15 @@ export async function updateTrayWatcherInfo(
 export async function deleteTrayWatcherDevice(nodeId: string): Promise<void> {
   const deviceRef = ref(rtdb, `${getDevicesPath()}/${nodeId}`)
   await remove(deviceRef)
+}
+
+export async function sendTrayWatcherConfig(
+  deviceId: string,
+  config: Omit<TrayWatcherControlPayload, "lastRequestedAt" | "lastAckedAt">
+): Promise<void> {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  await update(controlRef, {
+    ...config,
+    lastRequestedAt: Date.now(),
+  })
 }

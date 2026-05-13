@@ -120,3 +120,27 @@ void initFirebase() {
   fbInitialized = true;
   Serial.println("FB init OK");
 }
+
+void handleFirebaseTasks() {
+  initFirebase();
+  if (!fbInitialized) {
+    return;
+  }
+
+  app.loop();
+  processResult(fbResult);
+  processResult(controlResult);
+  processControlResult(controlResult);
+
+  if (WiFi.status() != WL_CONNECTED) {
+    aClient.stopAsync(true);
+    return;
+  }
+
+  if (!app.ready()) {
+    return;
+  }
+
+  handlePendingControlRetries();
+  pollControlIfDue();
+}

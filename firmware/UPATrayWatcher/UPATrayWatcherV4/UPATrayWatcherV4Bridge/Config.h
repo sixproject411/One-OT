@@ -6,8 +6,8 @@
 #define MESH_PORT 5555
 #define MESH_CHANNEL 1
 
-#define STATION_SSID "INDIHOME"
-#define STATION_PASSWORD "sayatidaktahu"
+#define STATION_SSID "A71"
+#define STATION_PASSWORD "00000000"
 
 #define FIREBASE_API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
 #define FIREBASE_DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com/"

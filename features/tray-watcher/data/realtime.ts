@@ -140,3 +140,27 @@ export function subscribeTrayWatcherNodes(
     }
   )
 }
+
+export function subscribeTrayWatcherNode(
+  nodeId: string,
+  onData: (node: TrayWatcherNodeSnapshot) => void,
+  onError?: (error: Error) => void
+): () => void {
+  const statusRef = ref(rtdb, `${getDevicesPath()}/${nodeId}/status`)
+
+  return onValue(
+    statusRef,
+    (snapshot) => {
+      const rawStatus = snapshot.val()
+
+      onData({
+        id: nodeId,
+        status: normalizeNodeStatus(rawStatus, nodeId),
+        receivedAt: Date.now(),
+      })
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}

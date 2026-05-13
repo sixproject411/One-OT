@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { Dot, Radio } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -8,16 +9,14 @@ import { formatTimer, isNodeOnline } from "@/features/tray-watcher/ui/tray-watch
 
 interface TrayWatcherNodeSelectorProps {
   nodes: TrayWatcherNodeSnapshot[]
-  selectedNodeId: string | null
   now: number
-  onSelect: (nodeId: string) => void
+  basePath: string
 }
 
 export function TrayWatcherNodeSelector({
   nodes,
-  selectedNodeId,
   now,
-  onSelect,
+  basePath,
 }: TrayWatcherNodeSelectorProps) {
   return (
     <div className="space-y-3">
@@ -30,20 +29,17 @@ export function TrayWatcherNodeSelector({
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {nodes.map((node) => {
-          const isSelected = node.id === selectedNodeId
           const isOnline = isNodeOnline(node, now)
 
           return (
-            <button
+            <Link
               key={node.id}
-              type="button"
-              onClick={() => onSelect(node.id)}
+              href={`${basePath}/${node.id}`}
               className="text-left"
             >
               <Card
                 className={cn(
-                  "h-full border-border/60 bg-card/70 transition-colors hover:border-primary/40",
-                  isSelected && "border-primary/50 bg-primary/5 shadow-sm"
+                  "h-full cursor-pointer border-border/60 bg-card/70 transition-colors hover:border-primary/40 hover:shadow-sm"
                 )}
               >
                 <CardContent className="flex h-full flex-col gap-3 p-4">
@@ -72,7 +68,7 @@ export function TrayWatcherNodeSelector({
                   </div>
                 </CardContent>
               </Card>
-            </button>
+            </Link>
           )
         })}
       </div>

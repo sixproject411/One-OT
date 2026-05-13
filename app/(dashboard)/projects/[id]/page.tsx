@@ -40,6 +40,7 @@ export default async function ProjectDetailPage({
         projectDescription={project.description}
         iconName={project.iconName}
         accentColor={project.accentColor}
+        projectId={id}
       />
     )
   } else if (project.id === "mixer-automation") {

@@ -1,0 +1,197 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
+import { ArrowLeft, Package2 } from "lucide-react"
+
+import { Badge } from "@/components/ui/badge"
+import { Card, CardContent } from "@/components/ui/card"
+import {
+  subscribeTrayWatcherNode,
+  type TrayWatcherNodeSnapshot,
+} from "@/features/tray-watcher/data/realtime"
+import {
+  formatMetric,
+  formatTimer,
+  getAlarmPatternLabel,
+  getResetReasonLabel,
+  isNodeOnline,
+} from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
+import { TrayWatcherDetailSheet } from "@/features/tray-watcher/ui/tray-watcher-detail-sheet"
+import { TrayWatcherProductionTable } from "@/features/tray-watcher/ui/tray-watcher-production-table"
+import type { AccentColor } from "@/lib/constants/project-config"
+import { getAccentClasses } from "@/lib/constants/project-config"
+import { cn } from "@/lib/utils"
+
+interface TrayWatcherNodeDetailProps {
+  projectName: string
+  projectDescription: string
+  iconName: string
+  accentColor: AccentColor
+  projectId: string
+  nodeId: string
+}
+
+export function TrayWatcherNodeDetail({
+  projectName,
+  projectDescription: _projectDescription,
+  iconName: _iconName,
+  accentColor,
+  projectId,
+  nodeId,
+}: TrayWatcherNodeDetailProps) {
+  const [node, setNode] = useState<TrayWatcherNodeSnapshot | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const accent = getAccentClasses(accentColor)
+
+  useEffect(() => {
+    const unsub = subscribeTrayWatcherNode(
+      nodeId,
+      (data) => {
+        setNode(data)
+        setLoading(false)
+      },
+      (nextError) => {
+        setError(nextError.message)
+        setLoading(false)
+      }
+    )
+
+    return () => unsub()
+  }, [nodeId])
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(interval)
+  }, [])
+
+  const online = useMemo(() => node !== null && isNodeOnline(node, now), [node, now])
+  const status = node?.status
+
+  return (
+    <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <Link
+            href={`/projects/${projectId}`}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            scroll={false}
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", accent.bg)}>
+            <Package2 className={cn("h-5 w-5", accent.text)} />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
+              Node {nodeId}
+            </p>
+            <h1 className="text-xl font-semibold text-foreground sm:text-2xl">{projectName}</h1>
+          </div>
+          {!loading && !error && node && (
+            <div className="ml-auto flex w-full flex-wrap items-center gap-2 sm:w-auto">
+              <Badge variant={online ? "secondary" : "outline"}>
+                {online ? "LIVE" : "STALE"}
+              </Badge>
+              {status && (
+                <>
+                  <Badge variant="outline">Boot #{status.b}</Badge>
+                  <Badge variant="outline" className="text-xs sm:text-sm">
+                    Uptime {formatTimer(status.up)}
+                  </Badge>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <Card className="border-destructive/40 bg-destructive/5">
+            <CardContent className="flex items-center gap-3 p-4 text-sm text-destructive">
+              <span>Error: {error}</span>
+            </CardContent>
+          </Card>
+        )}
+
+        {loading ? (
+          <LoadingState />
+        ) : !node || !status ? (
+          <EmptyState nodeId={nodeId} />
+        ) : (
+          <div className="space-y-6">
+            <HeroInfoBar status={status} online={online} />
+            <TrayWatcherProductionTable node={node} />
+            <div className="flex justify-end">
+              <TrayWatcherDetailSheet node={node} now={now} />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function LoadingState() {
+  return (
+    <Card className="border-border/60">
+      <CardContent className="p-6 text-sm text-muted-foreground">
+        Menunggu data dari node mesh...
+      </CardContent>
+    </Card>
+  )
+}
+
+function EmptyState({ nodeId }: { nodeId: string }) {
+  return (
+    <Card className="border-border/60">
+      <CardContent className="space-y-2 p-6 text-sm text-muted-foreground">
+        <p>Node <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">{nodeId}</code> belum mengirim data.</p>
+        <p>Pastikan node sudah terhubung ke mesh dan bridge sudah meneruskan payload ke Firebase.</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function HeroInfoBar({
+  status,
+  online,
+}: {
+  status: NonNullable<TrayWatcherNodeSnapshot["status"]>
+  online: boolean
+}) {
+  const items = [
+    { label: "Temperature", value: formatMetric(status.t, "°C", 1) },
+    { label: "Humidity", value: formatMetric(status.h, "%", 1) },
+    { label: "System", value: status.i2c ? "I2C Warning" : "Healthy" },
+  ]
+
+  return (
+    <Card className="border-border/60 bg-muted/10">
+      <CardContent className="flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={online ? "secondary" : "outline"}>{online ? "LIVE" : "STALE"}</Badge>
+            <Badge variant="outline">Reset {getResetReasonLabel(status.rr)}</Badge>
+            <Badge variant="outline">Alarm {getAlarmPatternLabel(status.al)}</Badge>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Uptime {formatTimer(status.up)} &middot; I2C {status.i2c ? "DEAD" : "OK"}
+          </p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3 lg:min-w-[520px] lg:flex-1">
+          {items.map((item) => (
+            <div key={item.label} className="rounded-2xl border border-border/60 bg-background/80 p-4">
+              <div className="text-xs uppercase tracking-[0.22em] text-muted-foreground">
+                {item.label}
+              </div>
+              <p className="mt-2 text-lg font-semibold text-foreground">{item.value}</p>
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}

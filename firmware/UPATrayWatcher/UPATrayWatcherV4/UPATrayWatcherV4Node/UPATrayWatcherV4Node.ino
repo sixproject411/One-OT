@@ -152,7 +152,7 @@ void loop() {
     sendNodeStatus();
     lastNodeSendAt = millis();
   }
-  if (meshDropped && mesh.getNodeList().size() > 0) {
+  if (meshDropped && mesh.isBridgeConnected()) {
     meshDropped = false;
     resetNodeStatusFlags();
     sendNodeStatus();

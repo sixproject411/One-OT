@@ -42,7 +42,28 @@ void handleMeshReceive(uint32_t from, const String &msg) {
 
   FirebaseJson json(msg);
   String type;
-  if (!getJsonString(json, "type", type) || type != "config") {
+  if (!getJsonString(json, "type", type)) {
+    return;
+  }
+
+  if (type == "reboot") {
+    String targetDeviceId;
+    if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != DEVICE_ID) {
+      return;
+    }
+
+    String msgId;
+    if (getJsonString(json, "msgId", msgId)) {
+      sendConfigAck(from, msgId, "ok");
+    }
+
+    Serial.println("[NODE] reboot command accepted");
+    delay(100);
+    ESP.restart();
+    return;
+  }
+
+  if (type != "config") {
     return;
   }
 

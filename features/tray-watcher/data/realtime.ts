@@ -47,6 +47,7 @@ export interface TrayWatcherControlPayload {
   w3: number
   w4: number
   w5: number
+  reboot?: number
   lastRequestedAt: number
   lastAckedAt?: number
 }
@@ -242,6 +243,14 @@ export async function sendTrayWatcherConfig(
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
   await update(controlRef, {
     ...config,
+    lastRequestedAt: Date.now(),
+  })
+}
+
+export async function sendTrayWatcherReboot(deviceId: string): Promise<void> {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  await update(controlRef, {
+    reboot: 1,
     lastRequestedAt: Date.now(),
   })
 }

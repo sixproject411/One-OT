@@ -138,6 +138,32 @@ void processControlResult(AsyncResult &aResult) {
     return;
   }
 
+  bool hasReboot = json.get(data, "reboot") && data.success && data.to<int>() == 1;
+
+  if (hasReboot) {
+    if (device->pendingActive && device->pendingRequestedAt == static_cast<uint64_t>(requestedAt)) {
+      return;
+    }
+
+    FirebaseJson out;
+    out.set("type", "reboot");
+    out.set("did", device->deviceId);
+    String msgId = createRequestId();
+    out.set("msgId", msgId);
+
+    String msg;
+    out.toString(msg, false);
+
+    device->pendingRequestedAt = static_cast<uint64_t>(requestedAt);
+    device->pendingMsgId = msgId;
+    device->pendingPayload = msg;
+    device->pendingSentMs = 0;
+    device->pendingRetryCount = 0;
+    device->pendingActive = true;
+    sendPendingControl(device);
+    return;
+  }
+
   int holdMs = 0;
   int w1 = 0;
   int w2 = 0;

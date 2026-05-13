@@ -1,15 +1,27 @@
 "use client"
 
 import { useState } from "react"
-import { MapPin, Save, Settings } from "lucide-react"
+import { MapPin, RotateCcw, Save, Settings } from "lucide-react"
 import { toast } from "sonner"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useRole } from "@/lib/hooks/use-role"
 import {
+  sendTrayWatcherReboot,
   updateTrayWatcherInfo,
   type TrayWatcherDeviceInfo,
   type TrayWatcherNodeSnapshot,
@@ -25,6 +37,8 @@ interface TrayWatcherSettingsTabProps {
 export function TrayWatcherSettingsTab({ node, nodeId }: TrayWatcherSettingsTabProps) {
   const [location, setLocation] = useState(node.info?.location ?? "")
   const [saving, setSaving] = useState(false)
+  const [rebooting, setRebooting] = useState(false)
+  const [showRebootConfirm, setShowRebootConfirm] = useState(false)
   const { isAdmin } = useRole()
   const status = node.status
 
@@ -39,6 +53,20 @@ export function TrayWatcherSettingsTab({ node, nodeId }: TrayWatcherSettingsTabP
       console.error(err)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleReboot() {
+    setRebooting(true)
+    try {
+      await sendTrayWatcherReboot(nodeId)
+      toast.success("Reset command sent to device")
+      setShowRebootConfirm(false)
+    } catch (err) {
+      toast.error("Failed to send reset command")
+      console.error(err)
+    } finally {
+      setRebooting(false)
     }
   }
 
@@ -122,6 +150,59 @@ export function TrayWatcherSettingsTab({ node, nodeId }: TrayWatcherSettingsTabP
           </CardContent>
         </Card>
       )}
+
+      <Card className="border-border/60">
+        <CardContent className="space-y-5 p-5 sm:p-6">
+          <div className="flex items-center gap-2 text-foreground">
+            <RotateCcw className="h-4 w-4 text-primary" />
+            <p className="font-medium">Device Control</p>
+          </div>
+
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>Reset akan me-restart ESP32 node tray-watcher dari jarak jauh.</p>
+            <p>Gunakan hanya saat node perlu reboot untuk recovery koneksi atau sensor.</p>
+          </div>
+
+          <AlertDialog open={showRebootConfirm} onOpenChange={setShowRebootConfirm}>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="destructive"
+                className="h-10"
+                disabled={!isAdmin || rebooting}
+              >
+                <RotateCcw className="mr-2 h-4 w-4" />
+                {rebooting ? "Sending Reset..." : "Reset ESP32"}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Reset device ini?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Node <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground">{nodeId}</code> akan
+                  menerima perintah reboot dari bridge. Koneksi live akan terputus sementara selama boot ulang.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={rebooting}>Batal</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={(e) => {
+                    e.preventDefault()
+                    handleReboot()
+                  }}
+                  disabled={rebooting}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {rebooting ? "Mengirim..." : "Ya, Reset"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          {!isAdmin && (
+            <p className="text-xs text-muted-foreground">Hanya admin yang bisa mereset device.</p>
+          )}
+        </CardContent>
+      </Card>
     </div>
   )
 }

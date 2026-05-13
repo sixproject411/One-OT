@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Settings } from "lucide-react"
 import { toast } from "sonner"
 
@@ -16,7 +16,11 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { sendTrayWatcherConfig, type TrayWatcherNodeSnapshot } from "@/features/tray-watcher/data/realtime"
+import {
+  sendTrayWatcherConfig,
+  subscribeTrayWatcherControl,
+  type TrayWatcherNodeSnapshot,
+} from "@/features/tray-watcher/data/realtime"
 
 interface TrayWatcherConfigDialogProps {
   nodeId: string
@@ -66,10 +70,50 @@ export function TrayWatcherConfigDialog({ nodeId, status }: TrayWatcherConfigDia
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState<ConfigFormState>(() => buildFormState(status))
+  const [pendingRequestedAt, setPendingRequestedAt] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!open || pendingRequestedAt === null) {
+      return
+    }
+
+    const unsubscribe = subscribeTrayWatcherControl(
+      nodeId,
+      (control) => {
+        if (!control?.lastAckedAt) {
+          return
+        }
+
+        if (control.lastAckedAt >= pendingRequestedAt) {
+          toast.success("Config berhasil di-apply ke node")
+          setPendingRequestedAt(null)
+          setSaving(false)
+          setOpen(false)
+        }
+      },
+      (error) => {
+        console.error(error)
+      }
+    )
+
+    const timeout = window.setTimeout(() => {
+      toast.error("Node belum memberi konfirmasi config")
+      setPendingRequestedAt(null)
+      setSaving(false)
+    }, 15_000)
+
+    return () => {
+      unsubscribe()
+      window.clearTimeout(timeout)
+    }
+  }, [nodeId, open, pendingRequestedAt])
 
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) {
       setForm(buildFormState(status))
+    } else {
+      setPendingRequestedAt(null)
+      setSaving(false)
     }
     setOpen(nextOpen)
   }
@@ -82,6 +126,7 @@ export function TrayWatcherConfigDialog({ nodeId, status }: TrayWatcherConfigDia
   }
 
   async function handleSave() {
+    let waitingForAck = false
     try {
       setSaving(true)
 
@@ -100,13 +145,17 @@ export function TrayWatcherConfigDialog({ nodeId, status }: TrayWatcherConfigDia
         throw new Error("Hold Timer harus lebih besar dari Warn 5")
       }
 
-      await sendTrayWatcherConfig(nodeId, { holdMs, w1, w2, w3, w4, w5 })
-      toast.success("Config berhasil dikirim ke bridge")
-      setOpen(false)
+      const requestedAt = await sendTrayWatcherConfig(nodeId, { holdMs, w1, w2, w3, w4, w5 })
+      setPendingRequestedAt(requestedAt)
+      waitingForAck = true
+      toast.success("Config dikirim, menunggu konfirmasi node...")
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Gagal menyimpan config")
+      setPendingRequestedAt(null)
     } finally {
-      setSaving(false)
+      if (!waitingForAck) {
+        setSaving(false)
+      }
     }
   }
 
@@ -140,7 +189,7 @@ export function TrayWatcherConfigDialog({ nodeId, status }: TrayWatcherConfigDia
             Batal
           </Button>
           <Button onClick={handleSave} disabled={saving}>
-            {saving ? "Mengirim..." : "Simpan Config"}
+            {saving ? "Menunggu ACK..." : "Simpan Config"}
           </Button>
         </DialogFooter>
       </DialogContent>

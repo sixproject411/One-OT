@@ -41,12 +41,12 @@ export interface TrayWatcherNodeSnapshot {
 }
 
 export interface TrayWatcherControlPayload {
-  holdMs: number
-  w1: number
-  w2: number
-  w3: number
-  w4: number
-  w5: number
+  holdMs?: number
+  w1?: number
+  w2?: number
+  w3?: number
+  w4?: number
+  w5?: number
   reboot?: number
   lastRequestedAt: number
   lastAckedAt?: number
@@ -138,6 +138,32 @@ function normalizeNodeStatus(rawStatus: unknown, fallbackId: string): TrayWatche
   }
 }
 
+function normalizeControlPayload(rawControl: unknown): TrayWatcherControlPayload | null {
+  if (!rawControl || typeof rawControl !== "object") {
+    return null
+  }
+
+  const control = rawControl as Partial<TrayWatcherControlPayload>
+  const lastRequestedAt = toFiniteNumber(control.lastRequestedAt)
+
+  if (lastRequestedAt <= 0) {
+    return null
+  }
+
+  return {
+    holdMs: control.holdMs === undefined ? undefined : toFiniteNumber(control.holdMs),
+    w1: control.w1 === undefined ? undefined : toFiniteNumber(control.w1),
+    w2: control.w2 === undefined ? undefined : toFiniteNumber(control.w2),
+    w3: control.w3 === undefined ? undefined : toFiniteNumber(control.w3),
+    w4: control.w4 === undefined ? undefined : toFiniteNumber(control.w4),
+    w5: control.w5 === undefined ? undefined : toFiniteNumber(control.w5),
+    reboot: control.reboot === undefined ? undefined : toFiniteNumber(control.reboot),
+    lastRequestedAt,
+    lastAckedAt:
+      control.lastAckedAt === undefined ? undefined : toFiniteNumber(control.lastAckedAt),
+  }
+}
+
 export function subscribeTrayWatcherNodes(
   onData: (nodes: TrayWatcherNodeSnapshot[]) => void,
   onError?: (error: Error) => void
@@ -223,6 +249,24 @@ export function subscribeTrayWatcherNode(
   )
 }
 
+export function subscribeTrayWatcherControl(
+  deviceId: string,
+  onData: (control: TrayWatcherControlPayload | null) => void,
+  onError?: (error: Error) => void
+): () => void {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+
+  return onValue(
+    controlRef,
+    (snapshot) => {
+      onData(normalizeControlPayload(snapshot.val()))
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}
+
 export async function updateTrayWatcherInfo(
   deviceId: string,
   info: TrayWatcherDeviceInfo
@@ -239,18 +283,23 @@ export async function deleteTrayWatcherDevice(nodeId: string): Promise<void> {
 export async function sendTrayWatcherConfig(
   deviceId: string,
   config: Omit<TrayWatcherControlPayload, "lastRequestedAt" | "lastAckedAt">
-): Promise<void> {
+): Promise<number> {
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  const lastRequestedAt = Date.now()
   await update(controlRef, {
     ...config,
-    lastRequestedAt: Date.now(),
+    reboot: null,
+    lastRequestedAt,
   })
+  return lastRequestedAt
 }
 
-export async function sendTrayWatcherReboot(deviceId: string): Promise<void> {
+export async function sendTrayWatcherReboot(deviceId: string): Promise<number> {
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  const lastRequestedAt = Date.now()
   await update(controlRef, {
     reboot: 1,
-    lastRequestedAt: Date.now(),
+    lastRequestedAt,
   })
+  return lastRequestedAt
 }

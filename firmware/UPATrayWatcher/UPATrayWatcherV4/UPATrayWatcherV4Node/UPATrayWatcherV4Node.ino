@@ -143,7 +143,7 @@ void loop() {
   updateIndicator();
 
   static unsigned long lastNodeSendAt = 0;
-  static uint8_t lastSentAlarm = UINT8_MAX;
+  static uint8_t lastSentAlarm = ALARM_PATTERN_NONE;
   if (activeAlarmPattern != lastSentAlarm) {
     sendNodeStatus();
     lastSentAlarm = activeAlarmPattern;

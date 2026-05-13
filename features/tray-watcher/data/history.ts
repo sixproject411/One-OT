@@ -1,90 +1,70 @@
 import {
   collection,
-  deleteDoc,
-  doc,
-  getDocs,
   onSnapshot,
   orderBy,
   query,
   Timestamp,
   type Unsubscribe,
-  updateDoc,
-  where,
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
 
-export interface TrayWatcherHistoryEvent {
+export interface TrayWatcherAlarmEvent {
   id: string
   deviceId: string
-  alarmLevel: number
-  eventAt: Timestamp
-  location?: string
-  firmware?: string
+  al: number
+  s1t: number
+  s2t: number
+  t?: number | null
+  h?: number | null
   wifiRSSI?: number
   uptimeSeconds?: number
-  sensorPressed?: boolean
+  eventAt: Timestamp
 }
 
-export async function updateTrayWatcherHistoryEvent(
+interface TrayWatcherHistoryDateRange {
+  from: Date
+  to: Date
+}
+
+export function subscribeTrayWatcherAlarmHistory(
   projectId: string,
-  eventId: string,
-  data: Partial<Omit<TrayWatcherHistoryEvent, "id" | "eventAt">>
-) {
-  const docRef = doc(db, "projects", projectId, "history", eventId)
-  await updateDoc(docRef, data)
-}
-
-export async function deleteTrayWatcherHistoryEvent(projectId: string, eventId: string) {
-  const docRef = doc(db, "projects", projectId, "history", eventId)
-  await deleteDoc(docRef)
-}
-
-export async function getAllTrayWatcherHistory(projectId: string): Promise<TrayWatcherHistoryEvent[]> {
+  deviceId: string,
+  onData: (events: TrayWatcherAlarmEvent[]) => void,
+  onError?: (error: Error) => void,
+  dateRange?: TrayWatcherHistoryDateRange
+): Unsubscribe {
   const historyQuery = query(
     collection(db, "projects", projectId, "history"),
     orderBy("eventAt", "desc")
   )
 
-  const snapshot = await getDocs(historyQuery)
-  return snapshot.docs.map((doc) => ({
-    ...(doc.data() as Omit<TrayWatcherHistoryEvent, "id">),
-    id: doc.id,
-  }))
-}
-
-export function subscribeTrayWatcherHistory(
-  projectId: string,
-  onData: (events: TrayWatcherHistoryEvent[]) => void,
-  onError: ((error: Error) => void) | undefined,
-  dateRange?: { from: Date; to: Date }
-): Unsubscribe {
-  let historyQuery = query(
-    collection(db, "projects", projectId, "history"),
-    orderBy("eventAt", "desc")
-  )
-
-  if (dateRange) {
-    // Ensure we cover the full day for 'to' date
-    const endOfDay = new Date(dateRange.to)
-    endOfDay.setHours(23, 59, 59, 999)
-
-    historyQuery = query(
-      collection(db, "projects", projectId, "history"),
-      where("eventAt", ">=", Timestamp.fromDate(dateRange.from)),
-      where("eventAt", "<=", Timestamp.fromDate(endOfDay)),
-      orderBy("eventAt", "desc")
-    )
-  }
-
   return onSnapshot(historyQuery, {
     next: (snapshot) => {
-      const events = snapshot.docs.map((doc) => {
-        return {
-          ...(doc.data() as Omit<TrayWatcherHistoryEvent, "id">),
-          id: doc.id,
-        }
-      })
+      const endOfDay = dateRange ? new Date(dateRange.to) : null
+      if (endOfDay) {
+        endOfDay.setHours(23, 59, 59, 999)
+      }
+
+      const events = snapshot.docs
+        .map((docSnapshot) => ({
+          ...(docSnapshot.data() as Omit<TrayWatcherAlarmEvent, "id">),
+          id: docSnapshot.id,
+        }))
+        .filter((event) => event.deviceId === deviceId)
+        .filter((event) => {
+          if (!dateRange) {
+            return true
+          }
+
+          const eventDate = event.eventAt?.toDate()
+          if (!eventDate || !endOfDay) {
+            return false
+          }
+
+          return eventDate >= dateRange.from && eventDate <= endOfDay
+        })
+
       onData(events)
     },
     error: (error) => {

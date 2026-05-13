@@ -20,6 +20,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useRole } from "@/lib/hooks/use-role"
 import {
   deleteTrayWatcherDevice,
@@ -34,6 +35,7 @@ import {
   isNodeOnline,
 } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
 import { TrayWatcherDetailSheet } from "@/features/tray-watcher/ui/tray-watcher-detail-sheet"
+import { TrayWatcherHistoryTab } from "@/features/tray-watcher/ui/tray-watcher-history-tab"
 import { TrayWatcherProductionTable } from "@/features/tray-watcher/ui/tray-watcher-production-table"
 import type { AccentColor } from "@/lib/constants/project-config"
 import { getAccentClasses } from "@/lib/constants/project-config"
@@ -156,46 +158,59 @@ export function TrayWatcherNodeDetail({
           <EmptyState nodeId={nodeId} />
         ) : (
           <div className="space-y-6">
-            <HeroInfoBar status={status} online={online} />
-            <TrayWatcherProductionTable node={node} />
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-                <AlertDialogTrigger asChild>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-9 rounded-full px-4 text-muted-foreground"
-                    disabled={!isAdmin}
-                  >
-                    <Trash2 className="mr-1.5 h-4 w-4" />
-                    Delete Device
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Hapus device?</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Seluruh data device <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground">{nodeId}</code> akan
-                      dihapus dari database. Tindakan ini tidak bisa dibatalkan.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
-                    <AlertDialogAction
-                      onClick={(e) => {
-                        e.preventDefault()
-                        handleDeleteDevice()
-                      }}
-                      disabled={deleting}
-                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    >
-                      {deleting ? "Menghapus..." : "Ya, Hapus"}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-              <TrayWatcherDetailSheet node={node} now={now} />
-            </div>
+            <Tabs defaultValue="overview" className="space-y-6">
+              <TabsList className="grid w-full max-w-sm grid-cols-2">
+                <TabsTrigger value="overview">Overview</TabsTrigger>
+                <TabsTrigger value="history">History</TabsTrigger>
+              </TabsList>
+
+              <TabsContent value="overview" className="space-y-6">
+                <HeroInfoBar status={status} online={online} />
+                <TrayWatcherProductionTable node={node} />
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+                    <AlertDialogTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-9 rounded-full px-4 text-muted-foreground"
+                        disabled={!isAdmin}
+                      >
+                        <Trash2 className="mr-1.5 h-4 w-4" />
+                        Delete Device
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Hapus device?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Seluruh data device <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground">{nodeId}</code> akan
+                          dihapus dari database. Tindakan ini tidak bisa dibatalkan.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={(e) => {
+                            e.preventDefault()
+                            handleDeleteDevice()
+                          }}
+                          disabled={deleting}
+                          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
+                          {deleting ? "Menghapus..." : "Ya, Hapus"}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                  <TrayWatcherDetailSheet node={node} now={now} />
+                </div>
+              </TabsContent>
+
+              <TabsContent value="history">
+                <TrayWatcherHistoryTab projectId={projectId} nodeId={nodeId} />
+              </TabsContent>
+            </Tabs>
           </div>
         )}
       </div>

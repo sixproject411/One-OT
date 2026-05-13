@@ -180,7 +180,7 @@ function SlotStageCard({
   return (
     <div
       className={cn(
-        "relative flex min-h-[200px] flex-col justify-between rounded-[32px] border p-5 shadow-sm transition-colors",
+        "relative flex min-h-[200px] flex-col justify-between overflow-hidden rounded-[32px] border p-5 shadow-sm transition-colors",
         active
           ? accent === "violet"
             ? "border-violet-500/40 bg-violet-500/10"
@@ -188,21 +188,11 @@ function SlotStageCard({
           : "border-border/60 bg-card"
       )}
     >
-      <div
-        className={cn(
-          "absolute inset-x-5 top-5 h-20 rounded-[28px] border border-white/10",
-          active
-            ? accent === "violet"
-              ? "bg-gradient-to-br from-violet-500/30 to-violet-500/5"
-              : "bg-gradient-to-br from-primary/30 to-primary/5"
-            : "bg-gradient-to-br from-muted/60 to-transparent"
-        )}
-      />
       <div className="flex items-start justify-between gap-3">
-        <div className="relative">
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">{title}</p>
-          <p className="mt-2 text-lg font-semibold text-foreground">{active ? "Tray On Table" : "Standby"}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>
+        <div className="relative min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground break-words">{title}</p>
+          <p className="mt-2 text-lg font-semibold text-foreground break-words">{active ? "Tray On Table" : "Standby"}</p>
+          <p className="mt-1 text-sm text-muted-foreground break-words">{subtitle}</p>
         </div>
         <div
           className={cn(
@@ -221,8 +211,8 @@ function SlotStageCard({
       <div className="relative mt-14 grid gap-3 sm:grid-cols-1">
         <div className="rounded-2xl bg-background/70 p-4">
           <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Distance</p>
-          <p className="mt-2 text-xl font-semibold text-foreground">{distance}</p>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-2 text-xl font-semibold text-foreground break-words">{distance}</p>
+          <p className="mt-1 text-sm text-muted-foreground break-words">
             Low-noise visual status only, timer moved to detail sheet.
           </p>
         </div>

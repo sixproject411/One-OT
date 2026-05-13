@@ -35,15 +35,25 @@ void initFirebase() {
   if (fbInitialized) return;
   if (WiFi.status() != WL_CONNECTED) return;
 
+  Serial.println("FB init...");
   set_ssl_client_insecure_and_buffer(ssl_client);
   initializeApp(aClient, app, getAuth(userAuth), authHandler, "authTask");
   app.getApp<RealtimeDatabase>(Database);
   Database.url(FIREBASE_DATABASE_URL);
   fbInitialized = true;
+  Serial.println("FB init OK");
 }
 
 void handleReceive(uint32_t from, const String &msg) {
-  if (!canEnqueue()) return;
+  Serial.printf("MESH_RX from %u (%uB): %s\n", from, msg.length(), msg.c_str());
+
+  if (!canEnqueue()) {
+    Serial.printf("FB skip: init=%d ready=%d wifi=%s q=%u\n",
+      fbInitialized, app.ready(),
+      WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",
+      aClient.taskCount());
+    return;
+  }
 
   String json = msg.substring(0, msg.length() - 1);
   json += ",\"ts\":{\".sv\":\"timestamp\"}";
@@ -51,6 +61,7 @@ void handleReceive(uint32_t from, const String &msg) {
 
   String path = String("/projects/UPATrayWatcher/devices/") + from + "/status";
   Database.set<object_t>(aClient, path, object_t(json), fbResult);
+  Serial.println("FB set OK");
 }
 
 void setup() {
@@ -70,5 +81,14 @@ void loop() {
     if (WiFi.status() != WL_CONNECTED) {
       aClient.stopAsync(true);
     }
+  }
+
+  static unsigned long lastStatusLogAt = 0;
+  unsigned long nowMs = millis();
+  if (nowMs - lastStatusLogAt >= 10000) {
+    lastStatusLogAt = nowMs;
+    Serial.printf("STATUS: WiFi=%s FB=%d ready=%d q=%u\n",
+      WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",
+      fbInitialized, app.ready(), aClient.taskCount());
   }
 }

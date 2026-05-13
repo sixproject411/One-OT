@@ -120,15 +120,19 @@ export function subscribeTrayWatcherNodes(
         return
       }
 
-      const receivedAt = Date.now()
       const nodes = Object.entries(rawData)
         .map(([id, entry]) => {
           const rawStatus = entry && typeof entry === "object" && "status" in entry ? entry.status : entry
 
+          const nodeReceivedAt = toFiniteNumber(
+            rawStatus && typeof rawStatus === "object" ? (rawStatus as Record<string, unknown>).ts : undefined,
+            Date.now(),
+          )
+
           return {
             id,
             status: normalizeNodeStatus(rawStatus, id),
-            receivedAt,
+            receivedAt: nodeReceivedAt,
           }
         })
         .sort((left, right) => left.id.localeCompare(right.id, undefined, { numeric: true }))
@@ -158,10 +162,15 @@ export function subscribeTrayWatcherNode(
     (snapshot) => {
       const rawStatus = snapshot.val()
 
+      const nodeReceivedAt = toFiniteNumber(
+        rawStatus && typeof rawStatus === "object" ? (rawStatus as Record<string, unknown>).ts : undefined,
+        Date.now(),
+      )
+
       onData({
         id: nodeId,
         status: normalizeNodeStatus(rawStatus, nodeId),
-        receivedAt: Date.now(),
+        receivedAt: nodeReceivedAt,
       })
     },
     (error) => {

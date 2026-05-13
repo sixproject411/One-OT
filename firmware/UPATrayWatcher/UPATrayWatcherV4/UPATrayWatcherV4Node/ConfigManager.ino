@@ -62,6 +62,12 @@ void saveTimerConfig() {
   configPrefs.end();
 }
 
+void saveBootCount() {
+  configPrefs.begin("upa-config", false);
+  configPrefs.putULong("bootCount", bootCount);
+  configPrefs.end();
+}
+
 void resetTimerConfigToDefaults() {
   configPrefs.begin("upa-config", false);
   configPrefs.clear();
@@ -71,6 +77,7 @@ void resetTimerConfigToDefaults() {
 
 void initConfig() {
   configPrefs.begin("upa-config", true);
+  bootCount = configPrefs.getULong("bootCount", 0UL);
   trayHoldMs = configPrefs.getULong("holdMs", DEFAULT_TRAY_HOLD_MS);
   warningThresholds[0] = configPrefs.getULong("warn1Ms", DEFAULT_WARN_THRESHOLD_1_MS);
   warningThresholds[1] = configPrefs.getULong("warn2Ms", DEFAULT_WARN_THRESHOLD_2_MS);

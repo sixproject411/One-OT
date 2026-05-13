@@ -57,7 +57,7 @@ volatile bool sensorDataUpdated = false;
 TaskHandle_t vl53l0xTaskHandle = NULL;
 
 uint8_t lastResetReason = ESP_RST_POWERON;
-RTC_DATA_ATTR uint32_t bootCount = 0;
+uint32_t bootCount = 0;
 bool resetReasonSent = false;
 bool meshDropped = false;
 
@@ -98,6 +98,7 @@ void setup() {
   printResetReason();
   initConfig();
   bootCount++;
+  saveBootCount();
   Serial.printf("[NODE] bootCount=%lu reason=%u\n", bootCount, lastResetReason);
   initRelay();
   initAlarm();

@@ -3,17 +3,8 @@
 #define _TASK_THREAD_SAFE 1
 
 #include <UPAMesh.h>
-#include <FirebaseClient.h>
-#include <WiFiClientSecure.h>
-#include <WiFi.h>
+#include "ExampleFunctions.h"
 #include "Config.h"
-
-typedef WiFiClientSecure SSL_CLIENT;
-
-static void setSsl(SSL_CLIENT &ssl) {
-  ssl.setInsecure();
-  ssl.setBufferSizes(4096, 1024);
-}
 
 UPAMesh mesh;
 
@@ -27,7 +18,7 @@ AsyncResult fbResult;
 
 bool fbInitialized = false;
 
-void authHandler(AsyncResult &r) {}
+void authHandler(AsyncResult &r) { auth_debug_print(r); }
 
 void processResult(AsyncResult &r) {
   if (!r.isResult()) return;
@@ -44,7 +35,7 @@ void initFirebase() {
   if (fbInitialized) return;
   if (WiFi.status() != WL_CONNECTED) return;
 
-  setSsl(ssl_client);
+  set_ssl_client_insecure_and_buffer(ssl_client);
   initializeApp(aClient, app, getAuth(userAuth), authHandler, "authTask");
   app.getApp<RealtimeDatabase>(Database);
   Database.url(FIREBASE_DATABASE_URL);

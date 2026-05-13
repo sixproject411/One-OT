@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { Dot, Radio } from "lucide-react"
+import { Dot, MapPin, Radio } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
@@ -66,6 +66,12 @@ export function TrayWatcherNodeSelector({
                       S2 {node.status?.s2 ? "ON" : "OFF"}
                     </span>
                   </div>
+                  {node.info?.location && (
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <MapPin className="h-3 w-3 shrink-0" />
+                      {node.info.location}
+                    </p>
+                  )}
                 </CardContent>
               </Card>
             </Link>

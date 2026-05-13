@@ -1,6 +1,10 @@
-import { onValue, ref, remove } from "firebase/database"
+import { onValue, ref, remove, set } from "firebase/database"
 
 import { rtdb } from "@/lib/firebase/rtdb"
+
+export interface TrayWatcherDeviceInfo {
+  location: string
+}
 
 export interface TrayWatcherNodeStatus {
   id: number
@@ -26,11 +30,13 @@ export interface TrayWatcherNodeStatus {
 export interface TrayWatcherNodeSnapshot {
   id: string
   status: TrayWatcherNodeStatus | null
+  info: TrayWatcherDeviceInfo | null
   receivedAt: number | null
 }
 
 interface RawNodeEntry {
   status?: Partial<TrayWatcherNodeStatus>
+  info?: TrayWatcherDeviceInfo
 }
 
 function getDevicesPath(): string {
@@ -124,6 +130,11 @@ export function subscribeTrayWatcherNodes(
         .map(([id, entry]) => {
           const rawStatus = entry && typeof entry === "object" && "status" in entry ? entry.status : entry
 
+          const rawInfo: TrayWatcherDeviceInfo | null =
+            entry && typeof entry === "object" && "info" in entry && entry.info && typeof entry.info === "object"
+              ? (entry.info as TrayWatcherDeviceInfo)
+              : null
+
           const nodeReceivedAt = toFiniteNumber(
             rawStatus && typeof rawStatus === "object" ? (rawStatus as Record<string, unknown>).ts : undefined,
             Date.now(),
@@ -132,6 +143,7 @@ export function subscribeTrayWatcherNodes(
           return {
             id,
             status: normalizeNodeStatus(rawStatus, id),
+            info: rawInfo,
             receivedAt: nodeReceivedAt,
           }
         })
@@ -145,22 +157,25 @@ export function subscribeTrayWatcherNodes(
   )
 }
 
-export async function deleteTrayWatcherDevice(nodeId: string): Promise<void> {
-  const deviceRef = ref(rtdb, `${getDevicesPath()}/${nodeId}`)
-  await remove(deviceRef)
-}
-
 export function subscribeTrayWatcherNode(
   nodeId: string,
   onData: (node: TrayWatcherNodeSnapshot) => void,
   onError?: (error: Error) => void
 ): () => void {
-  const statusRef = ref(rtdb, `${getDevicesPath()}/${nodeId}/status`)
+  const deviceRef = ref(rtdb, `${getDevicesPath()}/${nodeId}`)
 
   return onValue(
-    statusRef,
+    deviceRef,
     (snapshot) => {
-      const rawStatus = snapshot.val()
+      const raw = snapshot.val() as Record<string, unknown> | null
+      if (!raw) {
+        onData({ id: nodeId, status: null, info: null, receivedAt: null })
+        return
+      }
+
+      const rawStatus = raw.status ?? null
+      const rawInfo: TrayWatcherDeviceInfo | null =
+        raw.info && typeof raw.info === "object" ? (raw.info as TrayWatcherDeviceInfo) : null
 
       const nodeReceivedAt = toFiniteNumber(
         rawStatus && typeof rawStatus === "object" ? (rawStatus as Record<string, unknown>).ts : undefined,
@@ -170,6 +185,7 @@ export function subscribeTrayWatcherNode(
       onData({
         id: nodeId,
         status: normalizeNodeStatus(rawStatus, nodeId),
+        info: rawInfo,
         receivedAt: nodeReceivedAt,
       })
     },
@@ -177,4 +193,17 @@ export function subscribeTrayWatcherNode(
       onError?.(error)
     }
   )
+}
+
+export async function updateTrayWatcherInfo(
+  deviceId: string,
+  info: TrayWatcherDeviceInfo
+): Promise<void> {
+  const infoRef = ref(rtdb, `${getDevicesPath()}/${deviceId}/info`)
+  await set(infoRef, info)
+}
+
+export async function deleteTrayWatcherDevice(nodeId: string): Promise<void> {
+  const deviceRef = ref(rtdb, `${getDevicesPath()}/${nodeId}`)
+  await remove(deviceRef)
 }

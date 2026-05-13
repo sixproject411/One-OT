@@ -37,6 +37,7 @@ import {
 import { TrayWatcherDetailSheet } from "@/features/tray-watcher/ui/tray-watcher-detail-sheet"
 import { TrayWatcherHistoryTab } from "@/features/tray-watcher/ui/tray-watcher-history-tab"
 import { TrayWatcherProductionTable } from "@/features/tray-watcher/ui/tray-watcher-production-table"
+import { TrayWatcherSettingsTab } from "@/features/tray-watcher/ui/tray-watcher-settings-tab"
 import type { AccentColor } from "@/lib/constants/project-config"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
@@ -159,9 +160,10 @@ export function TrayWatcherNodeDetail({
         ) : (
           <div className="space-y-6">
             <Tabs defaultValue="overview" className="space-y-6">
-              <TabsList className="grid w-full max-w-sm grid-cols-2">
+              <TabsList className="grid w-full max-w-sm grid-cols-3">
                 <TabsTrigger value="overview">Overview</TabsTrigger>
                 <TabsTrigger value="history">History</TabsTrigger>
+                <TabsTrigger value="settings">Settings</TabsTrigger>
               </TabsList>
 
               <TabsContent value="overview" className="space-y-6">
@@ -209,6 +211,9 @@ export function TrayWatcherNodeDetail({
 
               <TabsContent value="history">
                 <TrayWatcherHistoryTab projectId={projectId} nodeId={nodeId} />
+              </TabsContent>
+              <TabsContent value="settings">
+                <TrayWatcherSettingsTab node={node} nodeId={nodeId} />
               </TabsContent>
             </Tabs>
           </div>

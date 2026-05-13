@@ -15,6 +15,11 @@ String formatJsonFloat(float value, unsigned int decimals) {
 
 static bool configSent = false;
 
+void resetNodeStatusFlags() {
+  configSent = false;
+  resetReasonSent = false;
+}
+
 void sendNodeStatus() {
   const unsigned long now = millis();
   String json;

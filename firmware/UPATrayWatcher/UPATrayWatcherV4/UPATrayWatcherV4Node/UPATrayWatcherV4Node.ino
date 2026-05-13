@@ -58,6 +58,7 @@ TaskHandle_t vl53l0xTaskHandle = NULL;
 uint8_t lastResetReason = ESP_RST_POWERON;
 RTC_DATA_ATTR uint32_t bootCount = 0;
 bool resetReasonSent = false;
+bool meshDropped = false;
 
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
   150UL,
@@ -104,6 +105,7 @@ void setup() {
   xTaskCreatePinnedToCore(vl53l0xTask, "vl53l0x", 4096, NULL, 2, &vl53l0xTaskHandle, 1);
 
   mesh.onReceive(handleMeshReceive);
+  mesh.onDroppedConnection([](uint32_t) { meshDropped = true; });
   mesh.setDebugMsgTypes(ERROR | STARTUP | MESH_STATUS);
   mesh.begin(UPA_MESH_NODE, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
 }
@@ -150,15 +152,18 @@ void loop() {
     sendNodeStatus();
     lastNodeSendAt = millis();
   }
+  if (meshDropped && mesh.getNodeList().size() > 0) {
+    meshDropped = false;
+    resetNodeStatusFlags();
+    sendNodeStatus();
+    lastNodeSendAt = millis();
+  }
   if (activeAlarmPattern != lastSentAlarm) {
     sendNodeStatus();
     lastSentAlarm = activeAlarmPattern;
     lastNodeSendAt = millis();
   }
-  if (lastNodeSendAt == 0) {
-    lastNodeSendAt = millis() - NODE_SEND_INTERVAL_MS + (esp_random() % (NODE_STAGGER_MAX_MS + 1));
-  }
-  if (now - lastNodeSendAt >= NODE_SEND_INTERVAL_MS) {
+  if (meshFirstConnected && now - lastNodeSendAt >= NODE_SEND_INTERVAL_MS) {
     sendNodeStatus();
     lastNodeSendAt = now;
   }

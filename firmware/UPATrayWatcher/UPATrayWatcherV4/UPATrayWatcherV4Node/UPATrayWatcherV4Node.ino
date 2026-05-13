@@ -144,6 +144,12 @@ void loop() {
 
   static unsigned long lastNodeSendAt = 0;
   static uint8_t lastSentAlarm = ALARM_PATTERN_NONE;
+  static bool meshFirstConnected = false;
+  if (!meshFirstConnected && mesh.getNodeList().size() > 0) {
+    meshFirstConnected = true;
+    sendNodeStatus();
+    lastNodeSendAt = millis();
+  }
   if (activeAlarmPattern != lastSentAlarm) {
     sendNodeStatus();
     lastSentAlarm = activeAlarmPattern;

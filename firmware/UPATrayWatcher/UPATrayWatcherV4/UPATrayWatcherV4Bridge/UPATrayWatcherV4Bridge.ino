@@ -2,6 +2,7 @@
 #define ENABLE_DATABASE
 #define _TASK_THREAD_SAFE 1
 
+#include <WiFi.h>
 #include <UPAMesh.h>
 #include "ExampleFunctions.h"
 #include "Config.h"
@@ -17,6 +18,23 @@ RealtimeDatabase Database;
 AsyncResult fbResult;
 
 bool fbInitialized = false;
+
+static uint8_t detectRouterChannel() {
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(STATION_SSID, STATION_PASSWORD);
+  int attempts = 0;
+  while (WiFi.status() != WL_CONNECTED && attempts < 20) {
+    delay(500);
+    attempts++;
+  }
+  uint8_t ch = WiFi.channel();
+  if (ch == 0) ch = MESH_CHANNEL;
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_OFF);
+  delay(100);
+  Serial.printf("[BRIDGE] Router channel: %u\n", ch);
+  return ch;
+}
 
 void authHandler(AsyncResult &r) { auth_debug_print(r); }
 
@@ -66,10 +84,11 @@ void handleReceive(uint32_t from, const String &msg) {
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
+  uint8_t channel = detectRouterChannel();
   mesh.setStationConfig(STATION_SSID, STATION_PASSWORD);
   mesh.onReceive(handleReceive);
   mesh.setDebugMsgTypes(ERROR | STARTUP | MESH_STATUS);
-  mesh.begin(UPA_MESH_BRIDGE, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
+  mesh.begin(UPA_MESH_BRIDGE, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, channel);
 }
 
 void loop() {

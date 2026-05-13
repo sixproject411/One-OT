@@ -36,7 +36,9 @@ static uint8_t detectRouterChannel() {
   return ch;
 }
 
-void authHandler(AsyncResult &r) { auth_debug_print(r); }
+void authHandler(AsyncResult &r) {
+  auth_debug_print(r);
+}
 
 void processResult(AsyncResult &r) {
   if (!r.isResult()) return;
@@ -67,9 +69,9 @@ void handleReceive(uint32_t from, const String &msg) {
 
   if (!canEnqueue()) {
     Serial.printf("FB skip: init=%d ready=%d wifi=%s q=%u\n",
-      fbInitialized, app.ready(),
-      WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",
-      aClient.taskCount());
+                  fbInitialized, app.ready(),
+                  WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",
+                  aClient.taskCount());
     return;
   }
 
@@ -107,7 +109,7 @@ void loop() {
   if (nowMs - lastStatusLogAt >= 10000) {
     lastStatusLogAt = nowMs;
     Serial.printf("STATUS: WiFi=%s FB=%d ready=%d q=%u\n",
-      WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",
-      fbInitialized, app.ready(), aClient.taskCount());
+                  WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",
+                  fbInitialized, app.ready(), aClient.taskCount());
   }
 }

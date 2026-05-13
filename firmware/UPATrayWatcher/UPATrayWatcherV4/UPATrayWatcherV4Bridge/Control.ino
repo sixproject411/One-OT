@@ -141,26 +141,28 @@ void processControlResult(AsyncResult &aResult) {
   bool hasReboot = json.get(data, "reboot") && data.success && data.to<int>() == 1;
 
   if (hasReboot) {
-    if (device->pendingActive && device->pendingRequestedAt == static_cast<uint64_t>(requestedAt)) {
-      return;
-    }
-
     FirebaseJson out;
     out.set("type", "reboot");
     out.set("did", device->deviceId);
-    String msgId = createRequestId();
-    out.set("msgId", msgId);
+    out.set("msgId", createRequestId());
 
     String msg;
     out.toString(msg, false);
 
-    device->pendingRequestedAt = static_cast<uint64_t>(requestedAt);
-    device->pendingMsgId = msgId;
-    device->pendingPayload = msg;
-    device->pendingSentMs = 0;
-    device->pendingRetryCount = 0;
-    device->pendingActive = true;
-    sendPendingControl(device);
+    if (device->nodeId == 0 || !mesh.isConnected(device->nodeId)) {
+      return;
+    }
+
+    if (!mesh.sendSingle(device->nodeId, msg)) {
+      return;
+    }
+
+    device->lastAckedRequestedAt = static_cast<uint64_t>(requestedAt);
+    clearPendingControl(device);
+    if (canEnqueue()) {
+      Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), fbResult);
+    }
+    Serial.printf("REBOOT sent %s req=%llu done\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
     return;
   }
 

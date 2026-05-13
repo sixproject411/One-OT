@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { MapPin, RotateCcw, Save, Settings } from "lucide-react"
 import { toast } from "sonner"
 
@@ -22,7 +22,6 @@ import { Label } from "@/components/ui/label"
 import { useRole } from "@/lib/hooks/use-role"
 import {
   sendTrayWatcherReboot,
-  subscribeTrayWatcherControl,
   updateTrayWatcherInfo,
   type TrayWatcherDeviceInfo,
   type TrayWatcherNodeSnapshot,
@@ -40,12 +39,8 @@ export function TrayWatcherSettingsTab({ node, nodeId }: TrayWatcherSettingsTabP
   const [saving, setSaving] = useState(false)
   const [rebooting, setRebooting] = useState(false)
   const [showRebootConfirm, setShowRebootConfirm] = useState(false)
-  const [pendingRebootRequestedAt, setPendingRebootRequestedAt] = useState<number | null>(null)
   const { isAdmin } = useRole()
   const status = node.status
-  const rebootBootCountRef = useRef<number | null>(null)
-  const rebootAckedRef = useRef(false)
-  const rebootDoneRef = useRef(false)
 
   async function handleSave() {
     setSaving(true)
@@ -62,78 +57,18 @@ export function TrayWatcherSettingsTab({ node, nodeId }: TrayWatcherSettingsTabP
   }
 
   async function handleReboot() {
-    let waitingForReboot = false
     setRebooting(true)
     try {
-      rebootBootCountRef.current = status?.b ?? null
-      rebootAckedRef.current = false
-      rebootDoneRef.current = false
-      const requestedAt = await sendTrayWatcherReboot(nodeId)
-      setPendingRebootRequestedAt(requestedAt)
-      waitingForReboot = true
-      toast.success("Reset command sent, menunggu ACK node...")
+      await sendTrayWatcherReboot(nodeId)
+      toast.success("Reset command sent to device")
       setShowRebootConfirm(false)
     } catch (err) {
       toast.error("Failed to send reset command")
       console.error(err)
-      setPendingRebootRequestedAt(null)
-      rebootBootCountRef.current = null
     } finally {
-      if (!waitingForReboot) {
-        setRebooting(false)
-      }
+      setRebooting(false)
     }
   }
-
-  useEffect(() => {
-    if (pendingRebootRequestedAt === null) {
-      return
-    }
-
-    const unsubscribe = subscribeTrayWatcherControl(
-      nodeId,
-      (control) => {
-        if (!control?.lastAckedAt || rebootAckedRef.current) {
-          return
-        }
-
-        if (control.lastAckedAt >= pendingRebootRequestedAt) {
-          rebootAckedRef.current = true
-          toast.success("Node mengonfirmasi reset, menunggu reboot selesai...")
-        }
-      },
-      (error) => {
-        console.error(error)
-      }
-    )
-
-    const timeout = window.setTimeout(() => {
-      if (!rebootDoneRef.current) {
-        toast.error("Node belum memberi konfirmasi reset")
-      }
-      setPendingRebootRequestedAt(null)
-      setRebooting(false)
-    }, 30_000)
-
-    return () => {
-      unsubscribe()
-      window.clearTimeout(timeout)
-    }
-  }, [nodeId, pendingRebootRequestedAt])
-
-  useEffect(() => {
-    if (pendingRebootRequestedAt === null || rebootDoneRef.current || !status) {
-      return
-    }
-
-    const previousBootCount = rebootBootCountRef.current
-    if (previousBootCount !== null && status.b > previousBootCount) {
-      rebootDoneRef.current = true
-      toast.success("ESP32 berhasil reboot dan kembali online")
-      setPendingRebootRequestedAt(null)
-      setRebooting(false)
-    }
-  }, [pendingRebootRequestedAt, status])
 
   return (
     <div className="space-y-6">
@@ -236,7 +171,7 @@ export function TrayWatcherSettingsTab({ node, nodeId }: TrayWatcherSettingsTabP
                   disabled={!isAdmin || rebooting}
                 >
                   <RotateCcw className="mr-2 h-4 w-4" />
-                  {rebooting ? "Menunggu Reboot..." : "Reset ESP32"}
+                  {rebooting ? "Sending Reset..." : "Reset ESP32"}
                 </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>

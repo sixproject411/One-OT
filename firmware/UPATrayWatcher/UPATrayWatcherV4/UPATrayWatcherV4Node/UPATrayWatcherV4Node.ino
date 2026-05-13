@@ -200,6 +200,9 @@ void loop() {
   updateIndicator();
 
   static unsigned long lastNodeSendAt = 0;
+  if (lastNodeSendAt == 0) {
+    lastNodeSendAt = millis() - NODE_SEND_INTERVAL_MS + (esp_random() % (NODE_STAGGER_MAX_MS + 1));
+  }
   if (now - lastNodeSendAt >= NODE_SEND_INTERVAL_MS) {
     sendNodeStatus();
     lastNodeSendAt = now;

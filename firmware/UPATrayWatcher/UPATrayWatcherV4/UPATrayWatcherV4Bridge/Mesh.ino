@@ -1,3 +1,10 @@
+static int bufferedRR = 0;
+static bool hasBufferedRR = false;
+static unsigned long bufferedHoldMs = 0;
+static bool hasBufferedHoldMs = false;
+static unsigned long bufferedWarn[5] = {0};
+static bool hasBufferedWarn = false;
+
 static uint8_t detectRouterChannel() {
   WiFi.mode(WIFI_STA);
   WiFi.begin(STATION_SSID, STATION_PASSWORD);
@@ -18,24 +25,38 @@ static uint8_t detectRouterChannel() {
 void handleReceive(uint32_t from, const String &msg) {
   Serial.printf("MESH_RX from %u (%uB): %s\n", from, msg.length(), msg.c_str());
 
-  if (!canEnqueue()) {
-    Serial.printf("FB skip: init=%d ready=%d wifi=%s q=%u\n",
-                  fbInitialized, app.ready(),
-                  WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",
-                  aClient.taskCount());
-    return;
-  }
-
-  String json = msg.substring(0, msg.length() - 1);
-  json += ",\"ts\":{\".sv\":\"timestamp\"}";
-  json += "}";
-
-  String deviceId = String(from);
   FirebaseJson fJson(msg);
   FirebaseJsonData fData;
+
+  String deviceId = String(from);
   if (fJson.get(fData, "did") && fData.success) {
     String did = fData.to<String>();
     if (did.length() > 0) deviceId = did;
+  }
+
+  if (fJson.get(fData, "rr") && fData.success) {
+    bufferedRR = fData.to<int>();
+    hasBufferedRR = true;
+  }
+  if (fJson.get(fData, "holdMs") && fData.success) {
+    bufferedHoldMs = fData.to<int>();
+    hasBufferedHoldMs = true;
+  }
+  if (fJson.get(fData, "w1") && fData.success) {
+    bufferedWarn[0] = fData.to<int>();
+    hasBufferedWarn = true;
+  }
+  if (fJson.get(fData, "w2") && fData.success) {
+    bufferedWarn[1] = fData.to<int>();
+  }
+  if (fJson.get(fData, "w3") && fData.success) {
+    bufferedWarn[2] = fData.to<int>();
+  }
+  if (fJson.get(fData, "w4") && fData.success) {
+    bufferedWarn[3] = fData.to<int>();
+  }
+  if (fJson.get(fData, "w5") && fData.success) {
+    bufferedWarn[4] = fData.to<int>();
   }
 
   int alarmValue = 0;
@@ -64,6 +85,14 @@ void handleReceive(uint32_t from, const String &msg) {
     humidity = fData.to<float>();
   }
 
+  if (!canEnqueue()) {
+    Serial.printf("FB skip: init=%d ready=%d wifi=%s q=%u\n",
+                  fbInitialized, app.ready(),
+                  WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",
+                  aClient.taskCount());
+    return;
+  }
+
   DeviceAlarmState *alarmState = getOrCreateDeviceAlarmState(deviceId);
   if (alarmState != nullptr && alarmValue >= 1 && alarmValue <= 3 && alarmState->lastAlarm != static_cast<uint8_t>(alarmValue)) {
     createAlarmHistoryEntry(deviceId, static_cast<uint8_t>(alarmValue), slot1Timer, slot2Timer, temperature, humidity);
@@ -72,6 +101,33 @@ void handleReceive(uint32_t from, const String &msg) {
   if (alarmState != nullptr) {
     alarmState->lastAlarm = static_cast<uint8_t>(alarmValue);
   }
+
+  String json;
+  json.reserve(msg.length() + 128);
+  json += msg.substring(0, msg.length() - 1);
+
+  if (hasBufferedRR && msg.indexOf("\"rr\":") < 0) {
+    json += ",\"rr\":";
+    json += bufferedRR;
+  }
+  if (hasBufferedHoldMs && msg.indexOf("\"holdMs\"") < 0) {
+    json += ",\"holdMs\":";
+    json += bufferedHoldMs;
+  }
+  if (hasBufferedWarn && msg.indexOf("\"w1\"") < 0) {
+    json += ",\"w1\":";
+    json += bufferedWarn[0];
+    json += ",\"w2\":";
+    json += bufferedWarn[1];
+    json += ",\"w3\":";
+    json += bufferedWarn[2];
+    json += ",\"w4\":";
+    json += bufferedWarn[3];
+    json += ",\"w5\":";
+    json += bufferedWarn[4];
+  }
+
+  json += ",\"ts\":{\".sv\":\"timestamp\"}}";
 
   String path = String("/projects/UPATrayWatcher/devices/") + deviceId + "/status";
   Database.set<object_t>(aClient, path, object_t(json), fbResult);

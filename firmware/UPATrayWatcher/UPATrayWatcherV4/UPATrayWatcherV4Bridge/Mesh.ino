@@ -2,7 +2,7 @@ static int bufferedRR = 0;
 static bool hasBufferedRR = false;
 static unsigned long bufferedHoldMs = 0;
 static bool hasBufferedHoldMs = false;
-static unsigned long bufferedWarn[5] = {0};
+static unsigned long bufferedWarn[5] = { 0 };
 static bool hasBufferedWarn = false;
 
 static uint8_t detectRouterChannel() {

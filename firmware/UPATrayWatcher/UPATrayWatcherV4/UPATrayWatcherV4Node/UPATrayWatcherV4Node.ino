@@ -106,7 +106,9 @@ void setup() {
   xTaskCreatePinnedToCore(vl53l0xTask, "vl53l0x", 4096, NULL, 2, &vl53l0xTaskHandle, 1);
 
   mesh.onReceive(handleMeshReceive);
-  mesh.onDroppedConnection([](uint32_t) { meshDropped = true; });
+  mesh.onDroppedConnection([](uint32_t) {
+    meshDropped = true;
+  });
   mesh.setDebugMsgTypes(ERROR | STARTUP | MESH_STATUS);
   mesh.begin(UPA_MESH_NODE, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
 }

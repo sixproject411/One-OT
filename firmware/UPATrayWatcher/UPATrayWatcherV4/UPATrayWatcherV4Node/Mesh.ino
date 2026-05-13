@@ -65,12 +65,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
   unsigned long nextWarn4 = 0;
   unsigned long nextWarn5 = 0;
 
-  if (!getJsonULong(json, "holdMs", nextHoldMs) ||
-      !getJsonULong(json, "w1", nextWarn1) ||
-      !getJsonULong(json, "w2", nextWarn2) ||
-      !getJsonULong(json, "w3", nextWarn3) ||
-      !getJsonULong(json, "w4", nextWarn4) ||
-      !getJsonULong(json, "w5", nextWarn5)) {
+  if (!getJsonULong(json, "holdMs", nextHoldMs) || !getJsonULong(json, "w1", nextWarn1) || !getJsonULong(json, "w2", nextWarn2) || !getJsonULong(json, "w3", nextWarn3) || !getJsonULong(json, "w4", nextWarn4) || !getJsonULong(json, "w5", nextWarn5)) {
     sendConfigAck(from, msgId, "invalid");
     return;
   }

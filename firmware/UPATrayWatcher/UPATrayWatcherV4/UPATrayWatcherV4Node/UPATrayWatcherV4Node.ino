@@ -223,14 +223,13 @@ void loop() {
   updateAlarm();
   updateIndicator();
 
+  static unsigned long lastNodeSendAt = 0;
   static uint8_t lastSentAlarm = UINT8_MAX;
   if (activeAlarmPattern != lastSentAlarm) {
     sendNodeStatus();
     lastSentAlarm = activeAlarmPattern;
     lastNodeSendAt = millis();
   }
-
-  static unsigned long lastNodeSendAt = 0;
   if (lastNodeSendAt == 0) {
     lastNodeSendAt = millis() - NODE_SEND_INTERVAL_MS + (esp_random() % (NODE_STAGGER_MAX_MS + 1));
   }

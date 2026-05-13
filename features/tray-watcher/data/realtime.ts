@@ -25,6 +25,12 @@ export interface TrayWatcherNodeStatus {
   al: number
   i2c: boolean
   up: number
+  holdMs?: number
+  w1?: number
+  w2?: number
+  w3?: number
+  w4?: number
+  w5?: number
 }
 
 export interface TrayWatcherNodeSnapshot {
@@ -107,6 +113,12 @@ function normalizeNodeStatus(rawStatus: unknown, fallbackId: string): TrayWatche
     al: toFiniteNumber(status.al),
     i2c: toBoolean(status.i2c),
     up: toFiniteNumber(status.up),
+    holdMs: status.holdMs === undefined ? undefined : toFiniteNumber(status.holdMs),
+    w1: status.w1 === undefined ? undefined : toFiniteNumber(status.w1),
+    w2: status.w2 === undefined ? undefined : toFiniteNumber(status.w2),
+    w3: status.w3 === undefined ? undefined : toFiniteNumber(status.w3),
+    w4: status.w4 === undefined ? undefined : toFiniteNumber(status.w4),
+    w5: status.w5 === undefined ? undefined : toFiniteNumber(status.w5),
   }
 }
 

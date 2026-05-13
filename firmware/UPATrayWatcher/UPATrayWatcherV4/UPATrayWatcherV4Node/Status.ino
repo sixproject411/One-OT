@@ -13,10 +13,12 @@ String formatJsonFloat(float value, unsigned int decimals) {
   return String(value, decimals);
 }
 
+static bool configSent = false;
+
 void sendNodeStatus() {
   const unsigned long now = millis();
   String json;
-  json.reserve(270);
+  json.reserve(350);
   json += "{\"id\":";
   json += mesh.getNodeId();
   json += ",\"did\":\"";
@@ -28,6 +30,21 @@ void sendNodeStatus() {
     json += ",\"rr\":";
     json += lastResetReason;
     resetReasonSent = true;
+  }
+  if (!configSent) {
+    json += ",\"holdMs\":";
+    json += trayHoldMs;
+    json += ",\"w1\":";
+    json += warningThresholds[0];
+    json += ",\"w2\":";
+    json += warningThresholds[1];
+    json += ",\"w3\":";
+    json += warningThresholds[2];
+    json += ",\"w4\":";
+    json += warningThresholds[3];
+    json += ",\"w5\":";
+    json += warningThresholds[4];
+    configSent = true;
   }
   json += ",\"t\":";
   json += formatJsonFloat(currentTemperature, 1);

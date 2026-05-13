@@ -2,9 +2,21 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { format, subDays } from "date-fns"
-import { CalendarIcon, Info } from "lucide-react"
+import { CalendarIcon, Info, Trash2 } from "lucide-react"
 import { type DateRange } from "react-day-picker"
+import { toast } from "sonner"
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
@@ -19,7 +31,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { subscribeTrayWatcherAlarmHistory, type TrayWatcherAlarmEvent } from "@/features/tray-watcher/data/history"
+import { useRole } from "@/lib/hooks/use-role"
+import {
+  deleteAllTrayWatcherAlarmHistory,
+  subscribeTrayWatcherAlarmHistory,
+  type TrayWatcherAlarmEvent,
+} from "@/features/tray-watcher/data/history"
 import {
   formatMetric,
   formatTimer,
@@ -95,6 +112,9 @@ export function TrayWatcherHistoryTab({ projectId, nodeId }: TrayWatcherHistoryT
     from: subDays(new Date(), 7),
     to: new Date(),
   })
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const { isAdmin } = useRole()
 
   useEffect(() => {
     const from = dateRange?.from
@@ -174,6 +194,20 @@ export function TrayWatcherHistoryTab({ projectId, nodeId }: TrayWatcherHistoryT
   }, [filteredEvents])
 
   const latestEvent = filteredEvents[0]
+
+  async function handleDeleteAll() {
+    setDeleting(true)
+    try {
+      await deleteAllTrayWatcherAlarmHistory(projectId, nodeId)
+      toast.success("Semua history alarm berhasil dihapus")
+    } catch (err) {
+      toast.error("Gagal menghapus history")
+      console.error(err)
+    } finally {
+      setDeleting(false)
+      setShowDeleteConfirm(false)
+    }
+  }
 
   return (
     <Card className="border-border/60">
@@ -255,6 +289,41 @@ export function TrayWatcherHistoryTab({ projectId, nodeId }: TrayWatcherHistoryT
                 />
               </PopoverContent>
             </Popover>
+            {isAdmin && events.length > 0 && (
+              <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full text-destructive sm:w-auto"
+                  >
+                    <Trash2 className="mr-1.5 h-4 w-4" />
+                    Delete All
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Hapus semua history alarm?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Seluruh history alarm untuk node <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground">{nodeId}</code> akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={(e) => {
+                        e.preventDefault()
+                        handleDeleteAll()
+                      }}
+                      disabled={deleting}
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    >
+                      {deleting ? "Menghapus..." : "Ya, Hapus Semua"}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
           </div>
         </div>
       </CardHeader>

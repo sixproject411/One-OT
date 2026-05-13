@@ -65,7 +65,7 @@ void handleReceive(uint32_t from, const String &msg) {
   }
 
   DeviceAlarmState *alarmState = getOrCreateDeviceAlarmState(deviceId);
-  if (alarmState != nullptr && alarmValue > 0 && alarmState->lastAlarm != static_cast<uint8_t>(alarmValue)) {
+  if (alarmState != nullptr && alarmValue >= 1 && alarmValue <= 3 && alarmState->lastAlarm != static_cast<uint8_t>(alarmValue)) {
     createAlarmHistoryEntry(deviceId, static_cast<uint8_t>(alarmValue), slot1Timer, slot2Timer, temperature, humidity);
   }
 

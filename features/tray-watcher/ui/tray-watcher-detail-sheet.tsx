@@ -6,6 +6,7 @@ import {
   Gauge,
   HardDrive,
   Radio,
+  Settings,
   Thermometer,
 } from "lucide-react"
 
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/sheet"
 import type { TrayWatcherNodeSnapshot } from "@/features/tray-watcher/data/realtime"
 import {
+  formatConfigMs,
   formatDistance,
   formatMetric,
   formatTimer,
@@ -105,6 +107,21 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
               },
             ]}
           />
+
+          {status?.holdMs !== undefined && (
+            <SectionCard
+              title="Config"
+              icon={<Settings className="h-4 w-4" />}
+              items={[
+                { label: "Hold Timer", value: formatConfigMs(status.holdMs) },
+                { label: "Warn 1", value: formatConfigMs(status.w1 ?? 0) },
+                { label: "Warn 2", value: formatConfigMs(status.w2 ?? 0) },
+                { label: "Warn 3", value: formatConfigMs(status.w3 ?? 0) },
+                { label: "Warn 4", value: formatConfigMs(status.w4 ?? 0) },
+                { label: "Warn 5", value: formatConfigMs(status.w5 ?? 0) },
+              ]}
+            />
+          )}
 
           <Card className="border-border/60">
             <CardContent className="space-y-3 p-4 text-sm">

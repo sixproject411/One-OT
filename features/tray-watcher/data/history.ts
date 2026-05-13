@@ -1,5 +1,8 @@
 import {
   collection,
+  deleteDoc,
+  doc,
+  getDocs,
   onSnapshot,
   orderBy,
   query,
@@ -71,4 +74,15 @@ export function subscribeTrayWatcherAlarmHistory(
       onError?.(error)
     },
   })
+}
+
+export async function deleteAllTrayWatcherAlarmHistory(
+  projectId: string,
+  deviceId: string
+): Promise<void> {
+  const snap = await getDocs(collection(db, "projects", projectId, "history"))
+  const deletes = snap.docs
+    .filter((d) => d.data().deviceId === deviceId)
+    .map((d) => deleteDoc(doc(db, "projects", projectId, "history", d.id)))
+  await Promise.all(deletes)
 }

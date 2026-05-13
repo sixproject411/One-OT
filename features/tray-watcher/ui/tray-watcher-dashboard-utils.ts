@@ -149,6 +149,11 @@ export function getJourneyCaption(status: TrayWatcherNodeStatus | null): string 
   return "Semua sensor utama merespons normal"
 }
 
+export function formatConfigMs(ms: number): string {
+  if (ms < 60000) return `${Math.round(ms / 1000)}s`
+  return `${Math.round(ms / 60000)}m`
+}
+
 export function getJourneyStage(status: TrayWatcherNodeStatus | null): number {
   if (!status) {
     return 0

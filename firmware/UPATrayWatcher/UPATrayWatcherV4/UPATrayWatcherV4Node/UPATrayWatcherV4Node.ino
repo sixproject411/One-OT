@@ -9,6 +9,7 @@
 #include "esp_private/periph_ctrl.h"
 #include "soc/periph_defs.h"
 #include <UPAMesh.h>
+#include <FirebaseJson.h>
 
 DHT dht(PIN_DHT, DHT_TYPE);
 TwoWire I2C_A = TwoWire(0);

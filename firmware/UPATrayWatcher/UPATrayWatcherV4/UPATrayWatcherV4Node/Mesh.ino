@@ -1,5 +1,3 @@
-#include <FirebaseJson.h>
-
 static String lastConfigMsgId = "";
 
 static bool getJsonString(FirebaseJson &json, const String &path, String &out) {

@@ -159,7 +159,7 @@ void setup() {
 
   mesh.onReceive(handleMeshReceive);
   mesh.setDebugMsgTypes(ERROR | STARTUP | MESH_STATUS);
-  mesh.begin(UPA_MESH_NODE, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, 1);
+  mesh.begin(UPA_MESH_NODE, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL);
 }
 
 void loop() {

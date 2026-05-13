@@ -1,4 +1,4 @@
-import { onValue, ref } from "firebase/database"
+import { onValue, ref, remove } from "firebase/database"
 
 import { rtdb } from "@/lib/firebase/rtdb"
 
@@ -139,6 +139,11 @@ export function subscribeTrayWatcherNodes(
       onError?.(error)
     }
   )
+}
+
+export async function deleteTrayWatcherDevice(nodeId: string): Promise<void> {
+  const deviceRef = ref(rtdb, `${getDevicesPath()}/${nodeId}`)
+  await remove(deviceRef)
 }
 
 export function subscribeTrayWatcherNode(

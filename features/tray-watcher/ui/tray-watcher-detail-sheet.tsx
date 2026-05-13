@@ -70,7 +70,7 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
           </div>
         </SheetHeader>
 
-        <div className="mt-6 grid gap-4">
+        <div className="mt-6 grid gap-4 px-4 sm:px-6">
           <SectionCard
             title="Environment"
             icon={<Thermometer className="h-4 w-4" />}

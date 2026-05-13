@@ -2,11 +2,27 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { ArrowLeft, Package2 } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { ArrowLeft, Package2, Trash2 } from "lucide-react"
+import { toast } from "sonner"
 
-import { Badge } from "@/components/ui/badge"
-import { Card, CardContent } from "@/components/ui/card"
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
+import { useRole } from "@/lib/hooks/use-role"
+import {
+  deleteTrayWatcherDevice,
   subscribeTrayWatcherNode,
   type TrayWatcherNodeSnapshot,
 } from "@/features/tray-watcher/data/realtime"
@@ -44,6 +60,10 @@ export function TrayWatcherNodeDetail({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const { isAdmin } = useRole()
+  const router = useRouter()
   const accent = getAccentClasses(accentColor)
 
   useEffect(() => {
@@ -69,6 +89,21 @@ export function TrayWatcherNodeDetail({
 
   const online = useMemo(() => node !== null && isNodeOnline(node, now), [node, now])
   const status = node?.status
+
+  async function handleDeleteDevice() {
+    setDeleting(true)
+    try {
+      await deleteTrayWatcherDevice(nodeId)
+      toast.success("Device deleted")
+      router.push(`/projects/${projectId}`)
+    } catch (err) {
+      toast.error("Gagal menghapus device")
+      console.error(err)
+    } finally {
+      setDeleting(false)
+      setShowDeleteConfirm(false)
+    }
+  }
 
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">
@@ -123,7 +158,42 @@ export function TrayWatcherNodeDetail({
           <div className="space-y-6">
             <HeroInfoBar status={status} online={online} />
             <TrayWatcherProductionTable node={node} />
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 rounded-full px-4 text-muted-foreground"
+                    disabled={!isAdmin}
+                  >
+                    <Trash2 className="mr-1.5 h-4 w-4" />
+                    Delete Device
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Hapus device?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Seluruh data device <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground">{nodeId}</code> akan
+                      dihapus dari database. Tindakan ini tidak bisa dibatalkan.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel disabled={deleting}>Batal</AlertDialogCancel>
+                    <AlertDialogAction
+                      onClick={(e) => {
+                        e.preventDefault()
+                        handleDeleteDevice()
+                      }}
+                      disabled={deleting}
+                      className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    >
+                      {deleting ? "Menghapus..." : "Ya, Hapus"}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
               <TrayWatcherDetailSheet node={node} now={now} />
             </div>
           </div>

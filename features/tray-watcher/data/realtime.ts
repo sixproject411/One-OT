@@ -10,8 +10,10 @@ export interface TrayWatcherNodeStatus {
   h: number | null
   d1: number
   d1Ok: boolean
+  d1Err?: string
   d2: number
   d2Ok: boolean
+  d2Err?: string
   s1: boolean
   s2: boolean
   s1t: number
@@ -88,8 +90,10 @@ function normalizeNodeStatus(rawStatus: unknown, fallbackId: string): TrayWatche
     h: toNullableFiniteNumber(status.h),
     d1: toFiniteNumber(status.d1),
     d1Ok: toBoolean(status.d1Ok),
+    d1Err: status.d1Err === undefined ? undefined : String(status.d1Err),
     d2: toFiniteNumber(status.d2),
     d2Ok: toBoolean(status.d2Ok),
+    d2Err: status.d2Err === undefined ? undefined : String(status.d2Err),
     s1: toBoolean(status.s1),
     s2: toBoolean(status.s2),
     s1t: toFiniteNumber(status.s1t),

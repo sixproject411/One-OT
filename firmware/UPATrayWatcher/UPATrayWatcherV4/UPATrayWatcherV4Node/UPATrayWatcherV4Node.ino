@@ -90,6 +90,14 @@ volatile unsigned long warningThresholds[WARN_STAGE_COUNT] = {
   DEFAULT_WARN_THRESHOLD_5_MS,
 };
 
+String getDistanceErr(bool sensorOk, bool readOk, bool timedOut, bool outOfRange) {
+  if (!sensorOk) return "SENSOR";
+  if (outOfRange) return "OOL";
+  if (timedOut) return "TIMEOUT";
+  if (!readOk) return "ERROR";
+  return "";
+}
+
 String formatJsonFloat(float value, unsigned int decimals) {
   if (isnan(value) || isinf(value)) {
     return "null";
@@ -121,10 +129,26 @@ void sendNodeStatus() {
   json += currentDistance1Mm;
   json += ",\"d1Ok\":";
   json += distanceSensor1Ok && distance1ReadOk && !distance1TimedOut && !distance1OutOfRange ? "true" : "false";
+  {
+    String err = getDistanceErr(distanceSensor1Ok, distance1ReadOk, distance1TimedOut, distance1OutOfRange);
+    if (err.length() > 0) {
+      json += ",\"d1Err\":\"";
+      json += err;
+      json += "\"";
+    }
+  }
   json += ",\"d2\":";
   json += currentDistance2Mm;
   json += ",\"d2Ok\":";
   json += distanceSensor2Ok && distance2ReadOk && !distance2TimedOut && !distance2OutOfRange ? "true" : "false";
+  {
+    String err = getDistanceErr(distanceSensor2Ok, distance2ReadOk, distance2TimedOut, distance2OutOfRange);
+    if (err.length() > 0) {
+      json += ",\"d2Err\":\"";
+      json += err;
+      json += "\"";
+    }
+  }
   json += ",\"s1\":";
   json += slotS1Occupied ? "true" : "false";
   json += ",\"s2\":";

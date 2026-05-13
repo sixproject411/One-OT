@@ -53,12 +53,12 @@ export function formatTimer(seconds: number): string {
   return `${remainingSeconds}s`
 }
 
-export function formatDistance(distance: number, ok: boolean): string {
-  if (!ok) {
-    return "Check sensor"
-  }
-
-  return `${distance} mm`
+export function formatDistance(distance: number, ok: boolean, err?: string): string {
+  if (ok) return `${distance} mm`
+  if (err === "OOL") return "NO TRAY"
+  if (err === "TIMEOUT") return "TIMEOUT"
+  if (err === "SENSOR" || err === "ERROR") return "ERROR"
+  return "NO TRAY"
 }
 
 export function formatMetric(value: number | null, suffix: string, digits = 0): string {

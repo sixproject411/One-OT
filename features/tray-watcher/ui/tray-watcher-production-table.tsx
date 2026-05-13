@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 import type { TrayWatcherNodeSnapshot } from "@/features/tray-watcher/data/realtime"
 import {
   formatDistance,
+  formatTimer,
   getAlarmPatternLabel,
   getJourneyCaption,
   getJourneyHeadline,
@@ -65,7 +66,8 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
             title="Slot 1"
             subtitle="Lift pertama"
             active={slot1Active}
-            distance={formatDistance(status?.d1 ?? 0, status?.d1Ok ?? false)}
+            distance={formatDistance(status?.d1 ?? 0, status?.d1Ok ?? false, status?.d1Err)}
+            timer={formatTimer(status?.s1t ?? 0)}
             accent="blue"
           />
           <VerticalConnector />
@@ -73,7 +75,8 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
             title="Slot 2"
             subtitle="Lift kedua"
             active={slot2Active}
-            distance={formatDistance(status?.d2 ?? 0, status?.d2Ok ?? false)}
+            distance={formatDistance(status?.d2 ?? 0, status?.d2Ok ?? false, status?.d2Err)}
+            timer={formatTimer(status?.s2t ?? 0)}
             accent="violet"
           />
           <VerticalConnector />
@@ -87,7 +90,8 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
             title="Slot 1"
             subtitle="Manual lift station"
             active={slot1Active}
-            distance={formatDistance(status?.d1 ?? 0, status?.d1Ok ?? false)}
+            distance={formatDistance(status?.d1 ?? 0, status?.d1Ok ?? false, status?.d1Err)}
+            timer={formatTimer(status?.s1t ?? 0)}
             accent="blue"
           />
           <HorizontalConnector />
@@ -95,7 +99,8 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
             title="Slot 2"
             subtitle="Final tray handoff"
             active={slot2Active}
-            distance={formatDistance(status?.d2 ?? 0, status?.d2Ok ?? false)}
+            distance={formatDistance(status?.d2 ?? 0, status?.d2Ok ?? false, status?.d2Err)}
+            timer={formatTimer(status?.s2t ?? 0)}
             accent="violet"
           />
           <HorizontalConnector />
@@ -169,12 +174,14 @@ function SlotStageCard({
   subtitle,
   active,
   distance,
+  timer,
   accent,
 }: {
   title: string
   subtitle: string
   active: boolean
   distance: string
+  timer: string
   accent: "blue" | "violet"
 }) {
   return (
@@ -212,9 +219,8 @@ function SlotStageCard({
         <div className="rounded-2xl bg-background/70 p-4">
           <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Distance</p>
           <p className="mt-2 text-xl font-semibold text-foreground break-words">{distance}</p>
-          <p className="mt-1 text-sm text-muted-foreground break-words">
-            Low-noise visual status only, timer moved to detail sheet.
-          </p>
+          <p className="mt-3 text-xs uppercase tracking-[0.22em] text-muted-foreground">Hold Timer</p>
+          <p className="mt-1 text-lg font-semibold text-foreground break-words">{timer}</p>
         </div>
       </div>
     </div>

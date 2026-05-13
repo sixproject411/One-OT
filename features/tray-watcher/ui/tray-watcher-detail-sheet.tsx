@@ -85,8 +85,8 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
             title="Sensors"
             icon={<Gauge className="h-4 w-4" />}
             items={[
-              { label: "Sensor 1", value: formatDistance(status?.d1 ?? 0, status?.d1Ok ?? false) },
-              { label: "Sensor 2", value: formatDistance(status?.d2 ?? 0, status?.d2Ok ?? false) },
+              { label: "Sensor 1", value: formatDistance(status?.d1 ?? 0, status?.d1Ok ?? false, status?.d1Err) },
+              { label: "Sensor 2", value: formatDistance(status?.d2 ?? 0, status?.d2Ok ?? false, status?.d2Err) },
               { label: "Slot 1 Timer", value: formatTimer(status?.s1t ?? 0) },
               { label: "Slot 2 Timer", value: formatTimer(status?.s2t ?? 0) },
             ]}

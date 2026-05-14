@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { format, subDays } from "date-fns"
-import { CalendarIcon, Info, Trash2 } from "lucide-react"
+import { CalendarIcon, Info, MoreHorizontal, Pencil, Trash2 } from "lucide-react"
 import { type DateRange } from "react-day-picker"
 import { toast } from "sonner"
 
@@ -21,7 +21,22 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import {
   Table,
@@ -34,7 +49,9 @@ import {
 import { useRole } from "@/lib/hooks/use-role"
 import {
   deleteAllTrayWatcherAlarmHistory,
+  deleteTrayWatcherAlarmEvent,
   subscribeTrayWatcherAlarmHistory,
+  updateTrayWatcherAlarmEvent,
   type TrayWatcherAlarmEvent,
 } from "@/features/tray-watcher/data/history"
 import {
@@ -114,6 +131,9 @@ export function TrayWatcherHistoryTab({ projectId, nodeId }: TrayWatcherHistoryT
   })
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [editingEvent, setEditingEvent] = useState<TrayWatcherAlarmEvent | null>(null)
+  const [editNotes, setEditNotes] = useState("")
+  const [deletingEvent, setDeletingEvent] = useState<TrayWatcherAlarmEvent | null>(null)
   const { isAdmin } = useRole()
 
   useEffect(() => {
@@ -209,7 +229,33 @@ export function TrayWatcherHistoryTab({ projectId, nodeId }: TrayWatcherHistoryT
     }
   }
 
+  async function handleUpdateEvent() {
+    if (!editingEvent) return
+    try {
+      await updateTrayWatcherAlarmEvent(projectId, editingEvent.id, { notes: editNotes })
+      toast.success("Event berhasil diperbarui")
+      setEditingEvent(null)
+      setEditNotes("")
+    } catch (err) {
+      toast.error("Gagal memperbarui event")
+      console.error(err)
+    }
+  }
+
+  async function handleDeleteEvent() {
+    if (!deletingEvent) return
+    try {
+      await deleteTrayWatcherAlarmEvent(projectId, deletingEvent.id)
+      toast.success("Event berhasil dihapus")
+      setDeletingEvent(null)
+    } catch (err) {
+      toast.error("Gagal menghapus event")
+      console.error(err)
+    }
+  }
+
   return (
+    <>
     <Card className="border-border/60">
       <CardHeader className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -374,7 +420,7 @@ export function TrayWatcherHistoryTab({ projectId, nodeId }: TrayWatcherHistoryT
                           </div>
 
                           <div className="-mx-3 overflow-x-auto px-3 sm:mx-0 sm:px-0">
-                            <Table className="min-w-[760px]">
+                              <Table className="min-w-[760px]">
                               <TableHeader>
                                 <TableRow className="hover:bg-transparent">
                                   <TableHead className="w-[180px]">Time</TableHead>
@@ -384,6 +430,7 @@ export function TrayWatcherHistoryTab({ projectId, nodeId }: TrayWatcherHistoryT
                                   <TableHead>Slot 2 Timer</TableHead>
                                   <TableHead>Temp</TableHead>
                                   <TableHead>Humidity</TableHead>
+                                  {isAdmin && <TableHead className="w-[50px]"></TableHead>}
                                 </TableRow>
                               </TableHeader>
                               <TableBody>
@@ -412,6 +459,36 @@ export function TrayWatcherHistoryTab({ projectId, nodeId }: TrayWatcherHistoryT
                                     <TableCell className="text-sm text-muted-foreground">
                                       {formatMetric(event.h ?? null, "%", 1)}
                                     </TableCell>
+                                    {isAdmin && (
+                                      <TableCell>
+                                        <DropdownMenu>
+                                          <DropdownMenuTrigger asChild>
+                                            <Button variant="ghost" className="h-8 w-8 p-0">
+                                              <span className="sr-only">Open menu</span>
+                                              <MoreHorizontal className="h-4 w-4" />
+                                            </Button>
+                                          </DropdownMenuTrigger>
+                                          <DropdownMenuContent align="end">
+                                            <DropdownMenuItem
+                                              onClick={() => {
+                                                setEditingEvent(event)
+                                                setEditNotes(event.notes ?? "")
+                                              }}
+                                            >
+                                              <Pencil className="mr-2 h-4 w-4" />
+                                              Edit
+                                            </DropdownMenuItem>
+                                            <DropdownMenuItem
+                                              onClick={() => setDeletingEvent(event)}
+                                              className="text-destructive focus:text-destructive"
+                                            >
+                                              <Trash2 className="mr-2 h-4 w-4" />
+                                              Delete
+                                            </DropdownMenuItem>
+                                          </DropdownMenuContent>
+                                        </DropdownMenu>
+                                      </TableCell>
+                                    )}
                                   </TableRow>
                                 ))}
                               </TableBody>
@@ -428,6 +505,51 @@ export function TrayWatcherHistoryTab({ projectId, nodeId }: TrayWatcherHistoryT
         )}
       </CardContent>
     </Card>
+
+      <Dialog open={!!editingEvent} onOpenChange={(open) => { if (!open) { setEditingEvent(null); setEditNotes("") } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Event</DialogTitle>
+            <DialogDescription>Tambahkan catatan untuk event alarm ini.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="notes">Catatan</Label>
+              <Input
+                id="notes"
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+                placeholder="Misal: tray macet di S2, dicek manual"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setEditingEvent(null); setEditNotes("") }}>
+              Batal
+            </Button>
+            <Button onClick={handleUpdateEvent}>Simpan</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deletingEvent} onOpenChange={(open) => { if (!open) setDeletingEvent(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hapus event ini?</AlertDialogTitle>
+            <AlertDialogDescription>Tindakan ini tidak bisa dibatalkan. Event akan dihapus permanen.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); handleDeleteEvent() }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Ya, Hapus
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { MapPin, RotateCcw, Save, Settings } from "lucide-react"
+import { MapPin, MoreHorizontal, Pencil, RotateCcw, Save, Settings, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -17,11 +17,35 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
 import { useRole } from "@/lib/hooks/use-role"
 import {
+  deleteTrayWatcherResetEvent,
   subscribeTrayWatcherResetHistory,
+  updateTrayWatcherResetEvent,
   type TrayWatcherResetEvent,
 } from "@/features/tray-watcher/data/history"
 import {
@@ -52,6 +76,11 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
   const [resetEvents, setResetEvents] = useState<TrayWatcherResetEvent[]>([])
   const [resetHistoryLoading, setResetHistoryLoading] = useState(true)
   const [resetHistoryError, setResetHistoryError] = useState<string | null>(null)
+  const [editingResetEvent, setEditingResetEvent] = useState<TrayWatcherResetEvent | null>(null)
+  const [editResetNotes, setEditResetNotes] = useState("")
+  const [deletingResetEvent, setDeletingResetEvent] = useState<TrayWatcherResetEvent | null>(null)
+  const [showDeleteAllReset, setShowDeleteAllReset] = useState(false)
+  const [deletingAllReset, setDeletingAllReset] = useState(false)
   const { isAdmin } = useRole()
   const status = node.status
   const pendingRebootBootCountRef = useRef<number | null>(null)
@@ -87,6 +116,31 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       console.error(err)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleUpdateResetEvent() {
+    if (!editingResetEvent) return
+    try {
+      await updateTrayWatcherResetEvent(projectId, editingResetEvent.id, { notes: editResetNotes })
+      toast.success("Reset event berhasil diperbarui")
+      setEditingResetEvent(null)
+      setEditResetNotes("")
+    } catch (err) {
+      toast.error("Gagal memperbarui event")
+      console.error(err)
+    }
+  }
+
+  async function handleDeleteResetEvent() {
+    if (!deletingResetEvent) return
+    try {
+      await deleteTrayWatcherResetEvent(projectId, deletingResetEvent.id)
+      toast.success("Event berhasil dihapus")
+      setDeletingResetEvent(null)
+    } catch (err) {
+      toast.error("Gagal menghapus event")
+      console.error(err)
     }
   }
 
@@ -305,41 +359,163 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
           ) : resetEvents.length === 0 ? (
             <p className="text-sm text-muted-foreground">Belum ada history reset untuk node ini.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[520px] text-sm">
-                <thead>
-                  <tr className="border-b border-border/60 text-left text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                    <th className="py-2 pr-4 font-medium">Waktu</th>
-                    <th className="py-2 pr-4 font-medium">Reset Reason</th>
-                    <th className="py-2 pr-4 font-medium">Boot</th>
-                    <th className="py-2 font-medium">Uptime</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resetEvents.map((event) => (
-                    <tr key={event.id} className="border-b border-border/40 last:border-b-0">
-                      <td className="py-3 pr-4 text-muted-foreground">
-                        {event.eventAt?.toDate().toLocaleString() ?? "-"}
-                      </td>
-                      <td className="py-3 pr-4 font-medium text-foreground">
-                        {getResetReasonLabel(event.rr)}
-                      </td>
-                      <td className="py-3 pr-4 text-foreground">#{event.b}</td>
-                      <td className="py-3 text-muted-foreground">
-                        {event.uptimeSeconds !== undefined ? formatTimer(event.uptimeSeconds) : "-"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                  {resetEvents.length} event tercatat
+                </p>
+                {isAdmin && (
+                  <AlertDialog open={showDeleteAllReset} onOpenChange={setShowDeleteAllReset}>
+                    <AlertDialogTrigger asChild>
+                      <Button variant="outline" size="sm" className="text-destructive">
+                        <Trash2 className="mr-1.5 h-4 w-4" />
+                        Delete All
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Hapus semua history reset?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Seluruh history reset untuk node ini akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel disabled={deletingAllReset}>Batal</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={async (e) => {
+                            e.preventDefault()
+                            setDeletingAllReset(true)
+                            try {
+                              await Promise.all(resetEvents.map((ev) => deleteTrayWatcherResetEvent(projectId, ev.id)))
+                              toast.success("Semua history reset berhasil dihapus")
+                              setShowDeleteAllReset(false)
+                            } catch (err) {
+                              toast.error("Gagal menghapus history reset")
+                              console.error(err)
+                            } finally {
+                              setDeletingAllReset(false)
+                            }
+                          }}
+                          disabled={deletingAllReset}
+                          className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
+                          {deletingAllReset ? "Menghapus..." : "Ya, Hapus Semua"}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
+              </div>
+              <div className="overflow-x-auto">
+                <Table className="min-w-[520px]">
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead>Waktu</TableHead>
+                      <TableHead>Reset Reason</TableHead>
+                      <TableHead>Boot</TableHead>
+                      <TableHead>Uptime</TableHead>
+                      {isAdmin && <TableHead className="w-[50px]"></TableHead>}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {resetEvents.map((event) => (
+                      <TableRow key={event.id}>
+                        <TableCell className="text-muted-foreground">
+                          {event.eventAt?.toDate().toLocaleString() ?? "-"}
+                        </TableCell>
+                        <TableCell className="font-medium text-foreground">
+                          {getResetReasonLabel(event.rr)}
+                        </TableCell>
+                        <TableCell className="text-foreground">#{event.b}</TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {event.uptimeSeconds !== undefined ? formatTimer(event.uptimeSeconds) : "-"}
+                        </TableCell>
+                        {isAdmin && (
+                          <TableCell>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" className="h-8 w-8 p-0">
+                                  <span className="sr-only">Open menu</span>
+                                  <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                  onClick={() => {
+                                    setEditingResetEvent(event)
+                                    setEditResetNotes(event.notes ?? "")
+                                  }}
+                                >
+                                  <Pencil className="mr-2 h-4 w-4" />
+                                  Edit
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onClick={() => setDeletingResetEvent(event)}
+                                  className="text-destructive focus:text-destructive"
+                                >
+                                  <Trash2 className="mr-2 h-4 w-4" />
+                                  Delete
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </div>
           )}
 
           <p className="text-xs text-muted-foreground">
-            Log ini disimpan ke Firestore saat bridge mendeteksi boot count node bertambah.
+            Log ini disimpan ke Firestore saat bridge mendeteksi boot count node bertambah. Admin bisa menghapus atau menambahkan catatan per event.
           </p>
         </CardContent>
       </Card>
+      <Dialog open={!!editingResetEvent} onOpenChange={(open) => { if (!open) { setEditingResetEvent(null); setEditResetNotes("") } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Reset Event</DialogTitle>
+            <DialogDescription>Tambahkan catatan untuk event reset ini.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <Label htmlFor="resetNotes">Catatan</Label>
+              <Input
+                id="resetNotes"
+                value={editResetNotes}
+                onChange={(e) => setEditResetNotes(e.target.value)}
+                placeholder="Misal: power cycle, test reboot"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setEditingResetEvent(null); setEditResetNotes("") }}>
+              Batal
+            </Button>
+            <Button onClick={handleUpdateResetEvent}>Simpan</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog open={!!deletingResetEvent} onOpenChange={(open) => { if (!open) setDeletingResetEvent(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hapus event reset ini?</AlertDialogTitle>
+            <AlertDialogDescription>Tindakan ini tidak bisa dibatalkan. Event akan dihapus permanen.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); handleDeleteResetEvent() }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Ya, Hapus
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

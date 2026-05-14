@@ -7,6 +7,7 @@ import {
   orderBy,
   query,
   Timestamp,
+  updateDoc,
   type Unsubscribe,
 } from "firebase/firestore"
 
@@ -22,6 +23,7 @@ export interface TrayWatcherAlarmEvent {
   h?: number | null
   wifiRSSI?: number
   uptimeSeconds?: number
+  notes?: string
   eventAt: Timestamp
 }
 
@@ -31,6 +33,7 @@ export interface TrayWatcherResetEvent {
   rr: number
   b: number
   uptimeSeconds?: number
+  notes?: string
   eventAt: Timestamp
 }
 
@@ -94,6 +97,36 @@ export async function deleteAllTrayWatcherAlarmHistory(
     .filter((d) => d.data().deviceId === deviceId)
     .map((d) => deleteDoc(doc(db, "projects", projectId, "alarmHistory", d.id)))
   await Promise.all(deletes)
+}
+
+export async function deleteTrayWatcherAlarmEvent(
+  projectId: string,
+  eventId: string
+): Promise<void> {
+  await deleteDoc(doc(db, "projects", projectId, "alarmHistory", eventId))
+}
+
+export async function updateTrayWatcherAlarmEvent(
+  projectId: string,
+  eventId: string,
+  data: Partial<Pick<TrayWatcherAlarmEvent, "notes">>
+): Promise<void> {
+  await updateDoc(doc(db, "projects", projectId, "alarmHistory", eventId), data)
+}
+
+export async function deleteTrayWatcherResetEvent(
+  projectId: string,
+  eventId: string
+): Promise<void> {
+  await deleteDoc(doc(db, "projects", projectId, "resetHistory", eventId))
+}
+
+export async function updateTrayWatcherResetEvent(
+  projectId: string,
+  eventId: string,
+  data: Partial<Pick<TrayWatcherResetEvent, "notes">>
+): Promise<void> {
+  await updateDoc(doc(db, "projects", projectId, "resetHistory", eventId), data)
 }
 
 export function subscribeTrayWatcherResetHistory(

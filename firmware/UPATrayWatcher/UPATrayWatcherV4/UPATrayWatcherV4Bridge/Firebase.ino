@@ -114,7 +114,7 @@ void createAlarmHistoryEntry(const String &deviceId, uint8_t alarmValue, int64_t
     doc.add("h", Values::Value(Values::DoubleValue(static_cast<double>(humidity))));
   }
 
-  String docPath = String("projects/tray-watcher/history/") + createRequestId();
+  String docPath = String("projects/tray-watcher/alarmHistory/") + createRequestId();
   Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, fbResult);
 }
 
@@ -125,14 +125,13 @@ void createResetHistoryEntry(const String &deviceId, uint8_t resetReason, uint32
 
   uint32_t uptimeSeconds = millis() / 1000UL;
 
-  Document<Values::Value> doc("type", Values::Value(Values::StringValue("reset")));
-  doc.add("deviceId", Values::Value(Values::StringValue(deviceId)));
+  Document<Values::Value> doc("deviceId", Values::Value(Values::StringValue(deviceId)));
   doc.add("rr", Values::Value(Values::IntegerValue(static_cast<int64_t>(resetReason))));
   doc.add("b", Values::Value(Values::IntegerValue(static_cast<int64_t>(bootCount))));
   doc.add("uptimeSeconds", Values::Value(Values::IntegerValue(static_cast<int64_t>(uptimeSeconds))));
   doc.add("eventAt", Values::Value(Values::TimestampValue(getFirestoreTimestamp())));
 
-  String docPath = String("projects/tray-watcher/history/") + createRequestId();
+  String docPath = String("projects/tray-watcher/resetHistory/") + createRequestId();
   Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, fbResult);
 }
 

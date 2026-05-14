@@ -27,7 +27,6 @@ export interface TrayWatcherAlarmEvent {
 
 export interface TrayWatcherResetEvent {
   id: string
-  type?: string
   deviceId: string
   rr: number
   b: number
@@ -48,7 +47,7 @@ export function subscribeTrayWatcherAlarmHistory(
   dateRange?: TrayWatcherHistoryDateRange
 ): Unsubscribe {
   const historyQuery = query(
-    collection(db, "projects", projectId, "history"),
+    collection(db, "projects", projectId, "alarmHistory"),
     orderBy("eventAt", "desc")
   )
 
@@ -90,10 +89,10 @@ export async function deleteAllTrayWatcherAlarmHistory(
   projectId: string,
   deviceId: string
 ): Promise<void> {
-  const snap = await getDocs(collection(db, "projects", projectId, "history"))
+  const snap = await getDocs(collection(db, "projects", projectId, "alarmHistory"))
   const deletes = snap.docs
     .filter((d) => d.data().deviceId === deviceId)
-    .map((d) => deleteDoc(doc(db, "projects", projectId, "history", d.id)))
+    .map((d) => deleteDoc(doc(db, "projects", projectId, "alarmHistory", d.id)))
   await Promise.all(deletes)
 }
 
@@ -104,7 +103,7 @@ export function subscribeTrayWatcherResetHistory(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const historyQuery = query(
-    collection(db, "projects", projectId, "history"),
+    collection(db, "projects", projectId, "resetHistory"),
     orderBy("eventAt", "desc")
   )
 
@@ -116,7 +115,6 @@ export function subscribeTrayWatcherResetHistory(
           id: docSnapshot.id,
         }))
         .filter((event) => event.deviceId === deviceId)
-        .filter((event) => event.type === "reset")
 
       onData(events)
     },

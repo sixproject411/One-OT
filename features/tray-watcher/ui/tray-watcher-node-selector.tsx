@@ -50,6 +50,12 @@ export function TrayWatcherNodeSelector({
                     <div className="space-y-1">
                       <p className="text-xs uppercase tracking-[0.24em] text-muted-foreground">Node</p>
                       <p className="text-lg font-semibold text-foreground">{node.id}</p>
+                      {node.info?.location && (
+                        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          {node.info.location}
+                        </p>
+                      )}
                     </div>
                     <Badge variant={isOnline ? "secondary" : "outline"}>
                       {isOnline ? "LIVE" : "STALE"}
@@ -75,7 +81,7 @@ export function TrayWatcherNodeSelector({
                       {hasDhtError && (
                         <Badge
                           variant="outline"
-                          className="border-amber-500/30 bg-amber-500/5 px-1 py-0.5 text-[9px] leading-none text-amber-700 dark:text-amber-300"
+                          className="border-amber-500/30 bg-amber-500/5 px-0.5 py-0 text-[8px] leading-none text-amber-700 dark:text-amber-300"
                         >
                           DHT ERR
                         </Badge>
@@ -99,12 +105,6 @@ export function TrayWatcherNodeSelector({
                     </div>
                   )}
 
-                  {node.info?.location && (
-                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <MapPin className="h-3 w-3 shrink-0" />
-                      {node.info.location}
-                    </p>
-                  )}
                 </CardContent>
               </Card>
             </Link>

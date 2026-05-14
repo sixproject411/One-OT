@@ -36,7 +36,7 @@
 #define MESH_PREFIX "UPA-TrayWatcher"
 #define MESH_PASSWORD "12345678"
 #define MESH_PORT 5555
-#define MESH_CHANNEL 11
+#define MESH_CHANNEL 10
 #define NODE_SEND_INTERVAL_MS 5000UL
 #define NODE_STAGGER_MAX_MS 2000UL
 #define DEVICE_ID "device-1"

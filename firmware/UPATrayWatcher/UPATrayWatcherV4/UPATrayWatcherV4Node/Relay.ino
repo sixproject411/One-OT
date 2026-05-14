@@ -1,6 +1,7 @@
 unsigned long indicatorStepStartedAt = 0;
 unsigned long lamp1StepStartedAt = 0;
 unsigned long lamp2StepStartedAt = 0;
+volatile unsigned long mutedUntil = 0;
 
 bool lamp1Active = false;
 bool lamp2Active = false;
@@ -37,18 +38,34 @@ void initRelay() {
 }
 
 void setBuzzer(bool on) {
+  if (on && millis() < mutedUntil) {
+    digitalWrite(PIN_RELAY_BUZZER, RELAY_INACTIVE_LEVEL);
+    return;
+  }
   digitalWrite(PIN_RELAY_BUZZER, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
 }
 
 void setIndicatorRelay(bool on) {
+  if (on && millis() < mutedUntil) {
+    digitalWrite(PIN_RELAY_INDICATOR, RELAY_INACTIVE_LEVEL);
+    return;
+  }
   digitalWrite(PIN_RELAY_INDICATOR, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
 }
 
 void setRelayLamp1(bool on) {
+  if (on && millis() < mutedUntil) {
+    digitalWrite(PIN_RELAY_LAMP_1, RELAY_INACTIVE_LEVEL);
+    return;
+  }
   digitalWrite(PIN_RELAY_LAMP_1, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
 }
 
 void setRelayLamp2(bool on) {
+  if (on && millis() < mutedUntil) {
+    digitalWrite(PIN_RELAY_LAMP_2, RELAY_INACTIVE_LEVEL);
+    return;
+  }
   digitalWrite(PIN_RELAY_LAMP_2, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
 }
 

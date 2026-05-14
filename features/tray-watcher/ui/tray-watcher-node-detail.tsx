@@ -265,9 +265,11 @@ function HeroInfoBar({
             <Badge variant={online ? "secondary" : "outline"}>{online ? "LIVE" : "STALE"}</Badge>
             <Badge variant="outline">Reset {getResetReasonLabel(status.rr)}</Badge>
             <Badge variant="outline">Alarm {getAlarmPatternLabel(status.al)}</Badge>
+            {(status.mu ?? 0) > 0 && <Badge variant="destructive">Muted</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">
             Uptime {formatTimer(status.up)} &middot; I2C {status.i2c ? "DEAD" : "OK"}
+            {(status.mu ?? 0) > 0 ? ` · Mute ${formatTimer(status.mu ?? 0)} left` : ""}
           </p>
         </div>
 

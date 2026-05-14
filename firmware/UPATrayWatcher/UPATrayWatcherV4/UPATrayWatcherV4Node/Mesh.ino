@@ -63,6 +63,36 @@ void handleMeshReceive(uint32_t from, const String &msg) {
     return;
   }
 
+  if (type == "mute") {
+    String targetDeviceId;
+    if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != DEVICE_ID) {
+      return;
+    }
+
+    String msgId;
+    bool hasMsgId = getJsonString(json, "msgId", msgId);
+
+    unsigned long durationMs = 0;
+    if (!getJsonULong(json, "durationMs", durationMs)) {
+      sendConfigAck(from, msgId, "invalid");
+      return;
+    }
+
+    mutedUntil = durationMs > 0 ? millis() + durationMs : 0;
+    setBuzzer(false);
+    setIndicatorRelay(false);
+    setRelayLamp1(false);
+    setRelayLamp2(false);
+    sendNodeStatus();
+
+    if (hasMsgId) {
+      sendConfigAck(from, msgId, "ok");
+    }
+
+    Serial.printf("[NODE] mute applied durationMs=%lu mutedUntil=%lu\n", durationMs, mutedUntil);
+    return;
+  }
+
   if (type != "config") {
     return;
   }

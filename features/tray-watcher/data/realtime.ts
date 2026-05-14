@@ -24,6 +24,7 @@ export interface TrayWatcherNodeStatus {
   s2t: number
   al: number
   i2c: boolean
+  mu?: number
   up: number
   holdMs?: number
   w1?: number
@@ -47,6 +48,7 @@ export interface TrayWatcherControlPayload {
   w3?: number
   w4?: number
   w5?: number
+  mute?: number | null
   reboot?: number
   lastRequestedAt: number
   lastAckedAt?: number
@@ -128,6 +130,7 @@ function normalizeNodeStatus(rawStatus: unknown, fallbackId: string): TrayWatche
     s2t: toFiniteNumber(status.s2t),
     al: toFiniteNumber(status.al),
     i2c: toBoolean(status.i2c),
+    mu: status.mu === undefined ? undefined : toFiniteNumber(status.mu),
     up: toFiniteNumber(status.up),
     holdMs: status.holdMs === undefined ? undefined : toFiniteNumber(status.holdMs),
     w1: status.w1 === undefined ? undefined : toFiniteNumber(status.w1),
@@ -157,6 +160,7 @@ function normalizeControlPayload(rawControl: unknown): TrayWatcherControlPayload
     w3: control.w3 === undefined ? undefined : toFiniteNumber(control.w3),
     w4: control.w4 === undefined ? undefined : toFiniteNumber(control.w4),
     w5: control.w5 === undefined ? undefined : toFiniteNumber(control.w5),
+    mute: control.mute === undefined || control.mute === null ? null : toFiniteNumber(control.mute),
     reboot: control.reboot === undefined ? undefined : toFiniteNumber(control.reboot),
     lastRequestedAt,
     lastAckedAt:
@@ -288,6 +292,7 @@ export async function sendTrayWatcherConfig(
   const lastRequestedAt = Date.now()
   await update(controlRef, {
     ...config,
+    mute: null,
     reboot: null,
     lastRequestedAt,
   })
@@ -298,7 +303,22 @@ export async function sendTrayWatcherReboot(deviceId: string): Promise<number> {
   const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
   const lastRequestedAt = Date.now()
   await update(controlRef, {
+    mute: null,
     reboot: 1,
+    lastRequestedAt,
+  })
+  return lastRequestedAt
+}
+
+export async function sendTrayWatcherMute(
+  deviceId: string,
+  durationMs: number
+): Promise<number> {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  const lastRequestedAt = Date.now()
+  await update(controlRef, {
+    mute: durationMs,
+    reboot: null,
     lastRequestedAt,
   })
   return lastRequestedAt

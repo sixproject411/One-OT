@@ -49,6 +49,7 @@ import {
   type TrayWatcherResetEvent,
 } from "@/features/tray-watcher/data/history"
 import {
+  sendTrayWatcherMute,
   sendTrayWatcherReboot,
   updateTrayWatcherInfo,
   type TrayWatcherDeviceInfo,
@@ -140,6 +141,16 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       setDeletingResetEvent(null)
     } catch (err) {
       toast.error("Gagal menghapus event")
+      console.error(err)
+    }
+  }
+
+  async function handleMute(durationMs: number) {
+    try {
+      await sendTrayWatcherMute(nodeId, durationMs)
+      toast.success(durationMs > 0 ? "Mute command sent" : "Outputs unmuted")
+    } catch (err) {
+      toast.error("Failed to update mute state")
       console.error(err)
     }
   }
@@ -291,6 +302,51 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
           </CardContent>
         </Card>
       )}
+
+      <Card className="border-border/60">
+        <CardContent className="space-y-5 p-5 sm:p-6">
+          <div className="flex items-center gap-2 text-foreground">
+            <RotateCcw className="h-4 w-4 text-primary" />
+            <p className="font-medium">Output Mute Control</p>
+          </div>
+
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>Semua output node seperti buzzer, indikator, dan lampu meja akan dimatikan sementara.</p>
+            <p>Sistem sensor, timer, alarm logic, Firebase, dan web tetap berjalan normal.</p>
+          </div>
+
+          <div className="rounded-2xl bg-muted/30 p-4">
+            <p className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Status</p>
+            <p className="mt-1.5 text-base font-semibold text-foreground">
+              {(status?.mu ?? 0) > 0 ? `Muted · sisa ${formatTimer(status?.mu ?? 0)}` : "Active"}
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            {[
+              { label: "5 menit", value: 5 * 60_000 },
+              { label: "15 menit", value: 15 * 60_000 },
+              { label: "30 menit", value: 30 * 60_000 },
+              { label: "1 jam", value: 60 * 60_000 },
+              { label: "Unmute", value: 0 },
+            ].map((option) => (
+              <Button
+                key={option.label}
+                variant={option.value === 0 ? "outline" : "secondary"}
+                className="h-10"
+                disabled={!isAdmin}
+                onClick={() => handleMute(option.value)}
+              >
+                {option.label}
+              </Button>
+            ))}
+          </div>
+
+          {!isAdmin && (
+            <p className="text-xs text-muted-foreground">Hanya admin yang bisa mengubah mute output.</p>
+          )}
+        </CardContent>
+      </Card>
 
       <Card className="border-border/60">
         <CardContent className="space-y-5 p-5 sm:p-6">

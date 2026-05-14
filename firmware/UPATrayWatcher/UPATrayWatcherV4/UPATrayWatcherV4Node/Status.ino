@@ -22,6 +22,7 @@ void resetNodeStatusFlags() {
 
 void sendNodeStatus() {
   const unsigned long now = millis();
+  const unsigned long muteRemainingSeconds = mutedUntil > now ? ((mutedUntil - now) + 999UL) / 1000UL : 0UL;
   String json;
   json.reserve(350);
   json += "{\"id\":";
@@ -91,6 +92,8 @@ void sendNodeStatus() {
   json += activeAlarmPattern;
   json += ",\"i2c\":";
   json += i2cBusIrrecoverable ? "true" : "false";
+  json += ",\"mu\":";
+  json += muteRemainingSeconds;
   json += ",\"up\":";
   json += now / 1000UL;
   json += "}";

@@ -244,7 +244,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
   return (
     <div className="space-y-6">
       <Card className="border-border/60">
-        <CardContent className="space-y-3 py-3 px-4">
+        <CardContent className="space-y-2 py-2 px-3">
           <div className="flex items-center gap-2 text-foreground">
             <MapPin className="h-4 w-4 text-primary" />
             <p className="font-medium">Device Location</p>
@@ -286,7 +286,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
 
       {status?.holdMs !== undefined && (
         <Card className="border-border/60">
-          <CardContent className="space-y-3 py-3 px-4">
+          <CardContent className="space-y-2 py-2 px-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-foreground">
                 <Settings className="h-4 w-4 text-primary" />
@@ -323,7 +323,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       )}
 
       <Card className="border-border/60">
-        <CardContent className="space-y-3 py-3 px-4">
+        <CardContent className="space-y-2 py-2 px-3">
           <div className="flex items-center gap-2 text-foreground">
             <RotateCcw className="h-4 w-4 text-primary" />
             <p className="font-medium">Output Mute Control</p>
@@ -374,7 +374,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       </Card>
 
       <Card className="border-border/60">
-        <CardContent className="space-y-3 py-3 px-4">
+        <CardContent className="space-y-2 py-2 px-3">
           <div className="flex items-center gap-2 text-foreground">
             <RotateCcw className="h-4 w-4 text-primary" />
             <p className="font-medium">Device Control</p>
@@ -426,7 +426,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       </Card>
 
       <Card className="border-border/60">
-        <CardContent className="space-y-3 py-3 px-4">
+        <CardContent className="space-y-2 py-2 px-3">
           <div className="flex items-center gap-2 text-foreground">
             <RotateCcw className="h-4 w-4 text-primary" />
             <p className="font-medium">Device Reset Log</p>

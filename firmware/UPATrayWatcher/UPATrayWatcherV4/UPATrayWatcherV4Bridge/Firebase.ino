@@ -12,7 +12,7 @@ String getTimestampString(uint64_t sec, uint32_t nano) {
   }
 
   time_t now = static_cast<time_t>(sec);
-  struct tm ts = *localtime(&now);
+  struct tm ts = *gmtime(&now);
   char buf[80];
   String format = "%Y-%m-%dT%H:%M:%S";
 
@@ -34,6 +34,8 @@ void ensureTimeReady() {
 
   uint32_t ts = get_ntp_time();
   if (ts > 0) {
+    setenv("TZ", "GMT0", 1);
+    tzset();
     timeReady = true;
   }
 }

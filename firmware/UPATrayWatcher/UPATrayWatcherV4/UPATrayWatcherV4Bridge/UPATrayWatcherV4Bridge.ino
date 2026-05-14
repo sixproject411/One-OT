@@ -43,6 +43,7 @@ RealtimeDatabase Database;
 Firestore::Documents Docs;
 AsyncResult fbResult;
 AsyncResult controlResult;
+AsyncResult bridgeCommandResult;
 
 bool fbInitialized = false;
 bool timeReady = false;
@@ -51,6 +52,8 @@ size_t deviceAlarmStateCount = 0;
 DeviceEntry devices[FIREBASE_ASYNC_QUEUE_LIMIT];
 size_t deviceCount = 0;
 String pendingControlDeviceId = "";
+uint64_t lastBridgeHistoryResetAckedAt = 0;
+unsigned long lastBridgeCommandPollMs = 0;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);

@@ -54,6 +54,11 @@ export interface TrayWatcherControlPayload {
   lastAckedAt?: number
 }
 
+export interface TrayWatcherBridgeCommandsPayload {
+  resetHistoryPrefsRequestedAt?: number
+  resetHistoryPrefsAckedAt?: number
+}
+
 interface RawNodeEntry {
   status?: Partial<TrayWatcherNodeStatus>
   info?: TrayWatcherDeviceInfo
@@ -65,6 +70,10 @@ function getDevicesPath(): string {
 
 function getDeviceControlPath(deviceId: string): string {
   return `${getDevicesPath()}/${deviceId}/control`
+}
+
+function getBridgeCommandsPath(): string {
+  return "/projects/UPATrayWatcher/bridge/commands"
 }
 
 function toFiniteNumber(value: unknown, fallback = 0): number {
@@ -165,6 +174,25 @@ function normalizeControlPayload(rawControl: unknown): TrayWatcherControlPayload
     lastRequestedAt,
     lastAckedAt:
       control.lastAckedAt === undefined ? undefined : toFiniteNumber(control.lastAckedAt),
+  }
+}
+
+function normalizeBridgeCommandsPayload(rawCommands: unknown): TrayWatcherBridgeCommandsPayload | null {
+  if (!rawCommands || typeof rawCommands !== "object") {
+    return null
+  }
+
+  const commands = rawCommands as Partial<TrayWatcherBridgeCommandsPayload>
+
+  return {
+    resetHistoryPrefsRequestedAt:
+      commands.resetHistoryPrefsRequestedAt === undefined
+        ? undefined
+        : toFiniteNumber(commands.resetHistoryPrefsRequestedAt),
+    resetHistoryPrefsAckedAt:
+      commands.resetHistoryPrefsAckedAt === undefined
+        ? undefined
+        : toFiniteNumber(commands.resetHistoryPrefsAckedAt),
   }
 }
 
@@ -271,6 +299,23 @@ export function subscribeTrayWatcherControl(
   )
 }
 
+export function subscribeTrayWatcherBridgeCommands(
+  onData: (commands: TrayWatcherBridgeCommandsPayload | null) => void,
+  onError?: (error: Error) => void
+): () => void {
+  const bridgeCommandsRef = ref(rtdb, getBridgeCommandsPath())
+
+  return onValue(
+    bridgeCommandsRef,
+    (snapshot) => {
+      onData(normalizeBridgeCommandsPayload(snapshot.val()))
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}
+
 export async function updateTrayWatcherInfo(
   deviceId: string,
   info: TrayWatcherDeviceInfo
@@ -322,4 +367,13 @@ export async function sendTrayWatcherMute(
     lastRequestedAt,
   })
   return lastRequestedAt
+}
+
+export async function sendTrayWatcherResetBridgeHistoryPrefs(): Promise<number> {
+  const bridgeCommandsRef = ref(rtdb, getBridgeCommandsPath())
+  const requestedAt = Date.now()
+  await update(bridgeCommandsRef, {
+    resetHistoryPrefsRequestedAt: requestedAt,
+  })
+  return requestedAt
 }

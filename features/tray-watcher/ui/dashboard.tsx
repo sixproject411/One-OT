@@ -7,6 +7,7 @@ import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-da
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
 import { subscribeTrayWatcherNodes, type TrayWatcherNodeSnapshot } from "@/features/tray-watcher/data/realtime"
+import { TrayWatcherBridgeSettingsDialog } from "@/features/tray-watcher/ui/tray-watcher-bridge-settings-dialog"
 import { TrayWatcherNodeSelector } from "@/features/tray-watcher/ui/tray-watcher-node-selector"
 import { isNodeOnline } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
 import type { AccentColor } from "@/lib/constants/project-config"
@@ -74,6 +75,7 @@ export function TrayWatcherDashboard({
           eyebrow="Tray Watcher V4 Mesh"
           rightContent={
             <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">
+              <TrayWatcherBridgeSettingsDialog />
               <Badge variant="outline">Nodes: {nodes.length}</Badge>
               <Badge variant="outline">Live: {onlineNodeCount}</Badge>
             </div>

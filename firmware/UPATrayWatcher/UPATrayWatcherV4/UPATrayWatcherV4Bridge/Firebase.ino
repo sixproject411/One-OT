@@ -53,6 +53,14 @@ String createRequestId() {
   return String(millis()) + "-" + String(random(0xffff), HEX);
 }
 
+String getBridgeCommandsPath() {
+  return "/projects/UPATrayWatcher/bridge/commands";
+}
+
+String getBridgeResetHistoryPrefsAckedAtPath() {
+  return getBridgeCommandsPath() + "/resetHistoryPrefsAckedAt";
+}
+
 String getResetBootCountPrefKey(const String &deviceId) {
   String key = "b_" + deviceId;
   if (key.length() > 15) {
@@ -144,6 +152,56 @@ void processResult(AsyncResult &r) {
   }
 }
 
+void processBridgeCommandResult(AsyncResult &r) {
+  if (!r.available()) {
+    return;
+  }
+
+  String payload = r.c_str();
+  payload.trim();
+  if (payload.length() == 0 || payload == "null") {
+    return;
+  }
+
+  FirebaseJson json(payload);
+  FirebaseJsonData data;
+
+  if (!(json.get(data, "resetHistoryPrefsRequestedAt") && data.success)) {
+    return;
+  }
+
+  int64_t requestedAt = data.to<int64_t>();
+  if (requestedAt <= 0 || static_cast<uint64_t>(requestedAt) <= lastBridgeHistoryResetAckedAt) {
+    return;
+  }
+
+  bridgePrefs.begin("upa-reset", false);
+  bridgePrefs.clear();
+  bridgePrefs.end();
+
+  for (size_t i = 0; i < deviceAlarmStateCount; i++) {
+    deviceAlarmStates[i].lastLoggedBootCount = 0;
+  }
+
+  lastBridgeHistoryResetAckedAt = static_cast<uint64_t>(requestedAt);
+  Database.set<number_t>(aClient, getBridgeResetHistoryPrefsAckedAtPath(), number_t(lastBridgeHistoryResetAckedAt), fbResult);
+  Serial.printf("BRIDGE reset cache req=%llu acked\n", lastBridgeHistoryResetAckedAt);
+}
+
+void pollBridgeCommandsIfDue() {
+  if (!canEnqueue()) {
+    return;
+  }
+
+  unsigned long now = millis();
+  if (now - lastBridgeCommandPollMs < FIREBASE_CONTROL_POLL_MS) {
+    return;
+  }
+
+  lastBridgeCommandPollMs = now;
+  Database.get(aClient, getBridgeCommandsPath(), bridgeCommandResult);
+}
+
 bool canEnqueue() {
   return fbInitialized && app.ready() && WiFi.status() == WL_CONNECTED && aClient.taskCount() < FIREBASE_ASYNC_QUEUE_LIMIT;
 }
@@ -171,7 +229,9 @@ void handleFirebaseTasks() {
   app.loop();
   processResult(fbResult);
   processResult(controlResult);
+  processResult(bridgeCommandResult);
   processControlResult(controlResult);
+  processBridgeCommandResult(bridgeCommandResult);
 
   if (WiFi.status() != WL_CONNECTED) {
     aClient.stopAsync(true);
@@ -184,4 +244,5 @@ void handleFirebaseTasks() {
 
   handlePendingControlRetries();
   pollControlIfDue();
+  pollBridgeCommandsIfDue();
 }

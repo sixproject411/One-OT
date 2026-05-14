@@ -77,6 +77,8 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
   const [resetEvents, setResetEvents] = useState<TrayWatcherResetEvent[]>([])
   const [resetHistoryLoading, setResetHistoryLoading] = useState(true)
   const [resetHistoryError, setResetHistoryError] = useState<string | null>(null)
+  const [showMuteConfirm, setShowMuteConfirm] = useState(false)
+  const [pendingMuteDuration, setPendingMuteDuration] = useState<number | null>(null)
   const [editingResetEvent, setEditingResetEvent] = useState<TrayWatcherResetEvent | null>(null)
   const [editResetNotes, setEditResetNotes] = useState("")
   const [deletingResetEvent, setDeletingResetEvent] = useState<TrayWatcherResetEvent | null>(null)
@@ -153,6 +155,23 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       toast.error("Failed to update mute state")
       console.error(err)
     }
+  }
+
+  function openMuteConfirm(durationMs: number) {
+    setPendingMuteDuration(durationMs)
+    setShowMuteConfirm(true)
+  }
+
+  function getMuteDurationLabel(durationMs: number | null): string {
+    if (durationMs === null || durationMs <= 0) {
+      return ""
+    }
+
+    if (durationMs === 5 * 60_000) return "5 menit"
+    if (durationMs === 15 * 60_000) return "15 menit"
+    if (durationMs === 30 * 60_000) return "30 menit"
+    if (durationMs === 60 * 60_000) return "1 jam"
+    return formatTimer(Math.round(durationMs / 1000))
   }
 
   async function handleReboot() {
@@ -335,7 +354,14 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
                 variant={option.value === 0 ? "outline" : "secondary"}
                 className="h-10"
                 disabled={!isAdmin}
-                onClick={() => handleMute(option.value)}
+                onClick={() => {
+                  if (option.value === 0) {
+                    void handleMute(0)
+                    return
+                  }
+
+                  openMuteConfirm(option.value)
+                }}
               >
                 {option.label}
               </Button>
@@ -568,6 +594,42 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Ya, Hapus
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={showMuteConfirm}
+        onOpenChange={(open) => {
+          setShowMuteConfirm(open)
+          if (!open) {
+            setPendingMuteDuration(null)
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Mute semua output node ini?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Semua output fisik node <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground">{nodeId}</code> seperti buzzer,
+              lampu indikator, dan lampu meja akan dimatikan selama <span className="font-semibold text-foreground"> {getMuteDurationLabel(pendingMuteDuration)}</span>.
+              Sensor, timer, alarm logic, dan web tetap berjalan normal.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault()
+                if (pendingMuteDuration !== null) {
+                  void handleMute(pendingMuteDuration)
+                }
+                setShowMuteConfirm(false)
+                setPendingMuteDuration(null)
+              }}
+            >
+              Ya, Mute
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

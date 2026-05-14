@@ -12,6 +12,7 @@ void printSlotState(const String &label, bool occupied, unsigned long startedAt,
 }
 
 void printAlarmState() {
+  const unsigned long now = millis();
   Serial.print(" [");
 
   if (i2cBusIrrecoverable) {
@@ -26,6 +27,17 @@ void printAlarmState() {
     Serial.print("WARN");
   } else {
     Serial.print("OFF");
+  }
+
+  if (mutedUntil > now) {
+    const unsigned long remainingSeconds = (mutedUntil - now + 999UL) / 1000UL;
+    const unsigned long minutes = remainingSeconds / 60UL;
+    const unsigned long seconds = remainingSeconds % 60UL;
+    Serial.print(" MUTED ");
+    Serial.print(minutes);
+    Serial.print("m ");
+    Serial.print(seconds);
+    Serial.print("s");
   }
 
   Serial.println("]");

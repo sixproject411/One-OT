@@ -45,11 +45,10 @@ export function TrayWatcherNodeSelector({
                   "h-full cursor-pointer border-border/60 bg-card/70 transition-colors hover:border-primary/40 hover:shadow-sm"
                 )}
               >
-                <CardContent className="flex h-full flex-col gap-3 p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-1">
-                      <p className="text-xs uppercase tracking-[0.24em] text-muted-foreground">Node</p>
-                      <p className="text-lg font-semibold text-foreground">{node.id}</p>
+                <CardContent className="flex h-full flex-col gap-2 p-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <p className="text-base font-semibold text-foreground">{node.id}</p>
                       {node.info?.location && (
                         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                           <MapPin className="h-3.5 w-3.5 shrink-0" />
@@ -63,15 +62,15 @@ export function TrayWatcherNodeSelector({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                    <span className="inline-flex items-center rounded-full bg-muted px-3 py-1.5">
+                    <span className="inline-flex items-center rounded-full bg-muted px-2 py-1">
                       Uptime {formatTimer(node.status?.up ?? 0)}
                     </span>
-                    <span className="inline-flex items-center rounded-full bg-muted px-3 py-1.5">
-                      <Radio className="mr-1.5 h-3.5 w-3.5" />
+                    <span className="inline-flex items-center rounded-full bg-muted px-2 py-1">
+                      <Radio className="mr-1 h-3.5 w-3.5" />
                       S1 {node.status?.s1 ? "ON" : "OFF"}
                     </span>
-                    <span className="inline-flex items-center rounded-full bg-muted px-3 py-1.5">
-                      <Dot className="mr-1 h-4 w-4" />
+                    <span className="inline-flex items-center rounded-full bg-muted px-2 py-1">
+                      <Dot className="mr-0.5 h-3.5 w-3.5" />
                       S2 {node.status?.s2 ? "ON" : "OFF"}
                     </span>
                   </div>

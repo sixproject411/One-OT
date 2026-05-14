@@ -31,32 +31,31 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
 
   return (
     <Card className="overflow-hidden border-border/60 bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.08),_transparent_45%),linear-gradient(180deg,rgba(255,255,255,0.03),transparent)]">
-      <CardHeader className="border-b border-border/60 bg-muted/10 pb-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+      <CardHeader className="border-b border-border/60 bg-muted/10 pb-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.28em] text-muted-foreground">
-              Production Table
-            </p>
-            <CardTitle className="mt-2 text-xl font-semibold text-foreground">
-              Visual meja tray manual dengan fokus ke posisi tray saat ini
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-[0.28em] text-muted-foreground">
+                Production Table
+              </p>
+              <Badge variant="outline">{getAlarmPatternLabel(status?.al ?? 0)}</Badge>
+              <Badge variant="outline">Stage {stage}/3</Badge>
+            </div>
+            <CardTitle className="mt-1 text-base font-semibold text-foreground">
+              {getJourneyHeadline(status)}
             </CardTitle>
-            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{getJourneyHeadline(status)}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Badge variant="outline">{getAlarmPatternLabel(status?.al ?? 0)}</Badge>
-            <Badge variant="outline">Stage {stage}/3</Badge>
           </div>
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-6 p-4 sm:p-6">
-        <div className="rounded-3xl border border-border/60 bg-background/60 p-4 sm:p-5">
-          <div className="mb-3 flex items-center justify-between gap-3 text-sm">
+      <CardContent className="space-y-3 p-3 sm:p-4">
+        <div className="rounded-2xl border border-border/60 bg-background/60 p-3 sm:p-4">
+          <div className="mb-2 flex items-center justify-between gap-3 text-sm">
             <span className="font-medium text-foreground">Tray Journey</span>
             <span className="text-muted-foreground">{progressValue}%</span>
           </div>
-          <Progress value={progressValue} className="h-2.5 bg-primary/10" />
-          <p className="mt-3 text-sm text-muted-foreground">{getJourneyCaption(status)}</p>
+          <Progress value={progressValue} className="h-2 bg-primary/10" />
+          <p className="mt-2 text-sm text-muted-foreground">{getJourneyCaption(status)}</p>
         </div>
 
         <div className="grid gap-4 md:hidden">
@@ -108,12 +107,12 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
         </div>
 
         <div className="grid gap-3 lg:grid-cols-[1.4fr_0.9fr]">
-          <div className="rounded-3xl border border-border/60 bg-muted/20 p-4 sm:p-5">
+          <div className="rounded-2xl border border-border/60 bg-muted/20 p-3 sm:p-4">
             <div className="flex items-center gap-2 text-sm font-medium text-foreground">
               <Waves className="h-4 w-4 text-primary" />
               Table state
             </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <StatusTile label="Slot 1" value={slot1Active ? "Occupied" : "Ready"} active={slot1Active} />
               <StatusTile label="Slot 2" value={slot2Active ? "Occupied" : "Ready"} active={slot2Active} accent="violet" />
             </div>
@@ -121,7 +120,7 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
 
           <div
             className={cn(
-              "rounded-3xl border p-4 sm:p-5",
+              "rounded-2xl border p-3 sm:p-4",
               alarmActive ? "border-amber-500/40 bg-amber-500/10" : "border-border/60 bg-muted/20"
             )}
           >
@@ -129,11 +128,11 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
               <Siren className={cn("h-4 w-4", alarmActive ? "text-amber-500" : "text-muted-foreground")} />
               Alarm Focus
             </div>
-            <p className="mt-3 text-2xl font-semibold text-foreground">{getAlarmPatternLabel(status?.al ?? 0)}</p>
-            <p className="mt-2 text-sm text-muted-foreground">
+            <p className="mt-2 text-xl font-semibold text-foreground">{getAlarmPatternLabel(status?.al ?? 0)}</p>
+            <p className="mt-1.5 text-sm text-muted-foreground">
               {alarmActive
-                ? "Gunakan detail sheet untuk cek sensor dan reset reason tanpa mengotori layar utama."
-                : "Tidak ada alarm aktif. Meja siap menerima tray berikutnya."}
+                ? "Gunakan detail sheet untuk cek sensor dan reset reason."
+                : "Tidak ada alarm aktif."}
             </p>
           </div>
         </div>
@@ -156,15 +155,16 @@ function FlowMarker({
   return (
     <div
       className={cn(
-        "flex min-h-[120px] flex-col justify-center rounded-3xl border border-dashed p-4 text-center",
+        "flex min-h-[56px] items-center gap-3 rounded-2xl border border-dashed px-4 py-3",
         active ? "border-primary/40 bg-primary/5" : "border-border/70 bg-muted/20",
-        align === "start" ? "items-start text-left" : "items-end text-right",
-        "md:items-center md:text-center"
+        align === "start" ? "justify-start" : "justify-end"
       )}
     >
-      <div className={cn("rounded-2xl p-2", active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>{icon}</div>
-      <p className="mt-4 text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground">{label}</p>
-      <p className="mt-2 text-sm text-muted-foreground">{align === "start" ? "Input tray" : "Output tray"}</p>
+      <div className={cn("rounded-xl p-1.5", active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground")}>{icon}</div>
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">{label}</p>
+        <p className="text-xs text-muted-foreground">{align === "start" ? "Input tray" : "Output tray"}</p>
+      </div>
     </div>
   )
 }
@@ -185,45 +185,47 @@ function SlotStageCard({
   accent: "blue" | "violet"
 }) {
   return (
-    <div
-      className={cn(
-        "relative flex min-h-[200px] flex-col justify-between overflow-hidden rounded-[32px] border p-5 shadow-sm transition-colors",
-        active
-          ? accent === "violet"
-            ? "border-violet-500/40 bg-violet-500/10"
-            : "border-primary/40 bg-primary/10"
-          : "border-border/60 bg-card"
-      )}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="relative min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground break-words">{title}</p>
-          <p className="mt-2 text-lg font-semibold text-foreground break-words">{active ? "Tray On Table" : "Standby"}</p>
-          <p className="mt-1 text-sm text-muted-foreground break-words">{subtitle}</p>
+      <div
+        className={cn(
+          "relative flex min-h-[130px] flex-col justify-between overflow-hidden rounded-[28px] border p-4 shadow-sm transition-colors",
+          active
+            ? accent === "violet"
+              ? "border-violet-500/40 bg-violet-500/10"
+              : "border-primary/40 bg-primary/10"
+            : "border-border/60 bg-card"
+        )}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="relative min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-muted-foreground break-words">{title}</p>
+            <p className="mt-1.5 text-base font-semibold text-foreground break-words">{active ? "Tray On Table" : "Standby"}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground break-words">{subtitle}</p>
+          </div>
+          <div
+            className={cn(
+              "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.2em]",
+              active
+                ? accent === "violet"
+                  ? "border-violet-500/40 bg-violet-500/10 text-violet-500"
+                  : "border-primary/40 bg-primary/10 text-primary"
+                : "border-border/60 bg-muted/30 text-muted-foreground"
+            )}
+          >
+            {active ? "Active" : "Idle"}
+          </div>
         </div>
-        <div
-          className={cn(
-            "rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em]",
-            active
-              ? accent === "violet"
-                ? "border-violet-500/40 bg-violet-500/10 text-violet-500"
-                : "border-primary/40 bg-primary/10 text-primary"
-              : "border-border/60 bg-muted/30 text-muted-foreground"
-          )}
-        >
-          {active ? "Active" : "Idle"}
-        </div>
-      </div>
 
-      <div className="relative mt-14 grid gap-3 sm:grid-cols-1">
-        <div className="rounded-2xl bg-background/70 p-4">
-          <p className="text-xs uppercase tracking-[0.22em] text-muted-foreground">Distance</p>
-          <p className="mt-2 text-xl font-semibold text-foreground break-words">{distance}</p>
-          <p className="mt-3 text-xs uppercase tracking-[0.22em] text-muted-foreground">Hold Timer</p>
-          <p className="mt-1 text-lg font-semibold text-foreground break-words">{timer}</p>
+        <div className="mt-3 grid grid-cols-2 divide-x divide-border/60 rounded-2xl bg-background/70">
+          <div className="p-3 text-center">
+            <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Distance</p>
+            <p className="mt-0.5 text-base font-semibold text-foreground">{distance}</p>
+          </div>
+          <div className="p-3 text-center">
+            <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Hold Timer</p>
+            <p className="mt-0.5 text-base font-semibold text-foreground">{timer}</p>
+          </div>
         </div>
       </div>
-    </div>
   )
 }
 

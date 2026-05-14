@@ -244,13 +244,13 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
   return (
     <div className="space-y-6">
       <Card className="border-border/60">
-        <CardContent className="space-y-5 p-5 sm:p-6">
+        <CardContent className="space-y-3 p-4">
           <div className="flex items-center gap-2 text-foreground">
             <MapPin className="h-4 w-4 text-primary" />
             <p className="font-medium">Device Location</p>
           </div>
 
-          <div className="grid max-w-sm gap-2.5">
+          <div className="grid max-w-sm gap-2">
             <Label htmlFor="location" className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
               Location
             </Label>
@@ -260,7 +260,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
               onChange={(e) => setLocation(e.target.value)}
               placeholder="Line A - Rack 3"
               disabled={!isAdmin}
-              className="h-10"
+              className="h-9"
             />
             <p className="text-xs text-muted-foreground">
               Nama atau posisi tempat device ini dipasang.
@@ -270,7 +270,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
           <Button
             onClick={handleSave}
             disabled={saving || !isAdmin}
-            className="h-10"
+            className="h-9"
           >
             <Save className="mr-2 h-4 w-4" />
             {saving ? "Saving..." : "Save"}
@@ -286,7 +286,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
 
       {status?.holdMs !== undefined && (
         <Card className="border-border/60">
-          <CardContent className="space-y-5 p-5 sm:p-6">
+          <CardContent className="space-y-3 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-foreground">
                 <Settings className="h-4 w-4 text-primary" />
@@ -295,7 +295,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
               {isAdmin && <TrayWatcherConfigDialog nodeId={nodeId} status={status} />}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {[
                 { label: "Hold Timer", value: formatConfigMs(status.holdMs) },
                 { label: "Warn 1", value: formatConfigMs(status.w1 ?? 0) },
@@ -304,9 +304,9 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
                 { label: "Warn 4", value: formatConfigMs(status.w4 ?? 0) },
                 { label: "Warn 5", value: formatConfigMs(status.w5 ?? 0) },
               ].map((item) => (
-                <div key={item.label} className="rounded-2xl bg-muted/30 p-3 sm:p-4">
-                  <p className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">{item.label}</p>
-                  <p className="mt-1.5 text-base font-semibold text-foreground">{item.value}</p>
+                <div key={item.label} className="rounded-2xl bg-muted/30 p-2">
+                  <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">{item.label}</p>
+                  <p className="mt-1 text-sm font-semibold text-foreground">{item.value}</p>
                 </div>
               ))}
             </div>
@@ -323,25 +323,24 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       )}
 
       <Card className="border-border/60">
-        <CardContent className="space-y-5 p-5 sm:p-6">
+        <CardContent className="space-y-3 p-4">
           <div className="flex items-center gap-2 text-foreground">
             <RotateCcw className="h-4 w-4 text-primary" />
             <p className="font-medium">Output Mute Control</p>
           </div>
 
-          <div className="space-y-2 text-sm text-muted-foreground">
-            <p>Semua output node seperti buzzer, indikator, dan lampu meja akan dimatikan sementara.</p>
-            <p>Sistem sensor, timer, alarm logic, Firebase, dan web tetap berjalan normal.</p>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Semua output fisik (buzzer, indikator, lampu) dimatikan sementara. Sensor, alarm logic, dan web tetap berjalan.
+          </p>
 
-          <div className="rounded-2xl bg-muted/30 p-4">
-            <p className="text-[11px] uppercase tracking-[0.22em] text-muted-foreground">Status</p>
-            <p className="mt-1.5 text-base font-semibold text-foreground">
+          <div className="rounded-2xl bg-muted/30 p-3">
+            <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Status</p>
+            <p className="mt-1 text-sm font-semibold text-foreground">
               {(status?.mu ?? 0) > 0 ? `Muted · sisa ${formatTimer(status?.mu ?? 0)}` : "Active"}
             </p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
             {[
               { label: "5 menit", value: 5 * 60_000 },
               { label: "15 menit", value: 15 * 60_000 },
@@ -352,7 +351,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
               <Button
                 key={option.label}
                 variant={option.value === 0 ? "outline" : "secondary"}
-                className="h-10"
+                className="h-9"
                 disabled={!isAdmin}
                 onClick={() => {
                   if (option.value === 0) {
@@ -375,22 +374,21 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       </Card>
 
       <Card className="border-border/60">
-        <CardContent className="space-y-5 p-5 sm:p-6">
+        <CardContent className="space-y-3 p-4">
           <div className="flex items-center gap-2 text-foreground">
             <RotateCcw className="h-4 w-4 text-primary" />
             <p className="font-medium">Device Control</p>
           </div>
 
-          <div className="space-y-2 text-sm text-muted-foreground">
-            <p>Reset akan me-restart ESP32 node tray-watcher dari jarak jauh.</p>
-            <p>Gunakan hanya saat node perlu reboot untuk recovery koneksi atau sensor.</p>
-          </div>
+          <p className="text-sm text-muted-foreground">
+            Reset akan me-restart ESP32 node jarak jauh. Gunakan saat perlu recovery koneksi atau sensor.
+          </p>
 
           <AlertDialog open={showRebootConfirm} onOpenChange={setShowRebootConfirm}>
             <AlertDialogTrigger asChild>
                 <Button
                   variant="destructive"
-                  className="h-10"
+                  className="h-9"
                   disabled={!isAdmin || rebooting}
                 >
                   <RotateCcw className="mr-2 h-4 w-4" />
@@ -428,7 +426,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       </Card>
 
       <Card className="border-border/60">
-        <CardContent className="space-y-5 p-5 sm:p-6">
+        <CardContent className="space-y-3 p-4">
           <div className="flex items-center gap-2 text-foreground">
             <RotateCcw className="h-4 w-4 text-primary" />
             <p className="font-medium">Device Reset Log</p>

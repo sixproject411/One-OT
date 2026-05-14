@@ -81,7 +81,7 @@ export function TrayWatcherNodeSelector({
                       {hasDhtError && (
                         <Badge
                           variant="outline"
-                          className="border-amber-500/30 bg-amber-500/5 px-0.5 py-0 text-[8px] leading-none text-amber-700 dark:text-amber-300"
+                          className="border-amber-500/30 bg-amber-500/5 px-1 py-0.5 text-[9px] leading-none text-amber-700 dark:text-amber-300"
                         >
                           DHT ERR
                         </Badge>

@@ -30,6 +30,9 @@ export function TrayWatcherNodeSelector({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {nodes.map((node) => {
           const isOnline = isNodeOnline(node, now)
+          const hasDhtError = node.status?.t === null && node.status?.h === null
+          const hasSensor1Error = Boolean(node.status?.d1Err)
+          const hasSensor2Error = Boolean(node.status?.d2Err)
 
           return (
             <Link
@@ -66,6 +69,36 @@ export function TrayWatcherNodeSelector({
                       S2 {node.status?.s2 ? "ON" : "OFF"}
                     </span>
                   </div>
+
+                  {(hasDhtError || hasSensor1Error || hasSensor2Error) && (
+                    <div className="flex flex-wrap gap-1">
+                      {hasDhtError && (
+                        <Badge
+                          variant="outline"
+                          className="border-amber-500/30 bg-amber-500/5 px-1 py-0.5 text-[9px] leading-none text-amber-700 dark:text-amber-300"
+                        >
+                          DHT ERR
+                        </Badge>
+                      )}
+                      {hasSensor1Error && (
+                        <Badge
+                          variant="outline"
+                          className="border-destructive/30 bg-destructive/5 px-1 py-0.5 text-[9px] leading-none text-destructive"
+                        >
+                          D1 {node.status?.d1Err}
+                        </Badge>
+                      )}
+                      {hasSensor2Error && (
+                        <Badge
+                          variant="outline"
+                          className="border-destructive/30 bg-destructive/5 px-1 py-0.5 text-[9px] leading-none text-destructive"
+                        >
+                          D2 {node.status?.d2Err}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
+
                   {node.info?.location && (
                     <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <MapPin className="h-3 w-3 shrink-0" />

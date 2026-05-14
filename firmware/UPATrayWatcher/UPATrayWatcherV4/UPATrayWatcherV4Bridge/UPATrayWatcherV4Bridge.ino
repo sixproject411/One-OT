@@ -4,6 +4,7 @@
 #define _TASK_THREAD_SAFE 1
 
 #include <time.h>
+#include <Preferences.h>
 #include <WiFi.h>
 #include <FirebaseJson.h>
 #include <UPAMesh.h>
@@ -13,6 +14,7 @@
 struct DeviceAlarmState {
   String deviceId;
   uint8_t lastAlarm;
+  uint32_t lastLoggedBootCount;
 };
 
 struct DeviceEntry {
@@ -30,6 +32,7 @@ struct DeviceEntry {
 };
 
 UPAMesh mesh;
+Preferences bridgePrefs;
 
 SSL_CLIENT ssl_client;
 using FirebaseAsyncClient = AsyncClientClass;

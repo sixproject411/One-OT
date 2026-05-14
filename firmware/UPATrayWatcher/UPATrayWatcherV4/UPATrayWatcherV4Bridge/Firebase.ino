@@ -51,6 +51,27 @@ String createRequestId() {
   return String(millis()) + "-" + String(random(0xffff), HEX);
 }
 
+String getResetBootCountPrefKey(const String &deviceId) {
+  String key = "b_" + deviceId;
+  if (key.length() > 15) {
+    key = key.substring(0, 15);
+  }
+  return key;
+}
+
+uint32_t loadLoggedBootCount(const String &deviceId) {
+  bridgePrefs.begin("upa-reset", true);
+  uint32_t value = bridgePrefs.getULong(getResetBootCountPrefKey(deviceId).c_str(), 0UL);
+  bridgePrefs.end();
+  return value;
+}
+
+void saveLoggedBootCount(const String &deviceId, uint32_t bootCount) {
+  bridgePrefs.begin("upa-reset", false);
+  bridgePrefs.putULong(getResetBootCountPrefKey(deviceId).c_str(), bootCount);
+  bridgePrefs.end();
+}
+
 DeviceAlarmState *getOrCreateDeviceAlarmState(const String &deviceId) {
   for (size_t i = 0; i < deviceAlarmStateCount; i++) {
     if (deviceAlarmStates[i].deviceId == deviceId) {
@@ -65,6 +86,7 @@ DeviceAlarmState *getOrCreateDeviceAlarmState(const String &deviceId) {
   DeviceAlarmState &nextState = deviceAlarmStates[deviceAlarmStateCount++];
   nextState.deviceId = deviceId;
   nextState.lastAlarm = 0;
+  nextState.lastLoggedBootCount = loadLoggedBootCount(deviceId);
   return &nextState;
 }
 
@@ -91,6 +113,24 @@ void createAlarmHistoryEntry(const String &deviceId, uint8_t alarmValue, int64_t
   if (!isnan(humidity) && !isinf(humidity)) {
     doc.add("h", Values::Value(Values::DoubleValue(static_cast<double>(humidity))));
   }
+
+  String docPath = String("projects/tray-watcher/history/") + createRequestId();
+  Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, fbResult);
+}
+
+void createResetHistoryEntry(const String &deviceId, uint8_t resetReason, uint32_t bootCount) {
+  if (!canEnqueue()) {
+    return;
+  }
+
+  uint32_t uptimeSeconds = millis() / 1000UL;
+
+  Document<Values::Value> doc("type", Values::Value(Values::StringValue("reset")));
+  doc.add("deviceId", Values::Value(Values::StringValue(deviceId)));
+  doc.add("rr", Values::Value(Values::IntegerValue(static_cast<int64_t>(resetReason))));
+  doc.add("b", Values::Value(Values::IntegerValue(static_cast<int64_t>(bootCount))));
+  doc.add("uptimeSeconds", Values::Value(Values::IntegerValue(static_cast<int64_t>(uptimeSeconds))));
+  doc.add("eventAt", Values::Value(Values::TimestampValue(getFirestoreTimestamp())));
 
   String docPath = String("projects/tray-watcher/history/") + createRequestId();
   Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, fbResult);

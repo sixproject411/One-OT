@@ -213,7 +213,7 @@ export function TrayWatcherNodeDetail({
                 <TrayWatcherHistoryTab projectId={projectId} nodeId={nodeId} />
               </TabsContent>
               <TabsContent value="settings">
-                <TrayWatcherSettingsTab node={node} nodeId={nodeId} />
+                <TrayWatcherSettingsTab node={node} nodeId={nodeId} projectId={projectId} />
               </TabsContent>
             </Tabs>
           </div>

@@ -96,10 +96,18 @@ void handleReceive(uint32_t from, const String &msg) {
   }
 
   int alarmValue = 0;
+  uint32_t bootCount = 0;
   int64_t slot1Timer = 0;
   int64_t slot2Timer = 0;
   float temperature = NAN;
   float humidity = NAN;
+
+  if (fJson.get(fData, "b") && fData.success) {
+    int64_t bootCountValue = fData.to<int64_t>();
+    if (bootCountValue > 0) {
+      bootCount = static_cast<uint32_t>(bootCountValue);
+    }
+  }
 
   if (fJson.get(fData, "al") && fData.success) {
     alarmValue = fData.to<int>();
@@ -132,6 +140,12 @@ void handleReceive(uint32_t from, const String &msg) {
   DeviceAlarmState *alarmState = getOrCreateDeviceAlarmState(deviceId);
   if (alarmState != nullptr && alarmValue >= 1 && alarmValue <= 3 && alarmState->lastAlarm != static_cast<uint8_t>(alarmValue)) {
     createAlarmHistoryEntry(deviceId, static_cast<uint8_t>(alarmValue), slot1Timer, slot2Timer, temperature, humidity);
+  }
+
+  if (alarmState != nullptr && hasBufferedRR && bootCount > 0 && bootCount > alarmState->lastLoggedBootCount) {
+    createResetHistoryEntry(deviceId, static_cast<uint8_t>(bufferedRR), bootCount);
+    alarmState->lastLoggedBootCount = bootCount;
+    saveLoggedBootCount(deviceId, bootCount);
   }
 
   if (alarmState != nullptr) {

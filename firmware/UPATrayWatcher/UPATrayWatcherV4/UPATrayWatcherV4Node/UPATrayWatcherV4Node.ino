@@ -49,6 +49,7 @@ volatile unsigned long slotS1StartedAt = 0;
 volatile unsigned long slotS2StartedAt = 0;
 volatile unsigned long sensor1FaultStartedAt = 0;
 volatile unsigned long sensor2FaultStartedAt = 0;
+volatile unsigned long mutedUntil = 0;
 volatile unsigned long trayHoldMs = DEFAULT_TRAY_HOLD_MS;
 
 volatile uint8_t activeAlarmPattern = ALARM_PATTERN_NONE;

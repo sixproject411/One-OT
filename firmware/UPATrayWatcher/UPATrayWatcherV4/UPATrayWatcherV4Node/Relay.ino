@@ -1,7 +1,6 @@
 unsigned long indicatorStepStartedAt = 0;
 unsigned long lamp1StepStartedAt = 0;
 unsigned long lamp2StepStartedAt = 0;
-volatile unsigned long mutedUntil = 0;
 
 bool lamp1Active = false;
 bool lamp2Active = false;

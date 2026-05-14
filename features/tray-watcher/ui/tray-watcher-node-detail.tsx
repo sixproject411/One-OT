@@ -259,8 +259,8 @@ function HeroInfoBar({
 
   return (
     <Card className="border-border/60 bg-muted/10">
-      <CardContent className="flex flex-col gap-4 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="space-y-2">
+      <CardContent className="flex flex-col gap-2 p-3 sm:p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={online ? "secondary" : "outline"}>{online ? "LIVE" : "STALE"}</Badge>
             <Badge variant="outline">Reset {getResetReasonLabel(status.rr)}</Badge>
@@ -275,11 +275,11 @@ function HeroInfoBar({
 
         <div className="grid gap-3 sm:grid-cols-3 lg:min-w-[520px] lg:flex-1">
           {items.map((item) => (
-            <div key={item.label} className="rounded-2xl border border-border/60 bg-background/80 p-4">
-              <div className="text-xs uppercase tracking-[0.22em] text-muted-foreground">
+            <div key={item.label} className="rounded-2xl border border-border/60 bg-background/80 p-3">
+              <div className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
                 {item.label}
               </div>
-              <p className="mt-2 text-lg font-semibold text-foreground">{item.value}</p>
+              <p className="mt-1 text-sm font-semibold text-foreground">{item.value}</p>
             </div>
           ))}
         </div>

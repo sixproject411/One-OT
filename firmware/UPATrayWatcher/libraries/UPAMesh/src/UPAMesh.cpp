@@ -33,7 +33,8 @@ void UPAMesh::setAnnounceMessage(const String& msg) {
 }
 
 void UPAMesh::begin(UPAMeshRole meshRole, const char* prefix,
-                    const char* password, uint16_t port, uint8_t channel) {
+                    const char* password, uint16_t port, uint8_t channel,
+                    uint8_t hidden) {
   if (started) {
     return;
   }
@@ -42,7 +43,7 @@ void UPAMesh::begin(UPAMeshRole meshRole, const char* prefix,
   bridgeNodeId = 0;
   lastAnnounceAt = 0;
 
-  mesh.init(prefix, password, port, WIFI_AP_STA, channel);
+  mesh.init(prefix, password, port, WIFI_AP_STA, channel, hidden);
 
   if (role == UPA_MESH_BRIDGE) {
     if (hasStationConfig) {

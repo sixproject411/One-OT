@@ -58,7 +58,7 @@ void setup() {
   mesh.setStationConfig(STATION_SSID, STATION_PASSWORD);
   mesh.onReceive(handleReceive);
   mesh.setDebugMsgTypes(ERROR | STARTUP | MESH_STATUS);
-  mesh.begin(UPA_MESH_BRIDGE, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, channel);
+  mesh.begin(UPA_MESH_BRIDGE, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, channel, 1);
 }
 
 void loop() {

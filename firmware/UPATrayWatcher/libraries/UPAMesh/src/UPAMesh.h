@@ -27,7 +27,8 @@ public:
   void setHostname(const char* hostname);
 
   void begin(UPAMeshRole role, const char* prefix, const char* password,
-             uint16_t port = 5555, uint8_t channel = 1);
+             uint16_t port = 5555, uint8_t channel = 1,
+             uint8_t hidden = 0);
   void loop();
 
   bool sendToBridge(const String& msg);
